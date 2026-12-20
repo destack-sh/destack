@@ -546,7 +546,7 @@ test("grant normal permissions without consent", async () => {
     });
 });
 
-test("ask consent for an agent grant of normal permissions", async () => {
+test("ask lasting consent for an agent grant of normal permissions", async () => {
     // ask the owner to let notes run agents with a normal permission
     await using fixture = await TestAccount.open();
     const { owner, browser, notes, origin, consent } = await askGrant(fixture, {
@@ -554,8 +554,11 @@ test("ask consent for an agent grant of normal permissions", async () => {
         delegation: "agent",
     });
 
-    // approve it on the consent page, which the request reaches
+    // refuse approving it for this sign-in alone, then approve it on the consent page
     const requestUri = present(consent.searchParams.get("request_uri"), "the request's reference");
+    const once = await answered(
+        await browser.fetch(AUTHORIZATION_REQUESTS, { requestUri, decision: "approve-once" }),
+    );
     await browser.fetch(AUTHORIZATION_REQUESTS, { requestUri, decision: "approve" });
     const grants = await fixture.database
         .select({ delegation: accessGrant.delegation })
@@ -587,8 +590,16 @@ test("ask consent for an agent grant of normal permissions", async () => {
         .from(accessGrant)
         .where(eq(accessGrant.delegateId, notes.id));
 
-    // reach the consent page, hold one agent grant, and drop both grants with the consent
-    expect({ page: consent.pathname, grants, after }).toEqual({
+    // refuse once, reach the consent page, hold one agent grant, and drop both with the consent
+    expect({ once, page: consent.pathname, grants, after }).toEqual({
+        once: [
+            400,
+            {
+                error: "invalid_request",
+                error_description:
+                    "request is invalid: an agent grant cannot last for this sign-in alone",
+            },
+        ],
         page: "/consent",
         grants: [{ delegation: "agent" }],
         after: [],

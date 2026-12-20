@@ -218,6 +218,13 @@ export class AuthorizationEndpoint {
                 "request is invalid: only a first grant can last for this sign-in",
             );
         }
+        // refuse approving an agent grant for this sign-in alone, since agents outlive it
+        else if (decision === "approve-once" && request.grant?.delegation === "agent") {
+            throw OAuthError.of(
+                "REQUEST_INVALID",
+                "request is invalid: an agent grant cannot last for this sign-in alone",
+            );
+        }
         // return a denial to the client
         else if (decision === "deny") {
             await this.#spend(request);
