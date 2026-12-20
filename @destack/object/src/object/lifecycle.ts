@@ -53,6 +53,12 @@ const PHASE_KINDS: Readonly<Partial<Record<MethodKind, ObjectPhase>>> = {
     unarchive: "archived",
 };
 
+/** The method kind that brings an object in a phase back to live. */
+const RETURN_KINDS: Readonly<Partial<Record<ObjectPhase, MethodKind>>> = {
+    trashed: "restore",
+    archived: "unarchive",
+};
+
 /** The method kinds each listed phase allows, the trash's reads among them. */
 const PHASE_METHODS: Readonly<Partial<Record<ObjectPhase, ReadonlySet<MethodKind>>>> = {
     trashed: new Set(["get", "relationships", "restore", "purge"]),
@@ -140,6 +146,11 @@ export class ObjectLifecycle<Permissions extends string = string> {
     /** List the method kinds that take an object out of a phase, such as restore and purge. */
     exits(phase: ObjectPhase): readonly MethodKind[] {
         return METHOD_KINDS.filter((kind) => PHASE_KINDS[kind] === phase);
+    }
+
+    /** Read the method kind that brings an object in a phase back to live, if any. */
+    returns(phase: ObjectPhase): MethodKind | undefined {
+        return RETURN_KINDS[phase];
     }
 
     /** Report whether an object refuses changes to its fields and text in its phase at a time. */

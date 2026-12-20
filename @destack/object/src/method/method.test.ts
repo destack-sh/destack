@@ -977,7 +977,11 @@ test("refuse trashed invitations", async () => {
     );
 
     // refuse a new invitation and the pending one's acceptance, and withdraw the pending one
-    const trashed = ["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change task: in the trash"];
+    const trashed = [
+        "PRECONDITION_FAILED",
+        "OBJECT_BLOCKED",
+        `cannot change task '${created.id}': in the trash, so call 'restore' first`,
+    ];
     expect({
         invited: await refusal(
             invite("create", { requestId: RequestId.create(environment), object, relationship }),

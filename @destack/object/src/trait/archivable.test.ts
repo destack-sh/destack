@@ -99,13 +99,21 @@ test("archive and unarchive a project", async () => {
         isArchived: true,
         lists: [["Billing"], ["Launch"], ["Billing", "Launch"]],
         refused: [
-            ["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change project: archived"],
+            [
+                "PRECONDITION_FAILED",
+                "OBJECT_BLOCKED",
+                `cannot change project '${launch.id}': archived, so call 'unarchive' first`,
+            ],
             [
                 "PRECONDITION_FAILED",
                 "OBJECT_BLOCKED",
                 `cannot add to project '${launch.id}': archived`,
             ],
-            ["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change project: archived"],
+            [
+                "PRECONDITION_FAILED",
+                "OBJECT_BLOCKED",
+                `cannot change project '${launch.id}': archived, so call 'unarchive' first`,
+            ],
             ["BAD_REQUEST", "ARCHIVE_REQUIRED", "archive of object task is required"],
         ],
         stages: [

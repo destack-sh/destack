@@ -1,3 +1,4 @@
+import type { FamilyFailure } from "@destack/error";
 import type { RelationGraph } from "../query/query.ts";
 import {
     type FieldRevision,
@@ -11,7 +12,7 @@ import { argument, type Localization, type Message, plural, t } from "@destack/l
 import { ObjectAppearance } from "../presentation/appearance.ts";
 import { ValueType } from "../presentation/value.ts";
 import { ObjectDisplay } from "../display/display.ts";
-import { ObjectLifecycle, PHASE_REASONS } from "./lifecycle.ts";
+import { ObjectLifecycle, type ObjectPhase, PHASE_REASONS } from "./lifecycle.ts";
 import {
     type ObjectCompleted,
     Initial,
@@ -21,7 +22,7 @@ import {
     Layout,
 } from "../presentation/layout.ts";
 import { AuditTarget } from "../audit/execution.ts";
-import { ObjectError, refuseInput } from "../error/error.ts";
+import { ObjectError, type ObjectReason, refuseInput } from "../error/error.ts";
 import { Issues } from "../error/detail.ts";
 import { CallError } from "../error/call.ts";
 import {
@@ -1518,6 +1519,22 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.table[TABLE].predefined;
     }
 
+    /** Build the refusal of a change in a phase, with the method that brings it back. */
+    blocked(id: string, phase: ObjectPhase): FamilyFailure<ObjectReason> {
+        // find this type's method that brings the object back to live
+        const kind = this.lifecycle.returns(phase);
+        const back = Object.entries(this.methods).find(([, method]) => method.kind === kind);
+        const detail = PHASE_REASONS[phase];
+        const type = this.name;
+
+        return back === undefined
+            ? ObjectError.of("OBJECT_BLOCKED", `cannot change ${type} '${id}': ${detail}`)
+            : ObjectError.of(
+                  "OBJECT_BLOCKED",
+                  `cannot change ${type} '${id}': ${detail}, so call '${back[0]}' first`,
+              );
+    }
+
     /** Refuse a method an object's phase does not take, but the package's own. */
     refuseBlocked(method: Method, target: Row, at: number): void {
         // read the target's phase, and whether the package's own method calls
@@ -1532,8 +1549,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
         // refuse a method the phase does not allow
         else if (!isOwn && !this.lifecycle.allows(method, phase)) {
-            const detail = PHASE_REASONS[phase];
-            throw ObjectError.of("OBJECT_BLOCKED", `cannot change ${kind}: ${detail}`);
+            throw this.blocked(schema.string().parse(target["id"]), phase);
         }
         // refuse a target outside the method's condition
         else if (this.derived.matchers().get(method)?.(Table.json(this.table, target)) === false) {
