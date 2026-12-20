@@ -222,10 +222,10 @@
         }
 
         :scope :where(figcaption) {
-            margin-block-start: var(--destack-space-3);
+            margin-block-start: var(--destack-space-1);
             color: var(--destack-color-muted-foreground);
-            font-size: var(--destack-text-xs-font-size);
-            line-height: var(--destack-text-xs-line-height);
+            font-size: var(--destack-text-sm-font-size);
+            line-height: var(--destack-text-sm-line-height);
         }
 
         /* raise footnote references, and list the notes under a hairline, as GitHub renders them */
