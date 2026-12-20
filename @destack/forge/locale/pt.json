@@ -1,0 +1,22 @@
+{
+    "package": "package-01a106a9-fa56-7592-94ec-524de565163d",
+    "locale": "pt",
+    "messages": {
+        "1rj5vqkatrey": {
+            "source": "Forge",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Forge"
+        },
+        "3d178vybpdzqv": {
+            "source": "Host the Git repositories of accounts and publish, resolve and distribute their Destack packages.",
+            "locations": ["src/package.ts"],
+            "translation": "Hospede os repositórios Git das contas e publique, resolva e distribua seus pacotes Destack."
+        },
+        "3v9kccwnuzm4i": {
+            "source": "Sync your repositories with GitHub and other Git remotes",
+            "locations": ["src/package.ts"],
+            "translation": "Sincronizar seus repositórios com o GitHub e outros remotos Git"
+        }
+    }
+}
