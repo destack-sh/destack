@@ -288,11 +288,13 @@ function useActive(ranges: () => readonly Placed[]): Accessor<string | undefined
     return createMemo(() => {
         // read the caret and the range offsets
         const { head } = editor.selection();
-        const rope = editor.rope();
+
+        // follow the text's edits, which move the ranges
+        editor.rope();
         const around = ranges()
             .map((range) => {
-                const from = rope.offset(range.anchor);
-                const to = rope.offset(range.head);
+                const from = editor.state.offset(range.anchor);
+                const to = editor.state.offset(range.head);
 
                 return { key: range.key, from: Math.min(from, to), to: Math.max(from, to) };
             })
@@ -336,7 +338,6 @@ function useDrawn<Range extends Placed>(
         }
 
         // offset each box by the overlay's corner
-        const rope = editor.rope();
         const corner = element.getBoundingClientRect();
         const moved = (box: AnchorBox): AnchorBox => ({
             x: box.x - corner.x,
@@ -347,8 +348,8 @@ function useDrawn<Range extends Placed>(
 
         return ranges().map((range) => {
             // read the offsets, then measure rows and head
-            const from = rope.offset(range.anchor);
-            const to = rope.offset(range.head);
+            const from = editor.state.offset(range.anchor);
+            const to = editor.state.offset(range.head);
             const caret = editor.box(to, to);
 
             return {
