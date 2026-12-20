@@ -31,7 +31,7 @@ import {
 import { REASONS, type Reason, Subscription, subscription } from "../object/subscription.ts";
 
 /** The principal kinds a mention notifies. */
-const PRINCIPALS = [principal.user, principal.machine, principal.installation];
+const PRINCIPALS = [principal.user, principal.agent];
 
 /** The default collapse window: a quarter hour, the default email delay. */
 const COLLAPSE: Duration = { minutes: 15 };

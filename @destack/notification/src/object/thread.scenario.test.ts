@@ -306,7 +306,7 @@ test("subscribe thread participants", async () => {
         ],
     ]);
 
-    // unsubscribe from the thread by deleting, and subscribe only principals an edit mentions for the first time
+    // unsubscribe from the thread by deleting, and subscribe only people and agents an edit mentions first
     const kept = nth(await fixture.list("carol", subscription), 1);
     await fixture.call(
         "carol",
@@ -329,7 +329,7 @@ test("subscribe thread participants", async () => {
     await fixture.simulation.idle();
     expect([await subscriptions("carol"), await subscriptions("agent")]).toEqual([
         [["comment", "mention"]],
-        [["comment", "mention"]],
+        [],
     ]);
 
     // subscribe a principal to each new reply that mentions it
