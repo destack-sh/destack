@@ -1235,7 +1235,11 @@ test("share move and sync notes", async () => {
                 text: "Late",
             }),
         ),
-    ).toEqual(["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change note: in the trash"]);
+    ).toEqual([
+        "PRECONDITION_FAILED",
+        "OBJECT_BLOCKED",
+        `cannot change note '${loose.id}': in the trash, so call 'restore' first`,
+    ]);
     expect(
         await refusal(
             alice.note.grant({
@@ -1245,7 +1249,11 @@ test("share move and sync notes", async () => {
                 subject: principal.user.reference("universe", users.bob),
             }),
         ),
-    ).toEqual(["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change note: in the trash"]);
+    ).toEqual([
+        "PRECONDITION_FAILED",
+        "OBJECT_BLOCKED",
+        `cannot change note '${loose.id}': in the trash, so call 'restore' first`,
+    ]);
 
     // list the trashed note's relationships
     expect(await alice.note.relationships({ spaceId, id: loose.id })).toEqual({
@@ -2061,11 +2069,11 @@ test("give a tab's reopened query the rows written while it was closed", async (
 
 test("reject a refused queued write", async () => {
     // rename a notebook the home archives while the tab's device holds the rename
-    const { tab, renamed } = await renameArchived();
+    const { tab, plans, renamed } = await renameArchived();
     expect(await refusal(renamed)).toEqual([
         "PRECONDITION_FAILED",
         "OBJECT_BLOCKED",
-        "cannot change notebook: archived",
+        `cannot change notebook '${plans.id}': archived, so call 'unarchive' first`,
     ]);
 
     // list the refusal at the tab until dismissed there
@@ -2138,7 +2146,7 @@ async function renameArchived() {
     }
     released.resolve();
 
-    return { simulation, tab, renamed };
+    return { simulation, tab, plans, renamed };
 }
 
 test("decide checks from replicated access", async () => {
@@ -2869,7 +2877,7 @@ test("refuse archived changes on the device", async () => {
     expect(await refusal(renamed.predicted)).toEqual([
         "PRECONDITION_FAILED",
         "OBJECT_BLOCKED",
-        "cannot change notebook: archived",
+        `cannot change notebook '${plans.id}': archived, so call 'unarchive' first`,
     ]);
 });
 

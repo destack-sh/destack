@@ -327,7 +327,7 @@ export const ObjectPolicy = {
         if (row === undefined || type === undefined) {
             throw CallError.missing(object.type, object.id);
         } else if (deleted === "exclude" && deletedAt !== undefined && deletedAt !== null) {
-            throw ObjectError.of("OBJECT_BLOCKED", `cannot change ${object.type}: in the trash`);
+            throw type.refusal(object.id, "trashed");
         }
 
         return { type, row: schema.jsonObject().parse(row) };
