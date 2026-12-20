@@ -1,8 +1,9 @@
 import type { ObjectReference } from "@destack/sync";
-import { type LogPosition, TABLE, type Table } from "@destack/db";
+import { type LogPosition, type Select, type SelectRecord, TABLE, type Table } from "@destack/db";
 import { type DatabaseConnection, ReadSet, type Snapshot } from "@destack/db/database";
 import { nth, zip } from "@destack/schema";
 import { accessRelationship } from "../relationship/table.ts";
+import type { accessRole, accessRolePermission } from "../role/table.ts";
 import type { Access } from "./access.ts";
 import type { Authority } from "./authority.ts";
 import type { Decision } from "./decision.ts";
@@ -13,6 +14,9 @@ const CACHED_ACCESSES = 4096;
 
 /** The decisions cached per database: a few per active caller and object, about 512 B each. */
 const CACHED_DECISIONS = 8192;
+
+/** The scope role sets cached per database: one per active scope. */
+const CACHED_ROLES = 1024;
 
 /** The SQL name of the relationship table, whose version the cached bindings follow. */
 const RELATIONSHIPS = accessRelationship[TABLE].sqlName;
@@ -65,6 +69,16 @@ export class AuthorizerCache {
     readonly #accesses = new Map<string, CacheEntry<Access>>();
     /** The checked decisions by caller, scope chain, permission and target, oldest first. */
     readonly #decisions = new Map<string, CacheEntry<Decision>>();
+    /** The roles, permissions and role relationships by scope, oldest first. */
+    readonly #roles = new Map<
+        string,
+        CacheEntry<{
+            readonly rows: readonly Select<typeof accessRole>[];
+            readonly permissions: readonly Select<typeof accessRolePermission>[];
+            readonly relationships: readonly SelectRecord<typeof accessRelationship>[];
+            readonly until?: undefined;
+        }>
+    >();
     /** The objects each authority's role bindings sit on, by authority. */
     readonly #bindings = new WeakMap<Authority, BindingsEntry>();
 
@@ -102,6 +116,39 @@ export class AuthorizerCache {
         snapshot: Snapshot,
     ): Promise<boolean> {
         return this.#put(this.#decisions, CACHED_DECISIONS, key, decision, tables, reads, snapshot);
+    }
+
+    /** Read a scope's cached roles current at the snapshot, adding their reads. */
+    async getRoles(
+        scope: string,
+        snapshot: Snapshot,
+    ): Promise<
+        | {
+              readonly rows: readonly Select<typeof accessRole>[];
+              readonly permissions: readonly Select<typeof accessRolePermission>[];
+              readonly relationships: readonly SelectRecord<typeof accessRelationship>[];
+          }
+        | undefined
+    > {
+        const answer = await this.#get(this.#roles, scope, snapshot, 0);
+
+        return "value" in answer ? answer.value : undefined;
+    }
+
+    /** Cache a scope's roles current up to the head, dropping the oldest, else refuse it. */
+    putRoles(
+        scope: string,
+        roles: {
+            readonly rows: readonly Select<typeof accessRole>[];
+            readonly permissions: readonly Select<typeof accessRolePermission>[];
+            readonly relationships: readonly SelectRecord<typeof accessRelationship>[];
+            readonly until?: undefined;
+        },
+        tables: readonly string[],
+        reads: ReadSet,
+        snapshot: Snapshot,
+    ): Promise<boolean> {
+        return this.#put(this.#roles, CACHED_ROLES, scope, roles, tables, reads, snapshot);
     }
 
     /** Read a cached entry current at the snapshot, before its expiry, adding its reads. */

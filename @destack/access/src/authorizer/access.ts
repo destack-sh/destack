@@ -1,7 +1,14 @@
 import type { AccessSchema } from "./schema.ts";
 import { type ReplicaRecord, type ScopeLink, Scope, ObjectReference, Subject } from "@destack/sync";
-import { type Condition, Predicate, type Row, type Select, type SelectRecord } from "@destack/db";
-import type { Snapshot } from "@destack/db/database";
+import {
+    type Condition,
+    Predicate,
+    type Row,
+    type Select,
+    type SelectRecord,
+    TABLE,
+} from "@destack/db";
+import { ReadSet, type Snapshot } from "@destack/db/database";
 import { AccessError } from "../error/index.ts";
 import { PRESENT, PermissionReference } from "../declare/permission.ts";
 import type { SubjectType } from "../declare/subject.ts";
@@ -22,6 +29,7 @@ import { Authority } from "./authority.ts";
 import { TupleCondition, type ConditionContext } from "./condition.ts";
 import type { Gate } from "./decision.ts";
 import { Authorizer, type ResolveOptions } from "./authorizer.ts";
+import type { AuthorizerCache } from "./cache.ts";
 import { type FieldRelation, TableMapping } from "./mapping.ts";
 
 /** The permission key that lists the owner roles, granting every unreserved permission. */
@@ -204,7 +212,7 @@ export class Access {
             Access.#represented(snapshot, context, scopes, authorizer).then((sets) =>
                 Access.expand(snapshot, sets, context, authorizer.schema, scopes),
             ),
-            Access.#readRoleRows(snapshot, chain, "scope"),
+            Access.#readRoleRows(snapshot, chain, "scope", authorizer.cache(snapshot.database)),
         ]);
 
         // read the chain's grants, each within its space
@@ -918,23 +926,81 @@ export class Access {
         snapshot: Snapshot,
         keys: readonly string[],
         column: "scope" | "id",
+        cache?: AuthorizerCache,
     ): Promise<RoleRows> {
         // read none for no keys
         if (keys.length === 0) {
             return { rows: [], permissions: [], relationships: [] };
         }
-        // read the roles of scopes with their permissions and the relationships on them together
+        // read the roles of scopes, reusing cached scope roles while their tables stay current
         else if (column === "scope") {
-            const scopes = keys.map((scope) => [scope]);
-            const [rows, permissions, relationships] = await Promise.all([
-                snapshot.select(accessRole, ["scope"], scopes),
-                snapshot.select(accessRolePermission, ["scope"], scopes),
+            const { commits } = snapshot.database.state;
+            const roleCache = cache !== undefined && commits.isComplete ? cache : undefined;
+            const rows: Select<typeof accessRole>[] = [];
+            const permissions: Select<typeof accessRolePermission>[] = [];
+            const relationships: SelectRecord<typeof accessRelationship>[] = [];
+            const missing: string[] = [];
+            for (const scope of keys) {
+                const cached =
+                    roleCache === undefined ? undefined : await roleCache.getRoles(scope, snapshot);
+                if (cached !== undefined) {
+                    rows.push(...cached.rows);
+                    permissions.push(...cached.permissions);
+                    relationships.push(...cached.relationships);
+                } else {
+                    missing.push(scope);
+                }
+            }
+            if (missing.length === 0) {
+                return { rows, permissions, relationships };
+            }
+
+            // read the missing scopes together, recording their reads when caching
+            const tables = roleCache === undefined ? undefined : new Set<string>();
+            const reads = roleCache === undefined ? undefined : new ReadSet();
+            const generation = commits.generation;
+            const target =
+                tables !== undefined && reads !== undefined
+                    ? snapshot.tracking(tables).recording(reads)
+                    : snapshot;
+            const scopes = missing.map((scope) => [scope]);
+            const [loadedRows, loadedPermissions, loadedRelationships] = await Promise.all([
+                target.select(accessRole, ["scope"], scopes),
+                target.select(accessRolePermission, ["scope"], scopes),
                 Relationship.readByObjectType(
-                    snapshot,
+                    target,
                     { packageId: ACCESS_PACKAGE_ID, type: principal.role.name },
-                    keys,
+                    missing,
                 ),
             ]);
+            if (reads !== undefined) {
+                snapshot.reads?.add(reads);
+            }
+            if (roleCache !== undefined && tables !== undefined && reads !== undefined) {
+                const read = [
+                    ...new Set([...tables, ...reads.tables.map((table) => table[TABLE].sqlName)]),
+                ];
+                const isPositioned = snapshot.position !== undefined;
+                const isCacheable =
+                    (isPositioned || generation === commits.generation) &&
+                    read.every((table) => commits.isVersioned(table)) &&
+                    (isPositioned || (await snapshot.touched(reads)) === undefined);
+                if (isCacheable) {
+                    for (const scope of missing) {
+                        const scoped = {
+                            rows: loadedRows.filter((row) => row.scope === scope),
+                            permissions: loadedPermissions.filter((row) => row.scope === scope),
+                            relationships: loadedRelationships.filter(
+                                (row) => row.object.scope === scope,
+                            ),
+                        };
+                        await roleCache.putRoles(scope, scoped, read, reads, snapshot);
+                    }
+                }
+            }
+            rows.push(...loadedRows);
+            permissions.push(...loadedPermissions);
+            relationships.push(...loadedRelationships);
 
             return { rows, permissions, relationships };
         }
