@@ -154,7 +154,7 @@ test("refuse a hand-edited tsconfig.json", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "CONFIGURATION_INVALID",
-        "'tsconfig.json' is invalid: differs from the shared configuration; run fix",
+        `'${path}' is invalid: differs from the shared configuration; run fix`,
     ]);
 });
 
