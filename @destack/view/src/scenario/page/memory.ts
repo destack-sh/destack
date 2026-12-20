@@ -604,23 +604,7 @@ export class MemorySpace {
 
         // place the person in the space
         const { view } = properties;
-        const context: ViewContext = {
-            installation: { id: MemorySpace.installation, name: HOME_INSTALLATION },
-            space: MemorySpace.space,
-            account: MemorySpace.#account,
-            address: SCENARIO_ADDRESS,
-            home: MemorySpace.#userHome,
-            view: view.name,
-            build: MemorySpace.#build,
-            base: "",
-            root: `/${view.name}`,
-            universe: MemorySpace.#universe,
-            catalogs: [],
-            locale: profile.locale,
-            timeZone: profile.timeZone,
-            user: this.person,
-            device: MemorySpace.#device,
-        };
+        const context = MemorySpace.#context(view.name, profile, this.person);
 
         // offer the package's actions and those the view offers until it closes
         for (const declaration of properties.actions) {
@@ -1241,6 +1225,44 @@ export class MemorySpace {
             events,
             callKey: (crypto) => CallKey.of(keyring, crypto),
             ...(ephemeral === undefined ? {} : { ephemeral }),
+        };
+    }
+
+    /** Mount a part of a view in the space, outside any view and with no clients. */
+    static detached(signal: AbortSignal): ViewMount {
+        // place the person in the space in their own language
+        const profile = { locale: MemorySpace.#locale, timeZone: MemorySpace.#timeZone };
+        const person = principal.user.reference(Scope.universe.id, MemorySpace.user);
+
+        return ViewMount.detached({
+            context: MemorySpace.#context("main", profile, person),
+            clients: () => new Map(),
+            signal,
+        });
+    }
+
+    /** Place a person in the space, at a view, in their language and time zone. */
+    static #context(
+        view: string,
+        profile: Pick<ViewContext, "locale" | "timeZone">,
+        person: ViewContext["user"],
+    ): ViewContext {
+        return {
+            installation: { id: MemorySpace.installation, name: HOME_INSTALLATION },
+            space: MemorySpace.space,
+            account: MemorySpace.#account,
+            address: SCENARIO_ADDRESS,
+            home: MemorySpace.#userHome,
+            view,
+            build: MemorySpace.#build,
+            base: "",
+            root: `/${view}`,
+            universe: MemorySpace.#universe,
+            catalogs: [],
+            locale: profile.locale,
+            timeZone: profile.timeZone,
+            user: person,
+            device: MemorySpace.#device,
         };
     }
 }
