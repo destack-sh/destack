@@ -129,8 +129,6 @@ export class Feed implements Cache {
     readonly row: Memo<Promise<Row | null>>;
     /** The shared encodings by sequence and key. */
     readonly encodings: Memo<Encoding>;
-    /** The begin entry each transaction recorded, read once while the feed stores its changes. */
-    readonly #transactions = new Map<string, Promise<LogTransaction | undefined>>();
 
     /** Serve a database's logged tables within the limits. */
     constructor(
@@ -683,58 +681,17 @@ export class Feed implements Cache {
         }
     }
 
-    /** Read the begin entries of some transactions, each transaction's once while stored. */
+    /** Read the begin entries of some transactions via the connection's shared log cache. */
     async transactions(transactions: readonly string[]): Promise<LogTransaction[]> {
-        // return at once without allocations for empty or single-transaction runs
         if (transactions.length === 0) {
             return [];
         }
-        const first = transactions[0];
-        let isSingle = true;
-        for (let index = 1; index < transactions.length; index += 1) {
-            if (transactions[index] !== first) {
-                isSingle = false;
-                break;
-            }
-        }
-        if (isSingle && first !== undefined) {
-            const known = this.#transactions.get(first);
-            if (known !== undefined) {
-                const entry = await known;
+        const entries = await this.database.log.transactions(transactions);
+        const unique = [...new Set(transactions)];
 
-                return entry === undefined ? [] : [entry];
-            }
-        }
-
-        // read the transactions not read before in one statement, forgetting a failed read
-        const unique = isSingle && first !== undefined ? [first] : [...new Set(transactions)];
-        const missing = unique.filter((each) => !this.#transactions.has(each));
-        if (missing.length > 0) {
-            const read = this.database.log.transactions(missing);
-            for (const transaction of missing) {
-                this.#transactions.set(
-                    transaction,
-                    read.then((entries) => entries.get(transaction)),
-                );
-            }
-            read.catch(() => {
-                for (const transaction of missing) {
-                    this.#transactions.delete(transaction);
-                }
-            });
-        }
-        if (isSingle && first !== undefined) {
-            const entry = await found(this.#transactions, first);
-
-            return entry === undefined ? [] : [entry];
-        }
-
-        // collect the present begin entries in transaction order
-        const entries = await Promise.all(
-            unique.map((transaction) => found(this.#transactions, transaction)),
-        );
-
-        return entries.filter((entry): entry is LogTransaction => entry !== undefined);
+        return unique
+            .map((transaction) => entries.get(transaction))
+            .filter((entry): entry is LogTransaction => entry !== undefined);
     }
 
     /** Read the watermarks some transactions follow, each transaction's once while stored. */
@@ -1150,7 +1107,6 @@ export class Feed implements Cache {
             this.windows.clear();
             this.row.clear();
             this.encodings.clear();
-            this.#transactions.clear();
             for (const evaluation of this.#evaluations.values()) {
                 evaluation.disarm();
             }
@@ -1197,28 +1153,12 @@ export class Feed implements Cache {
             this.#changes.push(...page.changes);
             this.#sequence = page.sequence;
 
-            // seed transaction entries read inline with the page
-            if (page.transactions !== undefined) {
-                for (const [transaction, entry] of page.transactions) {
-                    if (!this.#transactions.has(transaction)) {
-                        this.#transactions.set(transaction, Promise.resolve(entry));
-                    }
-                }
-            }
-
             // route the changes and trim history past the memory bound
             const routed = this.#touch(page.changes);
             if (this.#changes.length > this.#memory) {
                 // drop the oldest changes, and the routes no later wait can tell apart from the start
                 const dropped = this.#changes.splice(0, this.#changes.length - this.#memory);
                 this.#start = nth(dropped, -1).sequence;
-
-                // forget the transaction entries of the dropped transactions
-                for (const transaction of this.#transactions.keys()) {
-                    if (Number(transaction) <= this.#start) {
-                        this.#transactions.delete(transaction);
-                    }
-                }
 
                 // forget the scopes, tables and late table starts before the new start
                 for (const [scope, touched] of this.#touchedScopes) {
