@@ -66,6 +66,7 @@ const machineError = defineErrorFamily({
 
         // denied
         ADDRESS_DENIED: {},
+        AGENT_GRANT_DENIED: { data: schema.object({ installation: InstallationName }) },
         BUCKET_DENIED: {},
         INSTALLATION_DENIED: {},
         INSTALLATION_ORIGIN_DENIED: {},

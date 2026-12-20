@@ -1,7 +1,7 @@
 import { Installation, installation, installationRevision } from "@destack/installation/object";
 import { Scope, Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { eq } from "@destack/db";
+import { eq, Table } from "@destack/db";
 import { Identifier, present, Digest, schema } from "@destack/schema";
 import { accessGrant, InstallationId, principal } from "@destack/access";
 import { type InstanceOf } from "@destack/object";
@@ -490,22 +490,54 @@ test("bind an agent its owner creates to its installation over the space", async
         trust: "untrusted",
     });
 
-    // create the agent in person, which writes the installation's one agent grant to it
-    const created = await client.agent.create({
+    // refuse the agent before its owner lets the installation run agents
+    const input = {
         scope: ids.space,
         name: "Researcher",
         installation: { scope: ids.space, id: installed.id },
+    };
+    const refused = await refusal(client.agent.create(input));
+
+    // consent as the universe replicates the owner's grant to the space
+    const owner = principal.user.reference(Scope.universe.id, fixture.owner.id);
+    const runner = principal.installation.reference(ids.space, installed.id);
+    const reading = [{ permission: "*", scope: ids.space }];
+    const consent = Table.complete(accessGrant, {
+        id: Identifier.create("grant", fixture.environment),
+        createdAt: fixture.environment.clock.now(),
+        scope: owner.id,
+        delegator: Subject.object(owner),
+        delegate: Subject.object(runner),
+        delegateSpaceId: ids.space,
+        permissions: reading,
+        expiresAt: null,
+        delegation: "agent",
     });
+    await fixture.database.transaction(
+        async (transaction) =>
+            await transaction
+                .insert(accessGrant)
+                .values(Table.completeRow(accessGrant, Table.values(accessGrant, consent))),
+    );
+
+    // create the agent in person, which writes the installation's one agent grant to it
+    const created = await client.agent.create(input);
     const grants = await fixture.database
         .select()
         .from(accessGrant)
         .where(eq(accessGrant.delegation, "agent"));
-    expect(
-        grants.map((grant) => [
-            grant.delegatorId,
-            grant.delegateId,
-            grant.permissions,
-            grant.scope,
-        ]),
-    ).toEqual([[installed.id, created.id, [{ permission: "*", scope: ids.space }], ids.space]]);
+    expect({
+        refused,
+        grants: grants.map((grant) => [grant.delegatorId, grant.delegateId, grant.scope]),
+    }).toEqual({
+        refused: [
+            "FORBIDDEN",
+            "AGENT_GRANT_DENIED",
+            "agent creation is forbidden: 'notes' needs its person's consent to run agents",
+        ],
+        grants: [
+            [fixture.owner.id, installed.id, fixture.owner.id],
+            [installed.id, created.id, ids.space],
+        ],
+    });
 });

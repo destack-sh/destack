@@ -1,7 +1,8 @@
 import { AccessError, Caller, Grant, principal } from "@destack/access";
-import { agent } from "@destack/installation/object";
+import { agent, installation } from "@destack/installation/object";
 import { ObjectPolicy } from "@destack/object";
-import { Identifier } from "@destack/schema";
+import { Identifier, present } from "@destack/schema";
+import { MachineError } from "../error/error.ts";
 
 /** Implement agents: their owner creates them in person, binding each to its installation. */
 export function implementAgents() {
@@ -16,16 +17,33 @@ export function implementAgents() {
                     );
                 }
 
-                // create it, then bind it to its installation over the space
+                // create it, which checks its installation
                 const created = await next(call);
+                const runner = created.installation.id;
+                const installed = principal.installation.reference(call.scope, runner);
+
+                // refuse until the owner lets the installation run agents, undoing the creation
+                const { snapshot } = call.authorization;
+                const parties = { delegator: call.caller.subject, delegate: installed };
+                const consent = await Grant.find(snapshot, parties, call.now, "agent");
+                if (consent === undefined) {
+                    const row = await snapshot.read(installation.table).findFirst({
+                        where: { id: runner },
+                    });
+                    const { name } = present(row, `installation '${runner}'`);
+                    throw MachineError.of(
+                        "AGENT_GRANT_DENIED",
+                        `agent creation is forbidden: '${name}' needs its person's consent to run agents`,
+                        { data: { installation: name } },
+                    );
+                }
+
+                // bind it to its installation over the space
                 await Grant.bind(
                     await ObjectPolicy.scopeObject(call),
                     Identifier.create("grant", call.environment),
                     {
-                        installation: principal.installation.reference(
-                            call.scope,
-                            created.installation.id,
-                        ),
+                        installation: installed,
                         agent: principal.agent.reference(call.scope, created.id),
                     },
                     call.authorization,
