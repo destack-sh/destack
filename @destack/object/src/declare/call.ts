@@ -300,7 +300,7 @@ export class ActionCall {
     }
 
     /** Read an object's value for an input: null while empty, absent where it sets no field. */
-    chosen(input: ActionInput, row: JsonObject, type: ObjectType): JsonValue | undefined {
+    current(input: ActionInput, row: JsonObject, type: ObjectType): JsonValue | undefined {
         // find the field the input sets
         const path = this.template.fieldOf(input.name);
         const rollup = type.fields[input.name]?.valueRollup;
