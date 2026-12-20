@@ -24,6 +24,7 @@ import {
     createSignal,
     flush,
     createControllableSignal,
+    isPromiseLike,
     For,
     type JSX,
     omit,
@@ -252,10 +253,10 @@ export class SliderState {
     readonly #locale: Accessor<Localization>;
     /** Replace the values and tell the change handler. */
     readonly #setValues: (values: readonly number[]) => void;
-    /** Show a gesture's values until the write of its committed values settles. */
-    readonly #show: (values: readonly number[], committed: Promise<unknown>) => Promise<void>;
-    /** The write of the values a running gesture commits, absent between gestures. */
-    #gesture: PromiseWithResolvers<unknown> | undefined;
+    /** Show committed values until the owner's write settles. */
+    readonly #show: (values: readonly number[], write: Promise<unknown>) => Promise<void>;
+    /** Set a gesture's preview on a controlled slider, undefined between gestures. */
+    readonly #setPreview: (values: readonly number[] | undefined) => void;
 
     /** Create the state of a slider from its root's properties. */
     constructor(
@@ -273,16 +274,22 @@ export class SliderState {
             defaultValue: untrack(() => properties.defaultValue) ?? [middle],
             onChange: (next) => properties.onValueChange?.(next),
         });
-        // show a controlled slider's moved values until the write of the committed ones settles
+        // show a controlled slider's committed values until the owner's write settles
         const [shown, setShown] = createOptimistic(() => values());
-        this.#show = action(function* (next: readonly number[], committed: Promise<unknown>) {
+        this.#show = action(function* (next: readonly number[], write: Promise<unknown>) {
             setShown(next);
-            yield committed;
+            yield write;
         });
+
+        // preview a gesture on a controlled slider until it commits
+        const [preview, setPreview] = createSignal<readonly number[] | undefined>(undefined, {
+            ownedWrite: true,
+        });
+        this.#setPreview = (next) => void setPreview(next);
         this.properties = properties;
         this.field = fieldState;
-        this.values = shown;
-        this.count = createMemo(() => shown().length);
+        this.values = () => preview() ?? shown();
+        this.count = createMemo(() => this.values().length);
         this.#thumbs = new CollectionBuilder((element) => element());
         this.#setValues = setValues;
         this.#locale = locale;
@@ -371,20 +378,15 @@ export class SliderState {
         if (next !== current[index]) {
             const moved = current.map((entry, place) => (place === index ? next : entry));
             this.#setValues(moved);
-            this.#hold(moved);
-        }
-    }
 
-    /** Show a controlled slider's moved values until the gesture's committed write settles. */
-    #hold(moved: readonly number[]): void {
-        // skip unless a controlled owner takes commits alone
-        if (this.properties.value === undefined || this.properties.onValueChange !== undefined) {
-            return;
+            // preview the move where the owner takes only commits
+            if (
+                this.properties.value !== undefined &&
+                this.properties.onValueChange === undefined
+            ) {
+                this.#setPreview(moved);
+            }
         }
-
-        // start the gesture's write at its first move, then show each move until it settles
-        this.#gesture ??= Promise.withResolvers();
-        this.#show(moved, this.#gesture.promise).catch(reportError);
     }
 
     /** Move a thumb to its input's value, and show it on the input. */
@@ -418,15 +420,18 @@ export class SliderState {
         this.commit();
     }
 
-    /** Tell the owner the person settled on the values, ending the gesture with its write. */
+    /** Tell the owner the person settled on the values, and show them until its write settles. */
     commit(): void {
-        // read them as just set, then tell the owner
+        // read the values, tell the owner, and end the preview
         flush();
-        const written = this.properties.onValueCommitted?.(this.values());
+        const values = this.values();
+        const write = this.properties.onValueCommitted?.(values);
+        this.#setPreview(undefined);
 
-        // end the gesture once the owner's write settles
-        this.#gesture?.resolve(written);
-        this.#gesture = undefined;
+        // show the values until the owner's write settles
+        if (isPromiseLike(write)) {
+            this.#show(values, Promise.resolve(write)).catch(reportError);
+        }
     }
 
     /** Drag the thumb nearest a press, which moves there at once. */
@@ -465,8 +470,7 @@ export class SliderState {
                 this.#setValues(before);
 
                 // end the gesture without a write, showing the owner's values again
-                this.#gesture?.resolve(undefined);
-                this.#gesture = undefined;
+                this.#setPreview(undefined);
             },
             { signal },
         );
