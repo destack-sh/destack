@@ -549,7 +549,7 @@ test("grant normal permissions without consent", async () => {
 test("ask consent for an agent grant of normal permissions", async () => {
     // ask the owner to let notes run agents with a normal permission
     await using fixture = await TestAccount.open();
-    const { browser, notes, consent } = await askGrant(fixture, {
+    const { owner, browser, notes, origin, consent } = await askGrant(fixture, {
         permission: setting.permission("read"),
         delegation: "agent",
     });
@@ -562,10 +562,36 @@ test("ask consent for an agent grant of normal permissions", async () => {
         .from(accessGrant)
         .where(eq(accessGrant.delegateId, notes.id));
 
-    // reach the consent page, then hold one agent grant
-    expect({ page: consent.pathname, grants }).toEqual({
+    // give notes a self grant beside it, then revoke the consent
+    const [agentGrant] = await fixture.database
+        .select()
+        .from(accessGrant)
+        .where(eq(accessGrant.delegateId, notes.id));
+    const selfGrant = {
+        ...present(agentGrant, "notes' agent grant"),
+        id: Identifier.create("grant", fixture.environment),
+        delegation: "self" as const,
+    };
+    await fixture.database.transaction(
+        async (transaction) => await transaction.insert(accessGrant).values(selfGrant),
+    );
+    const [recorded] = await browser.objects.oauthConsent.findMany({
+        scope: owner.id,
+        where: { clientId: origin },
+    });
+    await browser.objects.oauthConsent.revoke(
+        oauthConsent.target(present(recorded, "notes' consent")),
+    );
+    const after = await fixture.database
+        .select({ id: accessGrant.id })
+        .from(accessGrant)
+        .where(eq(accessGrant.delegateId, notes.id));
+
+    // reach the consent page, hold one agent grant, and drop both grants with the consent
+    expect({ page: consent.pathname, grants, after }).toEqual({
         page: "/consent",
         grants: [{ delegation: "agent" }],
+        after: [],
     });
 });
 
