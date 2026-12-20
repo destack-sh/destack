@@ -149,12 +149,12 @@ export class SqliteWorkQueue {
     #tail: Promise<unknown> = Promise.resolve();
     /** The work queued or running now. */
     #pending = 0;
-    /** The work running now: its world's scheduler, end and span path, absent while none runs. */
+    /** The work running now: its scheduler, end and span context, absent while none runs. */
     #running:
         | {
               readonly scheduler: Scheduler;
               readonly settled: Promise<unknown>;
-              readonly path: string | undefined;
+              readonly context: ReturnType<Environment["telemetry"]["context"]["active"]>;
           }
         | undefined;
     /** The worlds waiting for a turn, by their schedulers, with how much of each waits. */
@@ -243,12 +243,9 @@ export class SqliteWorkQueue {
         const queuing = context.active();
         if (this.#pending === 0) {
             this.#waitTime.record(0, this.#poolAttributes);
-            const path = SpanPath.of(queuing);
-            if (path !== undefined) {
-                SpanPath.add(queuing, { [WAIT]: 0 });
-            }
+            SpanPath.add(queuing, { [WAIT]: 0 });
             this.#pending = 1;
-            const running = this.#start(work, environment.scheduler, path, false);
+            const running = this.#start(work, environment.scheduler, queuing, false);
             const result = running.finally(() => {
                 this.#pending -= 1;
             });
@@ -262,12 +259,13 @@ export class SqliteWorkQueue {
 
         // wait for the turn behind earlier work, then start
         const turn = this.#tail;
-        const path = SpanPath.of(queuing);
         const start = () =>
             context.active() === queuing
-                ? this.#start(work, environment.scheduler, path, true)
-                : context.with(queuing, () => this.#start(work, environment.scheduler, path, true));
-        const queued = this.#measureWait(() => this.#turn(turn, environment, path)).then(start);
+                ? this.#start(work, environment.scheduler, queuing, true)
+                : context.with(queuing, () =>
+                      this.#start(work, environment.scheduler, queuing, true),
+                  );
+        const queued = this.#measureWait(() => this.#turn(turn, environment, queuing)).then(start);
         this.#pending += 1;
 
         // count it done before its caller continues, so the caller's next work finds the queue idle
@@ -289,7 +287,7 @@ export class SqliteWorkQueue {
     #start<Value>(
         work: () => Promise<Value>,
         scheduler: Scheduler,
-        path: string | undefined,
+        context: ReturnType<Environment["telemetry"]["context"]["active"]>,
         isContended: boolean,
     ): Promise<Value> {
         // run the work, counting connection usage on contended turns to avoid per-statement metric hashing
@@ -301,7 +299,7 @@ export class SqliteWorkQueue {
             () => undefined,
             () => undefined,
         );
-        this.#running = { scheduler, settled, path };
+        this.#running = { scheduler, settled, context };
         settled
             .then(() => {
                 if (isContended) {
@@ -327,7 +325,7 @@ export class SqliteWorkQueue {
     #turn(
         turn: Promise<unknown>,
         environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
-        path: string | undefined,
+        context: ReturnType<Environment["telemetry"]["context"]["active"]>,
     ): Promise<void> {
         // keep this world's time while another world's work runs ahead
         const { clock, scheduler } = environment;
@@ -364,12 +362,14 @@ export class SqliteWorkQueue {
 
         // list the turn in a stalled world with the spans holding and waiting for the file
         scheduler.block(queued, () => {
-            const holder = this.#running?.path;
+            const holder =
+                this.#running === undefined ? undefined : SpanPath.of(this.#running.context);
+            const waiter = SpanPath.of(context);
 
             return {
                 "db.client.connection.pool.name": this.#pool,
                 ...(holder === undefined ? {} : { "destack.turn.holder": holder }),
-                ...(path === undefined ? {} : { "destack.turn.waiter": path }),
+                ...(waiter === undefined ? {} : { "destack.turn.waiter": waiter }),
             };
         });
 
@@ -380,7 +380,7 @@ export class SqliteWorkQueue {
     #follow(clock: DatabaseEnvironment["clock"]): void {
         // read the span whose transaction has the connection
         this.#watch = undefined;
-        const path = this.#running?.path;
+        const path = this.#running === undefined ? undefined : SpanPath.of(this.#running.context);
         const message =
             path === undefined
                 ? `the connection is unavailable: a transaction still had it after ${this.#wait} ms`
