@@ -34,10 +34,10 @@ const PACKAGES: readonly TestPackage[] = [
     },
 ];
 
-/** The agent package, whose installation comments and reacts beside the people. */
-const AGENT = PackageVersion.parse({
+/** The app package, whose installation comments and reacts beside the people. */
+const APP = PackageVersion.parse({
     id: "package-019f5530-8000-7000-8000-0000000000e3",
-    name: "@example/agent",
+    name: "@example/app",
     version: "2026.10.0",
 });
 
@@ -49,10 +49,10 @@ const ListPage = schema.looseObject({
     items: schema.array(schema.looseObject({ id: schema.string(), createdAt: schema.number() })),
 });
 
-/** The world the fixture writes on its space once: the agent's installation. */
+/** The world the fixture writes on its space once: the app's installation. */
 const ActivityWorld = schema.object({
-    /** The agent package's installation. */
-    agent: schema.string(),
+    /** The app package's installation. */
+    app: schema.string(),
 });
 
 /** The world the fixture writes on its space once. */
@@ -68,21 +68,18 @@ export const ACTIVITY_FIXTURE = TestSpace.fixture(SPACE_OPTIONS, {
     write: (space) => TestActivity.write(space),
 });
 
-/** A principal the tests act as: a person reading the space, or the agent. */
-export type Actor = (typeof PEOPLE)[number] | "agent";
+/** A principal the tests act as: a person reading the space, or the app. */
+export type Actor = (typeof PEOPLE)[number] | "app";
 
-/** A principal as texts mention it. */
-export type Mentioned = Subject;
-
-/** A space serving articles with comments, reactions and presence, used by people and an agent. */
+/** A space serving articles with comments, reactions and presence, used by people and an app. */
 export class TestActivity implements AsyncDisposable {
     /** The space serving the articles. */
     readonly space: TestSpace;
     /** The simulation the space runs on. */
     readonly simulation: Simulation;
-    /** The principals the tests act as: people reading the space, and the agent installation. */
-    readonly actors: Readonly<Record<Actor, Mentioned>>;
-    /** Each actor's caller: people with their clients' tokens, the agent as its installation. */
+    /** The principals the tests act as: people reading the space, and the app installation. */
+    readonly actors: Readonly<Record<Actor, Subject>>;
+    /** Each actor's caller: people with their clients' tokens, the app as its installation. */
     readonly #callers: Readonly<Record<Actor, TestCaller>>;
     /** The space's selection, which every call spreads. */
     readonly scope = { spaceId: ids.space };
@@ -93,7 +90,7 @@ export class TestActivity implements AsyncDisposable {
     private constructor(fields: {
         readonly space: TestSpace;
         readonly simulation: Simulation;
-        readonly actors: Readonly<Record<Actor, Mentioned>>;
+        readonly actors: Readonly<Record<Actor, Subject>>;
         readonly callers: Readonly<Record<Actor, TestCaller>>;
     }) {
         // keep the space and its actors with their callers
@@ -115,7 +112,7 @@ export class TestActivity implements AsyncDisposable {
         ];
     }
 
-    /** Serve a space with articles and an agent, read by four people, in a test's world. */
+    /** Serve a space with articles and an app, read by four people, in a test's world. */
     static async open(): Promise<TestActivity> {
         // copy the space with its installations, people and roles into a fork of its world
         const { space, world } = await TestSpace.copy(ACTIVITY_FIXTURE, SPACE_OPTIONS);
@@ -124,40 +121,40 @@ export class TestActivity implements AsyncDisposable {
         return TestActivity.#open(space, world);
     }
 
-    /** Serve a copied space to its people and the agent. */
+    /** Serve a copied space to its people and the app. */
     static async #open(space: TestSpace, world: ActivityWorld): Promise<TestActivity> {
-        // serve the space with notifications, read by its people and the agent
+        // serve the space with notifications, read by its people and the app
         const { simulation } = space;
         await space.serve();
         const people = PEOPLE.map((name) => space.universe.person(TestActivity.#email(name)));
         const actors = {
-            alice: TestActivity.#mentioned(principal.user, nth(people, 0).id),
-            bob: TestActivity.#mentioned(principal.user, nth(people, 1).id),
-            carol: TestActivity.#mentioned(principal.user, nth(people, 2).id),
-            dave: TestActivity.#mentioned(principal.user, nth(people, 3).id),
-            agent: TestActivity.#mentioned(principal.installation, world.agent),
+            alice: principal.user.reference(Scope.universe.id, nth(people, 0).id),
+            bob: principal.user.reference(Scope.universe.id, nth(people, 1).id),
+            carol: principal.user.reference(Scope.universe.id, nth(people, 2).id),
+            dave: principal.user.reference(Scope.universe.id, nth(people, 3).id),
+            app: principal.installation.reference(ids.space, world.app),
         };
 
-        // call as the people and the agent's installation
+        // call as the people and the app's installation
         const callers = {
             alice: space.person(nth(people, 0)),
             bob: space.person(nth(people, 1)),
             carol: space.person(nth(people, 2)),
             dave: space.person(nth(people, 3)),
-            agent: space.as(principal.installation.reference(ids.space, world.agent)),
+            app: space.as(principal.installation.reference(ids.space, world.app)),
         };
 
         return new TestActivity({ space, simulation, actors, callers });
     }
 
-    /** Install articles and the agent, sign the people up and let them read the space. */
+    /** Install articles and the app, sign the people up and let them read the space. */
     static async write(space: TestSpace): Promise<ActivityWorld> {
-        // install each package in dependency order, then the agent
+        // install each package in dependency order, then the app
         await space.serve();
         for (const installed of PACKAGES) {
             await space.install(installed.build);
         }
-        const agent = await space.install(await MemoryBuild.of(AGENT, [], testHost().crypto));
+        const app = await space.install(await MemoryBuild.of(APP, [], testHost().crypto));
 
         // serve again, as the machine does once installations change, and sign the people up
         await space.serve();
@@ -165,29 +162,19 @@ export class TestActivity implements AsyncDisposable {
             PEOPLE.map((name) => space.universe.signIn(TestActivity.#email(name))),
         );
 
-        // let the people and the agent read the space through a role
+        // let the people and the app read the space through a role
         const readers = [
             ...people.map((person) => person.subject),
-            principal.installation.reference(space.id, agent),
+            principal.installation.reference(space.id, app),
         ];
         await space.role("reader", [account.space.permission("read")], readers);
 
-        return { agent };
+        return { app };
     }
 
     /** Address a person reading the space by name. */
     static #email(name: (typeof PEOPLE)[number]): string {
         return `${name}@example.test`;
-    }
-
-    /** Refer to a person or installation as texts mention it. */
-    static #mentioned(
-        kind: typeof principal.user | typeof principal.installation,
-        id: string,
-    ): Mentioned {
-        const scope = kind === principal.user ? Scope.universe.id : ids.space;
-
-        return kind.reference(scope, id);
     }
 
     /** Refer to a host as its attachments' parent. */

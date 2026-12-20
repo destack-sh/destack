@@ -6,7 +6,7 @@ test("react once per emoji", async () => {
     await using fixture = await TestActivity.open();
     const { scope, actors } = fixture;
 
-    // share an article with a commenter, an agent commenting on it and a viewer, and start a thread
+    // share an article with a commenter, an app commenting on it and a viewer, and start a thread
     const draft = await fixture.call(
         "alice",
         article.call("create", { ...scope, title: "Launch plan" }),
@@ -26,7 +26,7 @@ test("react once per emoji", async () => {
             ...scope,
             id: draft.id,
             relation: "commenter",
-            subject: actors.agent,
+            subject: actors.app,
         }),
     );
     await fixture.call(
@@ -47,7 +47,7 @@ test("react once per emoji", async () => {
         }),
     );
 
-    // let the commenter react to the article once per emoji, and the agent too
+    // let the commenter react to the article once per emoji, and the app too
     const thumbs = await fixture.call(
         "bob",
         reaction.call("create", {
@@ -81,7 +81,7 @@ test("react once per emoji", async () => {
         }),
     );
     await fixture.call(
-        "agent",
+        "app",
         reaction.call("create", {
             scope: scope.spaceId,
             ...TestActivity.host(article, draft.id),
@@ -89,7 +89,7 @@ test("react once per emoji", async () => {
         }),
     );
     await fixture.call(
-        "agent",
+        "app",
         reaction.call("create", {
             scope: scope.spaceId,
             ...TestActivity.host(comment, first.id),
@@ -134,9 +134,9 @@ test("react once per emoji", async () => {
     // take back a reaction only as its author
     expect(
         await refusal(
-            fixture.call("agent", reaction.call("delete", { scope: scope.spaceId, id: thumbs.id })),
+            fixture.call("app", reaction.call("delete", { scope: scope.spaceId, id: thumbs.id })),
         ),
-    ).toEqual(fixture.forbidden("agent", "reaction.delete", thumbs.id));
+    ).toEqual(fixture.forbidden("app", "reaction.delete", thumbs.id));
     await fixture.call("bob", reaction.call("delete", { scope: scope.spaceId, id: thumbs.id }));
     const reactions = (await fixture.list("bob", reaction)).map((row) => [
         row.parent.type,
@@ -145,8 +145,8 @@ test("react once per emoji", async () => {
     ]);
     expect(reactions).toEqual([
         ["article", "👨🏻‍❤️‍💋‍👨🏼", actors.bob.id],
-        ["article", "👍", actors.agent.id],
-        ["comment", "🎉", actors.agent.id],
+        ["article", "👍", actors.app.id],
+        ["comment", "🎉", actors.app.id],
     ]);
     expect(
         (await fixture.call("bob", article.call("get", { ...scope, id: draft.id }))).reactionCount,

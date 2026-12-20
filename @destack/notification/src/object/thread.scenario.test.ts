@@ -2,7 +2,8 @@ import { nth, present, schema } from "@destack/schema";
 import { notice, subscription } from "./index.ts";
 import { expect, test } from "@destack/test";
 import { comment, TextSpan } from "@destack/object";
-import { type Actor, article, type Mentioned, TestActivity } from "../test/index.ts";
+import { type Actor, article, TestActivity } from "../test/index.ts";
+import type { Subject } from "@destack/sync";
 
 test("notify mentions and replies", async () => {
     await using fixture = await TestActivity.open();
@@ -239,7 +240,7 @@ test("subscribe thread participants", async () => {
             ...scope,
             id: draft.id,
             relation: "viewer",
-            subject: actors.agent,
+            subject: actors.app,
         }),
     );
     await fixture.call(
@@ -259,7 +260,7 @@ test("subscribe thread participants", async () => {
                 mentionOf(actors.carol),
                 { text: " and " },
                 mentionOf(actors.dave),
-                { text: ", see the agent's notes" },
+                { text: ", see the app's notes" },
             ],
         }),
     );
@@ -306,7 +307,7 @@ test("subscribe thread participants", async () => {
         ],
     ]);
 
-    // unsubscribe from the thread by deleting, and subscribe only principals an edit mentions for the first time
+    // subscribe the people an edit mentions first, never an app
     const kept = nth(await fixture.list("carol", subscription), 1);
     await fixture.call(
         "carol",
@@ -321,15 +322,13 @@ test("subscribe thread participants", async () => {
             scope: scope.spaceId,
             id: answer.id,
             field: "body",
-            edits: [
-                { insert: { type: "mention", value: actors.agent }, run: "bob.edit", start: 0 },
-            ],
+            edits: [{ insert: { type: "mention", value: actors.app }, run: "bob.edit", start: 0 }],
         }),
     );
     await fixture.simulation.idle();
-    expect([await subscriptions("carol"), await subscriptions("agent")]).toEqual([
+    expect([await subscriptions("carol"), await subscriptions("app")]).toEqual([
         [["comment", "mention"]],
-        [["comment", "mention"]],
+        [],
     ]);
 
     // subscribe a principal to each new reply that mentions it
@@ -350,6 +349,6 @@ test("subscribe thread participants", async () => {
 });
 
 /** Mention a principal in a text, as a rich text's mention node. */
-function mentionOf(subject: Mentioned): TextSpan {
+function mentionOf(subject: Subject): TextSpan {
     return { node: { type: "mention", value: subject } };
 }
