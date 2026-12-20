@@ -24,10 +24,12 @@ const BROWSER: ReadonlySet<string> = new Set([
     "frame",
     "object-activity",
     "object-chip",
+    "object-embed",
     "object-layout",
     "object-phase",
     "object-picture",
     "object-share",
+    "object-upload",
 ]);
 
 /** The component directories the package exports with examples, outside its styles. */
