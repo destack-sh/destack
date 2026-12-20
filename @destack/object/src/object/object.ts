@@ -4034,6 +4034,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return inArray(this.table[TABLE].column("id"), [...ids]);
     }
 
+    /** Whether the objects attach to any host, as comments and updates do. */
+    get isAttachment(): boolean {
+        return this.parent?.object === "any";
+    }
+
     /** Take these objects as attachments of a host, many to each, a property once labeled. */
     attach(
         options: AttachmentOptions,
