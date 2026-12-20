@@ -154,7 +154,10 @@ export const repository = defineObject(
         owner: "account",
         fields: {
             /** The account owning the repository. */
-            account: field.reference(account).relate("account"),
+            account: field
+                .reference(account)
+                .relate("account")
+                .labeled(t.context("label")`account`),
             /** The account-local name. */
             name: field.string(RepositoryName).labeled(t.context("label")`name`),
             /** Who can read and pull it: anyone, anyone with its name, or its account alone. */
@@ -163,17 +166,32 @@ export const repository = defineObject(
                 .default("private")
                 .labeled(t.context("label")`visibility`),
             /** Where the authoritative history lives. */
-            hosting: field.enum(HOSTINGS),
+            hosting: field.enum(HOSTINGS).labeled(t.context("label")`hosting`),
             /** The machine that hosts a machine repository and reports its references. */
-            machine: field.reference(principal.machine).optional(),
+            machine: field
+                .reference(principal.machine)
+                .optional()
+                .labeled(t.context("label")`machine`),
             /** A platform repository's storage provider, such as local or cloudflare-artifacts. */
-            provider: field.string().optional(),
+            provider: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`provider`),
             /** The credential-free clone URL. */
-            remote: field.string().optional(),
+            remote: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`remote`),
             /** The branch of the origin's HEAD, including refs/heads/, as last observed. */
-            defaultReference: field.string().optional(),
+            defaultReference: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`default branch`),
             /** How the platform authenticates to a Git remote. */
-            authentication: field.enum(AUTHENTICATIONS).optional(),
+            authentication: field
+                .enum(AUTHENTICATIONS)
+                .optional()
+                .labeled(t.context("label")`authentication`),
         },
         indexes: {
             name: {

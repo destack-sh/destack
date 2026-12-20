@@ -78,24 +78,38 @@ export const packageObject = defineObject(
         owner: "account",
         fields: {
             /** The account publishing the package. */
-            account: field.reference(account).relate("account"),
+            account: field
+                .reference(account)
+                .relate("account")
+                .labeled(t.context("label")`account`),
             /** The npm package name within the account's scope. */
-            name: field.string(
-                schema
-                    .string()
-                    .max(NAME_LENGTH)
-                    .regex(/^[a-z0-9][a-z0-9._-]*$/u),
-            ),
+            name: field
+                .string(
+                    schema
+                        .string()
+                        .max(NAME_LENGTH)
+                        .regex(/^[a-z0-9][a-z0-9._-]*$/u),
+                )
+                .labeled(t.context("label")`name`),
             /** Who can read the package, and whether it is listed to them. */
-            visibility: field.enum(VISIBILITIES).default("unlisted"),
+            visibility: field
+                .enum(VISIBILITIES)
+                .default("unlisted")
+                .labeled(t.context("label")`visibility`),
             /** The role its last published release declares: an app, a library or a builtin. */
-            role: field.enum(PACKAGE_ROLES),
+            role: field.enum(PACKAGE_ROLES).labeled(t.context("label")`role`),
             /** The terms of the package's releases. */
             vocabulary: field.json(Vocabulary).default({}),
             /** The title its last published release declares, absent for a library. */
-            title: field.message().optional(),
+            title: field
+                .message()
+                .optional()
+                .labeled(t.context("label")`title`),
             /** What it does in one sentence, as its last release declares, absent for a library. */
-            description: field.message().optional(),
+            description: field
+                .message()
+                .optional()
+                .labeled(t.context("label")`description`),
         },
         key: "name",
         indexes: {
