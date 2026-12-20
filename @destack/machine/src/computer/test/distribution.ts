@@ -143,8 +143,10 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     readonly layer: BuildLayer;
     /** The dependency trees the run's computers and worlds share. */
     readonly trees: string;
+    /** Migrated SQLite templates by migration stamp, reused across a worker process. */
+    static readonly #templates = new Map<string, Promise<Uint8Array>>();
     /** The migrated SQLite templates by migration stamp, reused across the run's computers. */
-    readonly templates = new Map<string, Promise<Uint8Array>>();
+    readonly templates = TestDistribution.#templates;
     /** Imported root modules by image and specifier, reused across a worker process. */
     static readonly #modules = new Map<string, Promise<unknown>>();
     /** Imported root modules by image and specifier, reused across the run's computers. */
