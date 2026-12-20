@@ -668,6 +668,7 @@ export const textEditorDragLine = defineScenario({
         },
         {
             pointerUp: {},
+            then: [{ names: { role: "checkbox" }, is: ["Book the venue", "Pick a date"] }],
         },
     ],
 });

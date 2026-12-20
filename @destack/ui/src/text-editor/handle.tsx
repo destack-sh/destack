@@ -221,8 +221,10 @@ export class TextEditorHandleState {
                         editor.state.moveTo(before);
                     }
 
-                    // hide the grip until the pointer moves
-                    this.hide();
+                    // stand beside the moved line
+                    const { state } = editor;
+                    this.#setLine(state.lineIndex(state.from()));
+                    this.#setCell(undefined);
                 },
             },
             manager,
@@ -399,13 +401,13 @@ export class TextEditorHandleState {
         return position;
     }
 
-    /** Read the dragged line's, row's or column's element, for its preview. */
+    /** Read the dragged block's, row's or column's element, for its preview. */
     lifted(): HTMLElement | undefined {
-        // show a dragged row or column, else the line
+        // show a dragged row or column, else the block with its marker
         const dragged = untrack(this.manager.operation)?.draggable;
         const table = Object.values(this.tables).find((each) => each.draggable.id === dragged);
 
-        return table === undefined ? this.lineElement(untrack(this.line)) : table.lifted();
+        return table === undefined ? this.element("line") : table.lifted();
     }
 
     /** Measure the lines at drag start or scroll. */
@@ -446,13 +448,18 @@ export class TextEditorHandleState {
             return undefined;
         }
 
-        // draw between the lines
-        const { left, width } = content.getBoundingClientRect();
-        const after = this.#boxes[target.index]?.box;
-        const before = this.#boxes[target.index - 1]?.box;
-        const y = after === undefined ? (before?.bottom ?? 0) : after.top;
+        // draw between the lines, across the block the drop lands next to
+        const after = this.#boxes[target.index];
+        const before = this.#boxes[target.index - 1];
+        const y = after === undefined ? (before?.box.bottom ?? 0) : after.box.top;
+        const beside = after ?? before;
 
-        return { x: left, y: y - 1, width, height: 2 };
+        // span the block from its marker, at its depth, else the text
+        const line = this.lineElement(beside?.index);
+        const block = (line?.closest("li") ?? line ?? content).getBoundingClientRect();
+        const end = (line ?? content).getBoundingClientRect().right;
+
+        return { x: block.left, y: y - 1, width: end - block.left, height: 2 };
     }
 
     /** Show each grip beside what it stands for, else hide it; hide all when not shown. */
