@@ -2838,7 +2838,7 @@ test("follow root and partition chains", async () => {
         const entries = await subscriber.subscriptions(storage.database.snapshot());
 
         return entries.map((entry) => {
-            const publisher = subscriber.publisher(entry.home);
+            const publisher = present(subscriber.publisher, "the publisher")(entry.home);
 
             return [
                 entry.subscription.name,

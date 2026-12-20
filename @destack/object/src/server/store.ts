@@ -255,8 +255,8 @@ export interface Subscriber {
         view: Snapshot,
         changes?: readonly Change[],
     ) => Promise<readonly SubscriberEntry[]>;
-    /** Open the publisher streaming a home's replicas. */
-    readonly publisher: (home: string) => sync.Publisher;
+    /** Open a home's publisher, absent in a root store. */
+    readonly publisher?: (home: string) => sync.Publisher;
     /** The remote taking the store's changes to replicated rows, absent for none. */
     readonly remote: ObjectRemote | undefined;
 }
@@ -1277,7 +1277,7 @@ export class ObjectStore {
         remote: ObjectRemote | undefined,
         publisher: ((home: string) => sync.Publisher) | undefined,
     ): Subscriber | undefined {
-        // leave a root store, which follows nothing, without a subscriber
+        // skip the subscriber of a root store without follows
         if (this.#catalog.follows.length === 0 && remote === undefined && publisher === undefined) {
             return undefined;
         }
@@ -1285,10 +1285,13 @@ export class ObjectStore {
         // place the replicas in the store's scope, toward each scope's home
         const target = this.scope;
 
-        // follow the current catalog's shapes, the followed ones and the chains
+        // open homes through the publisher or the remote
+        const open = publisher ?? (remote === undefined ? undefined : (_home: string) => remote);
+
+        // follow the catalog's shapes and chains
         return {
             remote,
-            publisher: (home) => publisher?.(home) ?? present(remote, `the publisher of ${home}`),
+            ...(open === undefined ? {} : { publisher: open }),
             subscriptions: async (view, changes) => {
                 // read the active followers once
                 const followers = await this.#liveFollowers(view);
@@ -2059,9 +2062,9 @@ export class ObjectStore {
                         await this.source.broadcast(scope, object, event, callerOf(signer));
                     } else {
                         const publisher = present(
-                            this.subscriber,
-                            `the home of '${object.type}'`,
-                        ).publisher(scope);
+                            this.subscriber?.publisher,
+                            `the publisher of '${object.type}'`,
+                        )(scope);
                         const remote = present(
                             ObjectRemote.is(publisher) ? publisher : undefined,
                             `the remote toward the home of '${object.type}'`,

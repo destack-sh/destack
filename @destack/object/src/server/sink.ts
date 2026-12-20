@@ -414,7 +414,10 @@ export class ObjectSink {
 
         return rows.map((row) => ({
             subscription: row.subscription,
-            publisher: subscriber.publisher(present(row.home, `the home of replica ${row.key}`)),
+            publisher: present(
+                subscriber.publisher,
+                `the publisher of replica ${row.key}`,
+            )(present(row.home, `the home of replica ${row.key}`)),
             replica: this.store.source.buildReplica(row.subscription),
         }));
     }
@@ -791,7 +794,10 @@ export class ObjectSink {
         following: Following,
     ): Promise<void> {
         // read the replica and its publisher
-        const publisher = subscriber.publisher(present(request.home, `the home of ${request.key}`));
+        const publisher = present(
+            subscriber.publisher,
+            `the publisher of ${request.key}`,
+        )(present(request.home, `the home of ${request.key}`));
         const replica = this.store.source.buildReplica(request.subscription);
         const publication = this.store.source.publication(request.subscription);
         const { audience } = publication;

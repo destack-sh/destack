@@ -81,7 +81,9 @@ test("subscribe fixed and row shapes", async () => {
                 scope: subscription.scope,
                 target: subscription.target,
                 parameters: subscription.parameters,
-                isScopePublisher: subscriber.publisher(home) === publishers.get(subscription.scope),
+                isScopePublisher:
+                    present(subscriber.publisher, "the publisher")(home) ===
+                    publishers.get(subscription.scope),
             }),
         );
     const first = await listed();
