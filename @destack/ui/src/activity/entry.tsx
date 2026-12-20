@@ -30,7 +30,7 @@ import {
 } from "../composer/index.ts";
 import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
-import { stroke } from "@destack/theme/tokens.stylex";
+import { color, space, stroke } from "@destack/theme/tokens.stylex";
 import { swatches } from "@destack/theme/swatch";
 import {
     ObjectChip,
@@ -73,6 +73,17 @@ const styles = style.create({
     // set a thread's button at the end of its line
     end: {
         marginInlineStart: "auto",
+    },
+    // split each reply from the comment above by a hairline
+    reply: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[1],
+        marginBlockStart: space[1],
+        paddingBlockStart: space[2],
+        borderBlockStartWidth: stroke.border,
+        borderBlockStartStyle: "solid",
+        borderBlockStartColor: color.border,
     },
     // ring the thread the person points at in the hue of its text
     focused: (mark: string) => ({
@@ -294,7 +305,7 @@ export function ActivityThreadCard(properties: {
                     {/* Replies */}
                     <For each={properties.replies} keyed={(reply) => reply.id}>
                         {(reply) => (
-                            <>
+                            <div {...style.attrs(styles.reply)}>
                                 <ActivityLine>
                                     <ActivityActor>
                                         <ObjectChip reference={reply().author}>
@@ -310,7 +321,7 @@ export function ActivityThreadCard(properties: {
                                     </ActivityTime>
                                 </ActivityLine>
                                 <ActivityCommentBody body={reply().body} />
-                            </>
+                            </div>
                         )}
                     </For>
 
@@ -326,7 +337,7 @@ export function ActivityThreadCard(properties: {
                                     }
                                 }}
                             >
-                                <ComposerFrame size="sm">
+                                <ComposerFrame size="sm" variant="muted">
                                     <ComposerInput
                                         name={COMMENT_FIELD}
                                         aria-label={locale().render(t.context("label")`Reply`)}
