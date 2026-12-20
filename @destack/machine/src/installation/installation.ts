@@ -8,6 +8,7 @@ import {
     installationRevision,
     Build,
     DEPLOYED_CONDITION,
+    PLANNED_CONDITION,
     InstallationPresentation,
 } from "@destack/installation/object";
 import type accountPackage from "@destack/account/package";
@@ -25,6 +26,7 @@ import {
     PRESENT,
 } from "@destack/access";
 import {
+    SYNCED,
     type MethodCall,
     type MethodCallOf,
     type ObjectType,
@@ -189,18 +191,24 @@ export function implementInstallations(options: InstallationOptions) {
                                   pending,
                               )
                             : call.target;
-                    if (target === undefined) {
-                        return stored(call);
+                    // record a pulled release as the space's build, which it runs unless the call requests another
+                    if (target !== undefined) {
+                        const application = new InstallationController(target, options);
+                        const built =
+                            pulled === null ? undefined : await application.record(call, pulled);
+                        const runs = call.input.build ?? built?.id;
+
+                        // reconcile it at the build it runs, committing any pending fields in the same observe
+                        await application.reconcile(call, runs, pending);
                     }
 
-                    // record a pulled release as the space's build, which it runs unless the call requests another
-                    const application = new InstallationController(target, options);
-                    const built =
-                        pulled === null ? undefined : await application.record(call, pulled);
-                    const runs = call.input.build ?? built?.id;
-
-                    // reconcile it at the build it runs, committing any pending fields in the same observe
-                    await application.reconcile(call, runs, pending);
+                    // record the installation planned in the same mutation
+                    await call.observe(
+                        installation,
+                        call.target,
+                        { decision: { status: "true", reason: SYNCED, message: "" } },
+                        PLANNED_CONDITION,
+                    );
 
                     return stored(call);
                 },

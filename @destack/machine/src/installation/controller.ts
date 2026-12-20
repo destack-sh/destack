@@ -472,12 +472,8 @@ export class InstallationController {
         targets: readonly Installation[],
         reconciliation: Reconciliation,
     ): Promise<boolean> {
-        // build reconcile, observe and finalize calls for every pending installation
-        const planned: Report = { decision: { status: "true", reason: SYNCED, message: "" } };
+        // build reconcile and finalize calls for every pending installation
         const calls = targets.flatMap((target) => {
-            const observe = Report.isRecorded(target, planned, PLANNED_CONDITION)
-                ? []
-                : [Report.call(installation, target, planned, PLANNED_CONDITION)];
             const finalize =
                 target.deletedAt === null
                     ? []
@@ -488,11 +484,7 @@ export class InstallationController {
                           }),
                       ];
 
-            return [
-                installation.call("reconcile", installation.target(target)),
-                ...observe,
-                ...finalize,
-            ];
+            return [installation.call("reconcile", installation.target(target)), ...finalize];
         });
         const context = ObjectController.context(
             store,
@@ -523,15 +515,10 @@ export class InstallationController {
         // target its revision and record the plan in one mutation
         const { scope: telemetry } = served.machine;
         const { attributes } = new InstallationTarget(target, served);
-        const planned: Report = { decision: { status: "true", reason: SYNCED, message: "" } };
-        const observe = Report.isRecorded(target, planned, PLANNED_CONDITION)
-            ? []
-            : [Report.call(installation, target, planned, PLANNED_CONDITION)];
         try {
             await telemetry.span("destack.installation.plan", attributes, () =>
                 reconciliation.mutate([
                     installation.call("reconcile", installation.target(target)),
-                    ...observe,
                 ]),
             );
 
@@ -1345,16 +1332,12 @@ export class InstallationController {
                 isRetargeted = true;
                 const hosted = selected.isDistribution ? { hostImage: chosen.image } : {};
                 const desired = installationRevision.reference(target.scope, revision.id);
-                await call.mutate(call.self, [
-                    Report.call(
-                        installation,
-                        target,
-                        {
-                            fields: { ...pending, desired, ...hosted },
-                        },
-                        DEPLOYED_CONDITION,
-                    ),
-                ]);
+                await call.observe(
+                    installation,
+                    target,
+                    { fields: { ...pending, desired, ...hosted } },
+                    DEPLOYED_CONDITION,
+                );
 
                 return isRetargeted;
             }
@@ -1362,9 +1345,7 @@ export class InstallationController {
 
         // flush any pending presentation or version fields when no new revision was targeted
         if (Object.keys(pending).length > 0) {
-            await call.mutate(call.self, [
-                Report.call(installation, target, { fields: pending }, DEPLOYED_CONDITION),
-            ]);
+            await call.observe(installation, target, { fields: pending }, DEPLOYED_CONDITION);
         }
 
         return isRetargeted;
