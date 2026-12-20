@@ -192,6 +192,7 @@ function connect(
             "menu.run": () => undefined,
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
             "app.set": (shown) => void called.apps.push(shown),
+            "appearance.set": () => undefined,
             "sync.dismiss": ({ id }) => {
                 called.dismissed.push(id);
 

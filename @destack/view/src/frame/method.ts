@@ -1,7 +1,7 @@
 import { Failure } from "@destack/error";
 import { IconName } from "@destack/icon";
 import { Shortcut } from "@destack/locale";
-import { Glyph, Icon, Keybinding, ObjectSync } from "@destack/object";
+import { Glyph, Icon, Keybinding, ObjectAppearance, ObjectSync } from "@destack/object";
 import { ObjectReference, Refusal } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
 import { Format, schema } from "@destack/schema";
@@ -15,7 +15,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 21, oldest: 21 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 22, oldest: 22 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -225,6 +225,14 @@ export const FRAME_METHODS = {
     }),
     /** Set the app as the person's space presents it. */
     "app.set": FrameMethod.define({ from: "shell", parameters: FrameApp }),
+    /** Set how an object the app follows appears, null while the person cannot read it. */
+    "appearance.set": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({
+            object: ObjectReference,
+            appearance: ObjectAppearance.schema.nullable(),
+        }),
+    }),
     /** Set the entry the app shows. */
     "navigation.entry": FrameMethod.define({ from: "shell", parameters: FrameEntry }),
     /** Ask the app to move to its route showing an object, as a navigation of its own. */
@@ -378,6 +386,16 @@ export const FRAME_METHODS = {
         from: "frame",
         parameters: schema.object({}),
         result: schema.object({ principals: schema.array(MenuChoice) }),
+    }),
+    /** Follow how an object appears to the person, the shell setting each change. */
+    "appearance.follow": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({ object: ObjectReference }),
+    }),
+    /** Stop following how an object appears. */
+    "appearance.unfollow": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({ object: ObjectReference }),
     }),
     /** Start an action of the shell where the person is, once the app closes. */
     "action.start": FrameMethod.define({

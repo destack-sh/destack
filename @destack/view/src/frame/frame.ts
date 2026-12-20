@@ -2,10 +2,19 @@ import { Failure } from "@destack/error";
 import type { DeclarationReference } from "@destack/package/declare";
 import { t } from "@destack/locale";
 import type { ViewPanel, ViewPath } from "@destack/package/manifest";
-import type { ObjectReference } from "@destack/sync";
+import { ObjectReference } from "@destack/sync";
 import { canonicalize, type JsonObject, type JsonValue, present } from "@destack/schema";
 import { createContext, useContext } from "../solid/context.ts";
-import { type Accessor, createEffect, createSignal, untrack } from "../solid/reactive.ts";
+import {
+    type Accessor,
+    createEffect,
+    createRoot,
+    createSignal,
+    getOwner,
+    runWithOwner,
+    untrack,
+} from "../solid/reactive.ts";
+import { useObjectAppearance } from "../scope/appearance.ts";
 import type { ActionAnswer, ActionRegistry } from "../page/action.ts";
 import { StatusRegistry, type StatusEntry } from "../status/status.ts";
 import type { SettingPreview } from "../setting/preview.ts";
@@ -127,6 +136,10 @@ export class Frame {
     #channel = Promise.withResolvers<FrameChannel<"shell">>();
     /** The log of the app's open channel. */
     #log: Log | null = null;
+    /** The owner the frame is created under, which follows the objects the app shows. */
+    readonly #owner = getOwner();
+    /** What ends the following of each object the app shows, by key. */
+    readonly #followed = new Map<string, () => void>();
     /** Whether the app opened a channel since it last loaded. */
     #isOpen = false;
     /** The edge the focus enters the app at once it shows, none while nothing waits. */
@@ -251,6 +264,8 @@ export class Frame {
                     MenuChoice.of(each, null),
                 ),
             }),
+            "appearance.follow": ({ object }) => this.#follow(object),
+            "appearance.unfollow": ({ object }) => this.#unfollow(object),
             "action.start": ({ action }: { readonly action: DeclarationReference }) =>
                 this.#shell.start(action),
             "frame.close": () => this.#shell.close(),
@@ -357,7 +372,11 @@ export class Frame {
         log.info("destack.frame.opened", this.#attributes());
         this.#log = log;
 
-        // forget what the app said before, and forward the shell's keybindings and lifecycle
+        // forget what the app said and followed before, and forward the shell's keybindings and lifecycle
+        for (const dispose of this.#followed.values()) {
+            dispose();
+        }
+        this.#followed.clear();
         this.#set.failure(null);
         this.#set.isShown(false);
         this.statuses.clear();
@@ -379,6 +398,41 @@ export class Frame {
         }
         this.#channel.resolve(channel);
         this.#isOpen = true;
+    }
+
+    /** Follow how an object the app shows appears, setting each change on its latest channel. */
+    #follow(object: ObjectReference): void {
+        // follow it once, under the owner the frame lives in
+        const key = ObjectReference.key(object);
+        if (this.#followed.has(key)) {
+            return;
+        }
+        const owner = present(this.#owner, "the owner of a frame");
+        const dispose = runWithOwner(owner, () =>
+            createRoot((stop) => {
+                const appearance = useObjectAppearance(() => object);
+                createEffect(appearance, (shown) => {
+                    this.#channel.promise
+                        .then((channel) =>
+                            channel.notify("appearance.set", {
+                                object,
+                                appearance: shown ?? null,
+                            }),
+                        )
+                        .catch(reportError);
+                });
+
+                return stop;
+            }),
+        );
+        this.#followed.set(key, dispose);
+    }
+
+    /** Stop following how an object appears. */
+    #unfollow(object: ObjectReference): void {
+        const key = ObjectReference.key(object);
+        this.#followed.get(key)?.();
+        this.#followed.delete(key);
     }
 
     /** Ask the app to move to its route showing an object after it opens a channel. */

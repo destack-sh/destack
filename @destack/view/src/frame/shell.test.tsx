@@ -142,6 +142,8 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
             "failure.show": (failure) => void failed.push(failure),
             "actions.read": () => ({ actions: [], objects: [] }),
             "principals.read": () => ({ principals: [] }),
+            "appearance.follow": () => undefined,
+            "appearance.unfollow": () => undefined,
             "action.start": ignore,
             "frame.close": ignore,
             "overlay.show": () => null,

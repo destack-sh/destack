@@ -53,6 +53,8 @@ function openPair(run: (action: DeclarationReference) => void) {
             "action.prompt": () => null,
             "actions.read": () => ({ actions: [], objects: [] }),
             "principals.read": () => ({ principals: [] }),
+            "appearance.follow": () => undefined,
+            "appearance.unfollow": () => undefined,
             "action.start": ignore,
             "frame.close": ignore,
             "overlay.show": () => null,
@@ -65,6 +67,7 @@ function openPair(run: (action: DeclarationReference) => void) {
         port2,
         {
             "app.set": ignore,
+            "appearance.set": ignore,
             "keybindings.forward": ignore,
             "setting.preview": ignore,
             "navigation.entry": ignore,

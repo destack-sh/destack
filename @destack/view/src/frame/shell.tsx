@@ -1,8 +1,8 @@
 import { Keyboard, t } from "@destack/locale";
-import { type Choice, defineAction } from "@destack/object";
+import { type Choice, defineAction, type ObjectAppearance } from "@destack/object";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, type JsonValue, present } from "@destack/schema";
-import type { ObjectReference } from "@destack/sync";
+import { ObjectReference } from "@destack/sync";
 import { type ActionRegistry, useActions } from "../page/action.ts";
 import { palette } from "../declare/action.ts";
 import type { BrowserEnvironment } from "@destack/environment/browser";
@@ -17,6 +17,7 @@ import { createComponent, type JSX } from "../solid/component.ts";
 import { createContext, useContext } from "../solid/context.ts";
 import {
     type Accessor,
+    createMemo,
     createEffect,
     createRoot,
     createSignal,
@@ -92,6 +93,16 @@ export class Shell {
     readonly navigation: FrameNavigation;
     /** The channel to the shell. */
     readonly #channel: FrameChannel<"frame">;
+    /** How many readers follow each object's appearance through the shell, by key. */
+    readonly #readers = new Map<string, number>();
+    /** How the followed objects appear as the shell last set them, by key. */
+    readonly #appearances: Accessor<ReadonlyMap<string, ObjectAppearance | null>>;
+    /** Change how the followed objects appear. */
+    readonly #setAppearances: (
+        change: (
+            appearances: ReadonlyMap<string, ObjectAppearance | null>,
+        ) => ReadonlyMap<string, ObjectAppearance | null>,
+    ) => void;
     /** Move the app to its route showing an object, which the outlet showing its routes gives. */
     #navigate = Promise.withResolvers<(object: ObjectReference) => void | Promise<void>>();
     /** Remove a refused change the shell dismisses, which the app's sync gives. */
@@ -125,6 +136,11 @@ export class Shell {
             ownedWrite: true,
             name: "shell app",
         });
+        const [appearances, setAppearances] = createSignal<
+            ReadonlyMap<string, ObjectAppearance | null>
+        >(new Map(), { ownedWrite: true, name: "shell appearances" });
+        this.#appearances = appearances;
+        this.#setAppearances = (change) => void setAppearances(change);
         this.keybindings = keybindings;
         this.lifecycle = lifecycle;
         this.app = app;
@@ -132,6 +148,13 @@ export class Shell {
         // answer the shell's calls: move, run actions, take focus, follow its keybindings, lifecycle and previews
         const handlers: FrameHandlers<"frame"> = {
             "app.set": (shown) => void setApp(shown),
+            "appearance.set": ({ object, appearance }) => {
+                // set it while the app still follows it
+                const key = ObjectReference.key(object);
+                if (this.#readers.has(key)) {
+                    this.#setAppearances((known) => new Map(known).set(key, appearance));
+                }
+            },
             "keybindings.forward": ({ keybindings: forwarded }) => void setKeybindings(forwarded),
             "navigation.entry": (entry) => this.navigation.show(entry),
             "object.show": async ({ object }) => {
@@ -313,6 +336,40 @@ export class Shell {
     /** Read the shell's actions where the person is, and the objects they selected there. */
     async actions(): Promise<FrameResult<"actions.read">> {
         return await this.#channel.request("actions.read", {});
+    }
+
+    /** Follow how an object appears through the shell while the caller lives, pending until set. */
+    appearance(object: ObjectReference): Accessor<ObjectAppearance | null> {
+        // count the reader, asking the shell to follow the object for the first
+        const key = ObjectReference.key(object);
+        const readers = (this.#readers.get(key) ?? 0) + 1;
+        this.#readers.set(key, readers);
+        if (readers === 1) {
+            this.#channel.notify("appearance.follow", { object });
+        }
+
+        // stop following it after its last reader
+        onCleanup(() => {
+            const left = (this.#readers.get(key) ?? 0) - 1;
+            this.#readers.set(key, left);
+            if (left === 0) {
+                this.#readers.delete(key);
+                this.#setAppearances((appearances) => {
+                    const next = new Map(appearances);
+                    next.delete(key);
+
+                    return next;
+                });
+                this.#channel.notify("appearance.unfollow", { object });
+            }
+        });
+
+        // read it as the shell last set it, pending until it does
+        return createMemo(() => {
+            const known = this.#appearances();
+
+            return known.has(key) ? (known.get(key) ?? null) : new Promise<never>(() => {});
+        });
     }
 
     /** Read the principals the person may mention from the shell. */
