@@ -1,7 +1,7 @@
 import { Message } from "@destack/locale";
 import { IconDeclaration } from "@destack/icon/declare";
 import * as accessExports from "@destack/access";
-import * as objectExports from "../index.ts";
+import * as objectExports from "./exports.ts";
 import { Policy, PolicySubject } from "@destack/access";
 import { TABLE, Table, DatabaseState, Placeholder } from "@destack/db";
 import {

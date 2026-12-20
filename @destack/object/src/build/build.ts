@@ -1,6 +1,15 @@
+import { join } from "node:path";
 import type { DeclarationDescription } from "@destack/package";
-import type { BuildExtension, Compilation, Plugin } from "@destack/package/build";
-import { OBJECT_KIND } from "../object/description.ts";
+import type {
+    BuildContext,
+    BuildDescription,
+    BuildExtension,
+    Compilation,
+    Plugin,
+} from "@destack/package/build";
+import { BuildListCache, BuildReader, MANIFEST_PATH } from "@destack/package/manifest";
+import { OBJECT_KIND, ObjectDescription } from "../object/description.ts";
+import { PackageDescription } from "../declare/description.ts";
 
 /** The entrypoint exporting a package's object types, which its device worker imports. */
 export const OBJECTS_ENTRYPOINT = "./objects";
@@ -27,7 +36,60 @@ export const objectExtension: BuildExtension = {
 
         return [objectsPlugin(declared, compilation)];
     },
+    describeBuild(context) {
+        return describeObjectBuild(context);
+    },
 };
+
+/** Classify a build's space role, protocols and static resource states from its declarations. */
+async function describeObjectBuild(context: BuildContext): Promise<BuildDescription> {
+    // leave packages with no declarations untouched
+    const { package: source, declarations, outputs, tree, environment } = context;
+    if (declarations.length === 0) {
+        return {};
+    }
+
+    // describe the tables of any declared object types with its dependencies' types
+    const own = ObjectDescription.installed(declarations);
+    let tables;
+    if (own.length > 0) {
+        const { files } = environment;
+        const directories = Object.entries(tree).filter(([name]) => name !== source.name);
+        const depended = await Promise.all(
+            directories.map(async ([, directory]) => {
+                // pass a directory without a build, such as an npm package's
+                if (!(await files.exists(join(directory, MANIFEST_PATH)))) {
+                    return [];
+                }
+
+                // read the build's declarations at its release's version
+                const reader = await BuildReader.openDirectory(
+                    directory,
+                    files,
+                    environment.crypto,
+                    new BuildListCache(),
+                );
+
+                return ObjectDescription.installed([
+                    ...(await reader.declarations()),
+                    ...(await reader.members()),
+                ]);
+            }),
+        );
+        tables = ObjectDescription.tables([...depended.flat(), ...own], [source.id]).tables;
+    }
+
+    // classify the build's space role, protocols and static resource states
+    const space = ObjectDescription.space(declarations, outputs);
+    const protocols = PackageDescription.find(declarations)?.protocols ?? [];
+    const states = ObjectDescription.states(declarations, tables);
+
+    return {
+        ...(space === undefined ? {} : { space }),
+        ...(protocols.length === 0 ? {} : { protocols }),
+        ...(Object.keys(states).length === 0 ? {} : { states }),
+    };
+}
 
 /** Resolve and write the generated module exporting each object type under its declaration name. */
 function objectsPlugin(
