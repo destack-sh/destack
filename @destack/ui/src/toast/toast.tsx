@@ -495,19 +495,25 @@ export const Toaster = defineComponent({
         let stack: HTMLElement | undefined;
 
         // stand the newest toasts, the ones sliding out beside them
-        const staying = createMemo(() =>
-            manager.toasts().filter((entry) => !manager.leaving().has(entry.id)),
+        const staying = createMemo(
+            () => manager.toasts().filter((entry) => !manager.leaving().has(entry.id)),
+            { equals: isSameEntries },
         );
-        const inView = createMemo(() => staying().slice(0, toaster.visibleToasts));
+        const inView = createMemo(() => staying().slice(0, toaster.visibleToasts), {
+            equals: isSameEntries,
+        });
 
         // render as many past them, which fade out and come back as newer ones leave
-        const shown = createMemo(() => {
-            const rendered = new Set(staying().slice(0, 2 * toaster.visibleToasts));
+        const shown = createMemo(
+            () => {
+                const rendered = new Set(staying().slice(0, 2 * toaster.visibleToasts));
 
-            return manager
-                .toasts()
-                .filter((entry) => rendered.has(entry) || manager.leaving().has(entry.id));
-        });
+                return manager
+                    .toasts()
+                    .filter((entry) => rendered.has(entry) || manager.leaving().has(entry.id));
+            },
+            { equals: isSameEntries },
+        );
         const standing = new ToastStack(
             () => inView().map((entry) => entry.id),
             () => shown().map((entry) => entry.id),
@@ -938,3 +944,8 @@ function ToastButtons(properties: {
 
 /** The properties of a toaster, its native attributes included. */
 export type ToasterProperties = ComponentProperties<typeof Toaster>;
+
+/** Compare two lists of toasts by their entries, so a list equal to the one before stays. */
+function isSameEntries<Entry>(one: readonly Entry[], other: readonly Entry[]): boolean {
+    return one.length === other.length && one.every((entry, index) => entry === other[index]);
+}
