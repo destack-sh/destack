@@ -258,6 +258,11 @@ export const ObjectAppearance = {
             : present(type.readKey(row), `the key of a ${type.name}`);
     },
 
+    /** Read the word a command finds an object by: its key, else its identifier. */
+    word(type: ObjectType, row: JsonObject): string {
+        return type.readKey(row) ?? ObjectAppearance.identifier(type, row);
+    },
+
     /** Read the identifier people use for an object: its number's, such as TRK-214, else its id. */
     identifier(type: ObjectType, row: JsonObject): string {
         // read the id for a type without numbering, or an object waiting for its number
