@@ -19,10 +19,12 @@ import {
     type JSX,
     Show,
     useContext,
+    useView,
     useLocale,
 } from "@destack/view";
 import {
     Composer,
+    ComposerAddon,
     ComposerFooter,
     ComposerFrame,
     ComposerInput,
@@ -75,7 +77,7 @@ const styles = style.create({
     end: {
         marginInlineStart: "auto",
     },
-    // split each reply from the comment above by a hairline
+    // split each reply and the reply field from what is above by a hairline
     reply: {
         display: "flex",
         flexDirection: "column",
@@ -85,6 +87,17 @@ const styles = style.create({
         borderBlockStartWidth: stroke.border,
         borderBlockStartStyle: "solid",
         borderBlockStartColor: color.border,
+    },
+    // set the reply field beside the person's avatar
+    answer: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: space[2],
+    },
+    // give the reply field the room beside the avatar
+    field: {
+        flexGrow: 1,
+        minWidth: 0,
     },
     // ring the thread the person points at in the hue of its text
     focused: (mark: string) => ({
@@ -240,6 +253,7 @@ export function ActivityThreadCard(properties: {
 }): JSX.Element {
     // quote the text it comments on, where the activity reads it
     const locale = useLocale();
+    const view = useView();
     const threads = useContext(ActivityThreadsContext);
     const quote = () => {
         const selection = properties.first.selection;
@@ -336,13 +350,21 @@ export function ActivityThreadCard(properties: {
                                     }
                                 }}
                             >
-                                <ComposerFrame size="sm" variant="muted">
-                                    <ComposerInput
-                                        name={COMMENT_FIELD}
-                                        aria-label={locale().render(t.context("label")`Reply`)}
-                                        placeholder={locale().render(t.context("label")`Reply…`)}
-                                    />
-                                </ComposerFrame>
+                                <div {...style.attrs(styles.reply, styles.answer)}>
+                                    <ObjectAvatar reference={view().user} size="xs" />
+                                    <ComposerFrame size="sm" variant="plain" xstyle={styles.field}>
+                                        <ComposerInput
+                                            name={COMMENT_FIELD}
+                                            aria-label={locale().render(t.context("label")`Reply`)}
+                                            placeholder={locale().render(
+                                                t.context("label")`Reply…`,
+                                            )}
+                                        />
+                                        <ComposerAddon>
+                                            <ComposerSubmit size="sm" />
+                                        </ComposerAddon>
+                                    </ComposerFrame>
+                                </div>
                             </Composer>
                         )}
                     </Show>
