@@ -3,7 +3,10 @@ import { permission, subjectSet, union, type AccessExpression } from "@destack/a
 
 import type { Attachment } from "../object/object.ts";
 import type { TraitBehavior } from "./trait.ts";
-import { installedPackage } from "@destack/access";
+import { installedPackage, STANDARD_VERBS } from "@destack/access";
+
+/** The standard verbs, which an attachment never derives. */
+const STANDARD: ReadonlySet<string> = new Set(STANDARD_VERBS);
 
 /** Objects taking attachments of other types. */
 export const attachments: TraitBehavior<readonly Attachment[]> = {
@@ -60,6 +63,12 @@ export const attachments: TraitBehavior<readonly Attachment[]> = {
                         `object ${object.name} declares permission '${add}', so it must attach '${plural}' by '${add}'`,
                     );
                 }
+            }
+            // refuse deriving a standard verb
+            else if (STANDARD.has(add)) {
+                throw new TypeError(
+                    `object ${object.name} must declare permission '${add}' to take '${plural}'`,
+                );
             }
             // refuse a second attachment deriving the same permission
             else if (Object.hasOwn(attaching, add)) {
