@@ -39,6 +39,9 @@ export const OFFLINE_ACCESS = "offline_access";
 /** The media type of a posted form (RFC 6749 3.2). */
 const FORM_TYPE = "application/x-www-form-urlencoded";
 
+/** How long a grant may take before the token endpoint warns of it, in milliseconds. */
+const SLOW_GRANT_MILLISECONDS = 2000;
+
 /** A token request: its posted form and its headers, which may authenticate the client. */
 export interface TokenRequest {
     /** The posted form's fields. */
@@ -145,7 +148,7 @@ export class TokenEndpoint {
             throw OAuthError.of("GRANT_TYPE_INVALID", "grant_type is invalid: unsupported");
         }
 
-        // trace the grant with its type, package and partition
+        // trace the grant with its type, package and partition, warning if it stalls in flight
         const attributes = { "destack.oauth.grant_type": type };
         const traced = {
             ...attributes,
@@ -156,14 +159,31 @@ export class TokenEndpoint {
                 ? {}
                 : { "destack.oauth.partition": body["partition"] }),
         };
+        const { clock } = this.#options.environment;
 
         return this.#scope.span(
             "destack.oauth.grant",
             traced,
-            (span) =>
-                this.#grant(grant, { body, headers: request.headers }, span).catch(
-                    (error: unknown) => this.#refuse(error),
-                ),
+            async (span) => {
+                // warn once while the grant is still running past the slow threshold
+                const stop = new AbortController();
+                void clock
+                    .sleep(SLOW_GRANT_MILLISECONDS, stop.signal)
+                    .then(() => {
+                        this.#scope.log.warn("destack.oauth.slow", {
+                            ...traced,
+                            "destack.oauth.duration": SLOW_GRANT_MILLISECONDS,
+                        });
+                    })
+                    .catch(() => {});
+                try {
+                    return await this.#grant(grant, { body, headers: request.headers }, span).catch(
+                        (error: unknown) => this.#refuse(error),
+                    );
+                } finally {
+                    stop.abort();
+                }
+            },
             { duration: { attributes } },
         );
     }
@@ -255,7 +275,9 @@ export class TokenEndpoint {
         }
 
         // stamp the token with the universe's watermark
-        const watermark = await this.#options.objects.watermark(Scope.universe.id);
+        const watermark = await this.#scope.span("destack.oauth.watermark", {}, () =>
+            this.#options.objects.watermark(Scope.universe.id),
+        );
         const { credential } = issue.authentication;
         const authentication = {
             ...issue.authentication,

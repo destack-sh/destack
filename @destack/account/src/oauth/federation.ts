@@ -85,10 +85,12 @@ export class FederationVerifier {
         const trusted =
             issuer === undefined || subject === undefined
                 ? undefined
-                : await this.#database
-                      .snapshot()
-                      .read(client.table)
-                      .findFirst({ where: { issuer, subject, revokedAt: { isNull: true } } });
+                : await this.#scope.span("destack.federation.client", {}, () =>
+                      this.#database
+                          .snapshot()
+                          .read(client.table)
+                          .findFirst({ where: { issuer, subject, revokedAt: { isNull: true } } }),
+                  );
         if (issuer === undefined || subject === undefined || trusted === undefined) {
             throw OAuthError.of("GRANT_INVALID", "workflow is invalid: untrusted");
         }
@@ -103,7 +105,9 @@ export class FederationVerifier {
         }
 
         // verify the signature by the issuer's keys, and the token's issuer, subject, audience and times
-        const { keys, algorithms } = await this.#keys(issuer);
+        const { keys, algorithms } = await this.#scope.span("destack.federation.keys", {}, () =>
+            this.#keys(issuer),
+        );
         const { claims } = await Jwt.verify(
             token,
             keys,
@@ -135,7 +139,9 @@ export class FederationVerifier {
             JSON.stringify([trusted.id, claims.jti]),
             this.#environment.crypto,
         );
-        await new Nonce(digest, expiresAt).spend(this.#database, now);
+        await this.#scope.span("destack.federation.nonce", {}, () =>
+            new Nonce(digest, expiresAt).spend(this.#database, now),
+        );
 
         return {
             caller: Caller.of(principal.client.reference(Scope.universe.id, trusted.id)),
@@ -165,9 +171,13 @@ export class FederationVerifier {
 
     /** Discover an issuer's keys and algorithms, refusing a document of another issuer. */
     async #discover(issuer: string): Promise<IssuerKeys> {
-        // read the issuer's discovery document
-        const { network } = this.#environment;
-        const response = await network.fetch(new Request(`${issuer}${DISCOVERY_PATH}`));
+        // read the issuer's discovery document within the key timeout
+        const { network, clock } = this.#environment;
+        const response = await network.fetch(
+            new Request(`${issuer}${DISCOVERY_PATH}`, {
+                signal: clock.timeout(KEY_TIMEOUT_MILLISECONDS),
+            }),
+        );
         if (!response.ok) {
             await response.body?.cancel();
             throw OAuthError.of(
