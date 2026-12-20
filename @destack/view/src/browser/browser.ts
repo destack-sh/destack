@@ -142,6 +142,7 @@ class BrowserMount {
         const mounted: ViewMount = {
             context,
             clients,
+            relations: view.relations,
             open: async (scope, closing) => {
                 const opened = await scopes;
 

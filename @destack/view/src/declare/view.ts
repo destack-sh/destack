@@ -667,6 +667,9 @@ export class View<State extends schema.Object = schema.Object> {
         state: ReturnType<State["partial"]>;
     }>;
 
+    /** The relations between the view's object types, absent until first read. */
+    #relations: RelationGraph | undefined;
+
     /** Create a view from its package and definition. */
     constructor(owner: PackageVersion, definition: ViewDefinition<State>, state: State) {
         // copy the package and the definition
@@ -705,6 +708,13 @@ export class View<State extends schema.Object = schema.Object> {
         });
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the partial of a generic State is that State's own partial
         this.properties = properties as unknown as View<State>["properties"];
+    }
+
+    /** The relations between the view's object types, which type their rollups. */
+    get relations(): RelationGraph {
+        this.#relations ??= new RelationGraph(this.objects);
+
+        return this.#relations;
     }
 
     /** Load the code of the view's root, routes, panels and inspector. */

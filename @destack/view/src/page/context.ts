@@ -10,6 +10,7 @@ import type {
     ObjectStoreDescription,
 } from "@destack/object/client";
 import { ViewCategory } from "@destack/package";
+import { RelationGraph } from "@destack/object";
 import {
     CATEGORY_PARAMETER,
     HOST_PARAMETER,
@@ -30,6 +31,8 @@ export interface ViewMount {
     readonly context: ViewContext;
     /** The clients of the scopes the view opens, by scope: the server's, then the device's. */
     readonly clients: Accessor<ReadonlyMap<string, ObjectReplica>>;
+    /** The relations between the types the view opens, which type their rollups. */
+    readonly relations: RelationGraph;
     /** Open another space with the objects the view opens in spaces, until the signal aborts. */
     readonly open: (scope: string, signal: AbortSignal) => Promise<ObjectReplica>;
     /** Describe what the machine serves. */
@@ -67,10 +70,14 @@ export const ViewMount = {
         /** The page hosting the view, none by default. */
         readonly host?: ViewHost | null;
     }): ViewMount {
+        // relate the clients' types
+        const types = [...options.clients().values()].flatMap((client) => client.$objects.value);
+
         // refuse what only a browser reaches: its store, origin, connections and other spaces
         return {
             context: options.context,
             clients: options.clients,
+            relations: new RelationGraph(types),
             signal: options.signal,
             open: options.open ?? requireBrowser("open"),
             packages: options.packages ?? new Map(),
@@ -226,6 +233,13 @@ export function useTelemetry(): TelemetryScope {
 /** Follow the mounted view. */
 export function useMount(): Accessor<ViewMount> {
     return useContext(ViewMountContext);
+}
+
+/** Follow the relations between the types the mounted view opens. */
+export function useRelations(): Accessor<RelationGraph> {
+    const mount = useMount();
+
+    return () => mount().relations;
 }
 
 /** Follow what the host gives the mounted view. */
