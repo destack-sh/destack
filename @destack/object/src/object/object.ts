@@ -3092,10 +3092,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             parent: this.plural,
         });
 
+        // name it under the host, since each host offers its own
         return new Action(
-            attachment.package,
+            this.package,
             {
-                name: Action.nameOf(attachment, name),
+                name: Action.nameOf(this, `${Casing.camel(attachment.name)}.${name}`),
                 title: method.title,
                 icon: Method.icon(method),
             },
