@@ -59,6 +59,17 @@
         background-color: var(--destack-color-highlight);
     }
 
+    /* paint a previewed value over its text, in the colors the previewing element gives */
+    ::highlight(destack-preview) {
+        color: var(--destack-preview-text, currentcolor);
+        background-color: var(--destack-preview-tint, transparent);
+    }
+
+    /* show a preview in place of the selection it covers */
+    [data-preview] ::selection {
+        background-color: transparent;
+    }
+
     /* ring the focused element in the theme's ring color, off its edge by a border's width */
     :focus-visible {
         outline: var(--destack-stroke-ring) solid var(--destack-color-ring);
