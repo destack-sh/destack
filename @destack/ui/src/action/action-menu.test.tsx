@@ -54,7 +54,7 @@ function drawNotes() {
             onCleanup(
                 actions.handle(schedule, {
                     ...record("schedule"),
-                    chosen: () => ["2026-12-03"],
+                    current: () => ["2026-12-03"],
                 }),
             );
             onCleanup(actions.handle(duplicateItems, record("duplicate")));

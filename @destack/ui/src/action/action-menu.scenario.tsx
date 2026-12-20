@@ -119,7 +119,7 @@ function Notes(): JSX.Element {
     const selected = () => list.selection?.values() ?? [];
     onCleanup(
         actions.handle(putOn, {
-            chosen: (_input, element) => {
+            current: (_input, element) => {
                 // read the shelf the notes there share
                 const on = items.read(actions.places(element)) ?? [];
                 const shelves = notes().flatMap(({ id, shelf }) =>

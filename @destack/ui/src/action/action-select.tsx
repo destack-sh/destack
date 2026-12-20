@@ -81,7 +81,7 @@ export function ActionSelect<Inputs extends ActionInputs>(
         return element === undefined ? undefined : { action: properties.action, element };
     });
     // keep the last titles while the next ones load
-    const chosen = () => latest(() => own.chosen());
+    const chosen = () => latest(() => own.current());
 
     // show what it is set to, that its objects differ, else what stands for nothing
     const isMixed = () => own.values().length > 1;

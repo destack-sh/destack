@@ -112,14 +112,14 @@ function TaskProperties(): JSX.Element {
     onCleanup(
         actions.handle(changeStatus, {
             choices: () => STATUSES,
-            chosen: () => [status()],
+            current: () => [status()],
             run: ({ values }) => void setStatus(values.status),
         }),
     );
     onCleanup(
         actions.handle(assign, {
             choices: () => PEOPLE.map(({ name, icon }) => ({ value: name, title: name, icon })),
-            chosen: () => {
+            current: () => {
                 const current = person();
 
                 return current === undefined ? [] : [current];

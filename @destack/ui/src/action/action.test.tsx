@@ -598,7 +598,7 @@ function drawTask() {
                         { value: "todo", title: "To do" },
                         { value: "done", title: "Done" },
                     ],
-                    chosen: () => [status()],
+                    current: () => [status()],
                     target: () => "Pack",
                     run: ({ values }) => void setStatus(values.status),
                 }),

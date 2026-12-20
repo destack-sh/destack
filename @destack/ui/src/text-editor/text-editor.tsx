@@ -901,7 +901,7 @@ function onKind(
                 title: localization.render(kind.title),
                 icon: kind.icon,
             })),
-        chosen: () => {
+        current: () => {
             const kind = isTurned ? editor.kind() : undefined;
 
             return kind === undefined ? [] : [kind.id];
@@ -922,7 +922,7 @@ function onColor(
 ): (element: Element) => void {
     return handle(action, {
         isEnabled: () => editor.text.schema.marks.has(type.name),
-        chosen: () => {
+        current: () => {
             editor.lines();
 
             return [editor.state.markAt(type.name, editor.state.from()) ?? "default"];
