@@ -84,7 +84,7 @@ const task = defineObject(
 );
 
 /** One session on the task: what it changed, and its time. */
-type Session = Pick<Revision, "kind" | "edition" | "fields" | "texts" | "endedAt">;
+type Session = Pick<Revision, "kind" | "edition" | "fields" | "texts" | "share" | "endedAt">;
 
 /** Grace's and Ada's sessions on a task, newest first. */
 function sessions(now: number): { readonly by: string; readonly revision: Session }[] {
@@ -98,6 +98,7 @@ function sessions(now: number): { readonly by: string; readonly revision: Sessio
         edition: task.edition,
         fields,
         texts: [],
+        share: null,
         endedAt: now - hours * HOUR,
     });
 
