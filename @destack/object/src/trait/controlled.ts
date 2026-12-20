@@ -11,7 +11,7 @@ import {
 } from "@destack/db";
 import { Plan, RISKS } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
-import { STATE_ATTRIBUTE } from "@destack/environment";
+import { type Environment, STATE_ATTRIBUTE } from "@destack/environment";
 import { t } from "@destack/locale";
 import { Trashable } from "./trashable.ts";
 import { derivePermissions, type TraitBehavior, callableTrait } from "./trait.ts";
@@ -113,6 +113,85 @@ const controlledTrait: TraitBehavior<ControlledDefinition> = {
 /** Reconcile records with a controller. */
 export const controlled = callableTrait("controlled", controlledTrait, true);
 
+/** Build the status update for a condition's report on a controlled target. */
+function observeChanges(
+    context: {
+        readonly object: {
+            readonly name: string;
+            readonly table: Table;
+            readonly package: { readonly name: string; readonly version: string };
+        };
+        readonly environment: Environment;
+    },
+    target: {
+        readonly id: string;
+        readonly scope: string;
+        readonly generation: number;
+        readonly conditions: Readonly<Record<string, Condition>>;
+    },
+    input: {
+        readonly observedGeneration: number;
+        readonly condition: string;
+        readonly decision?: Report["decision"] | undefined;
+        readonly fields?: Readonly<Record<string, unknown>> | undefined;
+    },
+): Row {
+    // refuse an observation of a generation the record has not arrived at
+    const { observedGeneration, condition, decision, fields } = input;
+    const { object } = context;
+    const known = new Set(object.table[TABLE].fields);
+    const unknown = Object.keys(fields ?? {}).find((name) => !known.has(name));
+    if (observedGeneration > target.generation) {
+        throw ObjectError.of(
+            "GENERATION_CONFLICT",
+            `cannot reconcile ${object.name} at generation '${observedGeneration}': at '${target.generation}'`,
+        );
+    }
+    // refuse a field the object lacks, which writing would drop
+    else if (unknown !== undefined) {
+        throw ObjectError.of(
+            "OBSERVATION_INVALID",
+            `field '${unknown}' is invalid: must be a field of ${object.name}`,
+        );
+    }
+
+    // replace the condition unless it is older, keeping when it last changed
+    const previous = target.conditions[condition];
+    const isNewer =
+        decision !== undefined && observedGeneration >= (previous?.observedGeneration ?? 0);
+    const now = context.environment.clock.now();
+    const conditions =
+        decision === undefined || !isNewer
+            ? target.conditions
+            : {
+                  ...target.conditions,
+                  [condition]: Condition.of(previous, decision, observedGeneration, now),
+              };
+
+    // log the observation in the observing span
+    const { name, version } = object.package;
+    const { telemetry } = context.environment;
+    telemetry.loggers.getLogger(name, version).emit({
+        eventName: "destack.status.observed",
+        timestamp: now,
+        context: telemetry.context.active(),
+        attributes: {
+            [STATE_ATTRIBUTE]: `${object.name} ${target.scope}/${target.id}`,
+            "destack.status.generation": observedGeneration,
+            "destack.status.condition": condition,
+            "destack.status.status": decision?.status ?? "",
+            "destack.status.reason": decision?.reason ?? "",
+            "destack.status.message": decision?.message ?? "",
+            "destack.status.fields": Object.keys(fields ?? {}).join(","),
+        },
+    });
+
+    return {
+        ...Table.parse(object.table, fields === undefined ? {} : schema.jsonObject().parse(fields)),
+        conditions,
+    };
+}
+
 /** The columns, checks and methods of records a controller reconciles. */
 export const Controlled = {
     /** Declare the desired generation, the conditions and the finalizers' releases. */
@@ -166,6 +245,9 @@ export const Controlled = {
         ];
     },
 
+    /** Build the status update for a condition's report on a controlled target. */
+    observeChanges,
+
     /** Record a controller's decision on its target's condition at a generation. */
     observe: controlledMethod
         .mutation({
@@ -179,63 +261,9 @@ export const Controlled = {
                 condition: schema.string().min(1),
             }),
         })
-        .handle(async (context) => {
-            // refuse an observation of a generation the record has not arrived at
-            const { observedGeneration, condition, decision, fields } = context.input;
-            const { target, object } = context;
-            const known = new Set(object.table[TABLE].fields);
-            const unknown = Object.keys(fields ?? {}).find((name) => !known.has(name));
-            if (observedGeneration > target.generation) {
-                throw ObjectError.of(
-                    "GENERATION_CONFLICT",
-                    `cannot reconcile ${object.name} at generation '${observedGeneration}': at '${target.generation}'`,
-                );
-            }
-            // refuse a field the object lacks, which writing would drop
-            else if (unknown !== undefined) {
-                throw ObjectError.of(
-                    "OBSERVATION_INVALID",
-                    `field '${unknown}' is invalid: must be a field of ${object.name}`,
-                );
-            }
-
-            // replace the condition unless it is older, keeping when it last changed
-            const previous = target.conditions[condition];
-            const isNewer =
-                decision !== undefined && observedGeneration >= (previous?.observedGeneration ?? 0);
-            const now = context.environment.clock.now();
-            const conditions =
-                decision === undefined || !isNewer
-                    ? target.conditions
-                    : {
-                          ...target.conditions,
-                          [condition]: Condition.of(previous, decision, observedGeneration, now),
-                      };
-
-            // log the observation in the observing span
-            const { name, version } = object.package;
-            const { telemetry } = context.environment;
-            telemetry.loggers.getLogger(name, version).emit({
-                eventName: "destack.status.observed",
-                timestamp: now,
-                context: telemetry.context.active(),
-                attributes: {
-                    [STATE_ATTRIBUTE]: `${object.name} ${target.scope}/${target.id}`,
-                    "destack.status.generation": observedGeneration,
-                    "destack.status.condition": condition,
-                    "destack.status.status": decision?.status ?? "",
-                    "destack.status.reason": decision?.reason ?? "",
-                    "destack.status.message": decision?.message ?? "",
-                    "destack.status.fields": Object.keys(fields ?? {}).join(","),
-                },
-            });
-
-            // write the observed fields and the conditions
-            return context.updateStatus({
-                ...Table.parse(object.table, fields ?? {}),
-                conditions,
-            });
-        }),
+        .handle(async (context) =>
+            context.updateStatus(observeChanges(context, context.target, context.input)),
+        ),
 
     /** Release a deleted record as one of its finalizers, removing it once all released it. */
     finalize: controlledMethod

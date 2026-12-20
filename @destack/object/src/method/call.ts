@@ -99,7 +99,7 @@ import { Orderable, orderable } from "../trait/orderable.ts";
 import { Property } from "../property/property.ts";
 import { template } from "../template/template.ts";
 import { ObjectRecord, BatchItem, MATCH, UPDATED_ITEM } from "./record.ts";
-import { controlled } from "../trait/controlled.ts";
+import { Controlled, controlled } from "../trait/controlled.ts";
 import { customizable } from "../trait/customizable.ts";
 
 /** The values of a draw: the integers a double represents exactly, 2^53. */
@@ -414,6 +414,35 @@ export class MethodCall<
         // skip a report the row has
         if (Report.isRecorded(row, report, condition)) {
             return row;
+        }
+
+        // write directly onto this call's own target when observe is not overridden
+        const location = this.#location;
+        const observeMethod = this.object.methods["observe"];
+        if (
+            location.kind === "store" &&
+            !location.isPredicted &&
+            object.table === this.object.table &&
+            this.target !== undefined &&
+            this.scope === row.scope &&
+            RowRevision.parse(this.target).id === row.id &&
+            observeMethod !== undefined &&
+            observeMethod.handler === Controlled.observe.handler &&
+            observeMethod.authorize === undefined
+        ) {
+            const written = this.#current();
+            const current: ControlledRecord = { ...row, ...written, ...Controlled.status(written) };
+            if (Report.isRecorded(current, report, condition)) {
+                return current;
+            }
+            const changes = Controlled.observeChanges(this, current, {
+                ...report,
+                observedGeneration: row.generation,
+                condition,
+            });
+            const patched = await this.#patch(this.#stamped(changes));
+
+            return Table.complete(this.object.table, patched);
         }
 
         // record the generation, the decision and the fields
@@ -1228,10 +1257,7 @@ export class MethodCall<
     }
 
     /** Stamp changes with the target's next revision, the call's time and its author. */
-    #stamped(
-        this: MethodCall<{ readonly table: Table }, unknown>,
-        changes: Readonly<Record<string, unknown>>,
-    ): Row {
+    #stamped(changes: Readonly<Record<string, unknown>>): Row {
         // stamp the next revision, and the time and author where the table records them
         const target = RowRevision.parse(this.target);
         const columns = this.object.table[TABLE].columns;
@@ -1279,7 +1305,7 @@ export class MethodCall<
     }
 
     /** Read the target row as the transaction has it. */
-    #current(this: MethodCall<{ readonly table: Table }, unknown>): Row {
+    #current(): Row {
         // read the transaction's latest write first
         const { id } = RowRevision.parse(this.target);
         const table: Table = this.object.table;
@@ -1291,11 +1317,11 @@ export class MethodCall<
             );
         }
 
-        return written === undefined ? this.target : table[TABLE].record(written);
+        return written === undefined ? Row.parse(this.target) : table[TABLE].record(written);
     }
 
     /** Write stamped changes to the target at the loaded revision. */
-    async #patch(this: MethodCall<{ readonly table: Table }, unknown>, stamped: Row): Promise<Row> {
+    async #patch(stamped: Row): Promise<Row> {
         // write the changes over the target as the transaction has it, whose commit refuses a target changed since
         const table: Table = this.object.table;
         const target = RowRevision.parse(this.target);
