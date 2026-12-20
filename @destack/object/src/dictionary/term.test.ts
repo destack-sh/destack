@@ -94,7 +94,6 @@ test("define, accept and deprecate a term", async () => {
     await wiki.link.create({
         scope,
         ...on(toolchain.id),
-        kind: "related",
         target: Subject.object({
             packageId: page.policy.definition.packageId,
             type: page.name,
@@ -126,7 +125,7 @@ test("define, accept and deprecate a term", async () => {
         again: "'term' with the same 'parent' already exists",
         term: { aliases: ["std"], status: "deprecated" },
         replaced: "proposed",
-        kinds: ["related"],
+        kinds: ["direct"],
     });
 });
 

@@ -934,12 +934,12 @@ async function recount(
     return counts;
 }
 
-/** Map a referencing text node to its derived link kind and object target. */
+/** Map a referencing text node to its link kind and the object it links to. */
 function linkTarget(
     type: string,
     value: JsonValue,
-): { readonly kind: "mentions" | "embeds"; readonly target: ObjectReference } | undefined {
-    // map object mentions to mentions links, leaving principal mentions in text_node only
+): { readonly kind: "mention" | "embed"; readonly target: ObjectReference } | undefined {
+    // map object mentions to links, leaving principal mentions in text_node only
     if (type === "mention") {
         const parsed = Subject.safeParse(value);
         if (!parsed.success) {
@@ -956,13 +956,13 @@ function linkTarget(
             return undefined;
         }
 
-        return { kind: "mentions", target: Subject.object(subject) };
+        return { kind: "mention", target: Subject.object(subject) };
     }
-    // map embeds to embeds links targeting the embedded object
+    // map embeds to links targeting the embedded object
     else if (type === "embed") {
         const parsed = TextValue.embed.safeParse(value);
 
-        return parsed.success ? { kind: "embeds", target: parsed.data.object } : undefined;
+        return parsed.success ? { kind: "embed", target: parsed.data.object } : undefined;
     }
     // ignore non-link referencing node types
     else {
@@ -990,7 +990,7 @@ async function syncLinks(
     const affected = new Map<
         string,
         {
-            readonly kind: "mentions" | "embeds";
+            readonly kind: "mention" | "embed";
             readonly target: ObjectReference;
             readonly delta: number;
         }
@@ -1007,23 +1007,19 @@ async function syncLinks(
         const targetKey = `${linked.kind}\n${canonicalize(linked.target)}`;
         const delta = (after?.count ?? 0) - (before?.count ?? 0);
         const existing = affected.get(targetKey);
-        affected.set(targetKey, {
-            kind: linked.kind,
-            target: linked.target,
-            delta: (existing?.delta ?? 0) + delta,
-        });
+        affected.set(targetKey, { ...linked, delta: (existing?.delta ?? 0) + delta });
     }
     if (affected.size === 0) {
         return [];
     }
 
-    // read the parent's stored text_node rows and existing derived links across all fields and views
+    // read the parent's stored text_node rows and its links from text across all fields and views
     const [storedNodes, storedLinks] = await Promise.all([
         context.read(textNodeTable).findMany({
             where: { parent: parent.parent },
         }),
         context.read(linkTable).findMany({
-            where: { parent: parent.parent },
+            where: { parent: parent.parent, kind: { in: ["mention", "embed"] } },
         }),
     ]);
 

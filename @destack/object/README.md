@@ -588,12 +588,12 @@ export const task = defineObject({
 Each way differs in how many children a parent has, and in what each side declares.
 A host lists an attachment with `on` only when it refers to it, such as in a `commentCount` rollup.
 
-| Way    | Per parent | Child declares                           | Parent declares                      | Example                    |
-| ------ | ---------- | ---------------------------------------- | ------------------------------------ | -------------------------- |
-| nest   | many       | `nested({ in: notebook, add })`          | nothing                              | notes in a notebook        |
-| attach | many       | `nested({ in: "any", add, on })`         | its trait                            | comments on a task         |
-| extend | one        | `nested({ in: "any", once: true, add })` | `attachments: [task.extend({ by })]` | an email that is a task    |
-| link   | many       | the `link` type                          | `attachments: [link.attach({ by })]` | a task that blocks another |
+| Way    | Per parent | Child declares                           | Parent declares                      | Example                  |
+| ------ | ---------- | ---------------------------------------- | ------------------------------------ | ------------------------ |
+| nest   | many       | `nested({ in: notebook, add })`          | nothing                              | notes in a notebook      |
+| attach | many       | `nested({ in: "any", add, on })`         | its trait                            | comments on a task       |
+| extend | one        | `nested({ in: "any", once: true, add })` | `attachments: [task.extend({ by })]` | an email that is a task  |
+| link   | many       | the `link` type                          | `attachments: [link.attach({ by })]` | a page related to a task |
 
 Set `types` to limit the objects an attachment's field refers to, with `"self"` for the host's type.
 Pickers offer only those objects, and the store refuses others.
@@ -1542,7 +1542,8 @@ export async function payInvoice(
 
 ### Link tasks
 
-`link` relates two objects by a kind.
+`link` relates any two objects without a meaning of their own, directly or by a mention or embed in the parent's text, as its `kind` states.
+A relation with a meaning, such as one task blocking another, is a reference on its own type instead.
 
 ```ts
 import { principal } from "@destack/access";
@@ -1564,8 +1565,8 @@ export const task = defineObject(
     (method) => ({ create: method.create() }),
 );
 
-/** Make one task block another, then read the blocked one with its backlinks. */
-export async function block(
+/** Link one task to another, then read the other with its backlinks. */
+export async function relate(
     client: DeviceClient<{ readonly link: typeof link; readonly task: typeof task }>,
     scope: string,
     release: Identifier<"task">,
@@ -1574,7 +1575,6 @@ export async function block(
     await client.link.create({
         scope,
         parent: task.reference(scope, release),
-        kind: "related",
         target: task.reference(scope, launch),
     });
 

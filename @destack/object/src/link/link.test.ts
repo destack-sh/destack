@@ -86,7 +86,6 @@ test("link and unlink tasks", async () => {
         work.link.create({
             ...request(),
             ...from(ids.design),
-            kind: "related",
             target: Subject.object(reference(ids.build)),
         });
     await relate();
@@ -94,7 +93,6 @@ test("link and unlink tasks", async () => {
     await work.link.create({
         ...request(),
         ...from(ids.build),
-        kind: "related",
         target: Subject.object(reference(ids.ship)),
     });
 
@@ -117,7 +115,7 @@ test("link and unlink tasks", async () => {
     await work.link.unlink({
         ...request(),
         ...from(ids.design),
-        kind: "related",
+        kind: "direct",
         target: Subject.object(reference(ids.build)),
     });
 
@@ -127,14 +125,14 @@ test("link and unlink tasks", async () => {
         count: all.length,
         unlinked: await pointing(ids.build),
     }).toEqual({
-        buildBacklinks: ["Design related Build"],
-        related: ["Build related Ship"],
+        buildBacklinks: ["Design direct Build"],
+        related: ["Build direct Ship"],
         count: 2,
         unlinked: [],
     });
 });
 
-test("refuse derived link kinds on create and unlink", async () => {
+test("refuse unlinking a mention", async () => {
     // serve alice's space with a page mentioning an issue
     await using objects = await TestObjectStore.open({
         packages: [workspacePackage],
@@ -158,14 +156,9 @@ test("refuse derived link kinds on create and unlink", async () => {
         run: "body-1",
     });
 
-    // refuse creating derived kinds directly and unlinking an existing derived link
-    for (const kind of ["mentions", "embeds"] as const) {
-        await expect(client.link.create({ scope, parent, kind, target })).rejects.toMatchObject({
-            code: "BAD_REQUEST",
-        });
-    }
+    // refuse unlinking a mention, which its text owns
     await expect(
-        client.link.unlink({ scope, parent, kind: "mentions", target }),
+        client.link.unlink({ scope, parent, kind: "mention", target }),
     ).rejects.toMatchObject({
         code: "BAD_REQUEST",
     });
@@ -186,7 +179,6 @@ test("refuse links from tasks to notes", async () => {
     const linked = work.link.create({
         scope,
         ...from(design?.id ?? ""),
-        kind: "related",
         target: Subject.object({
             packageId: note.policy.definition.packageId,
             type: note.name,
@@ -415,13 +407,13 @@ test("derive mention and embed links from text across fields and views", async (
         },
     }).toEqual({
         initial: {
-            issue: [`${roadmap.id}:mentions`],
-            subpage: [`${roadmap.id}:embeds`],
+            issue: [`${roadmap.id}:mention`],
+            subpage: [`${roadmap.id}:embed`],
             total: 2,
         },
         afterPartial: {
-            issue: [`${roadmap.id}:mentions`],
-            subpage: [`${roadmap.id}:embeds`],
+            issue: [`${roadmap.id}:mention`],
+            subpage: [`${roadmap.id}:embed`],
         },
         afterCleared: {
             issue: [],
@@ -531,7 +523,7 @@ test("read backlinks and live presentations through PRESENT", async () => {
         renamed: renamed.done === true ? null : JsonValue.object(renamed.value.value)["title"],
         afterDeleteCount: afterDelete.length,
     }).toEqual({
-        frameBacklinks: [`${roadmap.id}:mentions`],
+        frameBacklinks: [`${roadmap.id}:mention`],
         bobBacklinks: [],
         first: {
             id: roadmap.id,
