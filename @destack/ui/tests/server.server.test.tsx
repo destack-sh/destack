@@ -17,7 +17,9 @@ import {
     Loading,
     PageRoot,
     renderToString,
+    ViewMountContext,
 } from "@destack/view";
+import { framedMount } from "@destack/view/test";
 import { defineView } from "@destack/view/declare";
 import { ViewServer } from "@destack/view/static";
 import { Scenario } from "@destack/scenario";
@@ -225,6 +227,9 @@ test.each(RENDERED)("render %s to a string", async (_exported, scenario) => {
         },
         new AbortController().signal,
     );
+
+    // mount the part outside a shell, as a page showing rows has a mount
+    const mount = { ...framedMount(null), host: null };
     const warned = warn.mock.calls.length;
     const errored = error.mock.calls.length;
     const html = renderToString(() => (
@@ -234,7 +239,10 @@ test.each(RENDERED)("render %s to a string", async (_exported, scenario) => {
             actions={actions}
             sprite={new IconSprite(new IconLibrary([]), new IconSpriteMarkup())}
         >
-            {scenario.render?.(Scenario.properties(scenario))}
+            {/* Mounted part */}
+            <ViewMountContext value={() => mount}>
+                {scenario.render?.(Scenario.properties(scenario))}
+            </ViewMountContext>
         </PageRoot>
     ));
 
