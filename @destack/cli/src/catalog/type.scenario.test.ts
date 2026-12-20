@@ -483,7 +483,7 @@ test("delete an attached file by its identifier", async () => {
     // see the delete find the file's parent
     expect({ before, deleted, after }).toEqual({
         before: 1,
-        deleted: { code: 0, output: `Deleted  file ${id}\n`, error: "" },
+        deleted: { code: 0, output: `Deleted  file 'notes.txt' ${id}\n`, error: "" },
         after: 0,
     });
 });
@@ -725,6 +725,23 @@ test("create a repository", async () => {
         listed: [["site", "platform"]],
         refused: [1, "error  account 'owner' not found\nreason  @destack/object OBJECT_NOT_FOUND"],
     });
+});
+
+test("move a deleted repository to the trash", async () => {
+    // create a repository, then delete it
+    const terminal = await open();
+    const { account } = terminal.computer.world.owner;
+    const repository = ["--account", account, "--name", "site", "--hosting", "platform"];
+    const created = await line(terminal, ["repository", "new", ...repository, "--json"]);
+    const { id } = schema.looseObject({ id: schema.string() }).parse(JSON.parse(created.output));
+    const deleted = await line(terminal, ["repository", id, "delete"]);
+
+    // expect the trash receipt with its title
+    expect([deleted.code, deleted.output, deleted.error]).toEqual([
+        0,
+        `Moved  repository 'site' to the trash ${id}\n`,
+        "",
+    ]);
 });
 
 test("watch objects", async () => {
