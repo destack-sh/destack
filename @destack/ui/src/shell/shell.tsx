@@ -102,7 +102,7 @@ const styles = style.create({
     card: {
         isolation: "isolate",
         // set the page as the ground of the content
-        [surfaces.ground]: color.background,
+        "--destack-surface-ground": color.background,
         "::before": {
             content: "''",
             position: "absolute",
