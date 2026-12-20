@@ -12,6 +12,7 @@ import {
 } from "@destack/object";
 import * as style from "@destack/style";
 import { color, radius, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { swatches } from "@destack/theme/swatch";
 import { type AnchorBox, Position } from "../position/index.ts";
 import {
     createEffect,
@@ -926,6 +927,16 @@ function onColor(
             editor.lines();
 
             return [editor.state.markAt(type.name, editor.state.from()) ?? "default"];
+        },
+        preview: ({ color: picked }) => {
+            // paint the text as the mark would, the default as plain text
+            const hue = picked === undefined || picked === "default" ? undefined : swatches[picked];
+            const isText = type === TextType.color;
+
+            return editor.preview({
+                text: (isText ? hue?.text : hue?.tintText) ?? "currentcolor",
+                tint: isText ? "transparent" : (hue?.tint ?? "transparent"),
+            });
         },
         run: ({ values }) => {
             // paint cells in a table, else mark the text

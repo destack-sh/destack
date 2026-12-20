@@ -39,6 +39,9 @@ const BLOCKS_TYPE = "application/x-destack-text";
 /** The blocks in the editor's clipboard type. */
 const Blocks = schema.array(TextBlock);
 
+/** The highlight the theme's style sheet paints previews with. */
+const PREVIEW = "destack-preview";
+
 /** A web address. */
 const ADDRESS = /^https?:\/\/\S+$/u;
 
@@ -590,6 +593,35 @@ export class TextEditorState {
         const { x, y, width, height } = range.getBoundingClientRect();
 
         return { x, y, width, height };
+    }
+
+    /** Paint the selected text in a text color or a tint without marking it, until the stop. */
+    preview(colors: { readonly text: string; readonly tint: string }): () => void {
+        // cover the selection's DOM range by the preview highlight
+        const element = untrack(this.content);
+        const { anchor, head } = untrack(this.selection);
+        if (element === undefined || anchor === head) {
+            return () => undefined;
+        }
+        const start = this.pointAt(element, Math.min(anchor, head));
+        const end = this.pointAt(element, Math.max(anchor, head));
+        const range = element.ownerDocument.createRange();
+        range.setStart(start.node, start.offset);
+        range.setEnd(end.node, end.offset);
+        CSS.highlights.set(PREVIEW, new Highlight(range));
+
+        // color it, the selection hidden meanwhile
+        element.style.setProperty("--destack-preview-text", colors.text);
+        element.style.setProperty("--destack-preview-tint", colors.tint);
+        element.dataset["preview"] = "";
+
+        return () => {
+            // take the highlight and its colors off
+            CSS.highlights.delete(PREVIEW);
+            element.style.removeProperty("--destack-preview-text");
+            element.style.removeProperty("--destack-preview-tint");
+            delete element.dataset["preview"];
+        };
     }
 
     /** Measure each row of text between two offsets. */
