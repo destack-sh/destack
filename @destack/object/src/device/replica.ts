@@ -1922,6 +1922,11 @@ export class DeviceReplica<
             this.#instruments.log.debug("destack.search.refused", {
                 "destack.scope.id": this.$scope,
                 "destack.object.types": refused.map((type) => type.key).join(" "),
+                "destack.caller.subject": Subject.key(caller.subject),
+                "destack.caller.actors": caller.actors.map((actor) => Subject.key(actor)).join(" "),
+                ...(access.permissions === undefined
+                    ? {}
+                    : { "destack.grant.permissions": access.permissions.length }),
             });
         }
 
