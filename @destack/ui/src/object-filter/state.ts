@@ -407,6 +407,11 @@ export class ObjectFilterState {
         this.edit({ ...others, items: [...others.items, rule] });
     }
 
+    /** Read the condition the conditions write. */
+    where(): JsonCondition {
+        return this.#value();
+    }
+
     /** Read the condition without a field's own rule, as a facet counts its values by. */
     without(name: string): JsonCondition {
         const root = this.root();
