@@ -58,6 +58,10 @@ const POPOVER_CONTENT_PROPERTIES = {
                 title: t.context("option")`Fit`,
                 description: t`As wide as what it holds, such as a few controls.`,
             },
+            wide: {
+                title: t.context("option")`Wide`,
+                description: t`Wider than a form, such as for a list of people and their access.`,
+            },
         })
         .labeled(t.context("label")`width`)
         .described(t`Whether the popover keeps a form's width or fits what it holds.`)
@@ -82,11 +86,18 @@ const POPOVER_CONTENT_PROPERTIES = {
         .default("auto"),
 };
 
+/** How many popover widths a wide popover spans: room for a person, a role and an action. */
+const WIDE = 1.5;
+
 /** The popover of the nearest popover root, null outside one. */
 const PopoverContext = createContext<PopoverState | null>(null);
 
 /** The styles every popover shares. */
 const styles = style.create({
+    // hold a person, a role and an action on one row
+    wide: {
+        width: `calc(${WIDE} * ${width.popover})`,
+    },
     // hug a few controls, as a bar beside selected words does
     fit: {
         width: "fit-content",
@@ -311,6 +322,7 @@ export const PopoverContent = defineComponent({
                             surface.overlay,
                             styles.content,
                             properties.width === "fit" && styles.fit,
+                            properties.width === "wide" && styles.wide,
                             Position.beside(properties.side, properties.align),
                             Position.offset(properties.side, properties.sideOffset),
                         ],
@@ -387,6 +399,7 @@ export const PopoverContent = defineComponent({
                                 surface.overlay,
                                 styles.content,
                                 properties.width === "fit" && styles.fit,
+                                properties.width === "wide" && styles.wide,
                                 transition.modalPopover,
                                 styles.modal,
                                 Position.area(properties.side, properties.align),
