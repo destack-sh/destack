@@ -397,10 +397,13 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
             this.#spaces.set(name, spaceId);
         }
 
-        // start the computers that ran and settle their start, so a step measures its own work alone
-        for (const name of restored.running) {
-            await this.computer(name);
+        // start the home computer first, then the personal computers in parallel, and settle their start
+        if (restored.running.includes(HOME)) {
+            await this.computer(HOME);
         }
+        await Promise.all(
+            restored.running.filter((name) => name !== HOME).map((name) => this.computer(name)),
+        );
         await this.simulation.run(this.simulation.clock.now());
 
         // reopen each member's devices in parallel, preserving member and device order
