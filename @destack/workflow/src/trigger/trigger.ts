@@ -125,7 +125,7 @@ export class ChangeTrigger<Input = unknown> {
             object.fields[actor.field]?.source.builder !== "subject"
         ) {
             throw new TypeError(
-                `trigger '${checked}' acts as the agent in '${actor.field}', which is no subject field of '${object.name}'`,
+                `trigger '${checked}' acts as the agent in '${actor.field}', which is not a subject field of '${object.name}'`,
             );
         }
         this.kind = "change";

@@ -99,7 +99,11 @@ test("refuse agent triggers on a field without subjects", () => {
                 change: { object: note, operations: ["create"], actor: { field: "title" } },
                 input: () => ({ id: "" }),
             }),
-    ).toThrow("trigger 'titled' acts as the agent in 'title', which is no subject field of 'note'");
+    ).toThrow(
+        new TypeError(
+            "trigger 'titled' acts as the agent in 'title', which is not a subject field of 'note'",
+        ),
+    );
 });
 
 test("key events in log order", () => {
