@@ -36,6 +36,8 @@ function fixtures(): Plugin {
                 return `void import("/fixture/page");\n`;
             } else if (id.endsWith("/fixture/pair.ts")) {
                 return `import "/fixture/teal";\nimport "/fixture/plum";\n`;
+            } else if (id.endsWith("/fixture/sheeted.ts")) {
+                return `import "virtual:stylex.css";\nimport "/fixture/framed";\n`;
             } else if (id.endsWith("/fixture/solo.ts")) {
                 return `import "virtual:stylex.css";\nimport "/fixture/teal";\n`;
             }
@@ -55,6 +57,11 @@ function fixtures(): Plugin {
             // write a module whose style stands under a constant another module defines
             else if (id.endsWith("/fixture/hover.ts")) {
                 return `import * as style from "@destack/style";\nimport { media } from "../../stylex/media.stylex.ts";\nexport const styles = style.create({ text: { color: { default: "teal", ":hover": { default: null, [media.hover]: "plum" } } } });\n`;
+            }
+
+            // write a module whose style reads a variable a package's source declares
+            else if (id.endsWith("/fixture/framed.ts")) {
+                return `import * as style from "@destack/style";\nimport { frame } from "@destack/style/frame.stylex";\nexport const styles = style.create({ text: { maxWidth: frame.max } });\n`;
             }
 
             // write a module whose one style sets the color its name gives
@@ -220,6 +227,18 @@ test("add dependency rules", async () => {
     expect(sheets).toEqual({
         "stylex.css":
             "@layer base, components;\n\n@layer priority1 {\n  .xjjgwud {\n    color: plum;\n  }\n\n  .xy1w8w {\n    color: teal;\n  }\n}\n",
+    });
+});
+
+test("add the variables of a source dependency", async () => {
+    // build a style reading frame.max, whose import StyleX inlines
+    await using simulation = testSimulation();
+    const sheets = await stylesheets(simulation.environment("test"), "/fixture/sheeted");
+
+    // expect the frame's defaults beside the style
+    expect(sheets).toEqual({
+        "stylex.css":
+            "@layer base, components;\n\n@layer priority1 {\n  :root, .xbr9v0v {\n    --x1ahd47n: 4;\n    --xz4nddh: 16px;\n    --xjh51rp: 16px;\n    --xsz97al: 80rem;\n  }\n\n  @media (width >= 64rem) {\n    :root, .xbr9v0v {\n      --x1ahd47n: 12;\n    }\n  }\n\n  @media (width >= 40rem) {\n    :root, .xbr9v0v {\n      --x1ahd47n: 8;\n      --xz4nddh: 24px;\n      --xjh51rp: 24px;\n    }\n  }\n}\n\n@layer priority2 {\n  .x18cpx1y {\n    max-width: var(--xsz97al);\n  }\n}\n",
     });
 });
 
