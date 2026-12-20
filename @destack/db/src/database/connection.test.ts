@@ -293,6 +293,22 @@ test("refuse another owner's migration", async () => {
     });
 });
 
+test("read the owner of a migrated log, none before", async () => {
+    // read the owner before and after a migration
+    const simulation = testSimulation();
+    const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const before = await database.log.owner();
+    await database.migrate([counter], { scope: "space-a" });
+
+    // expect none before the first migration, then its scope
+    expect({ before, after: await database.log.owner() }).toEqual({
+        before: undefined,
+        after: "space-a",
+    });
+});
+
 onSqlite(
     "replicate the replicated tables again on a connection that finds them migrated",
     async () => {
