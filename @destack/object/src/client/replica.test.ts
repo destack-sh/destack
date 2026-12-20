@@ -2194,6 +2194,12 @@ test("decide checks from replicated access", async () => {
 
     const after = await next();
 
+    // advance the followed check with an unrelated write, as the channel waits on its position
+    await device.client.notebook.create({ spaceId, name: "Work" }).predicted;
+    const head = await device.client.$database.log.position();
+    const isAdvanced = async () => (live.latest()?.position.sequence ?? 0) >= head.sequence;
+    await device.waitFor(isAdvanced, true);
+
     // expect one followed check to answer each decision as the access rows change
     expect([before, during, after]).toEqual([false, true, false]);
     expect(device.errors).toEqual([]);

@@ -1408,35 +1408,26 @@ export class DeviceReplica<
             return decision.isAllowed;
         };
 
-        // decide again after each change of the access rows
+        // answer at each log advance, deciding again after a change of the access rows
         const tables = [...accessTables, ...decisionTables];
         const changes = async function* (
             signal: AbortSignal,
         ): AsyncGenerator<QuerySnapshot<boolean>> {
-            let last: boolean | undefined;
             while (!signal.aborted) {
-                // decide at the log's position, answering only a different decision
+                // decide at the log's position
                 const position = await database.log.position();
-                const value = await decide();
-                if (value !== last) {
-                    last = value;
-                    yield { value, position, isComplete: true };
-                }
+                let value = await decide();
+                yield { value, position, isComplete: true };
 
-                // follow the access tables after the position, restarting once compacted away
+                // follow every advance after the position, restarting once compacted away
                 try {
-                    for await (const page of database.log.follow(
-                        { tables, after: position.sequence },
-                        signal,
-                    )) {
-                        // decide again after a change, answering a different decision
-                        const next: boolean | undefined =
-                            page.changes.length === 0 ? last : await decide();
-                        if (next !== undefined && next !== last) {
-                            last = next;
-                            const at = { ...position, sequence: page.sequence };
-                            yield { value: next, position: at, isComplete: true };
-                        }
+                    const selection = { tables, after: position.sequence };
+                    const options = { isAdvancing: true };
+                    for await (const page of database.log.follow(selection, signal, options)) {
+                        // decide again after a change, then answer at the page's position
+                        value = page.changes.length === 0 ? value : await decide();
+                        const at = { ...position, sequence: page.sequence };
+                        yield { value, position: at, isComplete: true };
                     }
                 } catch (error) {
                     // fail on anything but compacted changes
