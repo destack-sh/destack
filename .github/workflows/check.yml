@@ -192,34 +192,14 @@ jobs:
               env:
                   WORK: ${{ toJSON(matrix.work) }}
               run: |
-                  logs="$(mktemp -d)"
-                  names=()
+                  failed=()
                   while read -r item; do
                       package="$(jq --raw-output .package <<< "$item")"
                       mapfile -t files < <(jq --raw-output '.files[]' <<< "$item")
-                      index="${#names[@]}"
-                      names+=("$package")
-                      (
-                          status=0
-                          just test "$package" --fast "${files[@]}" > "$logs/$index.log" 2>&1 || status=$?
-                          printf '%s\n' "$status" > "$logs/$index.status"
-                      ) &
-                      if [ "$(jobs -rp | wc -l)" -ge 3 ]; then
-                          wait -n || true
-                      fi
-                  done < <(jq --compact-output '.[]' <<< "$WORK")
-                  wait
-                  failed=()
-                  for index in "${!names[@]}"; do
-                      package="${names[$index]}"
                       echo "::group::$package"
-                      cat "$logs/$index.log"
+                      just test "$package" --fast "${files[@]}" || failed+=("$package unit tests")
                       echo "::endgroup::"
-                      if [ "$(cat "$logs/$index.status")" -ne 0 ]; then
-                          failed+=("$package unit tests")
-                      fi
-                  done
-                  rm -rf "$logs"
+                  done < <(jq --compact-output '.[]' <<< "$WORK")
                   if [ "${#failed[@]}" -gt 0 ]; then
                       for title in "${failed[@]}"; do
                           echo "::error::check failed: $title"
