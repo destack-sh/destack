@@ -158,6 +158,16 @@ export const ValueType = {
         schema: JsonValue.object(toJsonSchema(schema.json())),
     } as const satisfies ValueType,
 
+    /** Read the object of a reference or a principal, the group for a group's members. */
+    reference(
+        type: Extract<ValueType, { readonly kind: "object" | "person" }>,
+        value: JsonValue,
+    ): ObjectReference {
+        return type.kind === "person"
+            ? Subject.object(Subject.parse(value))
+            : ObjectReference.parse(value);
+    },
+
     /** Read a value as text: a message in a locale, spans line by line, a language by name. */
     text(
         type: Extract<
