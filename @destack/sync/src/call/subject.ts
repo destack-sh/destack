@@ -59,6 +59,11 @@ export const Subject = Object.assign(shape, {
         });
     },
 
+    /** Report whether a subject stands for every object of its type, or for every scope. */
+    isWildcard(subject: Subject): boolean {
+        return subject.id === "*" || subject.scope === "*";
+    },
+
     /** Read the object a subject is, or whose relation's members it is. */
     object(subject: Subject): ObjectReference {
         return {

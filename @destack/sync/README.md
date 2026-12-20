@@ -361,6 +361,8 @@ declare const Subject: {
     key(subject: Subject): string;
     /** Read a subject back from its key. */
     read(key: string): Subject;
+    /** Report whether a subject stands for every object of its type, or for every scope. */
+    isWildcard(subject: Subject): boolean;
     /** Read the object a subject is, or whose relation's members it is. */
     object(subject: Subject): ObjectReference;
     /** Store a subject under a name over its reference's columns and its relation's. */
