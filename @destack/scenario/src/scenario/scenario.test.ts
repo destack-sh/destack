@@ -261,6 +261,14 @@ test("bind references to outputs and people", () => {
     ]);
 });
 
+test("list the people a value refers to", () => {
+    expect([
+        Reference.people({ subject: "@ada", members: ["@bob", "plain", "$book"], at: "a@b" }),
+        Reference.people("@ada"),
+        Reference.people(3),
+    ]).toEqual([["ada", "bob"], ["ada"], []]);
+});
+
 test("refuse interactions off the standard", () => {
     // declare one keyed by no approved verb, and union two taking the same verb or reading the same observation
     expect([

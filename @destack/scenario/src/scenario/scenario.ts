@@ -366,6 +366,24 @@ export const Reference = {
         }
     },
 
+    /** List the people a value's references name, such as `ada` for `@ada`. */
+    people(value: unknown): string[] {
+        // read a whole-string reference's person
+        if (typeof value === "string") {
+            const person = PERSON_REFERENCE.exec(value)?.[1];
+
+            return person === undefined ? [] : [person];
+        }
+        // read each item's and field's
+        else if (typeof value === "object" && value !== null) {
+            return Object.values(value).flatMap((each) => Reference.people(each));
+        }
+        // read none of any other value
+        else {
+            return [];
+        }
+    },
+
     /** Number a step's repetition: `{n}` alone becomes the number, and within a string its text. */
     repeat(value: unknown, repetition: number): unknown {
         // replace the repetition number in a string
