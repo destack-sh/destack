@@ -269,7 +269,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 6, oldest: 6 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 7, oldest: 7 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -901,23 +901,18 @@ export class ObjectChannel implements ObjectRemote {
         return pending;
     }
 
-    /** Check at the node whether the caller has a permission on an object. */
-    async check(
-        scope: string,
-        object: ObjectType,
-        id: string,
-        permission: string,
-    ): Promise<boolean> {
-        const value = await this.#send({
+    /** Follow at the node whether the caller has a permission on an object. */
+    check(target: sync.ObjectReference, permission: string): Subscription<boolean> {
+        const send: Send = {
             verb: "check",
-            scope,
-            package: object.package.id,
-            object: object.name,
-            id,
+            scope: target.scope,
+            package: target.packageId,
+            object: target.type,
+            id: target.id,
             permission,
-        });
+        };
 
-        return schema.boolean().parse(value);
+        return this.#live(send, (value) => schema.boolean().parse(value));
     }
 
     /** The person's undo and redo at the node, for one scope. */
@@ -1421,7 +1416,12 @@ export class ObjectChannel implements ObjectRemote {
                 channel.notify({ kind: "answer", to, id, value: described });
             }
             // stream a read's values from the scope's node until abandoned
-            else if (send.verb === "rows" || send.verb === "results" || send.verb === "hits") {
+            else if (
+                send.verb === "rows" ||
+                send.verb === "results" ||
+                send.verb === "hits" ||
+                send.verb === "check"
+            ) {
                 const party = follows.get(to) ?? new Set();
                 follows.set(to, party);
                 const replica = await replicas(send.scope);
@@ -1537,13 +1537,6 @@ export class ObjectChannel implements ObjectRemote {
                     open.closed.reject(new Error("the party cancelled the mutation"));
                 }
                 channel.notify({ kind: "answer", to, id, value: null });
-            }
-            // read whether the caller has a permission on an object
-            else if (send.verb === "check") {
-                const replica = await replicas(send.scope);
-                const object = ObjectChannel.#object(replica, send.package, send.object);
-                const value = await replica.$check(object, send.id, send.permission);
-                channel.notify({ kind: "answer", to, id, value });
             }
             // undo or redo the person's latest group, answering its prediction, then its home's answer
             else if (send.verb === "undo" || send.verb === "redo") {
@@ -1911,9 +1904,16 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Follow a read on a node, its values as the channel sends them. */
     static #followed(
-        send: Extract<Send, { readonly verb: "results" | "hits" }>,
+        send: Extract<Send, { readonly verb: "results" | "hits" | "check" }>,
         replica: DeviceReplica,
     ): Subscription<unknown> {
+        // follow whether the caller has a permission on an object
+        if (send.verb === "check") {
+            const object = ObjectChannel.#object(replica, send.package, send.object);
+
+            return replica.$check(object, send.id, send.permission);
+        }
+
         // search the named types, sending each hit's type by reference
         if (send.verb === "hits") {
             const { scope: _scope, verb: _verb, text, types, ...options } = send;

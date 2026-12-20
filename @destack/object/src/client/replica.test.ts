@@ -2153,11 +2153,26 @@ test("decide checks from replicated access", async () => {
     const device = await openDevice(users.bob);
     device.online();
     const checks = async () => [
-        await device.client.$check(notebook, research.id, "read"),
-        await device.client.$check(notebook, research.id, "write"),
-        await device.client.$check(notebook, research.id, "manage"),
+        await device.client.$check(notebook, research.id, "read").read(),
+        await device.client.$check(notebook, research.id, "write").read(),
+        await device.client.$check(notebook, research.id, "manage").read(),
     ];
     expect(await checks()).toEqual([false, false, false]);
+
+    // follow bob's write live, across the grant and the revocation
+    const live = device.client.$check(notebook, research.id, "write");
+    const closing = new AbortController();
+    onTestFinished(async () => {
+        closing.abort();
+        await live.close();
+    });
+    const values = Subscription.watch(live, closing.signal);
+    const next = async () => {
+        const value = await values.next();
+
+        return value.done === true ? undefined : value.value.value;
+    };
+    const before = await next();
 
     // let bob edit once the grant arrives at the device, without managing
     const granted = await alice.notebook.grant({
@@ -2167,6 +2182,7 @@ test("decide checks from replicated access", async () => {
         subject: principal.user.reference("universe", users.bob),
     });
     await device.waitFor(checks, [true, true, false]);
+    const during = await next();
 
     // take the access away again once the revocation arrives at the device
     await alice.notebook.revoke({
@@ -2175,6 +2191,17 @@ test("decide checks from replicated access", async () => {
         relationshipId: granted.id,
     });
     await device.waitFor(checks, [false, false, false]);
+
+    const after = await next();
+
+    // advance the log with an unrelated write
+    await device.client.notebook.create({ spaceId, name: "Work" }).predicted;
+    const head = await device.client.$database.log.position();
+    const isAdvanced = async () => (live.latest()?.position.sequence ?? 0) >= head.sequence;
+    await device.waitFor(isAdvanced, true);
+
+    // expect one live check to follow each decision
+    expect([before, during, after]).toEqual([false, true, false]);
     expect(device.errors).toEqual([]);
 });
 
@@ -2202,9 +2229,9 @@ test("decide group checks on the device", async () => {
     const device = await openDevice(users.bob);
     device.online();
     const checks = async () => [
-        await device.client.$check(notebook, research.id, "read"),
-        await device.client.$check(notebook, research.id, "write"),
-        await device.client.$check(notebook, research.id, "manage"),
+        await device.client.$check(notebook, research.id, "read").read(),
+        await device.client.$check(notebook, research.id, "write").read(),
+        await device.client.$check(notebook, research.id, "manage").read(),
     ];
     expect((await bob.notebook.get({ scope: spaceId, id: research.id })).name).toBe("Research");
     await device.waitFor(checks, [true, true, false]);
@@ -2228,8 +2255,8 @@ test("decide checks on the device under the caller's grant", async () => {
     const device = await openDevice(users.alice, undefined, { actors: [app] });
     device.online();
     const checks = async () => [
-        await device.client.$check(notebook, research.id, "read"),
-        await device.client.$check(notebook, research.id, "write"),
+        await device.client.$check(notebook, research.id, "read").read(),
+        await device.client.$check(notebook, research.id, "write").read(),
     ];
     await device.waitFor(checks, [true, false]);
     expect(device.errors).toEqual([]);

@@ -31,6 +31,7 @@ import {
     Search,
     asc,
     type Select,
+    DatabaseError,
 } from "@destack/db";
 import {
     BlobStore,
@@ -1385,28 +1386,65 @@ export class DeviceReplica<
         }
     }
 
-    /** Check whether the caller has a permission on an object, over the client's replica. */
-    async $check<Object extends ObjectType>(
+    /** Follow whether the caller has a permission on an object, over the client's replica. */
+    $check<Object extends ObjectType>(
         object: Object,
         id: string,
         permission: PermissionOf<Object>,
-    ): Promise<boolean> {
-        // wait for the access rows with the scope's chain
-        await this.#access();
+    ): Subscription<boolean> {
+        // decide in the store over the replicated access rows
+        const database = this.$database;
+        const decide = async (): Promise<boolean> => {
+            // wait for the access rows, then read the caller's authorization
+            await this.#access();
+            const caller = await this.$store.callerContext(this.$scope, database);
+            const transaction = Transaction.reading(database);
+            const authorization = await this.$store.authorize(transaction, this.$scope, caller);
 
-        // decide in the store over its replica of the caller's access rows, as their home decides
-        const caller = await this.$store.callerContext(this.$scope, this.$database);
-        const authorization = await this.$store.authorize(
-            Transaction.reading(this.$database),
-            this.$scope,
-            caller,
-        );
-        const decision = await authorization.check(
-            object.permission(permission),
-            object.reference(this.$scope, id),
-        );
+            // check the permission on the object
+            const reference = object.reference(this.$scope, id);
+            const decision = await authorization.check(object.permission(permission), reference);
 
-        return decision.isAllowed;
+            return decision.isAllowed;
+        };
+
+        // decide again at each change of the access rows
+        const tables = [...accessTables, ...decisionTables];
+        const changes = async function* (
+            signal: AbortSignal,
+        ): AsyncGenerator<QuerySnapshot<boolean>> {
+            while (!signal.aborted) {
+                // decide at the log's position
+                const position = await database.log.position();
+                let value = await decide();
+                yield { value, position, isComplete: true };
+
+                // follow every advance, restarting once compacted away
+                try {
+                    const selection = { tables, after: position.sequence };
+                    const options = { isAdvancing: true };
+                    for await (const page of database.log.follow(selection, signal, options)) {
+                        // decide again after a change
+                        value = page.changes.length === 0 ? value : await decide();
+                        const at = { ...position, sequence: page.sequence };
+                        yield { value, position: at, isComplete: true };
+                    }
+                } catch (error) {
+                    // fail on anything but compacted changes
+                    if (!DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
+                        throw error;
+                    }
+                }
+            }
+        };
+
+        return Subscription.from({
+            ready: this.#access(),
+            read: decide,
+            latest: () => undefined,
+            watch: changes,
+            close: async () => {},
+        });
     }
 
     /** Push the queued mutations and follow the open queries until aborted. */

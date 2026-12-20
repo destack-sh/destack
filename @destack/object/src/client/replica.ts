@@ -65,12 +65,12 @@ export interface ObjectReplica<
     readonly $text: (object: ObjectType, id: string, field: string) => TextDocument;
     /** Read a scope and the scopes above it, nearest first, from the replica's access rows. */
     readonly $chain: (scope: string) => Promise<readonly string[]>;
-    /** Check whether the caller has a permission on an object. */
+    /** Follow whether the caller has a permission on an object. */
     readonly $check: <Object extends ObjectType>(
         object: Object,
         id: string,
         permission: PermissionOf<Object>,
-    ) => Promise<boolean>;
+    ) => Subscription<boolean>;
     /** Hold more object types in the replica's scope, as the scope's home describes them. */
     readonly $declare: (types: readonly ObjectTypeReference[]) => Promise<void>;
     /** Remove a refused change once its person dismisses it. */
