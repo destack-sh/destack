@@ -129,17 +129,23 @@ export const issue = defineObject(
                 .reference((): ObjectOf<{ identity: "installation" }> => installation, {
                     delete: "cascade",
                 })
-                .local(),
+                .local()
+                .labeled(t.context("label")`installation`),
             /** The digest of the error type and in-app symbols grouping its exceptions. */
-            fingerprint: field.string(Digest),
+            fingerprint: field.string(Digest).hidden(),
             /** The error type: a call error code, an error's own code or its name. */
-            errorType: field.string(),
+            errorType: field.string().labeled(t.context("label")`error type`),
             /** The error type and the first line of the first exception's message. */
-            title: field.string(schema.string().min(1).max(ISSUE_TITLE_LENGTH)),
+            title: field
+                .string(schema.string().min(1).max(ISSUE_TITLE_LENGTH))
+                .labeled(t.context("label")`title`),
             /** The innermost in-app symbol the first exception ran. */
-            culprit: field.string(graph.Moniker).optional(),
+            culprit: field
+                .string(graph.Moniker)
+                .optional()
+                .labeled(t.context("label")`culprit`),
             /** The declaration the culprit is or belongs to. */
-            declaration: field.string(graph.Moniker).optional(),
+            declaration: field.string(graph.Moniker).optional().hidden(),
             /** The most severe level of its exceptions. */
             level: field.enum(ISSUE_LEVELS).labeled(t.context("label")`level`),
 
@@ -174,27 +180,36 @@ export const issue = defineObject(
             /** What reopens the issue once resolved or ignored. */
             until: field.json(Until),
             /** When the issue last regressed or escalated, in Unix milliseconds. */
-            reopenedAt: field.time().optional(),
+            reopenedAt: field
+                .time()
+                .optional()
+                .labeled(t.context("label")`reopened`),
 
             /** When the first exception happened, in Unix milliseconds. */
-            firstSeenAt: field.time(),
+            firstSeenAt: field.time().labeled(t.context("label")`first seen`),
             /** When the latest exception happened, in Unix milliseconds. */
-            lastSeenAt: field.time(),
+            lastSeenAt: field.time().labeled(t.context("label")`last seen`),
             /** The revision the first exception ran. */
-            firstRevision: field.reference(installationRevision).local().optional(),
+            firstRevision: field.reference(installationRevision).local().optional().hidden(),
             /** The revision the latest exception ran. */
-            lastRevision: field.reference(installationRevision).local().optional(),
+            lastRevision: field.reference(installationRevision).local().optional().hidden(),
             /** The exceptions grouped. */
-            count: field.integer().default(0),
+            count: field
+                .integer()
+                .default(0)
+                .labeled(t.context("label")`events`),
             /** The people affected. */
-            people: field.integer().default(0),
+            people: field
+                .integer()
+                .default(0)
+                .labeled(t.context("label")`people`),
             /** The person or team working on it, as Sentry's assignee. */
             assignee: field
                 .subject()
                 .optional()
                 .labeled(t.context("label")`assignee`),
             /** The comments on the issue. */
-            commentCount: field.rollup("count", "comments"),
+            commentCount: field.rollup("count", "comments").hidden(),
         },
         attachments: [comment.attach({ by: "read" })],
         constraints: {

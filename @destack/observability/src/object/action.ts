@@ -32,24 +32,34 @@ export const action = defineObject(
             /** The action's personal properties, concealed unless the reader may reveal them. */
             data: field.json(ActionData).guard({ read: "reveal" }),
             /** The installation that tracked it. */
-            installation: field.reference(installation).local().optional(),
+            installation: field
+                .reference(installation)
+                .local()
+                .optional()
+                .labeled(t.context("label")`installation`),
             /** The digest of the tracking build's manifest. */
-            build: field.string().optional(),
+            build: field.string().optional().hidden(),
             /** The action's name. */
-            name: field.string(),
+            name: field.string().labeled(t.context("label")`name`),
             /** The view's route pattern, absent outside a view. */
             route: field
                 .string()
                 .optional()
                 .labeled(t.context("label")`route`),
             /** The session the action belongs to. */
-            session: field.string().optional(),
+            session: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`session`),
             /** The trace the action was tracked in. */
-            trace: field.string().optional(),
+            trace: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`trace`),
             /** The visitor, as a hash. */
-            visitor: field.string().optional(),
+            visitor: field.string().optional().hidden(),
             /** The signed-in person, whose key seals their personal values. */
-            person: field.string().optional(),
+            person: field.string().optional().hidden(),
             /** The action's properties, the personal ones left out. */
             attributes: field.json(AttributeKey),
         },

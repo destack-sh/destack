@@ -40,19 +40,29 @@ export const visit = defineObject(
             /** The visit, its personal attributes concealed unless the reader may reveal them. */
             data: field.json(VisitData).guard({ read: "reveal" }),
             /** The installation whose view was opened. */
-            installation: field.reference(installation).local().optional(),
+            installation: field
+                .reference(installation)
+                .local()
+                .optional()
+                .labeled(t.context("label")`installation`),
             /** The digest of the view's build manifest. */
-            build: field.string().optional(),
+            build: field.string().optional().hidden(),
             /** The view's route pattern. */
-            route: field.string(),
+            route: field.string().labeled(t.context("label")`route`),
             /** The session the visit belongs to. */
-            session: field.string().optional(),
+            session: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`session`),
             /** The trace the visit was recorded in. */
-            trace: field.string().optional(),
+            trace: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`trace`),
             /** The visitor, as a hash. */
-            visitor: field.string().optional(),
+            visitor: field.string().optional().hidden(),
             /** The signed-in person, whose key seals their personal values. */
-            person: field.string().optional(),
+            person: field.string().optional().hidden(),
         },
         access: {
             permissions: {

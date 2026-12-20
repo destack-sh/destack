@@ -70,23 +70,38 @@ export const log = defineObject(
             /** The record, its personal attributes concealed unless the reader may reveal them. */
             data: field.json(LogData).guard({ read: "reveal" }),
             /** The installation that emitted it, absent for the machine's own records. */
-            installation: field.reference(installation).optional(),
+            installation: field
+                .reference(installation)
+                .optional()
+                .labeled(t.context("label")`installation`),
             /** The digest of the emitting build's manifest. */
-            build: field.string().optional(),
+            build: field.string().optional().hidden(),
             /** The event name, or a text body naming none. */
-            name: field.string(),
+            name: field.string().labeled(t.context("label")`name`),
             /** The severity, 1 to 24 as OpenTelemetry numbers it, 0 when unspecified. */
             severity: field.integer(SEVERITIES).labeled(t.context("label")`severity`),
             /** The trace it was emitted in, as 32 hexadecimal digits. */
-            trace: field.string().optional(),
+            trace: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`trace`),
             /** The span it was emitted in, as 16 hexadecimal digits. */
-            span: field.string().optional(),
+            span: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`span`),
             /** The issue its exception is grouped into. */
-            issue: field.string().optional(),
+            issue: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`issue`),
             /** The session it was recorded in. */
-            session: field.string().optional(),
+            session: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`session`),
             /** The person it acted for, whose key seals its personal attributes. */
-            person: field.string().optional(),
+            person: field.string().optional().hidden(),
             /** The attributes, the personal ones left out. */
             attributes: field.json(AttributeKey).labeled(t.context("label")`attributes`),
         },
