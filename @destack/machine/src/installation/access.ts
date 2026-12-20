@@ -1,4 +1,4 @@
-import { HOME_SPACE, Space } from "@destack/account/object";
+import { Account, Space } from "@destack/account/object";
 import { Installation } from "@destack/installation/object";
 import {
     AccessContext,
@@ -109,7 +109,7 @@ export const InstallationAccess = {
         ]).user;
         const { space: asked = [], home: homed = [] } = users ?? {};
         const placed = await Space.read(reader, target.scope);
-        const isHome = placed.name === HOME_SPACE;
+        const isHome = Account.home(placed.scope) === target.scope;
         const forActors = PermissionSet.grant(
             { space: asked, home: homed },
             {
