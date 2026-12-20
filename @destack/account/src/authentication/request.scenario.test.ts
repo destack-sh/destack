@@ -522,34 +522,28 @@ test("grant signed installation requests", async () => {
 test("grant normal permissions without consent", async () => {
     // ask the owner for a normal permission
     await using fixture = await TestAccount.open();
-    const { owner, browser, notes, origin, asked, consent } = await askGrant(fixture, {
+    const { notes, origin, asked, consent } = await askGrant(fixture, {
         permission: setting.permission("read"),
     });
     const grants = await fixture.database
         .select({ permissions: accessGrant.permissions, sessionId: accessGrant.sessionId })
         .from(accessGrant)
         .where(eq(accessGrant.delegateId, notes.id));
-    const [recorded] = await browser.objects.oauthConsent.findMany({
-        scope: owner.id,
-        where: { clientId: origin },
-    });
 
     // return a code and merge the grant
     expect({
         returned: [`${consent.origin}${consent.pathname}`, consent.searchParams.has("code")],
         grants,
-        delegate: recorded?.delegate,
     }).toEqual({
         returned: [`${origin}/.destack/callback`, true],
         grants: [{ permissions: [asked], sessionId: null }],
-        delegate: notes,
     });
 });
 
 test("ask lasting consent for an agent grant of normal permissions", async () => {
     // ask the owner to let notes run agents with a normal permission
     await using fixture = await TestAccount.open();
-    const { owner, browser, notes, origin, consent } = await askGrant(fixture, {
+    const { browser, notes, consent } = await askGrant(fixture, {
         permission: setting.permission("read"),
         delegation: "agent",
     });
@@ -565,33 +559,8 @@ test("ask lasting consent for an agent grant of normal permissions", async () =>
         .from(accessGrant)
         .where(eq(accessGrant.delegateId, notes.id));
 
-    // give notes a self grant beside it, then revoke the consent
-    const [agentGrant] = await fixture.database
-        .select()
-        .from(accessGrant)
-        .where(eq(accessGrant.delegateId, notes.id));
-    const selfGrant = {
-        ...present(agentGrant, "notes' agent grant"),
-        id: Identifier.create("grant", fixture.environment),
-        delegation: "self" as const,
-    };
-    await fixture.database.transaction(
-        async (transaction) => await transaction.insert(accessGrant).values(selfGrant),
-    );
-    const [recorded] = await browser.objects.oauthConsent.findMany({
-        scope: owner.id,
-        where: { clientId: origin },
-    });
-    await browser.objects.oauthConsent.revoke(
-        oauthConsent.target(present(recorded, "notes' consent")),
-    );
-    const after = await fixture.database
-        .select({ id: accessGrant.id })
-        .from(accessGrant)
-        .where(eq(accessGrant.delegateId, notes.id));
-
-    // refuse once, reach the consent page, hold one agent grant, and drop both with the consent
-    expect({ once, page: consent.pathname, grants, after }).toEqual({
+    // refuse once, reach the consent page, and hold one agent grant
+    expect({ once, page: consent.pathname, grants }).toEqual({
         once: [
             400,
             {
@@ -602,7 +571,6 @@ test("ask lasting consent for an agent grant of normal permissions", async () =>
         ],
         page: "/consent",
         grants: [{ delegation: "agent" }],
-        after: [],
     });
 });
 
@@ -618,13 +586,7 @@ test("list and revoke consents", async () => {
     const consents = browser.objects.oauthConsent;
     const shown = async () =>
         (await consents.findMany({ scope: owner.id, orderBy: { clientId: "asc" } })).map(
-            ({ clientId, name, scopes, grantedAt, delegate }) => ({
-                clientId,
-                name,
-                scopes,
-                grantedAt,
-                delegate,
-            }),
+            ({ clientId, name, scopes, grantedAt }) => ({ clientId, name, scopes, grantedAt }),
         );
     const listed = await shown();
     const granted = present(
@@ -634,52 +596,30 @@ test("list and revoke consents", async () => {
     await consents.revoke(oauthConsent.target(granted));
     const after = await shown();
     const grants = await fixture.database
-        .select()
+        .select({ delegation: accessGrant.delegation })
         .from(accessGrant)
         .where(eq(accessGrant.delegateId, notes.id));
 
-    // keep the browser's own sign-in consent, and drop notes' with its grant
+    // keep the browser's own sign-in consent, drop notes', and keep notes' grant
     const device = {
         clientId: owner.clientId,
         name: "Destack app",
         scopes: ["openid", "profile", "offline_access"],
         grantedAt: now,
-        delegate: null,
     };
     const lasting = {
         clientId: origin,
         name: "notes",
         scopes: ["openid", "profile"],
         grantedAt: now,
-        delegate: notes,
     };
     expect({ listed, after, grants }).toEqual({
         listed: [device, lasting].toSorted((first, second) =>
             first.clientId.localeCompare(second.clientId),
         ),
         after: [device],
-        grants: [],
+        grants: [{ delegation: "self" }],
     });
-});
-
-test("remove a sign-in grant", async () => {
-    // ask the owner for notes' grant and approve it for this sign-in alone
-    await using fixture = await TestAccount.open();
-    const { owner, browser, notes, origin, consent } = await askGrant(fixture);
-    const requestUri = present(consent.searchParams.get("request_uri"), "the request's reference");
-    await browser.fetch(AUTHORIZATION_REQUESTS, { requestUri, decision: "approve-once" });
-
-    // list it, then remove it
-    const consents = browser.objects.oauthConsent;
-    const [listed] = await consents.findMany({ scope: owner.id, where: { clientId: origin } });
-    await consents.revoke(oauthConsent.target(present(listed, "notes' consent")));
-    const grants = await fixture.database
-        .select()
-        .from(accessGrant)
-        .where(eq(accessGrant.delegateId, notes.id));
-
-    // revoke the grant with the consent
-    expect({ listed: listed?.delegate, grants }).toEqual({ listed: notes, grants: [] });
 });
 
 test("revoke sign-in grants at sign-out", async () => {

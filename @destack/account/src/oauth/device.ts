@@ -225,7 +225,6 @@ export class DeviceAuthorizationEndpoint {
                     name: party.name,
                     userId: session.user.id,
                     scopes: row.scopes,
-                    delegate: undefined,
                 },
                 now,
                 transaction,
