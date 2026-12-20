@@ -66,14 +66,29 @@ export const objectUpdateNewest = defineScenario({
     ],
     then: [
         { count: { role: "heading", name: "Latest update" }, is: 1 },
-        { texts: { css: "[data-slot=activity-card] [data-slot=badge]" }, is: ["At risk"] },
+        { texts: { css: "[data-slot=activity-card] [data-slot=activity-value]" }, is: ["At risk"] },
         { count: { text: "Train strike" }, is: 1 },
         { count: { text: "Venue booked" }, is: 0 },
         { count: { role: "button", name: "Post update" }, is: 1 },
     ],
 });
 
-/** Render the first plan's newest update, once it exists. */
+/** A plan without updates, which offers to post the first. */
+export const objectUpdateNone = defineScenario({
+    of: plans,
+    interaction: viewInteraction,
+    name: "none",
+    parameters: {},
+    render: () => <FirstPlan />,
+    when: [{ call: "plan.create", as: "owner", input: { title: "Offsite" } }],
+    then: [
+        { count: { role: "heading", name: "Latest update" }, is: 1 },
+        { count: { text: "No updates" }, is: 1 },
+        { count: { role: "button", name: "Post update" }, is: 1 },
+    ],
+});
+
+/** Render the first plan's newest update section. */
 function FirstPlan(): JSX.Element {
     // read the plans
     const client = useClient({ plan });

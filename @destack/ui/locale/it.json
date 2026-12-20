@@ -5626,6 +5626,12 @@
             "locations": ["src/action/action-dialog.tsx"],
             "translation": "Crea altri"
         },
+        "3hg3cb4zsnczq": {
+            "source": "No updates",
+            "context": "title",
+            "locations": ["src/object-update/object-update.tsx"],
+            "translation": "Nessun aggiornamento"
+        },
         "3hq0quychji8g": {
             "source": "Picture in picture",
             "locations": ["src/player/actions.ts"],
