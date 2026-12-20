@@ -1,0 +1,505 @@
+{
+    "package": "package-01a0ec41-832f-73a1-9189-d235d17d71e1",
+    "locale": "es",
+    "messages": {
+        "11zfkmiyfjknv": {
+            "source": "without data",
+            "context": "label",
+            "locations": ["src/object/alert-rule.ts"],
+            "translation": "sin datos"
+        },
+        "13zd1ppfrrxu7": {
+            "source": "installation",
+            "context": "label",
+            "locations": [
+                "src/object/action.ts",
+                "src/object/issue.ts",
+                "src/object/log.ts",
+                "src/object/metric.ts",
+                "src/object/span.ts",
+                "src/object/visit.ts"
+            ],
+            "translation": "instalación"
+        },
+        "16c3chapnevly": {
+            "source": "first seen",
+            "context": "label",
+            "locations": ["src/object/issue.ts"],
+            "translation": "visto por primera vez"
+        },
+        "16u9l5w4t55qk": {
+            "source": "Count",
+            "context": "action",
+            "locations": ["src/object/issue.ts"],
+            "translation": "Contar"
+        },
+        "18frd0604odj0": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} alert resolved}}",
+                "* {{{$count} alerts resolved}}"
+            ],
+            "locations": ["src/object/notification.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$count} alerta resuelta}} * {{{$count} alertas resueltas}}"
+        },
+        "19yxli0279mrg": {
+            "source": "people",
+            "context": "label",
+            "locations": ["src/object/issue.ts"],
+            "translation": "personas"
+        },
+        "1bikxemfn7wbk": {
+            "source": "Observability",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Observabilidad"
+        },
+        "1cij5res66e9p": {
+            "source": "error type",
+            "context": "label",
+            "locations": ["src/object/issue.ts"],
+            "translation": "tipo de error"
+        },
+        "1lz75ed36q71m": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{alert rule}}",
+                "* {{alert rules}}"
+            ],
+            "locations": ["src/object/alert-rule.ts"],
+            "translation": ".input {$count :number} .match $count one {{regla de alerta}} * {{reglas de alerta}}"
+        },
+        "1prv30w6y9t48": {
+            "source": "released",
+            "context": "label",
+            "locations": ["src/object/alert.ts"],
+            "translation": "publicado"
+        },
+        "1pstqivrcnanl": {
+            "source": "session",
+            "context": "label",
+            "locations": [
+                "src/object/action.ts",
+                "src/object/log.ts",
+                "src/object/span.ts",
+                "src/object/visit.ts"
+            ],
+            "translation": "sesión"
+        },
+        "1qbnfw3j5r1c4": {
+            "source": "An issue you follow fails again after its resolution.",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Un problema que sigues vuelve a fallar tras resolverse."
+        },
+        "1rh5fzvgekcxm": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{action}}",
+                "* {{actions}}"
+            ],
+            "locations": ["src/object/action.ts"],
+            "translation": ".input {$count :number} .match $count one {{acción}} * {{acciones}}"
+        },
+        "1t5lh4c96bi1s": {
+            "source": "Someone resolves an issue you follow.",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Alguien resuelve un problema que sigues."
+        },
+        "1vak460upjtip": {
+            "source": "status",
+            "context": "label",
+            "locations": ["src/object/alert.ts", "src/object/issue.ts", "src/object/span.ts"],
+            "translation": "estado"
+        },
+        "24ygioyzhi0gn": {
+            "source": "Query, follow and alert on the telemetry and analytics of Destack scopes, group their failures into issues, and measure what their spaces use.",
+            "locations": ["src/package.ts"],
+            "translation": "Consulta, sigue y alerta sobre la telemetría y las analíticas de los ámbitos de Destack, agrupa sus fallos en problemas y mide lo que usan sus espacios."
+        },
+        "25qz70i5jiyze": {
+            "source": [".input {$count :number}", ".match $count", "one {{alert}}", "* {{alerts}}"],
+            "locations": ["src/object/alert.ts"],
+            "translation": ".input {$count :number} .match $count one {{alerta}} * {{alertas}}"
+        },
+        "26ccfajryg345": {
+            "source": "fired",
+            "context": "label",
+            "locations": ["src/object/alert.ts"],
+            "translation": "disparada"
+        },
+        "26s83qgla4dfu": {
+            "source": "attributes",
+            "context": "label",
+            "locations": ["src/object/log.ts"],
+            "translation": "atributos"
+        },
+        "2a34xbzp2qbeu": {
+            "source": "OK",
+            "context": "option",
+            "locations": ["src/object/span.ts"],
+            "translation": "OK"
+        },
+        "2d3qgjyj05u19": {
+            "source": "{$p0}{$p1}",
+            "context": "option",
+            "locations": ["src/object/log.ts"],
+            "translation": "{$p0}{$p1}"
+        },
+        "2dcgdc6tzz3fh": {
+            "source": "Group issues and raise alerts in this space",
+            "locations": ["src/package.ts"],
+            "translation": "Agrupar problemas y lanzar alertas en este espacio"
+        },
+        "2dm6z9e0st0r0": {
+            "source": "assignee",
+            "context": "label",
+            "locations": ["src/object/issue.ts"],
+            "translation": "responsable"
+        },
+        "2erj650e5hidm": {
+            "source": "Error",
+            "context": "option",
+            "locations": ["src/object/span.ts"],
+            "translation": "Error"
+        },
+        "2i0tviouidp9r": {
+            "source": "title",
+            "context": "label",
+            "locations": ["src/object/alert-rule.ts", "src/object/alert.ts", "src/object/issue.ts"],
+            "translation": "título"
+        },
+        "2io2y8eomkz2i": {
+            "source": [".input {$count :number}", ".match $count", "one {{span}}", "* {{spans}}"],
+            "locations": ["src/object/span.ts"],
+            "translation": ".input {$count :number} .match $count one {{span}} * {{spans}}"
+        },
+        "2jh1rkvh4il0z": {
+            "source": "Occur",
+            "context": "action",
+            "locations": ["src/object/issue.ts"],
+            "translation": "Ocurrir"
+        },
+        "2ke9wt0ph7r4i": {
+            "source": [".input {$count :number}", ".match $count", "one {{visit}}", "* {{visits}}"],
+            "locations": ["src/object/visit.ts"],
+            "translation": ".input {$count :number} .match $count one {{visita}} * {{visitas}}"
+        },
+        "2nnjcp9v3syuy": {
+            "source": "last seen",
+            "context": "label",
+            "locations": ["src/object/issue.ts"],
+            "translation": "visto por última vez"
+        },
+        "2o7rhqaexpn38": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} alert}}",
+                "* {{{$count} alerts}}"
+            ],
+            "locations": ["src/object/notification.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$count} alerta}} * {{{$count} alertas}}"
+        },
+        "2oy8fyg3032ec": {
+            "source": "name",
+            "context": "label",
+            "locations": [
+                "src/object/action.ts",
+                "src/object/log.ts",
+                "src/object/metric.ts",
+                "src/object/span.ts"
+            ],
+            "translation": "nombre"
+        },
+        "2qqb17029e8ct": {
+            "source": "Regressed: {$title}",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Regresión: {$title}"
+        },
+        "2tcjor6rmmgio": {
+            "source": "comment",
+            "context": "label",
+            "locations": ["src/object/silence.ts"],
+            "translation": "comentario"
+        },
+        "2uhm30mgov7i6": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{exception}}",
+                "* {{exceptions}}"
+            ],
+            "locations": ["src/object/exception.ts"],
+            "translation": ".input {$count :number} .match $count one {{excepción}} * {{excepciones}}"
+        },
+        "2xchsjeag3dgn": {
+            "source": "An alert of a rule you follow resolves.",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Se resuelve una alerta de una regla que sigues."
+        },
+        "30db81fo3w88i": {
+            "source": "Deploy apps when your alert rules fire",
+            "locations": ["src/package.ts"],
+            "translation": "Desplegar apps cuando se disparan tus reglas de alerta"
+        },
+        "30t2yxqocb4y3": {
+            "source": "Regressions",
+            "context": "title",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Regresiones"
+        },
+        "30ude4a15kpro": {
+            "source": "Alerts",
+            "context": "title",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Alertas"
+        },
+        "31t7u6fmmddfi": {
+            "source": "count",
+            "context": "label",
+            "locations": ["src/object/metric.ts"],
+            "translation": "cantidad"
+        },
+        "363f565edgt7j": {
+            "source": "reopened",
+            "context": "label",
+            "locations": ["src/object/issue.ts"],
+            "translation": "reabierto"
+        },
+        "3a3ic426st636": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{visitor salt}}",
+                "* {{visitor salts}}"
+            ],
+            "locations": ["src/object/visitor-salt.ts"],
+            "translation": ".input {$count :number} .match $count one {{sal de visitante}} * {{sales de visitante}}"
+        },
+        "3demstohr42sy": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{session}}",
+                "* {{sessions}}"
+            ],
+            "locations": ["src/object/session.ts"],
+            "translation": ".input {$count :number} .match $count one {{sesión}} * {{sesiones}}"
+        },
+        "3dwlks2grikgz": {
+            "source": "Resolved: {$title}",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Resuelto: {$title}"
+        },
+        "3eqodaxw7kasa": {
+            "source": "Resolved alerts",
+            "context": "title",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Alertas resueltas"
+        },
+        "3eyazp9u9salf": {
+            "source": "UNSPECIFIED",
+            "context": "option",
+            "locations": ["src/object/log.ts"],
+            "translation": "SIN ESPECIFICAR"
+        },
+        "3f3097skvq0xl": {
+            "source": "{$title}",
+            "locations": ["src/object/notification.ts"],
+            "translation": "{$title}"
+        },
+        "3gr2k2tktlk83": {
+            "source": "span",
+            "context": "label",
+            "locations": ["src/object/log.ts"],
+            "translation": "span"
+        },
+        "3huj5ryprxtja": {
+            "source": "Release",
+            "context": "action",
+            "locations": ["src/object/alert.ts"],
+            "translation": "Liberar"
+        },
+        "3i1mqjz9pzzy0": {
+            "source": "severity",
+            "context": "label",
+            "locations": ["src/object/log.ts"],
+            "translation": "gravedad"
+        },
+        "3k3sjagwks2au": {
+            "source": [".input {$count :number}", ".match $count", "one {{log}}", "* {{logs}}"],
+            "locations": ["src/object/log.ts"],
+            "translation": ".input {$count :number} .match $count one {{registro}} * {{registros}}"
+        },
+        "3s2ffor1b7mr8": {
+            "source": "trace",
+            "context": "label",
+            "locations": [
+                "src/object/action.ts",
+                "src/object/log.ts",
+                "src/object/span.ts",
+                "src/object/visit.ts"
+            ],
+            "translation": "traza"
+        },
+        "3tlyf8xq999ya": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{metric}}",
+                "* {{metrics}}"
+            ],
+            "locations": ["src/object/metric.ts"],
+            "translation": ".input {$count :number} .match $count one {{métrica}} * {{métricas}}"
+        },
+        "3v07pxdveyhny": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} issue regressed}}",
+                "* {{{$count} issues regressed}}"
+            ],
+            "locations": ["src/object/notification.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$count} problema con regresión}} * {{{$count} problemas con regresión}}"
+        },
+        "59x56sn88osy": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{silence}}",
+                "* {{silences}}"
+            ],
+            "locations": ["src/object/silence.ts"],
+            "translation": ".input {$count :number} .match $count one {{silencio}} * {{silencios}}"
+        },
+        "69njkldr711r": {
+            "source": "resolved",
+            "context": "label",
+            "locations": ["src/object/alert.ts"],
+            "translation": "resuelto"
+        },
+        "7vw3ughlmzc2": {
+            "source": "events",
+            "context": "label",
+            "locations": ["src/object/issue.ts"],
+            "translation": "eventos"
+        },
+        "9k6kv7tr8uui": {
+            "source": "culprit",
+            "context": "label",
+            "locations": ["src/object/issue.ts"],
+            "translation": "culpable"
+        },
+        "chro6q046xzn": {
+            "source": "duration",
+            "context": "label",
+            "locations": ["src/object/span.ts"],
+            "translation": "duración"
+        },
+        "dl2wc7oiy8ux": {
+            "source": "rule",
+            "context": "label",
+            "locations": ["src/object/alert.ts"],
+            "translation": "regla"
+        },
+        "jak7n9e80jkn": {
+            "source": "level",
+            "context": "label",
+            "locations": ["src/object/issue.ts"],
+            "translation": "nivel"
+        },
+        "m61dt59ktkm8": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} issue resolved}}",
+                "* {{{$count} issues resolved}}"
+            ],
+            "locations": ["src/object/notification.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$count} problema resuelto}} * {{{$count} problemas resueltos}}"
+        },
+        "nvet526nwa8e": {
+            "source": [".input {$count :number}", ".match $count", "one {{issue}}", "* {{issues}}"],
+            "locations": ["src/object/issue.ts"],
+            "translation": ".input {$count :number} .match $count one {{problema}} * {{problemas}}"
+        },
+        "occvcm6dt51m": {
+            "source": "instrument",
+            "context": "label",
+            "locations": ["src/object/metric.ts"],
+            "translation": "instrumento"
+        },
+        "pg03gkj5f49p": {
+            "source": "An alert rule you follow fires.",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Se dispara una regla de alerta que sigues."
+        },
+        "pnx05qr39oig": {
+            "source": "Respond",
+            "context": "title",
+            "locations": ["src/object/alert.ts"],
+            "translation": "Responder"
+        },
+        "sp9dj9lyc8j0": {
+            "source": "route",
+            "context": "label",
+            "locations": ["src/object/action.ts", "src/object/visit.ts"],
+            "translation": "ruta"
+        },
+        "sr6gqtsd480m": {
+            "source": "Resolutions",
+            "context": "title",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Resoluciones"
+        },
+        "ukrc0g3p6yk": {
+            "source": "value",
+            "context": "label",
+            "locations": ["src/object/alert.ts", "src/object/metric.ts"],
+            "translation": "valor"
+        },
+        "vajs8d1ub90i": {
+            "source": "{$p0}",
+            "context": "option",
+            "locations": ["src/object/log.ts"],
+            "translation": "{$p0}"
+        },
+        "vhfqqhcuwe5h": {
+            "source": "Unset",
+            "context": "option",
+            "locations": ["src/object/span.ts"],
+            "translation": "Sin definir"
+        },
+        "vj72efmwidur": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{issue person}}",
+                "* {{issue people}}"
+            ],
+            "locations": ["src/object/issue-person.ts"],
+            "translation": ".input {$count :number} .match $count one {{persona afectada}} * {{personas afectadas}}"
+        },
+        "xfxzl62eppbq": {
+            "source": "issue",
+            "context": "label",
+            "locations": ["src/object/alert.ts", "src/object/log.ts", "src/object/span.ts"],
+            "translation": "problema"
+        },
+        "xyq0ttovfizo": {
+            "source": "Record",
+            "context": "action",
+            "locations": ["src/object/issue.ts"],
+            "translation": "Registrar"
+        },
+        "yolyhvo3ck4l": {
+            "source": "ends",
+            "context": "label",
+            "locations": ["src/object/silence.ts"],
+            "translation": "termina"
+        }
+    }
+}
