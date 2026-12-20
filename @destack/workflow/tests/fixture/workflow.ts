@@ -328,6 +328,14 @@ export async function openServed<Input, Output>(
         await delegateTo(user, runner, consented);
     }
 
+    // approve the installation in the space for everything its people consent to
+    await served.as(scope).client(objectPackage).grant.create({
+        scope: served.scope,
+        delegate: runner,
+        permissions: consented,
+        delegation: "actors",
+    });
+
     // read the runs, oldest first
     const runs = async () =>
         (await served.database.select().from(workflow.run.table)).toSorted((left, right) =>

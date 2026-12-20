@@ -5,12 +5,10 @@ import { defineWorkflow } from "../workflow/workflow.ts";
 import { ChangeTrigger, ScheduleTrigger, WebhookTrigger } from "./trigger.ts";
 import { NO_OUTPUT } from "../workflow/workflow.ts";
 import { t } from "@destack/locale";
+import { note } from "../../tests/fixture/workflow.ts";
 
 /** The module the tests declare their workflows in: this package. */
 const MODULE = { package: import.meta.destack.package };
-
-/** The note type a change trigger follows, by its package and name. */
-const note = { package: import.meta.destack.package, name: "note" };
 
 /** Summarise a note each morning and as notes are published. */
 const summarize = defineWorkflow(
@@ -91,6 +89,20 @@ test("refuse snapshot actor triggers", () => {
             }),
     ).toThrow(
         "trigger 'seeded' acts for each change's actor but starts with a snapshot, whose rows have none",
+    );
+});
+
+test("refuse agent triggers on a field without subjects", () => {
+    expect(
+        () =>
+            new ChangeTrigger("titled", {
+                change: { object: note, operations: ["create"], actor: { field: "title" } },
+                input: () => ({ id: "" }),
+            }),
+    ).toThrow(
+        new TypeError(
+            "trigger 'titled' acts as the agent in 'title', which is not a subject field of 'note'",
+        ),
     );
 });
 

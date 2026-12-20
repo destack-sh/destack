@@ -25,10 +25,10 @@ import {
 } from "@destack/object";
 import type { MountFetch, ObjectStore } from "@destack/object/server";
 import { space } from "@destack/account/object";
-import { RequestId, type Call, type Subject } from "@destack/sync";
+import { RequestId, type Call, Subject } from "@destack/sync";
 import type { ServerContext } from "@destack/object/workload";
 import { Failure } from "@destack/error";
-import { Attribution, Manager } from "@destack/access";
+import { Attribution, Manager, principal } from "@destack/access";
 import { canonicalize, present, schema, Timing } from "@destack/schema";
 import { LIVE_STATES } from "../run/run.ts";
 import type { TriggerType, Workflow } from "../workflow/workflow.ts";
@@ -521,6 +521,8 @@ export class TriggerServer<Input> {
         const database = store.database;
         const scope = this.scope(store);
         const row = await this.row(database, scope, trigger.name);
+        const span = store.instruments.span.current();
+        span?.setAttribute("destack.trigger.state", row?.state ?? "absent");
         if (row?.state !== "active") {
             return;
         }
@@ -541,16 +543,23 @@ export class TriggerServer<Input> {
         const placed = await log.checkpoint(reader.name);
 
         // start each matching change's run page by page, advancing the checkpoint past each page of changes
+        let read = 0;
+        let started = 0;
+        let skipped = 0;
         try {
             let after = placed ?? (await this.#begin(store, trigger, position));
+            span?.setAttribute("destack.trigger.from", after);
             for (;;) {
                 const page = await log.read({ tables: [table], after });
                 for (const logged of page.changes) {
                     const matching = TriggerServer.#see(change.operations, logged, timeline, match);
                     if (matching !== undefined) {
-                        await this.#startChange(store, trigger, matching, logged);
+                        const isStarted = await this.#startChange(store, trigger, matching, logged);
+                        started += isStarted ? 1 : 0;
+                        skipped += isStarted ? 0 : 1;
                     }
                 }
+                read += page.changes.length;
                 after = Math.max(after, page.sequence);
 
                 // advance past a page of changes, ending at the head
@@ -565,6 +574,12 @@ export class TriggerServer<Input> {
                 throw error;
             }
             await this.#stop(store, trigger, row, error);
+        } finally {
+            span?.setAttributes({
+                "destack.trigger.read": read,
+                "destack.trigger.started": started,
+                "destack.trigger.skipped": skipped,
+            });
         }
     }
 
@@ -663,21 +678,47 @@ export class TriggerServer<Input> {
         return sequence;
     }
 
-    /** Start a change's run once per change, however often the trigger looks at it. */
+    /** Start a run for a change once, and return whether the change fires the trigger. */
     async #startChange(
         store: ObjectStore,
         trigger: ChangeTrigger<Input>,
         change: ObjectChange,
         logged: Pick<Change, "changedAt" | "transaction">,
-    ): Promise<void> {
-        // act for the change's actor where the trigger asks, else as the package
+    ): Promise<boolean> {
+        // read the trigger's actor and the change's event
         const { name } = trigger;
+        const { actor } = trigger.change;
         const event = { key: ChangeTrigger.key(change), at: logged.changedAt };
-        const invoked =
-            trigger.change.actor === "change"
-                ? await TriggerServer.#invoked(store, logged.transaction)
-                : undefined;
-        await this.start(store, name, trigger.input(change), event, invoked ?? {});
+
+        // act for the change's actor where the trigger asks
+        let invoked: { readonly actor?: Subject; readonly cause?: string };
+        if (actor === "change") {
+            invoked = await TriggerServer.#invoked(store, logged.transaction);
+        }
+        // act as the agent in the row's field, else skip the row
+        else if (actor !== "package") {
+            const agent = TriggerServer.#agent(change, actor.field);
+            if (agent === undefined) {
+                return false;
+            }
+            invoked = { actor: agent };
+        }
+        // act as the package
+        else {
+            invoked = {};
+        }
+        await this.start(store, name, trigger.input(change), event, invoked);
+
+        return true;
+    }
+
+    /** Read the agent in a changed row's subject field, absent for any other subject. */
+    static #agent(change: ObjectChange, field: string): Subject | undefined {
+        // read the field's subject from the changed row
+        const subject =
+            change.after === undefined ? null : Subject.composite(field).read(change.after);
+
+        return subject !== null && principal.agent.is(subject) ? subject : undefined;
     }
 
     /** Read the actor of a logged transaction, with the transaction as a run's cause. */

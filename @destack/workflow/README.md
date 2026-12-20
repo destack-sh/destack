@@ -359,6 +359,34 @@ export const triage = defineWorkflow({
 });
 ```
 
+A change trigger's runs act as the package, and `actor` changes who they act as.
+`actor: "change"` acts for the person who made the change; `actor: { field }` acts as the agent in a subject field of the row.
+
+```ts
+const task = defineObject({
+    name: "task",
+    plural: "tasks",
+    title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+    container: "scope",
+    fields: { title: field.string(), assignee: field.subject() },
+});
+
+export const draft = defineWorkflow({
+    name: "draft",
+    title: t`Draft`,
+    input: schema.object({ at: schema.number() }),
+    output: NO_OUTPUT,
+    triggers: [
+        {
+            name: "assigned",
+            kind: "change",
+            change: { object: task, operations: ["update"], actor: { field: "assignee" } },
+            input: (change) => ({ at: change.position.sequence }),
+        },
+    ],
+});
+```
+
 #### Schedules
 
 A `schedule` trigger starts one run per occurrence.

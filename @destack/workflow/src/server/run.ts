@@ -255,7 +255,7 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
         return calls;
     }
 
-    /** Read the caller the run calls as: its serving code, or for others within their grant. */
+    /** Read the caller of the run: its serving code, an agent, or others within their grant. */
     async caller(store: ObjectStore, now: number): Promise<AccessContext> {
         // call as the code serving the run when it is the actor
         const self = store.as(this.workflow.run, now);
@@ -267,6 +267,11 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
         const { cause } = this.row;
         if (cause !== null) {
             return AccessContext.of(await this.#invoked(store, cause, self.subject, now), now);
+        }
+
+        // call as an agent the code serving the run may impersonate
+        if (principal.agent.is(this.actor)) {
+            return await store.impersonate(self.subject, this.actor, now);
         }
 
         // call for its space or a user as the code serving the run, within their live grant to it
