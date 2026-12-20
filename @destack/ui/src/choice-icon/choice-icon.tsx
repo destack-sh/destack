@@ -46,24 +46,26 @@ const styles = style.create({
     }),
 });
 
-/** Render a choice's icon, else a person's avatar, else its color as a dot, else nothing. */
+/** Render a choice's icon, else a principal's avatar, else its color as a dot, else nothing. */
 export function ChoiceIcon(properties: {
     /** The choice. */
     readonly choice: Choice;
 }): JSX.Element {
-    // read the person or installation a choice without an icon is
-    const person = () => {
+    // read the principal of a choice without an icon
+    const subject = () => {
         const reference = ObjectReference.safeParse(properties.choice.value).data;
         const isPrincipal =
             reference !== undefined &&
-            (principal.user.is(reference) || principal.installation.is(reference));
+            (principal.user.is(reference) ||
+                principal.installation.is(reference) ||
+                principal.agent.is(reference));
 
         return properties.choice.icon === undefined && isPrincipal ? reference : undefined;
     };
 
     return (
         <Show
-            when={person()}
+            when={subject()}
             fallback={
                 <Mark
                     icon={properties.choice.icon}

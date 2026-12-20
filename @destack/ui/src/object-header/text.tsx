@@ -1,4 +1,5 @@
 import { argument, t } from "@destack/locale";
+import { principal } from "@destack/access";
 import { type LogPosition, Search } from "@destack/db";
 import {
     type Choice,
@@ -469,17 +470,30 @@ function ObjectTextMentions(properties: {
         );
     };
 
-    // match people by title
-    const people = () => {
+    // match principals of one type by title
+    const matching = (kind: string) => {
         const typed = search();
         const text = Search.of(typed ?? "");
 
         return typed === undefined
             ? []
             : everyone()
+                  .filter((choice) => Subject.parse(choice.value).type === kind)
                   .filter((choice) => text.isIn([choice.title]))
                   .slice(0, MENTIONS);
     };
+
+    // list people, then agents
+    const sections = () => [
+        {
+            title: locale().render(t.context("title")`People`),
+            choices: matching(principal.user.name),
+        },
+        {
+            title: locale().render(t.context("title")`Agents`),
+            choices: matching(principal.agent.name),
+        },
+    ];
 
     // group the found objects by type
     const found = useSearch(search, { limit: MENTIONS + 1 });
@@ -497,28 +511,28 @@ function ObjectTextMentions(properties: {
             aria-label={locale().render(t.context("title")`Mentions`)}
             onSearch={setSearch}
         >
-            {/* People */}
-            <Show when={people().length > 0}>
-                <ListBoxGroup>
-                    <ListBoxGroupLabel>
-                        {locale().render(t.context("title")`People`)}
-                    </ListBoxGroupLabel>
-                    <For each={people()}>
-                        {(choice) => (
-                            <ObjectTextMention
-                                choice={choice}
-                                isReader={isReader(choice)}
-                                onChoose={() => {
-                                    // offer to share with a person without access
-                                    if (!isReader(choice)) {
-                                        offer(choice);
-                                    }
-                                }}
-                            />
-                        )}
-                    </For>
-                </ListBoxGroup>
-            </Show>
+            {/* People and agents */}
+            <For each={sections().filter((section) => section.choices.length > 0)}>
+                {(section) => (
+                    <ListBoxGroup>
+                        <ListBoxGroupLabel>{section.title}</ListBoxGroupLabel>
+                        <For each={section.choices}>
+                            {(choice) => (
+                                <ObjectTextMention
+                                    choice={choice}
+                                    isReader={isReader(choice)}
+                                    onChoose={() => {
+                                        // offer to share with a principal without access
+                                        if (!isReader(choice)) {
+                                            offer(choice);
+                                        }
+                                    }}
+                                />
+                            )}
+                        </For>
+                    </ListBoxGroup>
+                )}
+            </For>
 
             {/* Objects by type */}
             <For each={[...objects()]}>

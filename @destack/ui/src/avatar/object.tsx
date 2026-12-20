@@ -142,7 +142,18 @@ function Found(properties: {
                 </Avatar>
             }
         >
-            {(iconed) => <ObjectIcon reference={properties.reference} appearance={iconed()} />}
+            {(iconed) => (
+                <Avatar
+                    size={properties.size}
+                    shape={properties.shape}
+                    color={iconed().color}
+                    xstyle={properties.xstyle}
+                >
+                    <AvatarFallback>
+                        <ObjectIcon reference={properties.reference} appearance={iconed()} />
+                    </AvatarFallback>
+                </Avatar>
+            )}
         </Show>
     );
 }
