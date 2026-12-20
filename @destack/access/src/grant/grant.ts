@@ -114,6 +114,13 @@ export const Grant = {
         return Grant.chain(reader, { subject: parties.delegator, actors: [parties.delegate] }, now);
     },
 
+    /** Read the delegation a chain's link needs: "agent" for an agent's last two, else "self". */
+    delegation(actors: readonly Subject[], index: number): Delegation {
+        const isAgent = actors.length > 1 && principal.agent.is(nth(actors, actors.length - 1));
+
+        return isAgent && index >= actors.length - 2 ? "agent" : "self";
+    },
+
     /** Act for a subject through a chain of actors, each within the prior one's live grant. */
     async chain(
         reader: Pick<Snapshot, "read">,
@@ -124,7 +131,8 @@ export const Grant = {
         const grants: Grant[] = [];
         for (const [index, delegate] of chain.actors.entries()) {
             const delegator = index === 0 ? chain.subject : nth(chain.actors, index - 1);
-            const live = await Grant.find(reader, { delegator, delegate }, now);
+            const delegation = Grant.delegation(chain.actors, index);
+            const live = await Grant.find(reader, { delegator, delegate }, now, delegation);
             if (live === undefined) {
                 throw AccessError.of(
                     "GRANT_DENIED",
@@ -143,6 +151,7 @@ export const Grant = {
         id: Identifier<"grant">,
         parties: { readonly delegator: Subject; readonly delegate: Subject },
         now: number,
+        delegation: Delegation = "self",
     ): Grant {
         // refuse a revoked or lapsed grant
         if (grant === undefined) {
@@ -157,10 +166,11 @@ export const Grant = {
             );
         }
 
-        // refuse a grant of another delegator or to another delegate
+        // refuse a grant of another delegator, to another delegate, or of another delegation
         if (
             !Subject.same(grant.delegator, parties.delegator) ||
-            !Subject.same(grant.delegate, parties.delegate)
+            !Subject.same(grant.delegate, parties.delegate) ||
+            grant.delegation !== delegation
         ) {
             throw AccessError.of(
                 "GRANT_DELEGATE_UNAUTHENTICATED",
@@ -298,6 +308,23 @@ async function write(
         throw AccessError.of(
             "AUTHORITY_DENIED",
             "authority is forbidden: only a space lets a delegate act for its actors",
+        );
+    }
+    // let only a person let an installation run agents for them
+    else if (
+        delegation === "agent" &&
+        !(principal.user.is(delegator) && principal.installation.is(delegate))
+    ) {
+        throw AccessError.of(
+            "AUTHORITY_DENIED",
+            "authority is forbidden: only a person lets an installation run agents for them",
+        );
+    }
+    // give an agent its authority only through its creation
+    else if (principal.agent.is(delegate)) {
+        throw AccessError.of(
+            "AUTHORITY_DENIED",
+            "authority is forbidden: an agent gets grants only from its creation",
         );
     }
 

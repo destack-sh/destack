@@ -792,7 +792,7 @@ databaseTest(
 );
 
 databaseTest(
-    "narrow an agent to what its owner may, its grant gives and its own roles allow",
+    "narrow an agent to what its owner may, its two grants give and its own roles allow",
     async ({ fixture }) => {
         const { database, authorizer, alice, environment } = fixture;
         const researcher = principal.agent.reference("personal", "researcher");
@@ -812,20 +812,30 @@ databaseTest(
                 ),
         );
 
-        // grant the agent editing a and b, and give it the editor role on a alone
+        // let alice's assistant run agents editing a and b, and give the agent the editor role on a
+        const assistant = principal.installation.reference("personal", "assistant");
         const run = <Value>(work: (authorization: Authorization) => Promise<Value>) =>
             Authorization.run(authorizer, database, () => alice, environment, work);
-        const granted = await run((authorization) =>
+        const owning = await run((authorization) =>
             Grant.create(
                 scopeOf("alice"),
                 Identifier.create("grant", environment),
                 {
-                    delegate: researcher,
+                    delegate: assistant,
                     permissions: [editing("a"), editing("b")],
                     expiresAt: 2000,
+                    delegation: "agent",
                 },
                 authorization,
             ),
+        );
+        const running = await new TestAccess(database, environment).replicateGrant(
+            assistant,
+            researcher,
+            [editing("a"), editing("b")],
+            alice.now,
+            Identifier.create("grant", environment),
+            "agent",
         );
         await run((authorization) =>
             Relationship.grant(
@@ -838,10 +848,19 @@ databaseTest(
             ),
         );
 
+        // act through both agent grants, which a plain chain lookup never finds
+        const chain = { subject: alice.subject, actors: [assistant, researcher] };
+        const chained = await Grant.chain(database.snapshot(), chain, alice.now);
+        const plain = { delegator: alice.subject, delegate: assistant };
+        expect({
+            grants: chained.grants,
+            plain: await Grant.find(database.snapshot(), plain, alice.now),
+        }).toEqual({ grants: [owning.id, running.id], plain: undefined });
+
         // edit only a: alice may edit a and b, the grant gives both, the agent's role only a
         const acting = {
             ...alice,
-            ...Grant.caller({ subject: alice.subject, actors: [researcher] }, [granted], alice.now),
+            ...Grant.caller(chain, [owning, running], alice.now),
             groups: alice.groups,
         };
         await expectEditable(database, authorizer, node, acting, ["a"]);
@@ -872,6 +891,42 @@ databaseTest(
                 "authentication required: an agent acts only last in a delegation chain",
             ],
         );
+
+        // refuse an agent acting for a person without its installation between them
+        const direct = { ...alice, actors: [researcher], grants: [running.id] };
+        expect(await refusal(authorizer.resolve(database.snapshot(), "personal", direct))).toEqual([
+            "UNAUTHORIZED",
+            "DELEGATION_UNAUTHENTICATED",
+            "authentication required: an agent acts only for its owner through its installation",
+        ]);
+
+        // refuse a plain grant to an agent, and an agent grant to anything but an installation
+        const granting = (input: { delegate: Subject; delegation: "self" | "agent" }) =>
+            refusal(
+                run((authorization) =>
+                    Grant.create(
+                        scopeOf("alice"),
+                        Identifier.create("grant", environment),
+                        { ...input, permissions: [editing("a")] },
+                        authorization,
+                    ),
+                ),
+            );
+        expect({
+            plain: await granting({ delegate: researcher, delegation: "self" }),
+            misplaced: await granting({ delegate: userSubject("bob"), delegation: "agent" }),
+        }).toEqual({
+            plain: [
+                "FORBIDDEN",
+                "AUTHORITY_DENIED",
+                "authority is forbidden: an agent gets grants only from its creation",
+            ],
+            misplaced: [
+                "FORBIDDEN",
+                "AUTHORITY_DENIED",
+                "authority is forbidden: only a person lets an installation run agents for them",
+            ],
+        });
     },
 );
 

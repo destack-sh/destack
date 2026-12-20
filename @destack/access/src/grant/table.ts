@@ -13,8 +13,8 @@ import {
 import { schema } from "@destack/schema";
 import { GrantPermission } from "./permission.ts";
 
-/** For whom a grant lets its delegate act: its delegator, or the actors of a space's changes. */
-export const DELEGATIONS = ["self", "actors"] as const;
+/** For whom a grant lets its delegate act: its delegator, a space's actors, or an agent's owner. */
+export const DELEGATIONS = ["self", "actors", "agent"] as const;
 /** A delegator's one grant of permissions to a delegate acting for it, in the delegator's scope. */
 export const accessGrant = defineTable(
     "grant",

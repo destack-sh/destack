@@ -8,7 +8,7 @@ import { accessRelationship } from "../relationship/table.ts";
 import type { GrantPermission } from "../grant/permission.ts";
 import { AccessContext, Caller } from "../context/context.ts";
 import type { Policy } from "../declare/policy.ts";
-import { Grant } from "../grant/grant.ts";
+import { Grant, type Delegation } from "../grant/grant.ts";
 import { accessGrant } from "../grant/table.ts";
 import { Role, type RoleRequest } from "../role/role.ts";
 import { Authorization, type AuthorizationEnvironment } from "../authorizer/authorization.ts";
@@ -227,6 +227,7 @@ export class TestAccess {
         permissions: readonly GrantPermission[],
         now = this.environment.clock.now(),
         id = Identifier.create("grant", this.environment),
+        delegation: Delegation = "self",
     ): Promise<Grant> {
         // TODO #Architecture: rows written here bypass the chain; follow a real universe instead,
         //  a SQLite image with Authorization.create, once it costs at most 5 ms per test
@@ -241,6 +242,7 @@ export class TestAccess {
             delegateSpaceId: Grant.spaceId(delegate),
             permissions: [...permissions],
             expiresAt: null,
+            delegation,
         });
 
         // replace the parties' earlier grant in one transaction

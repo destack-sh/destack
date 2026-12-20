@@ -343,7 +343,31 @@ export const Caller = {
                 "DELEGATION_UNAUTHENTICATED",
                 "authentication required: an agent acts only last in a delegation chain",
             );
+        } else if (Caller.isAgent(caller) && !Caller.isAgentChain(caller)) {
+            throw AccessError.of(
+                "DELEGATION_UNAUTHENTICATED",
+                "authentication required: an agent acts only for its owner through its installation",
+            );
         }
+    },
+
+    /** Report whether a caller's last actor is an agent. */
+    isAgent(caller: Caller): boolean {
+        const last = caller.actors.at(-1);
+
+        return last !== undefined && principal.agent.is(last);
+    },
+
+    /** Report whether a caller is an agent under grants for a person through its installation. */
+    isAgentChain(caller: Caller): boolean {
+        const before = caller.actors.at(-2);
+
+        return (
+            caller.grants.length === caller.actors.length &&
+            caller.actors.length === 2 &&
+            before !== undefined &&
+            principal.installation.is(before)
+        );
     },
 
     /** Read the contacts the subject proved, none for actors under a grant. */
