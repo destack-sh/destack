@@ -102,6 +102,17 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
             .then(undefined, (error: unknown) => actions.fail(COMMENT_CHANGE, error));
     };
 
+    // post an update where the type attaches them and the object is open
+    const isPostable = () => isUpdated() && !isLocked();
+    const posting = (variant: "ghost" | "outline") => (
+        <ActionButton
+            action={update.action("create", properties.object)}
+            icon="megaphone"
+            variant={variant}
+            size="sm"
+        />
+    );
+
     // draw the comments and change sessions in one timeline
     const isQuoting = createMemo(() => comments().some((row) => row.selection !== null));
     const timeline = () => (
@@ -135,18 +146,14 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
                     </ObjectActivityQuotes>
                 </Show>
             </Activity>
-            <Show when={isCommentable()}>
-                <ActivityComposer onComment={send} />
-            </Show>
-
-            {/* Post an update, where the type attaches them */}
-            <Show when={isUpdated() && !isLocked()}>
-                <ActionButton
-                    action={update.action("create", properties.object)}
-                    icon="megaphone"
-                    variant="outline"
-                    size="sm"
-                />
+            {/* Comment, posting an update beside it where the type attaches them */}
+            <Show
+                when={isCommentable()}
+                fallback={<Show when={isPostable()}>{posting("outline")}</Show>}
+            >
+                <ActivityComposer onComment={send}>
+                    <Show when={isPostable()}>{posting("ghost")}</Show>
+                </ActivityComposer>
             </Show>
         </>
     );
