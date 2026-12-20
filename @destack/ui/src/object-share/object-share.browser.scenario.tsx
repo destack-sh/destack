@@ -2,6 +2,12 @@ import { defineScenario } from "@destack/scenario";
 import { type JSX, Show, useClient, useQuery } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { article, wiki } from "../../tests/fixture/wiki.ts";
+import { Toaster } from "../toast/index.ts";
+import { toggleFavorite } from "@destack/object";
+import { copyLink } from "@destack/view/frame";
+import { ActionButton, ActionMenuButton } from "../action/index.ts";
+import { Header, HeaderActions } from "../header/index.ts";
+import { ObjectEdited } from "../object-header/index.ts";
 import { ObjectShareButton } from "./object-share.tsx";
 
 /** An article shared with Ada as editor. */
@@ -10,7 +16,11 @@ export const objectShareRoles = defineScenario({
     interaction: viewInteraction,
     name: "roles",
     parameters: {},
-    render: () => <Shared />,
+    render: () => (
+        <Toaster>
+            <Shared />
+        </Toaster>
+    ),
     when: [
         { call: "article.create", as: "owner", input: { title: "Roadmap" }, bind: "roadmap" },
         {
@@ -20,7 +30,66 @@ export const objectShareRoles = defineScenario({
         },
         {
             click: { role: "button", name: "Share" },
-            then: [{ count: { role: "button", name: "Can edit" }, is: 1 }],
+            then: [
+                { count: { role: "button", name: "Can edit" }, is: 1 },
+                { count: { role: "button", name: "Only people with access" }, is: 1 },
+                {
+                    count: { role: "button", name: "Copy link", within: { role: "dialog" } },
+                    is: 1,
+                },
+            ],
+        },
+    ],
+});
+
+/** An article anyone with its link may view, with an invitation out to an email. */
+export const objectShareLink = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "link",
+    parameters: {},
+    render: () => (
+        <Toaster>
+            <Shared />
+        </Toaster>
+    ),
+    when: [
+        { call: "article.create", as: "owner", input: { title: "Roadmap" }, bind: "roadmap" },
+        {
+            call: "article.grant",
+            as: "owner",
+            input: {
+                id: "$roadmap",
+                relation: "viewer",
+                subject: {
+                    packageId: "package-01a0c80b-614e-739e-a21a-66fd749e17ca",
+                    type: "anyone",
+                    scope: "*",
+                    id: "*",
+                },
+            },
+        },
+        {
+            call: "article.invite",
+            as: "owner",
+            input: {
+                id: "$roadmap",
+                relation: "editor",
+                subject: {
+                    packageId: "package-01a0c80b-614e-739e-a21a-66fd749e17ca",
+                    type: "contact",
+                    scope: "universe",
+                    id: "email:bob@example.test",
+                },
+            },
+        },
+        {
+            click: { role: "button", name: "Share" },
+            then: [
+                { count: { role: "button", name: "Anyone with the link" }, is: 1 },
+                { count: { role: "button", name: "Withdraw" }, is: 1 },
+                { count: { role: "button", name: "Copy new link" }, is: 1 },
+            ],
         },
     ],
 });
@@ -47,7 +116,7 @@ export const objectShareChange = defineScenario({
     ],
 });
 
-/** Render the share menu's button for the space's first article. */
+/** Render the header corner of the space's first article: edited, share, link, star and more. */
 function Shared(): JSX.Element {
     // read the articles
     const client = useClient({ article });
@@ -55,7 +124,22 @@ function Shared(): JSX.Element {
 
     return (
         <Show when={articles()[0]}>
-            {(row) => <ObjectShareButton object={article} row={row()} />}
+            {(row) => (
+                <Header>
+                    <HeaderActions>
+                        <ObjectEdited row={row()} />
+                        <ObjectShareButton object={article} row={row()} />
+                        <ActionButton action={copyLink} variant="ghost" size="sm" isIconOnly />
+                        <ActionButton
+                            action={toggleFavorite}
+                            variant="ghost"
+                            size="sm"
+                            isIconOnly
+                        />
+                        <ActionMenuButton />
+                    </HeaderActions>
+                </Header>
+            )}
         </Show>
     );
 }

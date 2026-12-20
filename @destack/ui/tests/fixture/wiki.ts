@@ -6,7 +6,6 @@ import {
     layout,
     presentable,
     property,
-    relationship,
     revision,
     searchable,
     shareable,
@@ -59,7 +58,7 @@ export const article = defineObject(
             /** What the article is about. */
             title: field.string(schema.string().max(200)).labeled(t.context("label")`title`),
         },
-        traits: [presentable({}), shareable({})],
+        traits: [presentable({}), shareable({ isPublic: true })],
     },
     (method) => ({
         create: method.create({ title: t.context("action")`New article` }),
@@ -70,7 +69,7 @@ export const article = defineObject(
 export const wiki = defineView({
     name: "wiki",
     title: t.context("title")`Wiki`,
-    objects: [note, article, relationship, term, template, layout, property, revision],
+    objects: [note, article, term, template, layout, property, revision],
     component: () => import("./root.tsx"),
     routes: [
         defineRoute("/terms", { collection: term, component: () => import("./terms.tsx") }),

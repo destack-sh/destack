@@ -378,6 +378,12 @@
             "locations": ["src/action/action-palette.scenario.tsx"],
             "translation": "Incrementar"
         },
+        "16i32l6bibzu4": {
+            "source": "{$name} (you)",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "{$name} (você)"
+        },
         "16kgvfevgtejf": {
             "source": "New note",
             "context": "action",
@@ -464,6 +470,12 @@
             "context": "label",
             "locations": ["src/value-field/tags.tsx"],
             "translation": "Etiqueta"
+        },
+        "1830uilbkoyf4": {
+            "source": "Edited {$when}",
+            "context": "label",
+            "locations": ["src/object-header/edited.tsx"],
+            "translation": "Editado {$when}"
         },
         "187ey1zqsvan5": {
             "source": "Go to slide {$p0}",
@@ -695,6 +707,12 @@
             "context": "label",
             "locations": ["src/color-picker/state.ts", "src/value-field/value-field.scenario.tsx"],
             "translation": "X"
+        },
+        "1c10c2wed0bqr": {
+            "source": "Wide",
+            "context": "option",
+            "locations": ["src/popover/popover.tsx"],
+            "translation": "Largo"
         },
         "1c2c7z1mmtw9t": {
             "source": "Pin to the top",
@@ -1114,6 +1132,12 @@
             "locations": ["src/switcher/switcher.tsx"],
             "translation": "O máximo de elementos numa linha, acima do qual se empilham sempre."
         },
+        "1k1dh1wwjosxm": {
+            "source": "Invite '{$email}'",
+            "context": "action",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Convidar '{$email}'"
+        },
         "1k48s53dwfowd": {
             "source": "Estimate",
             "context": "label",
@@ -1276,6 +1300,12 @@
             "locations": ["src/drag/drag.ts"],
             "translation": "Movimento cancelado. {$p0} voltou para a posição {$p1} de {$p2} em {$p3}."
         },
+        "1magu3i36y4rw": {
+            "source": "Agent",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Agente"
+        },
         "1mah4idx8zpyj": {
             "source": "read only",
             "context": "label",
@@ -1309,6 +1339,12 @@
             "context": "label",
             "locations": ["src/paint-picker/paint-picker.tsx"],
             "translation": "Forma"
+        },
+        "1mwpfitu8n8q6": {
+            "source": "Group",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Grupo"
         },
         "1mz0be0sw91cl": {
             "source": "Center",
@@ -1672,12 +1708,6 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Inverso"
         },
-        "1ru9qbmayqgg8": {
-            "source": "Invite",
-            "context": "action",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Convidar"
-        },
         "1s0c1qnmpq6s0": {
             "source": "A second action beside the main one.",
             "locations": ["src/button/button.tsx"],
@@ -1934,6 +1964,12 @@
             ],
             "translation": "Limpar"
         },
+        "1vrepi06wola7": {
+            "source": "Withdraw",
+            "context": "action",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Retirar"
+        },
         "1w290cvg9186g": {
             "source": "Use {$tool}",
             "context": "action",
@@ -2033,6 +2069,12 @@
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Tom de pele"
         },
+        "1xgijccdpfwvt": {
+            "source": "Enter a person or an email",
+            "context": "title",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Digite uma pessoa ou um e-mail"
+        },
         "1xlxwigbx7op8": {
             "source": "slide",
             "context": "title",
@@ -2130,6 +2172,11 @@
             "source": "Show every line",
             "locations": ["src/diff/diff.tsx"],
             "translation": "Mostrar todas as linhas"
+        },
+        "1ze6yof1etyhn": {
+            "source": "Only the people above can open it.",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Apenas as pessoas acima podem abri-lo."
         },
         "1zebvedternzj": {
             "source": "The end of the edge they stand at.",
@@ -2752,6 +2799,12 @@
             "locations": ["src/object-layout-options/object-layout-options.scenario.tsx"],
             "translation": "prioridade"
         },
+        "28ojf86mrwvjy": {
+            "source": "Copy new link",
+            "context": "action",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Copiar novo link"
+        },
         "28pjqjnroo787": {
             "source": "Notes by priority",
             "context": "title",
@@ -2868,6 +2921,11 @@
             "context": "label",
             "locations": ["src/motion-field/track.tsx"],
             "translation": "Deslocamento"
+        },
+        "2aixo3jdd3f0n": {
+            "source": "Anyone with the link can open it.",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Qualquer pessoa com o link pode abri-lo."
         },
         "2ajepv72h5l47": {
             "source": "Minute",
@@ -3033,6 +3091,12 @@
             "locations": ["src/pane/drag.ts"],
             "translation": "Abaixo do painel"
         },
+        "2cehqrrskc3h5": {
+            "source": "General access",
+            "context": "title",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Acesso geral"
+        },
         "2cozjm6ge447r": {
             "source": "A framed field, as in a form.",
             "locations": ["src/input/input.tsx"],
@@ -3112,6 +3176,12 @@
             "context": "label",
             "locations": ["src/value-field/recurrence.tsx"],
             "translation": "Repetir"
+        },
+        "2dhtqlyf0ucsv": {
+            "source": "Only people with access",
+            "context": "option",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Apenas pessoas com acesso"
         },
         "2dlta1s2k175d": {
             "source": "Move parts of the page as they change.",
@@ -3352,6 +3422,12 @@
                 "src/value-field/text.tsx"
             ],
             "translation": "Largura"
+        },
+        "2h99du637g4at": {
+            "source": "General access",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Acesso geral"
         },
         "2hatm12fg9veu": {
             "source": "Offline",
@@ -3963,12 +4039,6 @@
             "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Se as condições ficam lado a lado, ou por baixo com a forma de se combinarem antes de cada uma."
         },
-        "2qa71n1wgp8or": {
-            "source": "Add people…",
-            "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Adicionar pessoas…"
-        },
         "2qal6v2sxt1m0": {
             "source": "Toggle inspector",
             "context": "action",
@@ -4560,6 +4630,12 @@
             "source": "One after another.",
             "locations": ["src/list-box/list-box.tsx"],
             "translation": "Um após o outro."
+        },
+        "30va5sbp2fl2r": {
+            "source": "Invited · {$role}",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Convidado · {$role}"
         },
         "311shrzquzx3q": {
             "source": "How much the button stands out among its neighbours.",
@@ -5566,6 +5642,12 @@
             "locations": ["src/board/board.tsx"],
             "translation": "Oculto"
         },
+        "3gmbhmrcbdlon": {
+            "source": "Apps",
+            "context": "title",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Apps"
+        },
         "3gr5j0q9tpjik": {
             "source": "align",
             "context": "label",
@@ -5607,6 +5689,11 @@
             "context": "label",
             "locations": ["src/action/action-dialog.tsx"],
             "translation": "Criar mais"
+        },
+        "3hpq1e733gvyy": {
+            "source": "Wider than a form, such as for a list of people and their access.",
+            "locations": ["src/popover/popover.tsx"],
+            "translation": "Mais largo que um formulário, como para uma lista de pessoas e seu acesso."
         },
         "3hq0quychji8g": {
             "source": "Picture in picture",
@@ -5804,6 +5891,12 @@
             "context": "action",
             "locations": ["src/value-field/color.tsx"],
             "translation": "Mover para depois"
+        },
+        "3jo6jqjxmfujr": {
+            "source": "Anyone with the link",
+            "context": "option",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Qualquer pessoa com o link"
         },
         "3juegyevmxdwc": {
             "source": "Show agenda",
@@ -6489,6 +6582,12 @@
             "locations": ["src/composer/composer.tsx"],
             "translation": "Elevado"
         },
+        "3u3im8sz2rg76": {
+            "source": "Invited",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Convidado"
+        },
         "3u72ika9c3kbj": {
             "source": "Even out the panes",
             "locations": ["src/pane/actions.ts"],
@@ -6776,6 +6875,18 @@
             "context": "action",
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Mostrar dias"
+        },
+        "7i1uxn0duj7d": {
+            "source": "Add people, agents or an email…",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Adicionar pessoas, agentes ou um e-mail…"
+        },
+        "7ifpwrtcdmgh": {
+            "source": "Agents",
+            "context": "title",
+            "locations": ["src/object-header/text.tsx"],
+            "translation": "Agentes"
         },
         "7osrdixak28j": {
             "source": "Muted",
@@ -7649,6 +7760,12 @@
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Nenhum ícone encontrado"
         },
+        "kuhtfngrjs1m": {
+            "source": "People with access",
+            "context": "title",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Pessoas com acesso"
+        },
         "kw80l0yyi94c": {
             "source": "These files do not fit",
             "locations": ["src/dropzone/dropzone.tsx"],
@@ -8211,6 +8328,12 @@
             "locations": ["src/glyph/glyph.tsx"],
             "translation": "Muito grande"
         },
+        "sxq4plcytza5": {
+            "source": "Link copied",
+            "context": "title",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Link copiado"
+        },
         "t4kwv6enmo92": {
             "source": "Tabs in a strip over their panels, the shown one filled.",
             "locations": ["src/tabs/tabs.tsx"],
@@ -8254,6 +8377,12 @@
             "context": "label",
             "locations": ["src/canvas/canvas.tsx"],
             "translation": "Borda"
+        },
+        "u1939tpfa9f8": {
+            "source": "Copy link",
+            "context": "action",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Copiar link"
         },
         "u3m59apdxdcu": {
             "source": "Past month",
