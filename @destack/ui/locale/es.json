@@ -897,6 +897,12 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "Al frente"
         },
+        "1fjtp7y6k8flu": {
+            "source": "Share",
+            "context": "title",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Compartir"
+        },
         "1fkf4a0q757rg": {
             "source": "At the end",
             "locations": ["src/tree/drop.ts"],
@@ -952,6 +958,12 @@
             "context": "action",
             "locations": ["src/action/action.scenario.tsx"],
             "translation": "Cambiar estado"
+        },
+        "1gij2rcxxfycz": {
+            "source": "Role",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Rol"
         },
         "1gphi71ntugct": {
             "source": "Number",
@@ -1659,6 +1671,12 @@
             "context": "option",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Inverso"
+        },
+        "1ru9qbmayqgg8": {
+            "source": "Invite",
+            "context": "action",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Invitar"
         },
         "1s0c1qnmpq6s0": {
             "source": "A second action beside the main one.",
@@ -3424,6 +3442,12 @@
             "locations": ["src/action/action.ts"],
             "translation": "Seleccionar"
         },
+        "2igy7zzrm6hb4": {
+            "source": "Share",
+            "context": "action",
+            "locations": ["src/object-header/text.tsx", "src/object-share/object-share.tsx"],
+            "translation": "Compartir"
+        },
         "2ii5w705ch6pp": {
             "source": "Link from the start of {$p0}",
             "locations": ["src/timeline/handle.tsx"],
@@ -3945,6 +3969,12 @@
             "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Si las condiciones van una al lado de otra, o debajo con cómo se combinan delante de cada una."
         },
+        "2qa71n1wgp8or": {
+            "source": "Add people…",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Añadir personas…"
+        },
         "2qal6v2sxt1m0": {
             "source": "Toggle inspector",
             "context": "action",
@@ -4447,6 +4477,12 @@
             "locations": ["src/value-field/typography.tsx"],
             "translation": "Altura de línea"
         },
+        "2z72wgfvup7ai": {
+            "source": "Person",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Persona"
+        },
         "2zc4py9s8hbf2": {
             "source": "The one main action of a place.",
             "locations": ["src/button/button.tsx"],
@@ -4677,6 +4713,12 @@
             "locations": ["src/value-field/timing.tsx"],
             "translation": "En una fecha"
         },
+        "3387rlvrdfip9": {
+            "source": "Remove access",
+            "context": "action",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Quitar acceso"
+        },
         "33apptwxd2jwp": {
             "source": "Repeats",
             "context": "label",
@@ -4735,6 +4777,12 @@
             "source": "Whether the item stands bare, outlined or on a muted fill.",
             "locations": ["src/item/item.tsx"],
             "translation": "Si el elemento va sin marco, con borde o sobre un relleno atenuado."
+        },
+        "349ro90xspy9b": {
+            "source": "No people to add.",
+            "context": "title",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "No hay personas para añadir."
         },
         "34l19jm9wy458": {
             "source": "Top center",
@@ -5915,6 +5963,12 @@
             "context": "title",
             "locations": ["src/color-picker/color-picker.tsx"],
             "translation": "control deslizante 2D"
+        },
+        "3lsy316z0b8ow": {
+            "source": "{$name} can't see this",
+            "context": "title",
+            "locations": ["src/object-header/text.tsx"],
+            "translation": "{$name} no puede ver esto"
         },
         "3lw15h3dk2abk": {
             "source": "New card in {$p0}",

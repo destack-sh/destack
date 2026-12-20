@@ -181,6 +181,7 @@
         "./object-chip": "./src/object-chip/index.ts",
         "./object-term": "./src/object-term/index.ts",
         "./object-verification": "./src/object-verification/index.ts",
+        "./object-share": "./src/object-share/index.ts",
         "./object-layout": "./src/object-layout/index.ts",
         "./object-phase": "./src/object-phase/index.ts",
         "./object-picture": "./src/object-picture/index.ts",
