@@ -2255,7 +2255,12 @@ export class ActionRegistry {
                 if (own === undefined) {
                     throw new TypeError(`the page opens no space '${scope}'`);
                 }
-                const values = { ...resolved.values, [target]: targets };
+
+                // give one target as one, several as a list
+                const values = {
+                    ...resolved.values,
+                    [target]: Array.isArray(given) ? targets : present(targets[0], "the target"),
+                };
 
                 return this.#predicted(action, own, { ...resolved, values }, change);
             }),
