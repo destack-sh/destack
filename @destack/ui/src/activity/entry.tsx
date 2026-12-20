@@ -17,9 +17,7 @@ import {
     createSignal,
     For,
     type JSX,
-    Match,
     Show,
-    Switch,
     useContext,
     useLocale,
 } from "@destack/view";
@@ -128,94 +126,35 @@ export const ActivityThreadsContext = createContext<ActivityThreads | null>(null
 export type ActivitySessionRow = FindResult<typeof revision, typeof revision>;
 
 /** A thread of comments: its first comment and the replies after it, oldest first. */
-interface ActivityThreadRow {
+export interface ActivityThreadRow {
     /** The first comment. */
     readonly first: ActivityCommentRow;
     /** The replies. */
     readonly replies: readonly ActivityCommentRow[];
 }
 
-/** A thread or a session of changes, at the time it started. */
-type ActivityEntry =
-    | { readonly kind: "thread"; readonly time: number; readonly row: ActivityThreadRow }
-    | { readonly kind: "session"; readonly time: number; readonly row: ActivitySessionRow };
+/** An entry of a timeline: its key among the entries and when it happened. */
+export interface ActivityEntry {
+    /** The entry's key among the timeline's entries. */
+    readonly key: string;
+    /** When it happened, in milliseconds since the epoch. */
+    readonly time: number;
+}
 
-/** The verbs of activity entries. */
-const ActivityEntry = {
-    /** Merge comments and sessions into one timeline, oldest first. */
-    merge(
-        comments: readonly ActivityCommentRow[],
-        sessions: readonly ActivitySessionRow[],
-    ): ActivityEntry[] {
-        // gather each thread's replies under its first comment
-        const threads = comments
-            .filter((row) => row.thread === null)
-            .map((first) => ({
-                first,
-                replies: comments.filter((row) => row.thread?.id === first.id),
-            }));
-
-        // place each thread at its first comment, and each session at its start
-        const entries: ActivityEntry[] = [
-            ...threads.map((row) => ({ kind: "thread" as const, time: row.first.createdAt, row })),
-            ...sessions.map((row) => ({ kind: "session" as const, time: row.startedAt, row })),
-        ];
-
+/** The verbs of timeline entries. */
+export const ActivityEntry = {
+    /** Sort entries of any kinds by time, oldest first. */
+    order<Entry extends ActivityEntry>(entries: readonly Entry[]): Entry[] {
         return entries.toSorted((left, right) => left.time - right.time);
-    },
-
-    /** Read an entry's thread, none for a session. */
-    thread(entry: ActivityEntry): ActivityThreadRow | undefined {
-        return entry.kind === "thread" ? entry.row : undefined;
-    },
-
-    /** Read an entry's session, none for a thread. */
-    session(entry: ActivityEntry): ActivitySessionRow | undefined {
-        return entry.kind === "session" ? entry.row : undefined;
     },
 };
 
-/** Render comments and sessions of changes to an object as one timeline, oldest first. */
+/** Render entries of an object's activity as one timeline. */
 export function ActivityTimeline(properties: {
-    /** The object the activity is about. */
-    readonly object: ObjectType;
-    /** The comments on it. */
-    readonly comments: readonly ActivityCommentRow[];
-    /** The sessions of changes to it. */
-    readonly sessions: readonly ActivitySessionRow[];
-    /** The fields of its type's properties, as queries name them. */
-    readonly properties: Readonly<Record<string, Field>>;
+    /** The entries, oldest first. */
+    readonly children: JSX.Element;
 }): JSX.Element {
-    return (
-        <For
-            each={ActivityEntry.merge(properties.comments, properties.sessions)}
-            keyed={(entry) =>
-                `${entry.kind} ${entry.kind === "thread" ? entry.row.first.id : entry.row.id}`
-            }
-        >
-            {(entry) => (
-                <Switch>
-                    {/* Thread of comments */}
-                    <Match when={ActivityEntry.thread(entry())}>
-                        {(thread) => (
-                            <ActivityThread first={thread().first} replies={thread().replies} />
-                        )}
-                    </Match>
-
-                    {/* Session of changes */}
-                    <Match when={ActivityEntry.session(entry())}>
-                        {(session) => (
-                            <ActivitySession
-                                object={properties.object}
-                                session={session()}
-                                properties={properties.properties}
-                            />
-                        )}
-                    </Match>
-                </Switch>
-            )}
-        </For>
-    );
+    return <>{properties.children}</>;
 }
 
 /** Render a thread: one line once resolved, else its card of comments. */
@@ -486,12 +425,14 @@ export function ActivitySession(properties: {
     );
 }
 
-/** Render a field to comment, sending its trimmed words and clearing them. */
-export function ActivityComposer(properties: {
+/** Render a form that takes a comment's words, around its frame. */
+export function ActivityCommentForm(properties: {
+    /** Send the comment's words. */
     readonly onComment: (text: string) => void;
+    /** The frame with its field and buttons. */
+    readonly children: JSX.Element;
 }): JSX.Element {
     // send the form's words, unless blank
-    const locale = useLocale();
     const send = (event: SubmitEvent) => {
         const text = ActivityComposerForm.take(event);
         if (text !== "") {
@@ -499,19 +440,36 @@ export function ActivityComposer(properties: {
         }
     };
 
+    return <Composer onSubmit={send}>{properties.children}</Composer>;
+}
+
+/** Render the field of a comment form. */
+export function ActivityCommentInput(): JSX.Element {
+    const locale = useLocale();
+
     return (
-        <Composer onSubmit={send}>
+        <ComposerInput
+            name={COMMENT_FIELD}
+            aria-label={locale().render(t.context("label")`Comment`)}
+            placeholder={locale().render(t.context("label")`Leave a comment…`)}
+        />
+    );
+}
+
+/** Render a field to comment, with its send button. */
+export function ActivityComposer(properties: {
+    /** Send the comment's words. */
+    readonly onComment: (text: string) => void;
+}): JSX.Element {
+    return (
+        <ActivityCommentForm onComment={properties.onComment}>
             <ComposerFrame size="sm">
-                <ComposerInput
-                    name={COMMENT_FIELD}
-                    aria-label={locale().render(t.context("label")`Comment`)}
-                    placeholder={locale().render(t.context("label")`Leave a comment…`)}
-                />
+                <ActivityCommentInput />
                 <ComposerFooter>
                     <ComposerSubmit />
                 </ComposerFooter>
             </ComposerFrame>
-        </Composer>
+        </ActivityCommentForm>
     );
 }
 

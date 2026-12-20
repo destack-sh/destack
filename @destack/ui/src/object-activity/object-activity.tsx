@@ -2,6 +2,7 @@ import { t } from "@destack/locale";
 import {
     NODE_CHARACTER,
     revision,
+    type Field,
     type ObjectRow,
     type ObjectType,
     type TextRope,
@@ -18,6 +19,7 @@ import {
     createEffect,
     createMemo,
     createSignal,
+    For,
     type JSX,
     LayoutCatalog,
     Show,
@@ -34,6 +36,11 @@ import {
     Activity,
     ActivityComposer,
     type ActivityCommentRow,
+    ActivityEntry,
+    ActivitySession,
+    type ActivitySessionRow,
+    ActivityThread,
+    type ActivityThreadRow,
     type ActivityThreads,
     ActivityThreadsContext,
     ActivityTimeline,
@@ -53,10 +60,30 @@ export interface ObjectActivityProperties {
     readonly row: ObjectRow;
 }
 
-/** Render one object's comments and changes, then a field to comment while it takes changes. */
-export function ObjectActivity(properties: ObjectActivityProperties): JSX.Element {
+/** A thread or a session of changes in one object's activity. */
+export type ObjectActivityEntry =
+    | (ActivityEntry & { readonly kind: "thread"; readonly row: ActivityThreadRow })
+    | (ActivityEntry & { readonly kind: "session"; readonly row: ActivitySessionRow });
+
+/** One object's activity: its entries, its threads and the verb to comment. */
+export interface ObjectActivityState {
+    /** The object's threads and sessions of changes, oldest first. */
+    readonly entries: Accessor<readonly ObjectActivityEntry[]>;
+    /** The fields of the type's properties, as queries name them. */
+    readonly properties: Accessor<Readonly<Record<string, Field>>>;
+    /** Whether a thread quotes the object's text. */
+    readonly isQuoting: Accessor<boolean>;
+    /** Whether the object takes comments now. */
+    readonly isCommentable: Accessor<boolean>;
+    /** The threads, answered through the comment type's methods. */
+    readonly threads: ObjectActivityThreads;
+    /** Comment on the object. */
+    readonly send: (words: string) => void;
+}
+
+/** Follow one object's comments and sessions of changes, and comment on it. */
+export function useObjectActivity(properties: ObjectActivityProperties): ObjectActivityState {
     // follow the object's comments and change sessions, oldest first
-    const locale = useLocale();
     const { clock } = useEnvironment();
     const client = useClient({ comment, revision });
     const id = createMemo(() => properties.row.id);
@@ -73,7 +100,35 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
         client.revision.findMany({ where: ofObject(), orderBy: { startedAt: "asc" } }),
     );
 
-    // name and draw the changes of the type's properties, as its catalog reads them
+    // gather each thread's replies under its first comment
+    const threadRows = createMemo(() =>
+        comments()
+            .filter((row) => row.thread === null)
+            .map((first) => ({
+                first,
+                replies: comments().filter((row) => row.thread?.id === first.id),
+            })),
+    );
+
+    // place each thread at its first comment, and each session at its start
+    const entries = createMemo(() =>
+        ActivityEntry.order<ObjectActivityEntry>([
+            ...threadRows().map((row) => ({
+                kind: "thread" as const,
+                key: `thread ${row.first.id}`,
+                time: row.first.createdAt,
+                row,
+            })),
+            ...sessions().map((row) => ({
+                kind: "session" as const,
+                key: `session ${row.id}`,
+                time: row.startedAt,
+                row,
+            })),
+        ]),
+    );
+
+    // name the changes of the type's properties, as its catalog reads them
     const catalog = createMemo(() => new LayoutCatalog(properties.object));
 
     // take comments where the type does, while the object takes changes
@@ -89,49 +144,124 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
         selection.focused,
         () => undefined,
     );
+
+    // comment, reporting a refusal through the person's failed actions
     const send = (words: string): void => {
-        // report a refusal through the person's failed actions
         void client.comment
             .create({ parent: parent(), body: [{ text: words }] })
             .then(undefined, (error: unknown) => actions.fail(COMMENT_CHANGE, error));
     };
 
-    // draw the comments and change sessions in one timeline
-    const isQuoting = createMemo(() => comments().some((row) => row.selection !== null));
-    const timeline = () => (
-        <ActivityTimeline
-            object={properties.object}
-            comments={comments()}
-            sessions={sessions()}
-            properties={catalog().properties()}
-        />
+    return {
+        entries,
+        properties: () => catalog().properties(),
+        isQuoting: createMemo(() => comments().some((row) => row.selection !== null)),
+        isCommentable,
+        threads,
+        send,
+    };
+}
+
+/** Render one object's comments and changes, then a field to comment while it takes changes. */
+export function ObjectActivity(properties: ObjectActivityProperties): JSX.Element {
+    const locale = useLocale();
+    const activity = useObjectActivity(properties);
+
+    return (
+        <>
+            {/* Comments and changes */}
+            <Activity aria-label={locale().render(t.context("title")`Activity`)}>
+                <ObjectActivityProvider
+                    object={properties.object}
+                    row={properties.row}
+                    activity={activity}
+                >
+                    <ActivityTimeline>
+                        <For each={activity.entries()} keyed={(entry) => entry.key}>
+                            {(entry) => (
+                                <ObjectActivityEntry
+                                    object={properties.object}
+                                    activity={activity}
+                                    entry={entry()}
+                                />
+                            )}
+                        </For>
+                    </ActivityTimeline>
+                </ObjectActivityProvider>
+            </Activity>
+
+            {/* Comment field, while the object takes comments */}
+            <Show when={activity.isCommentable()}>
+                <ActivityComposer onComment={activity.send} />
+            </Show>
+        </>
+    );
+}
+
+/** Render a thread or a session of changes of one object's activity. */
+export function ObjectActivityEntry(properties: {
+    /** The object's type. */
+    readonly object: ObjectType;
+    /** The object's activity. */
+    readonly activity: ObjectActivityState;
+    /** The entry. */
+    readonly entry: ObjectActivityEntry;
+}): JSX.Element {
+    // follow each kind's row, so an unchanged row draws once
+    const thread = createMemo(() =>
+        properties.entry.kind === "thread" ? properties.entry.row : undefined,
+    );
+    const session = createMemo(() =>
+        properties.entry.kind === "session" ? properties.entry.row : undefined,
     );
 
     return (
         <>
-            <Activity aria-label={locale().render(t.context("title")`Activity`)}>
-                {/* Comments and changes, quoting the text threads select once one does */}
-                <Show
-                    when={isQuoting()}
-                    fallback={
-                        <ActivityThreadsContext value={threads}>
-                            {timeline()}
-                        </ActivityThreadsContext>
-                    }
-                >
-                    <ObjectActivityQuotes
+            {/* Thread of comments */}
+            <Show when={thread()}>
+                {(row) => <ActivityThread first={row().first} replies={row().replies} />}
+            </Show>
+
+            {/* Session of changes */}
+            <Show when={session()}>
+                {(row) => (
+                    <ActivitySession
                         object={properties.object}
-                        row={properties.row}
-                        threads={threads}
-                    >
-                        {timeline()}
-                    </ObjectActivityQuotes>
-                </Show>
-            </Activity>
-            <Show when={isCommentable()}>
-                <ActivityComposer onComment={send} />
+                        session={row()}
+                        properties={properties.activity.properties()}
+                    />
+                )}
             </Show>
         </>
+    );
+}
+
+/** Provide the threads of one object's activity, quoting its text once a thread selects some. */
+export function ObjectActivityProvider(
+    properties: ObjectActivityProperties & {
+        /** The object's activity. */
+        readonly activity: ObjectActivityState;
+        /** The timeline. */
+        readonly children: JSX.Element;
+    },
+): JSX.Element {
+    return (
+        <Show
+            when={properties.activity.isQuoting()}
+            fallback={
+                <ActivityThreadsContext value={properties.activity.threads}>
+                    {properties.children}
+                </ActivityThreadsContext>
+            }
+        >
+            <ObjectActivityQuotes
+                object={properties.object}
+                row={properties.row}
+                threads={properties.activity.threads}
+            >
+                {properties.children}
+            </ObjectActivityQuotes>
+        </Show>
     );
 }
 
@@ -196,7 +326,7 @@ function ObjectActivityQuotes(
 }
 
 /** An object's threads, answered through the comment type's methods. */
-class ObjectActivityThreads implements ActivityThreads {
+export class ObjectActivityThreads implements ActivityThreads {
     /** The client of comments. */
     readonly #client: ObjectClient<{ readonly comment: typeof comment }>;
     /** The actions that report a refusal. */
