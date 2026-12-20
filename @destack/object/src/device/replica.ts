@@ -686,8 +686,9 @@ export class DeviceReplica<
 
     /** Replicate more object types in the client's scope, as the scope's home describes them. */
     $declare(types: readonly sync.ObjectTypeReference[]): Promise<void> {
-        // declare after the declarations before, so each type is added once
-        const declaring = this.#declaring.then(async () => await this.#declare(types));
+        // declare the bare types after the declarations before, so each type is added once
+        const bare = types.map((type) => sync.ObjectTypeReference.of(type));
+        const declaring = this.#declaring.then(async () => await this.#declare(bare));
         this.#declaring = declaring.catch(() => undefined);
 
         return declaring;

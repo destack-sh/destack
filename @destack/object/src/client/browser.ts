@@ -246,8 +246,9 @@ export class ChannelReplica<
 
     /** Hold more object types in the tab's scope, as the device's home describes them. */
     $declare(types: readonly ObjectTypeReference[]): Promise<void> {
-        // declare after the declarations before, so each type is added once
-        const declaring = this.#declaring.then(async () => await this.#declare(types));
+        // declare the bare types after the declarations before, so each type is added once
+        const bare = types.map((type) => ObjectTypeReference.of(type));
+        const declaring = this.#declaring.then(async () => await this.#declare(bare));
         this.#declaring = declaring.catch(() => undefined);
 
         return declaring;
