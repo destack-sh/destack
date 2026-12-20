@@ -3,7 +3,7 @@ import { argument, t } from "@destack/locale";
 import { type Choice, type ObjectType, ValueType } from "@destack/object";
 import { type JsonValue, present } from "@destack/schema";
 import * as style from "@destack/style";
-import { ObjectReference, ObjectTypeReference } from "@destack/sync";
+import { ObjectTypeReference, Subject } from "@destack/sync";
 import { color, space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -245,7 +245,8 @@ export function ObjectPickerValues(properties: {
     // find the object's type among the picker's, and the fields its card shows a value of
     const picker = useObjectPicker();
     const type = () => {
-        const reference = ObjectReference.parse(properties.choice.value);
+        // read a group's choice as the group
+        const reference = Subject.object(Subject.parse(properties.choice.value));
         const key = ObjectTypeReference.key(reference);
 
         return present(
@@ -299,7 +300,7 @@ function ObjectPickerValue(properties: {
         const { type, value } = properties;
 
         return type.kind === "object" || type.kind === "person"
-            ? ObjectReference.parse(value)
+            ? ValueType.reference(type, value)
             : undefined;
     };
 

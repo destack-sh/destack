@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 import { icon, radius } from "@destack/theme/tokens.stylex";
 import { type Choice, type Icon, type ObjectAppearance, PresentableField } from "@destack/object";
 import type { SwatchName } from "@destack/style";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, Subject } from "@destack/sync";
 import {
     createMemo,
     type JSX,
@@ -53,12 +53,17 @@ export function ChoiceIcon(properties: {
 }): JSX.Element {
     // read the principal of a choice without an icon
     const subject = () => {
-        const reference = ObjectReference.safeParse(properties.choice.value).data;
+        // read a group's members as the group
+        const parsed = Subject.safeParse(properties.choice.value).data;
+        const reference = parsed === undefined ? undefined : Subject.object(parsed);
+
+        // show a principal's avatar
         const isPrincipal =
             reference !== undefined &&
             (principal.user.is(reference) ||
                 principal.installation.is(reference) ||
-                principal.agent.is(reference));
+                principal.agent.is(reference) ||
+                principal.group.is(reference));
 
         return properties.choice.icon === undefined && isPrincipal ? reference : undefined;
     };
@@ -70,7 +75,7 @@ export function ChoiceIcon(properties: {
                 <Mark
                     icon={properties.choice.icon}
                     color={properties.choice.color}
-                    image={() => ObjectReference.parse(properties.choice.value)}
+                    image={() => Subject.object(Subject.parse(properties.choice.value))}
                 />
             }
         >

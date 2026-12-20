@@ -9,7 +9,6 @@ import {
 import { type JsonObject, type JsonValue, PlainDate, schema } from "@destack/schema";
 import { linkHref } from "./link.tsx";
 import { Link } from "../link/index.ts";
-import { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import type { Localization } from "@destack/locale";
@@ -172,7 +171,7 @@ function draw(type: ValueType, value: JsonValue | undefined, locale: Localizatio
     // show another object or a principal as its chip, with its avatar
     else if (type.kind === "object" || type.kind === "person") {
         return (
-            <ObjectChip reference={ObjectReference.parse(value)}>
+            <ObjectChip reference={ValueType.reference(type, value)}>
                 <ObjectChipTrigger variant="plain">
                     <ObjectChipAvatar />
                     <ObjectChipTitle />

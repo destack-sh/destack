@@ -651,7 +651,7 @@ function ObjectShareSubject(properties: {
 }): JSX.Element {
     // read the subject's title and what kind of principal it is
     const locale = useLocale();
-    const reference = () => ObjectReference.parse(properties.subject);
+    const reference = () => Subject.object(properties.subject);
     const appearance = useObjectAppearance(reference);
     const title = () => {
         const name = appearance()?.title ?? "";
@@ -737,7 +737,7 @@ function ObjectShareInvitation(properties: {
                         </Avatar>
                     }
                 >
-                    <ObjectAvatar reference={ObjectReference.parse(properties.subject)} size="sm" />
+                    <ObjectAvatar reference={Subject.object(properties.subject)} size="sm" />
                 </Show>
             </ItemMedia>
             <ItemContent>
@@ -746,7 +746,7 @@ function ObjectShareInvitation(properties: {
                         when={!isContact()}
                         fallback={Contact.read(properties.subject.id).address}
                     >
-                        <ObjectTitle reference={ObjectReference.parse(properties.subject)} />
+                        <ObjectTitle reference={Subject.object(properties.subject)} />
                     </Show>
                 </ItemTitle>
                 <ItemDescription>

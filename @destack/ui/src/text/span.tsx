@@ -140,7 +140,7 @@ function InlineNode(properties: {
         return createComponent(component, { value });
     } else if (type === "mention" && hasLookup) {
         return (
-            <ObjectChip reference={Subject.parse(value)}>
+            <ObjectChip reference={Subject.object(Subject.parse(value))}>
                 <ObjectChipTrigger>
                     <ObjectChipAvatar />
                     <ObjectChipTitle />
