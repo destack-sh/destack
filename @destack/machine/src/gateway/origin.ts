@@ -1303,7 +1303,8 @@ export class Origin {
         const session = await this.#sessions.read(OriginSession, token);
         const isForeign = session === undefined || session.installation !== found.id;
         const revision = found.current?.id ?? null;
-        const isOutdated = session !== undefined && session.revision !== revision;
+        const isOutdated =
+            session !== undefined && found.trust !== "trusted" && session.revision !== revision;
 
         // load a page or a frame with an expired or foreign session as a visitor, who signs in again
         if (isForeign && ViewState.navigation(request) !== undefined) {
