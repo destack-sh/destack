@@ -606,8 +606,13 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
                         compilation,
                     );
                 } else if (id === `\0${SCENARIO_MODULE}`) {
+                    const definitions = await compilation.definitions();
+                    for (const definition of definitions) {
+                        this.addWatchFile(definition.file);
+                    }
+
                     return scenarioModule(
-                        await compilation.definitions(),
+                        definitions,
                         packageObjects(views, compilation),
                         compilation,
                         declared,
