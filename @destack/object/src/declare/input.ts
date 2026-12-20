@@ -201,8 +201,13 @@ export class ActionInput {
         return this.#with({ default: undefined });
     }
 
+    /** Copy the input under another name. */
+    as(name: string): ActionInput {
+        return this.#with({ name });
+    }
+
     /** Copy the input under a label. */
-    labeled(label: Message): ActionInput {
+    labeled(label: Message | string): ActionInput {
         return this.#with({ label });
     }
 
@@ -496,7 +501,7 @@ export class ActionInput {
 
     /** Describe a refused value: a reference's type, a list's length, or an object's keys. */
     static kindOf(value: JsonValue): string {
-        // name a reference by its type, a list by its length, another object by its keys
+        // describe a reference, a list or an object
         const reference = ObjectReference.safeParse(value).data;
         if (reference !== undefined) {
             return reference.type;
