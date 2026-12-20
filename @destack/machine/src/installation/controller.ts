@@ -225,7 +225,7 @@ export class InstallationController {
             target.desired === null
                 ? undefined
                 : await call
-                      .read(installationRevision)
+                      .read(installationRevision.table)
                       .findFirst({ where: { id: target.desired.id } });
         const image =
             target.deletedAt === null && revision !== undefined
@@ -1294,7 +1294,7 @@ export class InstallationController {
             target.desired === null
                 ? undefined
                 : await call
-                      .read(installationRevision)
+                      .read(installationRevision.table)
                       .findFirst({ where: { id: target.desired.id } });
         const isCurrent =
             chosen !== undefined &&
@@ -1435,7 +1435,7 @@ export class InstallationController {
         );
 
         // retain the revision once per digest
-        const [revision] = await call.mutate(call.self, [
+        const [retained] = await call.mutate(call.self, [
             await new InstallationTarget(target, this.#options.space).revision(
                 { id: built.id, image: built.image },
                 input,
@@ -1445,7 +1445,12 @@ export class InstallationController {
             ),
         ]);
 
-        return revision;
+        // read the whole row, without the field guards
+        const revision = await call
+            .read(installationRevision.table)
+            .findFirst({ where: { id: retained.id } });
+
+        return present(revision, `revision ${retained.id}`);
     }
 
     /** Declare the revision's and live deployments' requirements, answering a deferred wait. */
@@ -2155,7 +2160,7 @@ export class InstallationController {
 
         // plan the upgrade from the revision it runs, with the access the build asks beyond it
         const applied = await call
-            .read(installationRevision)
+            .read(installationRevision.table)
             .findFirst({ where: { id: running.id } });
         const plan = await this.#planUpgrade(
             present(applied, `revision ${running.id}`),

@@ -14,7 +14,7 @@ export function implementInstallationRevision() {
                     call.environment.crypto,
                 );
                 const [existing] = await call
-                    .read(installationRevision)
+                    .read(installationRevision.table)
                     .findMany({ where: { id } });
 
                 return existing ?? (await next(call.identify(id)));
