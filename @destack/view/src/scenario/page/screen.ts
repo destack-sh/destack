@@ -385,6 +385,11 @@ export class Screen {
             const value = this.locate(observation.of).getAttribute(observation.attribute);
 
             return value === null ? null : value.replaceAll(BIDI_CONTROLS, "");
+        } else if ("style" in observation) {
+            const element = this.locate(observation.of);
+            const view = present(element.ownerDocument.defaultView, "the element's window");
+
+            return view.getComputedStyle(element).getPropertyValue(observation.style);
         } else if ("state" in observation) {
             return isInState(this.locate(observation.of), observation.state);
         } else if ("visible" in observation) {
