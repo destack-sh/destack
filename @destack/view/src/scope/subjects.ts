@@ -12,12 +12,17 @@ export function useSubjects(
     object: Accessor<ObjectReference>,
     permission: Accessor<string>,
 ): Accessor<readonly ObjectReference[]> {
+    // follow the object by its key, as a new reference to the same object asks nothing new
+    const target = createMemo(() => object(), {
+        equals: (one, other) => ObjectReference.key(one) === ObjectReference.key(other),
+    });
+
     // follow the object's relationships
     //  NOTE #Incomplete: changes to the enclosing scopes' relationships show after a reload
     const mount = useContext(ViewMountContext);
     const client = useClient({ relationship });
     const relationships = useQuery(() =>
-        client.relationship.findMany({ where: { objectKey: ObjectReference.key(object()) } }),
+        client.relationship.findMany({ where: { objectKey: ObjectReference.key(target()) } }),
     );
 
     // ask again as the relationships change
@@ -26,12 +31,12 @@ export function useSubjects(
         void relationships();
 
         // ask the object's scope
-        const target = object();
+        const reference = target();
         const own = present(
-            mount().clients().get(target.scope),
-            `the client of scope '${target.scope}'`,
+            mount().clients().get(reference.scope),
+            `the client of scope '${reference.scope}'`,
         );
 
-        return await ActionHost.lookup(own, target, permission(), PRINCIPALS);
+        return await ActionHost.lookup(own, reference, permission(), PRINCIPALS);
     });
 }
