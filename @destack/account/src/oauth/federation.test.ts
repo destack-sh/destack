@@ -3,7 +3,7 @@ import { PackageId } from "@destack/package";
 import { expect, refusal, test } from "@destack/test";
 import accountPackage from "../package.ts";
 import { OWNER_EMAIL, TestAccount } from "../test/index.ts";
-import { FederatedVerifier } from "./federation.ts";
+import { FederationVerifier } from "./federation.ts";
 
 /** A plain HTTP issuer, which only a universe answering over plain HTTP trusts. */
 const PLAIN_ISSUER = "http://issuer.test";
@@ -37,7 +37,7 @@ test("refuse plain HTTP issuers", async () => {
         jti: "token-1",
     };
     const token = await Jwt.sign(claims, { alg: "ES256" }, pair.privateKey, crypto);
-    const verifier = new FederatedVerifier(fixture.database, endpoint, fixture.environment);
+    const verifier = new FederationVerifier(fixture.database, endpoint, fixture.environment);
     const verified = verifier.verify(token, PackageId.parse(accountPackage.id), clock.now());
 
     // refuse it for its plain issuer

@@ -18,7 +18,7 @@ import accountPackage from "../package.ts";
 import { OAuthError, SECOND_MILLISECONDS } from "../authentication/token.ts";
 import { TokenEndpoint, type GrantType } from "./token.ts";
 import { PackageResource } from "./resource.ts";
-import { FederatedVerifier } from "./federation.ts";
+import { FederationVerifier } from "./federation.ts";
 import type { Crypto, Environment } from "@destack/environment";
 
 /** The grant type of a key-signed assertion exchanged for an access token (RFC 7523 2.1). */
@@ -78,7 +78,7 @@ export function bearerGrant(options: BearerOptions): GrantType {
     // verify assertions by the machines' keys that authenticate, spending each once
     const { database } = options;
     const assertions = assertionVerifier(options);
-    const federated = new FederatedVerifier(database, options.endpoint, options.environment);
+    const federation = new FederationVerifier(database, options.endpoint, options.environment);
 
     return async ({ body }) => {
         // read the request and the package it asks a token for
@@ -101,8 +101,8 @@ export function bearerGrant(options: BearerOptions): GrantType {
 
         // verify a federated client's token or a machine's or space's assertion
         const now = options.environment.clock.now();
-        const { caller: asserted, credential } = FederatedVerifier.isFederated(assertion)
-            ? await federated.verify(assertion, audience, now)
+        const { caller: asserted, credential } = FederationVerifier.isFederated(assertion)
+            ? await federation.verify(assertion, audience, now)
             : (
                   await assertions
                       .verify(assertion, now)

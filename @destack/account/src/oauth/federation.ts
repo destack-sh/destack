@@ -43,7 +43,7 @@ interface IssuerKeys {
 }
 
 /** Verify tokens OIDC issuers sign for the CI workflows accounts trust to publish. */
-export class FederatedVerifier {
+export class FederationVerifier {
     /** The account database with the federated clients. */
     readonly #database: DatabaseConnection;
     /** The token endpoint, every federated token's audience. */
