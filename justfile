@@ -116,18 +116,7 @@ test directory *arguments:
 
 # build the workspace packages and fixture images into the shared build store once
 warm:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    root="{{justfile_directory()}}"
-    (cd "$root/@destack/machine" && bun --conditions=development --preload @destack/package/bun/preload src/computer/test/warm.ts --base)
-    (cd "$root/@destack/machine" && bun --conditions=development --preload @destack/package/bun/preload src/computer/test/warm.ts --no-collect --scenario home)
-    (cd "$root/@destack/machine" && bun --conditions=development --preload @destack/package/bun/preload src/computer/test/warm.ts --no-collect) &
-    machine_pid=$!
-    (cd "$root/@destack/cli" && bun --conditions=development --preload @destack/package/bun/preload src/test/warm.ts --no-collect) &
-    cli_pid=$!
-    wait "$machine_pid"
-    wait "$cli_pid"
-    (cd "$root/@destack/machine" && bun --conditions=development --preload @destack/package/bun/preload src/computer/test/warm.ts --collect)
+    cd "{{justfile_directory()}}/@destack/cli" && bun --conditions=development --preload @destack/package/bun/preload src/test/warm.ts
 
 # bench every package's scenarios --count times in one run, then print the medians
 bench *arguments:
