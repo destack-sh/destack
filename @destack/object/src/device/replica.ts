@@ -52,6 +52,7 @@ import {
     present,
     schema,
     Uuid,
+    Version,
     zip,
 } from "@destack/schema";
 import {
@@ -86,7 +87,8 @@ import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import { Failure } from "@destack/error";
 import { Branch, type BranchChange, type BranchEntry, BranchType } from "../branch/index.ts";
-import { type StoredStep, UndoStack } from "../client/undo.ts";
+import { UndoStack } from "../client/undo.ts";
+import { StoredStep } from "../method/step.ts";
 import { Method } from "../method/method.ts";
 import { BatchItem } from "../method/record.ts";
 
@@ -108,7 +110,7 @@ import { ObjectQuery, type QuerySnapshot, Subscription } from "../client/query.t
 import { TextDocument } from "../client/text.ts";
 import { QueryCache } from "../client/cache.ts";
 import { MemoryBlobStorage } from "@destack/resource";
-import { ObjectStore } from "../server/store.ts";
+import { type NestedCall, ObjectStore } from "../server/store.ts";
 import { STORE_TABLES } from "../stack/db.ts";
 import { Outbox } from "../server/outbox.ts";
 import { Shape, QUERY_TTL } from "../replica/shape.ts";
@@ -150,6 +152,8 @@ export interface MutationRequest {
     readonly id: string;
     /** The position of the request's next derived identifier. */
     readonly position: number;
+    /** The steps of the requests the mutation undoes, by request. */
+    readonly requests?: ReadonlyMap<string, readonly StoredStep[]>;
 }
 
 /** How a client replicates one scope's objects in its local database. */
@@ -719,11 +723,19 @@ export class DeviceReplica<
 
             return present(pool.objects.get(key), `the type ${key}`);
         });
+        await this.#apply(declared);
+    }
 
+    /** Serve declared types, replacing the client's types of the same reference. */
+    async #apply(declared: readonly ObjectType[]): Promise<void> {
         // create the tables the store lacks, then serve and follow them
-        const added = declared.filter((object) => !base.#types.some((type) => type.same(object)));
+        const base = this.#base ?? this;
+        const added = declared.filter((object) => !base.#types.includes(object));
         if (added.length > 0) {
-            base.#types = [...base.#types, ...added];
+            base.#types = [
+                ...base.#types.filter((type) => !added.some((object) => object.same(type))),
+                ...added,
+            ];
             const served = Object.fromEntries(
                 base.#types.map(
                     (object) =>
@@ -743,7 +755,10 @@ export class DeviceReplica<
         }
 
         // relate, replicate and feed the declared types beside the client's own
-        this.#relations = DeviceReplica.#related([...this.$objects.value, ...declared]);
+        const kept = this.$objects.value.filter(
+            (type) => !declared.some((each) => each.same(type)),
+        );
+        this.#relations = DeviceReplica.#related([...kept, ...declared]);
         this.$replica = this.#replicate();
         this.#ephemeral = this.#replicateSeparately(EPHEMERAL_PUBLICATION);
         this.#external = this.#replicateSeparately(EXTERNAL_PUBLICATION);
@@ -773,6 +788,61 @@ export class DeviceReplica<
         // tell the client's readers
         this.$objects.set(this.#relations.objects);
         await this.#followAccess();
+    }
+
+    /** Declare the home's later releases of the types calls name. */
+    async #upgrade(calls: readonly Pick<sync.Call, "type" | "release">[]): Promise<void> {
+        // take the types the calls name at a later release
+        const later = new Map(
+            calls
+                .filter((call) => this.#isLater(call))
+                .map((call) => [sync.ObjectTypeReference.key(call.type), call.type] as const),
+        );
+        if (later.size === 0) {
+            return;
+        }
+
+        // declare the home's descriptions of later releases
+        const base = this.#base ?? this;
+        const described = await this.#remote.types(
+            this.$scope,
+            [...later.values()],
+            this.#closing.signal,
+        );
+        const declared = base.#pool
+            .declare(described)
+            .filter((type) =>
+                this.#isLater({ type: type.typeReference, release: type.package.version }),
+            );
+        await this.#apply(declared);
+    }
+
+    /** Decide whether a call's type release is later than the client's. */
+    #isLater(call: Pick<sync.Call, "type" | "release">): boolean {
+        const current = ObjectType.find(this.$objects.value, call);
+
+        return current !== undefined && Version.compare(call.release, current.package.version) > 0;
+    }
+
+    /** Submit calls once the client knows the releases they name. */
+    #awaitReleases<Value>(
+        calls: readonly Pick<sync.Call, "type" | "release">[],
+        submit: () => Submission<Value>,
+    ): Submission<Value> {
+        // submit at once when the client knows every release
+        if (!calls.some((call) => this.#isLater(call))) {
+            return submit();
+        }
+
+        // submit after the upgrade, queued behind earlier declarations
+        const upgrading = this.#declaring.then(async () => await this.#upgrade(calls));
+        this.#declaring = upgrading.catch(() => undefined);
+        const submitted = upgrading.then(() => ({ submission: submit() }));
+
+        return new Submission(
+            submitted.then(async ({ submission }) => await submission.predicted),
+            submitted.then(async ({ submission }) => await submission),
+        );
     }
 
     /** Read a client as holding a collection per object type, which its constructor defined. */
@@ -1061,28 +1131,33 @@ export class DeviceReplica<
             return new Submission(done, done);
         }
 
-        // predict only the call, on the main line for a branch's methods
-        const queued = this.#queue(
-            (context) => context.call(object, name, input),
-            this.#isBranchType(object),
-            mutation,
-        );
-        const predicted = queued.then((entry) => entry.result.value);
-        const answered = queued.then(async (entry) => {
-            // answer its prediction once settled where it composed into the latest mutation
-            if (entry.result.isComposed) {
-                await this.$outcome(entry.id);
+        // predict the call at its type's release, on the main line for a branch's methods
+        const release = { type: object.typeReference, release: object.package.version };
 
-                return entry.result.value;
-            }
+        return this.#awaitReleases([release], () => {
+            // queue the prediction, answering once the home settles it
+            const queued = this.#queue(
+                (context) => context.call(object, name, input),
+                this.#isBranchType(object),
+                mutation,
+            );
+            const predicted = queued.then((entry) => entry.result.value);
+            const answered = queued.then(async (entry) => {
+                // answer its prediction once settled where it composed into the latest mutation
+                if (entry.result.isComposed) {
+                    await this.$outcome(entry.id);
 
-            // else the home's result of the mutation's one call
-            const [result] = await this.#outbox.results(entry.id);
+                    return entry.result.value;
+                }
 
-            return result;
+                // else the home's result of the mutation's one call
+                const [result] = await this.#outbox.results(entry.id);
+
+                return result;
+            });
+
+            return new Submission(predicted, answered);
         });
-
-        return new Submission(predicted, answered);
     }
 
     /** Run an action's call on resolved inputs as one mutation, predicted and undone as one. */
@@ -1192,7 +1267,7 @@ export class DeviceReplica<
                         target,
                     );
                     position = stepped.position;
-                    steps.push(stepped.step);
+                    steps.push(stepped.step, ...stepped.nested);
                     changes.push(...stepped.changes);
 
                     return stepped.result;
@@ -1243,15 +1318,17 @@ export class DeviceReplica<
 
     /** Predict recorded calls and queue them as one mutation. */
     $submit(calls: readonly sync.Call[]): Submission<void> {
-        return this.#mutation(
-            async (mutation) => {
-                for (const entry of calls) {
-                    const { object, name } = this.$method(entry);
-                    await mutation.call(object, name, entry.input);
-                }
-            },
-            false,
-            RequestId.create(this.$environment),
+        return this.#awaitReleases(calls, () =>
+            this.#mutation(
+                async (mutation) => {
+                    for (const entry of calls) {
+                        const { object, name } = this.$method(entry);
+                        await mutation.call(object, name, entry.input);
+                    }
+                },
+                false,
+                RequestId.create(this.$environment),
+            ),
         );
     }
 
@@ -3020,6 +3097,7 @@ export class DeviceReplica<
         target?: Row,
     ): Promise<{
         readonly step: StoredStep;
+        readonly nested: readonly StoredStep[];
         readonly result: unknown;
         readonly changes: readonly RowChange[];
         readonly position: number;
@@ -3031,6 +3109,7 @@ export class DeviceReplica<
         let before: Row | undefined;
         let result: unknown;
         let changes: readonly RowChange[] = [];
+        let nested: readonly NestedCall[] = [];
         let { position } = request;
 
         // predict a conflict creation once and read its prior row from its changes or the log
@@ -3039,7 +3118,7 @@ export class DeviceReplica<
             const start = isLogged
                 ? (await database.log.readTransaction({ tables: [object.table] })).after
                 : undefined;
-            ({ result, changes, position } = await this.#predictCall(
+            ({ result, changes, position, nested } = await this.#predictCall(
                 database,
                 object,
                 name,
@@ -3079,7 +3158,7 @@ export class DeviceReplica<
                     : (target ?? (await this.$row(database, object, given)));
             const hasTarget = !Method.loads(method) || before !== undefined;
             if (!isInverse || hasTarget) {
-                ({ result, changes, position } = await this.#predictCall(
+                ({ result, changes, position, nested } = await this.#predictCall(
                     database,
                     object,
                     name,
@@ -3112,22 +3191,25 @@ export class DeviceReplica<
                   : before !== undefined && created === given
                     ? before
                     : await this.$row(database, object, created);
-        const row = returned ?? stored;
-        const after = row === undefined ? undefined : table.encodeRecord(row);
-
-        // store the result as the server answers it, and the rows as records in JSON form
-        const answered = returned === undefined ? result : after;
-        const step: StoredStep = {
-            object: object.typeReference,
-            release: object.package.version,
+        // store the step and the steps of the calls it ran
+        const step = StoredStep.of(
+            object,
             name,
             input,
-            ...(answered === undefined ? {} : { result: answered }),
-            ...(before === undefined ? {} : { before: table.encodeRecord(before) }),
-            ...(after === undefined ? {} : { after }),
-        };
+            { before, after: returned ?? stored },
+            result,
+        );
+        const ran = nested.map(({ call, object: type, before: prior, after, result: answer }) =>
+            StoredStep.of(type, call.method, call.input, { before: prior, after }, answer),
+        );
 
-        return { step, result: answered, changes, position };
+        return {
+            step,
+            nested: ran,
+            result: step.result,
+            changes,
+            position,
+        };
     }
 
     /** Read an object's row as the client has it, absent when it has none. */
@@ -3189,6 +3271,7 @@ export class DeviceReplica<
         readonly result: unknown;
         readonly changes: readonly RowChange[];
         readonly position: number;
+        readonly nested: readonly NestedCall[];
     }> {
         return this.#instruments.span(
             "destack.prediction.predict",
@@ -3200,14 +3283,18 @@ export class DeviceReplica<
                     target !== undefined && typeof target["id"] === "string"
                         ? new Map([[target["id"], target]])
                         : undefined;
-                const { results, changes, position } = await this.$store.predict(
+                const { results, changes, position, nested } = await this.$store.predict(
                     database,
                     { id: request.id, calls: [call] },
                     await this.$store.callerContext(this.#readScope(object), database),
-                    { position: request.position, ...(targets === undefined ? {} : { targets }) },
+                    {
+                        position: request.position,
+                        ...(targets === undefined ? {} : { targets }),
+                        ...(request.requests === undefined ? {} : { requests: request.requests }),
+                    },
                 );
 
-                return { result: results[0], changes, position };
+                return { result: results[0], changes, position, nested };
             },
             { duration: false },
         );
