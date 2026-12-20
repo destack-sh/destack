@@ -430,6 +430,12 @@ test("check translations", async () => {
     await write("de-CH", { [saved]: entry("Saved", "Gspeicheret") });
     await write("de", { gone: entry("Gone", "Weg") }, "notes/tests/fixture/list");
     await write("fr", { [count]: entry("{$p1} notes", "{$p1} notes") });
+    await files.mkdir(join(root, "tasks"), { recursive: true });
+    await files.writeTextFile(
+        join(root, "tasks/destack.json"),
+        JSON.stringify({ id: "package-01996ab0-0000-7000-8000-0000000000e2" }),
+    );
+    const done = Message.identify("Done", "");
     const settings = {
         packages: [
             { directory: "notes", name: "@example/notes" },
@@ -477,6 +483,9 @@ test("check translations", async () => {
         "notes/locale/de.json destack(no-unused-translations) 'gone' ('Gone') translates no message: move its translation to the message that replaced it, or remove it";
     const unwritten =
         "notes/locale/de.json destack(no-stale-translations) write each text of several lines as its lines: run destack fix";
+    const uncatalogued =
+        "tasks/src/task.ts destack(no-missing-translations) write the package's catalogs: run destack fix";
+    const untranslated = `tasks/src/task.ts destack(no-missing-translations) translate 'Done' ('${done}') into de, es, fr, it, nl, pt`;
 
     // refuse what each selection finds, then fix the stale source and the unused entries
     const file = await apply(["notes/src/note.ts"]);
@@ -487,11 +496,13 @@ test("check translations", async () => {
         await files.readTextFile(join(root, "notes/locale/de.json")),
     );
     const german = CatalogSource.parse(stored);
+    const written = await files.readDirectory(join(root, "tasks/locale"));
 
     expect({
         file,
         all,
         fixed,
+        written: written.map(({ name }) => name).toSorted(),
         german: Object.entries(german.messages).map(([id, { locations }]) => [id, locations]),
         untranslated: Object.entries(german.messages).flatMap(([id, { translation }]) =>
             translation === undefined ? [id] : [],
@@ -505,7 +516,7 @@ test("check translations", async () => {
             })
             .parse(stored).messages[lost]?.translation,
     }).toEqual({
-        file: [...missing, stale, unwritten],
+        file: [...missing, stale, unwritten, uncatalogued],
         all: [
             ...missing,
             differs("de-CH", saved, "Saved"),
@@ -514,9 +525,12 @@ test("check translations", async () => {
             gone,
             "notes/locale/de.json destack(no-unused-translations) 'blank' ('Blank') translates no message: run destack fix",
             unwritten,
+            uncatalogued,
         ],
         // mark the unused translation stale for a person to move or remove, and drop the blank entry
-        fixed: [...missing, gone],
+        fixed: [...missing, gone, untranslated],
+        // write a catalog for each language of a package without them
+        written: ["de.json", "es.json", "fr.json", "it.json", "nl.json", "pt.json"],
         german: [
             [saved, ["src/menu.ts", "src/note.ts"]],
             [lost, ["src/note.ts"]],
