@@ -88,6 +88,7 @@ function showBoard(answers: readonly Response[], panel?: string) {
         blur: () => {},
         prompt: async () => null,
         actions: async () => ({ actions: [], objects: [] }),
+        principals: async () => [],
         start: () => {},
         toast: () => {},
         dismiss: () => {},

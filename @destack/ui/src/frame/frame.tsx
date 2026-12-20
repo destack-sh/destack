@@ -24,6 +24,7 @@ import {
     useView,
     LocationState,
     ViewBoundary,
+    usePrincipals,
 } from "@destack/view";
 import { HOST_PARAMETER } from "@destack/view/declare";
 import { Frame, FrameNavigation, INSPECTOR, useHost, type FrameEntry } from "@destack/view/frame";
@@ -274,6 +275,7 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     // make each panel's frame, answering it in the page
     const actions = useActions();
     const palette = usePalette();
+    const principals = usePrincipals();
     const toaster = useToast();
     const link = useLink(properties.view);
     const panels = [...properties.view.panels, INSPECTOR];
@@ -319,6 +321,7 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
                     tabbable.at((at + step) % tabbable.length)?.focus();
                 },
                 actions: async () => await palette.actions(document.activeElement),
+                principals,
                 start: (reference) => palette.start(reference, document.activeElement),
                 toast: (toast, run) => void toaster.receive(toast, run),
                 dismiss: (id) => toaster.dismiss(id),
