@@ -298,7 +298,7 @@ test("filter lists by flags", () => {
             description: "The priority: low, normal, high",
             argument: "low|normal|high",
         },
-        { type: "string", description: "The assignee", argument: "id" },
+        { type: "string", description: "The assignee", argument: "id|null" },
     ]);
 
     // read each flag's values as any of them, the person for @me and local dates for time fields

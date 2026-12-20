@@ -162,7 +162,8 @@ type ValueSchema = schema.Infer<typeof ValueSchema>;
 type FlagType = "string" | "integer" | "number" | "boolean";
 
 /** A flag's value type, enumeration and identity, as its property's JSON Schema gives them. */
-type FlagShape = Pick<Flag, "type" | "values" | "titles" | "identity" | "isKeyed" | "label">;
+type FlagShape = Pick<Flag, "type" | "values" | "titles" | "identity" | "isKeyed" | "label"> &
+    Partial<Pick<Flag, "isNullable">>;
 
 /** One field a flag refers to. */
 export class Flag {
@@ -180,6 +181,8 @@ export class Flag {
     readonly identity?: string;
     /** Whether the flag also takes the objects' keys. */
     readonly isKeyed: boolean;
+    /** Whether the flag takes null, which clears its value. */
+    readonly isNullable: boolean;
     /** The field's label, absent for a field without one. */
     readonly label?: string;
 
@@ -190,6 +193,7 @@ export class Flag {
         this.path = path;
         this.type = shape.type;
         this.isKeyed = shape.isKeyed;
+        this.isNullable = shape.isNullable ?? false;
         if (shape.values !== undefined) {
             this.values = shape.values;
         }
@@ -254,12 +258,13 @@ export class Flag {
             return title === undefined ? value : `${value} (${title})`;
         });
         const choices = titled === undefined ? "" : `: ${titled.join(", ")}`;
-        const argument =
+        const taken =
             this.identity === undefined
                 ? (this.values?.join("|") ?? this.type)
                 : this.isKeyed
                   ? "key|id"
                   : "id";
+        const argument = this.isNullable ? `${taken}|null` : taken;
 
         return this.type === "boolean"
             ? { type: "boolean", description: `Set ${words}` }
@@ -1187,7 +1192,9 @@ export class FlagSet {
             }
             // take a reference as one flag of its identifier
             else if (identifier !== undefined) {
-                return [new Flag(name, [...path, "id"], { ...identifier, ...labeled })];
+                const isNullable = FlagSet.#isNullable(alternatives);
+
+                return [new Flag(name, [...path, "id"], { ...identifier, ...labeled, isNullable })];
             }
             // take the scalars of a nested structured value
             else if (nested !== undefined) {
@@ -1214,6 +1221,20 @@ export class FlagSet {
             }
 
             return parsed.data.type === "null" ? [] : [parsed.data];
+        });
+    }
+
+    /** Report whether a value takes null, as one of its alternatives. */
+    static #isNullable(values: readonly JsonValue[]): boolean {
+        return values.some((value) => {
+            // read null itself, or a union holding it
+            const parsed = ValueSchema.safeParse(value);
+            const union = parsed.success ? (parsed.data.anyOf ?? parsed.data.oneOf) : undefined;
+
+            return (
+                parsed.success &&
+                (parsed.data.type === "null" || (union !== undefined && FlagSet.#isNullable(union)))
+            );
         });
     }
 
