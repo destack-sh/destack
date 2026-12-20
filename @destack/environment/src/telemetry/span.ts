@@ -14,8 +14,12 @@ const SEPARATOR = ">";
 
 /** One running span: its path from the outermost, the span it runs in, and what ran inside it. */
 class SpanEntry {
-    /** The span's path: the labels of the spans it runs in, outermost first, and its own. */
-    readonly path: string;
+    /** The span's name, or its precomputed label when no attributes are given. */
+    readonly #name: string;
+    /** The span's attributes when its label is computed lazily on first path read. */
+    readonly #attributes: Attributes | undefined;
+    /** The cached path from the outermost span, computed lazily on first read. */
+    #path: string | undefined;
     /** The span it runs in, absent for the outermost. */
     readonly parent: SpanEntry | undefined;
     /** What ran inside the span, nested spans included, by attribute name. */
@@ -26,9 +30,24 @@ class SpanEntry {
     isEnded = false;
 
     /** Enter a span below another, or as the outermost. */
-    constructor(label: string, parent: SpanEntry | undefined) {
-        this.path = parent === undefined ? label : `${parent.path}${SEPARATOR}${label}`;
+    constructor(name: string, attributes: Attributes | undefined, parent: SpanEntry | undefined) {
+        this.#name = name;
+        this.#attributes = attributes;
         this.parent = parent;
+    }
+
+    /** The span's path: the labels of the spans it runs in, outermost first, and its own. */
+    get path(): string {
+        if (this.#path === undefined) {
+            const label =
+                this.#attributes === undefined
+                    ? this.#name
+                    : SpanPath.label(this.#name, this.#attributes);
+            this.#path =
+                this.parent === undefined ? label : `${this.parent.path}${SEPARATOR}${label}`;
+        }
+
+        return this.#path;
     }
 }
 
@@ -56,8 +75,20 @@ export const SpanPath = {
     },
 
     /** Enter a span in a context below the spans already running there, with empty totals. */
-    enter(context: Context, label: string): Context {
-        return context.setValue(PATH_KEY, new SpanEntry(label, innermost(context)));
+    enter(context: Context, name: string, attributes?: Attributes): Context {
+        return context.setValue(PATH_KEY, new SpanEntry(name, attributes, innermost(context)));
+    },
+
+    /** Whether any span is currently running in a context. */
+    isActive(context: Context): boolean {
+        return innermost(context) !== undefined;
+    },
+
+    /** Whether the innermost span running in a context recorded any totals or counts. */
+    hasTotals(context: Context): boolean {
+        const entry = innermost(context);
+
+        return entry !== undefined && (entry.totals !== undefined || entry.counts !== undefined);
     },
 
     /** Decide whether a context runs inside the innermost span of another, or in that span. */

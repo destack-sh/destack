@@ -137,7 +137,7 @@ export const SpanRunner = {
             // start the span below the active one, skipping span path work when nothing records
             const parent = context.active();
             const kind = how.kind === undefined ? SpanKind.INTERNAL : SPAN_KINDS[how.kind];
-            const isOutermost = SpanPath.of(parent) === undefined;
+            const isOutermost = !SpanPath.isActive(parent);
             const startTime = stamp(clock);
             const leveled =
                 how.level === undefined
@@ -160,7 +160,7 @@ export const SpanRunner = {
             // enter the span path only when this span or an enclosing span records
             const entered =
                 isRecording || !isOutermost
-                    ? SpanPath.enter(trace.setSpan(parent, span), SpanPath.label(name, attributes))
+                    ? SpanPath.enter(trace.setSpan(parent, span), name, attributes)
                     : parent;
             const started = monotonic.now();
             let isEnded = false;
@@ -198,14 +198,21 @@ export const SpanRunner = {
                 }
                 const seconds = (monotonic.now() - started) / MILLISECONDS_PER_SECOND;
                 if (isRecording) {
-                    const totals = SpanPath.totals(entered);
+                    const totals = SpanPath.hasTotals(entered)
+                        ? SpanPath.totals(entered)
+                        : undefined;
                     SpanPath.end(entered);
-                    span.setAttributes(totals);
+                    if (totals !== undefined) {
+                        span.setAttributes(totals);
+                    }
                     if (errorCode !== undefined) {
                         span.setAttribute("error.type", errorCode);
                     }
                     if (how.level !== undefined) {
-                        span.setAttribute(SPAN_TOTALS_ATTRIBUTE, Object.keys(totals));
+                        span.setAttribute(
+                            SPAN_TOTALS_ATTRIBUTE,
+                            totals === undefined ? [] : Object.keys(totals),
+                        );
                     }
                     if (isOutermost) {
                         span.setAttribute(SPAN_OUTERMOST_ATTRIBUTE, true);
