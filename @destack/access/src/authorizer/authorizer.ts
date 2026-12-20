@@ -1146,33 +1146,19 @@ export class Authorizer {
         }
         const tree = await reader.tree(permission, row, this.schema.requireMapping(target));
 
-        // expand the grants' subject sets into the principals of the type
-        const candidates = new Map<string, Subject>();
-        const seen = new Set<string>();
-        for (
-            let frontier = Tree.flatten(tree).map((grant) => grant.subject);
-            frontier.length > 0;
-        ) {
-            const sets: Subject[] = [];
-            for (const subject of frontier) {
-                const key = Subject.key(subject);
-                if (seen.has(key) || subject.id === "*") {
-                    continue;
-                }
-                seen.add(key);
-                if (subject.relation !== undefined) {
-                    sets.push(subject);
-                } else if (subject.packageId === type.packageId && subject.type === type.type) {
-                    candidates.set(key, subject);
-                }
-            }
-            frontier = await Authorizer.#members(snapshot, sets);
-        }
+        // expand the grants' subjects into the principals of the type
+        const principals = await Authorizer.#principals(
+            snapshot,
+            Tree.flatten(tree).map((grant) => grant.subject),
+        );
+        const candidates = new Map(
+            [...principals].filter(
+                ([, subject]) => subject.packageId === type.packageId && subject.type === type.type,
+            ),
+        );
 
         // decide candidates after the cursor in parallel batches until the page is full
-        const ordered = [...candidates.entries()]
-            .filter(([key]) => page.after === undefined || key > page.after)
-            .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+        const ordered = Authorizer.#after(candidates, page);
         const permitted: Subject[] = [];
         for (let index = 0; index < ordered.length && permitted.length < page.limit;) {
             const batchSize = page.limit - permitted.length;
@@ -1194,6 +1180,63 @@ export class Authorizer {
         }
 
         return permitted;
+    }
+
+    /** Expand a subject set into a page of its principals, through nested sets, by subject key. */
+    async expand(
+        snapshot: Snapshot,
+        set: Subject,
+        page: { readonly after?: string; readonly limit: number },
+    ): Promise<Subject[]> {
+        // expand the set, and log its size
+        const principals = await Authorizer.#principals(snapshot, [set]);
+        this.scope(snapshot.database).log.debug("destack.access.expand", {
+            "destack.subject": Subject.key(set),
+            "destack.count": principals.size,
+        });
+
+        return Authorizer.#after(principals, page)
+            .slice(0, page.limit)
+            .map(([, subject]) => subject);
+    }
+
+    /** Expand some subjects into their principals by key, walking their sets breadth first. */
+    static async #principals(
+        snapshot: Snapshot,
+        subjects: readonly Subject[],
+    ): Promise<Map<string, Subject>> {
+        // walk from the subjects, each once
+        const principals = new Map<string, Subject>();
+        const seen = new Set<string>();
+        for (let frontier = [...subjects]; frontier.length > 0;) {
+            // keep each new principal, and the sets to expand next
+            const sets: Subject[] = [];
+            for (const subject of frontier) {
+                const key = Subject.key(subject);
+                if (seen.has(key) || subject.id === "*") {
+                    continue;
+                }
+                seen.add(key);
+                if (subject.relation === undefined) {
+                    principals.set(key, subject);
+                } else {
+                    sets.push(subject);
+                }
+            }
+            frontier = await Authorizer.#members(snapshot, sets);
+        }
+
+        return principals;
+    }
+
+    /** Order some subjects by key, after a page's cursor. */
+    static #after(
+        subjects: ReadonlyMap<string, Subject>,
+        page: { readonly after?: string },
+    ): [string, Subject][] {
+        return [...subjects.entries()]
+            .filter(([key]) => page.after === undefined || key > page.after)
+            .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
     }
 
     /** Decide whether a caller has a live relationship or role binding on a scope or in it. */
