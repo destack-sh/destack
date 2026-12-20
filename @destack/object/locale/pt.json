@@ -959,6 +959,12 @@
             "locations": ["src/display/display.ts"],
             "translation": "Galeria"
         },
+        "2meg64w6ug5uj": {
+            "source": "Revoke",
+            "context": "action",
+            "locations": ["src/access/grant.ts"],
+            "translation": "Revogar"
+        },
         "2mvmkmijl6b5u": {
             "source": "Owner",
             "context": "label",
