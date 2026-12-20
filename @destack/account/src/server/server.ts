@@ -12,6 +12,7 @@ import { implementAccount } from "./account.ts";
 import { implementClient } from "./client.ts";
 import { implementDomain } from "./domain.ts";
 import { implementHostname } from "./hostname.ts";
+import { implementAgent } from "./agent.ts";
 import { implementGroup } from "./group.ts";
 import { implementIdentity } from "./identity.ts";
 import { implementOperation } from "./operation.ts";
@@ -50,6 +51,7 @@ export function accountServer(options: AccountOptions): PackageImplementation {
             implementUser(),
             implementAccount(),
             implementOrganization(),
+            implementAgent(),
             implementGroup(),
             implementClient(),
             implementKey(),

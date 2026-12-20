@@ -1,4 +1,4 @@
-import { permission, principal, through } from "@destack/access";
+import { anyone, permission, principal, relation, through, union } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
 import { defineObject, field, presentable, shareable } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
@@ -18,7 +18,9 @@ export const agent = defineObject(
         container: "scope",
         access: {
             represents: principal.agent,
+            relations: { public: { subjects: [anyone.all()] } },
             permissions: {
+                list: union(permission("read"), relation("public")),
                 create: through("organization", "manage"),
                 impersonate: permission("write"),
             },
@@ -30,6 +32,7 @@ export const agent = defineObject(
         ],
     },
     (method) => ({
+        get: method.get({ permission: "list" }),
         create: method.create({ fields: ["name"] }),
         update: method.update({ fields: ["name", "icon"] }),
         delete: method.delete(),

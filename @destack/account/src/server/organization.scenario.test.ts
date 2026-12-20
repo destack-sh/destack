@@ -335,7 +335,7 @@ test("share an agent", async () => {
             (row) => row.name,
         );
 
-    // hide it from ada, then share it with her
+    // list it as ada, then share it with her
     const before = await listed(ada);
     await founder.client(accountPackage).agent.grant({
         scope: organizationId,
@@ -347,7 +347,53 @@ test("share an agent", async () => {
 
     expect({ founder: await listed(founder), before, after }).toEqual({
         founder: ["Release Manager"],
-        before: [],
+        before: ["Release Manager"],
         after: ["Release Manager"],
+    });
+});
+
+test("show principals' presentations, not their relationships", async () => {
+    // create a group and an agent, and make bob a member of the group
+    await using fixture = await TestAccount.open();
+    const founder = await fixture.signIn("founder@example.com");
+    const bob = await fixture.signIn("bob@example.com");
+    const stranger = await fixture.signIn("stranger@example.com");
+    const { organizationId } = await foundOrganization(fixture, founder);
+    const design = await founder
+        .client(accountPackage)
+        .group.create({ scope: organizationId, name: "Design" });
+    const manager = await founder
+        .client(accountPackage)
+        .agent.create({ scope: organizationId, name: "Release Manager" });
+    await founder.client(objectPackage).relationship.create({
+        scope: organizationId,
+        object: { ...group.reference(organizationId, design.id) },
+        relation: "member",
+        subject: bob.subject,
+    });
+
+    // read each name and its relationships as a stranger
+    const read = async (scope: string, id: string) =>
+        (
+            await stranger.client(objectPackage).relationship.findMany({
+                scope,
+                where: { object: { id } },
+            })
+        ).map((row) => row.relation);
+    const names = [
+        (await stranger.client(accountPackage).group.get({ scope: organizationId, id: design.id }))
+            .name,
+        (await stranger.client(accountPackage).agent.get({ scope: organizationId, id: manager.id }))
+            .name,
+    ];
+    const relationships = [
+        await read(organizationId, design.id),
+        await read(organizationId, manager.id),
+        await read(Scope.universe.id, Subject.object(bob.subject).id),
+    ];
+
+    expect({ names, relationships }).toEqual({
+        names: ["Design", "Release Manager"],
+        relationships: [["public"], ["public"], ["public"]],
     });
 });

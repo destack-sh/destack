@@ -1,4 +1,4 @@
-import { principal, through } from "@destack/access";
+import { anyone, permission, principal, relation, through, union } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
 import { approval, defineObject, field } from "@destack/object";
 import { account } from "./account.ts";
@@ -33,8 +33,10 @@ export const group = defineObject(
                         account.members("member"),
                     ],
                 },
+                public: { subjects: [anyone.all()] },
             },
             permissions: {
+                list: union(permission("read"), relation("public")),
                 read: through("organization", "read"),
                 write: through("organization", "manage"),
                 manage: through("organization", "manage"),
@@ -52,6 +54,7 @@ export const group = defineObject(
         ],
     },
     (method) => ({
+        get: method.get({ permission: "list" }),
         create: method.create({ fields: ["name"] }),
         update: method.update({ fields: ["name"] }),
         delete: method.delete(),

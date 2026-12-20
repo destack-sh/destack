@@ -1,3 +1,4 @@
+import { anyone } from "@destack/access";
 import type { MethodCall } from "@destack/object";
 import { type Group, group } from "../object/group.ts";
 import { type RelatedFields, StoreRelationship } from "./relationship.ts";
@@ -6,12 +7,18 @@ import { type RelatedFields, StoreRelationship } from "./relationship.ts";
 export function implementGroup(): typeof group {
     return group.implement({
         methods: {
-            create: async (call, next) => {
-                // relate the new group's members to its parent
-                const created = await next();
-                await Nesting.relate(call, created);
+            create: {
+                // show its presentation to anyone
+                relate: () => ({
+                    relationships: [{ relation: "public", subject: anyone.reference("*", "*") }],
+                }),
+                handle: async (call, next) => {
+                    // relate the new group's members to its parent
+                    const created = await next();
+                    await Nesting.relate(call, created);
 
-                return created;
+                    return created;
+                },
             },
             move: async (call, next) => {
                 // relate the moved group's members to its new parent alone
