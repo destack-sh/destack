@@ -383,6 +383,32 @@ test("roundtrip hidden fields", () => {
     ]);
 });
 
+test("roundtrip a field's revision lines", () => {
+    // describe a type whose field phrases its changes, and declare it again
+    const revisions = { set: t`marked as duplicate of ${argument("after")}` };
+    const card = defineObject(
+        {
+            name: "card",
+            plural: "cards",
+            title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+            scope: space,
+            fields: {
+                duplicateOf: field
+                    .string()
+                    .optional()
+                    .labeled(t`duplicate of`)
+                    .labeledRevisions(revisions),
+            },
+            access: { permissions: ["read", "create", "write"] },
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const declared = nth(ObjectTypePool.of(TYPES).declare([ObjectDescription.of(card)]), 0);
+
+    // keep the field's own words
+    expect(declared.fields["duplicateOf"]?.revisions).toEqual(revisions);
+});
+
 test("roundtrip integer choices", () => {
     // describe a type with an integer chosen from numbers, one drawn by a declared icon
     const bar = defineIcon({ name: "bar", drawing: { body: '<rect width="3" height="9"/>' } });

@@ -488,6 +488,45 @@ test("read an earlier edition's revision in the type's edition", () => {
     );
 });
 
+test("write a field's changes in its own words", () => {
+    // phrase a duplicate's changes as marking, and leave its title's to any field's words
+    const issue = defineObject({
+        name: "issue",
+        plural: "issues",
+        title: t`${plural(argument("count"), { one: "issue", other: "issues" })}`,
+        scope: space,
+        fields: {
+            title: field.string().labeled(t.context("label")`title`),
+            duplicateOf: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`duplicate of`)
+                .labeledRevisions({
+                    set: t`marked as duplicate of ${argument("after")}`,
+                    cleared: t`unmarked as duplicate`,
+                }),
+        },
+        access: { permissions: { read: through("scope", "read") } },
+    });
+    const revised = (fields: Record<string, { before: string | null; after: string | null }>) =>
+        issue.lines({ kind: "update", edition: 1, fields, texts: [], share: null }, {});
+
+    // render each line as text, the values in it
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const texts = [
+        revised({ duplicateOf: { before: null, after: "Launch" } }),
+        revised({ duplicateOf: { before: "Launch", after: "Press" } }),
+        revised({ duplicateOf: { before: "Launch", after: null } }),
+        revised({ title: { before: null, after: "Plan" } }),
+    ].map((lines) => lines.map((line) => issue.render(line, {}, localization)));
+    expect(texts).toEqual([
+        [`marked as duplicate of ${isolate("Launch")}`],
+        [`changed ${isolate("duplicate of")} from ${isolate("Launch")} to ${isolate("Press")}`],
+        ["unmarked as duplicate"],
+        [`set ${isolate("title")} to ${isolate("Plan")}`],
+    ]);
+});
+
 test("refuse untracked history", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");

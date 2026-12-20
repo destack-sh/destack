@@ -182,6 +182,11 @@ const NAMED_TEXT: Readonly<Record<string, "language" | "zone" | "url" | "email" 
     "schema.phone": "phone",
 };
 
+/** A field's own activity lines by change, each taking `before` and `after` where it has them. */
+export type FieldRevisionMessages = Readonly<
+    Partial<Record<"set" | "changed" | "cleared", Message>>
+>;
+
 /** The extra permissions reading or writing one field requires. */
 export interface FieldAccess {
     /** The permission a caller needs to read the value. */
@@ -382,6 +387,7 @@ export const FIELD_MODIFIERS = [
     "personal",
     "labeled",
     "labeledNone",
+    "labeledRevisions",
     "references",
     "described",
     "hidden",
@@ -950,6 +956,8 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     readonly description?: Message;
     /** What heads the objects without a value, such as No project. */
     readonly none?: Message;
+    /** The activity's lines for changes of the field, such as "marked as duplicate of X". */
+    readonly revisions?: FieldRevisionMessages;
     /** The field of the type's objects whose value this one holds, such as a span's parent. */
     readonly referenced?: string;
     /** How people read a number field's values. */
@@ -1000,6 +1008,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly description: Message | undefined;
     /** What heads the objects without a value, such as No project, absent for the plain one. */
     readonly none: Message | undefined;
+    /** The activity's lines for changes of the field, absent for the plain ones. */
+    readonly revisions: FieldRevisionMessages | undefined;
     /** The field of the type's objects whose value this one holds, absent for none. */
     readonly referenced: string | undefined;
     /** How people read a number field's values, absent for plain numbers and other fields. */
@@ -1039,6 +1049,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         this.icon = definition.icon;
         this.description = definition.description;
         this.none = definition.none;
+        this.revisions = definition.revisions;
         this.referenced = definition.referenced;
         this.format = definition.format;
         this.isOpen = definition.isOpen ?? false;
@@ -1585,6 +1596,11 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return new Field<Configuration>({ ...this.#options, ...this.#flags, none });
     }
 
+    /** Phrase the activity's lines for the field's changes, each taking `before` and `after`. */
+    labeledRevisions(revisions: FieldRevisionMessages): Field<Configuration> {
+        return new Field<Configuration>({ ...this.#options, ...this.#flags, revisions });
+    }
+
     /** Hold the value of a field of another object of the type, such as a span's parent span. */
     references(key: string): Field<Configuration> {
         // refuse a key on anything but words
@@ -1770,6 +1786,9 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             ...(this.none === undefined
                 ? []
                 : [{ builder: "labeledNone", arguments: [this.none] }]),
+            ...(this.revisions === undefined
+                ? []
+                : [{ builder: "labeledRevisions", arguments: [this.revisions] }]),
             ...(this.referenced === undefined
                 ? []
                 : [{ builder: "references", arguments: [this.referenced] }]),
@@ -2322,6 +2341,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             ...(this.icon === undefined ? {} : { icon: this.icon }),
             ...(this.description === undefined ? {} : { description: this.description }),
             ...(this.none === undefined ? {} : { none: this.none }),
+            ...(this.revisions === undefined ? {} : { revisions: this.revisions }),
             ...(this.referenced === undefined ? {} : { referenced: this.referenced }),
             ...(this.format === undefined ? {} : { format: this.format }),
             isOpen: this.isOpen,
