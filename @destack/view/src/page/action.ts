@@ -79,9 +79,9 @@ const PRESSED = "button, a[href], summary";
 /** The most objects an input's choices list. */
 const CHOICES = 200;
 
-// NOTE #Incomplete: agents and groups join once AGENTS lands
-/** The principal types a person may mention. */
-export const PRINCIPALS = [principal.user.typeReference];
+// NOTE #Incomplete: groups join once a group fans a mention out to its members
+/** The principal types a person may mention: people and agents, who hold roles. */
+export const PRINCIPALS = [principal.user.typeReference, principal.agent.typeReference];
 
 /** The kinds of input a menu takes in place, as a day or in a field. */
 const ENTER_KINDS: ReadonlySet<ActionType["kind"]> = new Set([
@@ -259,19 +259,30 @@ export const ActionHost = {
                 where: { role: "regular" },
             });
 
-            // ask each space in its own scope who reads it
+            // list each space's people and agents in its own scope
             //  NOTE #Performance: opens one scope per space; a universe query would answer at once
             const found = await Promise.all(
                 spaces.map(async (row) => {
+                    // ask the space who reads it
                     const own =
                         host.clients.get(row.id) ?? (await host.open(row.id, opening.signal));
-
-                    return await ActionHost.lookup(
+                    const readers = await ActionHost.lookup(
                         own,
                         space.reference(row.scope, row.id),
                         "read",
-                        PRINCIPALS,
+                        [principal.user.typeReference],
                     );
+
+                    // list the agents that live in it
+                    const agent = await ActionHost.type(own, principal.agent.typeReference);
+                    const agents = await own.$collection(agent).findMany({ scope: row.id });
+
+                    return [
+                        ...readers,
+                        ...agents.map((each) =>
+                            agent.reference(row.id, schema.string().parse(each["id"])),
+                        ),
+                    ];
                 }),
             );
 
