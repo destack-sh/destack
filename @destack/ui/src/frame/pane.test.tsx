@@ -83,6 +83,7 @@ function showBoard(answers: readonly Response[], panel?: string) {
     const frame = new Frame({
         navigate: () => {},
         traverse: () => {},
+        leave: () => {},
         open: () => {},
         run: () => {},
         blur: () => {},

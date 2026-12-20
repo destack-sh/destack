@@ -89,6 +89,13 @@ function PaletteWindow(properties: {
                 state,
             }),
         traverse: (delta) => history.go(delta),
+        leave: (url, type) => {
+            // close, then leave the page for the URL
+            palette.close();
+            type === "push"
+                ? environment.navigation.assign(url)
+                : environment.navigation.replace(url);
+        },
         open: (object, placement) => {
             palette.close();
             present(navigation, "the page's object navigation").open(object, placement);
