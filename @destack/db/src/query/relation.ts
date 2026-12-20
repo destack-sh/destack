@@ -1,12 +1,12 @@
 import { type CompositeName, TABLE, type SelectRecord, type Table } from "../table/table.ts";
-import { mapValues } from "@destack/schema";
+import { mapValues, present } from "@destack/schema";
 import type { Many, Model, One } from "./model.ts";
 import { DatabaseError } from "../error/error.ts";
 import { sql, type SQL } from "../sql/index.ts";
 import { Condition } from "./condition.ts";
 import type { Extras, Namespace } from "./namespace.ts";
 import type { ColumnDefinition, Column } from "../table/column.ts";
-import type { Rollup } from "../expression/expression.ts";
+import type { Rollup, RollupEnd, RollupExpression } from "../expression/expression.ts";
 
 /** How related rows join a row of a relation's table. */
 export type Path =
@@ -123,7 +123,7 @@ export class Relations<
             extras,
             exists: (via, where) => subquery.exists(via, where),
             lookup: (via, column) => subquery.lookup(via, column),
-            rollup: (measure, via, column, where) => subquery.rollup(measure, via, column, where),
+            rollup: (rollup) => subquery.rollup(rollup),
         };
     }
 
@@ -240,13 +240,12 @@ class Subquery {
     }
 
     /** Measure another table's related rows meeting a condition. */
-    rollup(
-        measure: Rollup,
-        via: string,
-        column: string | undefined,
-        where: Condition,
-    ): { readonly definition?: ColumnDefinition; readonly value: SQL } {
+    rollup(rollup: RollupExpression): {
+        readonly definition?: ColumnDefinition;
+        readonly value: SQL;
+    } {
         // require another table
+        const { via, column, where } = rollup;
         const relation = this.#joined(via);
         if (relation.table === this.#table) {
             throw DatabaseError.of(
@@ -265,11 +264,44 @@ class Subquery {
             );
         }
 
+        // take the value of the first or last row
+        const related = sql`FROM ${relation.table} WHERE ${this.#join(relation)} AND ${this.#related(relation, where)}`;
+        if (rollup.function === "first" || rollup.function === "last") {
+            const end = present(read, `a ${rollup.function} rollup's column`);
+            const order = this.#endOrder(rollup, relation.table);
+            const value = sql`(SELECT ${end} ${related} ORDER BY ${order} LIMIT 1)`;
+
+            return { definition: end.definition, value };
+        }
+
         // measure the related rows
-        const aggregate = aggregateOf(measure, read);
-        const value = sql`(SELECT ${aggregate} FROM ${relation.table} WHERE ${this.#join(relation)} AND ${this.#related(relation, where)})`;
+        const aggregate = aggregateOf(rollup.function, read);
+        const value = sql`(SELECT ${aggregate} ${related})`;
 
         return read === undefined ? { value } : { definition: read.definition, value };
+    }
+
+    /** Render a first or last rollup's order, its row first, missing values lowest. */
+    #endOrder(
+        rollup: Extract<RollupExpression, { readonly function: RollupEnd }>,
+        table: Table,
+    ): SQL {
+        // require the order column
+        const target = table[TABLE];
+        const by = target.columns[rollup.by];
+        if (by === undefined) {
+            throw DatabaseError.of(
+                "QUERY_INVALID",
+                `rollup '${rollup.function}' of '${rollup.via}' is invalid: orders by unknown column '${rollup.by}' of '${target.name}'`,
+            );
+        }
+
+        // order by the column, then the key
+        const direction = rollup.function === "last" ? sql`DESC` : sql`ASC`;
+        const nulls = rollup.function === "last" ? sql`NULLS LAST` : sql`NULLS FIRST`;
+        const keys = target.key.map((property) => sql`${target.column(property)} ${direction}`);
+
+        return sql.join([sql`${by} ${direction} ${nulls}`, ...keys], sql`, `);
     }
 
     /** Read a key or junction relation of the table, refusing a tree path. */
@@ -529,7 +561,7 @@ function treeRelations(table: Table): Readonly<Record<string, Relation>> {
 }
 
 /** Render a rollup's aggregate: a row count, or a function of the measured column. */
-function aggregateOf(measure: Rollup, column: Column | undefined): SQL {
+function aggregateOf(measure: Exclude<Rollup, RollupEnd>, column: Column | undefined): SQL {
     // count the rows
     if (measure === "count" || column === undefined) {
         return sql`count(*)`;

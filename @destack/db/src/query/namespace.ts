@@ -2,7 +2,7 @@ import type { SQLWrapper } from "../sql/index.ts";
 import type { ColumnDefinition } from "../table/column.ts";
 import { TABLE, type Table } from "../table/table.ts";
 import type { Condition } from "./condition.ts";
-import type { Expression, Rollup } from "../expression/expression.ts";
+import type { Expression, RollupExpression } from "../expression/expression.ts";
 
 /** The computed values of a row, by name. */
 export type Extras = Readonly<Record<string, Expression>>;
@@ -19,12 +19,10 @@ export interface Namespace {
         column: string,
     ) => { readonly definition: ColumnDefinition; readonly value: SQLWrapper };
     /** Measure the related rows meeting a condition: the measured column and the SQL measure. */
-    readonly rollup?: (
-        measure: Rollup,
-        via: string,
-        column: string | undefined,
-        where: Condition,
-    ) => { readonly definition?: ColumnDefinition; readonly value: SQLWrapper };
+    readonly rollup?: (rollup: RollupExpression) => {
+        readonly definition?: ColumnDefinition;
+        readonly value: SQLWrapper;
+    };
 }
 
 /** The names a table's conditions read. */
