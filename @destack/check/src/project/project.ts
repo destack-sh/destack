@@ -29,6 +29,21 @@ const VitestReport = schema.looseObject({
     ),
 });
 
+/** The module a package declares its objects, views and mounts in. */
+const PACKAGE_DECLARATION = "src/package.ts";
+
+/** The preload that stamps package sources, as every runtime load of a package needs. */
+const PACKAGE_PRELOAD = "@destack/package/bun/preload";
+
+/** Describe the package's default export as a host does, writing why an object is invalid. */
+const DESCRIBE_SCRIPT = `const { describePackage } = await import("@destack/object/inspect");
+try {
+    describePackage((await import("./${PACKAGE_DECLARATION}")).default);
+} catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+}`;
+
 /** The tiers a test run includes by default. */
 const DEFAULT_TIERS: readonly TestTier[] = ["unit", "scenario"];
 
@@ -131,7 +146,7 @@ export class Project {
             options.since === undefined
                 ? undefined
                 : await listChangedModules(this.directory, options.since, this.environment);
-        const [formatResult, typeResult, readmeResult, named, quoted, lintResult] =
+        const [formatResult, typeResult, readmeResult, named, quoted, lintResult, declared] =
             await Promise.all([
                 formatPackage(this.#options(), false),
                 this.#typecheck(),
@@ -141,6 +156,7 @@ export class Project {
                 files?.length === 0
                     ? Promise.resolve({ diagnostics: [] })
                     : checkPackage(this.#options(files)),
+                this.#declarations(),
             ]);
         const formatted = Project.#formatDiagnostics(formatResult);
         const typed = Project.#typescriptDiagnostics(typeResult, this.directory);
@@ -156,6 +172,7 @@ export class Project {
             ...named,
             ...quoted,
             ...linted,
+            ...declared,
             ...own,
         ]);
 
@@ -528,6 +545,35 @@ export class Project {
             this.directory,
             this.environment,
         );
+    }
+
+    /** Describe the package's declarations as a host does, refusing an object it cannot serve. */
+    async #declarations(): Promise<Diagnostic[]> {
+        // skip a package that declares nothing
+        const declaration = join(this.directory, PACKAGE_DECLARATION);
+        if (!(await this.environment.files.exists(declaration))) {
+            return [];
+        }
+
+        // load and describe it in the package's own runtime
+        const { code, stdout, stderr } = await runBun(
+            ["--conditions=development", "--preload", PACKAGE_PRELOAD, "--eval", DESCRIBE_SCRIPT],
+            "describe",
+            this.directory,
+            this.environment,
+        );
+
+        return code === 0
+            ? []
+            : [
+                  {
+                      code: "declaration",
+                      message: (stderr || stdout).trim(),
+                      severity: "error",
+                      filename: PACKAGE_DECLARATION,
+                      labels: [],
+                  },
+              ];
     }
 
     /** Run the package's own script, failing as one diagnostic. */
