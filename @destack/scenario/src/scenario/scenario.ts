@@ -314,6 +314,7 @@ export const VERBS: ReadonlySet<string> = new Set([
     "compose",
     "fill",
     "paste",
+    "dragOver",
     "drop",
     // lifecycle: machines, apps and people
     "launch",
