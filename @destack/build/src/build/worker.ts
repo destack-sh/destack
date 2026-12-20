@@ -8,13 +8,14 @@ import { HOST_RUNTIME, PRIMARY_RUNTIMES, type Runtime } from "@destack/package/r
 import { fileURLToPath } from "node:url";
 import {
     graph,
+    type PackageId,
     type PackageVersion,
     type DeclarationDescription,
     PackageJson,
     type SideEffects,
     TEST_EXPORT,
 } from "@destack/package";
-import { Digest, found, JsonValue, present, schema } from "@destack/schema";
+import { Digest, found, type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import type {
     BuildExtension,
     BundleMode,
@@ -512,7 +513,13 @@ export class CompilerWorker implements AsyncDisposable {
         const outputs = Object.fromEntries(
             [...compiled.outputs].map(([name, { output }]) => [name, output]),
         );
-        const metadata = await this.#describe(source, described.list(), outputs, options.tree);
+        const metadata = await this.#describe(
+            opened.extensions,
+            source,
+            described.list(),
+            outputs,
+            options.tree,
+        );
         await files.finish({
             destack: options.versions?.[TOOLCHAIN.name] ?? TOOLCHAIN.version,
             package: source,
@@ -650,20 +657,46 @@ export class CompilerWorker implements AsyncDisposable {
         return Digest.parse(hash.digest("hex"));
     }
 
-    /** Describe the build's space role, protocols and static resource states. */
+    /** Ask each loaded extension to describe the build's space role, protocols and states. */
     async #describe(
+        extensions: readonly BuildExtension[],
         source: PackageVersion,
         declarations: readonly graph.Declaration[],
         outputs: Readonly<Record<string, PackageOutput>>,
         tree: Readonly<Record<string, string>>,
     ): Promise<Partial<Pick<BuildContent, "space" | "protocols">> & Pick<BuildContent, "states">> {
-        // skip loading @destack/object for a package with no declarations
-        if (declarations.length === 0) {
-            return { states: {} };
+        // collect each extension's build description
+        const context = {
+            package: source,
+            declarations,
+            outputs,
+            tree,
+            environment: this.environment,
+        };
+        let space: BuildContent["space"];
+        const protocols: PackageId[] = [];
+        const states: Record<string, JsonObject> = {};
+        for (const extension of extensions) {
+            const described = await extension.describeBuild?.(context);
+            if (described === undefined) {
+                continue;
+            }
+            if (described.space !== undefined) {
+                space = described.space;
+            }
+            if (described.protocols !== undefined) {
+                protocols.push(...described.protocols);
+            }
+            if (described.states !== undefined) {
+                Object.assign(states, described.states);
+            }
         }
-        const { describeContent } = await import("./describe.ts");
 
-        return describeContent(source, declarations, outputs, tree, this.environment);
+        return {
+            ...(space === undefined ? {} : { space }),
+            ...(protocols.length === 0 ? {} : { protocols }),
+            states,
+        };
     }
 
     /** Read how a build bundles and whether it stays warm, dropping warm state of other inputs. */

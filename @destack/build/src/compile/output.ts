@@ -1553,7 +1553,7 @@ function describe(
     bundle: Bundle,
 ): OutputDescription {
     try {
-        return extension.describe?.(compilation, bundle) ?? {};
+        return extension.describeOutput?.(compilation, bundle) ?? {};
     } catch (cause) {
         throw extensionFailureOf(cause, compilation.directory);
     }

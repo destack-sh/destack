@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { Install } from "@destack/update";
 import { expect, test } from "@destack/test";
 import { CompilerFingerprint } from "./fingerprint.ts";
@@ -133,37 +134,31 @@ test("read loaded npm releases and sources", async () => {
     });
 });
 
-test("stop walking loaded modules at an excluded entry", async () => {
-    // write an entry dynamically importing a lazy module, which pulls an npm release
-    const simulation = testSimulation();
-    const environment = simulation.environment("test");
-    const { files } = environment;
-    const root = await files.realPath(await files.makeTemporaryDirectory("destack-stop-"));
-    await writeFiles(
-        root,
-        {
-            "app/package.json": JSON.stringify({ name: "app", version: "1.0.0" }),
-            "app/entry.ts": 'export const run = () => import("./lazy.ts");\n',
-            "app/lazy.ts": 'import "dep";\nexport const lazy = 1;\n',
-            "node_modules/dep/package.json": JSON.stringify({
-                name: "dep",
-                version: "1.0.0",
-                main: "index.js",
-            }),
-            "node_modules/dep/index.js": "module.exports = 1;\n",
+test("keep runtime packages out of the compiler digest", async () => {
+    // walk the compiler entry and collect every file it hashes
+    const environment = testSimulation().environment("test");
+    const entry = fileURLToPath(new URL("../main.ts", import.meta.url));
+    const read: string[] = [];
+    const files = new Proxy(environment.files, {
+        get(target, property, receiver) {
+            if (property === "readTextFile") {
+                return (path: string) => {
+                    read.push(path);
+
+                    return target.readTextFile(path);
+                };
+            }
+
+            const value: unknown = Reflect.get(target, property, receiver);
+
+            return value;
         },
-        files,
+    });
+    await CompilerFingerprint.modules(entry, { ...environment, files });
+
+    // refuse any runtime package entering the compiler digest
+    const runtime = read.filter((path) =>
+        /@destack\/(?:object|db|sync|access|style|identity|resource|icon|event)\//u.test(path),
     );
-    const entry = join(root, "app", "entry.ts");
-    const lazy = join(root, "app", "lazy.ts");
-    const initial = await CompilerFingerprint.modules(entry, environment, new Set([lazy]));
-
-    // edit the stopped module and expect the entry's closure to stay unchanged
-    await writeFiles(root, { "app/lazy.ts": 'import "dep";\nexport const lazy = 2;\n' }, files);
-    const afterEdit = await CompilerFingerprint.modules(entry, environment, new Set([lazy]));
-
-    expect({
-        releases: initial.releases,
-        isUnchanged: afterEdit.source === initial.source,
-    }).toEqual({ releases: [], isUnchanged: true });
+    expect(runtime).toEqual([]);
 });
