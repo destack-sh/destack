@@ -10,13 +10,13 @@ import {
     type TimeScale,
 } from "@destack/schema";
 import type * as sync from "@destack/sync";
-import type { AggregateGroup, ObjectReference } from "@destack/sync";
+import { type AggregateGroup, ObjectReference } from "@destack/sync";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
 import { COLLECTION_READS, type CollectionRead, Method } from "../method/method.ts";
 import type { CallInput, MethodOutput, MutationName, QueryName } from "../method/procedure.ts";
 import type { Field } from "../field/field.ts";
-import { type ObjectType } from "../object/object.ts";
+import type { ObjectType } from "../object/object.ts";
 import { EVERY_SCOPE } from "../method/kind.ts";
 import { ObjectGroup, type ObjectGroupListing, type Layout } from "../presentation/layout.ts";
 import { ObjectFacet } from "../presentation/facet.ts";
@@ -107,6 +107,12 @@ export interface ObjectSource {
     ) => Promise<unknown>;
     /** Start sending a file to the store keeping an object type's objects. */
     readonly upload: (object: ObjectType, body: UploadSource, input: UploadInput) => Upload;
+    /** Follow whether the caller has a permission on an object. */
+    readonly check: (
+        object: ObjectType,
+        target: ObjectReference,
+        permission: string,
+    ) => Subscription<boolean>;
 }
 
 /** The verbs of object sources. */
@@ -152,6 +158,7 @@ export const ObjectSource = {
             find,
             get: async (object, query) => await find(object, query),
             measure: (object) => ObjectSource.refuseAggregate(object),
+            check: source.check,
             ...ObjectSource.readOnly("a past version"),
         };
     },
@@ -284,6 +291,21 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                     items.map(typed),
                 ),
             async () => (await this.#source.find(this.object, opened)).map(typed),
+        );
+    }
+
+    /** Follow whether the caller has a permission on an object, as its access rows change. */
+    check(input: {
+        /** The object. */
+        readonly object: ObjectReference;
+        /** The permission of the object's type. */
+        readonly permission: string;
+    }): ObjectQuery<boolean, boolean> {
+        const { object, permission } = input;
+        const options = { where: { objectKey: ObjectReference.key(object) }, permission };
+
+        return ObjectQuery.of(this.object, options, this.#source.connection, () =>
+            this.#source.check(this.object, object, permission),
         );
     }
 

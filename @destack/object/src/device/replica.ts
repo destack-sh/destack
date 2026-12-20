@@ -392,6 +392,25 @@ export class DeviceReplica<
             call: (object, name, input) => this.$call(object, name, input),
             ask: (object, name, input) => this.$ask(object, name, input),
             upload: ObjectSource.refuseUpload("a device's replica"),
+            check: (_object, target, permission) => {
+                // refuse an object of another scope
+                if (target.scope !== this.$scope) {
+                    throw new TypeError(
+                        `object '${target.id}' is invalid: scope '${target.scope}' is not '${this.$scope}'`,
+                    );
+                }
+
+                // find the object's type among the replica's
+                const type = this.$objects.value.find(
+                    (each) => each.package.id === target.packageId && each.name === target.type,
+                );
+
+                return this.$check(
+                    present(type, `the object type '${target.type}'`),
+                    target.id,
+                    permission,
+                );
+            },
         };
 
         // read the store's replicas of the scope: durable, ephemeral and external objects

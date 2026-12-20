@@ -121,6 +121,14 @@ export class ObjectLink implements ObjectSource {
         return ObjectLink.#once(object, () => this.measure(object, query));
     }
 
+    /** Refuse a check, which only a page's client follows. */
+    check(object: ObjectType): never {
+        throw ObjectError.of(
+            "READ_INVALID",
+            `check of '${object.name}' over a link is invalid: must use a page's client`,
+        );
+    }
+
     /** Refuse an upload, which goes to the store of a space a page is in. */
     upload(object: ObjectType): never {
         throw ObjectError.of(

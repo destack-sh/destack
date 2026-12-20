@@ -711,6 +711,7 @@ export class ObjectChannel implements ObjectRemote {
                 this.#live(ObjectChannel.#read("results", scope, object, query), (value) =>
                     groups.parse(value),
                 ),
+            check: (_object, target, permission) => this.check(target, permission),
         };
     }
 

@@ -123,6 +123,14 @@ export class ViewSource implements ObjectSource {
         return this.results();
     }
 
+    /** Refuse a check, as a method's call decides its own permission. */
+    check(): never {
+        throw ObjectError.of(
+            "READ_INVALID",
+            "method read is invalid: checks unsupported in method reads",
+        );
+    }
+
     /** Refuse a watch, as a call's view is read once and stands at no log position. */
     static #refuse(): never {
         throw ObjectError.of("READ_INVALID", "method read is invalid: a method reads once");
