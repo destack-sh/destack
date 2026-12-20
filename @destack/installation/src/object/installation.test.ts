@@ -2,6 +2,7 @@ import { expect, test } from "@destack/test";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import { Installation } from "./installation.ts";
+import { installationRevision } from "./revision.ts";
 
 /** The fixture packages' local names, whose positions number their identifiers. */
 const NAMES = ["tasks", "contacts", "vault", "search", "notes", "left", "right"];
@@ -111,4 +112,12 @@ test("refuse an installation by its cause", () => {
         settings: ["SETTINGS_BLOCKED", null],
         building: ["INSTALLATION_UNAVAILABLE", 1000],
     });
+});
+
+test("guard a revision's bindings and blobs to its installation's controllers", () => {
+    // guard what the installation itself hides from readers
+    const { guards } = installationRevision;
+    const controlled = Object.keys(guards).filter((name) => guards[name] === "control");
+
+    expect(controlled.toSorted()).toEqual(["bindings", "declarations", "states"]);
 });
