@@ -24,6 +24,8 @@ const grantInputSchema = schema.object({
     sessionId: schema.identifier("session").exactOptional(),
     /** For whom the delegate acts: the delegator by default, or a space's invoking actors. */
     delegation: schema.enum(DELEGATIONS).exactOptional(),
+    /** The package an installation delegate runs, as the delegator consents to it. */
+    appPackageId: schema.identifier("package").exactOptional(),
 });
 
 /** A delegator's grant of permissions to a delegate acting for it. */
@@ -427,6 +429,13 @@ async function write(
             "authority is forbidden: only a person lets an installation run agents for them",
         );
     }
+    // name an app package only for an installation, which runs it
+    else if (input.appPackageId !== undefined && !principal.installation.is(delegate)) {
+        throw AccessError.of(
+            "DELEGATE_DENIED",
+            "grant is forbidden: only an installation delegate runs an app package",
+        );
+    }
     // give an agent its authority only through its creation
     else if (principal.agent.is(delegate)) {
         throw AccessError.of(
@@ -488,6 +497,7 @@ async function write(
         isMerging &&
         earlier.expiresAt === expiresAt &&
         earlier.sessionId === sessionId &&
+        (input.appPackageId === undefined || earlier.appPackageId === input.appPackageId) &&
         GrantPermission.includes(earlier.permissions, input.permissions);
     if (isGiven) {
         return earlier;
@@ -499,7 +509,8 @@ async function write(
             GrantPermission.live(earlier.permissions, context.now),
             input.permissions,
         );
-        const grant = { ...earlier, permissions, expiresAt, sessionId };
+        const appPackageId = input.appPackageId ?? earlier.appPackageId;
+        const grant = { ...earlier, permissions, expiresAt, sessionId, appPackageId };
         await authorization.transaction.write({
             table: accessGrant,
             before: earlier,
@@ -522,6 +533,7 @@ async function write(
         delegator: Subject.object(delegator),
         delegate: Subject.object(delegate),
         delegateSpaceId: Grant.spaceId(delegate),
+        appPackageId: input.appPackageId ?? null,
         permissions: [...input.permissions],
         expiresAt,
         sessionId,

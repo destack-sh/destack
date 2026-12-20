@@ -721,6 +721,7 @@ databaseTest(
             scope: string,
             delegate: Subject = assistant,
             permissions: GrantPermission[] = [editing("a"), editing("b")],
+            app: { readonly appPackageId?: Identifier<"package"> } = {},
         ) =>
             Authorization.run(
                 authorizer,
@@ -735,6 +736,7 @@ databaseTest(
                             delegate,
                             permissions,
                             expiresAt: 2000,
+                            ...app,
                         },
                         authorization,
                     ),
@@ -762,6 +764,11 @@ databaseTest(
             ),
             outcome(
                 grant(alice, "alice", assistant, [{ ...editing("a"), where: { app: "notes" } }]),
+            ),
+            outcome(
+                grant(alice, "alice", userSubject("carol"), [], {
+                    appPackageId: Identifier.create("package", environment),
+                }),
             ),
         ]);
 
@@ -807,6 +814,7 @@ databaseTest(
                 "PERMISSION_INVALID: wildcard is invalid: must have a scope",
                 "PERMISSION_INVALID: wildcard is invalid: cannot have a condition",
                 "PERMISSION_INVALID: condition is invalid: 'node' declares no attribute 'app'",
+                "DELEGATE_DENIED: grant is forbidden: only an installation delegate runs an app package",
             ],
         });
     },

@@ -45,6 +45,8 @@ export const accessGrant = defineTable(
         delegateId: text("delegate_id").notNull(),
         /** The space the delegate acts in: its own or an installation's, none for others. */
         delegateSpaceId: text("delegate_space_id"),
+        /** The package an installation delegate runs, as consented to, null for others. */
+        appPackageId: identifier("app_package_id", "package"),
         /** The permissions the delegate may use for the delegator. */
         permissions: json("permissions", schema.array(GrantPermission.schema)).notNull(),
         /** The exclusive time the grant lapses, in Unix milliseconds, null for none. */
