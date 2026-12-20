@@ -743,3 +743,12 @@ function readProcedures(type: ObjectType) {
         return [name, route, inputSchema === undefined ? null : toJsonSchema(inputSchema)];
     });
 }
+
+test("take a named schema's input with its definitions", () => {
+    // read the subject a grant takes, which is a named schema
+    const subject = task.inputs("grant").find((each) => each.name === "subject");
+
+    // take every person as the subject, so a grant action runs
+    const everyone = { ...principal.user.typeReference, scope: "*", id: "*" };
+    expect(subject?.takes(everyone)).toBe(true);
+});

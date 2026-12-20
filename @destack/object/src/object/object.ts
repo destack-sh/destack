@@ -2881,12 +2881,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }
             // take another input by its schema, a place input labeled as the trait does
             else if (field === undefined) {
-                const raw =
-                    property === undefined
-                        ? undefined
-                        : toJsonSchema(schema.object({ [name]: property })).properties?.[name];
-                const described = raw === undefined ? {} : JsonValue.object(raw);
-                const taken = ActionInput.ofSchema(name, described, presence);
+                const document = toJsonSchema(
+                    schema.object({ [name]: present(property, `the schema of input '${name}'`) }),
+                );
+                const described = present(
+                    document.properties?.[name],
+                    `the schema of input '${name}'`,
+                );
+                const taken = ActionInput.ofProperty(
+                    name,
+                    JsonValue.object(described),
+                    JsonValue.object(document),
+                    presence,
+                );
                 const label = Orderable.labels[name];
 
                 return label === undefined ? taken : taken.labeled(label);

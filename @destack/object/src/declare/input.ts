@@ -729,6 +729,16 @@ export class ActionInput {
         return inputs.find((input) => input.takes(value))?.type;
     }
 
+    /** Read a schema's property as an input, with that schema's definitions. */
+    static ofProperty(
+        name: string,
+        property: JsonObject,
+        around: JsonObject,
+        presence: InputPresence,
+    ): ActionInput {
+        return ActionInput.ofSchema(name, withDefinitions(property, around), presence);
+    }
+
     /** Read an input a JSON Schema takes. */
     static ofSchema(name: string, value: JsonValue, presence: InputPresence): ActionInput {
         // unwrap a schema that also allows null
@@ -863,12 +873,12 @@ function variantOf(
 /** Read an object schema's properties as inputs, with the definitions of the schema around it. */
 function membersOf(object: JsonObject, around: JsonObject): ActionInput[] {
     const { properties = {}, required = [] } = OBJECT.parse(object);
-    const definitions = around["$defs"];
 
     return Object.entries(properties).map(([name, property]) =>
-        ActionInput.ofSchema(
+        ActionInput.ofProperty(
             name,
-            definitions === undefined ? property : { ...property, $defs: definitions },
+            property,
+            around,
             required.includes(name) ? "required" : "optional",
         ),
     );
