@@ -57,40 +57,43 @@ export const notice = defineObject(
         scope: space,
         fields: {
             /** The person it is for. */
-            recipient: field.subject().personal(),
+            recipient: field.subject().personal().hidden(),
             /** The principal whose revision caused it. */
-            actor: field.subject().personal(),
+            actor: field
+                .subject()
+                .personal()
+                .labeled(t.context("label")`person`),
 
             /** The package declaring the notification. */
-            packageId: field.string(PackageId),
+            packageId: field.string(PackageId).labeled(t.context("label")`app`),
             /** The notification's name in its package. */
-            name: field.string(NotificationName),
+            name: field.string(NotificationName).hidden(),
             /** The revision it last told of. */
-            revisionId: field.string(schema.identifier("revision")),
+            revisionId: field.string(schema.identifier("revision")).hidden(),
             /** The object whose subscription reached the recipient, its revisions' thread. */
-            thread: field.string(NotificationKey),
+            thread: field.string(NotificationKey).hidden(),
 
             /** Why the recipient hears of it. */
-            reason: field.enum(REASONS),
+            reason: field.enum(REASONS).labeled(t.context("label")`reason`),
             /** The change. */
             change: field.json(Change),
             /** The occurrences collapsed into it. */
-            count: field.integer().default(1),
+            count: field.integer().default(1).hidden(),
             /** When the first occurrence collapsed into it occurred. */
-            firstOccurredAt: field.time(),
+            firstOccurredAt: field.time().hidden(),
             /** When it last occurred. */
-            occurredAt: field.time(),
+            occurredAt: field.time().labeled(t.context("label")`time`),
 
             /** The headline every channel shows, in its recipient's locale. */
-            title: field.string(),
+            title: field.string().labeled(t.context("label")`title`),
             /** The text below the headline, in its recipient's locale. */
-            body: field.string(),
+            body: field.string().labeled(t.context("label")`text`),
             /** The line a summary shows for it, such as "3 mentions", in its recipient's locale. */
-            summary: field.string(),
+            summary: field.string().hidden(),
             /** The actions offered beside it, the first the default. */
             actions: field.json(schema.array(NotificationAction)),
             /** How strongly it interrupts. */
-            interruption: field.enum(INTERRUPTION_LEVELS),
+            interruption: field.enum(INTERRUPTION_LEVELS).labeled(t.context("label")`interruption`),
         },
         constraints: {
             revisionId: { kind: "index", on: ["scope", "parent", "revisionId"] },

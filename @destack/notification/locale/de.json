@@ -109,6 +109,18 @@
             "locations": ["src/object/notice.ts"],
             "translation": "Ausführen"
         },
+        "1v24vxdbr6vz0": {
+            "source": "interruption",
+            "context": "label",
+            "locations": ["src/object/notice.ts"],
+            "translation": "Unterbrechung"
+        },
+        "1xtu0pasq4lsa": {
+            "source": "person",
+            "context": "label",
+            "locations": ["src/object/notice.ts"],
+            "translation": "Person"
+        },
         "1yu2d2eox3zfs": {
             "source": "Push",
             "context": "option",
@@ -159,6 +171,12 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Wohin Zusammenfassungen außer an dieses Gerät gehen."
         },
+        "2i0tviouidp9r": {
+            "source": "title",
+            "context": "label",
+            "locations": ["src/object/notice.ts"],
+            "translation": "Titel"
+        },
         "2i8xss5u9cf0c": {
             "source": [
                 ".input {$count :number}",
@@ -178,6 +196,12 @@
             "source": "Email notifications you have not read elsewhere.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Mitteilungen per E-Mail senden, die du anderswo nicht gelesen hast."
+        },
+        "2lnavznz0shkm": {
+            "source": "time",
+            "context": "label",
+            "locations": ["src/object/notice.ts"],
+            "translation": "Zeit"
         },
         "2sfu2ta6j6z6t": {
             "source": "Notifications",
@@ -200,6 +224,12 @@
             "context": "title",
             "locations": ["src/server/summary.ts"],
             "translation": "Geplante Zusammenfassung"
+        },
+        "32tzkibm3lcgy": {
+            "source": "app",
+            "context": "label",
+            "locations": ["src/object/notice.ts"],
+            "translation": "App"
         },
         "33dh0g5o1j18c": {
             "source": "{$type} on {$host}",
@@ -238,6 +268,12 @@
             "source": "Someone mentions you.",
             "locations": ["src/object/mention.ts"],
             "translation": "Jemand erwähnt dich."
+        },
+        "3i2cqstda37w3": {
+            "source": "reason",
+            "context": "label",
+            "locations": ["src/object/notice.ts"],
+            "translation": "Grund"
         },
         "3issgvxg15f3o": {
             "source": "Changes",
@@ -312,6 +348,12 @@
             "source": "When to send your notification summary.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Wann deine Zusammenfassung der Benachrichtigungen gesendet wird."
+        },
+        "ay56bf8ka9ts": {
+            "source": "text",
+            "context": "label",
+            "locations": ["src/object/notice.ts"],
+            "translation": "Text"
         },
         "b07ui0u3fsbr": {
             "source": "After a day",
