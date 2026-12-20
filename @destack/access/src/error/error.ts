@@ -1,4 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
+import { t } from "@destack/locale";
 import { AssuranceDenial } from "../context/elevation.ts";
 import { Denial } from "../declare/permission.ts";
 
@@ -63,20 +64,20 @@ export const AccessError = defineErrorFamily({
 
         // denied
         ACCESS_DENIED: {},
-        AUTHORITY_DENIED: {},
+        AUTHORITY_DENIED: { description: t`You can give only the access you have.` },
         DELEGATE_DENIED: {},
-        DELEGATOR_DENIED: {},
-        GRANT_DENIED: {},
-        IDENTITY_DENIED: {},
-        INVITATION_ADDRESSEE_DENIED: {},
-        INVITATION_DENIED: {},
+        DELEGATOR_DENIED: { description: t`Only the person who gave the access can do this.` },
+        GRANT_DENIED: { description: t`The app does not have your consent for this.` },
+        IDENTITY_DENIED: { description: t`Sign in to accept it.` },
+        INVITATION_ADDRESSEE_DENIED: { description: t`The invitation is for someone else.` },
+        INVITATION_DENIED: { description: t`The invitation expired.` },
         INVITATION_SUBJECT_DENIED: {},
-        LINK_SECRET_DENIED: {},
+        LINK_SECRET_DENIED: { description: t`The link is wrong or out of date.` },
         MANAGER_DENIED: {},
-        OWNER_DENIED: {},
-        PERMISSION_DENIED: { data: Denial },
+        OWNER_DENIED: { description: t`Only an owner can do this.` },
+        PERMISSION_DENIED: { data: Denial, description: t`You do not have access to do this.` },
         ROLE_SUBJECT_DENIED: {},
-        SCOPE_DENIED: {},
+        SCOPE_DENIED: { description: t`Its space is suspended.` },
         SUBJECT_OUTSIDE_CHAIN_DENIED: {},
         UNGRANTABLE_DENIED: {},
 

@@ -1,0 +1,56 @@
+{
+    "package": "package-01a0c80b-614e-739e-a21a-66fd749e17ca",
+    "locale": "es",
+    "messages": {
+        "1gpczyyuxaaus": {
+            "source": "Only the person who gave the access can do this.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Solo la persona que dio el acceso puede hacerlo."
+        },
+        "2bigoqjb4wiqe": {
+            "source": "You do not have access to do this.",
+            "locations": ["src/error/error.ts"],
+            "translation": "No tienes acceso para hacerlo."
+        },
+        "2ercrp0h07agw": {
+            "source": "Only an owner can do this.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Solo un propietario puede hacerlo."
+        },
+        "32lh6obyfti7a": {
+            "source": "The invitation expired.",
+            "locations": ["src/error/error.ts"],
+            "translation": "La invitación caducó."
+        },
+        "37dq3kad9hnd9": {
+            "source": "The invitation is for someone else.",
+            "locations": ["src/error/error.ts"],
+            "translation": "La invitación es para otra persona."
+        },
+        "386iy1dwb0dmb": {
+            "source": "The link is wrong or out of date.",
+            "locations": ["src/error/error.ts"],
+            "translation": "El enlace es incorrecto o está obsoleto."
+        },
+        "3qypfcdwlftff": {
+            "source": "You can give only the access you have.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Solo puedes dar el acceso que tienes."
+        },
+        "3u6tj3vg0t6gl": {
+            "source": "The app does not have your consent for this.",
+            "locations": ["src/error/error.ts"],
+            "translation": "La app no tiene tu consentimiento para esto."
+        },
+        "7lki2hfgdign": {
+            "source": "Sign in to accept it.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Inicia sesión para aceptarla."
+        },
+        "mo9ubnscg4jg": {
+            "source": "Its space is suspended.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Su espacio está suspendido."
+        }
+    }
+}
