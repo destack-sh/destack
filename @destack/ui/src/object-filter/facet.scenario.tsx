@@ -1,9 +1,9 @@
 import { argument, plural, t } from "@destack/locale";
 import type { JsonCondition } from "@destack/db";
-import { defineObject, field, ObjectFacet, type Layout, RelationGraph } from "@destack/object";
+import { defineObject, field, ObjectFacet, type Layout } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { createSignal } from "@destack/view";
+import { createSignal, useRelations } from "@destack/view";
 import { ObjectFilterFacet } from "./facet.tsx";
 import { ObjectFilter } from "./object-filter.tsx";
 
@@ -48,12 +48,13 @@ export const objectFilterFacetPickStages = defineScenario({
     name: "pickStages",
     layout: "padded",
     render: () => {
-        // follow the condition the facet writes
+        // follow the condition the facet writes, filtering through the page's relations
         const [where, setWhere] = createSignal<JsonCondition>({}, { ownedWrite: true });
+        const relations = useRelations();
 
         return (
             <ObjectFilter
-                filters={note.filters({}, new RelationGraph([]))}
+                filters={note.filters({}, relations())}
                 value={where()}
                 onValueChange={setWhere}
             >
