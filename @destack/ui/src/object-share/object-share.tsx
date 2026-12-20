@@ -48,7 +48,17 @@ import {
     PopoverTitle,
     PopoverTrigger,
 } from "../popover/index.ts";
-import { Select, SelectItem, SelectSeparator } from "../select/index.ts";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "../dropdown-menu/index.ts";
+import { Icon } from "../icon/index.ts";
+import { Select, SelectItem } from "../select/index.ts";
 import { Stack } from "../stack/index.ts";
 
 /** The roles a share menu offers, highest first: every role but owner. */
@@ -60,9 +70,6 @@ const ROLES = [
 
 /** A role a share menu offers. */
 type Role = (typeof ROLES)[number];
-
-/** The value of a role menu's item that removes the access. */
-const REMOVE = "remove";
 
 /** A relationship the share menu lists: a subject related through a role. */
 const SharedRelationship = schema.object({
@@ -268,31 +275,40 @@ function ObjectShareSubject(properties: {
                 }
             >
                 <ItemActions>
-                    <Select
-                        aria-label={locale().render(t.context("label")`Role`)}
-                        size="sm"
-                        value={properties.relationship.relation}
-                        onValueChange={(value) => {
-                            // remove the access, else change the role
-                            if (value === REMOVE) {
-                                properties.onRemove();
-                            } else {
-                                properties.onRoleChange(schema.enum(ROLES).parse(value));
-                            }
-                        }}
-                    >
-                        <For each={ROLES}>
-                            {(each) => (
-                                <SelectItem value={each}>
-                                    {locale().render(Shareable.titles[each])}
-                                </SelectItem>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger
+                            render={(attributes) => (
+                                <Button {...attributes} variant="ghost" size="sm" />
                             )}
-                        </For>
-                        <SelectSeparator />
-                        <SelectItem value={REMOVE}>
-                            {locale().render(t.context("action")`Remove access`)}
-                        </SelectItem>
-                    </Select>
+                        >
+                            {locale().render(Shareable.titles[properties.relationship.relation])}
+                            <Icon icon="chevron-down" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            {/* Roles */}
+                            <DropdownMenuRadioGroup
+                                aria-label={locale().render(t.context("label")`Role`)}
+                                value={properties.relationship.relation}
+                                onValueChange={(value) =>
+                                    properties.onRoleChange(schema.enum(ROLES).parse(value))
+                                }
+                            >
+                                <For each={ROLES}>
+                                    {(each) => (
+                                        <DropdownMenuRadioItem value={each}>
+                                            {locale().render(Shareable.titles[each])}
+                                        </DropdownMenuRadioItem>
+                                    )}
+                                </For>
+                            </DropdownMenuRadioGroup>
+
+                            {/* Removal */}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem variant="destructive" onSelect={properties.onRemove}>
+                                {locale().render(t.context("action")`Remove access`)}
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 </ItemActions>
             </Show>
         </Item>
