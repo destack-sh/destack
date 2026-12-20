@@ -1,10 +1,10 @@
 import { t } from "@destack/locale";
-import { defineAction, defineVariable } from "@destack/object";
+import { defineAction, definePlaceKey } from "@destack/object";
 import { schema } from "@destack/schema";
 import { items } from "../action/action.ts";
 
 /** The pane whose bar a person is on, by its id. */
-export const currentPane = defineVariable({ name: "pane", value: schema.string() });
+export const currentPane = definePlaceKey({ name: "pane", schema: schema.string() });
 
 /** Open the selected tab again in a pane on the right. */
 export const splitRight = defineAction({

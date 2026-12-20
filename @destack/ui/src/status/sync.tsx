@@ -1,5 +1,5 @@
 import { plural, t } from "@destack/locale";
-import { defineAction, defineVariable } from "@destack/object";
+import { defineAction, definePlaceKey } from "@destack/object";
 import { schema } from "@destack/schema";
 import {
     defineStatus,
@@ -20,7 +20,7 @@ import type { FrameRefusal } from "@destack/view/frame";
 export const sync = defineStatus({ name: "sync", title: t.context("title")`Sync` });
 
 /** The refused change a status row dismisses, by its mutation's id. */
-export const refusal = defineVariable({ name: "refusal", value: schema.uuidv7() });
+export const refusal = definePlaceKey({ name: "refusal", schema: schema.uuidv7() });
 
 /** Dismiss a change its home refused. */
 export const dismissRefusal = defineAction({

@@ -1,9 +1,9 @@
 import { argument, t } from "@destack/locale";
-import { defineAction, defineVariable, field, METHOD_KEYBINDINGS } from "@destack/object";
+import { defineAction, definePlaceKey, field, METHOD_KEYBINDINGS } from "@destack/object";
 import { schema } from "@destack/schema";
 
 /** The items a person is on in a list: the selection the one they are at is in, else that one. */
-export const items = defineVariable({ name: "items", value: schema.array(schema.string()) });
+export const items = definePlaceKey({ name: "items", schema: schema.array(schema.string()) });
 
 /** Select everything the list shows. */
 export const selectAll = defineAction({
