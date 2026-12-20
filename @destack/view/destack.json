@@ -63,6 +63,11 @@
     "check": {
         "expect": [
             {
+                "files": ["src/solid/reactive.ts", "src/test/dom.ts"],
+                "rules": ["eslint/no-restricted-imports"],
+                "reason": "the solid adapter re-exports the signals solid-js leaves out, such as setContext and NoOwnerError"
+            },
+            {
                 "files": ["src/media/image.tsx"],
                 "rules": ["destack/prevent-abbreviations"],
                 "reason": "src is the image element's attribute name, which images keep"
