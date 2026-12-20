@@ -130,6 +130,22 @@
             "rules": { "typescript/no-floating-promises": ["error", { "ignoreVoid": true }] }
         },
         {
+            "files": ["**/*.ts", "**/*.tsx"],
+            "rules": {
+                "eslint/no-restricted-imports": [
+                    "error",
+                    {
+                        "paths": [
+                            {
+                                "name": "@solidjs/signals",
+                                "message": "import from solid-js, which resolves the build for the server and the browser"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
             "files": [
                 "**/src/service/**",
                 "**/src/connection/**",
@@ -140,7 +156,15 @@
             "rules": {
                 "eslint/no-restricted-imports": [
                     "error",
-                    { "patterns": ["**/server", "**/server/**", "*/server"] }
+                    {
+                        "paths": [
+                            {
+                                "name": "@solidjs/signals",
+                                "message": "import from solid-js, which resolves the build for the server and the browser"
+                            }
+                        ],
+                        "patterns": ["**/server", "**/server/**", "*/server"]
+                    }
                 ]
             }
         },
@@ -231,6 +255,10 @@
         {
             "files": ["@destack/theme/src/state/state.ts"],
             "rules": { "destack/style-focus": "off" }
+        },
+        {
+            "files": ["@destack/view/src/solid/reactive.ts", "@destack/view/src/test/dom.ts"],
+            "rules": { "eslint/no-restricted-imports": "off" }
         },
         {
             "files": ["@destack/view/src/media/image.tsx"],
