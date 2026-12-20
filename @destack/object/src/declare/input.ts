@@ -19,7 +19,7 @@ import {
     Url,
 } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
-import { FieldChoice } from "../field/choice.ts";
+import { ChoiceValue, FieldChoice } from "../field/choice.ts";
 import { TimeUnit } from "../field/unit.ts";
 import { TextSchema } from "../sequence/schema.ts";
 import { ValueType } from "../presentation/value.ts";
@@ -87,6 +87,9 @@ const PRESENCES: Readonly<Partial<Record<string, InputPresence>>> = {
     default: "default",
     prefault: "default",
 };
+
+/** The named schema of a subject, from the `sync.subject` id of `Subject`. */
+const SUBJECT_SCHEMA = "sync.subject";
 
 /** The kinds of value people give for a schema, by its type. */
 const SCHEMA_KINDS: Readonly<Partial<Record<string, "text" | "boolean">>> = {
@@ -766,8 +769,28 @@ export class ActionInput {
         const others = anyOf?.filter((each) => each["type"] !== "null");
         const types = Array.isArray(type) ? type.filter((each) => each !== "null") : undefined;
 
+        // take one constant, or a union of constants, as their choices
+        const alternatives = anyOf ?? [JsonValue.object(value)];
+        const constants = alternatives.flatMap((each) => {
+            const read = ChoiceValue.safeParse(each["const"]);
+
+            return read.success ? [read.data] : [];
+        });
+        if (constants.length > 0 && constants.length === alternatives.length) {
+            return new ActionInput({
+                name,
+                label: title,
+                presence,
+                type: {
+                    kind: "choice",
+                    choices: constants.map((each) => ({ value: each })),
+                    machine: undefined,
+                },
+                default: given,
+            });
+        }
         // take a union of one type and null
-        if (others?.length === 1 && anyOf?.length === 2) {
+        else if (others?.length === 1 && anyOf?.length === 2) {
             const inner = ActionInput.ofSchema(name, { ...rest, ...others[0] }, presence);
 
             return inner.#with({ isNullable: true });
@@ -905,6 +928,11 @@ function membersOf(object: JsonObject, around: JsonObject): ActionInput[] {
 
 /** Read what a schema takes: its plain kind, or JSON of it where it is named or of no kind. */
 function plainOr(description: JsonObject, plain: "text" | "boolean" | undefined): ActionType {
+    // take a subject as a person
+    if (SchemaReference.root(description) === SUBJECT_SCHEMA) {
+        return { kind: "person" };
+    }
+
     // take an identifier by its prefix
     const pattern = description["pattern"];
     const identity = typeof pattern === "string" ? Identifier.identity(pattern) : undefined;
