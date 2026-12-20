@@ -22,7 +22,7 @@ import { type Identifier, schema, Version } from "@destack/schema";
 import type { Discovery } from "../catalog/discovery.ts";
 import { Terminal, TERMINAL_SOURCE } from "../terminal/index.ts";
 import type { ConsentDecision, GrantDetail } from "@destack/account/authentication";
-import { type ObjectReference, Scope } from "@destack/sync";
+import { type ObjectReference, Scope, type Subject } from "@destack/sync";
 import { CliError } from "../error/index.ts";
 import accountPackage from "@destack/account/package";
 
@@ -266,12 +266,15 @@ export class CommandContext implements AsyncDisposable {
         return schema.identifier("account").parse(location.placement.scope);
     }
 
-    /** Read the principal a person writes: a handle's user, an email's contact, a user or agent. */
-    async subject(named: string): Promise<ObjectReference> {
-        // take a handle's person, an email's contact, a user's identifier, else an agent of the space
+    /** Read the principal a person writes: a handle, an email, or an identifier. */
+    async subject(named: string): Promise<Subject> {
+        // read the text as each kind of principal
         const email = schema.email().safeParse(named);
         const user = schema.identifier("user").safeParse(named);
         const agent = schema.identifier("agent").safeParse(named);
+        const installation = schema.identifier("installation").safeParse(named);
+        const group = schema.identifier("group").safeParse(named);
+        // take a handle's person
         if (named.startsWith(HANDLE_PREFIX)) {
             const { object } = await this.resolve(Address.parse(named));
             const person = schema.identifier("user").safeParse(object.scope);
@@ -280,19 +283,36 @@ export class CommandContext implements AsyncDisposable {
             }
 
             return principal.user.reference(Scope.universe.id, person.data);
-        } else if (email.success) {
+        }
+        // take an email's contact
+        else if (email.success) {
             return Contact.subject(Contact.email(email.data));
-        } else if (user.success) {
+        }
+        // take a person by identifier, in the universe
+        else if (user.success) {
             return principal.user.reference(Scope.universe.id, user.data);
-        } else if (agent.success) {
+        }
+        // take an agent of the space
+        else if (agent.success) {
             return principal.agent.reference(await this.requireSpace(), agent.data);
         }
+        // take an installation of the space
+        else if (installation.success) {
+            return principal.installation.reference(await this.requireSpace(), installation.data);
+        }
+        // take a group's members in the space
+        else if (group.success) {
+            const reference = principal.group.reference(await this.requireSpace(), group.data);
 
+            return { ...reference, relation: "member" };
+        }
         // refuse other text
-        throw CliError.of(
-            "USAGE_INVALID",
-            `subject '${named}' is invalid: give a @handle, an email, or a user or agent identifier`,
-        );
+        else {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `subject '${named}' is invalid: give a @handle, an email, or a user, agent, installation or group identifier`,
+            );
+        }
     }
 
     /** Reference an installation of the command line's space by its name. */
