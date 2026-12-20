@@ -83,7 +83,7 @@
         "11h9p8en4q9a8": {
             "source": "People",
             "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "locations": ["src/icon-picker/icon-picker.tsx", "src/object-header/text.tsx"],
             "translation": "Personen"
         },
         "11jdtyeqbeq4j": {
@@ -2185,7 +2185,7 @@
         "20helcmhtz7zy": {
             "source": "No access",
             "context": "label",
-            "locations": ["src/object-chip/object-chip.tsx"],
+            "locations": ["src/object-chip/object-chip.tsx", "src/object-header/text.tsx"],
             "translation": "Kein Zugriff"
         },
         "20jrw3285vb8q": {

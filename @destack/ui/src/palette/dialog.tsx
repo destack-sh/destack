@@ -13,6 +13,7 @@ import {
     useEnvironment,
     useLocale,
     useView,
+    usePrincipals,
 } from "@destack/view";
 import { Frame } from "@destack/view/frame";
 import { FramePane } from "../frame/index.ts";
@@ -55,6 +56,7 @@ function PaletteWindow(properties: {
 }): JSX.Element {
     // address the palette view once, over where it opened and at the asked action
     const palette = usePalette();
+    const principals = usePrincipals();
     const actions = useActions();
     const toaster = useToast();
     const navigation = useContext(ObjectNavigationContext);
@@ -98,6 +100,7 @@ function PaletteWindow(properties: {
         blur: (direction) => frame.focus(direction === "forward" ? "first" : "last"),
         prompt: async (question) => await actions.ask(question),
         actions: async () => await palette.actions(focus),
+        principals,
         start: (reference) => palette.start(reference, focus),
         toast: (toast, run) => void toaster.receive(toast, run),
         dismiss: (id) => toaster.dismiss(id),

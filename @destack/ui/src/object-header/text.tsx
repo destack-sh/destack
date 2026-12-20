@@ -1,5 +1,4 @@
 import { t } from "@destack/locale";
-import { principal } from "@destack/access";
 import { type LogPosition, Search } from "@destack/db";
 import {
     type Choice,
@@ -11,15 +10,17 @@ import {
 } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import { Mention } from "@destack/object/markdown";
-import { Subject } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import {
     createContext,
+    createMemo,
     createSignal,
     For,
     type JSX,
     Show,
     untrack,
     useLocale,
+    usePrincipals,
     useSubjects,
     useSearch,
     useClient,
@@ -61,9 +62,6 @@ const EMBEDDED = schema.looseObject({ object: schema.looseObject({ id: schema.st
 
 /** The most objects an @ offers: as many as a short list shows without scrolling. */
 const MENTIONS = 8;
-
-/** The principals a text mentions besides objects: people and installations. */
-const PRINCIPALS = [principal.user.typeReference, principal.installation.typeReference];
 
 /** The most objects a slash offers to embed: half of what an @ offers. */
 const EMBEDS = 4;
@@ -430,29 +428,44 @@ function ObjectTextMentions(properties: {
     /** The identifier of the text's object, never offered. */
     readonly id: string;
 }): JSX.Element {
-    // list who may read the object
+    // list the people of the person's spaces
     const locale = useLocale();
     const [search, setSearch] = createSignal<string | undefined>(undefined, { ownedWrite: true });
-    const subjects = useSubjects(
-        () => properties.object.reference(properties.scope, properties.id),
-        () =>
-            present(properties.object.reading, `the read permission of '${properties.object.name}'`)
-                .name,
-        PRINCIPALS,
-    );
+    const principals = usePrincipals();
+    const everyone = createMemo(principals);
 
-    // find the typed text in their titles, then in the space's objects, one more for its own
-    const principals = () => {
+    // know who reads this object, the others showing no access
+    const readers = useSubjects(
+        () => properties.object.reference(properties.scope, properties.id),
+        () => "read",
+    );
+    const isReader = (choice: Choice) => {
+        const keys = new Set(readers().map((each) => ObjectReference.key(each)));
+
+        return keys.has(ObjectReference.key(Subject.parse(choice.value)));
+    };
+
+    // match people by title
+    const people = () => {
         const typed = search();
         const text = Search.of(typed ?? "");
 
-        return typed === undefined ? [] : subjects().filter((choice) => text.isIn([choice.title]));
+        return typed === undefined
+            ? []
+            : everyone()
+                  .filter((choice) => text.isIn([choice.title]))
+                  .slice(0, MENTIONS);
     };
+
+    // search objects, skipping this one, grouped by type
     const found = useSearch(search, { limit: MENTIONS + 1 });
-    const choices = () =>
-        [...principals(), ...(found.choices() ?? [])]
-            .filter((choice) => Subject.parse(choice.value).id !== properties.id)
-            .slice(0, MENTIONS);
+    const objects = () =>
+        Map.groupBy(
+            (found.choices() ?? [])
+                .filter((choice) => Subject.parse(choice.value).id !== properties.id)
+                .slice(0, MENTIONS),
+            (choice) => ObjectTypeReference.key(Subject.parse(choice.value)),
+        );
 
     return (
         <TextEditorMenu
@@ -460,22 +473,58 @@ function ObjectTextMentions(properties: {
             aria-label={locale().render(t.context("title")`Mentions`)}
             onSearch={setSearch}
         >
-            <For each={choices()}>
-                {(choice) => (
-                    <TextEditorMenuItem
-                        onSelect={(menu) => menu.choose(Mention.node(Subject.parse(choice.value)))}
-                        textValue={choice.title}
-                    >
-                        <ChoiceIcon choice={choice} />
-                        {choice.title}
-                        <TextEditorMenuItemDescription>
-                            {choice.identifier}
-                            <span>{choice.typeTitle}</span>
-                        </TextEditorMenuItemDescription>
-                    </TextEditorMenuItem>
+            {/* People */}
+            <Show when={people().length > 0}>
+                <ListBoxGroup>
+                    <ListBoxGroupLabel>
+                        {locale().render(t.context("title")`People`)}
+                    </ListBoxGroupLabel>
+                    <For each={people()}>
+                        {(choice) => (
+                            <ObjectTextMention choice={choice} isReader={isReader(choice)} />
+                        )}
+                    </For>
+                </ListBoxGroup>
+            </Show>
+
+            {/* Objects by type */}
+            <For each={[...objects()]}>
+                {([, choices]) => (
+                    <ListBoxGroup>
+                        <ListBoxGroupLabel>{choices[0]?.typeTitle}</ListBoxGroupLabel>
+                        <For each={choices}>
+                            {(choice) => <ObjectTextMention choice={choice} isReader />}
+                        </For>
+                    </ListBoxGroup>
                 )}
             </For>
         </TextEditorMenu>
+    );
+}
+
+/** Render one @ menu item. */
+function ObjectTextMention(properties: {
+    /** The person or object. */
+    readonly choice: Choice;
+    /** Whether the principal reads the text's object; objects always do. */
+    readonly isReader: boolean;
+}): JSX.Element {
+    const choice = () => properties.choice;
+    const locale = useLocale();
+
+    return (
+        <TextEditorMenuItem
+            onSelect={(menu) => menu.choose(Mention.node(Subject.parse(choice().value)))}
+            textValue={choice().title}
+        >
+            <ChoiceIcon choice={choice()} />
+            {choice().title}
+            <TextEditorMenuItemDescription>
+                {properties.isReader
+                    ? choice().identifier
+                    : locale().render(t.context("label")`No access`)}
+            </TextEditorMenuItemDescription>
+        </TextEditorMenuItem>
     );
 }
 
