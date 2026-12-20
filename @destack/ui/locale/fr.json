@@ -6801,6 +6801,12 @@
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Afficher les jours"
         },
+        "7ifpwrtcdmgh": {
+            "source": "Agents",
+            "context": "title",
+            "locations": ["src/object-header/text.tsx"],
+            "translation": "Agents"
+        },
         "7osrdixak28j": {
             "source": "Muted",
             "context": "option",
