@@ -5,7 +5,8 @@ import type { Digest } from "@destack/schema";
 import type { Sandbox } from "../definition/sandbox.ts";
 import type { PackageId, PackageVersion } from "../definition/package.ts";
 import type { DeclarationDescription } from "../definition/declaration.ts";
-import type { PackageOutput } from "../manifest/index.ts";
+import type * as graph from "../graph/index.ts";
+import type { BuildContent, PackageOutput } from "../manifest/index.ts";
 import type { Runtime } from "../runtime/index.ts";
 import type { Resolver } from "../resolver/index.ts";
 
@@ -18,7 +19,11 @@ export interface BuildExtension {
     /** Return the plugins compiling one module output of a package that uses the dependency. */
     readonly compile?: (compilation: Compilation) => readonly PluginOption[];
     /** Describe the workloads and views of one compiled module output. */
-    readonly describe?: (compilation: Compilation, bundle: Bundle) => OutputDescription;
+    readonly describeOutput?: (compilation: Compilation, bundle: Bundle) => OutputDescription;
+    /** Describe a compiled build's manifest fields, such as space role, protocols and states. */
+    readonly describeBuild?: (
+        context: BuildContext,
+    ) => Promise<BuildDescription> | BuildDescription;
     /** Render a package's pages at build, whatever runtimes it ships. */
     readonly prerender?: Prerender;
     /** The names of the files a build keeps for its dependents' compilations to read. */
@@ -128,6 +133,23 @@ export interface Bundle {
 
 /** The workloads, views and scenario page an extension describes in one output. */
 export type OutputDescription = Partial<Pick<PackageOutput, "workloads" | "views" | "scenario">>;
+
+/** A compiled package build, as extensions describe its manifest fields. */
+export interface BuildContext {
+    /** The package being built. */
+    readonly package: PackageVersion;
+    /** The package's evaluated declarations. */
+    readonly declarations: readonly graph.Declaration[];
+    /** The compiled module outputs, by name. */
+    readonly outputs: Readonly<Record<string, PackageOutput>>;
+    /** The directory of each placed dependency build, by package name. */
+    readonly tree: Readonly<Record<string, string>>;
+    /** The files and crypto reading dependency builds. */
+    readonly environment: Environment<"files">;
+}
+
+/** The build-level manifest fields an extension derives from declarations and outputs. */
+export type BuildDescription = Partial<Pick<BuildContent, "space" | "protocols" | "states">>;
 
 /** A package's own declaration, located by the module exporting it. */
 export interface DeclarationModule {
