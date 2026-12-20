@@ -64,8 +64,15 @@ export const Subject = Object.assign(shape, {
         return subject.id === "*" || subject.scope === "*";
     },
 
-    /** Read the object a subject is, or whose relation's members it is. */
+    /** Read the object a subject is, or whose relation's members it is, refusing a wildcard. */
     object(subject: Subject): ObjectReference {
+        // refuse a wildcard, which stands for no one object
+        if (Subject.isWildcard(subject)) {
+            throw new TypeError(
+                `subject '${Subject.key(subject)}' is a wildcard: it has no object`,
+            );
+        }
+
         return {
             packageId: subject.packageId,
             type: subject.type,
