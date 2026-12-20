@@ -95,7 +95,7 @@
         "@destack/telemetry": "workspace:*",
         "@destack/test": "workspace:*",
         "@destack/update": "workspace:*",
-        "@types/bun": "1.4.4",
+        "@types/bun": "1.5.0",
         "cjs-module-lexer": "2.3.0",
         "magic-string": "1.4.1",
         "rolldown": "1.3.4",

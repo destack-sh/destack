@@ -23,7 +23,7 @@
         "@destack/environment": "workspace:*",
         "@destack/test": "workspace:*",
         "sharp": "0.35.6",
-        "@types/bun": "1.4.4"
+        "@types/bun": "1.5.0"
     },
     "peerDependencies": {
         "@destack/environment": "workspace:*"

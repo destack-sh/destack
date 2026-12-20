@@ -71,7 +71,7 @@
         "@example/binder": "workspace:*",
         "@example/journal": "workspace:*",
         "@example/mention": "workspace:*",
-        "@types/bun": "1.4.4",
+        "@types/bun": "1.5.0",
         "@types/node": "26.6.1",
         "fake-indexeddb": "6.2.5",
         "happy-dom": "21.0.4",

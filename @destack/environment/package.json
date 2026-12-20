@@ -23,7 +23,7 @@
         "@destack/package": "workspace:*",
         "@destack/scenario": "workspace:*",
         "@destack/test": "workspace:*",
-        "@types/bun": "1.4.4",
+        "@types/bun": "1.5.0",
         "miniflare": "4.20260730.0",
         "rolldown": "1.3.4"
     },

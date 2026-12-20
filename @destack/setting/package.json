@@ -30,7 +30,7 @@
         "@destack/environment": "workspace:*",
         "@destack/resource": "workspace:*",
         "@destack/test": "workspace:*",
-        "@types/bun": "1.4.4"
+        "@types/bun": "1.5.0"
     },
     "peerDependencies": {
         "@destack/environment": "workspace:*",

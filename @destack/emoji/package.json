@@ -15,7 +15,7 @@
         "@destack/check": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/schema": "workspace:*",
-        "@types/bun": "1.4.4",
+        "@types/bun": "1.5.0",
         "emojibase-data": "17.0.0"
     }
 }

@@ -55,6 +55,6 @@
         "@destack/resource": "workspace:*",
         "@destack/test": "workspace:*",
         "@destack/workflow": "workspace:*",
-        "@types/bun": "1.4.4"
+        "@types/bun": "1.5.0"
     }
 }
