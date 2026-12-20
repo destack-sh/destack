@@ -81,8 +81,13 @@ export async function restartLocal(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],
 ): Promise<void> {
+    // signal a restart
     const local = await LocalUniverse.of(arguments_, environment);
+    const signaledAt = environment.clock.now();
     await local.restart();
+
+    // wait for a start after the signal
+    await local.awaitStart((start) => start.startedAt > signaledAt);
 }
 
 /** Serve a local universe and run the desktop app on its device: `local desktop [<flags>]`. */
@@ -139,11 +144,16 @@ export async function publishLocal(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],
 ): Promise<void> {
+    // ship the checkout's releases
     const local = await LocalUniverse.of(arguments_, environment);
     const isReleased = await local.publish("distribution");
     local.scope.log.info(isReleased ? "platform.release.published" : "platform.release.unchanged", {
         "platform.release.universe": local.deployment.name,
     });
+
+    // wait for a start serving the new manifest
+    const manifest = await local.manifest();
+    await local.awaitStart((start) => start.manifest === manifest);
 }
 
 /** Drop a local universe's state, then serve it: `local reset [--fresh] [<flags>]`. */

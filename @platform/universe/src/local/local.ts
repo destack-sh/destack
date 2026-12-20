@@ -176,6 +176,28 @@ const READY_MILLISECONDS = 60_000;
 /** The longest pause between loopback readiness probes, in milliseconds. */
 const LOOPBACK_POLL_MILLISECONDS = 100;
 
+/**
+ * How long a publish or restart waits for the universe to serve it, in milliseconds.
+ *
+ * A start and its readiness take up to 90 s by their own bounds.
+ * The platform check and three app builds then take about 10 to 60 s each.
+ */
+const SERVE_MILLISECONDS = 300_000;
+
+/** The file a serving universe records its start in, within its directory. */
+const START_FILE = "start.json";
+
+/** A serving universe's start: the manifest it runs and when it started. */
+const Start = schema.object({
+    /** The distribution manifest the universe runs. */
+    manifest: schema.string(),
+    /** When the start began serving, in milliseconds since the epoch. */
+    startedAt: schema.number(),
+});
+
+/** A serving universe's start. */
+type Start = schema.Infer<typeof Start>;
+
 /** How long a started managed machine may take to replicate its enabled status, in milliseconds. */
 const MACHINE_SERVE_MILLISECONDS = 5_000;
 
@@ -474,7 +496,7 @@ export class LocalUniverse {
             signal: AbortSignal.any([signal, watching.signal]),
         });
         const changes = watched[Symbol.asyncIterator]();
-        let shipped = await this.#manifest();
+        let shipped = await this.manifest();
 
         // restart the universe on each new distribution until a signal
         while (!signal.aborted) {
@@ -499,9 +521,12 @@ export class LocalUniverse {
                     await this.#phase("platform publish", () => this.publish("distribution"));
 
                     // publish the apps once the machines run that platform
-                    if ((await this.#manifest()) === shipped) {
+                    if ((await this.manifest()) === shipped) {
                         await this.#phase("apps publish", () => this.#publishApps());
                     }
+
+                    // record the start while it serves, as publish and restart wait on it
+                    await using _start = await this.#record(shipped);
                     yield;
 
                     // wait for a manifest that ships other releases
@@ -777,7 +802,7 @@ export class LocalUniverse {
             change = await changes.next()
         ) {
             const manifest =
-                change.value.path === DISTRIBUTION_MANIFEST ? await this.#manifest() : shipped;
+                change.value.path === DISTRIBUTION_MANIFEST ? await this.manifest() : shipped;
             if (manifest !== shipped) {
                 return manifest;
             }
@@ -808,7 +833,7 @@ export class LocalUniverse {
     }
 
     /** Read the distribution's manifest as written. */
-    #manifest(): Promise<string> {
+    manifest(): Promise<string> {
         return this.environment.files.readTextFile(join(this.distribution, DISTRIBUTION_MANIFEST));
     }
 
@@ -871,6 +896,59 @@ export class LocalUniverse {
     /** Open the local release client's issuer at its loopback port. */
     #publisher(): Promise<LocalPublisher> {
         return LocalPublisher.open(`http://${LOOPBACK}:${this.ports.publisher}`, this.environment);
+    }
+
+    /** Record the start the universe serves, removing the record once the start stops. */
+    async #record(manifest: string): Promise<AsyncDisposableStack> {
+        // replace the file through a temporary one
+        const { files, clock, process } = this.environment;
+        const path = join(this.directory, START_FILE);
+        const temporary = `${path}.${process.id}`;
+        const start: Start = { manifest, startedAt: clock.now() };
+        await files.writeTextFile(temporary, JSON.stringify(start));
+        await files.rename(temporary, path);
+
+        // remove it with the start
+        const stack = new AsyncDisposableStack();
+        stack.defer(() => files.remove(path, { force: true }));
+
+        return stack;
+    }
+
+    /** Read the start the universe serves, none while it starts or stops. */
+    async startMaybe(): Promise<Start | undefined> {
+        // read the file once, as a restart may remove it at any moment
+        const path = join(this.directory, START_FILE);
+        const text = await this.environment.files.readTextFile(path).catch(FileSystemError.absent);
+
+        return text === undefined ? undefined : Start.parse(JSON.parse(text));
+    }
+
+    /** Wait until a running universe serves a matching start, refusing past the deadline. */
+    async awaitStart(matches: (start: Start) => boolean): Promise<void> {
+        // skip a universe nobody serves
+        const { environment } = this;
+        if (!(await environment.files.exists(join(this.directory, SUPERVISOR_PID_FILE)))) {
+            this.print("served", "no local universe runs");
+
+            return;
+        }
+
+        // read the start on a short interval until it matches
+        const deadline = environment.clock.now() + SERVE_MILLISECONDS;
+        while (environment.clock.now() < deadline) {
+            const start = await this.startMaybe();
+            if (start !== undefined && matches(start)) {
+                this.print("served", `started at ${new Date(start.startedAt).toISOString()}`);
+
+                return;
+            }
+            await environment.clock.sleep(LOOPBACK_POLL_MILLISECONDS);
+        }
+        const seconds = SERVE_MILLISECONDS / 1000;
+        throw new Error(
+            `cannot wait for local universe '${this.deployment.name}': it did not serve within ${seconds} seconds`,
+        );
     }
 
     /** Signal a running local universe supervisor to respawn its worker on fresh engine code. */
