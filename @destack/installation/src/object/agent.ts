@@ -35,7 +35,7 @@ export const agent = defineObject(
             permissions: {
                 read: through("scope", "read"),
                 list: through("scope", "read"),
-                create: union(relation("installation"), through("scope", "manage")),
+                create: through("scope", "read"),
                 write: union(self(), relation("owner"), through("scope", "manage")),
                 delete: union(relation("owner"), through("scope", "manage")),
                 observe: none(),
