@@ -51,7 +51,7 @@ export const update = defineObject(
         access: {
             permissions: {
                 read: through("parent", "read"),
-                create: through("parent", "create"),
+                create: through("parent", "announce"),
                 write: intersection(relation("author"), through("parent", "write")),
                 delete: union(permission("write"), through("parent", "manage")),
             },
@@ -59,7 +59,7 @@ export const update = defineObject(
         },
         traits: [
             tracked({ by: "read" }),
-            nested({ in: "any", add: "create", on: { trait: "authored", by: "read" } }),
+            nested({ in: "any", add: "announce", on: { trait: "authored", by: "read" } }),
             presentable({ card: ["parent", "author", "health", "body"] }),
         ],
     },
