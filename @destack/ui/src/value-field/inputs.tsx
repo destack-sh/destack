@@ -3,104 +3,37 @@ import { Shortcut } from "@destack/locale";
 import { Hours, PlainTime, Timing } from "@destack/schema";
 import { ThemeDefinition } from "@destack/theme";
 import { PaletteSources } from "@destack/view/palette";
-import { createContext, type JSX, lazy, Loading, useContext } from "@destack/view";
+import { createContext, useContext } from "@destack/view";
+import { CoverInput } from "./cover.tsx";
+import { FileInput } from "./file.tsx";
+import { GlyphInput } from "./glyph.tsx";
+import { keybindingTexts, KeybindingsInput } from "./keybindings.tsx";
+import { ShortcutInput } from "./shortcut.tsx";
 import { defineSchemaInput, SchemaInputs } from "./schema.tsx";
-import type { ValueInputProperties } from "./value-field.tsx";
+import { ThemeInput } from "./theme.tsx";
+import { PlainTimeInput } from "./clock.tsx";
+import { PaletteSourcesInput } from "./palette.tsx";
+import { HoursInput } from "./hours.tsx";
+import { TimingInput } from "./timing.tsx";
 
-/** Wrap a dynamically imported schema input in a local loading boundary. */
-function lazySchemaInput(
-    load: () => Promise<{ default: (properties: ValueInputProperties) => JSX.Element }>,
-): (properties: ValueInputProperties) => JSX.Element {
-    const Loaded = lazy(load);
-
-    return (properties) => (
-        <Loading>
-            <Loaded {...properties} />
-        </Loading>
-    );
-}
-
-/** The kit's inputs of named schemas, each loaded on demand inside a local loading boundary. */
+/** The kit's inputs of named schemas. */
 const KIT_INPUTS = new SchemaInputs([
-    defineSchemaInput({
-        schema: Icon,
-        placement: "inline",
-        render: lazySchemaInput(() =>
-            import("./glyph.tsx").then((module) => ({ default: module.GlyphInput })),
-        ),
-    }),
-    defineSchemaInput({
-        schema: Glyph,
-        placement: "inline",
-        render: lazySchemaInput(() =>
-            import("./glyph.tsx").then((module) => ({ default: module.GlyphInput })),
-        ),
-    }),
-    defineSchemaInput({
-        schema: ObjectFile,
-        placement: "inline",
-        render: lazySchemaInput(() =>
-            import("./file.tsx").then((module) => ({ default: module.FileInput })),
-        ),
-    }),
-    defineSchemaInput({
-        schema: Cover,
-        placement: "block",
-        render: lazySchemaInput(() =>
-            import("./cover.tsx").then((module) => ({ default: module.CoverInput })),
-        ),
-    }),
-    defineSchemaInput({
-        schema: PlainTime,
-        placement: "inline",
-        render: lazySchemaInput(() =>
-            import("./clock.tsx").then((module) => ({ default: module.PlainTimeInput })),
-        ),
-    }),
-    defineSchemaInput({
-        schema: Hours,
-        placement: "inline",
-        render: lazySchemaInput(() =>
-            import("./hours.tsx").then((module) => ({ default: module.HoursInput })),
-        ),
-    }),
-    defineSchemaInput({
-        schema: Timing,
-        placement: "block",
-        render: lazySchemaInput(() =>
-            import("./timing.tsx").then((module) => ({ default: module.TimingInput })),
-        ),
-    }),
-    defineSchemaInput({
-        schema: PaletteSources,
-        placement: "rows",
-        render: lazySchemaInput(() =>
-            import("./palette.tsx").then((module) => ({ default: module.PaletteSourcesInput })),
-        ),
-    }),
-    defineSchemaInput({
-        schema: Shortcut,
-        placement: "inline",
-        render: lazySchemaInput(() =>
-            import("./shortcut.tsx").then((module) => ({ default: module.ShortcutInput })),
-        ),
-    }),
+    defineSchemaInput({ schema: Icon, placement: "inline", render: GlyphInput }),
+    defineSchemaInput({ schema: Glyph, placement: "inline", render: GlyphInput }),
+    defineSchemaInput({ schema: ObjectFile, placement: "inline", render: FileInput }),
+    defineSchemaInput({ schema: Cover, placement: "block", render: CoverInput }),
+    defineSchemaInput({ schema: PlainTime, placement: "inline", render: PlainTimeInput }),
+    defineSchemaInput({ schema: Hours, placement: "inline", render: HoursInput }),
+    defineSchemaInput({ schema: Timing, placement: "block", render: TimingInput }),
+    defineSchemaInput({ schema: PaletteSources, placement: "rows", render: PaletteSourcesInput }),
+    defineSchemaInput({ schema: Shortcut, placement: "inline", render: ShortcutInput }),
     defineSchemaInput({
         schema: Keybindings,
         placement: "block",
-        render: lazySchemaInput(() =>
-            import("./keybindings.tsx").then((module) => ({ default: module.KeybindingsInput })),
-        ),
-        texts: async (...arguments_) =>
-            await (await import("./keybindings.tsx")).keybindingTexts(...arguments_),
+        render: KeybindingsInput,
+        texts: keybindingTexts,
     }),
-    defineSchemaInput({
-        schema: ThemeDefinition,
-        placement: "block",
-        render: lazySchemaInput(() =>
-            import("./theme.tsx").then((module) => ({ default: module.ThemeInput })),
-        ),
-    }),
+    defineSchemaInput({ schema: ThemeDefinition, placement: "block", render: ThemeInput }),
 ]);
 
 /** The named schema inputs of a view: the kit's, with the view's on top. */

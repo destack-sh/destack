@@ -62,7 +62,7 @@ import {
 } from "../menu/index.ts";
 import { canonicalize, type JsonValue, PlainDate, present } from "@destack/schema";
 import { Calendar } from "../calendar/index.ts";
-import { ValueField, ValueInput } from "../value-field/value-field.tsx";
+import { ValueField, ValueInput } from "../value-field/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Loader } from "../loader/index.ts";
 

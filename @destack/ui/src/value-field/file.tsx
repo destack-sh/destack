@@ -1,13 +1,28 @@
-import { ObjectFile } from "@destack/object";
-import type { Upload } from "@destack/object/client";
-import { createSignal, type JSX, Show, useContext } from "@destack/view";
+import { ObjectFile, type ObjectType } from "@destack/object";
+import type { ObjectCollection, Upload } from "@destack/object/client";
+import {
+    createContext,
+    createSignal,
+    type JSX,
+    type LookupObject,
+    Show,
+    useContext,
+} from "@destack/view";
 import { Dropzone } from "../dropzone/index.ts";
 import { FileItem } from "../file-item/index.ts";
 import { FormContext } from "../form/index.ts";
-import { FilesContext, type ObjectFiles } from "./state.tsx";
 import type { ValueInputProperties } from "./value-field.tsx";
 
-export { FilesContext, type ObjectFiles };
+/** Where the files of an object being edited go, and the object, whose stored files show. */
+export interface ObjectFiles {
+    /** The collection of the object, which sends its files. */
+    readonly collection: Pick<ObjectCollection<ObjectType>, "upload">;
+    /** The object, null while a form creates it. */
+    readonly object: LookupObject | null;
+}
+
+/** The files of the nearest object being edited, as in a form or on its page, null outside one. */
+export const FilesContext = createContext<ObjectFiles | null>(null);
 
 /** A file a person dropped, and the upload sending it. */
 interface SentFile {
