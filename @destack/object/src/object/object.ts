@@ -1758,6 +1758,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.#lifecycle;
     }
 
+    /** List the fields a row gives its reader: null where empty, and absent where concealed. */
+    readable(row: JsonObject, names: readonly string[]): string[] {
+        return names.filter((name) => {
+            const [field] = name.split(".");
+
+            return field !== undefined && Object.hasOwn(row, field);
+        });
+    }
+
     /** The fields a card shows beside the title: those declared, else the first properties. */
     get card(): readonly string[] {
         return this.presentation.card ?? this.properties.slice(0, CARD_FIELDS);

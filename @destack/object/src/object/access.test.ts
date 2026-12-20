@@ -351,6 +351,34 @@ test("reveal personal fields guarded by read", () => {
     ]);
 });
 
+test("list the fields a row gives its reader, without concealed ones", () => {
+    // declare contacts showing their name alone to callers without read
+    const contact = defineObject({
+        name: "contact",
+        plural: "contacts",
+        title: t`${plural(argument("count"), { one: "contact", other: "contacts" })}`,
+        scope: space,
+        fields: {
+            name: field.string(),
+            phone: field.string().optional(),
+            properties: field.json(schema.jsonObject()).default({}),
+        },
+        access: {
+            permissions: ["read"],
+            guard: { read: "read", except: ["name"] },
+        },
+    });
+
+    // read an empty phone as given, a concealed one and its properties as absent
+    const names = ["name", "phone", "properties.city"];
+    const empty = { name: "Ada", phone: null, properties: {} };
+    const concealed = { name: "Ada" };
+    expect([contact.readable(empty, names), contact.readable(concealed, names)]).toEqual([
+        ["name", "phone", "properties.city"],
+        ["name"],
+    ]);
+});
+
 /** Declare cards with a guard and validate them, as serving them does. */
 function validateCard(guard: { readonly read: string; readonly except: readonly string[] }): void {
     defineObject({
