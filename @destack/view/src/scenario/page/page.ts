@@ -297,8 +297,10 @@ export class SyntheticScreen {
         else if ("paste" in step) {
             await this.screen.paste(step.paste, step.files);
         }
-        // drop files onto the target
-        else if ("drop" in step) {
+        // drag files over the target, then drop them
+        else if ("dragOver" in step) {
+            await this.screen.dragOver(step.dragOver, step.files);
+        } else if ("drop" in step) {
             await this.screen.drop(step.drop, step.files);
         }
         // refuse composing without a browser's input method

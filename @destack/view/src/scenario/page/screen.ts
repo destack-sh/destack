@@ -329,16 +329,30 @@ export class Screen {
         );
     }
 
+    /** Drag files from the desktop over the center of the element a locator matches. */
+    async dragOver(locator: Locator, files: readonly ClipboardFile[]): Promise<void> {
+        await this.#drag(locator, files, ["dragenter", "dragover"]);
+    }
+
     /** Drop files onto the center of the element a locator matches, as a drag from the desktop. */
     async drop(locator: Locator, files: readonly ClipboardFile[]): Promise<void> {
+        await this.#drag(locator, files, ["dragenter", "dragover", "drop"]);
+    }
+
+    /** Send a drag of files from the desktop to the center of an element, as a run of events. */
+    async #drag(
+        locator: Locator,
+        files: readonly ClipboardFile[],
+        types: readonly string[],
+    ): Promise<void> {
         // build the files on a transfer of the element's window
         const element = await this.find(locator);
         const transfer = Screen.#transfer(element, files);
 
-        // drag them over the element's center, then let go
+        // send each event at the element's center
         const box = element.getBoundingClientRect();
         const point = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
-        for (const type of ["dragenter", "dragover", "drop"]) {
+        for (const type of types) {
             element.dispatchEvent(
                 new DragEvent(type, {
                     ...point,

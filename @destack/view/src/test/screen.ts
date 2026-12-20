@@ -313,8 +313,11 @@ export class BrowserScreen {
             const { frame, locator } = await this.#enter(step.paste);
             await this.#call(frame, "screen", "paste", [locator, step.files]);
         }
-        // drop files onto the target through synthetic drag events
-        else if ("drop" in step) {
+        // drag files over the target, then drop them, through synthetic drag events
+        else if ("dragOver" in step) {
+            const { frame, locator } = await this.#enter(step.dragOver);
+            await this.#call(frame, "screen", "dragOver", [locator, step.files]);
+        } else if ("drop" in step) {
             const { frame, locator } = await this.#enter(step.drop);
             await this.#call(frame, "screen", "drop", [locator, step.files]);
         }
