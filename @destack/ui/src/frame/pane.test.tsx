@@ -4,9 +4,15 @@ import { Failure } from "@destack/error";
 import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
-import { ActionRegistry, ViewMountContext, type ViewMount } from "@destack/view";
+import {
+    type Accessor,
+    ActionRegistry,
+    createSignal,
+    ViewMountContext,
+    type ViewMount,
+} from "@destack/view";
 import { ViewAddress, ViewContext, ViewState } from "@destack/view/declare";
-import { Frame, FrameContext, FrameRegistry } from "@destack/view/frame";
+import { Frame, FrameContext, type FrameInstallation, FrameRegistry } from "@destack/view/frame";
 import { SettingPreview } from "@destack/view/setting";
 import { render } from "@destack/view/test";
 import { FramePane } from "./pane.tsx";
@@ -48,13 +54,25 @@ const UNGRANTED = Failure.parse({
     data: { installation: "tasks" },
 });
 
+/** A refusal of the board before its installation's first release. */
+const UNAVAILABLE = Failure.parse({
+    code: "SERVICE_UNAVAILABLE",
+    reason: "RELEASE_UNAVAILABLE",
+    domain: "@destack/installation",
+    message: "installation 'tasks' is unavailable: waiting for a release on channel 'latest'",
+});
+
 /** Refuse what the pane's page does not reach. */
 function unreached(what: string): never {
     throw new TypeError(`the pane's page reaches no '${what}'`);
 }
 
 /** Show the board in a pane, answering each exchange with the next answer. */
-function showBoard(answers: readonly Response[], panel?: string) {
+function showBoard(
+    answers: readonly Response[],
+    panel?: string,
+    installation: Accessor<FrameInstallation> = () => ({ trust: "trusted", revision: undefined }),
+) {
     // answer each call of the page's origin with the next answer
     const calls: string[] = [];
     const mount: ViewMount = {
@@ -103,7 +121,7 @@ function showBoard(answers: readonly Response[], panel?: string) {
                     address={BOARD}
                     category="main"
                     title="Tasks"
-                    installation={{ trust: "trusted", revision: undefined }}
+                    installation={installation()}
                     frame={frame}
                     {...(panel === undefined ? {} : { panel })}
                 />
@@ -147,5 +165,22 @@ test("load a failed app again", async () => {
 
     // retry, asking the page's origin again
     frame.retry();
+    await expect.poll(() => calls.length).toBe(2);
+});
+
+test("load an app again once its first release arrives", async () => {
+    const [installation, setInstallation] = createSignal<FrameInstallation>(
+        { trust: "trusted", revision: undefined },
+        { ownedWrite: true },
+    );
+    const { calls, frame } = showBoard(
+        [Response.json(UNAVAILABLE, { status: 503 }), Response.json(UNAVAILABLE, { status: 503 })],
+        undefined,
+        installation,
+    );
+    await expect.poll(() => frame.failure()?.reason).toBe("RELEASE_UNAVAILABLE");
+
+    // apply the installation's first revision, asking the page's origin again
+    setInstallation({ trust: "trusted", revision: "installation-revision-1" });
     await expect.poll(() => calls.length).toBe(2);
 });
