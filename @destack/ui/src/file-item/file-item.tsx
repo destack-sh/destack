@@ -127,9 +127,13 @@ const styles = style.create({
         gap: space[3],
         padding: space[2],
     },
+    // lay a small row flat on its ground, as the link rows beside it
     rowSmall: {
         gap: space[2],
         padding: space[1],
+        borderColor: "transparent",
+        backgroundColor: "transparent",
+        borderRadius: radius[3],
     },
     card: {
         flexDirection: "column",
