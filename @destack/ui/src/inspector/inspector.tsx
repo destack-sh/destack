@@ -22,19 +22,20 @@ import {
     For,
     type JSX,
     type LookupObject,
+    ObjectLookupContext,
     place,
     Show,
-    useAppearance,
-    useLocale,
-    useLocation,
+    untrack,
     useActions,
+    useAppearance,
     useClient,
     useContext,
-    ObjectLookupContext,
+    useLocale,
+    useLocation,
+    useObjectAppearance,
     useObjects,
     useQuery,
     useSelection,
-    untrack,
 } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Button } from "../button/index.ts";
@@ -58,7 +59,6 @@ import { ActionButton } from "../action/index.ts";
 import { Cluster } from "../cluster/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { LinkList, LinkListItem, LinkListItemTitle } from "../link-list/index.ts";
-import { useObjectAppearance } from "../avatar/index.ts";
 import { Dropzone, DropzoneOverlay, DropzoneTrigger } from "../dropzone/index.ts";
 import { FileItem, FileItemGroup } from "../file-item/index.ts";
 import { ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";

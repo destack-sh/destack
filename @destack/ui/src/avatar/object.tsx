@@ -1,18 +1,15 @@
-import { type ObjectAppearance, PresentableField } from "@destack/object";
+import { PresentableField } from "@destack/object";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
 import { color } from "@destack/theme/tokens.stylex";
 import {
-    type Accessor,
-    createMemo,
     type JSX,
     Loading,
     ObjectLookupContext,
     Show,
-    useActionContext,
     useContext,
-    useLocale,
     useObject,
+    useObjectAppearance,
 } from "@destack/view";
 import {
     Avatar,
@@ -173,56 +170,4 @@ function Titled(properties: {
             {appearance()?.title}
         </span>
     );
-}
-
-/** Follow how an object appears through its type or the object titling it, none while unread. */
-export function useObjectAppearance(
-    given: Accessor<ObjectReference>,
-): Accessor<ObjectAppearance | undefined> {
-    // follow the object by its reference alone, as a subject's relation is no part of it
-    const locale = useLocale();
-    const context = useActionContext();
-    const reference = createMemo(
-        () => {
-            const { packageId, type, scope, id } = given();
-
-            return { packageId, type, scope, id };
-        },
-        { equals: (one, other) => ObjectReference.isSame(one, other) },
-    );
-    const found = useObject(reference);
-
-    // follow the object that titles it, such as a tagging's tag
-    const titling = useObject(() => {
-        const object = found();
-        const field = object?.type.titledBy;
-
-        return object === undefined || field === undefined
-            ? undefined
-            : ObjectReference.parse(object.row[field]);
-    });
-
-    // read how it appears as its type presents it, or as the object titling it does
-    return () => {
-        // read the object and the one titling it, none before either loads
-        const object = found();
-        const titled = titling();
-
-        // none while the object loads
-        if (object === undefined) {
-            return undefined;
-        }
-        // the object titling it
-        else if (titled !== undefined) {
-            return titled.type.appearance(titled.row, context(), locale());
-        }
-        // the object itself
-        else if (object.type.titledBy === undefined) {
-            return object.type.appearance(object.row, context(), locale());
-        }
-        // none while the object titling it loads
-        else {
-            return undefined;
-        }
-    };
 }

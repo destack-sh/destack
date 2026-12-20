@@ -26,19 +26,14 @@ import {
     useEnvironment,
     useLocale,
     useMount,
+    useObjectAppearance,
     usePrincipals,
     useQuery,
     useSubjects,
 } from "@destack/view";
 import { LINK_PARAMETER, ObjectPath } from "@destack/view/declare";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
-import {
-    Avatar,
-    AvatarFallback,
-    ObjectAvatar,
-    ObjectTitle,
-    useObjectAppearance,
-} from "../avatar/index.ts";
+import { Avatar, AvatarFallback, ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
 import { Button } from "../button/index.ts";
 import { Cluster } from "../cluster/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";

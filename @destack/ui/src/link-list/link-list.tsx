@@ -4,11 +4,18 @@ import type { ObjectReference } from "@destack/sync";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
-import { type JSX, type LinkAttributes, omit, Show, useContext, useLocale } from "@destack/view";
+import {
+    type JSX,
+    type LinkAttributes,
+    omit,
+    Show,
+    useContext,
+    useLocale,
+    useObjectAppearance,
+} from "@destack/view";
 import { type ActionInputs, Choice } from "@destack/object";
 import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
-import { useObjectAppearance } from "../avatar/index.ts";
 import {
     Item,
     ItemActions,

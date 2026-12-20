@@ -9,8 +9,8 @@ import { color, icon, radius, space, weight } from "@destack/theme/tokens.stylex
 import { icons } from "../icon/icons.stylex.ts";
 import {
     type Accessor,
-    createContext,
     Boundary,
+    createContext,
     For,
     type JSX,
     type LinkAttributes,
@@ -20,9 +20,10 @@ import {
     useContext,
     useLocale,
     useObject,
+    useObjectAppearance,
 } from "@destack/view";
 import type { FramePlacement } from "@destack/view/frame";
-import { ObjectAvatar, useObjectAppearance } from "../avatar/index.ts";
+import { ObjectAvatar } from "../avatar/index.ts";
 import { ObjectIcon } from "../choice-icon/index.ts";
 import { type ElementProperties } from "../render/index.ts";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../hover-card/index.ts";
@@ -420,9 +421,6 @@ function absent(status: "waiting" | "missing" | "failed", locale: Localization):
     const blank: ObjectAppearance = {
         title: "",
         isUntitled: false,
-        icon: undefined,
-        color: undefined,
-        description: undefined,
         card: {},
     };
 

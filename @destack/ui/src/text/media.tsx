@@ -28,6 +28,7 @@ import {
     useLocale,
     useLookup,
     useObject,
+    useObjectAppearance,
 } from "@destack/view";
 import { type TextBlockProperties, TextContext } from "./context.ts";
 import { TextVoid } from "./flow.tsx";
@@ -40,7 +41,6 @@ import {
     ObjectChipTrigger,
 } from "../object-chip/index.ts";
 import { TextLinkMark } from "./span.tsx";
-import { useObjectAppearance } from "../avatar/index.ts";
 import { openItem } from "../action/index.ts";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";

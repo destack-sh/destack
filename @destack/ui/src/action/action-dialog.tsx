@@ -31,6 +31,7 @@ import {
     useForm,
     FormDraft,
     type ActionQuestions,
+    useObjectAppearance,
 } from "@destack/view";
 import {
     AlertDialog,
@@ -42,7 +43,6 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "../alert-dialog/index.ts";
-import { useObjectAppearance } from "../avatar/index.ts";
 import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";
 import type { Render } from "../render/index.ts";
