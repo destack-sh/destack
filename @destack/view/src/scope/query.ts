@@ -223,11 +223,12 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
     objects: Objects,
     options: ScopeOptions = {},
 ): ObjectClient<Objects> & MutationClient {
-    // take each type's replica, using it once it is open, and the mount once a read needs it
+    // take each type's replica, declared with the client's other types of its scope
     const mounted = useMount();
     const environment = useEnvironment();
+    const types = Object.values(objects);
     const replicas = new Map(
-        Object.values(objects).map((object) => [object, useReplica(object, options)]),
+        types.map((object) => [object, useReplica(object, options, sharing(object, types))]),
     );
 
     // follow the opened replicas' connections until the mount ends, and tell of refused calls
@@ -534,6 +535,15 @@ export class QueryState<Value> {
 
         return state;
     }
+}
+
+/** List a client's types living in an object type's scope, whose relations its reads include. */
+function sharing(object: ObjectType, types: readonly ObjectType[]): ObjectType[] {
+    return object.isGlobal
+        ? [object]
+        : types.filter(
+              (each) => !each.isGlobal && object.scopes.every((scope) => each.livesInType(scope)),
+          );
 }
 
 /** Report whether a query's value holds nothing: no rows, or no object. */
