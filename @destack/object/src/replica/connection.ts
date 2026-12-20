@@ -923,7 +923,7 @@ class ObjectConnectionSocket {
                     while (!closing.signal.aborted) {
                         await environment.clock.sleep(HEARTBEAT_MILLISECONDS, closing.signal);
                         if (!isAnswered) {
-                            socket.close(WebSocketClosure.goingAway, "liveness probe unanswered");
+                            socket.close(WebSocketClosure.normal, "liveness probe unanswered");
 
                             return;
                         }
