@@ -12,7 +12,7 @@ import { FORGE_INSTALLATION } from "@destack/forge/package";
 import { pathToFileURL } from "node:url";
 import {
     WebSocketUpgrade,
-    type ClientSocket,
+    type MemoryWebSocket,
     type Environment,
     type HostCapability,
     type Scheduler,
@@ -2462,7 +2462,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         signer: TestSigner,
         url: string,
         protocols: readonly string[],
-    ): ClientSocket {
+    ): MemoryWebSocket {
         return this.#open(handle, url, protocols, (upgrade) => this.sign(upgrade, signer));
     }
 
@@ -2472,7 +2472,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         url: string,
         protocols: readonly string[],
         sign: (upgrade: Request) => Promise<Request>,
-    ): ClientSocket {
+    ): MemoryWebSocket {
         const host = present(this.machine.hibernation, "the machine's sockets");
 
         return host.open(
