@@ -53,7 +53,7 @@ export function ObjectUpdate(properties: ObjectUpdateProperties): JSX.Element {
                 </SectionActions>
             </SectionHeader>
 
-            {/* Author, health and time, then the note, else that none came yet */}
+            {/* Newest update, else none */}
             <Show
                 when={newest()[0]}
                 fallback={

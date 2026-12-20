@@ -146,7 +146,7 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
                     </ObjectActivityQuotes>
                 </Show>
             </Activity>
-            {/* Comment, posting an update beside it where the type attaches them */}
+            {/* Comment or post an update */}
             <Show
                 when={isCommentable()}
                 fallback={<Show when={isPostable()}>{posting("outline")}</Show>}
