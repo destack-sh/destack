@@ -519,6 +519,8 @@ interface StoreComposition {
     readonly ephemeral?: EphemeralStorage;
     /** Open a principal's live link for one of its streams, answering its close. */
     readonly connect?: (subject: Subject) => Promise<() => Promise<void>>;
+    /** Verify a principal acting as a user or an agent it may impersonate, at the universe. */
+    readonly impersonate?: (acting: Subject, subject: Subject) => Promise<Caller>;
     /** The files with the served external objects, each storing some of their types. */
     readonly external?: readonly ExternalStorage[];
     /** Read how the store has its scope's chain: home, follower, pending, or absent with none. */
@@ -623,6 +625,8 @@ export class ObjectStore {
     readonly ephemeral: EphemeralStorage | undefined;
     /** Open a principal's live link for one of its streams, absent without links. */
     readonly connect: ((subject: Subject) => Promise<() => Promise<void>>) | undefined;
+    /** Verify a principal acting as another it may impersonate, absent without a universe. */
+    readonly #impersonate: ((acting: Subject, subject: Subject) => Promise<Caller>) | undefined;
     /** The subscriptions the database follows to maintain its replicas. */
     readonly subscriber: Subscriber | undefined;
     /** Read how the store has its scope's chain: home, follower, pending, or absent with none. */
@@ -805,6 +809,7 @@ export class ObjectStore {
         this.publications = given.publications ?? [];
         this.ephemeral = given.ephemeral;
         this.connect = given.connect;
+        this.#impersonate = given.impersonate;
         this.isAccessAudited = given.isAccessAudited ?? false;
         this.origin = { ...given.origin, package: PackageVersion.of(given.origin.package) };
         this.#configuration = given.configuration ?? null;
@@ -2157,6 +2162,18 @@ export class ObjectStore {
                 : this.principal;
 
         return AccessContext.of(Caller.of(subject), now);
+    }
+
+    /** Act as a user or an agent the acting principal may impersonate, as the universe decides. */
+    async impersonate(acting: Subject, subject: Subject, now: number): Promise<AccessContext> {
+        // refuse a store without a universe to decide
+        if (this.#impersonate === undefined) {
+            throw new TypeError(
+                `impersonation of ${subject.type} '${subject.id}' needs a universe`,
+            );
+        }
+
+        return AccessContext.of(await this.#impersonate(acting, subject), now);
     }
 
     /** The event log with the store's calls and events, failing for a store without methods. */

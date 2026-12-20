@@ -1622,13 +1622,14 @@ async function serveTasks(world: Environment) {
         context,
     );
     const next = async (): Promise<[boolean, string, unknown, unknown][]> => {
-        // skip the bare pages that only move the position and read the next page of changes
+        // read the next page with task rows, past bare pages and grants
         let page = await nextPage(pages);
-        while (page.changes.length === 0) {
+        while (taskChanges(page).length === 0) {
             page = await nextPage(pages);
         }
+        const tasks = taskChanges(page);
 
-        return page.changes.map((change) => [
+        return tasks.map((change) => [
             page.reset,
             change.operation,
             change.row["title"],
@@ -2023,4 +2024,9 @@ async function openChained() {
     await new ReplicaSet(storage.database).wait(Scope.universe.id, head, controller.signal);
 
     return { world, ada, note, notebook, scope, store, storage };
+}
+
+/** Read a page's changes to task rows. */
+function taskChanges(page: Page) {
+    return page.changes.filter((change) => change.table === task.table[TABLE].sqlName);
 }

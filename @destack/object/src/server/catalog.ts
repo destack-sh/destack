@@ -1,4 +1,7 @@
 import { Published } from "../trait/published.ts";
+import { Shareable } from "../trait/shareable.ts";
+import { invitation } from "../access/invitation.ts";
+import { relationship } from "../access/relationship.ts";
 import { Failure } from "@destack/error";
 import { BuildManifest } from "@destack/package/manifest";
 import type { ObjectRemote } from "../replica/remote.ts";
@@ -241,7 +244,16 @@ export class Catalog {
         // serve the isolated installations' packages, declared against what the servers make known
         const givenPolicies = given.policies ?? [];
         const implemented = implementations.flatMap((each) => each.objects);
-        const implementedFollows = implementations.flatMap((each) => each.definition.follows ?? []);
+        // follow the relationships and invitations of shared types beside the declared follows
+        const sharing = implementations.some((each) =>
+            each.objects.some((object) => Shareable.is(object)),
+        )
+            ? [relationship, invitation]
+            : [];
+        const implementedFollows = [
+            ...implementations.flatMap((each) => each.definition.follows ?? []),
+            ...sharing,
+        ];
         const known = RelationGraph.known(implemented, [
             ...givenPolicies,
             ...ObjectType.dependencies(implemented),

@@ -244,10 +244,11 @@ export const Roles = {
             );
         }
 
-        // relate users, installations and group members through the roles
+        // relate users, installations, agents and group members through the roles
         const subjects = [
             principal.user,
             principal.installation,
+            principal.agent,
             principal.group.members("member"),
         ];
 
@@ -417,6 +418,11 @@ type SharingConfiguration = {
 type SharingContext = MethodCall<SharingConfiguration>;
 /** The shareable methods' handlers: sharing an object and paging its relationships. */
 export const Shareable = {
+    /** Report whether a type shares its objects through relationships and invitations. */
+    is(object: ObjectType): boolean {
+        return object.has(shareable);
+    },
+
     /** The roles an object is shared through, lowest first. */
     roles: ROLES,
     /** The title of each role. */

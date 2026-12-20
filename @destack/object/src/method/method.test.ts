@@ -1739,13 +1739,15 @@ async function serveTasks(simulation: Simulation) {
             agent = delegate;
             if (delegate !== undefined) {
                 const delegator = principal.user.reference("universe", current);
-                granted = await new TestAccess(database, world).replicateGrant(
+                const access = new TestAccess(database, world);
+                granted = await access.replicateGrant(
                     delegator,
                     delegate,
                     permissions,
                     world.clock.now(),
                     grantId,
                 );
+                await access.approve(delegate);
             }
             context = sign();
         },

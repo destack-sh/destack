@@ -753,7 +753,9 @@ test("show private spaces to object readers", async () => {
 
     // refuse a delegate whose grant gives delete alone
     const delegate = principal.installation.reference(spaceId, `installation-${Uuid.v7(world)}`);
-    const granted = await new TestAccess(storage.database, world).replicateGrant(
+    const access = new TestAccess(storage.database, world);
+    await access.approve(delegate);
+    const granted = await access.replicateGrant(
         principal.user.reference("universe", users.alice),
         delegate,
         [{ permission: document.permission("delete"), scope: spaceId }],

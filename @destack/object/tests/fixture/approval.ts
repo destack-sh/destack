@@ -10,6 +10,7 @@ import {
     union,
     universe,
     through,
+    WILDCARD,
 } from "@destack/access";
 import type { Environment } from "@destack/environment";
 import { PackageVersion } from "@destack/package";
@@ -211,6 +212,17 @@ export async function openApprovals(): Promise<TestApproval> {
         owners: [alice],
     });
     onTestFinished(() => served[Symbol.asyncDispose]());
+
+    // approve the agent in the space for everything there, as installing it does
+    await served
+        .as(scope)
+        .client(objectPackage)
+        .grant.create({
+            scope: spaceId,
+            delegate: agentOf(spaceId),
+            permissions: [{ permission: WILDCARD, scope: spaceId }],
+            delegation: "actors",
+        });
 
     // define the members' role approving notes, which alice binds on each note she writes
     const access = served.as(alice).client(objectPackage);

@@ -478,7 +478,9 @@ test("write an attached object under a grant on its parent", async () => {
 
     // grant an app the folders alone, acting for alice
     const app = principal.installation.reference(spaceId, `installation-${Uuid.v7(environment)}`);
-    const granted = await new TestAccess(storage.database, environment).replicateGrant(
+    const access = new TestAccess(storage.database, environment);
+    await access.approve(app);
+    const granted = await access.replicateGrant(
         principal.user.reference("universe", users.alice),
         app,
         [folder.permission("read"), folder.permission("write")].map((each) => ({
