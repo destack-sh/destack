@@ -47,6 +47,7 @@ test("request a missing permission, sign-in or consent", () => {
             maxAge: 900_000,
         }),
         refused("VIEW_GRANT_DENIED", { installation: "tasks" }),
+        refused("AGENT_GRANT_DENIED", { installation: "tasks" }),
         refused("PERMISSION_DENIED"),
     ].map((refusal) => PageAuthorization.url(refusal, ROOT, "/editor?note=1"));
 
@@ -55,6 +56,7 @@ test("request a missing permission, sign-in or consent", () => {
         `${ROOT}/.destack/request?return=%2Feditor%3Fnote%3D1&package=${permission.packageId}&type=setting&name=write`,
         `${ROOT}/.destack/request?return=%2Feditor%3Fnote%3D1&assurance=2&max-age=900000`,
         `${ROOT}/.destack/request?return=%2Feditor%3Fnote%3D1&installation=tasks`,
+        `${ROOT}/.destack/request?return=%2Feditor%3Fnote%3D1&agents=tasks`,
         undefined,
     ]);
 });

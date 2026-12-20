@@ -18,8 +18,8 @@ export type ViewState =
     | "unsupported"
     | "failed";
 
-/** A refusal for a missing view grant, read for the installation it names. */
-const ViewGrantDenial = schema.looseObject({ installation: InstallationName });
+/** A refusal for a missing grant to an installation, read for the installation it names. */
+const InstallationDenial = schema.looseObject({ installation: InstallationName });
 
 /** How each state reads to the person: its title, and what happened or what to do. */
 const STATES: Readonly<
@@ -115,7 +115,7 @@ export const ViewState = {
         // ask for a permission a grant lacks by its package, type and name
         const grant = GrantDenial.safeParse(refusal.data);
         const stepUp = AssuranceDenial.safeParse(refusal.data);
-        const view = ViewGrantDenial.safeParse(refusal.data);
+        const installation = InstallationDenial.safeParse(refusal.data);
         if (refusal.reason === "GRANT_DENIED" && grant.success) {
             const { packageId, type, name } = grant.data.permission;
 
@@ -129,8 +129,12 @@ export const ViewState = {
             return { assurance: String(assurance), ...age };
         }
         // ask for the missing grant of an installation's view
-        else if (refusal.reason === "VIEW_GRANT_DENIED" && view.success) {
-            return { installation: view.data.installation };
+        else if (refusal.reason === "VIEW_GRANT_DENIED" && installation.success) {
+            return { installation: installation.data.installation };
+        }
+        // ask for the grant that lets an installation run agents
+        else if (refusal.reason === "AGENT_GRANT_DENIED" && installation.success) {
+            return { agents: installation.data.installation };
         }
         // leave any other failure
         else {
