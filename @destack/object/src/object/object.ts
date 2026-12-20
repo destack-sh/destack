@@ -398,14 +398,6 @@ const RECORDED_MARKS: Readonly<Record<string, readonly [MessageKind, MessageKind
 /** The most fields a card shows when its type names none. */
 const CARD_FIELDS = 3;
 
-/** The field types objects never show beside their title: long text, structure and ordering. */
-const UNSHOWN_TYPES: ReadonlySet<FieldType> = new Set([
-    "text",
-    "json",
-    "fractionalIndex",
-    "position",
-]);
-
 /** The input field naming a change's request, which a mutation's identifier takes. */
 const REQUEST_FIELD = "requestId";
 
@@ -1785,13 +1777,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const heading = new Set([...Presentation.fields(presentation), ...numbers]);
 
         return Object.entries(this.fields)
-            .filter(
-                ([name, field]) =>
-                    !heading.has(name) &&
-                    !field.isHidden &&
-                    !(field.isReadOnly && field.fill === undefined) &&
-                    !UNSHOWN_TYPES.has(field.type),
-            )
+            .filter(([name, field]) => !heading.has(name) && field.isShown)
             .map(([name]) => name);
     }
 

@@ -14,7 +14,10 @@ export const tagging = defineObject(
         scope: [principal.space],
         fields: {
             /** The tag. */
-            tag: field.reference(tag, { delete: "cascade" }).local(),
+            tag: field
+                .reference(tag, { delete: "cascade" })
+                .local()
+                .labeled(t.context("label")`tag`, "tag"),
         },
         constraints: {
             once: { kind: "unique", on: ["parent", "tag"] },

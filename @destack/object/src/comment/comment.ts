@@ -48,13 +48,14 @@ export const comment = defineObject(
             /** The thread's first comment, absent on the first comment itself. */
             thread: field
                 .reference((): ObjectOf<{ identity: "comment" }> => comment, { delete: "cascade" })
-                .optional(),
+                .optional()
+                .hidden(),
             /** When the thread was resolved, absent while open. */
-            resolvedAt: field.time().optional(),
+            resolvedAt: field.time().optional().hidden(),
             /** Who resolved the thread, absent while open. */
-            resolvedBy: field.subject().optional(),
+            resolvedBy: field.subject().optional().hidden(),
             /** The number of reactions. */
-            reactionCount: field.rollup("count", "reactions"),
+            reactionCount: field.rollup("count", "reactions").hidden(),
         },
         attachments: [reaction.attach({ by: "comment" })],
         constraints: {

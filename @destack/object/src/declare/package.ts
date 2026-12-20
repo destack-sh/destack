@@ -24,6 +24,7 @@ import { property } from "../property/property.ts";
 import { template } from "../template/template.ts";
 import { RelationGraph } from "../query/query.ts";
 import { ObjectType } from "../object/object.ts";
+import { presentableTrait } from "../trait/presentable.ts";
 
 /** A package's error family. */
 export type PackageErrors = Pick<
@@ -239,6 +240,20 @@ function handleOf<const Options extends PackageOptions, Identity extends object>
             throw PackageError.of(
                 "DEFINITION_INVALID",
                 `history content '${missing}' of object '${object.name}' is invalid: names no inverse of a single reference`,
+            );
+        }
+    }
+
+    // refuse a shown field without a label on a presentable type
+    for (const object of graph.objects.filter((each) => each.has(presentableTrait))) {
+        const [name] =
+            Object.entries(object.fields).find(
+                ([, field]) => field.isShown && field.label === undefined,
+            ) ?? [];
+        if (name !== undefined) {
+            throw PackageError.of(
+                "DEFINITION_INVALID",
+                `field '${name}' of object '${object.name}' is invalid: shown without a label`,
             );
         }
     }

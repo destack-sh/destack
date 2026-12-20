@@ -18,7 +18,7 @@ const memo = defineObject(
         title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
         scope: [principal.space],
         fields: {
-            title: field.string(schema.string().min(1)),
+            title: field.string(schema.string().min(1)).labeled(t.context("label")`title`),
             summary: field.text(RICH_TEXT),
             body: field.text(RICH_TEXT),
         },
@@ -93,7 +93,7 @@ test("derive edit and replace from the update", () => {
             title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
             scope: space,
             fields: {
-                owner: field.reference(principal.user).caller(),
+                owner: field.reference(principal.user).caller().hidden(),
                 body: field.text().labeled(t`Body`),
             },
             access: { permissions: { read: relation("owner"), write: relation("owner") } },

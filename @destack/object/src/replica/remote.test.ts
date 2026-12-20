@@ -214,7 +214,7 @@ const shelf = defineObject(
         scope: space,
         fields: {
             /** The shelf's name. */
-            name: field.string(),
+            name: field.string().labeled(t.context("label")`name`),
         },
         container: "scope",
         access: {

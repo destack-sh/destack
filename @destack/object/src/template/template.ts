@@ -21,13 +21,13 @@ export const template = defineObject(
                 .string(schema.string().min(1).max(TEMPLATE_TITLE_LENGTH))
                 .labeled(t.context("label")`title`),
             /** The type of the objects it creates. */
-            of: field.type().immutable(),
+            of: field.type().immutable().hidden(),
             /** The object each use copies, which belongs to the template. */
-            root: field.reference().immutable(),
+            root: field.reference().immutable().hidden(),
             /** The fields each use computes, as an input with variables. */
             values: field.json(schema.record(schema.string(), schema.json())),
             /** Whether creations of its type copy it unless they pick another. */
-            isDefault: field.boolean().default(false),
+            isDefault: field.boolean().default(false).hidden(),
             /** When the template creates objects by itself, never when absent. */
             timing: field
                 .json(Timing)

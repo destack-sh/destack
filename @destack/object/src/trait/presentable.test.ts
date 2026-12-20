@@ -42,10 +42,16 @@ const board = defineObject(
         title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
         scope: space,
         fields: {
-            owner: field.reference(principal.user).caller(),
-            name: field.string(),
-            excerpt: field.string().optional(),
-            rank: field.integer().default(0),
+            owner: field.reference(principal.user).caller().hidden(),
+            name: field.string().labeled(t.context("label")`name`),
+            excerpt: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`excerpt`),
+            rank: field
+                .integer()
+                .default(0)
+                .labeled(t.context("label")`rank`),
         },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
@@ -225,7 +231,10 @@ test("derive PRESENT from list", () => {
             plural: "cards",
             title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
             scope: space,
-            fields: { owner: field.reference(principal.user).caller(), title: field.string() },
+            fields: {
+                owner: field.reference(principal.user).caller().hidden(),
+                title: field.string().labeled(t.context("label")`title`),
+            },
             access: { permissions: { read: relation("owner"), write: relation("owner") } },
             traits: [presentable()],
         },
@@ -245,7 +254,7 @@ test("refuse PRESENT in permissions, derivations and methods", () => {
         plural: "cards",
         title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
-        fields: { owner: field.reference(principal.user).caller(), title: field.string() },
+        fields: { owner: field.reference(principal.user).caller().hidden(), title: field.string() },
     };
     const presented = {
         ...definition,
@@ -337,7 +346,10 @@ test("refuse PRESENT in permissions, derivations and methods", () => {
 test("refuse invalid presentations", () => {
     expect(
         declare({
-            fields: { title: field.string(), color: field.string() },
+            fields: {
+                title: field.string().labeled(t.context("label")`title`),
+                color: field.string().labeled(t.context("label")`color`),
+            },
             traits: [presentable()],
         }),
     ).toThrow("object 'card' cannot declare field 'color': its presentation adds it");
@@ -360,7 +372,10 @@ test("read a file field as a cover, centred", async () => {
         plural: "cards",
         title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
-        fields: { name: field.string(), content: field.file() },
+        fields: {
+            name: field.string().labeled(t.context("label")`name`),
+            content: field.file().labeled(t.context("label")`content`),
+        },
         traits: [presentable({ cover: { field: "content" } })],
     }).presentation;
 
@@ -390,7 +405,7 @@ test("title an object by the object it refers to", () => {
         plural: "notes",
         title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: space,
-        fields: { title: field.string() },
+        fields: { title: field.string().labeled(t.context("label")`title`) },
         traits: [presentable()],
     });
 

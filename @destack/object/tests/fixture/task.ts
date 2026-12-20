@@ -20,7 +20,7 @@ export const project = defineObject(
         title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
         scope: space,
         fields: {
-            owner: field.reference(principal.user).caller(),
+            owner: field.reference(principal.user).caller().hidden(),
             name: field.string(schema.string().min(1).max(200)),
         },
         access: {
