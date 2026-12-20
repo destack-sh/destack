@@ -409,3 +409,22 @@ test("roundtrip space addresses", () => {
         { space: "home", handle: "example" },
     ]);
 });
+
+test("address a page to leave for, coming back from the universe's pages alone", () => {
+    // leave for a universe page, another site and the universe's look-alike from Home's settings
+    const here = "https://florian.space.destack.app/home/settings/grants";
+    const leave = (url: string) => UniverseOrigin.leave(url, "https://destack.app", here);
+
+    // ask only the universe's own pages to come back, replacing any return the link gives
+    expect({
+        universe: leave("https://destack.app/grants?grant=grant-1"),
+        replaced: leave("https://destack.app/sign-out?return=https%3A%2F%2Fevil.example%2F"),
+        other: leave("https://example.com/docs?page=1"),
+        lookalike: leave("https://destack.app.evil.example/grants?grant=grant-1"),
+    }).toEqual({
+        universe: `https://destack.app/grants?grant=grant-1&return=${encodeURIComponent(here)}`,
+        replaced: `https://destack.app/sign-out?return=${encodeURIComponent(here)}`,
+        other: "https://example.com/docs?page=1",
+        lookalike: "https://destack.app.evil.example/grants?grant=grant-1",
+    });
+});

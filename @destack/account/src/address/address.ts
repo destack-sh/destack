@@ -84,6 +84,9 @@ export const UNIVERSE_PAGES = {
     grants: "grants",
 } as const;
 
+/** The query parameter for the Home address a universe page goes back to. */
+export const RETURN_PARAMETER = "return";
+
 /** What a path at the universe's origin addresses. */
 export type UniversePath = "issuer" | "link" | "npm" | "schema" | "mcp" | "package";
 
@@ -213,6 +216,20 @@ export class UniverseOrigin {
     /** Build the path of one of the universe's pages, such as `/sign-in`. */
     static page(page: keyof typeof UNIVERSE_PAGES): string {
         return `/${UNIVERSE_PAGES[page]}`;
+    }
+
+    /** Address a page to leave for, asking only a universe page to come back to `here`. */
+    static leave(url: string, universe: string, here: string): string {
+        // keep the address of a page outside the universe to itself
+        const target = new URL(url);
+        if (target.origin !== new URL(universe).origin) {
+            return target.href;
+        }
+
+        // ask the universe's page to come back here
+        target.searchParams.set(RETURN_PARAMETER, here);
+
+        return target.href;
     }
 
     /** Build the URL of one of the universe's pages, such as `https://destack.app/sign-in`. */
