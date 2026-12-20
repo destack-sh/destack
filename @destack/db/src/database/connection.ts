@@ -440,16 +440,25 @@ export class DatabaseConnection<
             "destack.database.migrate",
             { "db.namespace": this.state.name, "destack.migration.manager": manager },
             async (span) => {
+                // create TEMP log tables before migrating session-logged SQLite databases so migration queries see them
+                if (
+                    this.dialect === "sqlite" &&
+                    this.state.triggerLog !== undefined &&
+                    this.state.log === "session" &&
+                    !this.state.triggerLog.isStarted
+                ) {
+                    await this.driver.session.exec(this.state.triggerLog.tables.join(";\n"));
+                }
+
                 // migrate, then record its outcome, the stamp it found and its steps
                 const migrated = await this.#migrate(tables, options);
                 ({ outcome } = migrated);
                 const { plan } = migrated;
 
-                // register lazy SQLite log triggers and create TEMP log tables for session logs
+                // register lazy SQLite log triggers and start the session log epoch once
                 if (this.dialect === "sqlite" && this.state.triggerLog !== undefined) {
                     this.state.triggerLog.add(triggerLogs(tables, options));
                     if (this.state.log === "session") {
-                        await this.driver.session.exec(this.state.triggerLog.tables.join(";\n"));
                         this.state.logging = "logged";
 
                         // start a new epoch for a new session, whose positions restart
