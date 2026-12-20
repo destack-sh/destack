@@ -923,15 +923,17 @@ export async function requireOrigin(
 ): Promise<void> {
     // trust the origin, else the fetch metadata of a same-origin read that sends none
     const origin = request.headers.get("origin");
+    const site = request.headers.get("sec-fetch-site");
     const isTrusted =
-        origin === null
-            ? request.headers.get("sec-fetch-site") === "same-origin"
-            : (await context).isTrustedOrigin(origin);
+        origin === null ? site === "same-origin" : (await context).isTrustedOrigin(origin);
     if (!isTrusted) {
-        throw AccountError.of(
-            "ORIGIN_DENIED",
-            `request is forbidden: came from '${origin ?? "nowhere"}'`,
-        );
+        const message =
+            origin !== null
+                ? `request is forbidden: came with origin '${origin}'`
+                : site !== null
+                  ? `request is forbidden: came with fetch site '${site}'`
+                  : "request is forbidden: came with neither an origin nor a fetch site";
+        throw AccountError.of("ORIGIN_DENIED", message);
     }
 }
 

@@ -174,7 +174,11 @@ test("approve a client at the issuer", async () => {
             isLoginDue: false,
             grant: null,
         },
-        forgery: [403, "ORIGIN_DENIED", "request is forbidden: came from 'https://elsewhere.test'"],
+        forgery: [
+            403,
+            "ORIGIN_DENIED",
+            "request is forbidden: came with origin 'https://elsewhere.test'",
+        ],
         callback: [redirect, "state-1", true],
     });
 });
@@ -1740,9 +1744,11 @@ test("take a session from its own origin only", async () => {
         foreign: await from({ origin: "https://elsewhere.example" }),
         same: await from({ "sec-fetch-site": "same-origin" }),
         crossSite: await from({ "sec-fetch-site": "cross-site" }),
+        unknown: await from({}),
     }).toEqual({
-        foreign: "request is forbidden: came from 'https://elsewhere.example'",
+        foreign: "request is forbidden: came with origin 'https://elsewhere.example'",
         same: 1,
-        crossSite: "request is forbidden: came from 'nowhere'",
+        crossSite: "request is forbidden: came with fetch site 'cross-site'",
+        unknown: "request is forbidden: came with neither an origin nor a fetch site",
     });
 });
