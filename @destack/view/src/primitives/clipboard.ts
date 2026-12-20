@@ -3,8 +3,10 @@ import { type Accessor, createEffect, createMemo, createSignal, onCleanup } from
 import { makeEventListener } from "./event-listener.ts";
 import { access, type MaybeAccessor, TRANSPARENT } from "./utils.ts";
 
-/** Write text or clipboard items to the clipboard. */
-export type ClipboardSetter = (data: string | ClipboardItem[]) => Promise<void>;
+/** Write text, text still being read, or clipboard items to the clipboard. */
+export type ClipboardSetter = (
+    data: string | PromiseLike<string> | ClipboardItem[],
+) => Promise<void>;
 
 /** Make a clipboard item of one type. */
 export type NewClipboardItem = (
@@ -38,15 +40,22 @@ export type ClipboardResourceItem = {
     readonly blob: Blob;
 };
 
-/** Write text or clipboard items to the clipboard, rejecting when the browser refuses. */
+/** Write text, text still being read, or items to the clipboard, as the browser allows. */
 export const writeClipboard: ClipboardSetter = async (data) => {
     // write nothing on the server
     if (isServer) {
         return;
     }
-    await (typeof data === "string"
-        ? navigator.clipboard.writeText(data)
-        : navigator.clipboard.write(data));
+
+    // write text at once, and text still being read as an item, so the press still allows it
+    if (typeof data === "string") {
+        await navigator.clipboard.writeText(data);
+    } else if (Array.isArray(data)) {
+        await navigator.clipboard.write(data);
+    } else {
+        const blob = Promise.resolve(data).then((text) => new Blob([text], { type: "text/plain" }));
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+    }
 };
 
 /** Read the clipboard's items, rejecting when the browser refuses. */
