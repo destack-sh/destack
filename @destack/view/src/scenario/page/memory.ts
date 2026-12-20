@@ -1,4 +1,5 @@
 import { Failure } from "@destack/error";
+import { Reference } from "@destack/scenario";
 import { type Environment, TaskGroup } from "@destack/environment";
 import { MemoryMachine } from "./machine.ts";
 import { MemoryPort } from "./port.ts";
@@ -62,7 +63,15 @@ import { RequestId } from "@destack/sync";
 import { ChannelReplica, ObjectChannel } from "@destack/object/client/browser";
 import { DeviceElection } from "@destack/object/client/election";
 import { broadcastChannel } from "@destack/db/channel";
-import { Digest, type JsonValue, nth, present, schema, type TimeZone } from "@destack/schema";
+import {
+    Digest,
+    Identifier,
+    type JsonValue,
+    nth,
+    present,
+    schema,
+    type TimeZone,
+} from "@destack/schema";
 import {
     type ObjectReference,
     type ObjectTypeReference,
@@ -279,8 +288,8 @@ export class MemorySpace {
     };
     /** The person's name, after the fixtures' handle. */
     static readonly #name = "Example";
-    /** The person's email, the fixtures' owner's. */
-    static readonly #email = "example@example.test";
+    /** The name call steps give the signed-in person, as in `as: "owner"`. */
+    static readonly #owner = "owner";
     /** The person's time zone, the fixtures' people's. */
     static readonly #timeZone = "Europe/Zurich";
     /** The person's locale, English as written in Switzerland, where their time zone is. */
@@ -327,6 +336,8 @@ export class MemorySpace {
     readonly machine: MemoryMachine;
     /** The answers of the scenario's calls, by the names they bind. */
     readonly outputs = new Map<string, JsonValue[]>();
+    /** The scenario's other people by name, each signed up as their first call names them. */
+    readonly #people = new Map<string, ViewContext["user"]>();
     /** What the space opened, closed in reverse as it closes. */
     readonly #lifetime: MemoryLifetime;
 
@@ -426,7 +437,7 @@ export class MemorySpace {
                 environment,
                 lifetime,
             );
-            await MemorySpace.#signUp(universe, person);
+            await MemorySpace.#onboard(universe, person);
             await created.#follow();
 
             return created;
@@ -741,6 +752,9 @@ export class MemorySpace {
 
     /** Make scenario calls at their scopes' homes, batching consecutive independent mutations. */
     async calls(steps: readonly CallStep[]): Promise<void> {
+        // sign up the people the calls name
+        await this.#join(steps);
+
         // group consecutive independent mutating calls targeting the same home and caller
         const maxBatch = 64;
         let index = 0;
@@ -819,6 +833,42 @@ export class MemorySpace {
         }
     }
 
+    /** Read a person's principal by name: the signed-in person, else one the calls signed up. */
+    #principal(name: string): ViewContext["user"] {
+        return name === MemorySpace.#owner
+            ? this.person
+            : present(this.#people.get(name), `the person '${name}'`);
+    }
+
+    /** Sign up each person the calls name, by their callers and their inputs, once each. */
+    async #join(steps: readonly CallStep[]): Promise<void> {
+        // list the new names, the signed-in person aside
+        const names = new Set(
+            steps.flatMap((step) => [
+                ...(step.as === undefined ? [] : [step.as]),
+                ...Reference.people(step.input),
+            ]),
+        );
+        const joining = [...names].filter(
+            (name) => name !== MemorySpace.#owner && !this.#people.has(name),
+        );
+        const { universe } = this;
+        if (joining.length === 0) {
+            return;
+        }
+        // refuse people on a framed page, whose framing page signs them up
+        else if (universe instanceof MemoryPort) {
+            throw new TypeError(`people '${joining.join("', '")}' are invalid on a framed page`);
+        }
+
+        // sign each up in the universe, named after the scenario's name for them
+        for (const name of joining) {
+            const id = Identifier.create("user", this.#environment);
+            this.#people.set(name, principal.user.reference(Scope.universe.id, id));
+            await MemorySpace.#signUp(universe, name, id);
+        }
+    }
+
     /** Resolve one scenario call step to its home, object, caller, and built call or mutation. */
     #resolveCall(step: CallStep) {
         // refuse a call on a framed page, since the framing page makes the calls
@@ -838,8 +888,8 @@ export class MemorySpace {
             `the scope holding '${type}'`,
         );
         const home = present(this.homes.get(scope), `the home of scope '${scope}'`);
-        const input = CallStep.input(step.input, this.outputs, () => this.person);
-        const caller = step.as === undefined ? home.principal : this.person;
+        const input = CallStep.input(step.input, this.outputs, (name) => this.#principal(name));
+        const caller = step.as === undefined ? home.principal : this.#principal(step.as);
         const built = object.callFrom(method, input, scope, home.environment);
         const targetScope =
             built.kind === "mutation"
@@ -856,6 +906,7 @@ export class MemorySpace {
         if (universe instanceof MemoryPort) {
             throw new TypeError(`call '${step.call}' is invalid: the framing page makes the calls`);
         }
+        await this.#join([step]);
 
         // find the home of the scope holding the call's type
         const { type, method } = CallStep.target(step.call);
@@ -871,8 +922,8 @@ export class MemorySpace {
 
         // call it there as the person, or as the store without one, binding its answer under the step's name
         const { outputs } = this;
-        const input = CallStep.input(step.input, outputs, () => this.person);
-        const caller = step.as === undefined ? home.principal : this.person;
+        const input = CallStep.input(step.input, outputs, (name) => this.#principal(name));
+        const caller = step.as === undefined ? home.principal : this.#principal(step.as);
         const remote = home.asRemote(Caller.of(caller));
         const answer = await ObjectRemote.run(
             remote,
@@ -1083,22 +1134,11 @@ export class MemorySpace {
     }
 
     /** Sign the person up with their account's spaces. */
-    static async #signUp(universe: ObjectStore, person: ViewContext["user"]): Promise<void> {
+    static async #onboard(universe: ObjectStore, person: ViewContext["user"]): Promise<void> {
         // sign the person up in the region
         await Region.apply(universe, [MemorySpace.#region]);
-        const signed = {
-            id: MemorySpace.user,
-            name: MemorySpace.#name,
-            email: MemorySpace.#email,
-            timeZone: MemorySpace.#timeZone,
-            locale: MemorySpace.#locale,
-        };
-        const personal = { handle: MemorySpace.#handle, region: MemorySpace.#region.code };
+        await MemorySpace.#signUp(universe, MemorySpace.#handle, MemorySpace.user);
         const now = universe.environment.clock.now();
-        await universe.database.commit(
-            async (transaction) =>
-                await Account.signUp(universe, transaction, signed, personal, now),
-        );
 
         // create the account's other spaces as the person
         const caller = AccessContext.of(Caller.of(person), now);
@@ -1117,6 +1157,28 @@ export class MemorySpace {
                 }),
             ],
         });
+    }
+
+    /** Sign a person up in the region by their handle, named and mailed after it. */
+    static async #signUp(
+        universe: ObjectStore,
+        handle: string,
+        id: Identifier<"user">,
+    ): Promise<void> {
+        // write their name, mail, time zone and language, as the fixtures' people have
+        const signed = {
+            id,
+            name: `${handle.charAt(0).toUpperCase()}${handle.slice(1)}`,
+            email: `${handle}@example.test`,
+            timeZone: MemorySpace.#timeZone,
+            locale: MemorySpace.#locale,
+        };
+        const personal = { handle, region: MemorySpace.#region.code };
+        const now = universe.environment.clock.now();
+        await universe.database.commit(
+            async (transaction) =>
+                await Account.signUp(universe, transaction, signed, personal, now),
+        );
     }
 
     /** Implement accounts and spaces as the platform does. */
