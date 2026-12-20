@@ -645,8 +645,6 @@ export const Method = {
             throw new TypeError("a method confirming or cancelling work needs a prepare phase");
         } else if (typed.prepare !== undefined && declared.prepared === undefined) {
             throw new TypeError("a method with a prepare phase must declare prepared work");
-        } else if (typed.relate !== undefined && declared.relate !== undefined) {
-            throw new TypeError("a method cannot have both a creator relation and a relate hook");
         }
 
         // run each phase on the call as the method types it
@@ -662,6 +660,16 @@ export const Method = {
                       await declared.authorize?.(context);
                       await outer?.(context);
                   };
+        // relate the creator, then the handler's subjects
+        const inner = handling.relate;
+        const relate =
+            declared.relate === undefined || inner === undefined
+                ? (inner ?? declared.relate)
+                : async (context: MethodCall, object: sync.ObjectReference) =>
+                      Method.creation(
+                          await declared.relate?.(context, object),
+                          await inner(context, object),
+                      );
         const { source, ...unsourced } = declared;
         const wrapping: Method<Configuration> = {
             ...unsourced,
@@ -683,11 +691,21 @@ export const Method = {
             ...(handling.confirm === undefined ? {} : { confirm: handling.confirm }),
             ...(handling.cancel === undefined ? {} : { cancel: handling.cancel }),
             ...(handling.expand === undefined ? {} : { expand: handling.expand }),
-            ...(handling.relate === undefined ? {} : { relate: handling.relate }),
+            ...(relate === undefined ? {} : { relate }),
             ...(authorize === undefined ? {} : { authorize }),
         };
 
         return Method.declaration(wrapping);
+    },
+
+    /** Join two creations: both relationship lists, and either owner. */
+    creation(first: Creation | undefined, second: Creation): Creation {
+        const owner = first?.owner ?? second.owner;
+
+        return {
+            relationships: [...(first?.relationships ?? []), ...(second.relationships ?? [])],
+            ...(owner === undefined ? {} : { owner }),
+        };
     },
 
     /** Run a handler's phases on any call, each reading the call as its method types it. */
