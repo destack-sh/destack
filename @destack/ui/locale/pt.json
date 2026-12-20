@@ -396,6 +396,11 @@
             "locations": ["src/object-list/object-list.scenario.tsx"],
             "translation": "Nova nota"
         },
+        "16m40i7akarjw": {
+            "source": "anyone with the link",
+            "locations": ["src/activity/activity.tsx"],
+            "translation": "qualquer pessoa com o link"
+        },
         "16oatipaalyke": {
             "source": "Facet",
             "context": "label",

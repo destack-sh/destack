@@ -1,6 +1,7 @@
 import { type MessagePart, t } from "@destack/locale";
 import { type Field, field, type ObjectType, type RevisionLine, ValueType } from "@destack/object";
 import type { IconName } from "@destack/icon/name";
+import { Subject } from "@destack/sync";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Value } from "../value-field/index.ts";
@@ -488,11 +489,11 @@ function placed(
     if (part.kind === "text") {
         return part.text;
     }
-    // draw the subject of a share as its chip
+    // draw the subject of a share
     else if (part.name === "subject" && "subject" in line) {
         return (
             <ActivityValue>
-                <Value type={{ kind: "person" }} value={line.subject} />
+                <ActivitySubject subject={line.subject} />
             </ActivityValue>
         );
     }
@@ -512,6 +513,20 @@ function placed(
         <ActivityValue>
             <Value type={object.valueType(line.field, properties)} value={value ?? undefined} />
         </ActivityValue>
+    );
+}
+
+/** Render a share's subject: its chip, or anyone with the link. */
+function ActivitySubject(properties: { readonly subject: Subject }): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <Show
+            when={!Subject.isWildcard(properties.subject)}
+            fallback={locale().render(t`anyone with the link`)}
+        >
+            <Value type={{ kind: "person" }} value={properties.subject} />
+        </Show>
     );
 }
 
