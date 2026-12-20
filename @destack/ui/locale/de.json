@@ -2274,7 +2274,7 @@
         "20helcmhtz7zy": {
             "source": "No access",
             "context": "label",
-            "locations": ["src/object-chip/object-chip.tsx", "src/object-header/text.tsx"],
+            "locations": ["src/object-header/text.tsx"],
             "translation": "Kein Zugriff"
         },
         "20jrw3285vb8q": {
@@ -4855,12 +4855,6 @@
                 "src/object-layout-options/object-layout-options.tsx"
             ],
             "translation": "Für alle verwenden"
-        },
-        "33nnf67k14f0z": {
-            "source": "Unavailable",
-            "context": "label",
-            "locations": ["src/object-chip/object-chip.tsx"],
-            "translation": "Nicht verfügbar"
         },
         "33ocswbljqyh3": {
             "source": "All",

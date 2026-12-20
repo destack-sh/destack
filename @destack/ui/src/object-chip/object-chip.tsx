@@ -1,5 +1,5 @@
-import type { ObjectAppearance, ObjectType } from "@destack/object";
-import { type Localization, t } from "@destack/locale";
+import { ObjectAppearance, type ObjectType } from "@destack/object";
+import type { Localization } from "@destack/locale";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
 import { text } from "@destack/theme/text";
@@ -412,31 +412,8 @@ function label(type: ObjectType, name: string, locale: Localization): string {
 
 /** Show how an unread, missing or failed object appears: blank, no access, or unavailable. */
 function absent(status: "waiting" | "missing" | "failed", locale: Localization): ObjectAppearance {
-    // start from a blank appearance
-    const blank: ObjectAppearance = {
-        title: "",
-        isUntitled: false,
-        card: {},
-    };
-
-    // nothing while loading
-    if (status === "waiting") {
-        return blank;
-    }
-    // no access when the reader lacks it
-    else if (status === "missing") {
-        return {
-            ...blank,
-            title: locale.render(t.context("label")`No access`),
-            icon: { icon: "lock" },
-        };
-    }
-    // unavailable when the read failed
-    else {
-        return {
-            ...blank,
-            title: locale.render(t.context("label")`Unavailable`),
-            icon: { icon: "triangle-exclamation-point" },
-        };
-    }
+    // nothing while loading, else the engine's appearance of an absent object
+    return status === "waiting"
+        ? { title: "", isUntitled: false, card: {} }
+        : ObjectAppearance.absent(status, locale);
 }
