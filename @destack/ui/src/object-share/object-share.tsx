@@ -222,9 +222,9 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
     );
     const relationships = () =>
         roleRows()
-            .filter((each) => each.subject.id !== "*")
+            .filter((each) => !Subject.isWildcard(each.subject))
             .toSorted((one, other) => RANKS[one.relation] - RANKS[other.relation]);
-    const link = () => roleRows().find((each) => each.subject.id === "*");
+    const link = () => roleRows().find((each) => Subject.isWildcard(each.subject));
 
     // follow who holds each permission, through the object or the scopes around it
     const holders = Object.fromEntries(
@@ -243,7 +243,7 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
         for (const [permission, role] of PERMISSION_ROLES) {
             for (const subject of holders[permission]?.() ?? []) {
                 const key = Subject.key(subject);
-                if (!listed.has(key) && !seen.has(key) && subject.id !== "*") {
+                if (!listed.has(key) && !seen.has(key) && !Subject.isWildcard(subject)) {
                     seen.add(key);
                     entries.push({ subject, role });
                 }
