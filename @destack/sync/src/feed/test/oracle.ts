@@ -9,13 +9,14 @@ import {
     Predicate,
     type Match,
     Scalar,
-    type Rollup,
+    type RelationRollup,
     Expression,
     type Row,
     type ColumnValue,
     type Path,
     type Relation,
     Relations,
+    type RollupEnd,
 } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Measure } from "../../query/aggregate.ts";
@@ -150,8 +151,12 @@ function withExtras(query: Level, row: Row, scopes: Query["scopes"], evaluation:
             property,
             Expression.evaluate(expression, row, {
                 lookup: (via, column) => related(via, {})[0]?.[column] ?? null,
-                rollup: (measure, via, column, where) =>
-                    rolledUp(measure, column, related(via, where)),
+                rollup: (rollup) =>
+                    rolledUp(
+                        rollup,
+                        related(rollup.via, rollup.where),
+                        relationOf(query, relations, rollup.via, rollup.where).table,
+                    ),
             }),
         ],
     );
@@ -446,8 +451,16 @@ function inScopes(scopes: Query["scopes"], scope: unknown): boolean {
 }
 
 /** Measure rows by a rollup. */
-function rolledUp(measure: Rollup, column: string | undefined, rows: readonly Row[]): ColumnValue {
+function rolledUp(rollup: RelationRollup, rows: readonly Row[], table: Table): ColumnValue {
+    // take the value of the first or last row
+    if (rollup.function === "first" || rollup.function === "last") {
+        const end = endOf(rows, rollup.function, rollup.by, table);
+
+        return end === undefined ? null : (end[rollup.column] ?? null);
+    }
+
     // count every row
+    const { function: measure, column } = rollup;
     if (measure === "count") {
         return rows.length;
     } else if (column === undefined) {
@@ -524,7 +537,11 @@ function measures(query: Level): {
         };
         found.set(`${via}${suffix}`, entry);
         if (measure !== undefined) {
-            entry.values[`${measure.function}(${measure.column})`] = measure;
+            const columns =
+                measure.function === "first" || measure.function === "last"
+                    ? [measure.column, measure.by]
+                    : [measure.column];
+            entry.values[`${measure.function}(${columns.join(", ")})`] = measure;
         }
     };
     const fields = Namespace.fields(query.table, { extras: query.extras ?? {} });
@@ -546,6 +563,11 @@ function measures(query: Level): {
                 throw new TypeError(
                     `rollup '${rollup.function}' over '${rollup.via}' has no column`,
                 );
+            } else if (rollup.function === "first" || rollup.function === "last") {
+                const { by } = rollup;
+                const extreme = rollup.function === "last" ? "max" : "min";
+                use(rollup.via, rollup.where, { function: rollup.function, column, by });
+                use(rollup.via, rollup.where, { function: extreme, column: by });
             } else {
                 use(rollup.via, rollup.where, { function: rollup.function, column });
             }
@@ -687,6 +709,21 @@ function traverse(
     };
 }
 
+/** Find the first or last row by an order column, then the key. */
+function endOf(rows: readonly Row[], end: RollupEnd, by: string, table: Table): Row | undefined {
+    // compare by the order column, then the key
+    const columns = [by, ...table[TABLE].key];
+    const order = (left: Row, right: Row) =>
+        columns
+            .map((column) => Order.missingFirst(left[column] ?? null, right[column] ?? null))
+            .find((compared) => compared !== 0) ?? 0;
+
+    // take the row at the end
+    const sorted = rows.toSorted(order);
+
+    return end === "last" ? sorted.at(-1) : sorted[0];
+}
+
 /** Find a table's first key column. */
 function keyColumnOf(table: Table): string {
     const key = Object.keys(table[TABLE].columns).find((column) =>
@@ -704,6 +741,12 @@ function measured(table: Table, measure: Measure, rows: readonly Row[]): Scalar 
     // count rows
     if (measure.function === "count") {
         return rows.length;
+    }
+    // take the value of the first or last row
+    else if (measure.function === "first" || measure.function === "last") {
+        const end = endOf(rows, measure.function, measure.by, table);
+
+        return Scalar.parse(json(table, measure.column, end?.[measure.column] ?? null));
     }
 
     // measure the present values

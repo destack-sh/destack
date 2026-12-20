@@ -2512,11 +2512,30 @@ export class Replica {
         if (aggregate === undefined) {
             throw new TypeError(`node '${node.name}' predicts groups without an aggregate`);
         }
+        const before = { ...known.values };
         for (const [name, measure] of Object.entries(aggregate.values)) {
             const current = known.values[name] ?? null;
             // count every row
             if (measure.function === "count") {
                 known.values[name] = Number(current ?? 0) + sign;
+                continue;
+            }
+
+            // take an added row past the extreme order
+            if (measure.function === "first" || measure.function === "last") {
+                const direction = measure.function === "last" ? 1 : -1;
+                const extreme = measure.function === "last" ? "max" : "min";
+                const bound = before[Node.measureName(extreme, measure.by)] ?? null;
+                const order = row[measure.by] ?? null;
+                const compared =
+                    bound === null || order === null
+                        ? undefined
+                        : Order.values(order, node.fromJson(measure.by, bound));
+                const isPast = compared === undefined || Math.sign(compared) === direction;
+                if (sign === 1 && order !== null && isPast) {
+                    const value = row[measure.column] ?? null;
+                    known.values[name] = value === null ? null : node.scalar(measure.column, value);
+                }
                 continue;
             }
 
