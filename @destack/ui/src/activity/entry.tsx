@@ -563,7 +563,10 @@ export function ActivitySession(properties: {
 
 /** Render a field to comment, sending its trimmed words and clearing them. */
 export function ActivityComposer(properties: {
+    /** Send the comment's words. */
     readonly onComment: (text: string) => void;
+    /** The other ways to post, beside sending, such as posting an update. */
+    readonly children?: JSX.Element;
 }): JSX.Element {
     // send the form's words, unless blank
     const locale = useLocale();
@@ -583,6 +586,7 @@ export function ActivityComposer(properties: {
                     placeholder={locale().render(t.context("label")`Leave a comment…`)}
                 />
                 <ComposerFooter>
+                    {properties.children}
                     <ComposerSubmit />
                 </ComposerFooter>
             </ComposerFrame>
