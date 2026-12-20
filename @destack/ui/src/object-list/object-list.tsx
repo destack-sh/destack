@@ -140,7 +140,7 @@ const styles = style.create({
     viewport: {
         flexGrow: 1,
         minHeight: 0,
-        maxHeight: "none",
+        height: "auto",
         paddingInline: `calc(${space[4]} - ${space.rowInset})`,
         paddingBlockStart: space[2],
         paddingBlockEnd: space[8],

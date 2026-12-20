@@ -95,7 +95,7 @@ const OVERLAY = ":popover-open, dialog[open]";
 const styles = style.create({
     viewport: {
         position: "relative",
-        maxHeight: `calc(8 * ${size[2]})`,
+        height: `calc(8 * ${size[2]})`,
         overflowY: "auto",
         overscrollBehavior: "contain",
     },
