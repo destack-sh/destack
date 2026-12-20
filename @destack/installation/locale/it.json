@@ -1,0 +1,513 @@
+{
+    "package": "package-01a0c80b-614e-739c-9b50-70e5119010b1",
+    "locale": "it",
+    "messages": {
+        "13zd1ppfrrxu7": {
+            "source": "installation",
+            "context": "label",
+            "locations": ["src/object/revision.ts"],
+            "translation": "installazione"
+        },
+        "14qqswnjag2cm": {
+            "source": "Abort upload",
+            "context": "action",
+            "locations": ["src/object/bucket.ts"],
+            "translation": "Annulla caricamento"
+        },
+        "166vj1833ibqt": {
+            "source": "Push",
+            "context": "action",
+            "locations": ["src/object/build.ts"],
+            "translation": "Invia"
+        },
+        "17iczkneo6ljz": {
+            "source": "Inside Home",
+            "context": "option",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Dentro Home"
+        },
+        "18cv2c7hy52dq": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{symbol}}",
+                "* {{symbols}}"
+            ],
+            "locations": ["src/object/graph.ts"],
+            "translation": ".input {$count :number} .match $count one {{simbolo}} * {{simboli}}"
+        },
+        "194ewq23w4qy7": {
+            "source": "Reconcile",
+            "context": "action",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Riconcilia"
+        },
+        "19ygfnsdy078m": {
+            "source": [".input {$count :number}", ".match $count", "one {{route}}", "* {{routes}}"],
+            "locations": ["src/object/route.ts"],
+            "translation": ".input {$count :number} .match $count one {{percorso}} * {{percorsi}}"
+        },
+        "1b54sougwof5f": {
+            "source": "Apply",
+            "context": "action",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Applica"
+        },
+        "1bkannibfm60y": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{installation}}",
+                "* {{installations}}"
+            ],
+            "locations": ["src/object/installation.ts"],
+            "translation": ".input {$count :number} .match $count one {{installazione}} * {{installazioni}}"
+        },
+        "1enaygoqpohlc": {
+            "source": "In its own frame",
+            "context": "option",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Nel proprio riquadro"
+        },
+        "1fpw0xfngh3zf": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{dependency}}",
+                "* {{dependencies}}"
+            ],
+            "locations": ["src/object/dependency.ts"],
+            "translation": ".input {$count :number} .match $count one {{dipendenza}} * {{dipendenze}}"
+        },
+        "1ioet1jph7jom": {
+            "source": "Delete data",
+            "context": "action",
+            "locations": ["src/object/database.ts"],
+            "translation": "Elimina dati"
+        },
+        "1jg0k09gstmva": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{module}}",
+                "* {{modules}}"
+            ],
+            "locations": ["src/object/graph.ts"],
+            "translation": ".input {$count :number} .match $count one {{modulo}} * {{moduli}}"
+        },
+        "1ncndxuokw9ih": {
+            "source": "Install packages in a space with their dependencies, and apply their resources, bindings and deployments.",
+            "locations": ["src/package.ts"],
+            "translation": "Installa pacchetti in uno spazio con le loro dipendenze e applica risorse, collegamenti e distribuzioni."
+        },
+        "1oowtgrqulo5t": {
+            "source": "Open",
+            "context": "action",
+            "locations": ["src/object/bucket.ts", "src/object/installation.ts"],
+            "translation": "Apri"
+        },
+        "1ppxm7xv0lirm": {
+            "source": "List files",
+            "context": "action",
+            "locations": ["src/object/bucket.ts"],
+            "translation": "Elenca file"
+        },
+        "1r7g10g1psn2k": {
+            "source": "Add",
+            "context": "action",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Aggiungi"
+        },
+        "1s1dmnxioyu4l": {
+            "source": "Snapshot",
+            "context": "action",
+            "locations": ["src/object/transfer.ts"],
+            "translation": "Crea snapshot"
+        },
+        "1sbls12tj6exu": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{reading}}",
+                "* {{readings}}"
+            ],
+            "locations": ["src/object/reading.ts"],
+            "translation": ".input {$count :number} .match $count one {{lettura}} * {{letture}}"
+        },
+        "1slyppe6t1qql": {
+            "source": "package",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "pacchetto"
+        },
+        "1vak460upjtip": {
+            "source": "status",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "stato"
+        },
+        "1ydegyp06b66q": {
+            "source": "The app opens in a moment.",
+            "locations": ["src/error/error.ts"],
+            "translation": "L'app si apre tra un momento."
+        },
+        "1z7nkampdhvyw": {
+            "source": "current",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "attuale"
+        },
+        "1zo1knyriqlmy": {
+            "source": "Set the app's settings to open it.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Imposta le impostazioni dell'app per aprirla."
+        },
+        "23iohwd5fqpe5": {
+            "source": "build",
+            "context": "label",
+            "locations": ["src/object/revision.ts"],
+            "translation": "build"
+        },
+        "24125vwgydyxe": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{catalog}}",
+                "* {{catalogs}}"
+            ],
+            "locations": ["src/object/graph.ts"],
+            "translation": ".input {$count :number} .match $count one {{catalogo}} * {{cataloghi}}"
+        },
+        "2do8qbt69y5zq": {
+            "source": "Deploy",
+            "context": "action",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Distribuisci"
+        },
+        "2hrgk1cgw4hk8": {
+            "source": "Publish your builds under your account",
+            "locations": ["src/package.ts"],
+            "translation": "Pubblicare le tue build con il tuo account"
+        },
+        "2hy9spw7n01lk": {
+            "source": "Follow",
+            "context": "action",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Segui"
+        },
+        "2i0tviouidp9r": {
+            "source": "title",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "titolo"
+        },
+        "2i73u12g1ol50": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{transfer}}",
+                "* {{transfers}}"
+            ],
+            "locations": ["src/object/transfer.ts"],
+            "translation": ".input {$count :number} .match $count one {{trasferimento}} * {{trasferimenti}}"
+        },
+        "2neypl22fzs2k": {
+            "source": "release",
+            "context": "label",
+            "locations": ["src/object/revision.ts"],
+            "translation": "release"
+        },
+        "2on61jqi56j9a": {
+            "source": "Fence",
+            "context": "action",
+            "locations": ["src/object/transfer.ts"],
+            "translation": "Isola"
+        },
+        "2oy8fyg3032ec": {
+            "source": "name",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "nome"
+        },
+        "2pj8stozm9vsj": {
+            "source": "desired",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "desiderato"
+        },
+        "2rpxvv71cfqsa": {
+            "source": "Complete",
+            "context": "action",
+            "locations": ["src/object/transfer.ts"],
+            "translation": "Completa"
+        },
+        "2y7so7vemytqy": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{git storage}}",
+                "* {{git storages}}"
+            ],
+            "locations": ["src/object/git.ts"],
+            "translation": ".input {$count :number} .match $count one {{archivio Git}} * {{archivi Git}}"
+        },
+        "30yvgxq975sqq": {
+            "source": "saved",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "salvato"
+        },
+        "32be5bbi8ncvq": {
+            "source": "Read and change everything you can here.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Leggere e modificare tutto ciò che puoi qui."
+        },
+        "33beocrl1fl6n": {
+            "source": "updates",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "aggiornamenti"
+        },
+        "36kqa7e3ry4c0": {
+            "source": "Publish",
+            "context": "action",
+            "locations": ["src/object/build.ts"],
+            "translation": "Pubblica"
+        },
+        "3ai3qoxih5wfe": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{bucket}}",
+                "* {{buckets}}"
+            ],
+            "locations": ["src/object/bucket.ts"],
+            "translation": ".input {$count :number} .match $count one {{bucket}} * {{bucket}}"
+        },
+        "3cu0h82nrh9gi": {
+            "source": "Create upload",
+            "context": "action",
+            "locations": ["src/object/bucket.ts"],
+            "translation": "Crea caricamento"
+        },
+        "3cyflpgtey00m": {
+            "source": "Its last start failed. It tries again in a moment.",
+            "locations": ["src/error/error.ts"],
+            "translation": "L'ultimo avvio non è riuscito. Riprova tra un momento."
+        },
+        "3dex8danko8d9": {
+            "source": "Stack",
+            "context": "title",
+            "locations": ["src/package.ts"],
+            "translation": "Stack"
+        },
+        "3likbb8dq1bo2": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{snapshot}}",
+                "* {{snapshots}}"
+            ],
+            "locations": ["src/object/snapshot.ts"],
+            "translation": ".input {$count :number} .match $count one {{snapshot}} * {{snapshot}}"
+        },
+        "3ojt9y666xago": {
+            "source": "Compile",
+            "context": "title",
+            "locations": ["src/object/build.ts"],
+            "translation": "Compila"
+        },
+        "3pjbsa6be6ire": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{mail service}}",
+                "* {{mail services}}"
+            ],
+            "locations": ["src/object/mail.ts"],
+            "translation": ".input {$count :number} .match $count one {{servizio di posta}} * {{servizi di posta}}"
+        },
+        "3rmlbf0u43tky": {
+            "source": [".input {$count :number}", ".match $count", "one {{build}}", "* {{builds}}"],
+            "locations": ["src/object/build.ts"],
+            "translation": ".input {$count :number} .match $count one {{build}} * {{build}}"
+        },
+        "3u7llg40vupbx": {
+            "source": "Stop",
+            "context": "action",
+            "locations": ["src/object/instance.ts"],
+            "translation": "Interrompi"
+        },
+        "4126m23xcrur": {
+            "source": "Complete upload",
+            "context": "action",
+            "locations": ["src/object/bucket.ts"],
+            "translation": "Completa caricamento"
+        },
+        "7if66wxqcr2q": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{declaration}}",
+                "* {{declarations}}"
+            ],
+            "locations": ["src/object/graph.ts"],
+            "translation": ".input {$count :number} .match $count one {{dichiarazione}} * {{dichiarazioni}}"
+        },
+        "8nbvzknb5kmy": {
+            "source": "Plan",
+            "context": "action",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Pianifica"
+        },
+        "8nlz4upc1suh": {
+            "source": "Read file",
+            "context": "action",
+            "locations": ["src/object/bucket.ts"],
+            "translation": "Leggi file"
+        },
+        "913nfw92dmkt": {
+            "source": "Declare",
+            "context": "action",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Dichiara"
+        },
+        "albldwohw2fg": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{deployment}}",
+                "* {{deployments}}"
+            ],
+            "locations": ["src/object/deployment.ts"],
+            "translation": ".input {$count :number} .match $count one {{distribuzione}} * {{distribuzioni}}"
+        },
+        "an966z2hflwp": {
+            "source": "Upload part",
+            "context": "action",
+            "locations": ["src/object/bucket.ts"],
+            "translation": "Carica parte"
+        },
+        "b0hxn918wjgv": {
+            "source": "Its changes wait for approval.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Le sue modifiche attendono l'approvazione."
+        },
+        "cya7m9m0glqm": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{restore}}",
+                "* {{restores}}"
+            ],
+            "locations": ["src/object/snapshot.ts"],
+            "translation": ".input {$count :number} .match $count one {{ripristino}} * {{ripristini}}"
+        },
+        "dkjltc17emqx": {
+            "source": "runs",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "esecuzioni"
+        },
+        "g0htjesqnk0y": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{installation revision}}",
+                "* {{installation revisions}}"
+            ],
+            "locations": ["src/object/revision.ts"],
+            "translation": ".input {$count :number} .match $count one {{revisione dell'installazione}} * {{revisioni dell'installazione}}"
+        },
+        "l2d4hz2ynpd1": {
+            "source": "See the titles of everything you can read here.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Vedere i titoli di tutto ciò che puoi leggere qui."
+        },
+        "lyxifwc8btbw": {
+            "source": "Open apps",
+            "context": "option",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Apri app"
+        },
+        "mgil7cf1fbgb": {
+            "source": "The app has no release yet.",
+            "locations": ["src/error/error.ts"],
+            "translation": "L'app non ha ancora una release."
+        },
+        "pdeifu9o6r5d": {
+            "source": "Install, update and remove apps in this space",
+            "locations": ["src/package.ts"],
+            "translation": "Installare, aggiornare e rimuovere app in questo spazio"
+        },
+        "q0uab499m9j0": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{instance}}",
+                "* {{instances}}"
+            ],
+            "locations": ["src/object/instance.ts"],
+            "translation": ".input {$count :number} .match $count one {{istanza}} * {{istanze}}"
+        },
+        "qni7q8kqq236": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{usage record}}",
+                "* {{usage records}}"
+            ],
+            "locations": ["src/object/usage.ts"],
+            "translation": ".input {$count :number} .match $count one {{record di utilizzo}} * {{record di utilizzo}}"
+        },
+        "rta0d4ew5vyb": {
+            "source": "Cancel",
+            "context": "action",
+            "locations": ["src/object/transfer.ts"],
+            "translation": "Annulla"
+        },
+        "sy3my7nn0uw7": {
+            "source": "parent",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "elemento padre"
+        },
+        "u3wuxywryzd1": {
+            "source": "Remove",
+            "context": "action",
+            "locations": ["src/object/bucket.ts"],
+            "translation": "Rimuovi"
+        },
+        "valegblxfj3s": {
+            "source": "Compile build",
+            "context": "title",
+            "locations": ["src/object/build.ts"],
+            "translation": "Compila build"
+        },
+        "xeqn5ofo09g8": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{socket}}",
+                "* {{sockets}}"
+            ],
+            "locations": ["src/object/socket.ts"],
+            "translation": ".input {$count :number} .match $count one {{socket}} * {{socket}}"
+        },
+        "z3hbertax6mf": {
+            "source": "The app cannot run. Open Apps to check it.",
+            "locations": ["src/error/error.ts"],
+            "translation": "L'app non può essere eseguita. Apri App per controllarla."
+        },
+        "zl0n0x0c50g8": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{database}}",
+                "* {{databases}}"
+            ],
+            "locations": ["src/object/database.ts"],
+            "translation": ".input {$count :number} .match $count one {{database}} * {{database}}"
+        }
+    }
+}
