@@ -33,6 +33,9 @@ import { REASONS, type Reason, Subscription, subscription } from "../object/subs
 /** The principal kinds a mention notifies. */
 const PRINCIPALS = [principal.user, principal.agent];
 
+/** The principals one page of a set's members reads: 1000 keys of about 100 bytes, some 100 KB. */
+const MEMBERS = 1000;
+
 /** The default collapse window: a quarter hour, the default email delay. */
 const COLLAPSE: Duration = { minutes: 15 };
 
@@ -541,8 +544,16 @@ export class NotificationType {
         const nodes = await context.read(textNode).findMany({
             where: { parent: { packageId, type, id }, type: "mention" },
         });
-        const found = nodes
-            .map(({ value }) => Subject.parse(value))
+        const mentions = nodes.map(({ value }) => Subject.parse(value));
+
+        // notify each mentioned principal, and the members of each mentioned set
+        const expanded = await Promise.all(
+            mentions.map(async (subject) =>
+                subject.relation === undefined ? [subject] : await this.#members(context, subject),
+            ),
+        );
+        const found = expanded
+            .flat()
             .filter((subject) => PRINCIPALS.some((kind) => kind.is(subject)));
 
         // leave out people notified before
@@ -558,6 +569,26 @@ export class NotificationType {
         const unique = new Map(found.map((subject) => [Subject.key(subject), subject]));
 
         return [...unique.values()].filter((subject) => !known.has(Subject.key(subject)));
+    }
+
+    /** Read every principal in a subject set, through its nested sets, page by page. */
+    async #members(context: MethodCall, set: Subject): Promise<Subject[]> {
+        const members: Subject[] = [];
+        for (let after: string | undefined, isDone = false; !isDone;) {
+            // read the next page after the last member
+            const page = await context.expand(set, {
+                ...(after === undefined ? {} : { after }),
+                limit: MEMBERS,
+            });
+            members.push(...page);
+
+            // stop after a short page
+            const last = page.at(-1);
+            isDone = page.length < MEMBERS || last === undefined;
+            after = last === undefined ? undefined : Subject.key(last);
+        }
+
+        return members;
     }
 
     /** Read a source's holders and ancestors, nearest first. */

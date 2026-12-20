@@ -14,7 +14,8 @@ import {
     Shape,
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
-import { Account, account, space } from "@destack/account/object";
+import { Account, account, group, space } from "@destack/account/object";
+import accountPackage from "@destack/account/package";
 import { subjectContext } from "@destack/object/test";
 import { decrypt } from "@destack/message/test";
 
@@ -430,4 +431,48 @@ test("deliver mentions", async () => {
         }),
     );
     expect((await fixture.inbox("bob")).unread()).toBe(0);
+});
+
+test("notify a mentioned group's members", async () => {
+    await using fixture = await TestNotification.open();
+    await fixture.join("bob");
+    await fixture.join("carol");
+
+    // make bob and carol the members of the account's design group
+    const owner = fixture.space.owner;
+    const design = await owner.client(accountPackage).group.create({
+        scope: fixture.space.account,
+        name: "Design",
+    });
+    const team = group.reference(fixture.space.account, design.id);
+    for (const person of ["bob", "carol"] as const) {
+        await owner.client(objectPackage).relationship.create({
+            scope: fixture.space.account,
+            object: team,
+            relation: "member",
+            subject: fixture.subject(person),
+        });
+    }
+
+    // share a document with the group, then mention the group on it
+    const members = { ...team, relation: "member" };
+    const plan = await fixture.call(
+        "alice",
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
+    );
+    await fixture.call(
+        "alice",
+        document.call("grant", {
+            ...fixture.scope,
+            id: plan.id,
+            relation: "viewer",
+            subject: members,
+        }),
+    );
+    await fixture.call("alice", remark(fixture.scope, plan.id, ", a question", [members]));
+    await fixture.simulation.idle();
+
+    // notify each member once, and nobody else
+    const unread = async (person: Person) => (await fixture.inbox(person)).unread();
+    expect([await unread("bob"), await unread("carol"), await unread("dave")]).toEqual([1, 1, 0]);
 });
