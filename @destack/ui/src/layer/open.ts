@@ -160,14 +160,19 @@ export class OpenState<Payload = unknown> {
                 (this.#root === undefined ? undefined : { element: this.#root, payload: undefined })
             );
         };
-        this.isOpen = createMemo(() => (properties.open === undefined ? own() : properties.open));
+        this.isOpen = () => (properties.open === undefined ? own() : properties.open);
         this.#setOwn = setOwn;
         this.#properties = properties;
 
         // keep the content on the page from opening until the exit motion of that open ends
         this.#opens = createMemo((opens: number = 0) => (this.isOpen() ? opens + 1 : opens));
         const [exited, setExited] = createSignal(0, { ownedWrite: true });
-        this.isPresent = () => this.isOpen() || exited() !== this.#opens();
+        this.isPresent = () => {
+            // count every open, which an open read first would skip
+            const opens = this.#opens();
+
+            return this.isOpen() || exited() !== opens;
+        };
         this.#setExited = setExited;
     }
 
