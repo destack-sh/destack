@@ -35,6 +35,7 @@ export { expiring, Expiring, type ExpiryRule } from "./expiring.ts";
 export { published, Published, type PublishedDefinition } from "./published.ts";
 export {
     presentable,
+    presentableTrait,
     Presentable,
     type PresentableDefinition,
     Cover,
