@@ -7,7 +7,10 @@ import {
     type VerificationRow,
     type VerificationState,
 } from "@destack/object";
+import type { IconName } from "@destack/icon";
+import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
+import { swatches } from "@destack/theme/swatch";
 import {
     createSignal,
     For,
@@ -20,6 +23,7 @@ import {
     useNow,
 } from "@destack/view";
 import { Badge } from "../badge/index.ts";
+import { Button } from "../button/index.ts";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -27,6 +31,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "../dropdown-menu/index.ts";
+import { Icon } from "../icon/index.ts";
 
 /** The days a person verifies an object for from its menu: a month and a quarter. */
 const VERIFY_DAYS = [30, 90] as const;
@@ -44,6 +49,20 @@ const STATE_HUES: { readonly [State in BadgeState]: Hue } = {
     flagged: "red",
 };
 
+/** The icon each badge state shows by its words in a header. */
+const STATE_ICONS: { readonly [State in BadgeState]: IconName } = {
+    verified: "badge-check",
+    expired: "timer-off",
+    flagged: "flag",
+};
+
+/** The styles of a verification: its icon in its state's hue. */
+const styles = style.create({
+    icon: (hue: string) => ({
+        color: hue,
+    }),
+});
+
 /** The words each state shows, the verified one apart since it may run until a date. */
 const STATE_TITLES: { readonly [State in Exclude<BadgeState, "verified">]: Message } = {
     expired: t.context("label")`Verification expired`,
@@ -58,7 +77,7 @@ export interface ObjectVerificationProperties {
     readonly row: ObjectRow & VerificationRow;
 }
 
-/** Render a verified, expired or flagged object's state, which opens a menu to change it. */
+/** Render an object's verification as a header button, which opens a menu to change it. */
 export function ObjectVerification(properties: ObjectVerificationProperties): JSX.Element {
     // read the state once the time is known, and run each method where the badge is
     const locale = useLocale();
@@ -89,15 +108,13 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
                     {/* State */}
                     <DropdownMenuTrigger
                         render={(attributes) => (
-                            <Badge
-                                {...attributes}
-                                ref={anchor}
-                                variant="soft"
-                                color={STATE_HUES[each()]}
-                                render={(button) => <button {...button} type="button" />}
-                            >
+                            <Button {...attributes} ref={anchor} variant="ghost" size="sm">
+                                <Icon
+                                    icon={STATE_ICONS[each()]}
+                                    xstyle={styles.icon(swatches[STATE_HUES[each()]].text)}
+                                />
                                 {titleOf(each(), properties.row, locale())}
-                            </Badge>
+                            </Button>
                         )}
                     />
 
