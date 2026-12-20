@@ -7713,6 +7713,12 @@
             "locations": ["src/event-calendar/state.ts"],
             "translation": "Lijst"
         },
+        "k21v7j47jkqi": {
+            "source": "changed to",
+            "context": "label",
+            "locations": ["src/activity/activity.tsx"],
+            "translation": "gewijzigd naar"
+        },
         "k44z5mw2clrt": {
             "source": "New",
             "context": "action",

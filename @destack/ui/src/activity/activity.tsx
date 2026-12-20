@@ -4,6 +4,7 @@ import type { IconName } from "@destack/icon/name";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Value } from "../value-field/index.ts";
+import { VisuallyHidden } from "../visually-hidden/index.ts";
 import { swatches } from "@destack/theme/swatch";
 import type { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -11,7 +12,7 @@ import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { surfaces } from "@destack/theme/surface.stylex";
-import { createContext, For, type JSX, omit, useContext, useLocale } from "@destack/view";
+import { createContext, For, type JSX, omit, Show, useContext, useLocale } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
@@ -52,6 +53,10 @@ const styles = style.create({
     change: {
         // flow its words and values into the line
         display: "contents",
+        color: color.mutedForeground,
+    },
+    // write a change's field and arrow quieter than its values
+    quiet: {
         color: color.mutedForeground,
     },
     // mark a value among the words
@@ -384,17 +389,75 @@ export interface ActivityChangeProperties {
     readonly properties: Readonly<Record<string, Field>>;
 }
 
-/** Render one change of a revision in words, each value as its field draws it. */
+/** Render one change of a revision: a field's name and values, else its words. */
 export function ActivityChange(properties: ActivityChangeProperties): JSX.Element {
     const locale = useLocale();
 
+    // read the changed field's name and type, where the change is to a field
+    const fieldChange = () => {
+        // skip a change that sets no field, such as a creation
+        const { line } = properties;
+        if (!("field" in line) || !("after" in line)) {
+            return undefined;
+        }
+
+        // read its name from the property, else the type
+        const label =
+            properties.properties[line.field]?.label ?? properties.object.label(line.field);
+        const type = properties.object.valueType(line.field, properties.properties);
+
+        return label === undefined
+            ? undefined
+            : { line, type, label: locale().capitalize(locale().render(label)) };
+    };
+
     return (
         <span data-slot="activity-change" {...style.attrs(styles.change)}>
-            <For each={[...locale().renderToParts(properties.line.message)]} keyed={false}>
-                {(part) => (
-                    <>{placed(part(), properties.object, properties.line, properties.properties)}</>
+            <Show
+                when={fieldChange()}
+                fallback={
+                    <For each={[...locale().renderToParts(properties.line.message)]} keyed={false}>
+                        {(part) => (
+                            <>
+                                {placed(
+                                    part(),
+                                    properties.object,
+                                    properties.line,
+                                    properties.properties,
+                                )}
+                            </>
+                        )}
+                    </For>
+                }
+            >
+                {(changed) => (
+                    <>
+                        {/* Field */}
+                        <span {...style.attrs(styles.quiet)}>{changed().label}</span>{" "}
+                        {/* Value before, then an arrow that reads as "to" */}
+                        <Show when={changed().line.before ?? undefined}>
+                            {(before) => (
+                                <>
+                                    <ActivityValue>
+                                        <Value type={changed().type} value={before()} />
+                                    </ActivityValue>{" "}
+                                    <Icon icon="arrow-right" xstyle={styles.quiet} />
+                                    <VisuallyHidden>
+                                        {locale().render(t.context("label")`changed to`)}
+                                    </VisuallyHidden>{" "}
+                                </>
+                            )}
+                        </Show>
+                        {/* Value after */}
+                        <ActivityValue>
+                            <Value
+                                type={changed().type}
+                                value={changed().line.after ?? undefined}
+                            />
+                        </ActivityValue>
+                    </>
                 )}
-            </For>
+            </Show>
         </span>
     );
 }

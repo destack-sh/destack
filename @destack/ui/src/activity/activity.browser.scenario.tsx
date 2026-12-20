@@ -145,10 +145,10 @@ export const activityRevisions = defineScenario({
         {
             texts: { css: "[data-slot=activity-change]" },
             is: [
-                "changed status from Doing to Done",
-                "changed title from Price the plans to Price the annual plan",
-                "set estimate to 3",
-                "changed status from Todo to Doing",
+                "Status Doing changed to Done",
+                "Title Price the plans changed to Price the annual plan",
+                "Estimate 3",
+                "Status Todo changed to Doing",
                 "created task",
             ],
         },
