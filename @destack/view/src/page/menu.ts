@@ -1,5 +1,5 @@
 import { IconName } from "@destack/icon";
-import { Shortcut } from "@destack/locale";
+import { type Localization, Shortcut } from "@destack/locale";
 import {
     type Action,
     ActionInputDescription,
@@ -11,7 +11,7 @@ import {
 } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
 import { SwatchName } from "@destack/style";
-import { type JsonValue, present, schema } from "@destack/schema";
+import { JsonValue, present, schema } from "@destack/schema";
 import { type Accessor, createMemo, mapArray } from "solid-js";
 import type { ActionRegistry } from "./action.ts";
 import { useLocale } from "./locale.ts";
@@ -122,6 +122,8 @@ export interface MenuSource {
     readonly run: (entry: MenuEntry, value: JsonValue | undefined) => void;
     /** Show what an entry would do with a value of its input, or stop showing it at undefined. */
     readonly preview: (entry: MenuEntry, value: JsonValue | undefined) => void;
+    /** Write the command that runs an entry, with its input's value where it asks for one. */
+    readonly command: (entry: MenuEntry, value: JsonValue | undefined) => Promise<string>;
 }
 
 /** The input of an entry as a submenu follows it. */
@@ -149,6 +151,8 @@ export class PageMenu implements MenuSource {
     readonly #listed: Accessor<ReadonlyMap<string, Action>>;
     /** The values given, the rest from where it runs. */
     readonly #given: Partial<ValuesOf<ActionInputs>>;
+    /** The language commands write dates in. */
+    readonly #locale: Accessor<Localization>;
     /** Stop the preview showing, absent while none shows. */
     #stop: (() => void) | undefined;
 
@@ -172,6 +176,7 @@ export class PageMenu implements MenuSource {
 
         // describe each action in its own memo
         const locale = useLocale();
+        this.#locale = locale;
         const described = mapArray(
             () => [...this.#listed().values()],
             (action) => createMemo(() => actions.entry(action, element(), locale(), given)),
@@ -226,6 +231,18 @@ export class PageMenu implements MenuSource {
             const action = this.#action(entry);
             this.#stop = this.#actions.preview(action, this.#element(), this.#values(entry, value));
         }
+    }
+
+    /** Write the command that runs an entry where the menu is, with its input's value. */
+    async command(entry: MenuEntry, value: JsonValue | undefined): Promise<string> {
+        const values = JsonValue.object(this.#values(entry, value));
+
+        return await this.#actions.command(
+            this.#action(entry),
+            this.#element(),
+            values,
+            this.#locale(),
+        );
     }
 
     /** Give a value under the input it answers, beside the values given. */

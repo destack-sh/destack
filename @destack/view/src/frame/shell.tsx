@@ -185,6 +185,8 @@ export class Shell {
             "menu.follow": ({ action, text }) => this.#menu?.follow(action, text),
             "menu.run": ({ action, value }) => this.#menu?.run(action, value),
             "menu.preview": ({ action, value }) => this.#menu?.preview(action, value ?? undefined),
+            "menu.command": async ({ action, value }) =>
+                await present(this.#menu, "the app's open menu").command(action, value),
             "lifecycle.set": ({ state }) => void setLifecycle(state),
             "setting.preview": ({ values }) => preview.replace(values),
             "sync.dismiss": async ({ id }) => {
@@ -648,6 +650,16 @@ class ShellMenu {
         if (entry !== undefined) {
             this.#source.preview(entry, value);
         }
+    }
+
+    /** Write the command that runs an entry, refusing one the app no longer lists. */
+    async command(action: DeclarationReference, value: JsonValue | undefined): Promise<string> {
+        const entry = present(
+            this.#entry(action),
+            `the menu entry '${DeclarationReference.key(action)}'`,
+        );
+
+        return await this.#source.command(entry, value);
     }
 
     /** Stop serving the menu and every input it follows; closing it again does nothing more. */

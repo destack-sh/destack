@@ -15,7 +15,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 26, oldest: 26 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 27, oldest: 27 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -284,6 +284,15 @@ export const FRAME_METHODS = {
             action: DeclarationReference,
             value: schema.json().nullable(),
         }),
+    }),
+    /** Write the command that runs an entry of the app's open menu, with its input's value. */
+    "menu.command": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({
+            action: DeclarationReference,
+            value: schema.json().exactOptional(),
+        }),
+        result: schema.string(),
     }),
     /** Remove a refused change of the app once its person dismisses it. */
     "sync.dismiss": FrameMethod.define({

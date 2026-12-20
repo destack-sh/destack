@@ -106,6 +106,14 @@ export class FrameMenu implements MenuSource {
         this.#channel.notify("menu.preview", { action: entry.action, value: value ?? null });
     }
 
+    /** Write the command that runs an entry in the app. */
+    async command(entry: MenuEntry, value: JsonValue | undefined): Promise<string> {
+        return await this.#channel.request("menu.command", {
+            action: entry.action,
+            ...(value === undefined ? {} : { value }),
+        });
+    }
+
     /** Close the menu, answering the app; closing it again does nothing more. */
     close(): void {
         this.#closed();

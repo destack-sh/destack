@@ -191,6 +191,7 @@ function connect(
             "menu.follow": () => undefined,
             "menu.run": () => undefined,
             "menu.preview": () => undefined,
+            "menu.command": () => "",
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
             "app.set": (shown) => void called.apps.push(shown),
             "appearance.set": () => undefined,
