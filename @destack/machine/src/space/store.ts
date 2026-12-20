@@ -2,8 +2,8 @@ import accountPackage from "@destack/account/package";
 import { Entitlement } from "@destack/finance/object";
 import { installation, ObjectBindingKind, type SpaceProvider } from "@destack/installation/object";
 import { KNOWN_TYPES } from "@destack/installation/stack";
-import { and, eq, isNull } from "@destack/db";
-import type { ControllerSet } from "@destack/db/database";
+import { and, eq, isNull, TABLE } from "@destack/db";
+import type { ControllerSet, Snapshot } from "@destack/db/database";
 import { principal } from "@destack/access";
 import * as accountObject from "@destack/account/object";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -115,25 +115,50 @@ export class SpaceStore {
             // open the release the space runs, or the version a value names
             release: (view, scope, packageId, version) =>
                 space.release(view, schema.identifier("space").parse(scope), packageId, version),
-            // root the chain at the space's placement
-            chain: async (view) => {
-                // read where the space is placed, and whether it moves here
+            // root the chain at the space's placement, cached by placement table version
+            chain: (() => {
+                // key the cached chain by the placement table's version
                 const served = schema.identifier("space").parse(space.principal.id);
-                const row = await view
-                    .read(accountObject.placement.table)
-                    .findFirst({ where: { space: { id: served } } });
-                const isHere =
-                    row?.machine.id === space.machine.id || row?.target?.id === space.machine.id;
+                const placementTable = accountObject.placement.table[TABLE].sqlName;
+                let cached:
+                    | {
+                          readonly version: number;
+                          readonly value:
+                              | { readonly kind: "home"; readonly parent: string }
+                              | { readonly kind: "pending" }
+                              | undefined;
+                      }
+                    | undefined;
 
-                // pick the chain's place from the placement
-                if (row !== undefined && isHere) {
-                    return { kind: "home", parent: row.scope };
-                } else if (row === undefined && start.role === "primary") {
-                    return { kind: "pending" };
-                }
+                return async (view: Snapshot) => {
+                    // reuse the cached chain when the placement table has not changed
+                    const [version] = space.database.cacheVersions([placementTable]) ?? [];
+                    if (version !== undefined && cached?.version === version) {
+                        return cached.value;
+                    }
 
-                return undefined;
-            },
+                    // read where the space is placed, and whether it moves here
+                    const row = await view
+                        .read(accountObject.placement.table)
+                        .findFirst({ where: { space: { id: served } } });
+                    const isHere =
+                        row?.machine.id === space.machine.id ||
+                        row?.target?.id === space.machine.id;
+
+                    // pick the chain's place from the placement
+                    const value =
+                        row !== undefined && isHere
+                            ? ({ kind: "home", parent: row.scope } as const)
+                            : row === undefined && start.role === "primary"
+                              ? ({ kind: "pending" } as const)
+                              : undefined;
+                    if (version !== undefined) {
+                        cached = { version, value };
+                    }
+
+                    return value;
+                };
+            })(),
             // send through the remote and the scopes' homes, apart from a leaving space
             ...(start.role === "leaving"
                 ? {}
