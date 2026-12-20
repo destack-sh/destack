@@ -10,6 +10,7 @@ import {
     ActionRegistry,
     createEffect,
     type JSX,
+    onCleanup,
     onSettled,
     Show,
     untrack,
@@ -20,8 +21,12 @@ import {
 } from "@destack/view";
 import * as style from "@destack/style";
 import { isFocusFree } from "@destack/view/primitives/focus";
+import { debounce } from "@destack/view/primitives/scheduled";
 import { color } from "@destack/theme/tokens.stylex";
-import { TextEditor, TextEditorContent } from "../text-editor/index.ts";
+import { TextEditor, TextEditorContent, useTextEditor } from "../text-editor/index.ts";
+
+/** How long typing pauses before a title writes, past the ~200 ms between keys of steady typing. */
+const TITLE_PAUSE = 500;
 
 /** The styles of an object's title. */
 const styles = style.create({
@@ -112,6 +117,7 @@ function TitleEditor(properties: {
     // read the object's type and its title field, which stay for the editor's lifetime
     const { object, titled, isAutofocus } = untrack(() => ({ ...properties }));
     const appearance = useAppearance(object);
+    const { clock } = useEnvironment();
 
     // write the field through its action where the title is, and report a failed write
     const actions = useActions();
@@ -147,19 +153,42 @@ function TitleEditor(properties: {
         }
     });
 
-    // write the draft as the focus leaves
-    const commit = () => {
+    // write a changed draft, never an empty required one
+    const isEmptied = () => draft().trim() === "" && required && !isDefault;
+    const save = () => {
         const value = draft().trim();
-
-        // put back a required title left empty
-        if (value === "" && required && !isDefault) {
-            text.replace(stored());
-        }
-        // write a changed title, null for an empty optional one
-        else if (value !== stored()) {
+        if (value !== stored() && !isEmptied()) {
             write(name, !required && value === "" ? null : value);
         }
     };
+
+    // write the draft as typing pauses
+    const paused = debounce(save, TITLE_PAUSE, clock);
+    const type = () => {
+        if (isEditing()) {
+            paused();
+        }
+    };
+
+    // write the draft as the focus leaves
+    const commit = () => {
+        paused.clear();
+
+        // put back a required title left empty
+        if (isEmptied()) {
+            text.replace(stored());
+        }
+        // write a changed title
+        else {
+            save();
+        }
+    };
+
+    // write the draft as the editor goes, where the focus never left it
+    onCleanup(() => {
+        paused.clear();
+        save();
+    });
 
     // take the focus once shown, unless a field has it
     onSettled(() => {
@@ -185,9 +214,22 @@ function TitleEditor(properties: {
                     autofocus={isAutofocus}
                     xstyle={styles.content}
                 />
+                <TitleTyping onType={type} />
             </TextEditor>
         </div>
     );
+}
+
+/** Report each edit of a title's text, as its editor follows them. */
+function TitleTyping(properties: {
+    /** Take an edit. */
+    readonly onType: () => void;
+}): JSX.Element {
+    // follow the editor's text past its first value
+    const editor = useTextEditor();
+    createEffect(editor.rope, () => properties.onType(), { defer: true });
+
+    return null;
 }
 
 /** Leave a title on Enter or Escape, keeping what the person typed. */
