@@ -21,7 +21,15 @@ const BundleLocation = schema.object({
 
 /** The errors a Rolldown bundle failure aggregates. */
 const BundleErrors = schema
-    .array(schema.looseObject({ message: schema.string(), loc: BundleLocation.exactOptional() }))
+    .array(
+        schema.looseObject({
+            message: schema.string(),
+            loc: BundleLocation.exactOptional(),
+            id: schema.string().exactOptional(),
+            plugin: schema.string().exactOptional(),
+            hook: schema.string().exactOptional(),
+        }),
+    )
     .min(1);
 
 /** The build package's failures, each reason with the call error code it answers. */
@@ -142,17 +150,14 @@ export function bundleFailureOf(error: unknown, directory: string): Error {
     return BuildError.of("BUNDLE_INVALID", reasons.join("\n"), { cause: error });
 }
 
-/** Read a bundle error, a located one as its place and first telling line, past its code frame. */
-function locate(
-    entry: {
-        readonly message: string;
-        readonly loc?: schema.Infer<typeof BundleLocation>;
-    },
-    directory: string,
-): string {
-    // keep an error of the whole bundle as it is
+/** Read a bundle error as its place, module or hook, and its first telling line. */
+function locate(entry: schema.Infer<typeof BundleErrors>[number], directory: string): string {
+    // name the module and the plugin's hook of an error without a place, or keep one of the whole bundle
     if (entry.loc === undefined) {
-        return entry.message;
+        const module = entry.id === undefined ? undefined : relative(directory, entry.id);
+        const parts = [module, entry.plugin, entry.hook, entry.message];
+
+        return parts.filter((part) => part !== undefined).join(": ");
     }
 
     // skip a heading line that only counts the errors under it, and the code frame after the reason
