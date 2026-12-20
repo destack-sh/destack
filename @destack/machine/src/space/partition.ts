@@ -19,7 +19,7 @@ import {
     StoreProvider,
 } from "@destack/installation/object";
 import { TelemetryScope } from "@destack/telemetry";
-import { repository } from "@destack/registry/object";
+import * as registryObject from "@destack/registry/object";
 import { findOwnerHome } from "../machine/registry.ts";
 import type * as packageRuntime from "@destack/package/runtime";
 import { and, eq, isNotNull, TABLE } from "@destack/db";
@@ -128,6 +128,7 @@ import {
     nth,
     present,
     schema,
+    Version,
 } from "@destack/schema";
 import { REQUEST_LIFETIME_MILLISECONDS, Scope, Subject, type Subscription } from "@destack/sync";
 import type * as sync from "@destack/sync";
@@ -3139,11 +3140,35 @@ export class SpacePartition {
         // push the image and publish the account's packages in it, for the caller under the grant the space asks
         const home = Account.home(account.id);
         const session = this.session(this.onBehalfOf(caller, requested));
-        await this.machine.cache.push(store, image, account.id, session.fetch(registryPackage.id));
         const registry = session.client(registryPackage, {
             partition: home,
             url: this.machine.directory,
         });
+
+        // skip pushing and releasing when the image matches the newest unyanked release in this home
+        const read = await store.image(image);
+        const root = await store.get(read.root);
+        if (this.id === home && BuildManifest.isPackage(root)) {
+            const published = await this.database
+                .snapshot()
+                .read(registryObject.release.table)
+                .findMany({ where: { parent: { id: root.package.id } } });
+            const newest = published.toSorted((left, right) =>
+                Version.compare(right.version, left.version),
+            )[0];
+            if (newest !== undefined && newest.yankedAt === null) {
+                const asNewest = await BuildImage.atVersion(
+                    read,
+                    root,
+                    Version.parse(newest.version),
+                    this.machine.environment.crypto,
+                );
+                if (asNewest === newest.image) {
+                    return [];
+                }
+            }
+        }
+        await this.machine.cache.push(store, image, account.id, session.fetch(registryPackage.id));
         const published = await registry.package.publish({
             spaceId: home,
             account,
@@ -3157,7 +3182,7 @@ export class SpacePartition {
 
     /** Lease a repository to read as the space, at the home of the account owning it. */
     async lease(repositoryId: Identifier<"repository">): Promise<Lease> {
-        const home = await findOwnerHome(this.machine, repository, repositoryId);
+        const home = await findOwnerHome(this.machine, registryObject.repository, repositoryId);
 
         return this.#registry(home).repository.pull({ spaceId: home, id: repositoryId });
     }
