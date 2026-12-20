@@ -653,6 +653,25 @@ test("read the public identifier", () => {
     }).toEqual({ issue: "TRK-214", order: "#1001", invoice: "INV-TRK-7", draft: "invoice-2" });
 });
 
+test("mark a bare number with #", () => {
+    // declare campaigns numbered without a prefix or key
+    const campaign = defineObject({
+        name: "campaign",
+        plural: "campaigns",
+        title: t`${plural(argument("count"), { one: "campaign", other: "campaigns" })}`,
+        scope: space,
+        fields: { title: field.string() },
+        traits: [numbered(), presentable({ title: "title" })],
+    });
+
+    expect({
+        shown: ObjectAppearance.identifier(campaign, { id: "campaign-1", number: 12 }),
+        marked: Numbered.parse(campaign, "#12"),
+        bare: Numbered.parse(campaign, "12"),
+        other: Numbered.parse(campaign, "x12"),
+    }).toEqual({ shown: "#12", marked: 12, bare: 12, other: undefined });
+});
+
 test("keep a key on the face", () => {
     // declare presentable tickets keyed by their project
     const keyed = defineObject({

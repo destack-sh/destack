@@ -9,6 +9,9 @@ import type { ObjectDefinition, ObjectType } from "../object/object.ts";
 import type { ObjectStore } from "../server/store.ts";
 import { type Erasure, type TraitBehavior, callableTrait, derivePermissions } from "./trait.ts";
 
+/** The mark before an identifier without a prefix or key, such as "#12". */
+const NUMBER_MARK = "#";
+
 /** The permission whose holders set numbers themselves, as an import keeping its numbers. */
 const ASSIGN = "assign";
 
@@ -469,12 +472,21 @@ export const Numbered = {
 
     /** Read the pattern identifiers follow: the prefix, any key and "-", then a whole number. */
     pattern(numbering: Numbering): RegExp {
-        return new RegExp(`^${RegExp.escape(numbering.prefix ?? "")}(?:.+-)?([1-9][0-9]*)$`, "u");
+        // match a bare number with or without its "#"
+        const prefix =
+            numbering.prefix === undefined
+                ? `${RegExp.escape(NUMBER_MARK)}?`
+                : RegExp.escape(numbering.prefix);
+
+        return new RegExp(`^${prefix}(?:.+-)?([1-9][0-9]*)$`, "u");
     },
 
-    /** Format an identifier: the prefix, the key, and the number. */
+    /** Format an identifier: the prefix, the key, and the number, as "#12" without either. */
     format(numbering: Numbering, key: string | undefined, number: number): string {
-        return `${numbering.prefix ?? ""}${key === undefined ? "" : `${key}-`}${number}`;
+        // mark a bare number with "#"
+        const prefix = numbering.prefix ?? (key === undefined ? NUMBER_MARK : "");
+
+        return `${prefix}${key === undefined ? "" : `${key}-`}${number}`;
     },
 
     /** Read the type whose key starts identifiers, absent for identifiers without a key. */
