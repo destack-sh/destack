@@ -1,9 +1,9 @@
-import { none } from "@destack/access";
+import { none, principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field } from "@destack/object";
 import { Scope } from "@destack/sync";
-import { expect, test } from "@destack/test";
-import { ActionRegistry } from "@destack/view";
+import { expect, onTestFinished, test } from "@destack/test";
+import { ActionHost, ActionRegistry } from "@destack/view";
 import { render, wait } from "@destack/view/test";
 import { ObjectProperty, ObjectPropertyLines } from "./index.ts";
 
@@ -54,8 +54,26 @@ test("pair neighbouring numbers into lines", () => {
 });
 
 test("set the fields on the rows it shows", async () => {
-    // draw a shape's lines with no place around them
+    // attach the person, as every page does before it renders
     const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    const person = principal.user.reference(
+        Scope.universe.id,
+        "user-01996ab0-0000-7000-8000-000000000001",
+    );
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map(),
+            scope: Scope.universe.id,
+            person,
+            installation: "installation-1",
+        },
+        attaching.signal,
+    );
+
+    // draw a shape's lines with no place around them
     const row = { id: "shape-1", scope: Scope.universe.id, name: "Disc", fill: "red" };
     const { container } = render(() => <ObjectPropertyLines object={shape} rows={[row]} />, {
         actions,
