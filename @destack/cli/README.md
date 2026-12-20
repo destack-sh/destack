@@ -135,12 +135,12 @@ destack test trace .destack/test/trace/open-a-notebook-0.otlp.jsonl --baseline b
 
 #### Dependencies
 
-`add`, `remove` and `update` change the package's dependencies with Bun, taking a Destack account's packages from the universe and others from npm.
+`add`, `remove` and `upgrade` change the package's dependencies with Bun, taking a Destack account's packages from the universe and others from npm.
 `check` and `test` install them first, and a checkout does not need an install step.
 
 ```sh
 destack add @ada/charts zod
-destack update
+destack upgrade
 destack remove zod
 ```
 
@@ -303,7 +303,7 @@ Dependencies follow Bun's package manager, with Destack scopes routed to the uni
 | Bun                         | `destack`                  | Difference                          |
 | --------------------------- | -------------------------- | ----------------------------------- |
 | `bun add`, `remove`         | `destack add`, `remove`    | refuses engine packages             |
-| `bun update`                | `destack update`           |                                     |
+| `bun update`                | `destack upgrade`          |                                     |
 | `bun install`               | `check` and `test`         | they install first                  |
 | registries in `bunfig.toml` | `$DESTACK_REGISTRY` routes | one checkout for any universe       |
 | lifecycle scripts           | `--ignore-scripts`         | dependencies run no code at install |
