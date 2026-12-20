@@ -216,11 +216,14 @@ export class GraphIndexObject {
 
             return Response.json({});
         }
-        // show a build its view, renewing the index's lease
+        // show a build its view, renewing the lease once the index is complete
         else {
-            await this.#renew();
+            const viewed = this.#view(new BuildGraph(body.index));
+            if (viewed.isComplete) {
+                await this.#renew();
+            }
 
-            return Response.json(this.#view(new BuildGraph(body.index)));
+            return Response.json(viewed);
         }
     }
 
@@ -263,6 +266,7 @@ export class GraphIndexObject {
                 body.index.manifest,
             );
         });
+        await this.#renew();
     }
 
     /** Create a build's views of the complete index once, answering whether it is complete. */

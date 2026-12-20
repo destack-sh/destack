@@ -16,8 +16,8 @@ import { ids } from "../test/index.ts";
 import { DurableObjectGraphStorage } from "./graph.ts";
 import { bundleWorker } from "./test/bundle.ts";
 
-/** How long the index objects keep an index past its last view in the test: 300 ms. */
-const LEASE_MILLISECONDS = 300;
+/** How long the index objects keep an index past its last view in the test: 2 s. */
+const LEASE_MILLISECONDS = 2_000;
 
 /** The two builds of one release the test reads, the second finished later. */
 const builds = [
@@ -116,7 +116,7 @@ test("share graph views per manifest", async () => {
     // keep the index through a read within the lease, then let the lease end unviewed
     await readNotification(first, builds[0]);
     const kept = opened;
-    await testHost().clock.sleep(LEASE_MILLISECONDS * 2);
+    await testHost().clock.sleep(LEASE_MILLISECONDS + 500);
 
     // index it again once a build views the deleted index after its renewal is due
     await simulation.jump(simulation.clock.now() + LEASE_MILLISECONDS);
