@@ -7,7 +7,7 @@ import {
     ScopePath,
 } from "@destack/object";
 import { Subscription } from "@destack/object/client";
-import { canonicalize, type JsonObject, schema } from "@destack/schema";
+import { canonicalize, type JsonObject, present, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { useContext } from "solid-js";
 import type { Localization } from "@destack/locale";
@@ -21,7 +21,6 @@ import {
     type Accessor,
     createMemo,
     createRoot,
-    createSignal,
     getOwner,
     onCleanup,
     type Owner,
@@ -209,17 +208,21 @@ export function useObjects(
     return () => reads().flatMap((read) => read() ?? []);
 }
 
-/** The objects of one type in one scope a view shows, followed as one query. */
+/** The objects of one type in one scope a view shows, in one query per task they join in. */
 class LookupGroup {
+    /** The mount whose replicas read the objects. */
+    readonly #mount: ViewMount;
+    /** The type and scope of the objects. */
+    readonly #type: ObjectTypeReference & { readonly scope: string };
     /** How many readers follow each object, by id. */
     readonly #readers = new Map<string, number>();
-    /** Count a change of the followed objects, which the query follows once per flush. */
-    readonly #change: () => void;
-    /** The latest read of the followed objects, pending until the first, throwing a failure. */
-    readonly #read: Accessor<LookupRead>;
-    /** The objects of the last read, by id, which the next read reuses for unchanged rows. */
+    /** The query following each object, by id. */
+    readonly #queries = new Map<string, LookupQuery>();
+    /** The query the objects joining in this task go into, until it starts. */
+    #open: LookupQuery | undefined;
+    /** The objects of the last reads, by id, which the next read reuses for unchanged rows. */
     readonly #objects = new Map<string, LookupObject>();
-    /** The owner the group starts under, which owns the reads of its objects. */
+    /** The owner the group starts under, which owns its queries and the reads of its objects. */
     readonly #owner: Owner | null = getOwner();
     /** The one read of each followed object, with what ends it. */
     readonly #reads = new Map<
@@ -229,50 +232,42 @@ class LookupGroup {
 
     /** Follow the objects of a type and scope through a mount's replicas. */
     constructor(mount: ViewMount, type: ObjectTypeReference & { readonly scope: string }) {
-        // read the followed objects once per flush of changes, the same ones in another order as before
-        const [changes, setChanges] = createSignal(0, { ownedWrite: true });
-        this.#change = () => setChanges((count) => count + 1);
-        const ids = createMemo(
-            (): readonly string[] => {
-                changes();
-
-                return [...this.#readers.keys()];
-            },
-            { equals: isSameIds },
-        );
-
-        // follow the objects anew whenever they change, until the view ends
-        this.#read = createMemo(() => {
-            // stop the read with the next one or the view
-            const stop = new AbortController();
-            onCleanup(() => stop.abort());
-            const signal = AbortSignal.any([stop.signal, mount.signal]);
-
-            return follow(mount, type, ids(), signal, (object) => this.#reuse(object));
-        });
+        this.#mount = mount;
+        this.#type = type;
     }
 
-    /** Follow an object for a reader, adding it to the query for the first. */
+    /** Follow an object for a reader, adding it to this task's query for the first. */
     follow(id: string): void {
-        // count the reader, adding the object for the first
+        // count the reader, adding the object to the open query for the first
         const count = this.#readers.get(id) ?? 0;
         this.#readers.set(id, count + 1);
         if (count === 0) {
-            this.#change();
+            const query = this.#open ?? this.#start();
+            query.ids.add(id);
+            this.#queries.set(id, query);
         }
     }
 
-    /** Unfollow an object for a reader, leaving the query after the last at the next change. */
+    /** Unfollow an object for a reader, ending its query after its last object. */
     unfollow(id: string): void {
-        // leave the query as it is, since a new reader may ask for the object in a later flush
+        // keep the object while another reader follows it
         const count = (this.#readers.get(id) ?? 0) - 1;
         if (count > 0) {
             this.#readers.set(id, count);
-        } else {
-            this.#readers.delete(id);
-            this.#objects.delete(id);
-            this.#reads.get(id)?.dispose();
-            this.#reads.delete(id);
+
+            return;
+        }
+
+        // drop the object and its read, and end its query once it follows nothing
+        this.#readers.delete(id);
+        this.#objects.delete(id);
+        this.#reads.get(id)?.dispose();
+        this.#reads.delete(id);
+        const query = this.#queries.get(id);
+        this.#queries.delete(id);
+        query?.ids.delete(id);
+        if (query !== undefined && query.ids.size === 0) {
+            query.dispose();
         }
     }
 
@@ -281,10 +276,11 @@ class LookupGroup {
         // read it through its one read, starting that for the first reader
         let entry = this.#reads.get(id);
         if (entry === undefined) {
+            const query = present(this.#queries.get(id), `the query of object '${id}'`);
             entry = runWithOwner(this.#owner, () =>
                 createRoot((dispose) => {
-                    // read it from the latest read, its readers following only a changed object
-                    const read = createMemo(() => this.#read().objects.get(id));
+                    // read it from its query's latest read, its readers following only a change
+                    const read = createMemo(() => query.read().objects.get(id));
 
                     return { read, dispose };
                 }),
@@ -293,6 +289,40 @@ class LookupGroup {
         }
 
         return entry.read();
+    }
+
+    /** Open a query for the objects joining in this task, which starts once the task ends. */
+    #start(): LookupQuery {
+        // close the query to joiners at the end of the task
+        const ids = new Set<string>();
+        const started = new Promise<void>((resolve) => {
+            queueMicrotask(() => {
+                this.#open = undefined;
+                resolve();
+            });
+        });
+
+        // follow the joined objects until the query ends or the view does
+        const query = runWithOwner(this.#owner, () =>
+            createRoot((dispose) => {
+                const read = createMemo(() => {
+                    // stop the query with its root or the view
+                    const stop = new AbortController();
+                    onCleanup(() => stop.abort());
+                    const signal = AbortSignal.any([stop.signal, this.#mount.signal]);
+
+                    // read the objects that joined
+                    return followJoined(this.#mount, this.#type, ids, started, signal, (object) =>
+                        this.#reuse(object),
+                    );
+                });
+
+                return { ids, read, dispose };
+            }),
+        );
+        this.#open = query;
+
+        return query;
     }
 
     /** Reuse the last read's object for an unchanged row, so readers follow only changes. */
@@ -310,10 +340,34 @@ class LookupGroup {
     }
 }
 
+/** One query of a group, following the objects that joined it in one task. */
+interface LookupQuery {
+    /** The ids it follows that readers still follow. */
+    readonly ids: Set<string>;
+    /** Its latest read, pending until the first. */
+    readonly read: Accessor<LookupRead>;
+    /** End the query. */
+    readonly dispose: () => void;
+}
+
 /** One read of a group's objects. */
 interface LookupRead {
     /** The read's objects, by id. */
     readonly objects: ReadonlyMap<string, LookupObject>;
+}
+
+/** Follow the objects that joined a query once it starts, until the signal aborts. */
+async function* followJoined(
+    mount: ViewMount,
+    reference: ObjectTypeReference & { readonly scope: string },
+    ids: ReadonlySet<string>,
+    started: Promise<void>,
+    signal: AbortSignal,
+    reuse: (object: LookupObject) => LookupObject,
+): AsyncGenerator<LookupRead> {
+    // wait for the task's joiners, then follow them
+    await started;
+    yield* follow(mount, reference, [...ids], signal, reuse);
 }
 
 /** Follow the objects of a type and scope by id until the signal aborts. */
@@ -401,11 +455,4 @@ function objectRow(row: JsonObject): ObjectRow {
         id: schema.string().parse(row["id"]),
         scope: schema.string().parse(row["scope"]),
     };
-}
-
-/** Report whether two lists have the same identifiers, in any order. */
-function isSameIds(one: readonly string[], other: readonly string[]): boolean {
-    const others = new Set(other);
-
-    return one.length === other.length && one.every((id) => others.has(id));
 }

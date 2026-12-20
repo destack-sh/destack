@@ -890,6 +890,61 @@ test("switch to an object whose reader holds another of its group", async () => 
     await changed(element, () => element.textContent === "Bread;Cheese;", RENDER_MILLISECONDS);
 });
 
+test("keep shown objects while another of their group joins later", async () => {
+    // show one card, waiting for it once
+    const { simulation, tab } = testWorld();
+    const client = await openClient(simulation.environment("view"));
+    const settings = await openOfflineReplica(
+        CONTEXT.user,
+        { ...settingReplica, objects: {} },
+        simulation.environment("view"),
+    );
+    const apples = await client.card.create({ title: "Apples" }).predicted;
+    const bread = await client.card.create({ title: "Bread" }).predicted;
+    const [references, setReferences] = createSignal([cardOf(apples.id)], { ownedWrite: true });
+    const element = document.createElement("main");
+    onTestFinished(
+        renderView(
+            () => (
+                <Loading fallback={<span>waiting;</span>}>
+                    <For each={references()}>
+                        {(reference) => <Referenced reference={reference} />}
+                    </For>
+                </Loading>
+            ),
+            element,
+            {
+                package: import.meta.destack.package,
+                actions: new ActionRegistry(),
+                theme: destackTheme,
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+                mount: ViewMount.detached({
+                    context: CONTEXT,
+                    clients: () =>
+                        new Map<string, ObjectReplica>([
+                            [SPACE_ID, client],
+                            [CONTEXT.user.id, settings],
+                        ]),
+                    signal: new AbortController().signal,
+                    open: noSpace,
+                }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                environment: tab,
+            },
+        ),
+    );
+    await changed(element, () => element.textContent === "Apples;", RENDER_MILLISECONDS);
+
+    // add the second card, the first shown throughout
+    const shown: string[] = [];
+    const observer = new MutationObserver(() => shown.push(element.textContent));
+    observer.observe(element, { childList: true, subtree: true, characterData: true });
+    setReferences([cardOf(apples.id), cardOf(bread.id)]);
+    await changed(element, () => element.textContent === "Apples;Bread;", RENDER_MILLISECONDS);
+    observer.disconnect();
+    expect(shown.filter((text) => !text.startsWith("Apples;"))).toEqual([]);
+});
+
 /** Describe types and every type they reach, as a home answers for the types it serves. */
 function described(types: readonly ObjectType[]): ObjectDescription[] {
     return [...types, ...ObjectType.dependencies(types)].map((each) => ObjectDescription.of(each));
