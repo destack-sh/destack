@@ -77,6 +77,23 @@ export class ObjectSource {
     readonly store: ObjectStore;
     /** The spans of the store's publications. */
     readonly #instruments: TelemetryScope;
+    /** Principal standings cached by table SQL name, invalidated on table commits. */
+    readonly #standings = new Map<
+        string,
+        {
+            readonly version: number;
+            readonly byTarget: Map<
+                string,
+                | {
+                      readonly object: ObjectType;
+                      readonly reference: ObjectReference;
+                      readonly subject: Subject;
+                      readonly parent: string | undefined;
+                  }
+                | undefined
+            >;
+        }
+    >();
 
     /** The publication of a scope's durable objects: named queries, or every type it replicates. */
     readonly durablePublication = sync.definePublication({
@@ -636,25 +653,52 @@ export class ObjectSource {
             return undefined;
         }
 
+        // reuse a cached standing for current reads while the representing table stays unchanged
+        const table = object.table[TABLE].sqlName;
+        const { database } = this.store;
+        const isCacheable = view.isCurrent && database.state.commits.isComplete;
+        const version = isCacheable ? database.cacheVersions([table])?.[0] : undefined;
+        if (version !== undefined) {
+            const cached = this.#standings.get(table);
+            if (cached?.version === version && cached.byTarget.has(target)) {
+                return cached.byTarget.get(target);
+            }
+        }
+
         // read the principal's row, and stand for the principal inside the scope of the row
         const [row] = await view.select(object.table, ["id"], [[target]]);
-        if (row === undefined) {
-            return undefined;
-        }
-        const scope = ObjectType.scopeOf(row);
-        const subject = {
-            packageId: kind.definition.packageId,
-            type: kind.name,
-            scope: kind.definition.isGlobal === true ? Scope.universe.id : scope,
-            id: target,
-        };
+        const standing =
+            row === undefined
+                ? undefined
+                : (() => {
+                      const scope = ObjectType.scopeOf(row);
+                      const subject = {
+                          packageId: kind.definition.packageId,
+                          type: kind.name,
+                          scope: kind.definition.isGlobal === true ? Scope.universe.id : scope,
+                          id: target,
+                      };
 
-        return {
-            object,
-            reference: object.reference(scope, target),
-            subject,
-            parent: scope === Scope.universe.id ? undefined : scope,
-        };
+                      return {
+                          object,
+                          reference: object.reference(scope, target),
+                          subject,
+                          parent: scope === Scope.universe.id ? undefined : scope,
+                      };
+                  })();
+
+        // cache the standing while the table's version has not advanced during the read
+        if (version !== undefined && database.cacheVersions([table])?.[0] === version) {
+            const existing = this.#standings.get(table);
+            const entry =
+                existing?.version === version
+                    ? existing
+                    : { version, byTarget: new Map<string, typeof standing>() };
+            entry.byTarget.set(target, standing);
+            this.#standings.set(table, entry);
+        }
+
+        return standing;
     }
 
     /** Take a request's queries of known types, refusing others outside a scope homed here. */
