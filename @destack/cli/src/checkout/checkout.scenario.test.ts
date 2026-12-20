@@ -24,6 +24,9 @@ const Published = schema.looseObject({
     ),
 });
 
+/** Printed releases' identifiers. */
+const Listed = schema.array(schema.looseObject({ id: schema.identifier("release") }));
+
 /** A printed installation revision's build. */
 const Revised = schema.looseObject({
     build: schema.looseObject({ id: schema.identifier("build") }),
@@ -210,6 +213,14 @@ test("publish a checkout again only once it changes", async () => {
     const first = Published.parse(await json(terminal, ["publish", directory, "--yes"]));
     const again = Published.parse(await json(terminal, ["publish", directory, "--yes"]));
 
+    // yank the release, then publish the same commit
+    const where = ["--where", `version = ${NEXT_RELEASE}`];
+    const listed = Listed.parse(await json(terminal, ["--space", "home", "releases", ...where]));
+    const yanked = present(listed[0], "the first release");
+    const yank = await terminal.run(["release", yanked.id, "yank", "--is-yanked"]);
+    expect([yank.code, yank.error]).toEqual([0, ""]);
+    const replaced = Published.parse(await json(terminal, ["publish", directory, "--yes"]));
+
     // commit a change the build reads, then publish it
     const { files } = terminal.device.environment;
     const definition = join(directory, "src/package.ts");
@@ -218,12 +229,13 @@ test("publish a checkout again only once it changes", async () => {
     await git(directory, "commit", "--quiet", "--all", "--message", "change description");
     const changed = Published.parse(await json(terminal, ["publish", directory, "--yes"]));
 
-    // keep the release while the image matches it, and release the next version once it does not
+    // keep a release while the image matches it, and release the next version once yanked or changed
     const versions = (published: typeof first) =>
         published.releases.map((release) => release.package.version);
-    expect([versions(first), versions(again), versions(changed)]).toEqual([
+    expect([versions(first), versions(again), versions(replaced), versions(changed)]).toEqual([
         [NEXT_RELEASE],
         [],
         ["2026.10.1"],
+        ["2026.10.2"],
     ]);
 });

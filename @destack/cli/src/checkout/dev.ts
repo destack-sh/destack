@@ -165,6 +165,7 @@ export const buildCommand: CommandBody = {
             json,
             options,
             await context.requireSpace(),
+            "development",
         );
         await context.terminal.print(
             json
@@ -211,9 +212,10 @@ async function publish(
     const home = Account.home(account.id);
 
     // build the package at its newest release's version, and stop when the image is that release's
+    //  a yanked release never counts, so the package releases again
     const { client, home: forge, package: found } = await context.published(read.package.name);
     const newest = await Release.newest(client, forge, found?.id);
-    if (newest !== undefined) {
+    if (newest !== undefined && newest.yankedAt === null) {
         const rebuilt = await build(
             context,
             directory,
@@ -272,7 +274,7 @@ async function build(
     json: boolean,
     values: CommandCall["options"],
     space: Identifier<"space">,
-    version?: Version,
+    version: Version | "development",
 ): Promise<{
     readonly space: string;
     readonly id: Identifier<"build">;
@@ -281,7 +283,7 @@ async function build(
 }> {
     // push the checkout's working tree, or its HEAD for a release unless --dirty is passed
     const checkout = await LocalCheckout.open(directory, false, context);
-    const source = version !== undefined && values["dirty"] !== true ? "head" : "tree";
+    const source = version !== "development" && values["dirty"] !== true ? "head" : "tree";
     const commit = await checkout.push(context, source);
 
     // read the space and the outputs
@@ -307,7 +309,7 @@ async function build(
         },
         outputs,
         runner: principal.machine.reference(Scope.universe.id, checkout.machine),
-        ...(version === undefined ? {} : { version }),
+        ...(version === "development" ? {} : { version }),
     });
 
     // follow it until it finishes
