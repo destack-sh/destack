@@ -95,7 +95,10 @@ export const space = defineObject(
                 .string(schema.string().min(1).max(TITLE_LENGTH))
                 .labeled(t.context("label")`title`),
             /** The least risk a resource plan waits for approval at. */
-            approval: field.enum(RISKS).default("backward-incompatible"),
+            approval: field
+                .enum(RISKS)
+                .default("backward-incompatible")
+                .labeled(t.context("label")`approval`),
             /** The packages the space installs at its creation, Home among them. */
             installations: field.json(Installations),
             /** Where a person chose the space's work runs, absent to keep it on its machine. */
@@ -104,7 +107,10 @@ export const space = defineObject(
                 .optional()
                 .labeled(t.context("label")`hosting`),
             /** What the space is for: a local or sandbox space stays on its machine. */
-            role: field.enum(SPACE_ROLES).default("regular"),
+            role: field
+                .enum(SPACE_ROLES)
+                .default("regular")
+                .labeled(t.context("label")`role`),
             /** The resources whose entitlement the space exceeds, with why. */
             exceeded: field
                 .json(schema.partialRecord(schema.enum(SPACE_RESOURCES), schema.string()))
