@@ -50,6 +50,8 @@ export interface FrameShell {
     ) => void;
     /** Step through the app's entries by a number at once, back for a negative one. */
     readonly traverse: (delta: number) => void;
+    /** Leave the app for a URL, in a new or the current entry. */
+    readonly leave: (url: string, history: "push" | "replace") => void;
     /** Open an object the app does not show, in its own app. */
     readonly open: (object: ObjectReference, placement: FramePlacement) => void;
     /** Start an action of the shell with some input where the person is, as the app asks. */
@@ -192,6 +194,7 @@ export class Frame {
             "navigation.navigate": ({ path, history, state }) =>
                 this.#shell.navigate(path, history, state),
             "navigation.traverse": ({ delta }) => this.#shell.traverse(delta),
+            "navigation.leave": ({ url, history }) => this.#shell.leave(url, history),
             "document.set": (document: FrameDocument) => this.#set.document(document),
             "actions.set": ({ actions }: { readonly actions: readonly FrameAction[] }) =>
                 this.#set.actions(actions),

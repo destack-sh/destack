@@ -21,6 +21,8 @@ export interface FrameNavigationShell {
     ) => void;
     /** Ask to step through the entries by a number at once, back for a negative one. */
     readonly traverse: (delta: number) => void;
+    /** Ask to leave the app for a URL, in a new or the current entry. */
+    readonly leave: (url: string, history: "push" | "replace") => void;
 }
 
 /** A framed app's session history, whose entries its shell keeps and sends. */
@@ -78,14 +80,14 @@ export class FrameNavigation implements Navigation {
         this.#shell.navigate(this.#path(this.#entry.url), "replace", state);
     }
 
-    /** Load a URL as a new document, through the page's own navigation. */
+    /** Ask the shell to leave the app for a URL in a new entry. */
     assign(url: string): void {
-        this.#page.assign(url);
+        this.#shell.leave(url, "push");
     }
 
-    /** Load a URL as a new document in place of the current one. */
+    /** Ask the shell to leave the app for a URL in the current entry. */
     replace(url: string): void {
-        this.#page.replace(url);
+        this.#shell.leave(url, "replace");
     }
 
     /** Load the page again as a new document. */

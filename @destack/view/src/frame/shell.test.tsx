@@ -118,6 +118,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
         {
             "navigation.navigate": (move) => void navigated.push(move),
             "navigation.traverse": ({ delta }) => void traversed.push(delta),
+            "navigation.leave": ignore,
             "document.set": ignore,
             "object.open": (open) => {
                 opened.push(open);
@@ -407,6 +408,7 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
     const frame = new Frame({
         navigate: ignore,
         traverse: ignore,
+        leave: ignore,
         open: ignore,
         run: ignore,
         blur: ignore,
@@ -480,6 +482,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     const frame = new Frame({
         navigate: ignore,
         traverse: ignore,
+        leave: ignore,
         open: (object, placement) => void [opened.push({ object, placement }), isOpened.resolve()],
         run: ignore,
         blur: ignore,
