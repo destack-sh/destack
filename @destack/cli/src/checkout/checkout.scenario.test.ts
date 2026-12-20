@@ -230,7 +230,18 @@ test("publish a checkout again only once it changes", async () => {
     const definition = join(directory, "src/package.ts");
     const source = await files.readTextFile(definition);
     await files.writeTextFile(definition, source.replace("Start a package", "Begin a package"));
-    await git(directory, "commit", "--quiet", "--all", "--message", "change description");
+    await git(
+        directory,
+        "-c",
+        "user.name=Ada",
+        "-c",
+        "user.email=ada@destack.test",
+        "commit",
+        "--quiet",
+        "--all",
+        "--message",
+        "change description",
+    );
     const afterChange = PublishOutput.parse(await json(terminal, ["publish", directory, "--yes"]));
 
     // expect no release while the image matches, then the next versions after the yank and the change
