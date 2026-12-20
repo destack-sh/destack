@@ -153,12 +153,9 @@ test("create and share an agent", async () => {
             [
                 "yes  you can impersonate agent Writer",
                 `     ├─ ✓ owner on account ${world.owner.handle}`,
-                "     ├─ ✓ owner",
-                "     ├─ ✓ owner role",
                 `     ├─ ✓ owner role on account ${world.owner.handle}`,
                 "     ├─ ✗ signed-in role on universe  the role does not grant it",
                 `     ├─ ✓ owner on user ${world.owner.email}`,
-                "     ├─ ✗ owner role  the role does not grant it",
                 `     └─ ✗ owner role on account ${world.owner.handle}  the role does not grant it`,
                 "",
             ].join("\n"),
