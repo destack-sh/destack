@@ -40,8 +40,9 @@ export const agent = defineObject(
                 delete: union(relation("owner"), through("scope", "manage")),
                 observe: none(),
             },
+            guard: { read: "read", except: ["name", "icon", "installation", "owner"] },
         },
-        traits: [presentable({ title: "name", icon: true })],
+        traits: [presentable({ title: "name", icon: true, card: ["installation", "owner"] })],
     },
     (method) => ({
         create: method.create({ permission: "create", fields: ["name", "installation"] }),
