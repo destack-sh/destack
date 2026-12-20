@@ -61,7 +61,7 @@ import { LinkList, LinkListItem, LinkListItemTitle } from "../link-list/index.ts
 import { useObjectAppearance } from "../avatar/index.ts";
 import { Dropzone, DropzoneOverlay, DropzoneTrigger } from "../dropzone/index.ts";
 import { FileItem, FileItemGroup } from "../file-item/index.ts";
-import { ObjectUploads } from "../object-upload/index.ts";
+import { ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
 
 /** The styles of an inspector. */
@@ -582,18 +582,7 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
                                 );
                             }}
                         </For>
-                        <For each={uploads.list()}>
-                            {(entry) => (
-                                <FileItem
-                                    size="sm"
-                                    file={entry.file}
-                                    source={entry.file}
-                                    upload={entry.upload}
-                                    onRetry={() => uploads.retry(entry)}
-                                    onRemove={() => uploads.remove(entry)}
-                                />
-                            )}
-                        </For>
+                        <ObjectUploadItems uploads={uploads} size="sm" />
                     </FileItemGroup>
                 </Show>
 

@@ -53,9 +53,9 @@ import { ListBoxGroup, ListBoxGroupLabel } from "../list-box/index.ts";
 import { createFilePicker } from "@destack/view/primitives/upload";
 import { Icon } from "../icon/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
-import { FileItem, FileItemGroup } from "../file-item/index.ts";
+import { FileItemGroup } from "../file-item/index.ts";
 import { ToolbarSeparator } from "../toolbar/index.ts";
-import { type ObjectUpload, ObjectUploads } from "../object-upload/index.ts";
+import { type ObjectUpload, ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
 import { ObjectTextCommentButton, ObjectTextComments } from "./comment.tsx";
 
 /** The part of a new object's row the menu embeds: its identifier. */
@@ -220,21 +220,7 @@ function ObjectTextContent(
             {/* Files on their way, each with its progress */}
             <Show when={uploads.list().length > 0}>
                 <FileItemGroup aria-label={locale().render(t.context("label")`Uploads`)}>
-                    <For each={uploads.list()}>
-                        {(entry) => (
-                            <FileItem
-                                file={{
-                                    name: entry.file.name,
-                                    size: entry.file.size,
-                                    type: entry.file.type,
-                                }}
-                                source={entry.file}
-                                upload={entry.upload}
-                                onRetry={() => uploads.retry(entry)}
-                                onRemove={() => uploads.remove(entry)}
-                            />
-                        )}
-                    </For>
+                    <ObjectUploadItems uploads={uploads} />
                 </FileItemGroup>
             </Show>
         </>
