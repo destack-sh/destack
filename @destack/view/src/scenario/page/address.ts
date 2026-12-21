@@ -1,5 +1,11 @@
 import { schema } from "@destack/schema";
 
+/** The parameter of a page's address with the view to show the first scenario of. */
+export const VIEW_PARAMETER = "view";
+
+/** The member name of a view's scenario without steps, drawn when the view has none of its own. */
+export const BARE_SCENARIO = "bare";
+
 /** A value an axis takes, with its title in the person's language. */
 const MatrixValue = schema.object({
     /** The value. */
@@ -42,6 +48,36 @@ const scenarioAddress = schema.object({
 
 /** What a page shows, read from and written to the page's URL. */
 export const ScenarioAddress = Object.assign(scenarioAddress, {
+    /** Find the scenario an address shows: its own, else its view's first, else a bare view's. */
+    scenario(url: URL, scenarios: readonly string[], views: readonly string[]): string {
+        // read the address's scenario and view
+        const named = url.searchParams.get("name");
+        const view = url.searchParams.get(VIEW_PARAMETER);
+
+        // find the first scenario of the view, or of the page
+        const first =
+            view === null ? scenarios[0] : scenarios.find((name) => name.startsWith(`${view}.`));
+
+        // take the address's own scenario
+        if (named !== null) {
+            return named;
+        }
+        // else the first of its view, or of the page
+        else if (first !== undefined) {
+            return first;
+        }
+        // else its view drawn bare, when the view has no scenario of its own
+        else if (view !== null && views.includes(view)) {
+            return `${view}.${BARE_SCENARIO}`;
+        }
+        // else refuse
+        else {
+            throw new TypeError(
+                view === null ? "the page has no scenario" : `view '${view}' has no scenario`,
+            );
+        }
+    },
+
     /** Read the address in a URL, showing the given scenario where the URL gives none. */
     read(url: URL, name: string): ScenarioAddress {
         // read each part where the address writes it, defaulting the rest

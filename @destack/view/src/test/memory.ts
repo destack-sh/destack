@@ -33,7 +33,7 @@ import {
 import { FrameFailure, PageHead } from "../declare/render.ts";
 import { ViewState } from "../declare/state.ts";
 import { AssetIndex, StaticHost } from "../static/host.ts";
-import { VIEW_PARAMETER } from "../scenario/page/page.ts";
+import { VIEW_PARAMETER } from "../scenario/page/address.ts";
 import { ViewError } from "../error/error.ts";
 import { CallError } from "@destack/object";
 import { Failure } from "@destack/error";

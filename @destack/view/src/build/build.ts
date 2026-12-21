@@ -613,6 +613,7 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
 
                     return scenarioModule(
                         definitions,
+                        views,
                         packageObjects(views, compilation),
                         compilation,
                         declared,
@@ -674,17 +675,20 @@ function workloadModule(
 /** Write a browser output's scenario page module, showing what its address gives. */
 function scenarioModule(
     definitions: readonly DefinitionModule[],
+    views: readonly LocatedView[],
     objects: { readonly imports: readonly string[]; readonly served: readonly string[] },
     compilation: ViewPackage,
     declared: string,
 ): string {
-    // load each scenario by its name, importing only its own module
-    const loaders = definitions.map(({ name, file, export: symbol }) => {
+    // load each scenario and view by its name, importing only its own module
+    const loader = ({ name, file, export: symbol }: DefinitionModule) => {
         const path = `/${relative(compilation.directory, file).split(sep).join("/")}`;
         const load = `async () => (await import(${JSON.stringify(path)}))[${JSON.stringify(symbol)}]`;
 
         return `    ${JSON.stringify(name)}: { load: ${load} },`;
-    });
+    };
+    const loaders = definitions.map(loader);
+    const viewLoaders = views.map(loader);
 
     // import the object types of each fixture app, by package
     const ids = new Map([...compilation.packages].map(([id, name]) => [name, id]));
@@ -712,9 +716,12 @@ function scenarioModule(
         `const library = {`,
         ...loaders,
         `};`,
+        `const views = {`,
+        ...viewLoaders,
+        `};`,
         `const objects = [${objects.served.join(", ")}];`,
         `const fixtures = new Map([${fixtures.join(", ")}]);`,
-        `await ScenarioPage.host(document.body, library, objects, fixtures, ${declared}, ${JSON.stringify(compilation.package.id)}, BrowserEnvironment.system);`,
+        `await ScenarioPage.host(document.body, library, views, objects, fixtures, ${declared}, ${JSON.stringify(compilation.package.id)}, BrowserEnvironment.system);`,
         ``,
     ].join("\n");
 }

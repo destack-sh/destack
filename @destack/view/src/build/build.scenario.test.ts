@@ -457,9 +457,12 @@ test("generate a view's mount", async () => {
             `appendFaces(document, destackFonts);`,
             `const library = {`,
             `};`,
+            `const views = {`,
+            `    "main": { load: async () => (await import("/src/view.ts"))["main"] },`,
+            `};`,
             `const objects = [module0, module1, ...Object.values(module2)];`,
             `const fixtures = new Map([]);`,
-            `await ScenarioPage.host(document.body, library, objects, fixtures, ${mounted}, ${JSON.stringify(owner.id)}, BrowserEnvironment.system);`,
+            `await ScenarioPage.host(document.body, library, views, objects, fixtures, ${mounted}, ${JSON.stringify(owner.id)}, BrowserEnvironment.system);`,
             ``,
         ],
         {

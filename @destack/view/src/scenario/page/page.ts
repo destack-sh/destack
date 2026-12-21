@@ -22,6 +22,7 @@ import { CONTEXT_ELEMENT, ViewContext } from "../../declare/context.ts";
 import type { JSX } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
 import { type ActionStep, Globals, Step } from "../index.ts";
+import { viewInteraction } from "../interaction.ts";
 import { palette } from "../../declare/action.ts";
 import { KeyboardDriver } from "./keyboard.ts";
 import { type Action } from "@destack/object";
@@ -30,7 +31,7 @@ import { PageTelemetry, Screen, TEST_GLOBAL, TestGlobal } from "./screen.ts";
 import { PointerDriver } from "./pointer.ts";
 import { type Frame, renderScenario } from "./frame.ts";
 import type { PageDeclarations } from "../../page/view.ts";
-import { ScenarioAddress } from "./address.ts";
+import { BARE_SCENARIO, ScenarioAddress } from "./address.ts";
 import { Matrix } from "./matrix.ts";
 import { MemoryPort, type MemoryPortHost } from "./port.ts";
 import type { MemorySpace } from "./memory.ts";
@@ -40,9 +41,6 @@ import { LOG_PARAMETER } from "../../declare/context.ts";
 
 /** The parameter of a page's address with how its time passes, paused when absent. */
 export const TIME_PARAMETER = "time";
-
-/** The parameter of a page's address with the view to show the first scenario of. */
-export const VIEW_PARAMETER = "view";
 
 /** How a page's time passes: paused for a world's clock to drive it, or as it does for a person. */
 export const ScreenTime = schema.enum(["paused", "real"]);
@@ -449,6 +447,8 @@ export class ScenarioPage {
     readonly element: HTMLElement;
     /** The page's scenarios. */
     readonly library: Library;
+    /** The views of the page's package, which a page draws bare without a scenario of theirs. */
+    readonly views: ViewLibrary;
     /** The catalogs translating them. */
     readonly catalogs: readonly Catalog[];
     /** The object types of the packages its views open, which its memory spaces store. */
@@ -476,6 +476,7 @@ export class ScenarioPage {
             ScenarioPage,
             | "element"
             | "library"
+            | "views"
             | "catalogs"
             | "objects"
             | "fixtures"
@@ -488,6 +489,7 @@ export class ScenarioPage {
         // set where it shows and what it shows, showing nothing yet
         this.element = fields.element;
         this.library = fields.library;
+        this.views = fields.views;
         this.catalogs = fields.catalogs;
         this.objects = fields.objects;
         this.fixtures = fields.fixtures;
@@ -504,6 +506,7 @@ export class ScenarioPage {
     static async host(
         element: HTMLElement,
         library: Library,
+        views: ViewLibrary,
         objects: readonly ObjectType[],
         fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>,
         declared: PageDeclarations,
@@ -596,6 +599,7 @@ export class ScenarioPage {
         const page = new ScenarioPage({
             element,
             library,
+            views,
             catalogs,
             objects,
             fixtures,
@@ -620,18 +624,14 @@ export class ScenarioPage {
         });
     }
 
-    /** Open the scenario an address names, else the first of its view, else the first one. */
+    /** Open the scenario its address shows. */
     async #open(url: URL, space: MemoryPort | null): Promise<void> {
-        // read the address, its scenario else the first of its view, else the first scenario
-        const view = url.searchParams.get(VIEW_PARAMETER);
-        const names = Object.keys(this.library);
-        const entry = view === null ? names[0] : names.find((name) => name.startsWith(`${view}.`));
-        const name =
-            url.searchParams.get("name") ??
-            present(
-                entry,
-                view === null ? "a scenario of the page" : `a scenario of view '${view}'`,
-            );
+        // read the address's scenario, else the first of its view or the page
+        const name = ScenarioAddress.scenario(
+            url,
+            Object.keys(this.library),
+            Object.keys(this.views),
+        );
         const address = ScenarioAddress.read(url, name);
 
         // play the start on the page for a person, unless a test's driver or the framing page plays it
@@ -657,6 +657,24 @@ export class ScenarioPage {
         await showing;
     }
 
+    /** Load a scenario by its name, else the bare scenario of a view without one. */
+    async #load(name: string): Promise<unknown> {
+        // load a scenario of the page
+        const entry = this.library[name];
+        if (entry !== undefined) {
+            return await entry.load();
+        }
+
+        // else draw the view the name gives at its root, with no steps
+        const [view, member] = name.split(".");
+        const loader = view === undefined ? undefined : this.views[view];
+        if (member !== BARE_SCENARIO || loader === undefined) {
+            throw new TypeError(`the page has no scenario '${name}'`);
+        }
+
+        return Scenario.bare(await loader.load(), name, viewInteraction);
+    }
+
     /** Replace the page's address with a scenario's, keeping its other parameters. */
     #address(address: ScenarioAddress): void {
         // write it into the page's URL, replacing the page's entry
@@ -669,8 +687,7 @@ export class ScenarioPage {
     async #draw(address: ScenarioAddress): Promise<Disposable> {
         // load the scenario by its name, refusing anything else
         const { name } = address;
-        const entry = present(this.library[name], `the scenario '${name}' of the page`);
-        const value = await entry.load();
+        const value = await this.#load(name);
         if (!isShowable(value)) {
             throw new TypeError(`'${name}' is invalid: not a scenario`);
         }
@@ -852,6 +869,17 @@ type Library = Readonly<
         {
             /** Load its module's export. */
             readonly load: () => Promise<unknown>;
+        }
+    >
+>;
+
+/** A page's package views by name, each with how to load it. */
+type ViewLibrary = Readonly<
+    Record<
+        string,
+        {
+            /** Load the view. */
+            readonly load: () => Promise<View>;
         }
     >
 >;
