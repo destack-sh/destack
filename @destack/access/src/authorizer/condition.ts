@@ -1,4 +1,4 @@
-import { jsonElements, sql, type SQL, type SQLWrapper, type SelectRecord } from "@destack/db";
+import { jsonElements, sql, type SQL, type SQLWrapper, type RecordImage } from "@destack/db";
 import type { AccessContext } from "../context/context.ts";
 import { type RelationshipColumnMap, type accessRelationship } from "../relationship/table.ts";
 import type { TupleFailure } from "./decision.ts";
@@ -21,18 +21,15 @@ export class TupleCondition {
     /** The relationship's expiry, null when it never expires. */
     readonly expiresAt: number | null;
     /** The digest of the link secret a request must present, null for no share link. */
-    readonly linkSecret: string | null;
+    readonly linkDigest: string | null;
 
     /** Read a relationship's lifetime and link secret from its row. */
     constructor(
-        row: Pick<
-            SelectRecord<typeof accessRelationship>,
-            "createdAt" | "expiresAt" | "linkSecret"
-        >,
+        row: Pick<RecordImage<typeof accessRelationship>, "createdAt" | "expiresAt" | "linkDigest">,
     ) {
         this.createdAt = row.createdAt;
         this.expiresAt = row.expiresAt;
-        this.linkSecret = row.linkSecret;
+        this.linkDigest = row.linkDigest;
     }
 
     /** Read why the relationship fails a request, absent if it applies. */
@@ -45,8 +42,8 @@ export class TupleCondition {
             return "expired";
         }
         // require a share link's secret
-        else if (this.linkSecret !== null && !context.linkSecrets.includes(this.linkSecret)) {
-            return "linkSecret";
+        else if (this.linkDigest !== null && !context.linkSecrets.includes(this.linkDigest)) {
+            return "linkDigest";
         }
 
         return undefined;
@@ -76,9 +73,9 @@ export class TupleCondition {
         const conditions = [
             sql`${relationship.createdAt} <= ${now}`,
             sql`(${relationship.expiresAt} IS NULL OR ${relationship.expiresAt} > ${now})`,
-            sql`(${relationship.linkSecret} IS NULL OR EXISTS (
+            sql`(${relationship.linkDigest} IS NULL OR EXISTS (
                 SELECT 1 FROM ${jsonElements(values.linkSecrets, "link_secret")}
-                WHERE link_secret.value ->> 0 = ${relationship.linkSecret}
+                WHERE link_secret.value ->> 0 = ${relationship.linkDigest}
             ))`,
         ];
 

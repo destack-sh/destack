@@ -8,7 +8,7 @@ import {
     text,
     uniqueIndex,
     type SQLWrapper,
-    type SelectRecord,
+    type RecordImage,
 } from "@destack/db";
 import { accessRole } from "../role/table.ts";
 import { Manager } from "../manager/manager.ts";
@@ -59,8 +59,10 @@ export const accessRelationship = defineTable(
         subjectSetKey: text("subject_set_key"),
         /** Optional expiry in UTC epoch milliseconds. */
         expiresAt: integer("expires_at"),
-        /** The digest of the link secret a request must present, for a share link. */
-        linkSecret: text("link_secret"),
+        /** The digest of the link secret a request must present. */
+        linkDigest: text("link_digest"),
+        /** The share link's secret, encrypted. */
+        linkSecret: text("link_secret").sensitive(),
     },
     {
         log: { retention: "history" },
@@ -87,7 +89,7 @@ export const accessRelationship = defineTable(
                     relationship.subjectScope,
                     relationship.subjectId,
                     relationship.subjectRelation,
-                    relationship.linkSecret,
+                    relationship.linkDigest,
                 )
                 .nullsNotDistinct(),
             index("relationship_subject").on(
@@ -128,7 +130,7 @@ export const accessRelationship = defineTable(
 );
 
 /** A relationship binding a role. */
-export type RoleBinding = SelectRecord<typeof accessRelationship> & { readonly roleId: string };
+export type RoleBinding = RecordImage<typeof accessRelationship> & { readonly roleId: string };
 
 /** The relationship columns of the table or one of its aliases. */
 export type RelationshipColumnMap = Readonly<
@@ -147,7 +149,7 @@ export type RelationshipColumnMap = Readonly<
         | "subjectRelation"
         | "createdAt"
         | "expiresAt"
-        | "linkSecret",
+        | "linkDigest",
         SQLWrapper
     >
 >;

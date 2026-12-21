@@ -11,6 +11,7 @@ import {
     ANONYMOUS,
     ACCESS_PACKAGE_ID,
     Caller,
+    Contact,
     Relationship,
     accessRelationship,
     accessRole,
@@ -81,8 +82,8 @@ function scopeRow(scope: string, parent: string, ancestors: string[], suspendedA
 }
 
 /** Share a relationship through a link with this secret's digest, or directly. */
-function linkSecretOf(linkSecret: Digest | null) {
-    return linkSecret === null ? {} : { linkSecret };
+function linkSecretOf(linkDigest: Digest | null) {
+    return linkDigest === null ? {} : { linkDigest };
 }
 
 test("decide like permission queries", async () => {
@@ -151,6 +152,7 @@ test("decide like permission queries", async () => {
         { ...principal.user.reference("*", "*") },
         { ...group.reference("personal", "g1"), relation: "member" },
         { ...team.reference("personal", "t1"), relation: "member" },
+        Contact.subject(Contact.email("bob@example.test")),
         anyone.reference("*", "*"),
     ];
     const linkSecrets: (Digest | null)[] = [null, null, Digest.parse("c".repeat(64))];
@@ -261,7 +263,7 @@ test("decide like permission queries", async () => {
             permissions: toAgent.permissions,
             now: NOW,
             attributes,
-            contacts: [],
+            contacts: [Contact.email("bob@example.test")],
             linkSecrets: [],
         },
         {
@@ -694,7 +696,7 @@ test("explain grants", async () => {
     const { database, authorizer } = fixture;
 
     // share a node with a link only its secret opens
-    const linkSecret = Digest.parse("d".repeat(64));
+    const linkDigest = Digest.parse("d".repeat(64));
     await database.transaction(
         async (transaction) =>
             await transaction.insert(accessRelationship).values(
@@ -709,7 +711,7 @@ test("explain grants", async () => {
                             subject: anyone.reference("*", "*"),
                             createdAt: 1,
                             expiresAt: null,
-                            linkSecret,
+                            linkDigest,
                         }),
                     ),
                 ),
@@ -739,7 +741,7 @@ test("explain grants", async () => {
             { kind: "relation", name: "viewer", object },
         ],
         subject: anyone.reference("*", "*"),
-        ...(isAllowed ? {} : { failure: "linkSecret" }),
+        ...(isAllowed ? {} : { failure: "linkDigest" }),
     });
     const visitor: AccessContext = AccessContext.of(Caller.anonymous(), NOW);
     const paths = [
@@ -761,7 +763,7 @@ test("explain grants", async () => {
     ];
     expect([
         await explain(visitor),
-        await explain({ ...visitor, linkSecrets: [linkSecret] }),
+        await explain({ ...visitor, linkSecrets: [linkDigest] }),
     ]).toEqual([
         { permission: node.permission("read"), object, isAllowed: false, tree: tree(false), paths },
         { permission: node.permission("read"), object, isAllowed: true, tree: tree(true), paths },

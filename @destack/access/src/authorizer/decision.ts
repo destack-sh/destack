@@ -23,7 +23,7 @@ export const TupleFailure = schema.enum([
     "role",
     "pending",
     "expired",
-    "linkSecret",
+    "linkDigest",
     "arrow",
 ]);
 /** Why one tuple fails to allow the caller. */
