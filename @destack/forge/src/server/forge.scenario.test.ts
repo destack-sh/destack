@@ -149,7 +149,6 @@ test("authorize manifest pushes", async () => {
     // refuse the stranger, make them a publisher at the account service and push once the replica follows
     const refused = await push();
     await forge.owner.client(objectPackage).relationship.create({
-        scope: forge.owner.subject.id,
         object: account.reference(forge.owner.subject.id, ACCOUNT_ID),
         relation: "publisher",
         subject: stranger.subject,

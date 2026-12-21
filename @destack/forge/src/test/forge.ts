@@ -464,7 +464,6 @@ export class TestForge {
 
         // let the viewer read and pull the account's repositories
         await owner.client(objectPackage).relationship.create({
-            scope: owner.subject.id,
             object: account.reference(owner.subject.id, created.id),
             role: Role.VIEWER,
             subject: reader.subject,
