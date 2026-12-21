@@ -1,4 +1,4 @@
 import { defineMarker } from "@destack/style";
 
-/** The marker of a card's content, whose item lists line their text up with the card's title. */
+/** The marker of a card's content or a section, whose item lists line up with its title. */
 export const contentMarker = defineMarker();
