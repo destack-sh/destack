@@ -242,6 +242,7 @@ export const property = defineObject(
             title: t.context("action")`Add option`,
             permission: "write",
             input: OptionLook.extend({ title: OptionTitle }),
+            output: schema.object({ key: OptionKey }),
         }),
         /** Change an option's title, color or icon. */
         setOption: method.mutation({
@@ -292,8 +293,9 @@ export const property = defineObject(
                 const { title, ...look } = call.input;
                 const key = `o${await drawLetters(call)}`;
                 const added = PropertyField.addOption(call.target.field, key, title);
+                await call.update({ field: PropertyField.setOption(added, key, look) });
 
-                return call.update({ field: PropertyField.setOption(added, key, look) });
+                return { key };
             },
         },
         setOption: {

@@ -455,9 +455,7 @@ test("change a select's options through its property's methods", async () => {
     });
 
     // add published, color it, move it first, then archive draft
-    const added = await sales.property.addOption({ scope, id: stage.id, title: "Published" });
-    const [, published] = choicesOf(added.field).map((choice) => String(choice.value));
-    const key = present(published, "the published option's key");
+    const { key } = await sales.property.addOption({ scope, id: stage.id, title: "Published" });
     await sales.property.setOption({ scope, id: stage.id, key, icon: "circle-check" });
     await sales.property.moveOption({ scope, id: stage.id, key, before: "oDraftxx1" });
     const archived = await sales.property.archiveOption({ scope, id: stage.id, key: "oDraftxx1" });
@@ -507,7 +505,7 @@ test("set a property through its action", async () => {
         moment: { now: 0, timeZone: "UTC" },
     };
     const calls = await call.calls(
-        { values: { target, customer: "Initech" } },
+        { values: { id: target, customer: "Initech" } },
         { context, typeOf: () => deal, read: async () => [row] },
     );
 
