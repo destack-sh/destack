@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, space, text, weight } from "@destack/theme/tokens.stylex";
 import * as typography from "@destack/theme/text";
-import { plural, t } from "@destack/locale";
+import { type Localization, plural, t } from "@destack/locale";
 import { Choice, type ActionInput, type ObjectType, type Presentation } from "@destack/object";
 import { present, schema, type JsonObject, type JsonValue } from "@destack/schema";
 import { Hue } from "@destack/style";
@@ -47,9 +47,11 @@ import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";
 import type { Render } from "../render/index.ts";
 import { ActionInputField } from "./action-input-field.tsx";
+import { MenuChoiceCreate, MenuPick, useMenuInput } from "../menu/index.ts";
+import { Autocomplete } from "../autocomplete/index.ts";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { ChoiceIcon, ObjectIcon } from "../choice-icon/index.ts";
 import {
-    Command,
     CommandDialog,
     CommandEmpty,
     CommandGroup,
@@ -295,7 +297,14 @@ export function ActionDialog(properties: {
                         async (input) =>
                             [
                                 input.name,
-                                await actions.choices(action, input, element, "", locale()),
+                                await actions.choices(
+                                    action,
+                                    input,
+                                    element,
+                                    question.values,
+                                    "",
+                                    locale(),
+                                ),
                             ] as const,
                     ),
             ),
@@ -386,9 +395,9 @@ function ActionPick(properties: {
         }
     };
     const actions = useActions();
-    const pick = (choice: Choice) => {
-        // run it for this choice and stay open, or answer with it
-        const values = { [properties.input.name]: choice.value };
+    const pick = (value: JsonValue) => {
+        // run it for this value and stay open, or answer with it
+        const values = { [properties.input.name]: value };
         if (action.isRepeated) {
             actions.start(action, element, { ...question.values, ...values });
         } else {
@@ -402,21 +411,28 @@ function ActionPick(properties: {
             chosen={chosen()}
             listed={properties.prompt.choices.get(properties.input.name) ?? []}
             values={question.values}
-            onPick={pick}
+            onPick={(choice) => pick(choice.value)}
         />
     );
 
-    // stand beside the control the person pressed
+    // open a menu beside the pressed control
     const { anchor } = question;
     if (anchor !== null) {
         return (
-            <Popover open={properties.prompt.isOpen()} onOpenChange={close}>
-                <PopoverContent anchor={anchor} align="start" xstyle={styles.beside}>
-                    <Command aria-label={title()} {...start}>
-                        {list()}
-                    </Command>
-                </PopoverContent>
-            </Popover>
+            <Autocomplete filter={null}>
+                <DropdownMenu open={properties.prompt.isOpen()} onOpenChange={close}>
+                    <DropdownMenuContent anchor={anchor} align="start">
+                        <ActionMenuPick
+                            prompt={properties.prompt}
+                            input={properties.input}
+                            given={question.values}
+                            values={own.values()}
+                            isRepeated={action.isRepeated}
+                            onPick={pick}
+                        />
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </Autocomplete>
         );
     }
 
@@ -544,7 +560,10 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
 
     return (
         <>
-            <ObjectPickerInput onKeyDown={digits.pick} />
+            <ObjectPickerInput
+                placeholder={searchTitle(properties.prompt, properties.input, locale())}
+                onKeyDown={digits.pick}
+            />
             <ObjectPickerList>
                 <ObjectPickerItems>
                     {(choice, index) => (
@@ -578,9 +597,8 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
 
 /** Render the values listed for an input, numbered while short. */
 function ActionValues(properties: ActionChoicesProperties): JSX.Element {
-    // title the search by the value a creation asks for, else by the action
+    // number the listed values while few
     const locale = useLocale();
-    const { action } = properties.prompt.question;
     const input = untrack(() => properties.input);
     const listed = untrack(() => properties.listed);
     const digits = numbered(() => listed, properties.onPick);
@@ -588,11 +606,7 @@ function ActionValues(properties: ActionChoicesProperties): JSX.Element {
     return (
         <>
             <CommandInput
-                placeholder={
-                    action.call?.isCreation === true
-                        ? input.title(locale())
-                        : locale().render(action.title)
-                }
+                placeholder={searchTitle(properties.prompt, input, locale())}
                 onKeyDown={digits.pick}
             />
             <CommandList>
@@ -1122,34 +1136,39 @@ function ActionChip(properties: {
     );
     const isListed = () => PICKED_KINDS.has(input.type.kind) || listed().length > 0;
 
-    return (
-        <Popover open={isOpen()} onOpenChange={setOpen}>
-            <PopoverTrigger render={(attributes) => properties.render(attributes)}>
-                {/* The objects it has, its value as a choice, else its name */}
-                <Show
-                    when={isObject && found() === undefined ? referencesOf(shown()) : undefined}
-                    fallback={
-                        <Show when={chosen()} fallback={name()}>
-                            {(choice) => (
-                                <>
-                                    <ChoiceIcon choice={choice()} />
-                                    {choice().title}
-                                </>
-                            )}
-                        </Show>
-                    }
-                >
-                    {(references) => (
-                        <Loading fallback={name()}>
-                            <ActionChipObjects references={references()} />
-                        </Loading>
+    // show the objects it has, its value as a choice, else its name
+    const content = () => (
+        <Show
+            when={isObject && found() === undefined ? referencesOf(shown()) : undefined}
+            fallback={
+                <Show when={chosen()} fallback={name()}>
+                    {(choice) => (
+                        <>
+                            <ChoiceIcon choice={choice()} />
+                            {choice().title}
+                        </>
                     )}
                 </Show>
-            </PopoverTrigger>
-            <PopoverContent align="start" xstyle={styles.beside}>
-                <Show
-                    when={isListed()}
-                    fallback={
+            }
+        >
+            {(references) => (
+                <Loading fallback={name()}>
+                    <ActionChipObjects references={references()} />
+                </Loading>
+            )}
+        </Show>
+    );
+
+    return (
+        <Show
+            when={isListed()}
+            fallback={
+                // type the value in a popover
+                <Popover open={isOpen()} onOpenChange={setOpen}>
+                    <PopoverTrigger render={(attributes) => properties.render(attributes)}>
+                        {content()}
+                    </PopoverTrigger>
+                    <PopoverContent align="start" xstyle={styles.beside}>
                         <ValueInput
                             mixed={false}
                             type={input.type}
@@ -1158,28 +1177,105 @@ function ActionChip(properties: {
                             value={properties.value}
                             onValueChange={properties.onValueChange}
                         />
-                    }
-                >
-                    <Command aria-label={input.title(locale())}>
-                        <ActionChoices
+                    </PopoverContent>
+                </Popover>
+            }
+        >
+            {/* Pick the value in a menu */}
+            <Autocomplete filter={null}>
+                <DropdownMenu>
+                    <DropdownMenuTrigger render={(attributes) => properties.render(attributes)}>
+                        {content()}
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                        <ActionMenuPick
                             prompt={properties.prompt}
                             input={input}
-                            listed={listed()}
-                            values={properties.values}
-                            chosen={
-                                properties.value === undefined
-                                    ? []
-                                    : [JSON.stringify(properties.value)]
-                            }
-                            onPick={(choice) => {
-                                properties.onValueChange(choice.value);
-                                setOpen(false);
-                            }}
+                            given={properties.values}
+                            values={properties.value === undefined ? [] : [properties.value]}
+                            isRepeated={false}
+                            onPick={properties.onValueChange}
                         />
-                    </Command>
-                </Show>
-            </PopoverContent>
-        </Popover>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </Autocomplete>
+        </Show>
+    );
+}
+
+/** Render an input's search and choices in the menu around. */
+function ActionMenuPick(properties: {
+    /** The question. */
+    readonly prompt: Prompt;
+    /** The input to pick. */
+    readonly input: ActionInput;
+    /** The values the inputs have, which narrow its objects. */
+    readonly given: JsonObject;
+    /** The values the input has. */
+    readonly values: readonly JsonValue[];
+    /** Whether a person picks several in a row, the menu staying open. */
+    readonly isRepeated: boolean;
+    /** Take the value a person picks. */
+    readonly onPick: (value: JsonValue) => void;
+}): JSX.Element {
+    // search the input's choices by the menu's text, again after a creation
+    const actions = useActions();
+    const locale = useLocale();
+    const { action, element } = properties.prompt.question;
+    const input = untrack(() => properties.input);
+    const [created, setCreated] = createSignal(0, { ownedWrite: true });
+    const found = useMenuInput(
+        (typed) => {
+            created();
+
+            return actions.choices(action, input, element, properties.given, typed, locale());
+        },
+        () => properties.values,
+    );
+
+    // create an object of the input's one type by its title
+    const creating = createMemo(() => {
+        const { type } = input;
+        const client = actions.clientOf(action, input, element);
+
+        return type.kind !== "object" || type.types === "any" || client === undefined
+            ? undefined
+            : creationType(type.types.map((each) => client.$type(each)));
+    });
+    const create = async (type: ObjectType, title: string): Promise<JsonValue | undefined> => {
+        // create it with the text as its title
+        const creation = present(type.creation(), "the type's creation");
+        const field = present(type.presentation.title, "the type's title field");
+        try {
+            const results = await actions.run(creation, element, { [field]: title });
+            setCreated((count) => count + 1);
+            const [made] = creation.call?.created(results ?? []) ?? [];
+
+            return made;
+        } catch (error) {
+            actions.fail(ActionRegistry.change(creation, {}, null), error);
+
+            return undefined;
+        }
+    };
+    const pick = () => (
+        <MenuPick
+            title={input.title(locale())}
+            input={found}
+            isRepeated={properties.isRepeated}
+            run={properties.onPick}
+            preview={() => undefined}
+        />
+    );
+
+    return (
+        <Show when={creating()} fallback={pick()}>
+            {(type) => (
+                <MenuChoiceCreate onCreate={(title) => create(type(), title)}>
+                    {pick()}
+                </MenuChoiceCreate>
+            )}
+        </Show>
     );
 }
 
@@ -1256,6 +1352,15 @@ function referencesOf(
     const [first, ...rest] = schema.array(ObjectReference).parse(listed);
 
     return first === undefined ? undefined : [first, ...rest];
+}
+
+/** Title a search by the value a creation asks for, else by the action. */
+function searchTitle(prompt: Prompt, input: ActionInput, localization: Localization): string {
+    const { action } = prompt.question;
+
+    return action.call?.isCreation === true
+        ? input.title(localization)
+        : localization.render(action.title);
 }
 
 /** Read the one object type a picker offers, where it creates objects by their title. */

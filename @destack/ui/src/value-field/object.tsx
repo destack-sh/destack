@@ -1,19 +1,14 @@
-import type { ActionType, Choice } from "@destack/object";
+import { t } from "@destack/locale";
+import type { ActionType } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
-import { createMemo, createSignal, type JSX, Show, useLocale, useObject } from "@destack/view";
+import { createMemo, type JSX, Show, useActions, useLocale } from "@destack/view";
 import { Button } from "../button/index.ts";
-import { Command } from "../command/index.ts";
+import { Autocomplete } from "../autocomplete/index.ts";
 import { FoundInput } from "./found.tsx";
 import { useFieldSize } from "../field/index.ts";
 import { ObjectChip, ObjectChipIcon, ObjectChipTitle } from "../object-chip/index.ts";
-import {
-    ObjectPicker,
-    ObjectPickerInput,
-    ObjectPickerItem,
-    ObjectPickerItems,
-    ObjectPickerList,
-} from "../object-picker/index.ts";
-import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
+import { MenuPick, useMenuInput } from "../menu/index.ts";
 import type { ValueInputProperties } from "./value-field.tsx";
 
 /** Render the input of an object: its chip opening a picker, else a search. */
@@ -32,85 +27,64 @@ export function ObjectValueInput(
     );
 }
 
-/** Render the input of an object as its chip, which opens a picker of its type's objects. */
+/** Render the input of an object as its chip, which opens a menu of the objects it takes. */
 function ObjectChipInput(
     properties: ValueInputProperties<Extract<ActionType, { readonly kind: "object" }>> & {
         /** The chosen object. */
         readonly reference: ObjectReference;
     },
 ): JSX.Element {
-    // pick another object, closing the picker
     const fieldSize = useFieldSize();
-    const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
-    const pick = (choice: Choice): void => {
-        properties.onValueChange(choice.value);
-        setOpen(false);
-    };
 
     return (
-        <Popover open={isOpen()} onOpenChange={setOpen}>
-            {/* The chosen object by its icon and title */}
-            <PopoverTrigger
-                render={(attributes) => (
-                    <Button
-                        {...attributes}
-                        variant="outline"
-                        size={fieldSize}
-                        aria-label={properties["aria-label"]}
-                        disabled={properties.disabled}
-                    />
-                )}
-            >
-                <ObjectChip reference={properties.reference}>
-                    <ObjectChipIcon />
-                    <ObjectChipTitle />
-                </ObjectChip>
-            </PopoverTrigger>
+        <Autocomplete filter={null}>
+            <DropdownMenu>
+                {/* The chosen object by its icon and title */}
+                <DropdownMenuTrigger
+                    render={(attributes) => (
+                        <Button
+                            {...attributes}
+                            variant="outline"
+                            size={fieldSize}
+                            aria-label={properties["aria-label"]}
+                            disabled={properties.disabled}
+                        />
+                    )}
+                >
+                    <ObjectChip reference={properties.reference}>
+                        <ObjectChipIcon />
+                        <ObjectChipTitle />
+                    </ObjectChip>
+                </DropdownMenuTrigger>
 
-            {/* The objects of its type, read once the picker opens */}
-            <PopoverContent align="start">
-                <Show when={isOpen()}>
-                    <ObjectTypePicker reference={properties.reference} onPick={pick} />
-                </Show>
-            </PopoverContent>
-        </Popover>
+                {/* The objects it takes, searched once the menu opens */}
+                <DropdownMenuContent align="start">
+                    <ObjectChipPick {...properties} />
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </Autocomplete>
     );
 }
 
-/** Render a picker of the objects of a chosen object's type. */
-function ObjectTypePicker(properties: {
-    /** The chosen object, whose type the picker lists. */
-    readonly reference: ObjectReference;
-    /** Take the object a person picks. */
-    readonly onPick: (choice: Choice) => void;
-}): JSX.Element {
-    // read the chosen object's type
+/** Render the search and the objects an object input takes, in the menu around. */
+function ObjectChipPick(
+    properties: ValueInputProperties<Extract<ActionType, { readonly kind: "object" }>>,
+): JSX.Element {
+    // search the objects it takes by the menu's text
+    const actions = useActions();
     const locale = useLocale();
-    const object = useObject(() => properties.reference);
+    const found = useMenuInput(
+        (text) => actions.search(properties.type, text, undefined, locale()),
+        () => (properties.value === undefined ? [] : [properties.value]),
+    );
 
     return (
-        <Show when={object()?.type}>
-            {(type) => (
-                <Command
-                    aria-label={locale().capitalize(
-                        locale().render(type().declared.title, { count: 1 }),
-                    )}
-                >
-                    <ObjectPicker types={[type()]}>
-                        <ObjectPickerInput />
-                        <ObjectPickerList>
-                            <ObjectPickerItems>
-                                {(choice) => (
-                                    <ObjectPickerItem
-                                        choice={choice}
-                                        onSelect={properties.onPick}
-                                    />
-                                )}
-                            </ObjectPickerItems>
-                        </ObjectPickerList>
-                    </ObjectPicker>
-                </Command>
-            )}
-        </Show>
+        <MenuPick
+            title={properties["aria-label"] ?? locale().render(t.context("label")`Search`)}
+            input={found}
+            isRepeated={false}
+            run={properties.onValueChange}
+            preview={() => undefined}
+        />
     );
 }
