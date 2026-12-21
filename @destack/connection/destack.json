@@ -8,6 +8,10 @@
         "./client": {
             "runtimes": ["bun", "workerd"]
         },
+        "./oauth": {
+            "runtimes": ["bun", "workerd"],
+            "internal": true
+        },
         "./server": {
             "runtimes": ["bun", "workerd"],
             "internal": true
