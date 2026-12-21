@@ -712,24 +712,39 @@ export class DeviceReplica<
             return;
         }
 
-        // declare those the store's clients lack, using the pool before asking the scope's home
+        // describe the types the pool lacks at the scope's home
         const base = this.#base ?? this;
         const pool = base.#pool;
         const missing = lacking.filter(
             (reference) => !pool.objects.has(sync.ObjectTypeReference.key(reference)),
         );
-        if (missing.length > 0) {
-            const described = await this.#remote.types(this.$scope, missing, this.#closing.signal);
-            pool.declare(
-                described.filter((each) => !pool.objects.has(ObjectDescription.key(each))),
-            );
-        }
-        const declared = lacking.map((reference) => {
-            const key = sync.ObjectTypeReference.key(reference);
+        const described =
+            missing.length === 0
+                ? []
+                : await this.#remote.types(this.$scope, missing, this.#closing.signal);
+        pool.declare(described.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
 
-            return present(pool.objects.get(key), `the type ${key}`);
-        });
+        // serve the asked and described types
+        const keys = new Set([
+            ...lacking.map((reference) => sync.ObjectTypeReference.key(reference)),
+            ...described.map((each) => ObjectDescription.key(each)),
+        ]);
+        const declared = [...keys]
+            .filter((key) => !known.has(key))
+            .map((key) => present(pool.objects.get(key), `the type ${key}`));
         await this.#apply(declared);
+
+        // log the declaration
+        this.#instruments.log.debug("destack.client.declared", {
+            "destack.scope.id": this.$scope,
+            "destack.object.types": lacking.map((reference) =>
+                sync.ObjectTypeReference.key(reference),
+            ),
+            "destack.object.described": described.map((each) => ObjectDescription.key(each)),
+            "destack.object.served": declared.map((type) =>
+                sync.ObjectTypeReference.key(type.typeReference),
+            ),
+        });
     }
 
     /** Serve declared types, replacing the client's types of the same reference. */
@@ -877,7 +892,7 @@ export class DeviceReplica<
             return;
         }
 
-        // read the types the follows, requests and subscriptions query
+        // read the scope's queried types
         const followers = await view.read(shapeFollower).findMany({ where: { scope } });
         const requests = await view.read(replicaRequest).findMany();
         const subscriptions = await view.read(sync.replicaSubscription).findMany();
@@ -900,7 +915,7 @@ export class DeviceReplica<
             ),
         );
 
-        // read the tables the replicas store
+        // read the scope's replica tables
         const replicas = await view.read(sync.replica).findMany();
         const tables = new Set(replicas.flatMap((row) => row.tables));
 

@@ -280,7 +280,9 @@ export class ChannelReplica<
         );
         const lacking = [
             ...new Map(
-                references.map((each) => [ObjectTypeReference.key(each), each] as const),
+                [...references, ...described.map((each) => ObjectDescription.reference(each))].map(
+                    (each) => [ObjectTypeReference.key(each), each] as const,
+                ),
             ).values(),
         ].filter((each) => !held.has(ObjectTypeReference.key(each)));
         if (lacking.length === 0) {
