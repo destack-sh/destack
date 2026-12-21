@@ -31,6 +31,7 @@ import * as dataflow from "@destack/sync/dataflow";
 import { Notify, TaskGroup, abortable, waitAborted } from "@destack/environment";
 import type { ObjectStore, Subscriber } from "./store.ts";
 import { replicaRequest } from "../replica/request.ts";
+import { ObjectConnectionState, ObjectRemote } from "../replica/remote.ts";
 import { shapeFollower } from "../replica/follower.ts";
 
 /** The cursor deciding the replicas a store follows, whose checkpoint each decision moves. */
@@ -858,8 +859,26 @@ export class ObjectSink {
             if (error !== until.reason) {
                 this.store.refuse(error);
             }
+
+            // wait out the connection's refusal
+            if (ObjectSink.#isRefusal(publisher, error)) {
+                await publisher.connection.until(
+                    (state) => ObjectConnectionState.refusal(state) === undefined,
+                    until,
+                );
+
+                return;
+            }
             throw error;
         }
+    }
+
+    /** Report whether a failure is the refusal of the publisher's connection. */
+    static #isRefusal(publisher: sync.Publisher, error: unknown): publisher is ObjectRemote {
+        return (
+            ObjectRemote.is(publisher) &&
+            ObjectConnectionState.isRefusal(publisher.connection.value, error)
+        );
     }
 
     /** Send a follow's request to its publisher each time its parameters move. */

@@ -354,7 +354,12 @@ export class DeviceReplica<
         const stopCallerWrites = this.#remote.connection.listen((state) => {
             if (state.status === "online") {
                 this.#writeCaller().catch((error: unknown) => {
-                    if (!Failure.isAbort(error)) {
+                    // skip the connection's refusal
+                    const isRefusal = ObjectConnectionState.isRefusal(
+                        this.#remote.connection.value,
+                        error,
+                    );
+                    if (!Failure.isAbort(error) && !isRefusal) {
                         globalThis.reportError(error);
                     }
                 });
