@@ -10,7 +10,7 @@ import {
     Subject,
 } from "@destack/sync";
 import type { Authority } from "./authority.ts";
-import { type SQL, Table, TABLE, type Row, type SelectRecord } from "@destack/db";
+import { type SQL, Table, TABLE, type Row, type RecordImage } from "@destack/db";
 import {
     type DatabaseConnection,
     type Transaction,
@@ -38,6 +38,7 @@ import { AccessContext, Caller, Credential } from "../context/context.ts";
 import { HIGHEST_ASSURANCE, type StepUp } from "../context/elevation.ts";
 import { accessRelationship } from "../relationship/table.ts";
 import { Relationship } from "../relationship/relationship.ts";
+import type { LinkSecret } from "../relationship/link.ts";
 import type { Creation } from "./authorization.ts";
 import { accessRole, OWNER_ROLE } from "../role/table.ts";
 import { earliest, Access, type Related } from "./access.ts";
@@ -267,7 +268,7 @@ export class Authorizer {
         creation: Creation,
         now: number,
         environment: UuidEnvironment,
-    ): SelectRecord<typeof accessRelationship>[] {
+    ): RecordImage<typeof accessRelationship>[] {
         return (creation.relationships ?? []).map((request) => {
             // validate each relation before encoding it
             this.validate({ object, ...request }, now);
@@ -294,6 +295,7 @@ export class Authorizer {
             readonly object: ObjectReference;
             readonly subject?: Subject;
             readonly expiresAt?: number | null;
+            readonly link?: LinkSecret;
         } & ({ readonly relation: string } | { readonly role: string }),
         now: number,
     ): void {
@@ -329,6 +331,16 @@ export class Authorizer {
             throw AccessError.of(
                 "WILDCARD_ROLE_INVALID",
                 "role binding is invalid: a role cannot bind to a wildcard",
+            );
+        }
+        // refuse a link for a named subject
+        else if (
+            request.link !== undefined &&
+            (subject === undefined || !Subject.isWildcard(subject))
+        ) {
+            throw AccessError.of(
+                "RELATIONSHIP_INVALID",
+                "relationship is invalid: a link shares with anyone",
             );
         }
         // require a role's subject set to be one that caller resolution expands

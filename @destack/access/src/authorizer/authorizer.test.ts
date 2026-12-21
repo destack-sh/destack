@@ -1676,7 +1676,7 @@ async function link(
 ): Promise<{ readonly id: string; readonly secret: string }> {
     const secret = await LinkSecret.create(authorization.environment);
     const granted = await Relationship.grant(
-        { ...request, subject: anyone.reference("*", "*"), linkSecret: secret.digest },
+        { ...request, subject: anyone.reference("*", "*"), link: secret },
         authorization,
     );
 

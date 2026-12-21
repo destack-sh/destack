@@ -1,6 +1,8 @@
 import type { Environment } from "@destack/environment";
+import type { SelectRecord } from "@destack/db";
 import { Digest, type DigestCrypto } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
+import type { accessRelationship } from "./table.ts";
 
 /** The form of a link secret: 32 bytes as lowercase hexadecimal. */
 const SECRET = /^[0-9a-f]{64}$/u;
@@ -16,6 +18,15 @@ export class LinkSecret {
     constructor(secret: string, digest: Digest) {
         this.secret = secret;
         this.digest = digest;
+    }
+
+    /** Read a relationship row's link, if it has one. */
+    static from(
+        row: Pick<SelectRecord<typeof accessRelationship>, "linkSecret" | "linkDigest">,
+    ): LinkSecret | undefined {
+        return row.linkSecret === null || row.linkDigest === null
+            ? undefined
+            : new LinkSecret(row.linkSecret, Digest.parse(row.linkDigest));
     }
 
     /** Create a new secret with its digest. */

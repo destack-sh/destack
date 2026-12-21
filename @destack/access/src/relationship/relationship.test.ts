@@ -16,6 +16,7 @@ import {
     Relationship,
 } from "../index.ts";
 import { Authorizer } from "../authorizer.ts";
+import { LinkSecret } from "./link.ts";
 import { ACCESS_MAPPINGS } from "../replica/replica.ts";
 import { account, accountTable, homeMappings, mappings, node, policies } from "../test/fixture.ts";
 import { openDatabase, openFixture, sessionCredential } from "../test/database.ts";
@@ -334,7 +335,18 @@ test("keep required relationships", async () => {
         ),
     );
 
-    // keep alice as the one root through every refusal
+    // refuse a link for a named subject
+    const link = await LinkSecret.create(fixture.environment);
+    const named = await refusal(
+        asAlice((authorization) =>
+            Relationship.grant({ ...root(fixture.bob.subject), link }, authorization),
+        ),
+    );
+
+    // move the last root to bob in one change
+    await asAlice((authorization) =>
+        Relationship.change(alice.id, root(fixture.bob.subject), authorization),
+    );
     const roots = await fixture.database
         .select({ subjectId: accessRelationship.subjectId })
         .from(accessRelationship)
@@ -344,7 +356,7 @@ test("keep required relationships", async () => {
         "RELATIONSHIP_BLOCKED",
         "cannot remove 'root' of account 'account-1': the last one",
     ];
-    expect({ refused, lapsing, emptied, roots }).toEqual({
+    expect({ refused, lapsing, emptied, named, roots }).toEqual({
         refused: last,
         lapsing: [
             "BAD_REQUEST",
@@ -352,7 +364,12 @@ test("keep required relationships", async () => {
             "relationship expiry is invalid: a required relationship cannot expire",
         ],
         emptied: last,
-        roots: [{ subjectId: "alice" }],
+        named: [
+            "BAD_REQUEST",
+            "RELATIONSHIP_INVALID",
+            "relationship is invalid: a link shares with anyone",
+        ],
+        roots: [{ subjectId: "bob" }],
     });
 });
 
