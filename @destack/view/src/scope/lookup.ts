@@ -185,20 +185,19 @@ export function useLookup(): ObjectLookup {
 export function useObject(
     reference: Accessor<ObjectReference | undefined>,
 ): Accessor<LookupObject | undefined> {
-    // read the view's lookup
-    const lookup = useLookup();
-
-    // read the object anew only when the reference points elsewhere, nothing without one
+    // track the reference
     const target = createMemo(reference, {
         equals: (one, other) => ObjectReference.isSame(one, other),
     });
+
+    // follow it in the view's lookup
     const read = createMemo(() => {
         const current = target();
 
-        return current === undefined ? () => undefined : lookup.follow(current);
+        return current === undefined ? () => undefined : useLookup().follow(current);
     });
 
-    // follow the object once for all the caller's reads
+    // read the object
     return createMemo(() => read()());
 }
 
@@ -209,7 +208,7 @@ export function useObjects(
     // read the view's lookup
     const lookup = useLookup();
 
-    // read each object anew only when the references point elsewhere
+    // track the references
     const targets = createMemo(references, {
         equals: (one, other) =>
             one.length === other.length &&
