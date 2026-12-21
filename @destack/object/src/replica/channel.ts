@@ -261,7 +261,12 @@ type RowChange = schema.Infer<typeof RowChange>;
 /** The address of the frames the node serving a channel takes. */
 const NODE = "node";
 
-/** Each verb's effect: the next node answers a read again, and fails a write once its node ends. */
+/**
+ * Each verb's effect, which decides what an ended node's open sends do.
+ *
+ * The next node answers a read again.
+ * A write fails, and a stream restarts from its replica's position.
+ */
 const EFFECTS = {
     stream: "write",
     request: "write",
