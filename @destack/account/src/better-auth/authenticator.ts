@@ -22,7 +22,7 @@ import { HANDLE_CHECK_PATH, HOME_LOCATION_PATH, JWKS_PATH } from "../authenticat
 import { Identity } from "../object/identity.ts";
 import type { CodeCheck } from "../oauth/email.ts";
 import { AuthorizationServer } from "../oauth/server.ts";
-import { Session } from "../object/session.ts";
+import { Session, type UserSession } from "../object/session.ts";
 import { User } from "../object/user.ts";
 import { SignUp } from "./sign-up.ts";
 import { type ProviderClients, SignInProvider } from "./provider.ts";
@@ -30,7 +30,12 @@ import { Identifier, type UuidEnvironment, Uuid } from "@destack/schema";
 import { type Clock, type Environment, Random, type Scheduler } from "@destack/environment";
 import { AccountError } from "../error/error.ts";
 import { AccountAuthentication } from "./authentication.ts";
-import { requireOrigin } from "../oauth/authorization.ts";
+import {
+    isPageLoad,
+    PAGE_LOAD_HEADERS,
+    requireNavigation,
+    requireOrigin,
+} from "../oauth/authorization.ts";
 import type { Authentication } from "@destack/access";
 import type { PackageId } from "@destack/package";
 import type { UniverseOrigin } from "../address/address.ts";
@@ -149,6 +154,8 @@ export class BetterAuthAuthenticator {
     readonly keystore: IdentityKeystore;
     /** The issuer's URL, below which every request is answered. */
     readonly issuer: string;
+    /** The universe whose pages a page load goes to. */
+    readonly universe: UniverseOrigin;
     /** The authorization server, whose endpoints answer before Better Auth's protocol. */
     readonly #server: AuthorizationServer;
     /** The audited authorization server. */
@@ -174,6 +181,7 @@ export class BetterAuthAuthenticator {
         this.environment = options.objects.environment;
         this.keystore = options.keystore;
         this.issuer = options.universe.issuer;
+        this.universe = options.universe;
 
         // answer through the instance, the authorization server and the protocol
         this.auth = auth;
@@ -277,6 +285,52 @@ export class BetterAuthAuthenticator {
         return AccountAuthentication.session(live, audience, now);
     }
 
+    /** Authenticate a top-level page load by the browser's session, if any. */
+    async navigate(request: Request, audience: PackageId): Promise<Authentication | undefined> {
+        // read the page load's session
+        const live = await this.#visit(request);
+
+        return live === undefined
+            ? undefined
+            : AccountAuthentication.session(live, audience, this.clock.now());
+    }
+
+    /** Read the live session of a page load, refusing any other request. */
+    async #visit(request: Request): Promise<UserSession | undefined> {
+        // refuse anything but a top-level page load
+        requireNavigation(request);
+
+        // read the session from the cookie, as a cross-site load sends no origin
+        const presented = await readBrowserSession(
+            this.auth,
+            request.headers,
+            this.environment.scheduler,
+        );
+
+        return presented === null
+            ? undefined
+            : await Session.read(presented.session.id, this.database, this.clock.now());
+    }
+
+    /** Send a page load to the person's Home, the start page while it starts, else to sign in. */
+    async #home(request: Request): Promise<Response> {
+        // send a signed-out person to sign in
+        const live = await this.#visit(request);
+        if (live === undefined) {
+            return redirect(this.universe.page("signIn").href);
+        }
+
+        // send a signed-in person to their Home or the start page
+        const located = await HomeLocator.locate(
+            live.session.user.id,
+            this.database,
+            this.universe,
+            this.clock.now(),
+        );
+
+        return redirect(located.status === "serving" ? located.url : `${this.universe.origin}/`);
+    }
+
     /** Answer a request below the issuer: its key set, a page, or an endpoint. */
     async handler(request: Request): Promise<Response> {
         // place the request below the issuer's URL, as Better Auth routes it
@@ -288,6 +342,10 @@ export class BetterAuthAuthenticator {
         // answer the universe's key set
         if (below.pathname === JWKS_PATH) {
             return Response.json(await this.keys());
+        }
+        // send a page load of the Home location to the person's Home
+        else if (below.pathname === HOME_LOCATION_PATH && isPageLoad(request)) {
+            return await this.#home(request);
         }
         // answer an endpoint of the authorization server
         else if (this.#server.handles(below.pathname)) {
@@ -365,6 +423,11 @@ function readBrowserSession(
             }),
         ),
     );
+}
+
+/** Answer a page load with a redirect, never cached or framed. */
+function redirect(location: string): Response {
+    return new Response(null, { status: 302, headers: { location, ...PAGE_LOAD_HEADERS } });
 }
 
 /** Derive the session secrets of every keyring version, newest first. */

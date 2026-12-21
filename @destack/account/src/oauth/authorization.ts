@@ -905,6 +905,27 @@ export class AuthorizationRequestEndpoint {
     }
 }
 
+/** The headers of an answer to a page load: never cached, never framed, so no page can probe it. */
+export const PAGE_LOAD_HEADERS = {
+    "cache-control": "no-store",
+    "content-security-policy": "frame-ancestors 'none'",
+} as const;
+
+/** Report whether a request is a top-level page load, by the fetch metadata a browser sends. */
+export function isPageLoad(request: Request): boolean {
+    const mode = request.headers.get("sec-fetch-mode");
+    const destination = request.headers.get("sec-fetch-dest");
+
+    return request.method === "GET" && mode === "navigate" && destination === "document";
+}
+
+/** Require a top-level page load, refusing a call, a framed load, or one without fetch metadata. */
+export function requireNavigation(request: Request): void {
+    if (!isPageLoad(request)) {
+        throw AccountError.of("ORIGIN_DENIED", "request is forbidden: it is not a page load");
+    }
+}
+
 /** Require a request from a trusted origin or the same origin, refusing other sites. */
 export async function requireOrigin(
     request: Request,

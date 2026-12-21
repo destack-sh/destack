@@ -36,7 +36,7 @@ export const HomeLocator = {
         return { status: "serving", url: `${universe.space(origin, located.url)}/` };
     },
 
-    /** Serve where the signed-in person's Home answers, sending a page load straight there. */
+    /** Serve where the signed-in person's Home answers to a call. */
     plugin(database: DatabaseConnection, clock: Clock, universe: UniverseOrigin): BetterAuthPlugin {
         return {
             id: "destack-home",
@@ -47,13 +47,9 @@ export const HomeLocator = {
                     { method: "GET" },
                     async (context) =>
                         await refusing(async () => {
-                            // send a signed-out page load to sign in, and refuse a signed-out call
-                            const isPageLoad =
-                                context.request?.headers.get("sec-fetch-mode") === "navigate";
+                            // refuse a signed-out call, as the authenticator answers page loads
                             const session = await getSessionFromCtx(context);
-                            if (session === null && isPageLoad) {
-                                throw context.redirect(universe.page("signIn").href);
-                            } else if (session === null) {
+                            if (session === null) {
                                 throw AccountError.of(
                                     "SIGN_IN_UNAUTHENTICATED",
                                     "authentication required: the person is not signed in",
@@ -65,15 +61,6 @@ export const HomeLocator = {
                                 universe,
                                 clock.now(),
                             );
-
-                            // send a page load to a serving Home, else to the start page, which waits for it
-                            if (isPageLoad) {
-                                throw context.redirect(
-                                    located.status === "serving"
-                                        ? located.url
-                                        : `${universe.origin}/`,
-                                );
-                            }
 
                             return context.json(HomeLocation.parse(located));
                         }),
