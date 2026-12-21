@@ -191,7 +191,7 @@ export const ObjectError = defineErrorFamily({
         THREAD_BLOCKED: {},
         TRANSITION_BLOCKED: {
             data: TransitionBlock,
-            description: t`${argument("title")} can't move from ${argument("from")} to ${argument("to")}.`,
+            description: t`${argument("title")} cannot move from ${argument("from")} to ${argument("to")}.`,
         },
         VERSION_BLOCKED: {},
 

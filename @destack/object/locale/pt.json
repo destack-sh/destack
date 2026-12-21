@@ -1393,11 +1393,6 @@
             "locations": ["src/presentation/value.ts"],
             "translation": "sim"
         },
-        "3jthlu4x1jpif": {
-            "source": "{$title} can't move from {$from} to {$to}.",
-            "locations": ["src/error/error.ts"],
-            "translation": "{$title} não pode passar de {$from} para {$to}."
-        },
         "3jx4ur4pri1lg": {
             "source": "changed the state of {$objects}",
             "locations": ["src/method/message.ts"],
@@ -1502,6 +1497,11 @@
             "source": "does not contain",
             "locations": ["src/filter/comparison.ts"],
             "translation": "não contém"
+        },
+        "3sgtakrwzfhgb": {
+            "source": "{$title} cannot move from {$from} to {$to}.",
+            "locations": ["src/error/error.ts"],
+            "translation": "{$title} não pode passar de {$from} para {$to}."
         },
         "3t99dpup2y5do": {
             "source": "Move",
