@@ -3,6 +3,7 @@ import {
     AccessContext,
     Caller,
     none,
+    InstallationId,
     PermissionReference,
     principal,
     relation,
@@ -385,6 +386,7 @@ export const installation = defineObject(
             actions: field.json(schema.array(DeclarationReference)).default([]),
         },
         attachments: [grantRequest.attach({ by: "control" })],
+        identify: InstallationId.identify,
         constraints: {
             parentInstallation: {
                 kind: "foreignKey",
