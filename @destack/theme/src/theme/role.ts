@@ -82,8 +82,8 @@ const SELECTED_ALPHA = 0.06;
 /** The opacity of the hue's solid over selected text. */
 const HIGHLIGHT_ALPHA = 0.3;
 
-/** The opacity of the text color in hairlines. */
-const LINE_ALPHA = 0.18;
+/** The opacity of the text color in hairlines, as the sixth steps of Radix Colors. */
+const LINE_ALPHA = { light: 0.1, dark: 0.15 } as const;
 
 /** The opacity of the text color in the lines of controls, as the seventh steps of Radix Colors. */
 const INPUT_ALPHA = { light: 0.2, dark: 0.25 } as const;
