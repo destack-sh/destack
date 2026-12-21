@@ -50,7 +50,7 @@ function noun(installation: string, name: string, identity = name): DiscoveryEnt
         ObjectTypePool.of([type]),
     );
 
-    return new DiscoveryEntry(implementation, "space", entry, description);
+    return new DiscoveryEntry(implementation, "space", entry, async () => description);
 }
 
 /** Build a discovery where two installations serve tasks and two serve machines. */
@@ -64,6 +64,7 @@ function ambiguousDiscovery(): Discovery {
             noun("notes", "note"),
             noun("notes", "machine"),
         ],
+        new Map(),
         new Map(),
         "store",
     );
@@ -143,6 +144,7 @@ test("find nouns by identifier", () => {
     const discovery = new Discovery(
         [noun("space", "installation"), noun("space", "revision", "installation-revision")],
         new Map(),
+        new Map(),
         "store",
     );
 
@@ -164,6 +166,7 @@ test("find identity nouns", async () => {
             noun("work", "task"),
             noun("home", "task"),
         ],
+        new Map(),
         new Map(),
         "store",
     );

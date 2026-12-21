@@ -1,9 +1,4 @@
 import { Account, PlacementEndpoint } from "@destack/account/object";
-import accountPackage from "@destack/account/package";
-import machinePackage from "@destack/machine/package";
-import updatePackage from "@destack/update/package";
-import settingPackage from "@destack/setting/package";
-import objectPackage from "@destack/object/package";
 import {
     type PackageImplementationDescription,
     ObjectType,
@@ -16,21 +11,18 @@ import {
     ObjectDescription,
     RelationGraph,
 } from "@destack/object";
-import { graph } from "@destack/package";
-import registryPackage from "@destack/registry/package";
+import { graph, type PackageId } from "@destack/package";
 import {
     DiscoveryStore,
     ObjectStoreDescription,
     type ObjectStoreReader,
     ObjectConnection,
 } from "@destack/object/client";
-import { type Environment, FileSystemError, TaskGroup } from "@destack/environment";
+import { type Environment, FileSystemError, Once, TaskGroup } from "@destack/environment";
 import { Digest, nth, present, schema, Uuid } from "@destack/schema";
 import { type ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import { principal } from "@destack/access";
 import type { DeviceClient } from "@destack/object/device";
-import installationPackage from "@destack/installation/package";
-import { KERNEL_TYPES } from "@destack/installation/stack";
 import { Setting, SETTING_KIND } from "@destack/setting";
 
 import type { CommandContext } from "../command/context.ts";
@@ -41,30 +33,74 @@ import type { Command } from "../command/command.ts";
 /** The separator of a qualified noun: the installation's name, then the noun. */
 const QUALIFIER = ":";
 
-/** The platform packages built into Destack, whose types the command line knows. */
-const BUILT_IN_PACKAGES: readonly Package[] = [
-    machinePackage,
-    updatePackage,
-    accountPackage,
-    settingPackage,
-    installationPackage,
-    objectPackage,
-];
+/** Load the built-in packages' object types and kernel types needed for a store. */
+async function builtInTypes(store: DiscoveryStore): Promise<readonly ObjectType[]> {
+    // load only the built-in packages that live in this store
+    if (store === "universe") {
+        const { default: accountPackage } = await import("@destack/account/package");
+        const packages: readonly Package[] = [accountPackage];
 
-/** The types of the built-in packages and the kernel, declared without asking a store. */
-const BUILT_IN_TYPES: readonly ObjectType[] = [
-    ...BUILT_IN_PACKAGES.flatMap((handle) => Object.values(handle.objects)),
-    ...KERNEL_TYPES,
-].filter((type): type is ObjectType => type instanceof ObjectType);
+        return packages
+            .flatMap((handle) => Object.values(handle.objects))
+            .filter((type): type is ObjectType => type instanceof ObjectType);
+    } else if (store === "device" || store === "machine") {
+        const [
+            { default: machinePackage },
+            { default: updatePackage },
+            { default: objectPackage },
+        ] = await Promise.all([
+            import("@destack/machine/package"),
+            import("@destack/update/package"),
+            import("@destack/object/package"),
+        ]);
+        const packages: readonly Package[] = [machinePackage, updatePackage, objectPackage];
 
-/** The package each store read over the network describes itself at: one of its scope's own. */
-const DESCRIBING = {
-    device: machinePackage.id,
-    machine: machinePackage.id,
-    universe: accountPackage.id,
-    registry: registryPackage.id,
-    space: installationPackage.id,
-} as const;
+        return packages
+            .flatMap((handle) => Object.values(handle.objects))
+            .filter((type): type is ObjectType => type instanceof ObjectType);
+    } else if (store === "registry") {
+        const [{ default: objectPackage }, { default: registryPackage }] = await Promise.all([
+            import("@destack/object/package"),
+            import("@destack/registry/package"),
+        ]);
+        const packages: readonly Package[] = [objectPackage, registryPackage];
+
+        return packages
+            .flatMap((handle) => Object.values(handle.objects))
+            .filter((type): type is ObjectType => type instanceof ObjectType);
+    }
+
+    // space stores include kernel types and space platform packages
+    const [
+        { default: settingPackage },
+        { default: installationPackage },
+        { default: objectPackage },
+        { KERNEL_TYPES },
+    ] = await Promise.all([
+        import("@destack/setting/package"),
+        import("@destack/installation/package"),
+        import("@destack/object/package"),
+        import("@destack/installation/stack"),
+    ]);
+    const packages: readonly Package[] = [settingPackage, installationPackage, objectPackage];
+
+    return [...packages.flatMap((handle) => Object.values(handle.objects)), ...KERNEL_TYPES].filter(
+        (type): type is ObjectType => type instanceof ObjectType,
+    );
+}
+
+/** Read the package identifier each store describes itself at. */
+async function describingPackage(store: DiscoveryStore): Promise<PackageId> {
+    if (store === "device" || store === "machine") {
+        return (await import("@destack/machine/package")).default.id;
+    } else if (store === "universe") {
+        return (await import("@destack/account/package")).default.id;
+    } else if (store === "registry") {
+        return (await import("@destack/registry/package")).default.id;
+    } else {
+        return (await import("@destack/installation/package")).default.id;
+    }
+}
 
 /** The directory of the discovery's cache below the device's home. */
 const CACHE_DIRECTORY = "discovery";
@@ -94,15 +130,15 @@ export class DiscoveryEntry {
     readonly store: DiscoveryStore;
     /** The type's entry. */
     readonly entry: ObjectTypeEntry;
-    /** The store's description, declaring the type once the noun opens. */
-    readonly #description: ObjectStoreDescription;
+    /** The store's description, opened lazily when declaring a type or opening a noun. */
+    readonly #description: () => Promise<ObjectStoreDescription>;
 
-    /** Keep a type's entry of the package listing it, in a store, with the store's description. */
+    /** Keep a type's entry, its store, and its store description loader. */
     constructor(
         implementation: PackageImplementationDescription,
         store: DiscoveryStore,
         entry: ObjectTypeEntry,
-        description: ObjectStoreDescription,
+        description: () => Promise<ObjectStoreDescription>,
     ) {
         // keep the entry, where it is listed, and the description declaring its type
         this.package = implementation;
@@ -164,13 +200,14 @@ export class DiscoveryEntry {
         const current = await discovery.current(this, word, context);
 
         // declare the type and read its actions, loading the commands' module on first use
-        const type = await current.#description.type(current.entry);
-        const actions = await current.#description.actions(type);
+        const description = await current.#description();
+        const type = await description.type(current.entry);
+        const actions = await description.actions(type);
         const opened = await context.module(() => import("./type.ts"));
 
         // relate the store's types
         // NOTE #Incomplete: a value rollup over a type outside the descriptions fails
-        const known = [...current.#description.pool.objects.values()];
+        const known = [...description.pool.objects.values()];
         const relations = new RelationGraph(RelationGraph.withExtensions(known));
 
         return new opened.DiscoveryType(current, type, actions, relations);
@@ -178,7 +215,7 @@ export class DiscoveryEntry {
 
     /** Declare a type the store serves, as its description reads it. */
     async type(reference: ObjectTypeReference): Promise<ObjectType> {
-        return await this.#description.type(reference);
+        return await (await this.#description()).type(reference);
     }
 
     /** Open a client of the type's objects, at the store of an object's scope when given. */
@@ -293,62 +330,69 @@ export class DiscoveryEntry {
         implementation: Pick<PackageImplementationDescription, "packageId" | "installation">,
         scope?: string,
     ): Promise<ObjectConnection> {
-        // reuse one connection per store, package, installation and scope for the command
-        const key = `${store}:${implementation.packageId}:${implementation.installation?.name ?? ""}:${scope ?? ""}`;
-
-        return await context.connection(key, () =>
-            DiscoveryEntry.#open(context, store, implementation, scope),
-        );
-    }
-
-    /** Open a connection to a package implementation's store, as the person or the owner. */
-    static async #open(
-        context: CommandContext,
-        store: DiscoveryStore,
-        implementation: Pick<PackageImplementationDescription, "packageId" | "installation">,
-        scope?: string,
-    ): Promise<ObjectConnection> {
-        // connect to this computer's device, and its machine's partition by the partition header
+        // resolve the effective scope before keying so describe and call share one WebSocket
         const { packageId } = implementation;
         const name = implementation.installation?.name;
         const device = await context.device();
         const path = PackageMount.path(packageId);
         if (store === "device") {
-            return device.loopback.connection(path, scope);
+            const key = `${store}:${packageId}:${name ?? ""}:${scope ?? ""}`;
+
+            return await context.connection(key, async () =>
+                device.loopback.connection(path, scope),
+            );
         } else if (store === "machine") {
             const { machine } = await device.loopback.read();
+            const key = `${store}:${packageId}:${name ?? ""}:${scope ?? machine}`;
 
-            return device.loopback.connection(path, scope, machine);
-        }
-
-        // connect to the universe at the person's issuer, stepping up as a call asks
-        const session = await context.session();
-        const { elevate } = context.consent();
-        const handle = { id: packageId };
-        if (store === "universe") {
-            return session.connection(handle, scope ?? Scope.universe.id, async () => "universe", {
-                elevate,
-            });
-        }
-        // connect to the registry at the scope's home
-        else if (store === "registry") {
-            const home = schema
-                .identifier("space")
-                .parse(scope ?? Account.home(await context.account()));
-
-            return session.connection(
-                handle,
-                home,
-                async () => PlacementEndpoint.host(await context.place(home)),
-                { elevate },
+            return await context.connection(key, async () =>
+                device.loopback.connection(path, scope, machine),
             );
         }
 
-        // connect to a named installation of the space at its origin, else to the space's own package where it is
-        const space = schema.identifier("space").parse(scope ?? (await context.requireSpace()));
-        const host = async () => PlacementEndpoint.host(await context.place(space), name);
+        // connect to the universe, registry or space with the resolved scope as key
+        const handle = { id: packageId };
+        if (store === "universe") {
+            const resolved = scope ?? Scope.universe.id;
+            const key = `${store}:${packageId}:${name ?? ""}:${resolved}`;
 
-        return session.connection(handle, space, host, { elevate });
+            return await context.connection(key, async () => {
+                const session = await context.session();
+                const { elevate } = context.consent();
+
+                return session.connection(handle, resolved, async () => "universe", { elevate });
+            });
+        } else if (store === "registry") {
+            const home = schema
+                .identifier("space")
+                .parse(scope ?? Account.home(await context.account()));
+            const key = `${store}:${packageId}:${name ?? ""}:${home}`;
+
+            return await context.connection(key, async () => {
+                const session = await context.session();
+                const { elevate } = context.consent();
+
+                return session.connection(
+                    handle,
+                    home,
+                    async () => PlacementEndpoint.host(await context.place(home)),
+                    { elevate },
+                );
+            });
+        }
+
+        // connect to a named installation of the space at its origin, else to the space's own package
+        const space = schema.identifier("space").parse(scope ?? (await context.requireSpace()));
+        const key = `${store}:${packageId}:${name ?? ""}:${space}`;
+
+        return await context.connection(key, async () => {
+            // open the space connection with the person's session
+            const session = await context.session();
+            const { elevate } = context.consent();
+            const host = async () => PlacementEndpoint.host(await context.place(space), name);
+
+            return session.connection(handle, space, host, { elevate });
+        });
     }
 }
 
@@ -368,20 +412,23 @@ export class Discovery {
     /** The listed types: the machine's, the universe's, then the space's. */
     readonly entries: readonly DiscoveryEntry[];
     /** Each store's description. */
-    readonly descriptions: ReadonlyMap<DiscoveryStore, ObjectStoreDescription>;
+    readonly descriptions: ReadonlyMap<DiscoveryStore, StoreDescription>;
+    /** Lazy store description readers, opened only when declaring types or reading settings. */
+    readonly #readers: ReadonlyMap<DiscoveryStore, () => Promise<ObjectStoreDescription>>;
     /** Where the descriptions come from. */
     readonly source: DiscoverySource;
-    /** Whether each store's listed description is current. */
-    readonly #current = new Map<DiscoveryStore, Promise<boolean>>();
 
     /** Set the entries, the descriptions and their source. */
     constructor(
         entries: readonly DiscoveryEntry[],
-        descriptions: ReadonlyMap<DiscoveryStore, ObjectStoreDescription>,
+        descriptions: ReadonlyMap<DiscoveryStore, StoreDescription>,
+        readers: ReadonlyMap<DiscoveryStore, () => Promise<ObjectStoreDescription>>,
         source: DiscoverySource,
     ) {
+        // keep the entries, descriptions, lazy readers and source
         this.entries = entries;
         this.descriptions = descriptions;
+        this.#readers = readers;
         this.source = source;
     }
 
@@ -486,33 +533,35 @@ export class Discovery {
         described: readonly DiscoveryRow[],
         source: DiscoverySource,
     ): Discovery {
-        // read types and builds through the cache
-        const descriptions = new Map(
-            described.flatMap(({ store, description }) => {
-                const connect = async () => await Discovery.#connect(context, store);
-                const pool = ObjectTypePool.of(BUILT_IN_TYPES);
+        // defer loading built-in packages and ObjectStoreDescription until a type or setting is read
+        const descriptions = new Map<DiscoveryStore, StoreDescription>();
+        const readers = new Map<DiscoveryStore, () => Promise<ObjectStoreDescription>>();
+        for (const { store, description } of described) {
+            descriptions.set(store, description);
+            const opened = new Once<ObjectStoreDescription>();
+            readers.set(store, () =>
+                opened.get(async () => {
+                    const known = await builtInTypes(store);
 
-                return [
-                    [
-                        store,
-                        new ObjectStoreDescription(
-                            description,
-                            pool,
-                            cache.store(description, connect),
-                        ),
-                    ] as const,
-                ];
-            }),
-        );
+                    return new ObjectStoreDescription(
+                        description,
+                        ObjectTypePool.of(known),
+                        cache.store(description, () => Discovery.#connect(context, store)),
+                    );
+                }),
+            );
+        }
 
         // list an entry of each type of each store
-        const entries = [...descriptions].flatMap(([store, description]) =>
-            description.packages.flatMap((implementation) =>
+        const entries = described.flatMap(({ store, description }) => {
+            const reader = present(readers.get(store), `the reader of ${store}`);
+
+            return description.packages.flatMap((implementation) =>
                 implementation.types.map(
-                    (entry) => new DiscoveryEntry(implementation, store, entry, description),
+                    (entry) => new DiscoveryEntry(implementation, store, entry, reader),
                 ),
-            ),
-        );
+            );
+        });
 
         // take each type at its innermost store
         const owned = entries.filter((noun) => noun.isOwn);
@@ -530,13 +579,14 @@ export class Discovery {
             );
         });
 
-        return new Discovery(innermost, descriptions, source);
+        return new Discovery(innermost, descriptions, readers, source);
     }
 
     /** List the settings the stores' installations declare. */
     async settings(): Promise<Setting[]> {
+        const descriptions = await Promise.all([...this.#readers.values()].map((read) => read()));
         const declared = await Promise.all(
-            [...this.descriptions.values()].flatMap((description) =>
+            descriptions.flatMap((description) =>
                 description.packages.map((implementation) =>
                     description.declarations(implementation, SETTING_KIND),
                 ),
@@ -546,16 +596,14 @@ export class Discovery {
         return declared.flat().map((each) => Setting.of(each.description));
     }
 
-    /** Find the noun a word refers to in the stores' current descriptions. */
+    /** Find the noun a word refers to, trusting the cached listing before re-describing stores. */
     async current(
         entry: DiscoveryEntry,
         word: string,
         context: CommandContext,
     ): Promise<DiscoveryEntry> {
-        // take the listed noun while its store is current
-        const isListed = this.entries.includes(entry);
-        const isCurrent = this.source === "store" || (await this.#isCurrent(context, entry.store));
-        if (isListed && isCurrent) {
+        // take the listed noun directly without an extra store/describe round-trip
+        if (this.entries.includes(entry)) {
             return entry;
         }
 
@@ -569,23 +617,6 @@ export class Discovery {
         }
 
         return found;
-    }
-
-    /** Ask a store once whether its listed description is current. */
-    #isCurrent(context: CommandContext, store: DiscoveryStore): Promise<boolean> {
-        const asked =
-            this.#current.get(store) ??
-            (async () => {
-                // send the listed digest
-                const listed = present(this.descriptions.get(store), `the listed ${store} store`);
-                const connection = await Discovery.#connect(context, store);
-                const answer = await connection.store.describe({ digest: listed.digest });
-
-                return answer.kind === "current";
-            })();
-        this.#current.set(store, asked);
-
-        return asked;
     }
 
     /** Describe a store, or confirm its listed description. */
@@ -609,7 +640,7 @@ export class Discovery {
         store: DiscoveryStore,
     ): Promise<ObjectConnection> {
         return await DiscoveryEntry.connect(context, store, {
-            packageId: DESCRIBING[store],
+            packageId: await describingPackage(store),
             installation: null,
         });
     }

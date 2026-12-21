@@ -56,7 +56,7 @@ function opened(): DiscoveryType {
     );
 
     return new DiscoveryType(
-        new DiscoveryEntry(implementation, "space", entry, description),
+        new DiscoveryEntry(implementation, "space", entry, async () => description),
         task,
         [],
         new RelationGraph([task]),
