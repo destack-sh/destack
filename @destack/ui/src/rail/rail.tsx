@@ -234,6 +234,12 @@ const styles = style.create({
         [tile.glyph]: label,
         [tile.ring]: TILE_EDGE_COLOR,
     }),
+    // draw a quiet glyph on the rail's own ground, its tile showing under the pointer
+    action: {
+        [tile.ground]: "transparent",
+        [tile.glyph]: color.mutedForeground,
+        [tile.ring]: "transparent",
+    },
     // stand a tile and what sits on its corners, such as its status
     tile: {
         position: "relative",
@@ -547,6 +553,11 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
             <TooltipContent side="right">{properties["aria-label"]}</TooltipContent>
         </Tooltip>
     );
+}
+
+/** Render an action of a rail, such as adding an app: its glyph alone, without a tile at rest. */
+export function RailAction(properties: RailItemProperties): JSX.Element {
+    return <RailItem {...properties} xstyle={[styles.action, properties.xstyle]} />;
 }
 
 /** What a rail's group shares with its parts: whether it is open, and its color. */
