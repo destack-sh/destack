@@ -1,4 +1,5 @@
 import { Failure } from "@destack/error";
+import { refuseInput } from "@destack/object";
 import { type JsonObject, type JsonValue, schema } from "@destack/schema";
 import {
     JSON_RPC_ERRORS,
@@ -402,7 +403,7 @@ export class McpServer {
             }
             // list installed objects in a space
             else if (name === "objects") {
-                const { space } = ObjectsInput.parse(toolInput);
+                const { space } = parseInput(ObjectsInput, toolInput);
                 const objects = await this.#backend.objects(space);
 
                 return okResult({
@@ -416,7 +417,7 @@ export class McpServer {
             }
             // describe one object's fields and verb schemas
             else if (name === "describe") {
-                const { object, space } = DescribeInput.parse(toolInput);
+                const { object, space } = parseInput(DescribeInput, toolInput);
                 const detail = await this.#backend.describe(object, space);
 
                 return okResult({
@@ -433,25 +434,25 @@ export class McpServer {
             }
             // search across indexed objects in a space
             else if (name === "search") {
-                const parsed = SearchInput.parse(toolInput);
+                const parsed = parseInput(SearchInput, toolInput);
 
                 return okResult(await this.#backend.search(parsed));
             }
             // find rows of an object type
             else if (name === "find") {
-                const parsed = FindInput.parse(toolInput);
+                const parsed = parseInput(FindInput, toolInput);
 
                 return okResult(await this.#backend.find(parsed));
             }
             // get one object by identifier or key
             else if (name === "get") {
-                const parsed = GetInput.parse(toolInput);
+                const parsed = parseInput(GetInput, toolInput);
 
                 return okResult(await this.#backend.get(parsed));
             }
             // run a read-only object query
             else if (name === "query") {
-                const parsed = CallInput.parse(toolInput);
+                const parsed = parseInput(CallInput, toolInput);
 
                 return okResult({ result: await this.#backend.query(parsed) });
             }
@@ -465,7 +466,7 @@ export class McpServer {
                         ],
                     };
                 }
-                const parsed = CallInput.parse(toolInput);
+                const parsed = parseInput(CallInput, toolInput);
 
                 return okResult({ result: await this.#backend.call(parsed) });
             }
@@ -500,6 +501,16 @@ class RpcMethodError extends Error {
         super(message);
         this.code = code;
     }
+}
+
+/** Parse a tool's input, refusing it with what each field needs. */
+function parseInput<Value>(type: schema.Schema<Value>, input: JsonObject): Value {
+    const parsed = type.safeParse(input);
+    if (!parsed.success) {
+        throw refuseInput(input, parsed.error.issues);
+    }
+
+    return parsed.data;
 }
 
 /** Build a JSON-RPC 2.0 error response. */

@@ -244,6 +244,22 @@ test("list objects, describe, create, find, get, and read resources over MCP", a
     ]);
 });
 
+test("refuse a tool's invalid input", async () => {
+    const { server } = await openMcp();
+    const refused = await server.handle({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "search", arguments: { text: "milk" } },
+    });
+
+    // name the missing field and the unknown one
+    const text =
+        "BAD_REQUEST: invalid input: query: invalid input: expected string, received undefined; " +
+        'unrecognized key: "text"';
+    expect(refused?.result).toEqual({ isError: true, content: [{ type: "text", text }] });
+});
+
 test("serve Streamable HTTP, RFC 9728 metadata, 401 challenge, and stdio transport", async () => {
     const { server } = await openMcp();
     const http = new StreamableHttp({
