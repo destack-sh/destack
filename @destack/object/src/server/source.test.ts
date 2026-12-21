@@ -893,6 +893,66 @@ test("end streams on newly served types", async () => {
     expect([first.done === false && first.value.complete, rest]).toEqual([true, []]);
 });
 
+test("end streams on types no longer served", async () => {
+    // store a space's mentions and memos, serving both
+    const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
+    const { clock } = simulation;
+    const world = simulation.environment("test");
+    const memo = defineObject({
+        name: "memo",
+        plural: "memos",
+        title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+        scope: space,
+        fields: { text: field.string() },
+        access: { permissions: { read: through("scope", "read"), write: none() } },
+    });
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention, memo }, tables: [] }],
+            follows: [],
+            tables: [...replicaTables],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention, memo]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: mention.package },
+    });
+
+    // follow the space's memos as alice
+    const alice = principal.user.reference("universe", users.alice);
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const pages = store.source.relay(
+        {
+            name: DURABLE_PUBLICATION,
+            publication: store.source.durablePublication.name,
+            scope: spaceId,
+            target: spaceId,
+            parameters: schema.jsonObject().parse({ queries: { memos: memo.query({}) } }),
+            revision: FOLLOWER_REVISION,
+        },
+        subjectContext(alice, spaceId, { signal: following.signal, environment: world }),
+    );
+    const first = await pages.next();
+
+    // stop serving the memos, as on an uninstall, then read the stream to its end
+    store.apply(serversOf([mention]), []);
+    await simulation.jump(clock.now() + 60_000);
+    const rest = await Array.fromAsync(pages);
+
+    // end the stream at once, for its follower to resume without the memos
+    expect([first.done === false && first.value.complete, rest]).toEqual([true, []]);
+});
+
 test("keep a stream through a newly served type", async () => {
     // store a space's mentions and memos, serving them, with jots stored nowhere yet
     const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
