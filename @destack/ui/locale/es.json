@@ -941,6 +941,12 @@
             "locations": ["src/tree/drop.ts"],
             "translation": "Al final"
         },
+        "1fkt9cvb2mz2r": {
+            "source": "Could not copy the link",
+            "context": "title",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "No se pudo copiar el enlace"
+        },
         "1fp63b4dyntlt": {
             "source": "Pinned",
             "context": "label",

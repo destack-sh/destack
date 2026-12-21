@@ -296,7 +296,10 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
     const copyLink = () => {
         const current = isManaged() ? link() : undefined;
         const copied = current === undefined ? copy(address()) : copyLinkOf(current);
-        copied.catch(reportError);
+        copied.catch((error: unknown) => {
+            toaster.error(locale().render(t.context("title")`Could not copy the link`), {});
+            reportError(error);
+        });
     };
 
     // share by a new link
