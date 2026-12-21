@@ -252,7 +252,7 @@ export class CarouselState {
         });
     }
 
-    /** Follow a person scrolling the viewport to the slide nearest its start. */
+    /** Follow a scroll that ended to the slide nearest the viewport's start. */
     follow(viewport: HTMLElement): void {
         // read the scroll position against one slide's extent
         const isHorizontal = this.orientation() === "horizontal";
@@ -397,7 +397,7 @@ export type CarouselProperties = ComponentProperties<typeof Carousel>;
 /** Render the viewport the slides scroll in. */
 export function CarouselContent(
     properties: CarouselElementProperties<
-        Omit<JSX.HTMLAttributes<HTMLDivElement>, "ref" | "onScroll">
+        Omit<JSX.HTMLAttributes<HTMLDivElement>, "ref" | "onScrollEnd">
     >,
 ): JSX.Element {
     const carousel = useCarousel();
@@ -413,7 +413,8 @@ export function CarouselContent(
                 return carousel.isPlaying() ? "off" : "polite";
             },
             ref: (element) => carousel.setViewport(element),
-            onScroll: (event) => carousel.follow(event.currentTarget),
+            // follow the slide where a scroll ends, so smooth scrolls finish
+            onScrollEnd: (event) => carousel.follow(event.currentTarget),
         },
     );
 }

@@ -42,6 +42,39 @@ test("move between slides by buttons", () => {
     expect(container.firstElementChild?.getAttribute("aria-roledescription")).toBe("carousel");
 });
 
+test("move between slides by arrow keys", () => {
+    const { container } = render(() => (
+        <Carousel aria-label="Photos">
+            <CarouselContent>
+                <CarouselItem>Lisbon</CarouselItem>
+                <CarouselItem>Porto</CarouselItem>
+                <CarouselItem>Faro</CarouselItem>
+            </CarouselContent>
+            <CarouselPrevious />
+            <CarouselNext />
+        </Carousel>
+    ));
+    const previous = container.querySelector<HTMLButtonElement>("[data-slot=carousel-previous]");
+    const next = container.querySelector<HTMLButtonElement>("[data-slot=carousel-next]");
+    const states = () => [previous?.disabled, next?.disabled];
+
+    // press the forward arrow twice in the slides
+    const content = container.querySelector("[data-slot=carousel-content]");
+    const seen = [states()];
+    const press = () => {
+        content?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        flush();
+        seen.push(states());
+    };
+    press();
+    press();
+    expect(seen).toEqual([
+        [true, false],
+        [false, false],
+        [false, true],
+    ]);
+});
+
 test("label slides as they change", async () => {
     // show a slide before the others, then hide it again
     const [isFirst, setFirst] = createSignal(false);
