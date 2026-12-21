@@ -108,8 +108,8 @@ const styles = style.create({
         boxSizing: "border-box",
         flexShrink: 0,
         blockSize: size[3],
-        // set its first button's glyph at the pane's inset, as rows set theirs
-        paddingInlineStart: `calc(${space[2]} + ${space.rowInset} - (${size[1]} - ${icon.base}) / 2)`,
+        // set its first button's glyph at the pane's inset, past the row's outdent
+        paddingInlineStart: `calc(${space[1]} + ${space[2]} + ${space.rowInset} - (${size[1]} - ${icon.base}) / 2)`,
     },
     // join a header's row
     tabs: {
@@ -150,6 +150,10 @@ const styles = style.create({
         alignSelf: "stretch",
         flexShrink: 0,
         maxWidth: "none",
+    },
+    // stand off the buttons beside it in a row, as far as its tabs stand apart
+    bare: {
+        marginInline: space[1],
     },
     // narrow with the room, down to the tabs' least widths
     narrow: {
@@ -476,20 +480,46 @@ const words = style.create({
     },
 });
 
-/** The place of each variant's close button. */
-const closePlaces = style.create({
-    default: {},
-    line: {},
-    card: {},
-    // lie over the pill's end on its ground, shown under the pointer or the focus
-    subtle: {
+/** The variants whose close button lies over the end of its tab, taking no room of its own. */
+const OVERLAID: ReadonlySet<TabsVariant> = new Set(["card", "subtle"]);
+
+/** The mask fading the end of a tab's words under its close button. */
+const CLOSE_MASK = `black calc(100% - ${size[1]} - ${space[1]}), transparent calc(100% - ${size[1]} + ${space[1]})`;
+
+/** The styles of a tab whose close button lies over its end. */
+const overlays = style.create({
+    // show the button under the pointer or the focus where a pointer hovers
+    close: {
         position: "absolute",
-        insetInlineEnd: space[1],
-        backgroundColor: "inherit",
+        zIndex: 2,
+        insetInlineEnd: 0,
         opacity: {
-            default: 0,
-            [style.when.ancestor(":has(:focus-visible)", itemMarker)]: 1,
-            [style.when.ancestor(":hover", itemMarker)]: { default: null, [media.hover]: 1 },
+            default: null,
+            [media.hover]: {
+                default: 0,
+                [style.when.ancestor(":is(:hover, :has(:focus-visible))", itemMarker)]: 1,
+            },
+        },
+        pointerEvents: {
+            default: null,
+            [media.hover]: {
+                default: "none",
+                [style.when.ancestor(":hover", itemMarker)]: "auto",
+            },
+        },
+    },
+    // fade the words under the button, which has room of its own on a touch screen
+    words: {
+        paddingInlineEnd: { default: size[1], [media.hover]: space[2] },
+        maskImage: {
+            default: null,
+            [media.hover]: {
+                default: null,
+                [style.when.ancestor(":is(:hover, :has(:focus-visible))", itemMarker)]: {
+                    default: `linear-gradient(to right, ${CLOSE_MASK})`,
+                    ":dir(rtl)": `linear-gradient(to left, ${CLOSE_MASK})`,
+                },
+            },
         },
     },
 });
@@ -774,7 +804,7 @@ export const TabsList = defineComponent({
         const sizing = (): TabsSizing => properties.sizing;
 
         // leave the ground to a row of more than tabs
-        const isBare = (): boolean => isWhole && variant() === "card";
+        const isBare = (): boolean => isWhole && OVERLAID.has(variant());
 
         return (
             <TabsListContext value={{ variant, sizing }}>
@@ -784,7 +814,7 @@ export const TabsList = defineComponent({
                     omit(properties, "variant", "sizing", "children"),
                     () => [
                         styles.list,
-                        !isBare() && groundOf(variant()),
+                        isBare() ? styles.bare : groundOf(variant()),
                         lists[strip.properties.orientation],
                         isWhole && styles.whole,
                         sizing() !== "fit" && styles.narrow,
@@ -941,7 +971,7 @@ export function TabsClose(
             state.touch,
             styles.close,
             styles.iconClose,
-            closePlaces[variant()],
+            OVERLAID.has(variant()) && overlays.close,
         ],
         {
             type: "button" as const,
@@ -1027,7 +1057,8 @@ export const TabsTrigger = defineComponent({
                         triggers[strip.properties.orientation],
                         item === null ? looks[variant()] : styles.inside,
                         words[variant()],
-                        item?.isClosable() === true && styles.beside,
+                        item?.isClosable() === true &&
+                            (OVERLAID.has(variant()) ? overlays.words : styles.beside),
                         item === null &&
                             isCut() &&
                             strip.properties.orientation === "horizontal" && [
