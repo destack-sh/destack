@@ -138,6 +138,11 @@ export const ViewState = {
         }
     },
 
+    /** Tell whether a state covers the whole page rather than one view. */
+    isPageWide(state: ViewState): boolean {
+        return state === "unauthorized";
+    },
+
     /** Read the state a failure leaves a page in. */
     of(failure: Pick<Failure, "code" | "reason" | "data" | "retryAfter">): ViewState {
         // read a grant first, then a version, then the error code

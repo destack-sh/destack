@@ -314,9 +314,9 @@ export function ViewBoundary(properties: {
 
     return createComponent(Errored, {
         fallback: (thrown: () => unknown, reset: () => void) => {
-            // pass an ended session up to a framed app's shell
+            // pass a page-wide failure up to a framed app's shell
             const state = ViewState.of(Failure.of(thrown()));
-            if (shell !== null && state === "unauthorized") {
+            if (shell !== null && ViewState.isPageWide(state)) {
                 throw thrown();
             }
 

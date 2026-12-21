@@ -7,12 +7,6 @@ import { Errored } from "../solid/flow.ts";
 import { ViewError } from "../error/error.ts";
 import { useOutdated, useTelemetry } from "./context.ts";
 
-/** The states the whole view resolves, by whether a missing grant goes to the person. */
-const VIEW_STATES: Readonly<Record<BoundaryProperties["ungranted"], ReadonlySet<ViewState>>> = {
-    ask: new Set(["unauthorized", "ungranted"]),
-    show: new Set(["unauthorized"]),
-};
-
 /** The properties of a view's error boundary. */
 export interface BoundaryProperties {
     /** Whether a missing grant goes to the view to ask the person, or shows in place. */
@@ -30,9 +24,10 @@ export function Boundary(properties: BoundaryProperties): JSX.Element {
 
     return createComponent(Errored, {
         fallback: (thrown: () => unknown, reset: () => void) => {
-            // pass on the view's failures
+            // pass on page-wide failures, and a missing grant to ask for
             const state = ViewState.of(Failure.of(thrown()));
-            if (VIEW_STATES[properties.ungranted].has(state)) {
+            const isAsked = properties.ungranted === "ask" && state === "ungranted";
+            if (ViewState.isPageWide(state) || isAsked) {
                 throw thrown();
             }
 
