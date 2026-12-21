@@ -21,6 +21,7 @@ import {
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { ChoiceValue, FieldChoice } from "../field/choice.ts";
 import { TimeUnit } from "../field/unit.ts";
+import { TextSpan } from "../sequence/mark.ts";
 import { TextSchema } from "../sequence/schema.ts";
 import { ValueType } from "../presentation/value.ts";
 import { Choice } from "../presentation/choice.ts";
@@ -477,6 +478,10 @@ export class ActionInput {
         // take a number within its limits
         else if (taken.kind === "number") {
             return typeof value === "number" && NumberInput.takes(taken, value);
+        }
+        // take a rich text's spans
+        else if (taken.kind === "text" && taken.form === "spans") {
+            return TextSpan.array().safeParse(value).success;
         }
         // take JSON its schema takes, and a message
         else if (taken.kind === "json") {

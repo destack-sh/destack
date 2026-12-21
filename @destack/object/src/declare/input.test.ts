@@ -3,6 +3,7 @@ import { schema, JsonValue, PlainTime, toJsonSchema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { defineObject, field, nested, TextList } from "../index.ts";
 import { Scope } from "@destack/sync";
+import { RICH_TEXT } from "../sequence/rich.ts";
 import { ActionInput } from "./input.ts";
 import { Color, Gradient } from "@destack/style";
 
@@ -246,6 +247,17 @@ function outline(type: ReturnType<typeof ActionInput.structure>) {
 function member(input: ActionInput) {
     return [input.name, input.presence, input.type.kind];
 }
+
+test("take rich text as spans", () => {
+    const body = field.text(RICH_TEXT).actionInput("body");
+
+    expect([[{ text: "Late" }], [], "Late", 3].map((value) => body.takes(value))).toEqual([
+        true,
+        true,
+        false,
+        false,
+    ]);
+});
 
 test("take null where an input clears a value", () => {
     // nest outlines optionally, and steps always
