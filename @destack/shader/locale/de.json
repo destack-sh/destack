@@ -2,11 +2,6 @@
     "package": "package-01a1138b-c73c-7e27-8fdb-447090a18b9a",
     "locale": "de",
     "messages": {
-        "112kuqwi25ll": {
-            "source": "How fast its time runs, held still at zero and under reduced motion.",
-            "locations": ["src/shader/shader.tsx"],
-            "translation": "Wie schnell die Zeit läuft, angehalten bei null und bei reduzierter Bewegung."
-        },
         "11ws2wjcyhjhe": {
             "source": "How many colors the dots use.",
             "locations": ["src/image-dithering/effect.ts"],
@@ -1097,6 +1092,11 @@
             "source": "The size of the grid within the image.",
             "locations": ["src/halftone-dots/effect.ts"],
             "translation": "Die Größe des Rasters innerhalb des Bilds."
+        },
+        "38n54hwyulo41": {
+            "source": "How fast its time runs, stopped at zero and under reduced motion.",
+            "locations": ["src/shader/shader.tsx"],
+            "translation": "Wie schnell seine Zeit läuft, angehalten bei null und bei reduzierter Bewegung."
         },
         "38oek3j4os6f5": {
             "source": "Sphere",
