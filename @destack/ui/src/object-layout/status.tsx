@@ -136,7 +136,7 @@ export function ObjectLayoutEmpty<Row extends ObjectRow>(properties: {
                 <Match when={query().isNone()}>
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
-                            <Icon icon="inbox" />
+                            <Icon icon={type().declared.icon ?? "inbox"} />
                         </EmptyMedia>
                         <EmptyTitle>
                             {locale().render(t.context("title")`No ${argument("type")}`, {
