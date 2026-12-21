@@ -139,6 +139,27 @@
                             {
                                 "name": "@solidjs/signals",
                                 "message": "import from solid-js, which resolves the build for the server and the browser"
+                            },
+                            {
+                                "name": "solid-js",
+                                "importNames": ["createEffect"],
+                                "message": "import createEffect from @destack/view, which hands failures to the boundary"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/view/src/solid/*.ts"],
+            "rules": {
+                "eslint/no-restricted-imports": [
+                    "error",
+                    {
+                        "paths": [
+                            {
+                                "name": "@solidjs/signals",
+                                "message": "import from solid-js, which resolves the build for the server and the browser"
                             }
                         ]
                     }
@@ -161,6 +182,11 @@
                             {
                                 "name": "@solidjs/signals",
                                 "message": "import from solid-js, which resolves the build for the server and the browser"
+                            },
+                            {
+                                "name": "solid-js",
+                                "importNames": ["createEffect"],
+                                "message": "import createEffect from @destack/view, which hands failures to the boundary"
                             }
                         ],
                         "patterns": ["**/server", "**/server/**", "*/server"]
