@@ -511,9 +511,9 @@ export const StatusRow = schema.object({
     progress: StatusProgress.exactOptional(),
     /** How much it asks for attention, the default without one. */
     tone: StatusTone.exactOptional(),
-    /** The action a click on it runs, none for a row without one. */
-    action: DeclarationReference.exactOptional(),
-    /** The input values its action runs with, none for an action that asks for none. */
+    /** The action that dismisses it, none for a row that stays. */
+    dismiss: DeclarationReference.exactOptional(),
+    /** The input values that action runs with, none for an action that asks for none. */
     input: schema.jsonObject().exactOptional(),
 });
 ```
