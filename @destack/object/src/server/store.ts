@@ -6430,13 +6430,15 @@ export class ObjectStore {
             return;
         }
 
-        // read the row before the call: none for a created one, the row itself where the call left it
+        // read the row before the call: its target as loaded, which sees earlier calls of the transaction
+        const target = context.target?.["id"] === id ? context.target : undefined;
         const before: Row | undefined =
-            written === undefined
+            target ??
+            (written === undefined
                 ? after
                 : written.before === null
                   ? undefined
-                  : object.table[TABLE].record(written.before);
+                  : object.table[TABLE].record(written.before));
 
         // list the fields the call changed: its row's and its texts'
         const reference = object.reference(context.scope, id);
