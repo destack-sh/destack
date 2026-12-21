@@ -1,4 +1,4 @@
-import { type Message, type NumberFormat, t } from "@destack/locale";
+import { argument, type Message, type NumberFormat, t } from "@destack/locale";
 import {
     type Action,
     type ActionInput,
@@ -23,6 +23,7 @@ import { HUES, SwatchName } from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import {
+    ActionRegistry,
     createContext,
     createEffect,
     createMemo,
@@ -31,6 +32,7 @@ import {
     handle,
     type JSX,
     LayoutCatalog,
+    omit,
     createSignal,
     place,
     Show,
@@ -61,7 +63,9 @@ import {
 import { Input } from "../input/index.ts";
 import { Editable, EditableInput } from "../editable/index.ts";
 import { Icon } from "../icon/index.ts";
-import { MenuActionInput, MenuChoiceCreate } from "../action/index.ts";
+import { Hint } from "../tooltip/index.ts";
+import { MenuActionInput } from "../action/index.ts";
+import { MenuChoiceCreate } from "../menu/index.ts";
 import {
     Collapsible,
     CollapsibleContent,
@@ -87,6 +91,9 @@ const INLINE_KINDS: ReadonlySet<string> = new Set([
     "struct",
     "variant",
 ]);
+
+/** The answer of adding an option to a select: the option's key. */
+const ADDED = schema.object({ key: schema.string() });
 
 /** The formats people pick for a number property, each with a number it writes as a sample. */
 const NUMBER_FORMATS = [
@@ -173,6 +180,13 @@ const styles = style.create({
     label: {
         color: color.mutedForeground,
     },
+    // span a declared property's value across the row
+    declared: {
+        display: "flex",
+        gridColumn: "1 / -1",
+        alignItems: "center",
+        minHeight: size[2],
+    },
     // set a format's sample at the end of its item, quieter than its title
     sample: {
         marginInlineStart: "auto",
@@ -239,6 +253,10 @@ const styles = style.create({
         fontWeight: weight.regular,
         justifySelf: "stretch",
         justifyContent: "flex-start",
+    },
+    // line a declared value's icon up with the title
+    flush: {
+        marginInlineStart: `calc(-1 * ${space[2]})`,
     },
     // give an inline input the value column, with room above and below
     input: {
@@ -349,11 +367,11 @@ export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Elemen
         <Show
             when={isBlock() && input()}
             fallback={
-                <PropertyRow label={label()}>
+                <div data-slot="object-property" {...style.attrs(styles.declared)}>
                     <Show when={input()} fallback={<ObjectPropertyValue {...properties} />}>
                         {(inline) => <ObjectPropertyInput {...properties} input={inline()} />}
                     </Show>
-                </PropertyRow>
+                </div>
             }
         >
             {(block) => (
@@ -555,6 +573,13 @@ export function ObjectPropertyLine(properties: ObjectPropertyLineProperties): JS
 function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element {
     // show one object's value where all share it, else that they differ
     const locale = useLocale();
+    const field = () =>
+        locale().render(
+            present(
+                properties.object.label(properties.name),
+                `the label of field '${properties.name}'`,
+            ),
+        );
     const shown = () => {
         const values = properties.rows.map((row) => row[properties.name] ?? undefined);
 
@@ -565,7 +590,7 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
         <Show
             when={properties.object.isSettable(properties.name)}
             fallback={
-                <span {...style.attrs(styles.shown)}>
+                <span {...style.attrs(styles.shown)} title={field()}>
                     <Show when={shown()} fallback={locale().render(t.context("option")`Mixed`)}>
                         {(row) => (
                             <ObjectFieldValue
@@ -579,13 +604,23 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
                 </span>
             }
         >
-            <ActionSelect
-                size="sm"
-                action={properties.object.setter(properties.name)}
-                placeholder={locale().render(t.context("action")`Set`)}
-                icon={properties.object.fields[properties.name]?.icon}
-                xstyle={styles.value}
-            />
+            <Hint text={locale().capitalize(field())}>
+                {(attributes) => (
+                    <ActionSelect
+                        {...omit(attributes, "children", "data-slot")}
+                        size="sm"
+                        action={properties.object.setter(properties.name)}
+                        placeholder={locale().render(
+                            t.context("action")`Set ${argument("field")}`,
+                            {
+                                field: field(),
+                            },
+                        )}
+                        icon={properties.object.fields[properties.name]?.icon}
+                        xstyle={[styles.value, styles.flush]}
+                    />
+                )}
+            </Hint>
         </Show>
     );
 }
@@ -608,17 +643,21 @@ export function ObjectCustomProperties(properties: ObjectCustomPropertiesPropert
     const keys = () => keyed().map((each) => each.key);
 
     return (
-        <For each={keyed()} keyed={(each) => each.key}>
-            {(each) => (
-                <ObjectCustomProperty
-                    object={properties.object}
-                    catalog={catalog}
-                    key={each().key}
-                    field={each().field}
-                    keys={keys()}
-                />
-            )}
-        </For>
+        <Show when={keyed().length > 0}>
+            <ObjectPropertiesValues>
+                <For each={keyed()} keyed={(each) => each.key}>
+                    {(each) => (
+                        <ObjectCustomProperty
+                            object={properties.object}
+                            catalog={catalog}
+                            key={each().key}
+                            field={each().field}
+                            keys={keys()}
+                        />
+                    )}
+                </For>
+            </ObjectPropertiesValues>
+        </Show>
     );
 }
 
@@ -649,6 +688,27 @@ function ObjectCustomProperty(properties: {
             ...action.on([property.reference(scope, id)]),
             ...values,
         });
+    };
+
+    // add an option by its title, answering its key
+    const addOption = async (title: string): Promise<JsonValue | undefined> => {
+        // run it on the property's row
+        const { scope, id } = properties.catalog.property(properties.key);
+        const element = present(row, `the row of property '${properties.key}'`);
+        const action = property.action("addOption");
+        try {
+            const results = await actions.run(action, element, {
+                ...action.on([property.reference(scope, id)]),
+                title,
+            });
+            const [added] = results ?? [];
+
+            return added === undefined ? undefined : ADDED.parse(added).key;
+        } catch (error) {
+            actions.fail(ActionRegistry.change(action, { title }, null), error);
+
+            return undefined;
+        }
     };
 
     // move it after the property before its new place, none at the top
@@ -828,9 +888,7 @@ function ObjectCustomProperty(properties: {
         >
             {/* Value, a select's search creating options */}
             <Show when={properties.field.choices !== undefined} fallback={select()}>
-                <MenuChoiceCreate
-                    onCreate={async (title) => start(property.action("addOption"), { title })}
-                >
+                <MenuChoiceCreate onCreate={(title) => addOption(title)}>
                     {select()}
                 </MenuChoiceCreate>
             </Show>
@@ -928,7 +986,7 @@ export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.
                         />
                     )}
                 >
-                    <Icon icon="plus" />
+                    <Icon icon="list-plus" />
                     {locale().render(addProperty.title)}
                 </DropdownMenuTrigger>
 
