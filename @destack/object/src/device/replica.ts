@@ -728,6 +728,18 @@ export class DeviceReplica<
             .filter((key) => !known.has(key))
             .map((key) => present(pool.objects.get(key), `the type ${key}`));
         await this.#apply(declared);
+
+        // log what the scope asked, its home described and the store now serves
+        this.#instruments.log.debug("destack.client.declared", {
+            "destack.scope.id": this.$scope,
+            "destack.object.types": lacking.map((reference) =>
+                sync.ObjectTypeReference.key(reference),
+            ),
+            "destack.object.described": described.map((each) => ObjectDescription.key(each)),
+            "destack.object.served": declared.map((type) =>
+                sync.ObjectTypeReference.key(type.typeReference),
+            ),
+        });
     }
 
     /** Serve declared types, replacing the client's types of the same reference. */
