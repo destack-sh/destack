@@ -14,6 +14,7 @@ import {
     type RouteParameters,
     type View,
 } from "../declare/view.ts";
+import { HOSTED_PARAMETERS } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount, ViewHost } from "../page/context.ts";
 
@@ -126,10 +127,12 @@ export function useLocation<State extends schema.Object>(
             );
         }
 
-        // show the first route whose pattern reads the path, and the view's start at its root
-        const queryTexts = Object.fromEntries(address.searchParams);
-        const state = view.readState(queryTexts);
-        const matched = view.routes.find((each) => each.match(path) !== null);
+        // show the first route whose pattern reads the path and the search its hosts leave
+        const nested = new URLSearchParams(
+            [...address.searchParams].filter(([name]) => !HOSTED_PARAMETERS.has(name)),
+        ).toString();
+        const located = nested === "" ? path : `${path}?${nested}`;
+        const matched = view.routes.find((each) => each.match(located) !== null);
         const route = matched ?? (path === "/" ? view.start() : undefined);
         if (route === undefined) {
             throw ViewError.of(
@@ -139,7 +142,12 @@ export function useLocation<State extends schema.Object>(
         }
 
         // take the texts and the entry's objects, none for a start read at the root
-        const texts = route.match(path) ?? {};
+        const texts = route.match(located) ?? {};
+
+        // read the view's state from a search it owns
+        const queryTexts =
+            route.search === "wildcard" ? {} : Object.fromEntries(address.searchParams);
+        const state = view.readState(queryTexts);
 
         return {
             path,
@@ -165,8 +173,9 @@ export function useLocation<State extends schema.Object>(
         const hosted = ViewHost.parameters(new URL(untrack(entry).url));
         const query = new URLSearchParams([...hosted, ...state]).toString();
         const pathname = ViewPath.join(root(), path);
+        const separator = pathname.includes("?") ? "&" : "?";
 
-        return query === "" ? pathname : `${pathname}?${query}`;
+        return query === "" ? pathname : `${pathname}${separator}${query}`;
     };
 
     // write a destination's address and the objects its entry keeps
@@ -178,19 +187,20 @@ export function useLocation<State extends schema.Object>(
         const route: Route = destination.route ?? current.route;
         const isSameRoute = route === current.route;
         const given = destination.parameters ?? {};
-        const kept = isSameRoute ? (route.match(current.path) ?? {}) : {};
+        const kept = isSameRoute ? current.texts : {};
         const texts = { ...kept, ...route.texts(given) };
         const objects = { ...(isSameRoute ? current.objects : {}), ...route.objects(given) };
 
         // take its state over the current state on the same route, else over the defaults
         const base = isSameRoute ? current.state : view.state.parse({});
-        const state = view.writeState({ ...base, ...destination.state });
+        const state =
+            route.search === "wildcard" ? {} : view.writeState({ ...base, ...destination.state });
 
         // take its query over the current one on the same route, as parameters are
-        const query = ViewQuery.write({
-            ...(isSameRoute ? current.query : {}),
-            ...destination.query,
-        });
+        const query =
+            route.search === "wildcard"
+                ? {}
+                : ViewQuery.write({ ...(isSameRoute ? current.query : {}), ...destination.query });
 
         return {
             href: write(ViewRoute.write(route, texts), [

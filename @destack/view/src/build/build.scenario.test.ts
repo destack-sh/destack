@@ -231,6 +231,7 @@ test("generate a view's mount", async () => {
             routes: [
                 {
                     path: "/:note",
+                    search: "view",
                     objects: { note: { packageId: owner.id, type: "note" } },
                     priority: "default",
                 },
@@ -470,6 +471,7 @@ test("generate a view's mount", async () => {
                     routes: [
                         {
                             path: "/:note",
+                            search: "view",
                             objects: { note: { packageId: owner.id, type: "note" } },
                             priority: "default",
                         },

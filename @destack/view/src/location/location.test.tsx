@@ -9,7 +9,9 @@ import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineRoute, defineView, type View } from "../declare/view.ts";
 import { ActionRegistry, useActions } from "../page/action.ts";
 import { ViewMount } from "../page/context.ts";
-import { ViewContext } from "../declare/context.ts";
+import { SCENARIO_PARAMETERS, ViewContext } from "../declare/context.ts";
+import { ScenarioAddress } from "../scenario/page/address.ts";
+import { TIME_PARAMETER, VIEW_PARAMETER } from "../scenario/page/page.ts";
 import { renderView } from "../page/mount.ts";
 import { testBrowser } from "../test/browser.ts";
 import { useLocation } from "./location.ts";
@@ -227,6 +229,55 @@ test("keep the host's parameters in the addresses a page moves to", () => {
     expect(shown(main, first.board, `/tasks?${host}&token=launch`)).toEqual(
         `/tasks /board?${host}`,
     );
+});
+
+test("hand a nested location its search, and write it back as a search", () => {
+    // declare a host view nesting an app's location
+    const app = defineRoute("/:app/*path", {
+        title: t`App`,
+        search: "wildcard",
+        parameters: { app: schema.string(), path: schema.string() },
+        component: async () => ({ default: () => <p /> }),
+    });
+    const host = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        state: schema.object({ filter: schema.string().default("all") }),
+        routes: [app],
+        component: async () => ({ default: () => <p /> }),
+    });
+    const Location = () => {
+        const [location, navigate] = useLocation(host);
+
+        return (
+            <p>
+                {JSON.stringify([location().texts, location().state])}{" "}
+                {navigate.href({
+                    route: app,
+                    parameters: { app: "tasks", path: "phases?phase=trashed" },
+                })}
+            </p>
+        );
+    };
+
+    // read the search into the app's wildcard, without its hosts' parameters
+    const hosted = "host=https%3A%2F%2Fhome.example.test&name=main.wiki&log=debug";
+    expect([
+        show(host, "/pages/phases?phase=archived&filter=mine", Location).textContent,
+        show(host, `/pages/phases?phase=archived&${hosted}`, Location).textContent,
+    ]).toEqual([
+        '[{"app":"pages","path":"phases?phase=archived&filter=mine"},{"filter":"all"}] /tasks/phases?phase=trashed',
+        `[{"app":"pages","path":"phases?phase=archived"},{"filter":"all"}] /tasks/phases?phase=trashed&host=https%3A%2F%2Fhome.example.test`,
+    ]);
+});
+
+test("list every scenario address parameter as a host's", () => {
+    expect(SCENARIO_PARAMETERS).toEqual([
+        ...Object.keys(ScenarioAddress.shape),
+        TIME_PARAMETER,
+        VIEW_PARAMETER,
+    ]);
 });
 
 test("open at the first list, and keep the list's view in the query", () => {
