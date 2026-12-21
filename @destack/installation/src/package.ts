@@ -33,7 +33,7 @@ export const HOOK_PATH = "/hooks";
 /** The handle spaces serve their stack through, and machines and people call it by. */
 export default definePackage({
     title: t.context("title")`Stack`,
-    description: t`Install packages in a space with their dependencies, and apply their resources, bindings and deployments.`,
+    description: t`Install apps in a space with their dependencies, and apply their resources, bindings and deployments.`,
     icon: "app/installation",
     color: "purple",
     objects: [

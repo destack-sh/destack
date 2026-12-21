@@ -1,6 +1,6 @@
 # @destack/installation
 
-Install packages in a space with their dependencies, and apply their resources, bindings and deployments.
+Install apps in a space with their dependencies, and apply their resources, bindings and deployments.
 
 ## Overview
 
