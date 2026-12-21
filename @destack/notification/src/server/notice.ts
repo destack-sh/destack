@@ -47,13 +47,27 @@ export function implementNotice(server: NotificationServer): typeof notice {
                 by: ["revisionId"],
                 for: { table: revision.table, column: "id" },
                 reconcile: async (reconciliation) => {
-                    // skip a missing revision
+                    // skip a key that names no revision
                     const key = schema.identifier("revision").safeParse(reconciliation.key);
+                    if (!key.success) {
+                        return;
+                    }
+
+                    // withdraw the notices of a removed revision
                     const view = reconciliation.database.snapshot();
-                    const session = key.success
-                        ? await view.read(revision.table).findFirst({ where: { id: key.data } })
-                        : undefined;
-                    if (!key.success || session === undefined) {
+                    const session = await view
+                        .read(revision.table)
+                        .findFirst({ where: { id: key.data } });
+                    if (session === undefined) {
+                        const left = await view
+                            .read(notice.table)
+                            .findMany({ where: { revisionId: key.data } });
+                        if (left.length > 0) {
+                            await reconciliation.mutate(
+                                left.map((each) => notice.call("withdraw", notice.target(each))),
+                            );
+                        }
+
                         return;
                     }
 
