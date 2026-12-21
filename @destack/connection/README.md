@@ -1,6 +1,6 @@
 # @destack/connection
 
-Connect external accounts once, and call their APIs with credentials kept in a vault.
+Connect external accounts once, and call their APIs with credentials in a vault.
 
 ## Overview
 

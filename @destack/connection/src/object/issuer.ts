@@ -118,7 +118,7 @@ export const Issuer = {
         }),
         /** Claim the installation a completed installation page redirects back with. */
         installation: method.mutation({
-            title: t.context("action")`Read installation`,
+            title: t.context("action")`Claim installation`,
             permission: "issue",
             input: schema.object({
                 /** The redirect's query parameters. */

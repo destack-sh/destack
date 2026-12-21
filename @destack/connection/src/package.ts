@@ -13,7 +13,7 @@ const LEND_CAPABILITY = "lend";
 /** The handle spaces serve connections to external accounts through, and clients call them by. */
 export default definePackage({
     title: t.context("title")`Connections`,
-    description: t`Connect external accounts once, and call their APIs with credentials kept in a vault.`,
+    description: t`Connect external accounts once, and call their APIs with credentials in a vault.`,
     icon: "app/connection",
     color: "cyan",
     objects: [integration, connection, authorizationRequest],

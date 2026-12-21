@@ -7,11 +7,6 @@
             "locations": ["src/package.ts"],
             "translation": "Utiliser les services que tu connectes pour tes apps"
         },
-        "1bs9xifnr5x8t": {
-            "source": "Connect external accounts once, and call their APIs with credentials kept in a vault.",
-            "locations": ["src/package.ts"],
-            "translation": "Connecte des comptes externes une fois et appelle leurs API avec des identifiants gardés dans un coffre."
-        },
         "1fy11cjiau1hu": {
             "source": [
                 ".input {$count :number}",
@@ -21,12 +16,6 @@
             ],
             "locations": ["src/object/integration.ts"],
             "translation": ".input {$count :number} .match $count one {{intégration}} * {{intégrations}}"
-        },
-        "1ycbmj8nii6zj": {
-            "source": "Read installation",
-            "context": "action",
-            "locations": ["src/object/issuer.ts"],
-            "translation": "Lire l'installation"
         },
         "279r74o66f6sh": {
             "source": "Lease",
@@ -64,11 +53,22 @@
             "locations": ["src/object/issuer.ts"],
             "translation": "Émettre"
         },
+        "35hd4yzu97idb": {
+            "source": "Connect external accounts once, and call their APIs with credentials in a vault.",
+            "locations": ["src/package.ts"],
+            "translation": "Connecte des comptes externes une fois et appelle leurs API avec des identifiants d'un coffre."
+        },
         "3lo1lb2yzjjqq": {
             "source": "Authorize device",
             "context": "action",
             "locations": ["src/object/integration.ts"],
             "translation": "Autoriser l'appareil"
+        },
+        "3mmne0cefu0xp": {
+            "source": "Claim installation",
+            "context": "action",
+            "locations": ["src/object/issuer.ts"],
+            "translation": "Récupérer l'installation"
         },
         "3p6upzxgr6f83": {
             "source": "Disconnect",

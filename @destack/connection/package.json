@@ -3,7 +3,7 @@
     "license": "Apache-2.0",
     "type": "module",
     "sideEffects": false,
-    "description": "Connect external accounts once, and call their APIs with credentials kept in a vault.",
+    "description": "Connect external accounts once, and call their APIs with credentials in a vault.",
     "exports": {
         ".": "./src/index.ts",
         "./declare": "./src/declare/index.ts",
