@@ -50,7 +50,7 @@ import { ToolbarSeparator } from "../toolbar/index.ts";
 import { type ObjectUpload, ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
 import { ObjectTextCommentButton, ObjectTextComments } from "./comment.tsx";
 import { ObjectTextPresence } from "./presence.tsx";
-import { ObjectTextMentions } from "./mention.tsx";
+import { ObjectTextMentions } from "../object-mention/index.ts";
 
 /** The part of a new object's row the menu embeds: its identifier. */
 const CREATED = schema.looseObject({ id: schema.string().min(1) });

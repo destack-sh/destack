@@ -155,10 +155,8 @@ export interface ActivityThreads {
     readonly isAnswerable: () => boolean;
     /** Report whether the person points at a thread, such as with the caret in its text. */
     readonly isFocused: (first: ActivityCommentRow) => boolean;
-    /** Reply in a thread. */
-    readonly reply: (first: ActivityCommentRow, body: readonly TextSpan[]) => void;
-    /** Render the menu an @ in a reply opens, which finds people to mention. */
-    readonly mentions: () => JSX.Element;
+    /** Reply in a thread, failing on a refusal. */
+    readonly reply: (first: ActivityCommentRow, body: readonly TextSpan[]) => Promise<void>;
     /** Resolve an open thread. */
     readonly resolve: (first: ActivityCommentRow) => void;
     /** Reopen a resolved thread. */
@@ -170,6 +168,9 @@ export const ActivityThreadsContext = createContext<ActivityThreads | null>(null
 
 /** The draft of the comment form around, null outside one. */
 const ActivityDraftContext = createContext<LocalTextBuffer | null>(null);
+
+/** Render the menu an @ opens in the comment fields around, which finds people to mention. */
+export const ActivityMentionsContext = createContext<() => JSX.Element>(() => undefined);
 
 /** A session of changes to an object, as its query finds it. */
 export type ActivitySessionRow = FindResult<typeof revision, typeof revision>;
@@ -374,12 +375,8 @@ export function ActivityThreadCard(properties: {
                                     <ComposerFrame size="sm" variant="plain" xstyle={styles.field}>
                                         <ActivityCommentInput
                                             aria-label={locale().render(t.context("label")`Reply`)}
-                                            placeholder={locale().render(
-                                                t.context("label")`Reply…`,
-                                            )}
-                                        >
-                                            {verbs().mentions()}
-                                        </ActivityCommentInput>
+                                            placeholder={locale().render(t.context("label")`Reply`)}
+                                        />
                                         <ComposerAddon>
                                             <ComposerSubmit size="sm" />
                                         </ComposerAddon>
@@ -478,8 +475,8 @@ export function ActivitySession(properties: {
 
 /** Render a form that takes a comment's words, around its frame. */
 export function ActivityCommentForm(properties: {
-    /** Send the comment's words. */
-    readonly onComment: (body: readonly TextSpan[]) => void;
+    /** Send the comment's words, failing on a refusal. */
+    readonly onComment: (body: readonly TextSpan[]) => Promise<void>;
     /** The words it starts with, such as a draft given back after a refusal. */
     readonly body?: readonly TextSpan[];
     /** The frame with its field and buttons. */
@@ -493,21 +490,30 @@ export function ActivityCommentForm(properties: {
     }
 
     // send the draft
-    const send = () => {
+    const send = async () => {
         // skip a blank draft
         const written = draft.read().read();
         if (written.text().trim() === "") {
             return;
         }
 
-        // send the words, then clear them
-        properties.onComment(written.spans(COMMENT_TEXT));
-        void draft.replace("");
+        // clear the draft while it sends
+        const body = written.spans(COMMENT_TEXT);
+        await draft.replace("");
+
+        // give the words back on a refusal, which its sender reports
+        try {
+            await properties.onComment(body);
+        } catch {
+            if (draft.read().read().text().trim() === "") {
+                new TextState(draft).insert(body);
+            }
+        }
     };
 
     return (
         <ActivityDraftContext value={draft}>
-            <Composer onSubmit={send}>{properties.children}</Composer>
+            <Composer onSubmit={() => void send()}>{properties.children}</Composer>
         </ActivityDraftContext>
     );
 }
@@ -520,37 +526,37 @@ export function ActivityCommentInput(properties: {
     readonly placeholder?: string;
     /** Whether it takes the focus once shown. */
     readonly autofocus?: boolean;
-    /** The menus of its text, such as the people an @ finds. */
+    /** The menus of its text, the mentions around by default. */
     readonly children?: JSX.Element;
 }): JSX.Element {
+    // read the form's draft and the mentions around
     const locale = useLocale();
     const draft = present(useContext(ActivityDraftContext), "a comment field's form");
+    const mentions = useContext(ActivityMentionsContext);
 
     return (
         <ComposerText
             text={draft}
             aria-label={properties["aria-label"] ?? locale().render(t.context("label")`Comment`)}
             placeholder={
-                properties.placeholder ?? locale().render(t.context("label")`Leave a comment…`)
+                properties.placeholder ?? locale().render(t.context("label")`Add a comment`)
             }
             autofocus={properties.autofocus === true}
         >
-            {properties.children}
+            {properties.children ?? mentions()}
         </ComposerText>
     );
 }
 
 /** Render a field to comment, with its send button. */
 export function ActivityComposer(properties: {
-    /** Send the comment's words. */
-    readonly onComment: (body: readonly TextSpan[]) => void;
-    /** The menus of its text, such as the people an @ finds. */
-    readonly children?: JSX.Element;
+    /** Send the comment's words, failing on a refusal. */
+    readonly onComment: (body: readonly TextSpan[]) => Promise<void>;
 }): JSX.Element {
     return (
         <ActivityCommentForm onComment={properties.onComment}>
             <ComposerFrame size="sm">
-                <ActivityCommentInput>{properties.children}</ActivityCommentInput>
+                <ActivityCommentInput />
                 <ComposerFooter>
                     <ComposerSubmit />
                 </ComposerFooter>

@@ -19,7 +19,7 @@ import type { AnchorBox } from "../position/index.ts";
 import { ActionButton } from "../action/index.ts";
 import { ComposerFooter, ComposerFrame, ComposerSubmit } from "../composer/index.ts";
 import { ActivityCommentForm, ActivityCommentInput, THREAD_HUE } from "../activity/index.ts";
-import { ObjectTextMentions } from "./mention.tsx";
+import { ObjectTextMentions } from "../object-mention/index.ts";
 import { COMMENT_CHANGE } from "../object-activity/index.ts";
 import { Popover, PopoverContent } from "../popover/index.ts";
 import {
@@ -123,7 +123,7 @@ export function ObjectTextComments(properties: ObjectTextCommentsProperties): JS
         setDraft(undefined);
         editor.focus();
     };
-    const send = (body: readonly TextSpan[]) => {
+    const send = async (body: readonly TextSpan[]) => {
         // create the thread's first comment on the selected text
         const started = present(draft(), "a comment draft");
         const created = client.comment.create({
@@ -137,15 +137,17 @@ export function ObjectTextComments(properties: ObjectTextCommentsProperties): JS
             },
         });
 
-        // tell the person of a refusal, and give the words back to send again
-        created.then(undefined, (error: unknown) => {
-            actions.fail(COMMENT_CHANGE, error);
-            setDraft(() => ({ ...started, body }));
-        });
-
         // put the caret after the commented text
         editor.state.select(editor.state.to());
         close();
+
+        // tell the person of a refusal, and give the words back in a new draft
+        try {
+            await created;
+        } catch (error) {
+            actions.fail(COMMENT_CHANGE, error);
+            setDraft(() => ({ ...started, body }));
+        }
     };
 
     return (

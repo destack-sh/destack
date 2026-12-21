@@ -70,12 +70,14 @@ export function ObjectTextMentions(properties: {
 
         return [...listed, ...titled];
     });
+    const readerKeys = createMemo(
+        () => new Set(readers().map((each) => ObjectReference.key(each))),
+    );
     const isReader = (choice: Choice) => {
         // count a group as a reader, as its notices check each member
         const subject = Subject.parse(choice.value);
-        const keys = new Set(readers().map((each) => ObjectReference.key(each)));
 
-        return subject.relation !== undefined || keys.has(ObjectReference.key(subject));
+        return subject.relation !== undefined || readerKeys().has(ObjectReference.key(subject));
     };
 
     // offer to share with a mentioned person without access
