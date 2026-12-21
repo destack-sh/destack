@@ -1159,7 +1159,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             const kind = noun.type.method(method).kind;
             const isText = (field: string) => noun.type.fields[field]?.textSchema !== undefined;
             const texts =
-                kind === "replace" || kind === "update"
+                kind === "replace" || kind === "splice" || kind === "update"
                     ? Object.fromEntries(Object.entries(written).filter(([field]) => isText(field)))
                     : {};
 
@@ -1179,7 +1179,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             // call the method and show its result, unless only texts change
             const hasTexts = Object.keys(texts).length > 0;
             const hasFields = Object.keys(rest).some((field) => field !== "id");
-            if (kind !== "replace" && (hasFields || !hasTexts)) {
+            if (kind !== "replace" && kind !== "splice" && (hasFields || !hasTexts)) {
                 const result = await remote.run(noun.type, method, rest);
                 await context.terminal.print(
                     json
@@ -1206,6 +1206,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                     noun,
                     present(target, `the ${noun.name} to edit`),
                     texts,
+                    kind === "splice" ? input : undefined,
                     remote,
                     context,
                 );
@@ -1265,6 +1266,7 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
         FlagSet.of(
             noun.type,
             call.inputs.filter(({ name }) => name !== call.target),
+            "each",
         );
 
     return {
@@ -1487,17 +1489,20 @@ async function replaceTexts(
     noun: DiscoveryType,
     id: string,
     texts: JsonObject,
+    splice: JsonObject | undefined,
     remote: ObjectConnection,
     context: CommandContext,
 ): Promise<void> {
-    // replace each text in its own call through the type's replace method
+    // write each text in its own call: a splice of its passage, else a whole replacement
+    const kind = splice === undefined ? "replace" : "splice";
     const [method] = present(
-        Object.entries(noun.type.methods).find(([, each]) => each.kind === "replace"),
-        `the replace method of '${noun.name}'`,
+        Object.entries(noun.type.methods).find(([, each]) => each.kind === kind),
+        `the ${kind} method of '${noun.name}'`,
     );
+    const find = splice?.["find"] === undefined ? {} : { find: splice["find"] };
     for (const [field, text] of Object.entries(texts)) {
         const run = Uuid.v7(context.environment);
-        await remote.run(noun.type, method, { id, field, text, run });
+        await remote.run(noun.type, method, { id, field, text, run, ...find });
     }
 
     // report each replaced text by the object's title and the identifier people use
@@ -1507,7 +1512,8 @@ async function replaceTexts(
     const frame = new Frame(context.terminal, acting, new Map(), noun.relations);
     for (const field of Object.keys(texts)) {
         const subject = `${Casing.kebab(field)} of ${noun.name}`;
-        await context.terminal.print(frame.event("Replaced", subject, noun.type, row, id));
+        const verb = kind === "splice" ? "Edited" : "Replaced";
+        await context.terminal.print(frame.event(verb, subject, noun.type, row, id));
     }
 }
 
