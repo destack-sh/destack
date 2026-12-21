@@ -97,6 +97,9 @@ const RESULT_WORDS: Readonly<Record<string, string | undefined>> = {
     move: "Moved",
     revert: "Reverted",
     edit: "Edited",
+    grant: "Shared",
+    invite: "Invited to",
+    revoke: "Unshared",
 };
 
 /** The word that downloads an object's file. */
