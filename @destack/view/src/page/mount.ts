@@ -1,5 +1,6 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { PackageVersion } from "@destack/package";
+import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { type Component, createComponent } from "solid-js";
 import { type JSX, render } from "@solidjs/web";
@@ -36,7 +37,7 @@ import type { View } from "../declare/view.ts";
 import { Errored } from "../solid/flow.ts";
 import { PageRoot } from "./root.ts";
 import { FrameContext, FrameRegistry } from "../frame/frame.ts";
-import { ShellRoot } from "../frame/shell.tsx";
+import { ShellContext, ShellRoot } from "../frame/shell.tsx";
 import { ObjectLookup } from "../scope/lookup.ts";
 import { StatusContext, StatusRegistry } from "../status/status.ts";
 import {
@@ -294,6 +295,7 @@ export function ViewBoundary(properties: {
     // wait in the kit's wait part, none outside the kit
     const loading = useContext(ViewLoadingContext);
     const failed = useContext(ViewErroredContext);
+    const shell = useContext(ShellContext);
     const telemetry = useTelemetry();
     const waiting = () =>
         createComponent(Loading, {
@@ -311,11 +313,18 @@ export function ViewBoundary(properties: {
     }
 
     return createComponent(Errored, {
-        fallback: (thrown: () => unknown, reset: () => void) =>
-            createComponent(failed, {
-                failure: ViewState.record(thrown(), telemetry),
-                retry: reset,
-            }),
+        fallback: (thrown: () => unknown, reset: () => void) => {
+            // pass an ended session up to a framed app's shell
+            const state = ViewState.of(Failure.of(thrown()));
+            if (shell !== null && state === "unauthorized") {
+                throw thrown();
+            }
+
+            // draw the failure in place
+            const failure = ViewState.record(thrown(), telemetry);
+
+            return createComponent(failed, { failure, retry: reset });
+        },
         get children() {
             return waiting();
         },
