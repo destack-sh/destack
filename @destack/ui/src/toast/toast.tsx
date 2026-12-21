@@ -574,8 +574,8 @@ export const Toaster = defineComponent({
                 home.before(region);
             }
 
-            // raise the stack above anything opened since
-            isShown = untrack(manager.toasts).length > 0;
+            // raise the stack above anything opened since, while it is in the document
+            isShown = untrack(manager.toasts).length > 0 && region.isConnected;
             if (isShown) {
                 stack.showPopover();
             }
