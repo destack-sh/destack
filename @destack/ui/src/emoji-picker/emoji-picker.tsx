@@ -366,7 +366,11 @@ export function EmojiPickerContent(
             {/* Spinner while the emoji load, once they take a while */}
             <Show
                 when={!picker.isLoading()}
-                fallback={<GridListLoading data-slot="emoji-picker-loading" />}
+                fallback={
+                    <span data-slot="loading" aria-busy="true" style={{ display: "contents" }}>
+                        <GridListLoading data-slot="emoji-picker-loading" />
+                    </span>
+                }
             >
                 <GridListEmpty data-slot="emoji-picker-empty">
                     {locale().render(t`No emoji found`)}

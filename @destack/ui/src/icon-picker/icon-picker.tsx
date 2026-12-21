@@ -275,7 +275,11 @@ export function IconPickerContent(
             {/* Spinner while the icons load, once they take a while */}
             <Show
                 when={!picker.isLoading()}
-                fallback={<GridListLoading data-slot="icon-picker-loading" />}
+                fallback={
+                    <span data-slot="loading" aria-busy="true" style={{ display: "contents" }}>
+                        <GridListLoading data-slot="icon-picker-loading" />
+                    </span>
+                }
             >
                 <GridListEmpty data-slot="icon-picker-empty">
                     {locale().render(t`No icon found`)}
