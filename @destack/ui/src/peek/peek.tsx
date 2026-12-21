@@ -165,7 +165,7 @@ export function PeekPanel(
                     "aside",
                     "peek-panel",
                     rest,
-                    [[surface.sidebar, styles.panel], transition.panel],
+                    [[surface.sidebar, styles.panel], transition.panelEnd],
                     {
                         "aria-labelledby": peek.titleId,
                         onKeyDown: (event: KeyboardEvent) => {
