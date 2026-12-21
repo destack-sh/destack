@@ -6,6 +6,9 @@ import { schema } from "@destack/schema";
 import type { TelemetryScope } from "@destack/telemetry";
 import { isServer } from "../solid/component.ts";
 
+/** The lowest assurance, one factor, which signing in again after an ended session asks for. */
+const LOWEST_ASSURANCE = 1;
+
 /** The states a page shows when its view cannot draw. */
 export type ViewState =
     | "starting"
@@ -131,6 +134,10 @@ export const ViewState = {
         // ask for the missing grant of an installation's view
         else if (refusal.reason === "VIEW_GRANT_DENIED" && view.success) {
             return { installation: view.data.installation };
+        }
+        // ask an ended session for a fresh sign-in at the lowest assurance
+        else if (refusal.reason === "SESSION_UNAUTHENTICATED") {
+            return { assurance: String(LOWEST_ASSURANCE) };
         }
         // leave any other failure
         else {
