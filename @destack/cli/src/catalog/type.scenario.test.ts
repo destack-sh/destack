@@ -181,6 +181,10 @@ test("call cards from the command line", async () => {
         line(terminal, ["card", made.id, "download", ...words, "--json"]);
     const saved = await download("--output", copy);
     const named = await download("cover", "--output", copy);
+    const folder = join(directory, "saved");
+    await files.mkdir(folder);
+    const into = await download("--output", folder);
+    const repeated = await download("--output", folder);
     const unknown = await download("photo");
     const cleared = await line(terminal, ["card", made.id, "update", "--cover", "null", "--json"]);
     const without = await download();
@@ -215,6 +219,9 @@ test("call cards from the command line", async () => {
         saved: schema.json().parse(JSON.parse(saved.output)),
         named: named.code,
         isSame: (await files.readFile(copy)).toHex() === bytes.toHex(),
+        into: schema.json().parse(JSON.parse(into.output)),
+        isSameInto: (await files.readFile(join(folder, "Lisboa é.JPG"))).toHex() === bytes.toHex(),
+        intoAgain: repeated.error,
         unknown: unknown.error,
         cleared: schema.looseObject({ cover: schema.json() }).parse(JSON.parse(cleared.output))
             .cover,
@@ -284,6 +291,12 @@ test("call cards from the command line", async () => {
         saved: { path: copy, size: bytes.byteLength, type: "image/jpeg" },
         named: 0,
         isSame: true,
+        into: { path: join(folder, "Lisboa é.JPG"), size: bytes.byteLength, type: "image/jpeg" },
+        isSameInto: true,
+        intoAgain: failure(
+            "BAD_REQUEST",
+            `file '${join(folder, "Lisboa é.JPG")}' is invalid: exists already, so give another --output`,
+        ),
         unknown: failure("BAD_REQUEST", "file 'photo' is invalid: 'card' has 'cover'"),
         cleared: null,
         without: failure("BAD_REQUEST", `card '${made.id}' is invalid: missing file for 'cover'`),
