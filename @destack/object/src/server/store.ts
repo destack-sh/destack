@@ -6430,13 +6430,15 @@ export class ObjectStore {
             return;
         }
 
-        // read the row before the call: none for a created one, the row itself where the call left it
+        // read the row before the call
+        const target = context.target?.["id"] === id ? context.target : undefined;
         const before: Row | undefined =
-            written === undefined
+            target ??
+            (written === undefined
                 ? after
                 : written.before === null
                   ? undefined
-                  : object.table[TABLE].record(written.before);
+                  : object.table[TABLE].record(written.before));
 
         // list the fields the call changed: its row's and its texts'
         const reference = object.reference(context.scope, id);
@@ -6482,6 +6484,7 @@ export class ObjectStore {
     static #share(reference: ObjectReference, change: RowChange): RevisionShare[] {
         // read each side's direct role on this object
         const role = (row: Row | null) => {
+            // skip a missing side
             if (row === null) {
                 return undefined;
             }
