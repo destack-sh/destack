@@ -574,8 +574,8 @@ export const Toaster = defineComponent({
                 home.before(region);
             }
 
-            // raise the stack above anything opened since
-            isShown = untrack(manager.toasts).length > 0;
+            // raise a connected stack above newer layers
+            isShown = untrack(manager.toasts).length > 0 && region.isConnected;
             if (isShown) {
                 stack.showPopover();
             }

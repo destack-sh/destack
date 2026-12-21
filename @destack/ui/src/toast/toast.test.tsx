@@ -2,6 +2,7 @@ import { present } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { flush, OutdatedContext } from "@destack/view";
 import { Toaster, type ToastManager, useToast } from "./index.ts";
+import { TopLayer } from "../layer/layer.ts";
 import { render, stubPopovers, testWorld, wait } from "@destack/view/test";
 
 /** The milliseconds past a 30 ms toast's end, which the simulated clock sleeps. */
@@ -182,6 +183,27 @@ test("show the region only with toasts", async () => {
         region?.isConnected,
         stack?.hasAttribute("data-popover-open"),
     ]).toEqual([["polite", false], ["manual", true, true], true, true, false]);
+});
+
+test("leave a modal closed after the page", () => {
+    // show a toast inside an open modal
+    const { container, toast } = drawToaster(1000);
+    const dialog = document.createElement("dialog");
+    document.body.append(dialog);
+    onTestFinished(() => dialog.remove());
+    const layer = TopLayer.of(dialog);
+    layer.showModal(dialog);
+    toast.show("Note saved");
+    flush();
+
+    // remove the page, then close the modal
+    container.remove();
+    dialog.remove();
+    layer.close(dialog);
+
+    expect(
+        container.querySelector("[data-slot=toaster-stack]")?.hasAttribute("data-popover-open"),
+    ).toBe(false);
 });
 
 test("move focus by F6", () => {
