@@ -2,8 +2,9 @@ import { Failure } from "@destack/error";
 import { ObjectError } from "@destack/object";
 import { expect, test } from "@destack/test";
 import { ViewMountContext } from "@destack/view";
+import { ViewState } from "@destack/view/declare";
 import { framedMount, render, testBrowser } from "@destack/view/test";
-import { ViewErrored, ViewLoading } from "./index.ts";
+import { ViewErrored, ViewLoading, ViewStateRoot } from "./index.ts";
 
 /** Draw a failure's state with a retry that counts its calls. */
 function draw(failure: Failure): { readonly container: HTMLElement; readonly retries: number[] } {
@@ -97,6 +98,35 @@ test("request what the person lifts on continue", () => {
     ]);
 });
 
+test("sign in again on the page for a revoked session", () => {
+    // end the person's session
+    const refusal = Failure.parse({
+        code: "UNAUTHORIZED",
+        reason: "SESSION_UNAUTHENTICATED",
+        domain: "@destack/account",
+        message: "authentication required: the person's session revoked",
+    });
+
+    // sign in from the drawn state
+    const consented: (Record<string, string> | undefined)[] = [];
+    const consenting = {
+        ...framedMount(null),
+        consent: (each: Failure) => consented.push(ViewState.request(each)) > 0,
+    };
+    const { container } = render(() => (
+        <ViewMountContext value={() => consenting}>
+            <ViewErrored failure={refusal} retry={() => {}} />
+        </ViewMountContext>
+    ));
+    container.querySelector("button")?.click();
+
+    // ask for a fresh sign-in once
+    expect([container.textContent, consented]).toEqual([
+        "Session endedSign in to continue.Sign in",
+        [{ assurance: "1" }],
+    ]);
+});
+
 /** Leave a missing page by its button, returning the button's text and the path after. */
 function leave(): readonly [string | null | undefined, string] {
     // draw a missing page in the test's tab and press its way out
@@ -138,4 +168,20 @@ test("hold the place while loading", () => {
     const { container } = render(() => <ViewLoading />);
 
     expect(container.firstElementChild?.getAttribute("aria-busy")).toBe("true");
+});
+
+test("draw a page-wide failure that reaches the root", () => {
+    // end the session below the kit's root
+    const revoked = Failure.http("UNAUTHORIZED", "authentication required: the session revoked");
+    const Failing = () => {
+        throw Failure.error(revoked);
+    };
+    const shown = render(() => (
+        <ViewStateRoot>
+            <Failing />
+        </ViewStateRoot>
+    )).container.textContent;
+
+    // expect the drawn state's text
+    expect(shown).toEqual(draw(revoked).container.textContent);
 });

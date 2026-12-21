@@ -11,6 +11,7 @@ import {
     useEnvironment,
     useLocale,
     useMount,
+    ViewBoundary,
     ViewErroredContext,
     ViewLoadingContext,
 } from "@destack/view";
@@ -94,10 +95,8 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
 
     // sign in again
     const signIn = () => {
-        if (ViewState.request(properties.failure) === undefined) {
+        if (!consent()) {
             environment.navigation.reload();
-        } else {
-            properties.retry();
         }
     };
 
@@ -162,7 +161,9 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
 export function ViewStateRoot(properties: { readonly children: JSX.Element }): JSX.Element {
     return (
         <ViewLoadingContext value={ViewLoading}>
-            <ViewErroredContext value={ViewErrored}>{properties.children}</ViewErroredContext>
+            <ViewErroredContext value={ViewErrored}>
+                <ViewBoundary>{properties.children}</ViewBoundary>
+            </ViewErroredContext>
         </ViewLoadingContext>
     );
 }
