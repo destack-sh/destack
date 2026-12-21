@@ -33,7 +33,7 @@ const styles = style.create({
     rows: {
         marginInline: `calc(-1 * ${space[4]})`,
     },
-    // set each row a control's height, as a property's
+    // size each row as a control
     row: {
         minHeight: size[2],
         paddingBlock: 0,
@@ -162,7 +162,11 @@ export function LinkListItemTitle(properties: LinkListItemTitleProperties): JSX.
     return (
         <ItemContent>
             <Show when={properties.link} fallback={<span>{properties.children}</span>}>
-                {(link) => <ItemLink {...link()}>{properties.children}</ItemLink>}
+                {(link) => (
+                    <ItemLink {...link()} data-drag-face="">
+                        {properties.children}
+                    </ItemLink>
+                )}
             </Show>
         </ItemContent>
     );

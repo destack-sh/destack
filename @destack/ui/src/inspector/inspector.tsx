@@ -19,6 +19,7 @@ import type { View } from "@destack/view/declare";
 import {
     type Accessor,
     createMemo,
+    createUniqueId,
     For,
     type JSX,
     type LookupObject,
@@ -43,7 +44,7 @@ import { Icon } from "../icon/index.ts";
 import { text } from "@destack/theme/text";
 import { FieldSizeContext } from "../field/index.ts";
 import { Header, HeaderIcon, HeaderTitle } from "../header/index.ts";
-import { type ElementProperties, renderElement } from "../render/index.ts";
+import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import {
     ObjectCustomProperties,
     ObjectFieldLabel,
@@ -54,6 +55,7 @@ import {
     ObjectPropertyLines,
 } from "../object-properties/index.ts";
 import { ObjectTag, ObjectTagRemove } from "../object-tags/index.ts";
+import { Sortable, SortableContainer, SortableItem, type SortableMove } from "../sortable/index.ts";
 import { ObjectActivity } from "../object-activity/index.ts";
 import { ActionButton } from "../action/index.ts";
 import { Cluster } from "../cluster/index.ts";
@@ -345,6 +347,7 @@ function InspectorChildrenOf(properties: { readonly object: LookupObject }): JSX
     const locale = useLocale();
     const client = useClient({ object: untrack(() => properties.object.type) });
     const id = createMemo(() => properties.object.row.id);
+    const type = untrack(() => properties.object.type);
     const children = useQuery(() =>
         client.object.findMany({
             where: { parent: { id: id() } },
@@ -354,6 +357,21 @@ function InspectorChildrenOf(properties: { readonly object: LookupObject }): JSX
         }),
     );
 
+    // move a dragged object after its new sibling by the type's move
+    const actions = useActions();
+    const move = type.movement();
+    const sorting = createUniqueId();
+    let element: HTMLElement | undefined;
+    const reorder = (moved: SortableMove) => {
+        const action = present(move, `the move of '${type.name}'`);
+        const scope = properties.object.row.scope;
+        actions.start(action, element ?? null, {
+            ...action.on([type.reference(scope, moved.id)]),
+            parent: type.reference(scope, id()),
+            after: moved.previous ?? null,
+        });
+    };
+
     return (
         <Show when={children().length > 0}>
             <ObjectProperties>
@@ -362,19 +380,41 @@ function InspectorChildrenOf(properties: { readonly object: LookupObject }): JSX
                         locale().render(properties.object.type.declared.title, { count: 2 }),
                     )}
                 </ObjectPropertiesTitle>
-                <LinkList>
-                    <For each={children()}>
-                        {(child) => (
-                            <InspectorItem
-                                reference={ObjectReference.parse({
-                                    ...properties.object.type.typeReference,
-                                    scope: child["scope"],
-                                    id: child["id"],
+                <Sortable onMove={reorder}>
+                    <SortableContainer
+                        id={sorting}
+                        accepts={[sorting]}
+                        render={(attributes) => (
+                            <LinkList
+                                {...mergeProperties(attributes, {
+                                    ref: (each: HTMLElement) => (element = each),
                                 })}
                             />
                         )}
-                    </For>
-                </LinkList>
+                    >
+                        <For each={children()}>
+                            {(child) => {
+                                const reference = ObjectReference.parse({
+                                    ...type.typeReference,
+                                    scope: child["scope"],
+                                    id: child["id"],
+                                });
+
+                                return (
+                                    <SortableItem
+                                        id={reference.id}
+                                        type={sorting}
+                                        disabled={move === undefined}
+                                        activator="item"
+                                        sensors={["pointer"]}
+                                    >
+                                        <InspectorItem reference={reference} />
+                                    </SortableItem>
+                                );
+                            }}
+                        </For>
+                    </SortableContainer>
+                </Sortable>
             </ObjectProperties>
         </Show>
     );
