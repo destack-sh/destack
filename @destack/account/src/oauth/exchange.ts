@@ -3,6 +3,7 @@ import {
     accessGrant,
     type Authentication,
     Caller,
+    type Contact,
     Credential,
     Grant,
     principal,
@@ -24,12 +25,12 @@ import { agent } from "../object/agent.ts";
 import { session } from "../object/session.ts";
 import { type Client, client } from "../object/client.ts";
 import { Revocation } from "../credential/revocation.ts";
-import { user } from "../object/user.ts";
+import { User, user } from "../object/user.ts";
 import { Placement } from "../object/placement.ts";
 import { machine } from "../object/machine.ts";
 import { space } from "../object/space.ts";
 import accountPackage from "../package.ts";
-import { OAuthError, type OAuthReason } from "../authentication/token.ts";
+import { OAuthError } from "../authentication/token.ts";
 import { GrantDetail } from "../authentication/request.ts";
 import { TokenEndpoint, type GrantType } from "./token.ts";
 import { PackageResource } from "./resource.ts";
@@ -136,13 +137,14 @@ export function exchangeGrant(options: ExchangeOptions): GrantType {
 
         // describe the subject token's caller toward the package
         const now = options.environment.clock.now();
-        const { authentication, lapse } = await describe(
-            options,
-            verifier,
-            asked,
-            audience,
-            now,
-        ).catch(refuseUnauthorized("REQUEST_INVALID"));
+        const exchange = new TokenExchange(options, verifier, asked, audience, now);
+        const { authentication, lapse } = await exchange.describe().catch((error: unknown) => {
+            // refuse an unauthorized call as an invalid request (RFC 8693 2.2.2, RFC 6749 5.2)
+            const refusal = CallError.refusal(error);
+            throw refusal?.code === "UNAUTHORIZED"
+                ? OAuthError.of("REQUEST_INVALID", refusal.message, { cause: error })
+                : error;
+        });
 
         // end the credential with its session or grants, read only when asked
         const access = asked.access ?? authentication.credential.access;
@@ -167,194 +169,501 @@ export function exchangeGrant(options: ExchangeOptions): GrantType {
     };
 }
 
-/** Describe the caller of a token exchange and when its credential lapses. */
-async function describe(
-    options: ExchangeOptions,
-    verifier: TokenVerifier,
-    asked: schema.Infer<typeof ExchangeRequest>,
-    audience: PackageId,
-    now: number,
-): Promise<{ readonly authentication: Authentication; readonly lapse?: number }> {
-    // verify the subject token before the transaction
-    const verified = await subjectOf(options, verifier, asked, now);
-    const isAccessToken = asked.subject_token_type === ACCESS_TOKEN_TYPE;
-    const lapses = isAccessToken ? [] : [verified.credential.expiresAt];
-    const subject = asked.subject === undefined ? undefined : Subject.read(asked.subject);
+/** One token exchange: a subject token asking for a token of a package (RFC 8693). */
+class TokenExchange {
+    /** The token endpoint's options. */
+    readonly options: ExchangeOptions;
+    /** The verifier of subject tokens by the universe's current keys. */
+    readonly verifier: TokenVerifier;
+    /** The request. */
+    readonly asked: schema.Infer<typeof ExchangeRequest>;
+    /** The package the token is for. */
+    readonly audience: PackageId;
+    /** The time of the request, in UTC epoch milliseconds. */
+    readonly now: number;
+    /** The person the caller asks to act as, if any. */
+    readonly subject: Subject | undefined;
+    /** The grant the caller asks for, if any. */
+    readonly requested: GrantDetail | undefined;
 
-    // grant what the person consents to implicitly before reading the grants
-    const requested = asked.authorization_details?.[0];
-    await grantImplicit(
-        options,
-        verified.caller,
-        {
-            ...(subject === undefined ? {} : { subject }),
-            ...(requested === undefined ? {} : { requested }),
-            ...(asked.credential === undefined ? {} : { credential: asked.credential }),
-        },
-        now,
-    );
+    /** Start an exchange. */
+    constructor(
+        options: ExchangeOptions,
+        verifier: TokenVerifier,
+        asked: schema.Infer<typeof ExchangeRequest>,
+        audience: PackageId,
+        now: number,
+    ) {
+        // take the request
+        this.options = options;
+        this.verifier = verifier;
+        this.asked = asked;
+        this.audience = audience;
+        this.now = now;
+        this.subject = asked.subject === undefined ? undefined : Subject.read(asked.subject);
+        this.requested = asked.authorization_details?.[0];
+    }
 
-    return options.database.transaction(async (transaction) => {
-        // describe a person acting through a delegate toward a universe package
-        const isDelegate = Delegate.is(verified.caller.subject);
-        const granted = await readGrants(
-            transaction,
-            verified.caller,
-            {
-                ...(subject === undefined ? {} : { subject }),
-                ...(asked.grants === undefined ? {} : { grants: asked.grants }),
-                ...(asked.authorization_details?.[0] === undefined
-                    ? {}
-                    : { requested: asked.authorization_details[0] }),
-            },
-            isDelegate,
-            now,
-        ).catch(refuseGrant);
-        const expiries = granted.map((each) => each.expiresAt ?? Number.POSITIVE_INFINITY);
-        const boundEnds =
-            asked.credential === undefined
-                ? []
-                : [
-                      await credentialEnd(
-                          transaction,
-                          asked.credential,
-                          subject ?? verified.caller.subject,
-                          now,
-                      ).catch(refuseGrant),
-                  ];
+    /** Describe the caller and when its credential lapses. */
+    async describe(): Promise<{
+        readonly authentication: Authentication;
+        readonly lapse?: number;
+    }> {
+        // verify the subject token before the transaction
+        const verified = await this.#verify();
+        const isAccessToken = this.asked.subject_token_type === ACCESS_TOKEN_TYPE;
+        const lapses = isAccessToken ? [] : [verified.credential.expiresAt];
 
-        // refuse a token of a revoked device client
-        const presented = verified.credential;
-        if (presented.client !== undefined && client.identifies(presented.client)) {
-            await requireClient(transaction, client.identifier(presented.client)).catch(
-                refuseGrant,
+        // grant implicit consent first
+        await this.#grantImplicit(verified.caller);
+
+        return this.options.database.transaction(async (transaction) => {
+            // read the grants
+            const granted = await this.#grants(transaction, verified.caller).catch(
+                TokenExchange.#refuse,
+            );
+            const expiries = granted.map((each) => each.expiresAt ?? Number.POSITIVE_INFINITY);
+            const { credential } = this.asked;
+            const boundEnds =
+                credential === undefined
+                    ? []
+                    : [
+                          await this.#lapse(
+                              transaction,
+                              credential,
+                              this.subject ?? verified.caller.subject,
+                          ).catch(TokenExchange.#refuse),
+                      ];
+
+            // refuse a token of a revoked device client
+            const presented = verified.credential;
+            if (presented.client !== undefined && client.identifies(presented.client)) {
+                await TokenExchange.#requireClient(
+                    transaction,
+                    client.identifier(presented.client),
+                ).catch(TokenExchange.#refuse);
+            }
+
+            // end the token with the session it was issued in
+            const issuedEnds =
+                presented.kind === "session"
+                    ? [
+                          await this.#sessionLapse(
+                              transaction,
+                              session.identifier(presented.id),
+                              verified.caller.subject,
+                          ),
+                      ]
+                    : [];
+            const ending = [...boundEnds, ...issuedEnds];
+
+            // read the person's verified contacts
+            const delegator = granted[0]?.delegator;
+            const contacts =
+                delegator === undefined
+                    ? []
+                    : await this.#contacts(transaction, verified, delegator);
+            const lapse = Math.min(...lapses, ...expiries, ...ending);
+            const lapsing = Number.isFinite(lapse) ? { lapse } : {};
+
+            // describe a delegated person
+            if (granted.length > 0 && this.asked.partition === undefined) {
+                return {
+                    authentication: this.#delegation(verified, granted, contacts),
+                    ...lapsing,
+                };
+            }
+            // describe the caller
+            else if (this.asked.partition === undefined) {
+                if (this.subject !== undefined) {
+                    throw AccountError.of(
+                        "ACTOR_OUTSIDE_SPACE_INVALID",
+                        "actor is invalid: a token acting as another person must act in a partition",
+                    );
+                }
+                const { scope: _scope, ...verifiedCredential } = verified.credential;
+
+                return {
+                    authentication: {
+                        caller: verified.caller,
+                        credential: {
+                            ...verifiedCredential,
+                            audience: this.audience,
+                            verifiedAt: this.now,
+                        },
+                    },
+                    ...lapsing,
+                };
+            }
+
+            // describe the caller in the partition
+            const verification = new PartitionVerification(
+                this.asked.partition,
+                this.audience,
+                transaction,
+                this.now,
+                this.options.environment,
+            );
+            if (granted.length > 0) {
+                return {
+                    authentication: await verification.delegation(verified, granted, contacts),
+                    ...lapsing,
+                };
+            } else if (this.subject !== undefined) {
+                return {
+                    authentication: await verification.impersonation(
+                        verified,
+                        this.subject,
+                        this.options.authorizer,
+                    ),
+                    ...lapsing,
+                };
+            }
+
+            return {
+                authentication: await verification.authentication(verified),
+                ...lapsing,
+            };
+        });
+    }
+
+    /** Verify the subject token. */
+    async #verify(): Promise<Authentication> {
+        // verify a personal access token against the account's records
+        const { subject_token: token, subject_token_type: type } = this.asked;
+        if (type === PERSONAL_ACCESS_TOKEN_TYPE) {
+            return AccountAuthentication.personalToken(
+                token,
+                this.options.database,
+                accountPackage.id,
+                this.now,
+                this.options.environment.crypto,
             );
         }
 
-        // end the token with the session it was issued in
-        const issuedEnds =
-            presented.kind === "session"
-                ? [
-                      await sessionEnd(
-                          transaction,
-                          session.identifier(presented.id),
-                          verified.caller.subject,
-                          now,
-                      ),
-                  ]
-                : [];
-        const ending = [...boundEnds, ...issuedEnds];
-        const lapse = Math.min(...lapses, ...expiries, ...ending);
-        const lapsing = Number.isFinite(lapse) ? { lapse } : {};
-        if (granted.length > 0 && asked.partition === undefined) {
-            return {
-                authentication: describeDelegation(verified, granted, audience, now),
-                ...lapsing,
-            };
-        }
-        // describe the caller toward a universe package
-        else if (asked.partition === undefined) {
-            if (subject !== undefined) {
-                throw AccountError.of(
-                    "ACTOR_OUTSIDE_SPACE_INVALID",
-                    "actor is invalid: a token acting as another person must act in a partition",
-                );
-            }
-            const { scope: _scope, ...credential } = verified.credential;
-
-            return {
-                authentication: {
-                    caller: verified.caller,
-                    credential: { ...credential, audience, verifiedAt: now },
-                },
-                ...lapsing,
-            };
+        // verify an issued access token
+        const origin = new URL(this.options.issuer).origin;
+        const verified = await this.verifier.verify(token, {
+            audience: accountPackage.id,
+            now: this.now,
+            resource: [
+                PackageId.resource(accountPackage.id),
+                `${origin}/mcp`,
+                `${origin}/mcp/readonly`,
+            ],
+        });
+        if (principal.machine.is(verified.caller.subject)) {
+            throw AccountError.of(
+                "MACHINE_ASSERTION_DENIED",
+                "token request is forbidden: a machine must request its tokens with its assertion",
+            );
         }
 
-        // describe the caller in the partition
-        const verification = new PartitionVerification(
-            asked.partition,
-            audience,
-            transaction,
-            now,
-            options.environment,
+        return verified;
+    }
+
+    /** Describe a person acting through delegates. */
+    #delegation(
+        verified: Authentication,
+        chain: readonly Grant[],
+        contacts: readonly Contact[],
+    ): Authentication {
+        // lapse with the credential or a grant
+        const { credential } = verified;
+        const lapse = Math.min(
+            credential.expiresAt,
+            ...chain.map((each) => each.expiresAt ?? Number.POSITIVE_INFINITY),
         );
-        if (granted.length > 0) {
-            return {
-                authentication: await verification.delegation(verified, granted),
-                ...lapsing,
-            };
-        } else if (subject !== undefined) {
-            return {
-                authentication: await verification.impersonation(
-                    verified,
-                    subject,
-                    options.authorizer,
-                ),
-                ...lapsing,
-            };
-        }
+
+        // act as the first grant's delegator
+        const delegator = nth(chain, 0).delegator;
+        const actors = chain.map((each) => each.delegate);
+        const caller = Grant.caller({ subject: delegator, actors }, chain, this.now);
 
         return {
-            authentication: await verification.authentication(verified),
-            ...lapsing,
+            caller: { ...caller, contacts: [...contacts] },
+            credential: {
+                kind: credential.kind,
+                id: credential.id,
+                audience: this.audience,
+                verifiedAt: this.now,
+                expiresAt: lapse,
+            },
         };
-    });
-}
+    }
 
-/** Throw a grant check's refusal as the token endpoint answers it. */
-function refuseGrant(error: unknown): never {
-    throw TokenEndpoint.refusal(error);
-}
+    /** Read the person and the delegate. */
+    #parties(
+        caller: Caller,
+    ): { readonly delegator: Subject; readonly delegate: Subject } | undefined {
+        // take a delegate asking for its person
+        const { subject, requested } = this;
+        if (Delegate.is(caller.subject) && subject !== undefined && principal.user.is(subject)) {
+            return { delegator: subject, delegate: caller.subject };
+        }
+        // take a person asking through a delegate
+        else if (
+            principal.user.is(caller.subject) &&
+            subject === undefined &&
+            requested !== undefined
+        ) {
+            return { delegator: caller.subject, delegate: requested.delegate };
+        }
 
-/** Refuse an unauthorized call as an OAuth reason (RFC 8693 2.2.2, RFC 6749 5.2). */
-function refuseUnauthorized(reason: OAuthReason): (error: unknown) => never {
-    return (error) => {
-        const refusal = CallError.refusal(error);
-        throw refusal?.code === "UNAUTHORIZED"
-            ? OAuthError.of(reason, refusal.message, { cause: error })
-            : error;
-    };
-}
+        return undefined;
+    }
 
-/** Verify a subject token: an access token the endpoint issued, or a personal access token. */
-async function subjectOf(
-    options: ExchangeOptions,
-    verifier: TokenVerifier,
-    asked: schema.Infer<typeof ExchangeRequest>,
-    now: number,
-): Promise<Authentication> {
-    // verify a personal access token against the account's records
-    const { subject_token: token, subject_token_type: type } = asked;
-    if (type === PERSONAL_ACCESS_TOKEN_TYPE) {
-        return AccountAuthentication.personalToken(
-            token,
-            options.database,
-            accountPackage.id,
-            now,
-            options.environment.crypto,
+    /** Grant a delegate what it asks of a person with implicit consent. */
+    async #grantImplicit(caller: Caller): Promise<void> {
+        // leave an exchange without a grant to ask
+        const { requested } = this;
+        const { credential } = this.asked;
+        const parties = this.#parties(caller);
+        if (
+            parties === undefined ||
+            requested === undefined ||
+            !principal.user.is(parties.delegator) ||
+            !Subject.same(requested.delegate, parties.delegate)
+        ) {
+            return;
+        }
+
+        // leave a delegate without a binding
+        if (!principal.user.is(caller.subject) && credential === undefined) {
+            return;
+        }
+
+        // refuse a foreign or ended binding
+        if (credential !== undefined) {
+            await this.#lapse(this.options.database, credential, parties.delegator).catch(
+                TokenExchange.#refuse,
+            );
+        }
+
+        // leave grants that need the person
+        const live = await this.#live(this.options.database.snapshot(), parties);
+        const [only, ...others] = live;
+        const uncovered = this.#uncovered(only);
+        const consented = GrantDetail.consent({ ...requested, permissions: uncovered }).permissions;
+        const isCovered = only !== undefined && uncovered.length === 0;
+        if (others.length > 0 || isCovered || consented.length > 0) {
+            return;
+        }
+
+        // merge the rest as the person
+        await GrantDetail.merge({ ...requested, permissions: uncovered }, parties.delegator.id, {
+            objects: this.options.objects,
+            environment: this.options.environment,
+        });
+    }
+
+    /** Read a delegator's live grants to a delegate. */
+    async #live(
+        snapshot: Snapshot,
+        parties: { readonly delegator: Subject; readonly delegate: Subject },
+    ): Promise<Grant[]> {
+        const grants = await snapshot.read(accessGrant).findMany({
+            where: { scope: parties.delegator.id, delegate: Subject.object(parties.delegate) },
+        });
+
+        return grants.filter((each) => each.expiresAt === null || each.expiresAt > this.now);
+    }
+
+    /** Read the permissions a grant lacks. */
+    #uncovered(only: Grant | undefined) {
+        return (this.requested?.permissions ?? []).filter(
+            (prompt) =>
+                only === undefined || !GrantPermission.includes(only.permissions, [prompt.entry]),
         );
     }
 
-    // verify an access token for the account package or universe MCP, refusing a machine's
-    const origin = new URL(options.issuer).origin;
-    const verified = await verifier.verify(token, {
-        audience: accountPackage.id,
-        now,
-        resource: [
-            PackageId.resource(accountPackage.id),
-            `${origin}/mcp`,
-            `${origin}/mcp/readonly`,
-        ],
-    });
-    if (principal.machine.is(verified.caller.subject)) {
-        throw AccountError.of(
-            "MACHINE_ASSERTION_DENIED",
-            "token request is forbidden: a machine must request its tokens with its assertion",
-        );
+    /** Read the chain of grants the exchange acts under. */
+    async #grants(transaction: DatabaseConnection, caller: Caller): Promise<Grant[]> {
+        // require a person's chain to the caller
+        const snapshot = transaction.snapshot();
+        const { subject, requested } = this;
+        const { grants } = this.asked;
+        if (Delegate.is(caller.subject) && subject !== undefined && grants !== undefined) {
+            return this.#chain(snapshot, grants, subject, caller.subject);
+        }
+        // require the person's only live grant to the delegate
+        const parties = this.#parties(caller);
+        if (parties !== undefined && grants === undefined) {
+            const live = await this.#live(snapshot, parties);
+            const [only, ...others] = live;
+
+            // refuse another delegate's grant
+            if (requested !== undefined && !Subject.same(requested.delegate, parties.delegate)) {
+                throw OAuthError.of(
+                    "REQUEST_INVALID",
+                    "request is invalid: a delegate asks grants for itself alone",
+                );
+            }
+
+            // ask the person's consent
+            const uncovered = this.#uncovered(only);
+            const isLacking = only === undefined || uncovered.length > 0;
+            if (requested !== undefined && others.length === 0 && isLacking) {
+                // list the permissions the grants lack
+                const lacking = uncovered.map(({ entry }) =>
+                    GrantPermission.name(entry.permission),
+                );
+                const delegator = parties.delegator.id;
+                const delegate = parties.delegate.id;
+                const message =
+                    lacking.length === 0
+                        ? `consent is required: '${delegator}' has not granted '${delegate}' any grant`
+                        : `consent is required: '${delegator}' has not granted '${delegate}' '${lacking.join("', '")}'`;
+                throw OAuthError.of("CONSENT_REQUIRED", message, {
+                    data: {
+                        authorization_details: [{ ...requested, permissions: uncovered }],
+                    },
+                });
+            }
+
+            // refuse none or several
+            if (only === undefined || others.length > 0) {
+                throw AccountError.of(
+                    "LIVE_GRANT_DENIED",
+                    live.length === 0
+                        ? `${parties.delegator.id} has no grant to ${parties.delegate.id}`
+                        : `${parties.delegator.id} has ${live.length} grants to ${parties.delegate.id}, name one`,
+                );
+            }
+
+            return [Grant.require(only, only.id, parties, this.now)];
+        }
+        // read the caller's own chain
+        else if (grants !== undefined) {
+            if (Caller.isDelegated(caller)) {
+                throw AccountError.of(
+                    "DELEGATE_OUTSIDE_GRANTS_DENIED",
+                    "delegate is forbidden: a delegate can only act under its own grants",
+                );
+            }
+
+            return this.#chain(snapshot, grants, caller.subject, undefined);
+        }
+
+        return [];
     }
 
-    return verified;
+    /** Read a delegator's proven contacts. */
+    async #contacts(
+        transaction: DatabaseConnection,
+        verified: Authentication,
+        delegator: Subject,
+    ): Promise<readonly Contact[]> {
+        // take the contacts of a person asking themselves
+        if (Subject.key(verified.caller.subject) === Subject.key(delegator)) {
+            return verified.caller.contacts;
+        }
+        // read them from the bound session
+        else if (this.asked.credential !== undefined) {
+            return await User.contacts(transaction, delegator.id);
+        }
+
+        // leave them out without a session
+        return [];
+    }
+
+    /** Require a chain of live grants from a delegator. */
+    async #chain(
+        snapshot: Snapshot,
+        ids: readonly Identifier<"grant">[],
+        delegator: Subject,
+        delegate: Subject | undefined,
+    ): Promise<Grant[]> {
+        const chain: Grant[] = [];
+        for (const [index, id] of ids.entries()) {
+            // link each grant to the prior grant's delegate
+            const found = await Grant.read(snapshot, id);
+            const from = index === 0 ? delegator : nth(chain, index - 1).delegate;
+            const last = index === ids.length - 1 ? delegate : undefined;
+            const start = found === undefined ? from : found.delegate;
+            chain.push(
+                Grant.require(found, id, { delegator: from, delegate: last ?? start }, this.now),
+            );
+        }
+
+        return chain;
+    }
+
+    /** Read when a person's binding lapses. */
+    async #lapse(
+        transaction: DatabaseConnection,
+        credential: Identifier<"session"> | Identifier<"client">,
+        person: Subject,
+    ): Promise<number> {
+        // lapse with the person's session
+        if (session.identifies(credential)) {
+            return this.#sessionLapse(transaction, session.identifier(credential), person);
+        }
+        // refuse a client of a non-person
+        else if (!principal.user.is(person)) {
+            throw AccountError.of(
+                "CLIENT_DENIED",
+                "client is forbidden: a client binds only a person's token",
+            );
+        }
+        // never lapse with the person's own client
+        else {
+            const found = await TokenExchange.#requireClient(transaction, credential);
+            if (found.scope !== person.id) {
+                throw AccountError.of("CLIENT_DENIED", "client is forbidden: another person's");
+            }
+
+            return Number.POSITIVE_INFINITY;
+        }
+    }
+
+    /** Read when a person's session lapses. */
+    async #sessionLapse(
+        transaction: DatabaseConnection,
+        sessionId: Identifier<"session">,
+        person: Subject,
+    ): Promise<number> {
+        // require a live session
+        const found = await Transaction.reading(transaction)
+            .read(session.table)
+            .findFirst({ where: { id: sessionId } });
+        const isActive =
+            found !== undefined &&
+            principal.user.is(person) &&
+            found.user.id === person.id &&
+            found.revokedAt === null &&
+            found.expiresAt > this.now;
+        if (!isActive) {
+            throw AccountError.of(
+                "SESSION_UNAUTHENTICATED",
+                "authentication required: the person's session ended",
+            );
+        }
+
+        return found.expiresAt;
+    }
+
+    /** Read a live client. */
+    static async #requireClient(
+        transaction: DatabaseConnection,
+        clientId: string,
+    ): Promise<Client> {
+        // read the client
+        const found = await Transaction.reading(transaction)
+            .read(client.table)
+            .findFirst({ where: { id: client.identifier(clientId) } });
+        if (found === undefined) {
+            throw AccountError.of("CREDENTIAL_BLOCKED", "cannot bind the client: revoked");
+        }
+        Revocation.requireUnrevoked(found, "client");
+
+        return found;
+    }
+
+    /** Throw a grant refusal as the endpoint's error. */
+    static #refuse(this: void, error: unknown): never {
+        throw TokenEndpoint.refusal(error);
+    }
 }
 
 /** A description of callers for one partition and receiving package, under one transaction. */
@@ -525,7 +834,11 @@ class PartitionVerification {
     }
 
     /** Describe a person acting through a chain of delegates under their grants in the space. */
-    async delegation(verified: Authentication, chain: readonly Grant[]): Promise<Authentication> {
+    async delegation(
+        verified: Authentication,
+        chain: readonly Grant[],
+        contacts: readonly Contact[],
+    ): Promise<Authentication> {
         // describe the first delegator in the space's account
         const represented = await this.authentication(verified, nth(chain, 0).delegator);
 
@@ -534,8 +847,15 @@ class PartitionVerification {
         const lapse = Math.min(...chain.map((each) => each.expiresAt ?? credential.expiresAt));
         const actors = chain.map((each) => each.delegate);
 
+        // act with the person's contacts under the grants
+        const caller = Grant.caller(
+            { subject: represented.caller.subject, actors },
+            chain,
+            this.now,
+        );
+
         return {
-            caller: Grant.caller({ subject: represented.caller.subject, actors }, chain, this.now),
+            caller: { ...caller, contacts: [...contacts] },
             credential: { ...credential, expiresAt: Math.min(credential.expiresAt, lapse) },
         };
     }
@@ -638,300 +958,6 @@ class PartitionVerification {
             );
         }
     }
-}
-
-/** Describe a person acting through delegates under their grants toward a universe package. */
-function describeDelegation(
-    verified: Authentication,
-    chain: readonly Grant[],
-    audience: PackageId,
-    now: number,
-): Authentication {
-    // lapse at the earliest of the credential and the grants
-    const { credential } = verified;
-    const lapse = Math.min(
-        credential.expiresAt,
-        ...chain.map((each) => each.expiresAt ?? Number.POSITIVE_INFINITY),
-    );
-
-    // act as the first grant's delegator through each delegate
-    const delegator = nth(chain, 0).delegator;
-    const actors = chain.map((each) => each.delegate);
-
-    return {
-        caller: Grant.caller({ subject: delegator, actors }, chain, now),
-        credential: {
-            kind: credential.kind,
-            id: credential.id,
-            audience,
-            verifiedAt: now,
-            expiresAt: lapse,
-        },
-    };
-}
-
-/** Read the person and the delegate of an exchange: a delegate's person, or a person's delegate. */
-function partiesOf(
-    caller: Caller,
-    subject: Subject | undefined,
-    requested: GrantDetail | undefined,
-): { readonly delegator: Subject; readonly delegate: Subject } | undefined {
-    // take a delegate asking for its person
-    if (Delegate.is(caller.subject) && subject !== undefined && principal.user.is(subject)) {
-        return { delegator: subject, delegate: caller.subject };
-    }
-    // take a person asking through a delegate
-    else if (
-        principal.user.is(caller.subject) &&
-        subject === undefined &&
-        requested !== undefined
-    ) {
-        return { delegator: caller.subject, delegate: requested.delegate };
-    }
-
-    return undefined;
-}
-
-/** Grant a delegate what it asks of a person with implicit consent. */
-async function grantImplicit(
-    options: ExchangeOptions,
-    caller: Caller,
-    input: {
-        readonly subject?: Subject;
-        readonly requested?: GrantDetail;
-        readonly credential?: Identifier<"session"> | Identifier<"client">;
-    },
-    now: number,
-): Promise<void> {
-    // leave an exchange asking no grant of a person, or for another delegate
-    const { requested, credential } = input;
-    const parties = partiesOf(caller, input.subject, requested);
-    if (
-        parties === undefined ||
-        requested === undefined ||
-        !principal.user.is(parties.delegator) ||
-        !Subject.same(requested.delegate, parties.delegate)
-    ) {
-        return;
-    }
-
-    // leave a delegate without the person's session or client
-    if (!principal.user.is(caller.subject) && credential === undefined) {
-        return;
-    }
-
-    // refuse a foreign or ended session or client before granting through it
-    if (credential !== undefined) {
-        await credentialEnd(options.database, credential, parties.delegator, now).catch(
-            refuseGrant,
-        );
-    }
-
-    // leave several grants, a grant covering the request, or permissions the person must consent to
-    const live = await liveGrants(options.database.snapshot(), parties, now);
-    const [only, ...others] = live;
-    const uncovered = uncoveredBy(only, requested);
-    const consented = GrantDetail.consent({ ...requested, permissions: uncovered }).permissions;
-    const isCovered = only !== undefined && uncovered.length === 0;
-    if (others.length > 0 || isCovered || consented.length > 0) {
-        return;
-    }
-
-    // merge the rest as the person
-    await GrantDetail.merge({ ...requested, permissions: uncovered }, parties.delegator.id, {
-        objects: options.objects,
-        environment: options.environment,
-    });
-}
-
-/** Read a delegator's live grants to a delegate. */
-async function liveGrants(
-    snapshot: Snapshot,
-    parties: { readonly delegator: Subject; readonly delegate: Subject },
-    now: number,
-): Promise<Grant[]> {
-    const grants = await snapshot.read(accessGrant).findMany({
-        where: { scope: parties.delegator.id, delegate: Subject.object(parties.delegate) },
-    });
-
-    return grants.filter((each) => each.expiresAt === null || each.expiresAt > now);
-}
-
-/** Read the permissions a request asks beyond a grant, all of them without one. */
-function uncoveredBy(only: Grant | undefined, requested: GrantDetail | undefined) {
-    return (requested?.permissions ?? []).filter(
-        (prompt) =>
-            only === undefined || !GrantPermission.includes(only.permissions, [prompt.entry]),
-    );
-}
-
-/** Read the chain of grants an exchange acts under, from the caller or from a person to it. */
-async function readGrants(
-    transaction: DatabaseConnection,
-    caller: Caller,
-    input: {
-        readonly subject?: Subject;
-        readonly grants?: readonly Identifier<"grant">[];
-        readonly requested?: GrantDetail;
-    },
-    isDelegate: boolean,
-    now: number,
-): Promise<Grant[]> {
-    // require a person's chain of the given grants to the calling delegate
-    const snapshot = transaction.snapshot();
-    if (isDelegate && input.subject !== undefined && input.grants !== undefined) {
-        return requireChain(snapshot, input.grants, input.subject, caller.subject, now);
-    }
-    // require the person's only live grant to the delegate
-    const parties = partiesOf(caller, input.subject, input.requested);
-    if (parties !== undefined && input.grants === undefined) {
-        const live = await liveGrants(snapshot, parties, now);
-        const [only, ...others] = live;
-
-        // refuse a grant asked for another delegate than the caller
-        const { requested } = input;
-        if (requested !== undefined && !Subject.same(requested.delegate, parties.delegate)) {
-            throw OAuthError.of(
-                "REQUEST_INVALID",
-                "request is invalid: a delegate asks grants for itself alone",
-            );
-        }
-
-        // ask the person's consent for a missing grant or for permissions it lacks
-        const uncovered = uncoveredBy(only, requested);
-        const isLacking = only === undefined || uncovered.length > 0;
-        if (requested !== undefined && others.length === 0 && isLacking) {
-            // list the permissions the grants lack
-            const lacking = uncovered.map(({ entry }) => GrantPermission.name(entry.permission));
-            const delegator = parties.delegator.id;
-            const delegate = parties.delegate.id;
-            const message =
-                lacking.length === 0
-                    ? `consent is required: '${delegator}' has not granted '${delegate}' any grant`
-                    : `consent is required: '${delegator}' has not granted '${delegate}' '${lacking.join("', '")}'`;
-            throw OAuthError.of("CONSENT_REQUIRED", message, {
-                data: {
-                    authorization_details: [{ ...requested, permissions: uncovered }],
-                },
-            });
-        }
-
-        // refuse none or several
-        if (only === undefined || others.length > 0) {
-            throw AccountError.of(
-                "LIVE_GRANT_DENIED",
-                live.length === 0
-                    ? `${parties.delegator.id} has no grant to ${parties.delegate.id}`
-                    : `${parties.delegator.id} has ${live.length} grants to ${parties.delegate.id}, name one`,
-            );
-        }
-
-        return [Grant.require(only, only.id, parties, now)];
-    }
-    // read the caller's own chain
-    else if (input.grants !== undefined) {
-        if (Caller.isDelegated(caller)) {
-            throw AccountError.of(
-                "DELEGATE_OUTSIDE_GRANTS_DENIED",
-                "delegate is forbidden: a delegate can only act under its own grants",
-            );
-        }
-
-        return requireChain(snapshot, input.grants, caller.subject, undefined, now);
-    }
-
-    return [];
-}
-
-/** Require a chain of live grants from a delegator, each from the prior grant's delegate. */
-async function requireChain(
-    snapshot: Snapshot,
-    ids: readonly Identifier<"grant">[],
-    delegator: Subject,
-    delegate: Subject | undefined,
-    now: number,
-): Promise<Grant[]> {
-    const chain: Grant[] = [];
-    for (const [index, id] of ids.entries()) {
-        // link each grant to the prior grant's delegate
-        const found = await Grant.read(snapshot, id);
-        const from = index === 0 ? delegator : nth(chain, index - 1).delegate;
-        const last = index === ids.length - 1 ? delegate : undefined;
-        const start = found === undefined ? from : found.delegate;
-        chain.push(Grant.require(found, id, { delegator: from, delegate: last ?? start }, now));
-    }
-
-    return chain;
-}
-
-/** Read an unrevoked client, refusing a revoked or deleted one. */
-async function requireClient(transaction: DatabaseConnection, clientId: string): Promise<Client> {
-    // read the client, refusing a missing or revoked one
-    const found = await Transaction.reading(transaction)
-        .read(client.table)
-        .findFirst({ where: { id: client.identifier(clientId) } });
-    if (found === undefined) {
-        throw AccountError.of("CREDENTIAL_BLOCKED", "cannot bind the client: revoked");
-    }
-    Revocation.requireUnrevoked(found, "client");
-
-    return found;
-}
-
-/** Read when a person's session or client ends, refusing an ended or foreign one. */
-async function credentialEnd(
-    transaction: DatabaseConnection,
-    credential: Identifier<"session"> | Identifier<"client">,
-    person: Subject,
-    now: number,
-): Promise<number> {
-    // end with the person's session
-    if (session.identifies(credential)) {
-        return sessionEnd(transaction, session.identifier(credential), person, now);
-    }
-    // refuse a client binding a token of anyone but a person
-    else if (!principal.user.is(person)) {
-        throw AccountError.of(
-            "CLIENT_DENIED",
-            "client is forbidden: a client binds only a person's token",
-        );
-    }
-    // end with the person's unrevoked client, refusing another person's
-    else {
-        const found = await requireClient(transaction, credential);
-        if (found.scope !== person.id) {
-            throw AccountError.of("CLIENT_DENIED", "client is forbidden: another person's");
-        }
-
-        return Number.POSITIVE_INFINITY;
-    }
-}
-
-/** Read when a person's session ends, refusing an ended or foreign one. */
-async function sessionEnd(
-    transaction: DatabaseConnection,
-    sessionId: Identifier<"session">,
-    person: Subject,
-    now: number,
-): Promise<number> {
-    // require the person's session, unrevoked and unexpired
-    const found = await Transaction.reading(transaction)
-        .read(session.table)
-        .findFirst({ where: { id: sessionId } });
-    const isActive =
-        found !== undefined &&
-        principal.user.is(person) &&
-        found.user.id === person.id &&
-        found.revokedAt === null &&
-        found.expiresAt > now;
-    if (!isActive) {
-        throw AccountError.of(
-            "SESSION_UNAUTHENTICATED",
-            "authentication required: the person's session ended",
-        );
-    }
-
-    return found.expiresAt;
 }
 
 /** The principals acting for a person under a grant: an installation, or a space as itself. */
