@@ -18,7 +18,6 @@ import {
     type Accessor,
     type Component,
     createComponent,
-    createEffect,
     createMemo,
     onCleanup,
     onSettled,
@@ -26,6 +25,7 @@ import {
     createContext,
     useContext,
 } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import type { View } from "../declare/view.ts";
 import { ViewBoundary } from "../page/mount.ts";
 import { onBrowser } from "../solid/browser.ts";
@@ -159,8 +159,11 @@ export function Outlet<State extends schema.Object>(
                         .join(" "),
                 }),
                 {
-                    equals: (before, after) =>
-                        before.route === after.route && before.objects === after.objects,
+                    // compare with the last settled key
+                    equals: (before: OutletKey | undefined, after: OutletKey) =>
+                        before !== undefined &&
+                        before.route === after.route &&
+                        before.objects === after.objects,
                 },
             );
             let isFirst = true;
@@ -209,6 +212,14 @@ export function Outlet<State extends schema.Object>(
             );
         },
     });
+}
+
+/** The route and objects an outlet shows. */
+interface OutletKey {
+    /** The route. */
+    readonly route: ViewLocation<schema.Object>["route"];
+    /** The objects' keys, joined by spaces. */
+    readonly objects: string;
 }
 
 /** Read the objects the nearest outlet's route shows, none outside an outlet. */
