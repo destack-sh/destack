@@ -1,7 +1,7 @@
 import { type Message } from "@destack/locale";
 import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
-import { color, space } from "@destack/theme/tokens.stylex";
+import { color, size, space } from "@destack/theme/tokens.stylex";
 import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import {
@@ -32,6 +32,11 @@ const styles = style.create({
     // line the icons up with the heading, the rows' padding outside it
     rows: {
         marginInline: `calc(-1 * ${space[4]})`,
+    },
+    // set each row a control's height, as a property's
+    row: {
+        minHeight: size[2],
+        paddingBlock: 0,
     },
     kind: {
         color: color.mutedForeground,
@@ -136,7 +141,7 @@ export function LinkListItem(properties: LinkListItemProperties): JSX.Element {
         <Item
             {...omit(properties, "choice", "children")}
             size="xs"
-            xstyle={[linkRowMarker, properties.xstyle]}
+            xstyle={[linkRowMarker, styles.row, properties.xstyle]}
         >
             <ChoiceIcon choice={properties.choice} />
             {properties.children}
