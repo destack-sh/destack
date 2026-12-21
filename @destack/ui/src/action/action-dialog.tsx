@@ -673,7 +673,7 @@ function ActionConfirm(properties: {
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>
-                        {locale().render(action.message("question", values, null))}
+                        {locale().render(action.message("question", values, question.title))}
                     </AlertDialogTitle>
                     <AlertDialogDescription>
                         {locale().render(
