@@ -791,6 +791,20 @@ class ObjectConnectionSocket {
         return `${parsed.origin}${parsed.pathname}`;
     }
 
+    /** Refuse the connection once the caller's sign-in ended, passing the error on. */
+    #end(error: unknown): unknown {
+        // leave any other failure to its call
+        if (error === undefined || Failure.of(error).reason !== "SESSION_UNAUTHENTICATED") {
+            return error;
+        }
+
+        // drop the socket, as no call succeeds until the person signs in again
+        this.#drop(Failure.of(error).message);
+        this.#change(ObjectConnectionState.offline(error), undefined);
+
+        return error;
+    }
+
     /** Close the socket for good, for a reason the other end reads, failing its calls. */
     close(reason: string): void {
         this.#closure = reason;
@@ -1049,7 +1063,9 @@ class ObjectConnectionSocket {
             interceptors: [
                 async (call) => {
                     // read a stream's failure as its call error, or as its own abort or its socket's close
-                    const output: unknown = await call.next();
+                    const output: unknown = await call.next().catch((error: unknown) => {
+                        throw this.#end(error);
+                    });
                     const socket = this.#live;
                     const { signal } = call;
                     const ended = (): unknown => {
@@ -1063,7 +1079,12 @@ class ObjectConnectionSocket {
                         return socket === undefined ? undefined : this.#closes.get(socket);
                     };
 
-                    return ObjectConnectionSocket.#readStreamed(output, serializer, ended);
+                    return ObjectConnectionSocket.#readStreamed(
+                        output,
+                        serializer,
+                        ended,
+                        (error) => this.#end(error),
+                    );
                 },
             ],
         });
@@ -1093,6 +1114,7 @@ class ObjectConnectionSocket {
         output: unknown,
         serializer: StandardRPCSerializer,
         ended: () => unknown,
+        end: (error: unknown) => unknown,
     ): unknown {
         return isAsyncIteratorObject(output)
             ? mapEventIterator(output, {
@@ -1106,7 +1128,7 @@ class ObjectConnectionSocket {
                               ? CallError.fromJson(serializer.deserialize(cause.data))
                               : undefined);
 
-                      return ended() ?? refused ?? error;
+                      return end(ended() ?? refused ?? error);
                   },
               })
             : output;

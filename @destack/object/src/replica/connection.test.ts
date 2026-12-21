@@ -20,6 +20,7 @@ import {
 import { ObjectDescription } from "../object/description.ts";
 import { objectStoreProcedures, ObjectTypeEntry } from "./replica.ts";
 import { STORE_FORMAT, CONNECTION_PING, CONNECTION_PONG } from "./connection.ts";
+import { ObjectConnectionState } from "./remote.ts";
 import { describeProcedures } from "../inspect/procedure.ts";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
@@ -354,6 +355,49 @@ test("keep the wait a failed credential exchange states", async () => {
         reason: failed?.reason,
         retryAfter: failed === undefined ? undefined : failed.retryAfter,
     }).toEqual({ reason: "CONNECTION_UNAVAILABLE", retryAfter: STARTING_RETRY_MILLISECONDS });
+});
+
+test("refuse the connection once the sign-in ended", async () => {
+    // connect alice through a credential that ends after the socket opens
+    const served = await serveNotes();
+    const authorize = served.authorize(users.alice);
+    const ended = new CallError("UNAUTHORIZED", {
+        reason: "SESSION_UNAUTHENTICATED",
+        domain: "@destack/account",
+        message: "authentication required: the person's grant or sign-in ended",
+    });
+    let isSignedIn = true;
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: TEST_CONNECTION_URL,
+        authorize: async (request) => {
+            if (!isSignedIn) {
+                throw ended;
+            }
+
+            return await authorize(request);
+        },
+        websocket: served.websocket(users.alice),
+        environment: served.environment,
+    });
+
+    // call once signed in, then once the sign-in ended
+    await connection.store.watermark({ scope: spaceId, homes: [] });
+    isSignedIn = false;
+    const failed = await refusal(connection.store.watermark({ scope: spaceId, homes: [] }));
+    const state = connection.connection.value;
+    connection.close("the test finished");
+
+    // fail the call, and leave the connection refused with why
+    expect({
+        failed,
+        state: state.status,
+        refusal: Failure.of(ObjectConnectionState.refusal(state)).reason,
+    }).toEqual({
+        failed: ["UNAUTHORIZED", "SESSION_UNAUTHENTICATED", ended.message],
+        state: "offline",
+        refusal: "SESSION_UNAUTHENTICATED",
+    });
 });
 
 test("report a lasting loss once", async () => {
