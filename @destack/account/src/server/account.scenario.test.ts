@@ -310,11 +310,11 @@ test("give an agent a robot in the hue of its id unless the caller picks", async
     await using fixture = await TestAccount.open();
     const administrator = await fixture.signIn("administrator@example.com");
     const { accountId } = await fixture.createSpace(administrator);
-    const { agent } = administrator.client(accountPackage);
+    const client = administrator.client(accountPackage);
 
     // create one agent by name alone, and one with its own icon and color
-    const plain = await agent.create({ scope: accountId, name: "Release Manager" });
-    const picked = await agent.create({
+    const plain = await client.agent.create({ scope: accountId, name: "Release Manager" });
+    const picked = await client.agent.create({
         scope: accountId,
         name: "Night Watch",
         icon: { icon: "owl" },
