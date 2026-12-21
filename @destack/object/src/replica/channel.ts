@@ -1609,7 +1609,7 @@ export class ObjectChannel implements ObjectRemote {
                 const failure = Failure.of(error);
                 scope.log.warn("destack.channel.failed", {
                     "destack.channel.verb": send.verb,
-                    "destack.scope.id": "scope" in send ? send.scope : "",
+                    ...("scope" in send ? { "destack.scope.id": send.scope } : {}),
                     "error.type": failure.code,
                     "destack.error.message": failure.message,
                 });
