@@ -62,15 +62,16 @@ export class SchemaInputs {
 
     /** Read the placement of a value's input. */
     placement(type: ActionType): SchemaInputPlacement {
-        // set a list of rows below its label, and tags or toggles beside it
+        // set a list as rows below its label, and tags or toggles beside it
         const item = ActionInput.item(type);
         const isRows = item !== undefined && item.kind !== "text" && item.kind !== "choice";
 
-        // set members below the label too
+        // set members below the label
         const structure = type.kind === "json" ? ActionInput.structure(type) : type;
         const isMembers = structure?.kind === "struct" || structure?.kind === "variant";
+        const given = this.find(type)?.placement;
 
-        return this.find(type)?.placement ?? (isRows || isMembers ? "block" : "inline");
+        return given ?? (isRows ? "rows" : isMembers ? "block" : "inline");
     }
 
     /** Add inputs on top, such as an app's. */
