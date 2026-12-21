@@ -10,7 +10,7 @@ import {
     Subject,
 } from "@destack/sync";
 import type { Authority } from "./authority.ts";
-import { type SQL, Table, TABLE, type Row, type SelectRecord } from "@destack/db";
+import { type SQL, Table, TABLE, type Row, type RecordImage } from "@destack/db";
 import {
     type DatabaseConnection,
     type Transaction,
@@ -267,7 +267,7 @@ export class Authorizer {
         creation: Creation,
         now: number,
         environment: UuidEnvironment,
-    ): SelectRecord<typeof accessRelationship>[] {
+    ): RecordImage<typeof accessRelationship>[] {
         return (creation.relationships ?? []).map((request) => {
             // validate each relation before encoding it
             this.validate({ object, ...request }, now);

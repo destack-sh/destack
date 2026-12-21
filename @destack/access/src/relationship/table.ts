@@ -8,7 +8,7 @@ import {
     text,
     uniqueIndex,
     type SQLWrapper,
-    type SelectRecord,
+    type RecordImage,
 } from "@destack/db";
 import { accessRole } from "../role/table.ts";
 import { Manager } from "../manager/manager.ts";
@@ -61,6 +61,8 @@ export const accessRelationship = defineTable(
         expiresAt: integer("expires_at"),
         /** The digest of the link secret a request must present, for a share link. */
         linkSecret: text("link_secret"),
+        /** The share link's secret, encrypted. */
+        link: text("link").sensitive(),
     },
     {
         log: { retention: "history" },
@@ -128,7 +130,7 @@ export const accessRelationship = defineTable(
 );
 
 /** A relationship binding a role. */
-export type RoleBinding = SelectRecord<typeof accessRelationship> & { readonly roleId: string };
+export type RoleBinding = RecordImage<typeof accessRelationship> & { readonly roleId: string };
 
 /** The relationship columns of the table or one of its aliases. */
 export type RelationshipColumnMap = Readonly<

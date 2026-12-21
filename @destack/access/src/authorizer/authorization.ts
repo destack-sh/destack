@@ -1,4 +1,11 @@
-import { type Row, type RowImage, type Select, Table, type SelectRecord } from "@destack/db";
+import {
+    type Row,
+    type RowImage,
+    type Select,
+    Table,
+    type RecordImage,
+    type SelectRecord,
+} from "@destack/db";
 import type { DatabaseConnection, Transaction, Snapshot } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
@@ -47,6 +54,7 @@ export type AccessVerb =
     | "relationship.grant"
     | "relationship.touch"
     | "relationship.revoke"
+    | "relationship.link"
     | "relationship.replace"
     | "role.create"
     | "role.update"
@@ -519,7 +527,7 @@ export class Authorization {
     /** Require a local object and the grant permission of a relationship. */
     async authorizeRevoke(
         request: RelationshipFields,
-        record?: SelectRecord<typeof accessRelationship>,
+        record?: RecordImage<typeof accessRelationship>,
     ): Promise<void> {
         // write only a relationship stored here, and refuse a managed one outside its declaration until detached
         await this.authorizer.requireRelationship(this.transaction, request);

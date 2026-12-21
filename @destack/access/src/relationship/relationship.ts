@@ -5,6 +5,7 @@ import {
     type Comparable,
     type Condition,
     type SQL,
+    type RecordImage,
     type SelectRecord,
     type TableCondition,
 } from "@destack/db";
@@ -13,6 +14,7 @@ import type { Authorization } from "../authorizer/authorization.ts";
 import { ObjectReference, type ObjectTypeReference, AccessName, Subject } from "@destack/sync";
 import type { Transaction, Snapshot } from "@destack/db/database";
 import { AccessError } from "../error/index.ts";
+import { LinkSecret } from "./link.ts";
 import { Manager } from "../manager/manager.ts";
 import { accessRelationship, type RelationshipColumnMap, type RoleBinding } from "./table.ts";
 
@@ -65,8 +67,8 @@ export type RelationshipRequest = {
     readonly subject: Subject;
     /** Optional expiry in UTC epoch milliseconds. */
     readonly expiresAt?: number;
-    /** The digest of the link secret a request must present, for a share link. */
-    readonly linkSecret?: Digest;
+    /** The share link's secret. */
+    readonly link?: LinkSecret;
 } & ({ readonly relation: string } | { readonly role: string });
 
 /** An object related to a subject by a declared relation or bound role: schema and rows. */
@@ -75,7 +77,11 @@ export const Relationship = {
     schema: relationshipSchema,
 
     /** Write a relationship as a row in the scope it lives in, its object's by default. */
-    encode(relationship: Relationship, scope = relationship.object.scope): EncodedRelationship {
+    encode(
+        relationship: Relationship,
+        scope = relationship.object.scope,
+        link?: LinkSecret,
+    ): EncodedRelationship {
         return {
             id: schema.identifier("relationship").parse(relationship.id),
             createdAt: relationship.createdAt,
@@ -86,6 +92,7 @@ export const Relationship = {
             subject: relationship.subject,
             expiresAt: relationship.expiresAt,
             linkSecret: relationship.linkSecret ?? null,
+            link: link?.secret ?? null,
             objectKey: ObjectReference.key(relationship.object),
             subjectSetKey:
                 relationship.subject.relation === undefined
@@ -116,7 +123,7 @@ export const Relationship = {
     },
 
     /** Report whether a row lives inside its object, which binds the object's own role there. */
-    isInside(row: Pick<SelectRecord<typeof accessRelationship>, "scope" | "object">): boolean {
+    isInside(row: Pick<RecordImage<typeof accessRelationship>, "scope" | "object">): boolean {
         return row.scope === row.object.id && row.object.scope !== row.object.id;
     },
 
@@ -126,7 +133,7 @@ export const Relationship = {
     },
 
     /** Read a relationship from its row. */
-    decode(row: SelectRecord<typeof accessRelationship>): Relationship {
+    decode(row: RecordImage<typeof accessRelationship>): Relationship {
         return {
             id: row.id,
             object: row.object,
@@ -142,7 +149,7 @@ export const Relationship = {
     async readByObject(
         snapshot: Snapshot,
         objects: readonly ObjectReference[],
-    ): Promise<SelectRecord<typeof accessRelationship>[]> {
+    ): Promise<RecordImage<typeof accessRelationship>[]> {
         const rows = await snapshot.select(
             accessRelationship,
             ["objectPackageId", "objectType", "objectScope", "objectId"],
@@ -157,7 +164,7 @@ export const Relationship = {
         snapshot: Snapshot,
         type: { readonly packageId: string; readonly type: string },
         scopes: readonly string[],
-    ): Promise<SelectRecord<typeof accessRelationship>[]> {
+    ): Promise<RecordImage<typeof accessRelationship>[]> {
         const rows = await snapshot.select(
             accessRelationship,
             ["objectPackageId", "objectType", "objectScope"],
@@ -179,7 +186,7 @@ export const Relationship = {
             /** The one subject, subject set or wildcard with them, any by default. */
             readonly subject?: Subject;
         },
-    ): Promise<SelectRecord<typeof accessRelationship>[]> {
+    ): Promise<RecordImage<typeof accessRelationship>[]> {
         // match the object, then each given field exactly
         const { relation, role, subject } = match;
 
@@ -197,7 +204,7 @@ export const Relationship = {
     async readBySubject(
         snapshot: Snapshot,
         subjects: readonly Subject[],
-    ): Promise<SelectRecord<typeof accessRelationship>[]> {
+    ): Promise<RecordImage<typeof accessRelationship>[]> {
         // list each possible relationship subject, with the wildcards that match plain subjects
         const wanted = new Map<string, readonly (string | null)[]>();
         for (const subject of subjects) {
@@ -285,7 +292,7 @@ export const Relationship = {
 
     /** Read whether a relationship row uses a relation or role, refusing neither or both. */
     viaRelation(
-        row: Pick<SelectRecord<typeof accessRelationship>, "relation" | "roleId"> & {
+        row: Pick<RecordImage<typeof accessRelationship>, "relation" | "roleId"> & {
             readonly id: string;
         },
     ): { readonly relation: string } | { readonly role: string } {
@@ -312,14 +319,14 @@ export const Relationship = {
     /** Write what a relationship relates through as its row's relation and role columns. */
     viaColumns(
         relationship: { readonly relation: string } | { readonly role: string },
-    ): Pick<SelectRecord<typeof accessRelationship>, "relation" | "roleId"> {
+    ): Pick<RecordImage<typeof accessRelationship>, "relation" | "roleId"> {
         return "relation" in relationship
             ? { relation: relationship.relation, roleId: null }
             : { relation: null, roleId: schema.identifier("role").parse(relationship.role) };
     },
 
     /** Decide whether a relationship binds a role. */
-    isBinding(row: SelectRecord<typeof accessRelationship>): row is RoleBinding {
+    isBinding(row: RecordImage<typeof accessRelationship>): row is RoleBinding {
         return row.roleId !== null;
     },
 
@@ -419,6 +426,28 @@ export const Relationship = {
         });
     },
 
+    /** Read a relationship's share link. */
+    link(
+        object: ObjectReference,
+        id: string,
+        authorization: Authorization,
+    ): Promise<LinkSecret | undefined> {
+        return authorization.trace("relationship.link", async () => {
+            // read the object's relationship
+            const key = schema.identifier("relationship").parse(id);
+            const row = await authorization.transaction
+                .read(accessRelationship)
+                .findFirst({ where: { object, id: key } });
+            if (!row) {
+                throw AccessError.of("RELATIONSHIP_NOT_FOUND", "relationship not found");
+            }
+
+            return row.link === null || row.linkSecret === null
+                ? undefined
+                : new LinkSecret(row.link, Digest.parse(row.linkSecret));
+        });
+    },
+
     /** Replace a selection's relationships with exactly the wanted ones, as the caller may. */
     replace(
         selection: RelationshipSelection,
@@ -470,7 +499,7 @@ export const Relationship = {
             subject: request.subject,
             createdAt: now,
             expiresAt: request.expiresAt ?? null,
-            ...(request.linkSecret === undefined ? {} : { linkSecret: request.linkSecret }),
+            ...(request.link === undefined ? {} : { linkSecret: request.link.digest }),
         };
     },
 
@@ -487,7 +516,7 @@ export const Relationship = {
 
         // insert it unless the same relationship exists
         const row = {
-            ...Relationship.encode(relationship, scope),
+            ...Relationship.encode(relationship, scope, request.link),
             ...Manager.values(authorization.manager),
         };
         const same = await authorization.transaction
@@ -529,14 +558,14 @@ function identity(relationship: RelationshipRequest | Relationship): string {
         Relationship.viaColumns(relationship),
         Subject.key(relationship.subject),
         relationship.expiresAt ?? null,
-        relationship.linkSecret ?? null,
+        ("id" in relationship ? relationship.linkSecret : relationship.link?.digest) ?? null,
     ]);
 }
 
 /** Refuse a replacement whose final set leaves an object without a required relationship. */
 async function requireReplaced(
     authorization: Authorization,
-    stale: readonly { readonly row: SelectRecord<typeof accessRelationship> }[],
+    stale: readonly { readonly row: RecordImage<typeof accessRelationship> }[],
     added: readonly RelationshipRequest[],
 ): Promise<void> {
     const removed = new Set(stale.map(({ row }) => row.id));
@@ -573,7 +602,7 @@ async function requireReplaced(
 /** Refuse removing an object's last owner binding or last relationship of a required relation. */
 async function requireRemaining(
     authorization: Authorization,
-    row: SelectRecord<typeof accessRelationship>,
+    row: RecordImage<typeof accessRelationship>,
 ): Promise<void> {
     // skip the bindings of other roles and the relationships of optional relations
     const relationship = Relationship.decode(row);
@@ -603,8 +632,8 @@ async function readSelected(
     transaction: Transaction,
     selection: RelationshipSelection,
     manager: Manager | null,
-): Promise<SelectRecord<typeof accessRelationship>[]> {
-    let covered: Condition<SelectRecord<typeof accessRelationship>>;
+): Promise<RecordImage<typeof accessRelationship>[]> {
+    let covered: Condition<RecordImage<typeof accessRelationship>>;
     // select a subject's relationships through a relation
     if ("objects" in selection) {
         covered = heldThrough(selection);

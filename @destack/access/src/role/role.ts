@@ -1,7 +1,7 @@
 import * as policies from "../declare/principal.ts";
 import type { Authorization } from "../authorizer/authorization.ts";
 import { ObjectReference, Subject } from "@destack/sync";
-import { type Select, Table, type SelectRecord } from "@destack/db";
+import { type Select, Table, type RecordImage } from "@destack/db";
 import type { Transaction } from "@destack/db/database";
 import { Identifier, type UuidEnvironment, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
@@ -264,7 +264,7 @@ export const Role = {
         role: Select<typeof accessRole>["id"],
         subject: Subject,
         authorization: Authorization,
-    ): Promise<SelectRecord<typeof accessRelationship>> {
+    ): Promise<RecordImage<typeof accessRelationship>> {
         // place the binding, refusing a scope another database homes
         const { transaction, snapshot } = authorization;
         const placed = await Relationship.scope(snapshot, { object: scope, role });
