@@ -1,5 +1,5 @@
 import { type Action, type ActionInputs, type ValuesOf } from "@destack/object";
-import { Icon } from "@destack/ui/icon";
+import { Icon, IconFillContext } from "@destack/ui/icon";
 import type { IconName } from "@destack/icon";
 import {
     createSignal,
@@ -134,7 +134,13 @@ export function ActionButton<Inputs extends ActionInputs>(
             aria-disabled={isDisabled() ? "true" : undefined}
             onClick={run}
         >
-            <Show when={icon()}>{(shown) => <Icon icon={shown()} />}</Show>
+            <Show when={icon()}>
+                {(shown) => (
+                    <IconFillContext value={() => own.isOn() === true}>
+                        <Icon icon={shown()} />
+                    </IconFillContext>
+                )}
+            </Show>
             <Show when={!isAlone()}>{contentOr(properties, () => title())}</Show>
         </Button>
     );

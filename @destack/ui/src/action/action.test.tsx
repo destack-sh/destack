@@ -535,7 +535,7 @@ test("show checked state and submenus", async () => {
 
         return (
             <>
-                <ActionButton action={pin} />
+                <ActionButton action={pin} isIconOnly />
                 <DropdownMenu defaultOpen>
                     <DropdownMenuTrigger>Note</DropdownMenuTrigger>
                     <DropdownMenuContent>
@@ -558,11 +558,19 @@ test("show checked state and submenus", async () => {
         ]);
     const before = read();
 
-    // pin by the button, then open the colors
+    // read the icon layer the pin button shows: its outline, or its fill once pinned
     const [button] = container.querySelectorAll("button");
+    const icon = () =>
+        [...(button?.querySelectorAll("svg") ?? [])]
+            .filter((layer) => !layer.classList.contains("xg01cxk"))
+            .map((layer) => layer.querySelector("use")?.getAttribute("href"));
+    const outlined = icon();
+
+    // pin by the button, then open the colors
     button?.click();
     flush();
     const pressed = button?.getAttribute("aria-pressed");
+    const filled = icon();
     const color = [...container.querySelectorAll<HTMLElement>("[data-menu-item]")].find(
         (each) => each.textContent === "Color",
     );
@@ -585,7 +593,7 @@ test("show checked state and submenus", async () => {
     item("Postpone by 3 days")?.click();
     await wait(0);
 
-    expect({ before, colors, pressed, ran }).toEqual({
+    expect({ before, colors, pressed, icons: [outlined, filled], ran }).toEqual({
         before: [
             ["menuitemcheckbox", "Pin", "false"],
             ["menuitem", "Color", null],
@@ -599,6 +607,7 @@ test("show checked state and submenus", async () => {
             ["menuitem", "Postpone by 3 days", null],
         ],
         pressed: "true",
+        icons: [["#icon-circle"], ["#icon-fill-circle"]],
         ran: [{ color: "blue" }, { days: 3 }],
     });
 });
