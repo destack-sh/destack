@@ -313,14 +313,19 @@ function InspectorPropertiesValues(properties: {
             <ObjectPropertiesTitle>
                 {locale().render(t.context("title")`Properties`)}
             </ObjectPropertiesTitle>
+            {/* The type's own properties */}
             <ObjectPropertiesValues>
                 <ObjectPropertyLines object={type()} rows={rows()} />
-                <Show when={type().has(customizable) ? type() : undefined} keyed>
-                    {(custom) => <ObjectCustomProperties object={custom} />}
-                </Show>
             </ObjectPropertiesValues>
+
+            {/* The properties people add, each by its name */}
             <Show when={type().has(customizable) ? type() : undefined} keyed>
-                {(custom) => <ObjectPropertyAdd object={custom} />}
+                {(custom) => (
+                    <>
+                        <ObjectCustomProperties object={custom} />
+                        <ObjectPropertyAdd object={custom} />
+                    </>
+                )}
             </Show>
         </ObjectProperties>
     );
@@ -454,7 +459,7 @@ function InspectorLinksOf(properties: { readonly object: LookupObject }): JSX.El
                     <Show when={isLinking()}>
                         <LinkListAction
                             action={link.action("create", properties.object.type)}
-                            icon="plus"
+                            icon="link"
                         />
                     </Show>
                 </LinkList>
@@ -552,7 +557,7 @@ function InspectorTags(properties: { readonly object: LookupObject }): JSX.Eleme
                     action={tagging.action("create", properties.object.type)}
                     variant="quiet"
                     size={taggings().length > 0 ? "sm" : "default"}
-                    icon="plus"
+                    icon="tag"
                     isIconOnly={taggings().length > 0}
                     xstyle={taggings().length === 0 && styles.add}
                 />
@@ -640,7 +645,7 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
                         <Button {...attributes} variant="quiet" xstyle={styles.add} />
                     )}
                 >
-                    <Icon icon="plus" />
+                    <Icon icon="paperclip" />
                     {locale().render(t.context("action")`Add file`)}
                 </DropzoneTrigger>
                 <DropzoneOverlay />
