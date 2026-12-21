@@ -2,26 +2,6 @@ import type { ICON_NAMES } from "./name.ts";
 
 /** The words that find each core icon besides its own name. */
 export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly string[]>>> = {
-    "square-arrow-up-right-exit": [
-        "arrow square out",
-        "arrowhead",
-        "directional",
-        "export",
-        "external",
-        "pointer",
-        "pointing",
-    ],
-    "git-pull-request-create": [
-        "github",
-        "merge request",
-        "source control",
-        "vcs",
-        "version control",
-        "versioning",
-    ],
-    "file-audio": ["documents", "music", "sound"],
-    "file-video": ["documents", "movie"],
-    heading: ["format", "header", "text", "title"],
     "key-round": ["permission"],
     "iteration-cw": ["sprint"],
     thread: ["discussion", "replies"],

@@ -1,4 +1,5 @@
 import { expect, test } from "@destack/test";
+import { ALIASES } from "../core/catalog/alias.ts";
 import { ICON_NAMES } from "../core/catalog/name.ts";
 import { IconDrawing } from "../icon/icon.ts";
 import { PackageVersion } from "@destack/package";
@@ -109,4 +110,27 @@ test("find the filled version of catalog icons", () => {
         undefined,
         undefined,
     ]);
+});
+
+test("draw an icon by its other names", () => {
+    // locate a plain name, a filled one and an older one, and compare two names of one icon
+    expect({
+        home: IconDrawing.locate("home"),
+        filled: IconDrawing.locate("fill/home"),
+        trash: IconDrawing.locate("trash-2"),
+        fill: IconName.filled("home"),
+        isSame: IconName.isSame("home", "house"),
+    }).toEqual({
+        home: { sheet: "core", id: "house" },
+        filled: { sheet: "fill", id: "house" },
+        trash: { sheet: "core", id: "trash" },
+        fill: "fill/house",
+        isSame: true,
+    });
+});
+
+test("give no icon's own name to another icon", () => {
+    const names = new Set<string>(ICON_NAMES);
+
+    expect(Object.keys(ALIASES).filter((alias) => names.has(alias))).toEqual([]);
 });

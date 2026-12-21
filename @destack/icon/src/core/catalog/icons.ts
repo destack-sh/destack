@@ -1,4 +1,5 @@
 import { CATEGORIES, type IconCategoryKey } from "./catalog.ts";
+import { ALIASES } from "./alias.ts";
 import { ICON_NAMES } from "./name.ts";
 import { TAGS } from "./tag.ts";
 
@@ -20,6 +21,12 @@ for (const category of CATEGORIES) {
     }
 }
 
+/** The other names of each icon, as words. */
+const ALIAS_WORDS = new Map<string, string[]>();
+for (const [alias, name] of Object.entries(ALIASES)) {
+    ALIAS_WORDS.set(name, [...(ALIAS_WORDS.get(name) ?? []), alias.replaceAll("-", " ")]);
+}
+
 /** Every core icon in name order, with its categories and the words that find it. */
 export const ICONS: readonly IconEntry[] = ICON_NAMES.map((name) => {
     // refuse an icon in no category
@@ -28,5 +35,8 @@ export const ICONS: readonly IconEntry[] = ICON_NAMES.map((name) => {
         throw new TypeError(`icon '${name}' is in no category`);
     }
 
-    return { name, categories, tags: TAGS[name] ?? [] };
+    // find it by its tags and its other names
+    const tags = new Set([...(TAGS[name] ?? []), ...(ALIAS_WORDS.get(name) ?? [])]);
+
+    return { name, categories, tags: [...tags] };
 });

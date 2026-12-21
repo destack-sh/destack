@@ -1,5 +1,5 @@
 import { schema } from "@destack/schema";
-import type { IconName, IconReference } from "../name/name.ts";
+import { IconName, type IconReference } from "../name/name.ts";
 
 /** The root element of an icon source: strokes in the current color on the 24 grid. */
 const SOURCE_ROOT =
@@ -59,10 +59,12 @@ export const IconDrawing = Object.assign(DRAWING, {
         readonly sheet: IconSheetName;
         readonly id: string;
     } {
-        const slash = icon.indexOf("/");
-        const sheet = slash < 0 ? "core" : IconSheetName.parse(icon.slice(0, slash));
+        // take the drawn icon's name
+        const name = IconName.drawn(icon);
+        const slash = name.indexOf("/");
+        const sheet = slash < 0 ? "core" : IconSheetName.parse(name.slice(0, slash));
 
-        return { sheet, id: icon.slice(slash + 1) };
+        return { sheet, id: name.slice(slash + 1) };
     },
 });
 

@@ -16,7 +16,6 @@ export const CATEGORIES = [
         key: "people",
         title: "People",
         icons: [
-            "person",
             "artist",
             "baby",
             "baby-bottle",
@@ -2619,7 +2618,6 @@ export const CATEGORIES = [
         key: "text",
         title: "Text",
         icons: [
-            "heading",
             "a-arrow-down",
             "a-arrow-up",
             "a-large-small",
@@ -2771,8 +2769,6 @@ export const CATEGORIES = [
         key: "files",
         title: "Files",
         icons: [
-            "file-video",
-            "file-audio",
             "archive",
             "archive-arrow-down",
             "archive-arrow-up",
@@ -3512,7 +3508,6 @@ export const CATEGORIES = [
         key: "development",
         title: "Development",
         icons: [
-            "git-pull-request-create",
             "binary",
             "binary-tree",
             "blocks",
@@ -3998,7 +3993,6 @@ export const CATEGORIES = [
         key: "math",
         title: "Math",
         icons: [
-            "ratio",
             "abacus",
             "ampersand",
             "ampersands",
@@ -4075,7 +4069,6 @@ export const CATEGORIES = [
         key: "interface",
         title: "Interface",
         icons: [
-            "view",
             "audio-description",
             "badge-arrow-down",
             "badge-arrow-down-left",
@@ -4444,7 +4437,6 @@ export const CATEGORIES = [
         key: "arrows",
         title: "Arrows",
         icons: [
-            "square-arrow-up-right-exit",
             "arrow-big-down",
             "arrow-big-down-dash",
             "arrow-big-left",

@@ -188,18 +188,6 @@ const TURNS: readonly (readonly [name: string, readonly [base: string, transform
     ["waves-vertical", ["waves-horizontal", "matrix(0 1 1 0 0 0)"]],
 ];
 
-/** The icons that draw the same as another, under a second common name. */
-const ALIASES: readonly (readonly [name: string, base: string])[] = [
-    ["square-arrow-up-right-exit", "external-link"],
-    ["git-pull-request-create", "git-pull-request-plus"],
-    ["person", "person-standing"],
-    ["view", "scan-eye"],
-    ["file-audio", "file-music"],
-    ["file-video", "file-play"],
-    ["ratio", "aspect-ratio"],
-    ["heading", "letter-h"],
-];
-
 /** The icons crossed out by a rising slash, since a falling slash runs along their own diagonal. */
 const OFF_RISING: readonly string[] = ["phone", "refresh-cw", "sticky-note"];
 
@@ -1263,7 +1251,6 @@ const FRAMED_MARKS: readonly (readonly [name: string, readonly [frame: string, m
 
 /** How a derived icon is made from its base. */
 export type Recipe =
-    | { readonly kind: "alias"; readonly base: string }
     | { readonly kind: "turn"; readonly base: string; readonly transform: string }
     | { readonly kind: "off"; readonly base: string; readonly slash: Slash }
     | { readonly kind: "dot"; readonly base: string }
@@ -1286,12 +1273,8 @@ export class Rule {
         const { recipe } = this;
         const base = body(recipe.base);
 
-        // draw the base as it is
-        if (recipe.kind === "alias") {
-            return base;
-        }
         // place the base under a transform
-        else if (recipe.kind === "turn") {
+        if (recipe.kind === "turn") {
             return `<g transform="${recipe.transform}">${base}</g>`;
         }
         // cross the base out
@@ -1339,9 +1322,9 @@ export class Rule {
         const { recipe } = this;
         const base = filled(recipe.base);
 
-        // draw none without a filled base, else the base as it is for an alias
-        if (base === undefined || recipe.kind === "alias") {
-            return base;
+        // draw none without a filled base
+        if (base === undefined) {
+            return undefined;
         }
         // place the base under a transform
         else if (recipe.kind === "turn") {
@@ -1382,7 +1365,6 @@ export class Rule {
 /** The derived core icons by name, each with the rule that draws it. */
 export const RULES: ReadonlyMap<string, Rule> = new Map(
     [
-        ...ALIASES.map(([name, base]) => [name, { kind: "alias", base }] as const),
         ...TURNS.map(
             ([name, [base, transform]]) => [name, { kind: "turn", base, transform }] as const,
         ),
