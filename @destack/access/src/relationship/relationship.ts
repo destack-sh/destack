@@ -106,20 +106,29 @@ export const Relationship = {
         reader: Pick<Snapshot, "read">,
         request: { readonly object: ObjectReference } & ({ relation: string } | { role: string }),
     ): Promise<string> {
-        // keep a binding of the object's own role inside the object, with the role
+        // read the bound role
         const { object } = request;
-        if ("role" in request) {
-            const role = await reader
-                .read(accessRole)
-                .findFirst({ where: { id: schema.identifier("role").parse(request.role) } });
-            if (role === undefined) {
-                throw AccessError.of("ROLE_NOT_FOUND", "role not found");
-            } else if (role.scope === object.id) {
-                return object.id;
-            }
+        if (!("role" in request)) {
+            return Relationship.locate({ object });
+        }
+        const role = await reader
+            .read(accessRole)
+            .findFirst({ where: { id: schema.identifier("role").parse(request.role) } });
+        if (role === undefined) {
+            throw AccessError.of("ROLE_NOT_FOUND", "role not found");
         }
 
-        return object.scope;
+        return Relationship.locate({ object, role });
+    },
+
+    /** Locate a relationship: in the object for its own roles, else in the object's scope. */
+    locate(place: {
+        readonly object: ObjectReference;
+        readonly role?: { readonly scope: string } | undefined;
+    }): string {
+        const { object, role } = place;
+
+        return role?.scope === object.id ? object.id : object.scope;
     },
 
     /** Report whether a row lives inside its object, which binds the object's own role there. */
@@ -442,6 +451,9 @@ export const Relationship = {
                 throw AccessError.of("RELATIONSHIP_NOT_FOUND", "relationship not found");
             }
 
+            // require the right to revoke it, as its secret opens the object
+            await authorization.authorizeRevoke(Relationship.decode(row), row);
+
             return LinkSecret.from(row);
         });
     },
@@ -475,6 +487,12 @@ export const Relationship = {
                 authorization.authorizer.validate(changed, context.now);
                 await authorization.authorizeRevoke(Relationship.decode(row), row);
                 const scope = await authorization.authorizeGrant(changed);
+                if (scope !== row.scope) {
+                    throw AccessError.of(
+                        "RELATIONSHIP_INVALID",
+                        `relationship is invalid: its new role lives in '${scope}', not '${row.scope}'`,
+                    );
+                }
                 await requireReplaced(authorization, [{ row }], [changed]);
 
                 // update the row in place
