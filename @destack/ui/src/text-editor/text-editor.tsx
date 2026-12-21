@@ -452,6 +452,13 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         return nameOf(block, locale());
     };
 
+    // undo or redo while the page has a change to
+    const restore = (action: typeof undo, element: Element | null) => {
+        if (actions.has(action, element)) {
+            actions.start(action, element);
+        }
+    };
+
     // undo and redo through the page, since browsers take these keys in fields
     //  else leave the key to the editor
     const press = (event: KeyboardEvent) => {
@@ -467,7 +474,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         );
         if (history !== undefined) {
             event.preventDefault();
-            actions.start(history, untrack(editor.content) ?? null);
+            restore(history, untrack(editor.content) ?? null);
         }
         // select the line's text, then every line
         else if (keyboard.matches("mod+a", event)) {
@@ -570,7 +577,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             case "historyRedo": {
                 // undo through the page history, which has every change
                 event.preventDefault();
-                actions.start(event.inputType === "historyUndo" ? undo : redo, element ?? null);
+                restore(event.inputType === "historyUndo" ? undo : redo, element ?? null);
                 break;
             }
             default: {
