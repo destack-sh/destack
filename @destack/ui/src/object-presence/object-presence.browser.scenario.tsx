@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { principal, Role } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, presence, shareable } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
@@ -63,7 +63,7 @@ export const objectPresenceOne = defineScenario({
         {
             call: "draft.grant",
             as: "owner",
-            input: { id: "$roadmap", relation: "editor", subject: "@ada" },
+            input: { id: "$roadmap", role: Role.EDITOR, subject: "@ada" },
         },
         {
             call: "presence.set",
@@ -92,7 +92,7 @@ export const objectPresenceSeveral = defineScenario({
             {
                 call: "draft.grant",
                 as: "owner",
-                input: { id: "$roadmap", relation: "editor", subject: `@${name}` },
+                input: { id: "$roadmap", role: Role.EDITOR, subject: `@${name}` },
             },
             {
                 call: "presence.set",

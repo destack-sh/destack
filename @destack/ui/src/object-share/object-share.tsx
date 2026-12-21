@@ -1,17 +1,18 @@
-import { anyone, Contact } from "@destack/access";
+import { anyone, Contact, type PredefinedRole, Role } from "@destack/access";
 import { argument, type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     type Choice,
+    ChoiceValue,
     type ObjectRow,
     type ObjectType,
     relationship,
     Shareable,
     type ShareableType,
 } from "@destack/object";
-import { JsonValue, schema } from "@destack/schema";
+import { JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import {
     createMemo,
@@ -108,18 +109,22 @@ const styles = style.create({
     },
 });
 
+/** The roles in the list of people, owners first. */
+const RANKED = [Role.OWNER, Role.EDITOR, Role.COMMENTER, Role.VIEWER] as const;
+
+/** A predefined role, by identifier. */
+type RoleId = (typeof RANKED)[number];
+
 /** The roles a share menu offers, highest first, without owner. */
-const ROLES = [
-    "editor",
-    "commenter",
-    "viewer",
-] as const satisfies readonly (typeof Shareable.roles)[number][];
+const ROLES = [Role.EDITOR, Role.COMMENTER, Role.VIEWER] as const;
 
-/** A role a share menu offers. */
-type Role = (typeof ROLES)[number];
-
-/** The role a person added or invited gets, changed on their row after. */
-const DEFAULT_ROLE: Role = "editor";
+/** The title of each predefined role. */
+const ROLE_TITLES: { readonly [Name in PredefinedRole["name"]]: Message } = {
+    owner: t.context("label")`Owner`,
+    editor: t.context("label")`Can edit`,
+    commenter: t.context("label")`Can comment`,
+    viewer: t.context("label")`Can view`,
+};
 
 /** What each principal type besides a person is called in a list of people. */
 const KINDS: Readonly<Record<string, Message>> = {
@@ -128,22 +133,14 @@ const KINDS: Readonly<Record<string, Message>> = {
 
 /** The role each permission reaches for a principal without a relationship, highest first. */
 const PERMISSION_ROLES = [
-    ["manage", "owner"],
-    ["write", "editor"],
-    ["comment", "commenter"],
-    ["read", "viewer"],
+    ["manage", Role.OWNER],
+    ["write", Role.EDITOR],
+    ["comment", Role.COMMENTER],
+    ["read", Role.VIEWER],
 ] as const;
 
 /** The principal type of an app. */
 const APP_TYPE = "installation";
-
-/** The order of each role in the list of people, owners first. */
-const RANKS: { readonly [Name in (typeof Shareable.roles)[number]]: number } = {
-    owner: 0,
-    editor: 1,
-    commenter: 2,
-    viewer: 3,
-};
 
 /** A role a subject has on the object. */
 const Share = schema.object({
@@ -151,8 +148,8 @@ const Share = schema.object({
     id: schema.string().min(1),
     /** The subject, subject set or wildcard. */
     subject: Subject,
-    /** The role relation, owner included. */
-    relation: schema.enum(Shareable.roles),
+    /** The predefined role, owner included. */
+    role: schema.enum(RANKED),
 });
 
 /** A role a subject has on the object. */
@@ -204,18 +201,43 @@ function ObjectShare(properties: {
     const rows = useQuery(() =>
         client.relationship.findMany({ where: { objectKey: ObjectReference.key(reference()) } }),
     );
-    const isManaged = useQuery(() =>
+    const isEditable = useQuery(() =>
+        client.relationship.check({
+            object: reference(),
+            permission: present(
+                properties.object.policy.definition.grantedBy,
+                `the sharing permission of ${properties.object.name}`,
+            ),
+        }),
+    );
+    const isManager = useQuery(() =>
         client.relationship.check({ object: reference(), permission: "manage" }),
     );
+
+    // offer the roles up to the person's own, highest first
+    const isWriter = useQuery(() =>
+        client.relationship.check({ object: reference(), permission: "write" }),
+    );
+    const isCommenter = useQuery(() =>
+        client.relationship.check({ object: reference(), permission: "comment" }),
+    );
+    const offered = () =>
+        ROLES.filter((role) =>
+            role === Role.EDITOR ? isWriter() : role === Role.COMMENTER ? isCommenter() : true,
+        );
+    const highest = () => present(offered()[0], "the highest role the person may give");
     const shares = createMemo(() =>
-        rows()
-            .filter((row) => row.relation !== null && Shareable.isRole(row.relation))
-            .map(({ id, subject, relation }) => Share.parse({ id, subject, relation })),
+        rows().flatMap(({ id, subject, roleId, relation }) => {
+            // read a share role, or the owner relation of the object's owner field
+            const role = relation === "owner" ? Role.OWNER : Role.predefined(roleId)?.id;
+
+            return role === undefined ? [] : [Share.parse({ id, subject, role })];
+        }),
     );
     const people = () =>
         shares()
             .filter((each) => !Subject.isWildcard(each.subject))
-            .toSorted((one, other) => RANKS[one.relation] - RANKS[other.relation]);
+            .toSorted((one, other) => RANKED.indexOf(one.role) - RANKED.indexOf(other.role));
     const link = () => shares().find((each) => Subject.isWildcard(each.subject));
 
     // follow who holds each permission, through the object or the scopes around it
@@ -229,7 +251,7 @@ function ObjectShare(properties: {
         // skip the principals a relationship lists
         const listed = new Set(people().map((each) => Subject.key(each.subject)));
         const seen = new Set<string>();
-        const entries: { subject: ObjectReference; role: (typeof Shareable.roles)[number] }[] = [];
+        const entries: { subject: ObjectReference; role: RoleId }[] = [];
 
         // give each principal the highest role its permissions reach
         for (const [permission, role] of PERMISSION_ROLES) {
@@ -277,7 +299,10 @@ function ObjectShare(properties: {
     const add = (key: string | null | undefined) => {
         const chosen = choices().find((choice) => choiceKey(choice) === key);
         if (chosen !== undefined) {
-            start("grant", { relation: DEFAULT_ROLE, subject: Subject.parse(chosen.value) });
+            start("grant", {
+                role: highest(),
+                subject: Subject.parse(chosen.value),
+            });
         }
         setChosenKey(undefined);
     };
@@ -306,7 +331,7 @@ function ObjectShare(properties: {
 
     // copy the link
     const copyLink = () => {
-        const current = isManaged() ? link() : undefined;
+        const current = isEditable() ? link() : undefined;
         const copied = current === undefined ? copy(address()) : copySecret(current);
         copied.catch((error: unknown) => {
             toaster.error(locale().render(t.context("title")`Could not copy the link`), {});
@@ -315,8 +340,12 @@ function ObjectShare(properties: {
     };
 
     // share by a link with a new secret
-    const share = (relation: (typeof Shareable.roles)[number]) => {
-        start("grant", { relation, subject: anyone.reference("*", "*"), isLink: true });
+    const share = (role: RoleId) => {
+        start("grant", {
+            role,
+            subject: anyone.reference("*", "*"),
+            isLink: true,
+        });
     };
 
     // grant a typed email
@@ -330,7 +359,7 @@ function ObjectShare(properties: {
 
         // grant the default role
         const subject = Contact.subject(Contact.email(email.data));
-        start("grant", { relation: DEFAULT_ROLE, subject });
+        start("grant", { role: highest(), subject });
     };
 
     // read who the person is, to mark their own row
@@ -342,8 +371,14 @@ function ObjectShare(properties: {
     };
 
     // change a role
-    const change = (current: Share, next: Role) => {
-        start("grant", { relation: next, subject: current.subject });
+    const change = (current: Share, next: RoleId) => {
+        start("grant", { role: next, subject: current.subject });
+    };
+
+    // limit access to the people listed here, or take it from above again
+    const inheritance = () => properties.object.fields?.["inheritance"];
+    const inherit = (value: string) => {
+        start("update", { revision: properties.row["revision"], inheritance: value });
     };
 
     return (
@@ -361,7 +396,7 @@ function ObjectShare(properties: {
 
             <Stack space="4">
                 {/* Invite, for a manager */}
-                <Show when={isManaged()}>
+                <Show when={isEditable()}>
                     <Combobox value={chosenKey()} onValueChange={add} onCreate={addEmail}>
                         <ComboboxInput
                             aria-label={locale().render(t.context("label")`Person`)}
@@ -416,9 +451,10 @@ function ObjectShare(properties: {
                                 {(each) => (
                                     <ObjectShareSubject
                                         subject={each.subject}
-                                        role={each.relation}
+                                        role={each.role}
                                         isYou={isYou(each.subject)}
-                                        isManaged={isManaged() && each.relation !== "owner"}
+                                        isEditable={isEditable() && each.role !== Role.OWNER}
+                                        roles={offered()}
                                         onRoleChange={(next) => change(each, next)}
                                         onRemove={() =>
                                             start("revoke", { relationshipId: each.id })
@@ -430,6 +466,30 @@ function ObjectShare(properties: {
                     </div>
                 </Stack>
 
+                {/* Limited access, where the object can stop taking access from above */}
+                <Show when={inheritance()}>
+                    {(field) => (
+                        <Stack space="1">
+                            <h3 {...style.attrs(text.sm, styles.heading)}>
+                                {locale().render(t.context("title")`Inherited access`)}
+                            </h3>
+                            <div {...style.attrs(styles.rows)}>
+                                <ObjectShareInheritance
+                                    choices={(field().choices ?? []).map((choice) =>
+                                        field().choice(choice.value, locale()),
+                                    )}
+                                    current={field().choice(
+                                        ChoiceValue.parse(properties.row["inheritance"]),
+                                        locale(),
+                                    )}
+                                    isEditable={isManager()}
+                                    onChange={inherit}
+                                />
+                            </div>
+                        </Stack>
+                    )}
+                </Show>
+
                 {/* General access, where the type lets anyone in */}
                 <Show when={properties.object.roles?.isPublic === true}>
                     <Stack space="1">
@@ -439,7 +499,8 @@ function ObjectShare(properties: {
                         <div {...style.attrs(styles.rows)}>
                             <ObjectShareLink
                                 link={link()}
-                                isManaged={isManaged()}
+                                isEditable={isEditable()}
+                                roles={offered()}
                                 onShare={share}
                                 onRoleChange={(next) => {
                                     const current = link();
@@ -456,7 +517,7 @@ function ObjectShare(properties: {
                                 onReset={() => {
                                     const current = link();
                                     if (current !== undefined) {
-                                        share(current.relation);
+                                        share(current.role);
                                     }
                                 }}
                             />
@@ -468,16 +529,89 @@ function ObjectShare(properties: {
     );
 }
 
+/** Render whether an object takes access from above, or only from the people listed on it. */
+function ObjectShareInheritance(properties: {
+    /** The choices of the object's inheritance field. */
+    readonly choices: readonly Choice[];
+    /** The current choice. */
+    readonly current: Choice;
+    /** Whether the person may limit the object. */
+    readonly isEditable: boolean;
+    /** Choose where the object takes access from. */
+    readonly onChange: (value: string) => void;
+}): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <Item size="xs">
+            <ItemMedia>
+                <Avatar size="sm">
+                    <AvatarFallback>
+                        <ChoiceIcon choice={properties.current} />
+                    </AvatarFallback>
+                </Avatar>
+            </ItemMedia>
+            <ItemContent>
+                {/* Choice */}
+                <Show
+                    when={properties.isEditable}
+                    fallback={<ItemTitle>{properties.current.title}</ItemTitle>}
+                >
+                    <ItemTitle>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger
+                                render={(attributes) => (
+                                    <button {...attributes} {...style.attrs(styles.access)} />
+                                )}
+                            >
+                                {properties.current.title}
+                                <Icon icon="chevron-down" />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start">
+                                <DropdownMenuRadioGroup
+                                    aria-label={locale().render(
+                                        t.context("label")`Inherited access`,
+                                    )}
+                                    value={schema.string().parse(properties.current.value)}
+                                    onValueChange={(value) => {
+                                        // change only a new choice
+                                        if (value !== properties.current.value) {
+                                            properties.onChange(value);
+                                        }
+                                    }}
+                                >
+                                    <For each={properties.choices}>
+                                        {(choice) => (
+                                            <DropdownMenuRadioItem
+                                                value={schema.string().parse(choice.value)}
+                                            >
+                                                <ChoiceIcon choice={choice} />
+                                                {choice.title}
+                                            </DropdownMenuRadioItem>
+                                        )}
+                                    </For>
+                                </DropdownMenuRadioGroup>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </ItemTitle>
+                </Show>
+            </ItemContent>
+        </Item>
+    );
+}
+
 /** Render who may open an object without being listed: only people with access, or anyone. */
 function ObjectShareLink(properties: {
     /** The relationship granting anyone with the link, if any. */
     readonly link: Share | undefined;
     /** Whether the person may change access. */
-    readonly isManaged: boolean;
+    readonly isEditable: boolean;
+    /** The roles the person may give, highest first. */
+    readonly roles: readonly RoleId[];
     /** Share through a link with a role. */
-    readonly onShare: (role: Role) => void;
+    readonly onShare: (role: RoleId) => void;
     /** Change the link's role. */
-    readonly onRoleChange: (role: Role) => void;
+    readonly onRoleChange: (role: RoleId) => void;
     /** Stop sharing through the link. */
     readonly onRemove: () => void;
     /** Reset the link. */
@@ -502,7 +636,7 @@ function ObjectShareLink(properties: {
             </ItemMedia>
             <ItemContent>
                 {/* Who */}
-                <Show when={properties.isManaged} fallback={<ItemTitle>{title()}</ItemTitle>}>
+                <Show when={properties.isEditable} fallback={<ItemTitle>{title()}</ItemTitle>}>
                     <ItemTitle>
                         <DropdownMenu>
                             <DropdownMenuTrigger
@@ -520,7 +654,7 @@ function ObjectShareLink(properties: {
                                     onValueChange={(value) => {
                                         // share through a link, as a viewer first
                                         if (value === "link" && !isOn()) {
-                                            properties.onShare("viewer");
+                                            properties.onShare(Role.VIEWER);
                                         }
                                         // keep the object to people with access
                                         else if (value === "people" && isOn()) {
@@ -529,11 +663,13 @@ function ObjectShareLink(properties: {
                                     }}
                                 >
                                     <DropdownMenuRadioItem value="people">
+                                        <Icon icon="lock" />
                                         {locale().render(
                                             t.context("option")`Only people with access`,
                                         )}
                                     </DropdownMenuRadioItem>
                                     <DropdownMenuRadioItem value="link">
+                                        <Icon icon="globe" />
                                         {locale().render(t.context("option")`Anyone with the link`)}
                                     </DropdownMenuRadioItem>
                                 </DropdownMenuRadioGroup>
@@ -548,8 +684,9 @@ function ObjectShareLink(properties: {
                 {(current) => (
                     <ItemActions>
                         <RoleMenu
-                            role={current().relation}
-                            isManaged={properties.isManaged}
+                            role={current().role}
+                            isEditable={properties.isEditable}
+                            roles={properties.roles}
                             onRoleChange={properties.onRoleChange}
                             onRemove={undefined}
                             onReset={properties.onReset}
@@ -566,13 +703,15 @@ function ObjectShareSubject(properties: {
     /** The principal, or a group's members. */
     readonly subject: Subject;
     /** The role it holds. */
-    readonly role: (typeof Shareable.roles)[number];
+    readonly role: RoleId;
     /** Whether the subject is the person reading the menu. */
     readonly isYou: boolean;
     /** Whether the person may change and remove this access. */
-    readonly isManaged?: boolean;
+    readonly isEditable?: boolean;
+    /** The roles the person may give, highest first. */
+    readonly roles?: readonly RoleId[];
     /** Change the subject's role. */
-    readonly onRoleChange?: (role: Role) => void;
+    readonly onRoleChange?: (role: RoleId) => void;
     /** Remove the subject's access. */
     readonly onRemove?: () => void;
 }): JSX.Element {
@@ -622,7 +761,8 @@ function ObjectShareSubject(properties: {
             <ItemActions>
                 <RoleMenu
                     role={properties.role}
-                    isManaged={properties.isManaged === true}
+                    isEditable={properties.isEditable === true}
+                    roles={properties.roles ?? []}
                     onRoleChange={(next) => properties.onRoleChange?.(next)}
                     onRemove={properties.onRemove}
                 />
@@ -634,11 +774,13 @@ function ObjectShareSubject(properties: {
 /** Render a role, as a menu of the roles below owner for a manager. */
 function RoleMenu(properties: {
     /** The role held. */
-    readonly role: (typeof Shareable.roles)[number];
+    readonly role: RoleId;
     /** Whether the person may change it. */
-    readonly isManaged: boolean;
+    readonly isEditable: boolean;
+    /** The roles the person may give, highest first. */
+    readonly roles: readonly RoleId[];
     /** Change the role. */
-    readonly onRoleChange: (role: Role) => void;
+    readonly onRoleChange: (role: RoleId) => void;
     /** Remove the access, none where it is removed elsewhere. */
     readonly onRemove: (() => void) | undefined;
     /** Reset the link. */
@@ -648,10 +790,10 @@ function RoleMenu(properties: {
 
     return (
         <Show
-            when={properties.isManaged}
+            when={properties.isEditable}
             fallback={
                 <span {...style.attrs(text.sm, styles.role)}>
-                    {locale().render(Shareable.titles[properties.role])}
+                    {locale().render(titleOf(properties.role))}
                 </span>
             }
         >
@@ -666,7 +808,7 @@ function RoleMenu(properties: {
                         />
                     )}
                 >
-                    {locale().render(Shareable.titles[properties.role])}
+                    {locale().render(titleOf(properties.role))}
                     <Icon icon="chevron-down" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
@@ -678,10 +820,10 @@ function RoleMenu(properties: {
                             properties.onRoleChange(schema.enum(ROLES).parse(value))
                         }
                     >
-                        <For each={ROLES}>
+                        <For each={properties.roles}>
                             {(each) => (
                                 <DropdownMenuRadioItem value={each}>
-                                    {locale().render(Shareable.titles[each])}
+                                    {locale().render(titleOf(each))}
                                 </DropdownMenuRadioItem>
                             )}
                         </For>
@@ -724,4 +866,9 @@ function choiceKey(choice: Choice): string {
 /** Report whether a subject is an app. */
 function isAppSubject(subject: Subject): boolean {
     return subject.type === APP_TYPE;
+}
+
+/** Read a predefined role's title, such as "Can edit". */
+function titleOf(id: RoleId): Message {
+    return ROLE_TITLES[present(Role.predefined(id), `the predefined role '${id}'`).name];
 }

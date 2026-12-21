@@ -1,8 +1,8 @@
 import { argument, t } from "@destack/locale";
-import { principal } from "@destack/access";
+import { principal, Role } from "@destack/access";
 import { Search } from "@destack/db";
 import { Choice, type ObjectType, relationship } from "@destack/object";
-import { JsonValue } from "@destack/schema";
+import { JsonValue, present } from "@destack/schema";
 import { Mention } from "@destack/object/markdown";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import {
@@ -124,10 +124,13 @@ function ObjectMentionChoices(properties: {
     const actions = useActions();
     const toaster = useToast();
     const client = useClient({ relationship });
-    const isManaged = useQuery(() =>
+    const isSharer = useQuery(() =>
         client.relationship.check({
             object: properties.object.reference(properties.scope, properties.id),
-            permission: "manage",
+            permission: present(
+                properties.object.policy.definition.grantedBy,
+                `the sharing permission of ${properties.object.name}`,
+            ),
         }),
     );
     const offer = (choice: Choice) => {
@@ -143,9 +146,9 @@ function ObjectMentionChoices(properties: {
             actions.start(
                 properties.object.action("grant"),
                 null,
-                JsonValue.object({ target, relation: "viewer", subject }),
+                JsonValue.object({ target, role: Role.VIEWER, subject }),
             );
-        const isShared = properties.object.roles !== undefined && isManaged();
+        const isShared = properties.object.roles !== undefined && isSharer();
         toaster.info(
             title,
             isShared

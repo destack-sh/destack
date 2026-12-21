@@ -1,3 +1,4 @@
+import { Role } from "@destack/access";
 import { defineScenario } from "@destack/scenario";
 import { type JSX, Show, useClient, useQuery } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
@@ -26,7 +27,7 @@ export const objectShareRoles = defineScenario({
         {
             call: "article.grant",
             as: "owner",
-            input: { id: "$roadmap", relation: "editor", subject: "@ada" },
+            input: { id: "$roadmap", role: Role.EDITOR, subject: "@ada" },
         },
         {
             click: { role: "button", name: "Share" },
@@ -60,7 +61,7 @@ export const objectShareLink = defineScenario({
             as: "owner",
             input: {
                 id: "$roadmap",
-                relation: "viewer",
+                role: Role.VIEWER,
                 subject: {
                     packageId: "package-01a0c80b-614e-739e-a21a-66fd749e17ca",
                     type: "anyone",
@@ -75,7 +76,7 @@ export const objectShareLink = defineScenario({
             as: "owner",
             input: {
                 id: "$roadmap",
-                relation: "editor",
+                role: Role.EDITOR,
                 subject: {
                     packageId: "package-01a0c80b-614e-739e-a21a-66fd749e17ca",
                     type: "contact",

@@ -533,6 +533,12 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Começa por"
         },
+        "197ahj9qeasaq": {
+            "source": "Can comment",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Pode comentar"
+        },
         "19ajulznc4pvl": {
             "source": "The corner or edge of the screen the toasts stack at.",
             "locations": ["src/toast/toast.tsx"],
@@ -2995,6 +3001,12 @@
             "locations": ["src/input/input.tsx"],
             "translation": "A dica que o campo mostra enquanto está vazio."
         },
+        "2ar7meics8yn": {
+            "source": "Inherited access",
+            "context": "title",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Acesso herdado"
+        },
         "2arkd89zvacxh": {
             "source": [
                 ".input {$p0 :number}",
@@ -3829,6 +3841,12 @@
             "source": "Enter a number",
             "locations": ["src/number-field/state.ts"],
             "translation": "Introduza um número"
+        },
+        "2mvmkmijl6b5u": {
+            "source": "Owner",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Proprietário"
         },
         "2mxzya8ogb3q1": {
             "source": "Rows in one raised box, with lines between them.",
@@ -6096,6 +6114,12 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Animações"
         },
+        "3kim9z872xjq4": {
+            "source": "Can view",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Pode ver"
+        },
         "3klla6qjgelwf": {
             "source": "Stop",
             "context": "label",
@@ -6806,6 +6830,12 @@
             "context": "title",
             "locations": ["src/object-header/text.tsx"],
             "translation": "Imagem"
+        },
+        "3viqqg20455o5": {
+            "source": "Can edit",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Pode editar"
         },
         "3vjwxx8ut4yps": {
             "source": "Into the pane",
@@ -7537,6 +7567,12 @@
             "context": "label",
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Transformações"
+        },
+        "ex8vpxwqinhn": {
+            "source": "Inherited access",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Acesso herdado"
         },
         "eyydnmdwm0bp": {
             "source": "This shows once you are back online.",

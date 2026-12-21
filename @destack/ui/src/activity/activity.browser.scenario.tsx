@@ -1,4 +1,4 @@
-import { anyone, Contact, principal } from "@destack/access";
+import { anyone, Contact, principal, Role } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, type Revision } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
@@ -123,16 +123,22 @@ function sessions(now: number): { readonly by: string; readonly revision: Sessio
 
     return [
         session("Grace", 1, "update", { status: { before: "doing", after: "done" } }),
-        session("Ada", 2, "grant", {}, { subject: PEOPLE.Ada, before: null, after: "editor" }),
-        session("Grace", 2, "grant", {}, { subject: dana, before: null, after: "commenter" }),
+        session("Ada", 2, "grant", {}, { subject: PEOPLE.Ada, before: null, after: Role.EDITOR }),
+        session("Grace", 2, "grant", {}, { subject: dana, before: null, after: Role.COMMENTER }),
         session(
             "Grace",
             3,
             "grant",
             {},
-            { subject: anyone.reference("*", "*"), before: null, after: "viewer" },
+            { subject: anyone.reference("*", "*"), before: null, after: Role.VIEWER },
         ),
-        session("Grace", 4, "grant", {}, { subject: dana, before: "commenter", after: "editor" }),
+        session(
+            "Grace",
+            4,
+            "grant",
+            {},
+            { subject: dana, before: Role.COMMENTER, after: Role.EDITOR },
+        ),
         session("Ada", 5, "update", {
             title: { before: "Price the plans", after: "Price the annual plan" },
             dueOn: { before: null, after: "2026-12-18" },
