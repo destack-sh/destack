@@ -1,7 +1,7 @@
 import { space } from "@destack/account/object";
 import { expect, test, refusal } from "@destack/test";
 import { principal, relation, union } from "@destack/access";
-import { defineObject, field, FlagSet, presentable } from "@destack/object";
+import { defineObject, field, FlagSet, presentable, RelationGraph } from "@destack/object";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 import { CommandFlagSet, ListOptions } from "./flag.ts";
@@ -36,17 +36,20 @@ const task = defineObject(
     }),
 );
 
+/** The relations of a task. */
+const RELATIONS = new RelationGraph([task]);
+
 /** Tuesday 6 October 2026, 15:00 UTC, when the flags are read. */
 const NOW = Date.UTC(2026, 9, 6, 15, 0);
 
 /** Read a task's list options and filter words as user-1. */
 function listOptions(options: CommandCall["options"], rest: readonly string[] = []): ListOptions {
-    return new ListOptions(task, { options, rest }, listFlags());
+    return new ListOptions(task, RELATIONS, { options, rest }, listFlags());
 }
 
 /** Read a task's list flags as user-1, finding no one. */
 function listFlags(): CommandFlagSet {
-    return new CommandFlagSet(FlagSet.filter(task), {
+    return new CommandFlagSet(FlagSet.filter(task, RELATIONS), {
         me: "user-1",
         now: NOW,
         timeZone: "UTC",

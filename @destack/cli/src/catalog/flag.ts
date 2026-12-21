@@ -1,10 +1,11 @@
-import { type FilterOptions, type JsonCondition, type OrderBy, Filter, TABLE } from "@destack/db";
+import { type JsonCondition, type OrderBy, Filter, TABLE } from "@destack/db";
 import {
     type Flag,
     type FlagContext,
-    type FlagSet,
+    FlagSet,
     isAccepted,
     type ObjectType,
+    type RelationGraph,
 } from "@destack/object";
 import { type JsonObject, JsonValue, nth } from "@destack/schema";
 import { GLOBAL_OPTIONS, CommandOption, type CommandCall } from "../command/command.ts";
@@ -144,11 +145,6 @@ export class CommandFlagSet {
         return await this.set.condition(CommandFlagSet.#given(options), this.context);
     }
 
-    /** Read how --where reads the type's fields where the command runs. */
-    filter(): FilterOptions {
-        return this.set.filter(this.context);
-    }
-
     /** Refuse a file outside its flag's field's limits before it is sent. */
     static require(type: ObjectType, flag: Flag, path: string, media: string, size: number): void {
         const limits = type.fields[nth(flag.path, 0)]?.limits;
@@ -202,6 +198,8 @@ export class CommandFlagSet {
 export class ListOptions {
     /** The type whose rows the list shows. */
     readonly type: ObjectType;
+    /** The relations between the store's types. */
+    readonly relations: RelationGraph;
     /** The options given, by name. */
     readonly options: CommandCall["options"];
     /** The words of the filter after the command, such as `status:open,done`. */
@@ -212,11 +210,13 @@ export class ListOptions {
     /** Read a list call's filter and options. */
     constructor(
         type: ObjectType,
+        relations: RelationGraph,
         call: Pick<CommandCall, "options" | "rest">,
         flags: CommandFlagSet,
     ) {
         // keep the call's options and filter words beside the flags
         this.type = type;
+        this.relations = relations;
         this.options = call.options;
         this.rest = call.rest;
         this.flags = flags;
@@ -229,8 +229,9 @@ export class ListOptions {
         const written = CommandOption.string(this.options["where"], "where");
         const searched = CommandOption.string(this.options["search"], "search");
         const filters = [words, written ?? ""].filter((filter) => filter !== "");
+        const options = FlagSet.options(this.type, this.relations, this.flags.context);
         const conditions: JsonCondition[] = [
-            ...filters.map((filter) => Filter.parse(filter, this.flags.filter())),
+            ...filters.map((filter) => Filter.parse(filter, options)),
             ...(searched === undefined ? [] : [{ SEARCH: searched }]),
             ...(await this.flags.condition(this.options)),
         ];

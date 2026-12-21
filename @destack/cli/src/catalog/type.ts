@@ -412,7 +412,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
             const searched = noun.type.definition.searchable === undefined ? {} : SEARCH_OPTION;
 
             return {
-                ...CommandFlagSet.options(FlagSet.filter(noun.type)),
+                ...CommandFlagSet.options(FlagSet.filter(noun.type, noun.relations)),
                 ...LIST_OPTIONS,
                 ...searched,
             };
@@ -423,10 +423,10 @@ function listCommand(noun: DiscoveryType): CommandBody {
             const remote = await noun.client(context);
             const acting = await noun.context(context, remote);
             const flags = new CommandFlagSet(
-                FlagSet.filter(noun.type),
+                FlagSet.filter(noun.type, noun.relations),
                 await flagContext(noun, remote, context),
             );
-            const list = new ListOptions(noun.type, call, flags);
+            const list = new ListOptions(noun.type, noun.relations, call, flags);
 
             // build the query from the filter words, the flags, --where and --search
             const where = await list.condition();
