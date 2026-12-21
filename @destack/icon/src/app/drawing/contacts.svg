@@ -1,5 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-    <path d="M6.5 3.5H16.5A1.5 1.5 0 0 1 18 5V19A1.5 1.5 0 0 1 16.5 20.5H6.5A1.5 1.5 0 0 1 5 19V5A1.5 1.5 0 0 1 6.5 3.5Z" data-fill="body"/>
-    <path d="M18 7.5H20M18 12H20M18 16.5H20"/>
-    <path d="M13.5 9.75a2 2 0 1 1-4 0a2 2 0 1 1 4 0ZM8 16.5c0-1.9 1.6-3.25 3.5-3.25s3.5 1.35 3.5 3.25" data-fill="cut"/>
+    <g transform="rotate(-14 12 12)">
+        <path d="M5.62 18.5H5A1.5 1.5 0 0 1 3.5 17V5A1.5 1.5 0 0 1 5 3.5H13A1.5 1.5 0 0 1 14.5 5V6"/>
+    </g>
+    <g transform="rotate(6 12 12)">
+        <path d="M9.5 5.5H18.5A1.5 1.5 0 0 1 20 7.0V19.5A1.5 1.5 0 0 1 18.5 21H9.5A1.5 1.5 0 0 1 8 19.5V7.0A1.5 1.5 0 0 1 9.5 5.5Z" data-fill="body"/>
+        <path d="M16.25 11A2.25 2.25 0 1 1 11.75 11A2.25 2.25 0 1 1 16.25 11Z" data-fill="cut"/>
+        <path d="M10.5 17.5C10.5 15.75 12 15 14 15S17.5 15.75 17.5 17.5" data-fill="cut"/>
+    </g>
 </svg>

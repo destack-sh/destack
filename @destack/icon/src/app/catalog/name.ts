@@ -115,7 +115,6 @@ export const FILL_APP_ICON_NAMES = [
     "fill/app/tasks",
     "fill/app/template",
     "fill/app/terminal",
-    "fill/app/translate",
     "fill/app/universe",
     "fill/app/update",
     "fill/app/video",
