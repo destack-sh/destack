@@ -78,6 +78,21 @@ export const ObjectConnectionState = Object.assign(connectionState, {
             : undefined;
     },
 
+    /** Report whether an error is the refusal of a state, by its domain and reason. */
+    isRefusal(state: ObjectConnectionState, error: unknown): boolean {
+        // read the state's refusal, absent without one
+        const refusal = ObjectConnectionState.refusal(state);
+        if (refusal === undefined) {
+            return false;
+        }
+
+        // compare the failures by their domain and reason
+        const refused = Failure.of(refusal);
+        const failure = Failure.of(error);
+
+        return refused.domain === failure.domain && refused.reason === failure.reason;
+    },
+
     /** Report whether two states match: one status, and once offline one failure. */
     equals(left: ObjectConnectionState, right: ObjectConnectionState): boolean {
         // compare offline states by their failures

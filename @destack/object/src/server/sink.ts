@@ -875,19 +875,10 @@ export class ObjectSink {
 
     /** Report whether a failure is the refusal of the publisher's connection. */
     static #isRefusal(publisher: sync.Publisher, error: unknown): publisher is ObjectRemote {
-        // read the connection's refusal, absent without one
-        const refusal = ObjectRemote.is(publisher)
-            ? ObjectConnectionState.refusal(publisher.connection.value)
-            : undefined;
-        if (refusal === undefined) {
-            return false;
-        }
-
-        // compare the failures by their domain and reason
-        const refused = Failure.of(refusal);
-        const failure = Failure.of(error);
-
-        return refused.domain === failure.domain && refused.reason === failure.reason;
+        return (
+            ObjectRemote.is(publisher) &&
+            ObjectConnectionState.isRefusal(publisher.connection.value, error)
+        );
     }
 
     /** Send a follow's request to its publisher each time its parameters move. */

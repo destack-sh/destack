@@ -14,6 +14,7 @@ import { TestDatabase } from "@destack/db/test";
 import { present, schema, Uuid } from "@destack/schema";
 import { ObjectConnection } from "../client/index.ts";
 import { ObjectConnectionState } from "./remote.ts";
+import { CallError } from "../error/call.ts";
 import { tapSocket } from "../../tests/fixture/socket.ts";
 import { TEST_CONNECTION_URL } from "../test/caller.ts";
 import { implementPackage } from "../server/index.ts";
@@ -330,6 +331,28 @@ test("read within the bound space", async () => {
         refused,
         described.map((each) => each.name).toSorted(),
     ]).toEqual(["https://destack.com", "NOT_FOUND", ["bookmark", "label", "shelf", "space"]]);
+});
+
+/** Read the refusal of an ended sign-in, as the account answers it. */
+function ended(message: string): Error {
+    return new CallError("UNAUTHORIZED", {
+        reason: "SESSION_UNAUTHENTICATED",
+        domain: "@destack/account",
+        message,
+    });
+}
+
+test("match a connection's refusal by domain and reason", () => {
+    const refused = ObjectConnectionState.offline(ended("the sign-in ended"));
+    const lost = ObjectConnectionState.offline(new Error("connection is unavailable: lost"));
+
+    // match the refusal's failure whatever its message, and nothing on a state without one
+    expect([
+        ObjectConnectionState.isRefusal(refused, ended("the grant ended")),
+        ObjectConnectionState.isRefusal(refused, new Error("the sign-in ended")),
+        ObjectConnectionState.isRefusal(lost, ended("the sign-in ended")),
+        ObjectConnectionState.isRefusal(ObjectConnectionState.online, ended("the sign-in ended")),
+    ]).toEqual([true, false, false, false]);
 });
 
 test("combine connections to the first offline one with its failure", () => {
