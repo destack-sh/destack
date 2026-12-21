@@ -90,14 +90,18 @@ export const account = defineObject(
                     grantedBy: "manage",
                     open: true,
                 },
+                member: {
+                    subjects: [principal.user, principal.agent, principal.group.members("member")],
+                    grantedBy: "manage",
+                },
                 public: { subjects: [anyone.all()] },
             },
             permissions: {
-                member: through("organization", "member"),
+                member: union(relation("member"), through("organization", "member")),
                 read: union(
                     through("user", "act"),
                     contained(principal.space, principal.machine),
-                    through("organization", "member"),
+                    permission("member"),
                     relation("merchant"),
                     permission("serve"),
                 ),

@@ -246,12 +246,14 @@ test("exchange tokens as a user", async () => {
 
     // create an account with a space and make the member belong to it
     const { accountId, spaceId } = await fixture.createSpace(administrator);
-    await administrator.client(accountPackage).account.grant({
-        scope: administrator.id,
-        id: accountId,
-        role: Role.EDITOR,
-        subject: member.subject,
-    });
+    for (const given of [{ relation: "member" }, { role: Role.EDITOR }] as const) {
+        await administrator.client(accountPackage).account.grant({
+            scope: administrator.id,
+            id: accountId,
+            ...given,
+            subject: member.subject,
+        });
+    }
 
     // read who a token represents and who acts in it
     const exchange = async (acting: TestPerson, partition = spaceId) => {
@@ -355,12 +357,14 @@ test("exchange tokens as a member", async () => {
 
     // create an account's space and make the member belong to it
     const { accountId, spaceId } = await fixture.createSpace(administrator);
-    await administrator.client(accountPackage).account.grant({
-        scope: administrator.id,
-        id: accountId,
-        role: Role.EDITOR,
-        subject: member.subject,
-    });
+    for (const given of [{ relation: "member" }, { role: Role.EDITOR }] as const) {
+        await administrator.client(accountPackage).account.grant({
+            scope: administrator.id,
+            id: accountId,
+            ...given,
+            subject: member.subject,
+        });
+    }
     administrator = await fixture.elevate(administrator);
 
     // exchange the administrator's session for a token acting as the member in the space
