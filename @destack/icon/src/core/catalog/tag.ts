@@ -105,7 +105,6 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "garden-hoe": ["garden", "hoe"],
     beehive: ["hive", "honey"],
     scarecrow: ["farm", "field"],
-    saddle: ["equestrian", "horse riding"],
     horseshoe: ["equestrian", "luck"],
     birdcage: ["cage", "pet"],
     aquarium: ["fish tank", "pet"],

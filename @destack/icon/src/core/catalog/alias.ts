@@ -670,6 +670,7 @@ export const ALIASES = {
     royal: "crown",
     run: "person-running",
     running: "person-running",
+    saddle: "horse",
     salary: "banknote",
     satisfaction: "face-slightly-smiling",
     savings: "piggy-bank",
