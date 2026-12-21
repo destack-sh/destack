@@ -641,7 +641,7 @@ test("show public and private profiles", async () => {
         shown: {
             ...profile,
             name: "Person",
-            locale: SIGN_UP.locale,
+            locale: "en-CH",
             timeZone: SIGN_UP.timeZone,
         },
     });

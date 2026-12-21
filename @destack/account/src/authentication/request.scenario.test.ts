@@ -1649,9 +1649,9 @@ test("sign up with social providers", async () => {
             .from(userLogin.table),
     }).toEqual({
         listed: { providers: ["github", "google", "microsoft"] },
-        github: [{ name: "Octo", ...SIGN_UP }],
+        github: [{ name: "Octo", ...SIGN_UP, locale: "en-CH" }],
         google: [{ name: "Ada", timeZone: "Europe/London", locale: "en-GB" }],
-        microsoft: [{ name: "Grace", ...SIGN_UP }],
+        microsoft: [{ name: "Grace", ...SIGN_UP, locale: "en-CH" }],
         logins: [
             { providerId: "github", providerUserId: "1", idToken: null },
             { providerId: "google", providerUserId: "google-subject", idToken: null },
