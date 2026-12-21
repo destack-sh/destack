@@ -214,10 +214,10 @@ function entry(name: string, fields: Partial<MenuEntry> = {}): MenuEntry {
 }
 
 test("fold actions without keys", async () => {
-    // list an open, a keyed, a removal and twelve plain actions, then search the plain ones
+    // list a keyed, a removal and twenty plain actions, then search the plain ones
     stubPopovers();
     const { container } = render(() => {
-        const plain = Array.from({ length: 12 }, (_, index) => entry(`plain${String(index)}`));
+        const plain = Array.from({ length: 20 }, (_, index) => entry(`plain${String(index)}`));
         const entries = [
             entry("copy", { shortcut: "mod+l" }),
             ...plain,
@@ -250,13 +250,13 @@ test("fold actions without keys", async () => {
     const folded = shown();
     const input = container.querySelector("input");
     if (input !== null) {
-        input.value = "plain11";
+        input.value = "plain19";
         input.dispatchEvent(new InputEvent("input", { bubbles: true }));
     }
     flush();
 
     expect({ folded, found: shown() }).toEqual({
         folded: ["copy", "More", "archive"],
-        found: ["plain11"],
+        found: ["plain19"],
     });
 });

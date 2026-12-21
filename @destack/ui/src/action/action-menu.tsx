@@ -95,8 +95,8 @@ export function MenuActionList(): JSX.Element {
     return <MenuEntryList source={source} />;
 }
 
-/** The most entries a menu lists whole, 12 rows of 28 pixels, under half a laptop's 800. */
-const WHOLE_MENU = 12;
+/** The most entries a menu lists whole, 20 rows of 26 pixels, two thirds of a laptop's 800. */
+const WHOLE_MENU = 20;
 
 /** Render a search and a source's entries in groups, those of a long menu without keys folded. */
 export function MenuEntryList(properties: {
