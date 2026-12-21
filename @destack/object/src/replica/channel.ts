@@ -1678,9 +1678,15 @@ export class ObjectChannel implements ObjectRemote {
                 channel.notify({ kind: "answer", to, id, value });
             }
         } catch (error) {
-            // answer the failure, unless its party abandoned it
+            // log and answer the failure
             if (!signal.aborted) {
-                channel.notify({ kind: "fail", to, id, failure: Failure.of(error) });
+                const failure = Failure.of(error);
+                scope.log.warn("destack.channel.failed", {
+                    "destack.channel.verb": send.verb,
+                    ...("scope" in send ? { "destack.scope.id": send.scope } : {}),
+                    ...Failure.attributes(failure),
+                });
+                channel.notify({ kind: "fail", to, id, failure });
             }
         }
     }
