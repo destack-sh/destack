@@ -16,7 +16,7 @@ import {
     Relationship,
 } from "@destack/access";
 import { INSTALLATIONS, TestAccount, TestDirectory } from "@destack/account/test";
-import { approval, CallEvent, call, grantRequest, CallError } from "@destack/object";
+import { approval, CallEvent, call, grantRequest, CallError, tablesOf } from "@destack/object";
 import {
     Health,
     Journal,
@@ -44,14 +44,11 @@ import type { Clock, Environment } from "@destack/environment";
 /** A database with buckets, installations and calls. */
 export const bucketDatabase = defineDatabase({
     name: "bucket",
-    tables: [
-        ...bucket.tables,
-        ...call.tables,
-        ...installation.tables,
-        ...grantRequest.tables,
-        ...approval.tables,
-    ],
-    replicated: [space.table],
+    ...tablesOf({
+        packages: [{ objects: { bucket, call, installation, grantRequest, approval }, tables: [] }],
+        follows: [space],
+        tables: [],
+    }),
 });
 
 /** The space package, declaring the buckets and their permissions. */
