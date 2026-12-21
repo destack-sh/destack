@@ -31,15 +31,15 @@ What apps build on for shared work: stacks, connections, messages, notifications
 
 | Package                                            | What it does                                                                                                                                   | Prior art                        |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| [`@destack/installation`](@destack/installation)   | Install packages in a space with their dependencies, and apply their resources, bindings and deployments.                                      | Pulumi, CloudFormation, apt      |
-| [`@destack/connection`](@destack/connection)       | Connect external accounts once, and call their APIs with credentials kept in a vault.                                                          | Nango                            |
+| [`@destack/installation`](@destack/installation)   | Install apps in a space with their dependencies, and apply their resources, bindings and deployments. | Pulumi, CloudFormation, apt      |
+| [`@destack/connection`](@destack/connection)       | Connect external accounts once, and call their APIs with credentials in a vault. | Nango                            |
 | [`@destack/workflow`](@destack/workflow)           | Run durable functions step by step as objects of the space they run in.                                                                        | Temporal, DBOS, Inngest, Restate |
 | [`@destack/message`](@destack/message)             | Send messages on a channel, email, push, webhook or a desktop.                                                                                 | Standard Webhooks                |
 | [`@destack/notification`](@destack/notification)   | Declare notifications, notify recipients, watch objects and deliver them as messages.                                                          | Knock, Novu                      |
-| [`@destack/observability`](@destack/observability) | Query, follow and alert on the telemetry and analytics of Destack scopes, group their failures into issues, and measure what their spaces use. | Sentry, Grafana                  |
+| [`@destack/observability`](@destack/observability) | Query, follow and alert on the telemetry and analytics of spaces, group their failures into issues, and measure what they use. | Sentry, Grafana                  |
 | [`@destack/finance`](@destack/finance)             | Sell products with features, bill accounts for subscriptions and usage, and derive their entitlements.                                         | Autumn, Orb                      |
-| [`@destack/vault`](@destack/vault)                 | Keep secrets as encrypted versions and rotate them without redeploying.                                                                        | AWS Secrets Manager              |
-| [`@destack/forge`](@destack/forge)                 | Host the Git repositories of accounts and publish, resolve and distribute their Destack packages.                                              | GitHub, npm                      |
+| [`@destack/vault`](@destack/vault)                 | Store secrets as encrypted versions and rotate them without redeploying. | AWS Secrets Manager              |
+| [`@destack/forge`](@destack/forge)                 | Host the Git repositories of accounts and publish, resolve and distribute their apps. | GitHub, npm                      |
 | [`@destack/mcp`](@destack/mcp)                     | Expose Destack spaces and installed objects over the Model Context Protocol (Streamable HTTP and stdio).                                       | Model Context Protocol           |
 
 ## 04 Build
@@ -50,7 +50,7 @@ How packages are built, tested and published.
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | [`@destack/build`](@destack/build)       | Compile Destack packages into one module output per runtime, and store the builds by content.                        | Vite, Rolldown, OCI registries |
 | [`@destack/git`](@destack/git)           | Declare Git storage in Destack and store its repositories locally or in Cloudflare Artifacts.                        | —                              |
-| [`@destack/registry`](@destack/registry) | Publish and resolve packages, releases and channels, and push builds and Git, through the registry a space installs. | npm registry                   |
+| [`@destack/registry`](@destack/registry) | Publish and resolve apps, releases and channels, and push builds and Git, through the registry a space installs. | npm registry                   |
 | [`@destack/test`](@destack/test)         | Write and run Destack tests: unit tests on Vitest, simulated worlds, and scenarios played through drivers.           | Vitest, Playwright             |
 | [`@destack/check`](@destack/check)       | Lint, format and check Destack packages and their READMEs with one command.                                          | Oxlint                         |
 | [`@destack/sandbox`](@destack/sandbox)   | Launch processes with operating system filesystem and network restrictions.                                          | Seatbelt, bubblewrap           |
@@ -102,7 +102,7 @@ What every package uses: schemas, errors, effects, messages, telemetry, mail and
 | [`@destack/emoji`](@destack/emoji)             | Localized emoji catalog data for pickers.                                                                             | Emojibase, Emoji Mart                                   |
 | [`@destack/style`](@destack/style)             | Describe colors and styles in the formats of the web, and style components with StyleX.                               | CSS values, CSS Color 4, StyleX, Tailwind, Radix Colors |
 | [`@destack/code`](@destack/code)               | Parse, compare, patch and merge source code in the browser, in Bun and in workers.                                    | Lezer, CodeMirror, git                                  |
-| [`@destack/locale`](@destack/locale)           | Localise messages and format numbers, money and dates for a person's language and region.                             | Lingui, MessageFormat 2                                 |
+| [`@destack/locale`](@destack/locale)           | Localize messages and format numbers, money and dates for a person's language and region. | Lingui, MessageFormat 2                                 |
 | [`@destack/telemetry`](@destack/telemetry)     | Instrument Destack packages with traces, metrics, logs, exceptions and analytics.                                     | OpenTelemetry, Sentry                                   |
 | [`@destack/mail`](@destack/mail)               | Send email over SMTP or Amazon SES, or print it on machines without a provider.                                       | —                                                       |
 | [`@destack/package`](@destack/package)         | Describe Destack packages, their declarations, builds and source code.                                                | Deno permissions                                        |

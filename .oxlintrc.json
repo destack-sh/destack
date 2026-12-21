@@ -139,6 +139,27 @@
                             {
                                 "name": "@solidjs/signals",
                                 "message": "import from solid-js, which resolves the build for the server and the browser"
+                            },
+                            {
+                                "name": "solid-js",
+                                "importNames": ["createEffect"],
+                                "message": "import createEffect from @destack/view, which hands failures to the boundary"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/view/src/solid/*.ts"],
+            "rules": {
+                "eslint/no-restricted-imports": [
+                    "error",
+                    {
+                        "paths": [
+                            {
+                                "name": "@solidjs/signals",
+                                "message": "import from solid-js, which resolves the build for the server and the browser"
                             }
                         ]
                     }
@@ -161,6 +182,11 @@
                             {
                                 "name": "@solidjs/signals",
                                 "message": "import from solid-js, which resolves the build for the server and the browser"
+                            },
+                            {
+                                "name": "solid-js",
+                                "importNames": ["createEffect"],
+                                "message": "import createEffect from @destack/view, which hands failures to the boundary"
                             }
                         ],
                         "patterns": ["**/server", "**/server/**", "*/server"]
@@ -346,7 +372,7 @@
                 {
                     "directory": "@destack/connection",
                     "name": "@destack/connection",
-                    "description": "Connect external accounts once, and call their APIs with credentials kept in a vault."
+                    "description": "Connect external accounts once, and call their APIs with credentials in a vault."
                 },
                 {
                     "directory": "@destack/db",
@@ -386,7 +412,7 @@
                 {
                     "directory": "@destack/forge",
                     "name": "@destack/forge",
-                    "description": "Host the Git repositories of accounts and publish, resolve and distribute their Destack packages."
+                    "description": "Host the Git repositories of accounts and publish, resolve and distribute their apps."
                 },
                 {
                     "directory": "@destack/git",
@@ -406,12 +432,12 @@
                 {
                     "directory": "@destack/installation",
                     "name": "@destack/installation",
-                    "description": "Install packages in a space with their dependencies, and apply their resources, bindings and deployments."
+                    "description": "Install apps in a space with their dependencies, and apply their resources, bindings and deployments."
                 },
                 {
                     "directory": "@destack/locale",
                     "name": "@destack/locale",
-                    "description": "Localise messages and format numbers, money and dates for a person's language and region."
+                    "description": "Localize messages and format numbers, money and dates for a person's language and region."
                 },
                 {
                     "directory": "@destack/machine",
@@ -446,7 +472,7 @@
                 {
                     "directory": "@destack/observability",
                     "name": "@destack/observability",
-                    "description": "Query, follow and alert on the telemetry and analytics of Destack scopes, group their failures into issues, and measure what their spaces use."
+                    "description": "Query, follow and alert on the telemetry and analytics of spaces, group their failures into issues, and measure what they use."
                 },
                 {
                     "directory": "@destack/package",
@@ -456,7 +482,7 @@
                 {
                     "directory": "@destack/registry",
                     "name": "@destack/registry",
-                    "description": "Publish and resolve packages, releases and channels, and push builds and Git, through the registry a space installs."
+                    "description": "Publish and resolve apps, releases and channels, and push builds and Git, through the registry a space installs."
                 },
                 {
                     "directory": "@destack/relay",
@@ -546,7 +572,7 @@
                 {
                     "directory": "@destack/vault",
                     "name": "@destack/vault",
-                    "description": "Keep secrets as encrypted versions and rotate them without redeploying."
+                    "description": "Store secrets as encrypted versions and rotate them without redeploying."
                 },
                 {
                     "directory": "@destack/view",
