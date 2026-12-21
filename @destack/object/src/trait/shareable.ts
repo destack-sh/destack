@@ -540,16 +540,17 @@ export const Shareable = {
                     else if (isLink === true) {
                         return Relationship.grant(request, call.authorization);
                     }
-
                     // change the role the subject holds, else grant anew
-                    const held = await Relationship.held(
-                        { object: request.object, subject: request.subject, relations: ROLES },
-                        call.authorization,
-                    );
+                    else {
+                        const held = await Relationship.held(
+                            { object: request.object, subject: request.subject, relations: ROLES },
+                            call.authorization,
+                        );
 
-                    return held === undefined
-                        ? Relationship.grant(request, call.authorization)
-                        : Relationship.change(held.id, request, call.authorization);
+                        return held === undefined
+                            ? Relationship.grant(request, call.authorization)
+                            : Relationship.change(held.id, request, call.authorization);
+                    }
                 },
             ),
             invite: Shareable.sharingMethod(
