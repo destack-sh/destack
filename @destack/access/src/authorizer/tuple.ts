@@ -191,7 +191,7 @@ export class Reader {
         await this.#prefetch(mapping, rows, permission);
 
         // collect each row's tree, through the permission's expression on rows of the row's type
-        const isSameType = mapping.policy === this.#authorizer.schema.policy(permission);
+        const isSameType = mapping.policy.same(this.#authorizer.schema.policy(permission));
         const trail = { arrows: [], path: [] };
 
         return Promise.all(
@@ -324,7 +324,7 @@ export class Reader {
         // collect the through arrows reachable from the evaluated permission on this policy
         const traversed =
             permission !== undefined &&
-            mapping.policy === this.#authorizer.schema.policy(permission)
+            mapping.policy.same(this.#authorizer.schema.policy(permission))
                 ? Reader.#traversed(mapping.policy.definition.permissions, permission.name)
                 : new Map<string, Set<string>>();
 
@@ -339,7 +339,7 @@ export class Reader {
         ) => {
             if (
                 target !== undefined &&
-                target.policy !== mapping.policy &&
+                !mapping.policy.same(target.policy) &&
                 !this.#loaded.has(Reader.#rowKey(target, scope, target.id, id))
             ) {
                 const scopes = referenced.get(target) ?? new Map<string, Set<string>>();
@@ -744,7 +744,7 @@ export class Reader {
             type: TableMapping.text(row, columns.type),
         };
         const mapped = this.#authorizer.schema.mapping(referenced);
-        const target = mapped?.policy === mapping.policy ? undefined : mapped;
+        const target = mapping.policy.same(mapped?.policy) ? undefined : mapped;
         const [related] =
             target === undefined
                 ? []

@@ -927,7 +927,7 @@ export class Authorizer {
         }
 
         // check the permission's own expression on same-type rows without reading relationships
-        if (mapping.policy !== this.schema.policy(permission)) {
+        if (!mapping.policy.same(this.schema.policy(permission))) {
             return false;
         }
         const key = PermissionReference.key(permission);

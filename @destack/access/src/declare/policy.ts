@@ -188,6 +188,15 @@ export class Policy<
         );
     }
 
+    /** Decide whether another policy is of the same type, such as another build's copy. */
+    same(other: Policy | undefined): boolean {
+        return (
+            other !== undefined &&
+            other.definition.packageId === this.definition.packageId &&
+            other.definition.name === this.definition.name
+        );
+    }
+
     /** Accept the members of one of this type's relations as subjects. */
     members(relation: string): PolicySubject {
         return new PolicySubject(this, AccessName.parse(relation), false);
