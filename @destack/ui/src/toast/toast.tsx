@@ -186,6 +186,14 @@ const styles = style.create({
         color: color.foreground,
         boxShadow: shadow.overlay,
     },
+    // lay a title alone as a dark line, as wide as its words
+    line: {
+        width: "fit-content",
+        maxWidth: "100%",
+        borderWidth: 0,
+        backgroundColor: color.foreground,
+        color: color.inverse,
+    },
     content: {
         display: "flex",
         // move the buttons below the text where both are too wide
@@ -198,6 +206,25 @@ const styles = style.create({
         transitionProperty: "opacity",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
+    },
+    lineContent: {
+        flexWrap: "nowrap",
+        columnGap: space[1],
+        minHeight: `calc(${size[2]} + ${space[1]})`,
+        paddingBlock: 0,
+        paddingInlineStart: space[4],
+        paddingInlineEnd: space[2],
+    },
+    lineBody: {
+        flexBasis: "auto",
+        paddingInlineEnd: space[1],
+    },
+    lineTitle: {
+        fontWeight: weight.regular,
+    },
+    lineIcon: {
+        alignSelf: "center",
+        marginBlock: 0,
     },
     behind: {
         opacity: 0,
@@ -244,14 +271,29 @@ const styles = style.create({
         height: "auto",
         minHeight: size[1],
         whiteSpace: "normal",
+        fontWeight: weight.medium,
+    },
+    // fill the button on the dark line
+    lineAction: {
+        fontWeight: weight.regular,
+        color: color.inverse,
         backgroundColor: {
-            default: color.foreground,
+            default: `color-mix(in oklab, ${color.inverse} 14%, transparent)`,
             ":hover": {
                 default: null,
-                [media.hover]: `color-mix(in oklab, ${color.foreground} 85%, ${color.inverse})`,
+                [media.hover]: `color-mix(in oklab, ${color.inverse} 24%, transparent)`,
             },
         },
-        color: color.inverse,
+    },
+    lineClose: {
+        color: `color-mix(in oklab, ${color.inverse} 65%, ${color.foreground})`,
+        backgroundColor: {
+            default: "transparent",
+            ":hover": {
+                default: null,
+                [media.hover]: `color-mix(in oklab, ${color.inverse} 12%, transparent)`,
+            },
+        },
     },
     success: { color: swatch.successMark },
     error: { color: swatch.destructiveMark },
@@ -263,6 +305,14 @@ const styles = style.create({
 const edges = style.create({
     top: { top: 0, transformOrigin: "bottom" },
     bottom: { bottom: 0, transformOrigin: "top" },
+});
+
+/** The side a line lies toward, as its toaster does. */
+const sides = style.create({
+    left: { marginInlineEnd: "auto" },
+    right: { marginInlineStart: "auto" },
+    top: { marginInline: "auto" },
+    bottom: { marginInline: "auto" },
 });
 
 /** Read the side a swipe dismisses a toast toward, from where the toasts stack. */
@@ -497,8 +547,9 @@ export const Toaster = defineComponent({
         createEffect(
             () => isOutdated(),
             (outdated) => {
-                // wait for the change
-                if (!outdated) {
+                // wait for the change, and leave it to a shell in the same page
+                const isInShell = shell !== null && window.parent === window;
+                if (!outdated || isInShell) {
                     return;
                 }
 
@@ -506,7 +557,6 @@ export const Toaster = defineComponent({
                 const described = ViewState.describe("outdated");
                 manager.show(locale().render(described.title), {
                     id: OUTDATED_TOAST,
-                    description: locale().render(described.description),
                     duration: Number.POSITIVE_INFINITY,
                     action: {
                         label: locale().render(t.context("action")`Reload`),
@@ -795,6 +845,7 @@ function ToastItem(properties: {
     };
 
     // count down its time while the stack is closed, the page is visible and it is in view
+    const isLine = entry.description === undefined;
     const duration = durationOf(entry, properties.duration);
     const isVisible = usePageVisibility();
     const isLeaving = () => manager.leaving().has(entry.id);
@@ -860,6 +911,7 @@ function ToastItem(properties: {
             {...style.attrs(
                 text.sm,
                 [surface.popover, styles.toast],
+                isLine && [styles.line, sides[properties.swipe]],
                 transition.notice,
                 edges[properties.edge],
                 styles.place(transform(), SLIDES[properties.swipe]),
@@ -874,15 +926,19 @@ function ToastItem(properties: {
                 ref={setContent}
                 {...style.attrs(
                     styles.content,
+                    isLine && styles.lineContent,
                     !stack.isOpen() && place().index > 0 && styles.behind,
                 )}
             >
-                <ToastIcon type={entry.type} />
+                <ToastIcon type={entry.type} isLine={isLine} />
                 <div
                     role={entry.type === "error" ? "alert" : undefined}
-                    {...style.attrs(styles.body)}
+                    {...style.attrs(styles.body, isLine && styles.lineBody)}
                 >
-                    <div data-slot="toast-title" {...style.attrs(styles.title)}>
+                    <div
+                        data-slot="toast-title"
+                        {...style.attrs(styles.title, isLine && [text.chrome, styles.lineTitle])}
+                    >
                         {entry.title}
                     </div>
                     <Show when={entry.description}>
@@ -895,6 +951,7 @@ function ToastItem(properties: {
                 </div>
                 <ToastButtons
                     toast={entry}
+                    isLine={isLine}
                     isLasting={duration === Number.POSITIVE_INFINITY && entry.type !== "loading"}
                     onDismiss={dismiss}
                 />
@@ -907,6 +964,8 @@ function ToastItem(properties: {
 function ToastIcon(properties: {
     /** The kind. */
     readonly type: ToastType;
+    /** Whether the toast is a line, its title alone. */
+    readonly isLine: boolean;
 }): JSX.Element {
     const type = properties.type;
     if (type === "default") {
@@ -914,7 +973,14 @@ function ToastIcon(properties: {
     }
 
     return (
-        <span aria-hidden="true" {...style.attrs(styles.icon, type !== "loading" && styles[type])}>
+        <span
+            aria-hidden="true"
+            {...style.attrs(
+                styles.icon,
+                properties.isLine && styles.lineIcon,
+                type !== "loading" && styles[type],
+            )}
+        >
             {type === "loading" ? <Spinner /> : <Icon icon={ICONS[type]} />}
         </span>
     );
@@ -924,6 +990,8 @@ function ToastIcon(properties: {
 function ToastButtons(properties: {
     /** The toast. */
     readonly toast: Toast;
+    /** Whether the toast is a line, its title alone. */
+    readonly isLine: boolean;
     /** Whether the toast stays until dismissed. */
     readonly isLasting: boolean;
     /** Dismiss the toast. */
@@ -940,7 +1008,7 @@ function ToastButtons(properties: {
                         variant="ghost"
                         size="sm"
                         data-slot="toast-action"
-                        xstyle={styles.action}
+                        xstyle={[styles.action, properties.isLine && styles.lineAction]}
                         onClick={(event) => {
                             action().onClick(event);
                             properties.onDismiss();
@@ -957,6 +1025,7 @@ function ToastButtons(properties: {
                     size="sm"
                     aria-label={locale().render(t.context("action")`Close`)}
                     data-slot="toast-close"
+                    xstyle={properties.isLine && styles.lineClose}
                     onClick={() => properties.onDismiss()}
                 >
                     <Icon icon="x" />
