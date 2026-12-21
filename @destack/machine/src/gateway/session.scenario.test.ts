@@ -21,6 +21,7 @@ import {
     ViewAddress,
     ViewContext,
 } from "@destack/view/declare";
+import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import { SESSION_COOKIE } from "./origin.ts";
 import {
     SPACE_INSTALLATIONS,
@@ -45,6 +46,9 @@ import {
     notesLabel,
     launch,
 } from "./test/origin.ts";
+
+/** A sign-in's state in its cookie name. */
+const STATE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/u;
 
 test("reload pages on a new build", async () => {
     // install notes and load its page as a visitor, from the build it serves
@@ -147,6 +151,53 @@ test("open an address signed in at its space's origin", async () => {
         token: false,
         statuses: [303, 200],
     });
+});
+test("load a revoked session's page as a visitor", async () => {
+    // sign in at the space's origin from the device's login
+    const opened = await openHome();
+    const { device } = opened.computer;
+    const listener = opened.computer.computer;
+    const session = await device.session(opened.login);
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: HOME_INSTALLATION,
+        path: "/",
+    });
+    const { url } = await device.url(session, address);
+    const exchanged = await listener.fetch(new Request(url, { headers: DOCUMENT }));
+    const cookie = firstCookie(exchanged);
+    const page = new URL(header(exchanged, "location"), url);
+    const load = () => listener.fetch(new Request(page.href, { headers: { cookie, ...DOCUMENT } }));
+    const before = await load();
+
+    // sign out at the universe
+    await device.signOut(await device.signedIn(opened.login));
+    await opened.computer.world.simulation.sleep(TOKEN_LIFETIME_MILLISECONDS);
+    const after = await load();
+    const authorize = new URL(header(after, "location"));
+
+    // expect a signed-in page, then a cleared sign-in
+    const cookies = after.headers
+        .getSetCookie()
+        .map((each) => present(each.split("=")[0], "a cookie's name").replace(STATE, "<state>"));
+    expect([
+        before.status,
+        after.status,
+        `${authorize.origin}${authorize.pathname}`,
+        after.headers.get("clear-site-data"),
+        cookies,
+    ]).toEqual([
+        200,
+        302,
+        `${opened.computer.world.universe.origin}/oauth/oauth2/authorize`,
+        '"cache", "storage"',
+        [
+            "destack-sign-in-<state>",
+            "destack-sign-in-<state>.1",
+            "destack-session",
+            "destack-session.1",
+        ],
+    ]);
 });
 test("open a second space's shell at its origin", async () => {
     // resolve Home's start in a second space, signed in from the device's login

@@ -95,6 +95,9 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
 /** The cache policy of a file whose content follows the machine's platform, checked by its ETag. */
 const REVALIDATE = "no-cache";
 
+/** The browser data a revoked session clears (W3C Clear-Site-Data). */
+const CLEAR_SITE_DATA = '"cache", "storage"';
+
 /** The cookie prefix remembering each sign-in an origin started at the issuer, by its state. */
 const SIGN_IN_COOKIE = "destack-sign-in";
 
@@ -341,7 +344,7 @@ export class Origin {
     async #grant(
         view: ViewAddress,
         session: Session,
-        person: PagePerson,
+        person: VisitorPerson,
         further: readonly PermissionReference[] = [],
     ): Promise<Omit<OriginSession, "exp">> {
         // open the view through the session
@@ -467,7 +470,10 @@ export class Origin {
         const here = `${url.pathname}${url.search}`;
         if (visitor.kind === "outdated" && prompt === "none") {
             return answer({ error: "interaction_required" });
-        } else if (visitor.kind === "anonymous" && prompt === "none") {
+        } else if (
+            (visitor.kind === "anonymous" || visitor.kind === "revoked") &&
+            prompt === "none"
+        ) {
             return answer({ error: "login_required" });
         } else if (visitor.kind !== "person") {
             return this.#signIn(url.origin, here, page, { requested: [] });
@@ -881,12 +887,22 @@ export class Origin {
         });
         const cookie = new OriginCookie(`${SIGN_IN_COOKIE}-${state}`, new URL(origin));
 
+        // clear a revoked session
+        const revoked: [string, string][] =
+            page.visitor.kind === "revoked"
+                ? [
+                      ...new OriginCookie(SESSION_COOKIE, new URL(origin)).clear(),
+                      ["clear-site-data", CLEAR_SITE_DATA],
+                  ]
+                : [];
+
         return new Response(null, {
             status: 302,
             headers: [
                 ["location", authorization.url],
                 ["cache-control", "no-store"],
                 ...cookie.write(attempt, SIGN_IN_SECONDS),
+                ...revoked,
             ],
         });
     }
@@ -1016,7 +1032,7 @@ export class Origin {
         url: URL,
         code: string,
         verifier: string,
-    ): Promise<{ readonly session: Session; readonly person: PagePerson }> {
+    ): Promise<{ readonly session: Session; readonly person: VisitorPerson }> {
         // redeem the code for the person's account token
         const issuer = this.#issuer();
         const redirect = new URL(OriginPath.callback, url.origin).href;
@@ -1045,7 +1061,7 @@ export class Origin {
             audience: accountPackage.id,
             now: environment.clock.now(),
         });
-        const person: PagePerson = {
+        const person: VisitorPerson = {
             kind: "person",
             subject: principal.user.reference(Scope.universe.id, signedIn.userId),
             grants: [],
@@ -1288,7 +1304,7 @@ export class Origin {
     }
 
     /** Read the person of the origin's session, anonymous on a page load without a valid one. */
-    async #visitor(request: Request, url: URL, found: Installation): Promise<PageVisitor> {
+    async #visitor(request: Request, url: URL, found: Installation): Promise<Visitor> {
         // serve an anonymous visitor without a session
         const token =
             OriginSigner.bearer(request.headers) ??
@@ -1320,12 +1336,40 @@ export class Origin {
             );
         }
 
-        return {
+        // read the session's person
+        const person: VisitorPerson = {
             kind: "person",
             subject: principal.user.reference(Scope.universe.id, session.sub),
             grants: [session.grant],
             credential: session.credential,
         };
+
+        // serve a revoked session as a visitor
+        const actor = principal.installation.reference(this.#space.id, found.id);
+        const audience = PackageId.parse(found.packageId);
+        const isNavigation = ViewState.navigation(request) !== undefined;
+        if (isNavigation && !(await this.#isSignedIn(actor, person, audience))) {
+            return REVOKED_VISITOR;
+        }
+
+        return person;
+    }
+
+    /** Report whether the universe still exchanges a person's grant. */
+    async #isSignedIn(
+        actor: Subject,
+        person: VisitorPerson,
+        audience: PackageId,
+    ): Promise<boolean> {
+        return await this.#gateway.exchange(actor, person, { audience }).then(
+            () => true,
+            (error: unknown) => {
+                if (Failure.of(error).reason === "SESSION_UNAUTHENTICATED") {
+                    return false;
+                }
+                throw error;
+            },
+        );
     }
 
     /** Verify a person's token toward an installation's package in the space. */
@@ -2297,7 +2341,7 @@ export class Origin {
     }
 
     /** Open a session of a page's person through the installation. */
-    #session(page: Page, person: PagePerson): Session {
+    #session(page: Page, person: VisitorPerson): Session {
         // exchange the person's token for each package and space called
         const actor = this.#actor(page);
         const credential: Credential = {
@@ -2390,7 +2434,7 @@ interface Page {
     /** The build. */
     readonly reader: BuildReader;
     /** Who the page serves: the person whose client launched it, or an anonymous visitor. */
-    readonly visitor: PageVisitor;
+    readonly visitor: Visitor;
     /** The secrets of the links the visitor opened the page by. */
     readonly linkSecrets: readonly string[];
     /** Where the page's pages sit, and the view and object a route fixes. */
@@ -2427,21 +2471,28 @@ export type ViewMount =
       };
 
 /** A person a page serves, within the session or client that launched it. */
-type PagePerson = ExchangeSubject & {
+type VisitorPerson = ExchangeSubject & {
     /** The kind of visitor. */
     readonly kind: "person";
     /** The person's session or client that launched the page. */
     readonly credential: PersonCredential;
 };
 
-/** Who a page serves: a person, a visitor of an earlier revision, or an anonymous visitor. */
-type PageVisitor = PagePerson | { readonly kind: "outdated" } | { readonly kind: "anonymous" };
+/** Who a page serves: a person, or an anonymous, outdated or revoked visitor. */
+type Visitor =
+    | VisitorPerson
+    | { readonly kind: "outdated" }
+    | { readonly kind: "revoked" }
+    | { readonly kind: "anonymous" };
 
 /** The anonymous visitor, whom a route and an origin without a session serve. */
-const ANONYMOUS_VISITOR: PageVisitor = { kind: "anonymous" };
+const ANONYMOUS_VISITOR: Visitor = { kind: "anonymous" };
 
 /** The visitor holding a session of an earlier revision. */
-const OUTDATED_VISITOR: PageVisitor = { kind: "outdated" };
+const OUTDATED_VISITOR: Visitor = { kind: "outdated" };
+
+/** The visitor holding a session the universe revoked. */
+const REVOKED_VISITOR: Visitor = { kind: "revoked" };
 
 /** The mount of an installation's own origin, its pages at the root. */
 export const ORIGIN_MOUNT: ViewMount = { kind: "origin", base: "" };
