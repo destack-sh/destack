@@ -38,9 +38,10 @@ export const group = defineObject(
             permissions: {
                 list: union(permission("read"), relation("public")),
                 read: through("organization", "read"),
-                write: through("organization", "manage"),
+                write: union(through("organization", "manage"), permission("manage")),
                 manage: through("organization", "manage"),
             },
+            reserved: ["write"],
         },
         traits: [
             nested({

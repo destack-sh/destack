@@ -734,7 +734,7 @@ test("decide account access", async () => {
     );
     expect(decided).toEqual([
         ["allowed", "allowed", "allowed", "allowed"],
-        ["denied", "denied", "denied", "allowed"],
+        ["allowed", "denied", "denied", "allowed"],
     ]);
 });
 
