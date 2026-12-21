@@ -346,7 +346,6 @@ export class TestFinance {
 
         // let bob view the buyer's account
         await alice.client(objectPackage).relationship.create({
-            scope: ids.example,
             object: account.reference(ids.example, ids.buyer),
             role: Role.VIEWER,
             subject: bob.subject,
