@@ -98,7 +98,7 @@ const styles = style.create({
         inlineSize: width.inspector,
         maxInlineSize: `${String(LARGEST_SHARE * 100)}cqw`,
     },
-    // draw a ground under the element below its header's band, edged atop
+    // draw a ground under the element below its header's band
     card: {
         isolation: "isolate",
         // set the page as the ground of the content
@@ -110,20 +110,12 @@ const styles = style.create({
             insetBlock: `${size[3]} 0`,
             insetInline: 0,
             backgroundColor: surfaces.ground,
-            boxShadow: `0 calc(-1 * ${stroke.border}) ${color.border}`,
         },
     },
-    // draw the header line across the sidebar, over its content
-    band: {
-        "::after": {
-            content: "''",
-            position: "absolute",
-            zIndex: 1,
-            pointerEvents: "none",
-            insetBlockStart: size[3],
-            insetInline: 0,
-            blockSize: stroke.border,
-            backgroundColor: color.border,
+    // edge the content's ground atop, under the tabs
+    edged: {
+        "::before": {
+            boxShadow: `0 calc(-1 * ${stroke.border}) ${color.border}`,
         },
     },
     // lay a side region over the content as a sheet in a narrow shell, its column taking no room
@@ -401,7 +393,11 @@ export function ShellEnd(properties: ShellElementProperties<HTMLElement>): JSX.E
 
 /** Render a shell's content, between its regions. */
 export function ShellContent(properties: ShellElementProperties<HTMLElement>): JSX.Element {
-    return renderElement("main", "shell-content", properties, [styles.card, styles.content]);
+    return renderElement("main", "shell-content", properties, [
+        styles.card,
+        styles.edged,
+        styles.content,
+    ]);
 }
 
 /** Render the button that folds a region away and unfolds it, pressed while shown. */
@@ -453,7 +449,7 @@ function ShellRegion(
 
             return [
                 styles.region,
-                properties.region === "start" && [surface.sidebar, styles.band],
+                properties.region === "start" && surface.sidebar,
                 properties.region === "end" && styles.card,
                 styles[properties.region],
                 sized,
