@@ -1,3 +1,4 @@
+import { PlacementEndpoint } from "@destack/account/object";
 import installationPackage from "@destack/installation/package";
 import { JSON_RPC_ERRORS } from "@destack/mcp";
 import { MCP_PATH, MCP_READONLY_PATH } from "@destack/mcp/http";
@@ -17,9 +18,9 @@ export const mcpCommand: CommandBody = {
         const isReadOnly = call.options["read-only"] === true;
         const spaceId = await context.requireSpace();
         const session = await context.session();
-        const placed = await context.place(spaceId);
+        const { url } = PlacementEndpoint.host(await context.place(spaceId));
         const send = session.fetch(installationPackage.id, { partition: spaceId });
-        const endpoint = `${placed.url}${isReadOnly ? MCP_READONLY_PATH : MCP_PATH}`;
+        const endpoint = `${url}${isReadOnly ? MCP_READONLY_PATH : MCP_PATH}`;
 
         // forward newline-delimited JSON-RPC messages from stdin to the space's /mcp endpoint
         const { stdin, stdout } = context.environment.process;
