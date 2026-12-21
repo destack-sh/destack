@@ -19,7 +19,6 @@ import { canonicalize, nth, present, schema } from "@destack/schema";
 import {
     WILDCARD,
     GrantDeclaration,
-    InstallationId,
     PermissionReference,
     PermissionSet,
     principal,
@@ -70,18 +69,11 @@ export function implementInstallations(options: InstallationOptions) {
     return installation.implement({
         methods: {
             create: async (call, next) => {
-                // identify it by its scope and name, as readers derive it
-                const id = await InstallationId.of(
-                    { id: call.scope },
-                    call.input.name,
-                    call.environment.crypto,
-                );
-
                 // take the machine of a checkout, none for the default channel
                 const { source } = call.input;
                 const machine = source === undefined ? null : machineOf(source);
 
-                return await next(call.identify(id).with({ input: { ...call.input, machine } }));
+                return await next(call.with({ input: { ...call.input, machine } }));
             },
             update: async (call, next) => {
                 // record its spec, with the machine of a checkout it selects
