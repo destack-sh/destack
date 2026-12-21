@@ -26,6 +26,7 @@ import { Inbox } from "../notification/inbox.ts";
 import {
     changed,
     mentioned,
+    shared,
     reply,
     thread,
     notice,
@@ -284,7 +285,7 @@ export class TestNotification implements AsyncDisposable {
                     name: declared.name,
                     description: describeSetting(declared),
                 })),
-                ...[changed, mentioned, thread, reply].map((declared) => ({
+                ...[changed, mentioned, shared, thread, reply].map((declared) => ({
                     kind: "notification",
                     kindPackageId: notificationPackage.id,
                     name: declared.name,

@@ -6,6 +6,7 @@ import {
     type RowShape,
     Shape,
 } from "@destack/object";
+import objectPackage from "@destack/object/package";
 import { changed } from "../object/change.ts";
 import { mentioned } from "../object/mention.ts";
 import { shared } from "../object/share.ts";
@@ -124,20 +125,24 @@ export class NotificationServer {
         input: NotifyInput,
         at: { readonly occurredAt: number; readonly actor: Subject },
     ): Promise<void> {
-        // render with the declaring release's catalogs in each recipient's locale
-        const { packageId } = rule.reference;
+        // render with the rule's, the source's and the engine's catalogs in each recipient's locale
+        const packages = [rule.reference.packageId, input.parent.packageId, objectPackage.id];
         const localize = async (person: Subject) =>
-            this.localization(context, packageId, await Recipient.profile(context, person));
+            this.localization(context, packages, await Recipient.profile(context, person));
         await rule.notify(localize, context, input, at);
     }
 
-    /** Localize stored text for a person in the catalogs of the space's release. */
+    /** Localize stored text for a person in the catalogs of the space's releases of packages. */
     async localization(
         context: Pick<MethodCall, "catalogs">,
-        packageId: PackageId,
+        packageIds: readonly PackageId[],
         profile: Pick<Recipient, "locale" | "timeZone">,
     ): Promise<Localization> {
-        return Localization.of(profile.locale, await context.catalogs(packageId), {
+        // read each package's catalogs once
+        const unique = [...new Set(packageIds)];
+        const catalogs = await Promise.all(unique.map((packageId) => context.catalogs(packageId)));
+
+        return Localization.of(profile.locale, catalogs.flat(), {
             timeZone: profile.timeZone,
             bidiIsolation: "none",
         });
