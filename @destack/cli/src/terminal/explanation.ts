@@ -94,7 +94,9 @@ export class ExplanationTree {
         if (branches.length > 0) {
             lines.push(...this.nodes(branches, []));
         } else if (!isAllowed) {
-            lines.push(terminal.hint("others", `have it as ${this.relations().join(", ")}`));
+            const roles = explanation.roles.map((name) => `${name} role`);
+            const ways = [...this.relations(), ...roles];
+            lines.push(terminal.hint("others", `have it as ${ways.join(", ")}`));
         }
 
         return lines.join("\n");
@@ -163,13 +165,22 @@ export class ExplanationTree {
         }
     }
 
-    /** Write a path as a person reads it, without the target's own permissions. */
+    /** Write a path as a person reads it, naming the permission a role on the target answers. */
     path(steps: readonly ExplanationStep[]): string {
         // keep relations, roles and arrows, and permissions on other objects
         const target = ExplanationTree.key(this.explanation.object);
-        const shown = steps.filter(
+        const kept = steps.filter(
             (step) => step.kind !== "permission" || ExplanationTree.key(step.object) !== target,
         );
+
+        // name the target permission a role answers where it differs from the one asked
+        const checked = steps.findLast((step) => step.kind === "permission");
+        const isRole = steps.at(-1)?.kind === "role";
+        const isAsked =
+            checked === undefined ||
+            ExplanationTree.key(checked.object) !== target ||
+            checked.name === this.explanation.permission.name;
+        const shown = isRole && !isAsked ? [checked, ...kept] : kept;
 
         // name each step, and its object when it differs from the target
         return shown

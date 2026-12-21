@@ -47,7 +47,7 @@ test("share a space", async () => {
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
     const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
     await terminal.space("desk");
-    const words = ["space", "desk", "invite", "--relation", "editor", "--subject", OTHER_EMAIL];
+    const words = ["space", "desk", "invite", "--role", "editor", "--subject", OTHER_EMAIL];
     const invite = await terminal.run([...words, "--json"]);
     expect([invite.code, invite.error]).toEqual([0, ""]);
     const invitation = Invitation.schema.parse(JSON.parse(invite.output));
@@ -80,9 +80,11 @@ test("share a space", async () => {
             [
                 "yes  you can write space desk",
                 `     ├─ ✓ owner on account ${world.owner.handle}`,
+                `     ├─ ✓ manage → owner role on account ${world.owner.handle}`,
+                "     ├─ ✗ manage → signed-in role on universe  the role does not grant it",
+                `     ├─ ✓ owner on user ${world.owner.email}`,
                 `     ├─ ✓ owner role on account ${world.owner.handle}`,
-                "     ├─ ✗ signed-in role on universe  the role does not grant it",
-                `     └─ ✓ owner on user ${world.owner.email}`,
+                "     └─ ✗ signed-in role on universe  the role does not grant it",
                 "",
             ].join("\n"),
         ],
@@ -90,7 +92,7 @@ test("share a space", async () => {
             0,
             [
                 `no  ${OTHER_EMAIL} cannot read space desk`,
-                "others  have it as commenter, viewer, owner, machine, home, editor",
+                "others  have it as owner, machine, home, owner role, viewer role, commenter role, editor role",
                 "",
             ].join("\n"),
         ],
@@ -102,7 +104,9 @@ test("share a space", async () => {
             0,
             [
                 "yes  you can write space desk",
-                "     ├─ ✓ editor",
+                "     ├─ ✗ manage → editor role  the role does not grant it",
+                "     ├─ ✗ manage → signed-in role on universe  the role does not grant it",
+                "     ├─ ✓ editor role",
                 "     └─ ✗ signed-in role on universe  the role does not grant it",
                 "",
             ].join("\n"),
@@ -127,7 +131,7 @@ test("create and share an agent", async () => {
     // check who may act as it, then make the other person an editor
     const own = await terminal.run(["agent", id, "can", "impersonate"]);
     const before = await terminal.run(["agent", id, "can", "impersonate", "--as", handle]);
-    const share = ["agent", id, "grant", "--relation", "editor", "--subject", handle];
+    const share = ["agent", id, "grant", "--role", "editor", "--subject", handle];
     const shared = await terminal.run(share);
     const after = await terminal.run(["agent", id, "can", "impersonate", "--as", handle]);
 
@@ -153,10 +157,13 @@ test("create and share an agent", async () => {
             [
                 "yes  you can impersonate agent Writer",
                 `     ├─ ✓ owner on account ${world.owner.handle}`,
-                `     ├─ ✓ owner role on account ${world.owner.handle}`,
-                "     ├─ ✗ signed-in role on universe  the role does not grant it",
+                `     ├─ ✓ manage → owner role on account ${world.owner.handle}`,
+                "     ├─ ✗ manage → signed-in role on universe  the role does not grant it",
                 `     ├─ ✓ owner on user ${world.owner.email}`,
-                `     └─ ✗ owner role on account ${world.owner.handle}  the role does not grant it`,
+                `     ├─ ✓ write → owner role on account ${world.owner.handle}`,
+                "     ├─ ✗ write → signed-in role on universe  the role does not grant it",
+                `     ├─ ✗ owner role on account ${world.owner.handle}  the role does not grant it`,
+                "     └─ ✗ signed-in role on universe  the role does not grant it",
                 "",
             ].join("\n"),
         ],
@@ -164,6 +171,8 @@ test("create and share an agent", async () => {
             0,
             [
                 `no  ${handle} cannot impersonate agent Writer`,
+                "     ├─ ✗ manage → signed-in role on universe  the role does not grant it",
+                "     ├─ ✗ write → signed-in role on universe  the role does not grant it",
                 "     └─ ✗ signed-in role on universe  the role does not grant it",
                 "",
             ].join("\n"),
@@ -173,7 +182,11 @@ test("create and share an agent", async () => {
             0,
             [
                 `yes  ${handle} can impersonate agent Writer`,
-                "     ├─ ✓ editor",
+                "     ├─ ✗ manage → editor role  the role does not grant it",
+                "     ├─ ✗ manage → signed-in role on universe  the role does not grant it",
+                "     ├─ ✓ write → editor role",
+                "     ├─ ✗ write → signed-in role on universe  the role does not grant it",
+                "     ├─ ✗ editor role  the role does not grant it",
                 "     └─ ✗ signed-in role on universe  the role does not grant it",
                 "",
             ].join("\n"),
