@@ -93,6 +93,24 @@ const CELL_ORDER = [cells.topStart, cells.bottomStart, cells.bottomEnd];
 /** The share of a filled tile its drawing spans: 24 of a 40 pixel tile, as tiles on phones draw. */
 const FACE_SHARE = 0.6;
 
+/** The light from above on a filled tile, as a glossy app icon has it. */
+const FACE_LIGHT = `linear-gradient(to bottom, color-mix(in oklab, white 16%, transparent), transparent 60%)`;
+
+/** The edge of a filled tile: a dark hairline around it, a light one atop. */
+const FACE_EDGE = `inset 0 0 0 ${stroke.border} color-mix(in oklab, black 12%, transparent), inset 0 ${stroke.border} 0 color-mix(in oklab, white 24%, transparent)`;
+
+/** The style of a face filling a tile, such as a space's mark: its shape, light and edge. */
+export const railFace = style.create({
+    fill: {
+        inlineSize: "100%",
+        blockSize: "100%",
+        borderRadius: "inherit",
+        borderWidth: 0,
+        backgroundImage: FACE_LIGHT,
+        boxShadow: FACE_EDGE,
+    },
+});
+
 /** The styles of a rail and its places. */
 const styles = style.create({
     rail: {
@@ -154,12 +172,18 @@ const styles = style.create({
         flexShrink: 0,
         width: size[3],
         height: size[3],
-        borderRadius: radius[5],
+        // round a resting tile, squaring it under the pointer
+        borderRadius: {
+            default: radius.full,
+            ":hover": { default: null, [media.hover]: radius[5] },
+        },
+        // stand as a tile even without a hue, as each place does
         backgroundColor: {
-            default: "transparent",
+            default: color.muted,
             ":hover": { default: null, [media.hover]: color.selected },
         },
-        transitionProperty: "background-color",
+        boxShadow: FACE_EDGE,
+        transitionProperty: "background-color, border-radius",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
         [icons.size]: icon.lg,
@@ -185,6 +209,9 @@ const styles = style.create({
     // fill the tile with its hue
     filled: (background: string, foreground: string) => ({
         backgroundColor: background,
+        // light it from above, edged by a hairline
+        backgroundImage: FACE_LIGHT,
+        boxShadow: FACE_EDGE,
         color: foreground,
         [icons.size]: `calc(${size[3]} * ${FACE_SHARE})`,
         [icons.weight]: weights.tile,
@@ -200,6 +227,7 @@ const styles = style.create({
     },
     // fill the tile while shown, its pill its whole height
     shown: {
+        borderRadius: radius[5],
         backgroundColor: { default: color.selected, [media.forcedColors]: "Highlight" },
         color: { default: color.foreground, [media.forcedColors]: "HighlightText" },
         forcedColorAdjust: { default: null, [media.forcedColors]: "none" },
