@@ -24,8 +24,8 @@ import { ListInput } from "./list.tsx";
 import { StructInput, VariantInput } from "./structure.tsx";
 import { LinkInput } from "./link.tsx";
 import { RichTextInput } from "./rich.tsx";
-import { DateField } from "../date-field/index.ts";
-import { DateTimeField } from "../date-time-field/index.ts";
+import { DatePicker, DatePickerContent } from "../date-picker/index.ts";
+import { DateTimePicker } from "../date-time-picker/index.ts";
 import {
     Field,
     FieldAction,
@@ -58,6 +58,9 @@ const DURATION_EXAMPLE = 90 * 60 * 1000;
 
 /** The kinds of values a person gives. */
 export type ValueKind = ActionType["kind"];
+
+/** The types of values a calendar picks: a day, or an instant on a day. */
+export type CalendarType = Extract<ActionType, { readonly kind: "date" | "time" }>;
 
 /** The properties of the input of a value of a kind, such as an action's input. */
 export interface ValueInputProperties<Type extends ActionType = ActionType> extends InputProperties<
@@ -288,6 +291,51 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
     );
 }
 
+/** Render a day or an instant above presets and a calendar, inside a popover or a submenu. */
+export function ValueCalendar(properties: {
+    /** The value's type, a date or a time. */
+    readonly type: CalendarType;
+    /** The name of the typed field. */
+    readonly "aria-label": string;
+    /** The value, none before one is given. */
+    readonly value: JsonValue | undefined;
+    /** Handle a typed value. */
+    readonly onValueChange: (value: JsonValue | undefined) => void;
+    /** Handle a picked or cleared value, which ends the picking. */
+    readonly onPick: (value: JsonValue | undefined) => void;
+}): JSX.Element {
+    // read an instant as epoch milliseconds
+    const instant = () => (typeof properties.value === "number" ? properties.value : undefined);
+
+    return (
+        <Show
+            when={properties.type.kind === "date"}
+            fallback={
+                <DatePickerContent
+                    granularity="minute"
+                    aria-label={properties["aria-label"]}
+                    value={instant()}
+                    onValueChange={properties.onValueChange}
+                    onPick={properties.onPick}
+                />
+            }
+        >
+            <DatePickerContent
+                granularity="day"
+                aria-label={properties["aria-label"]}
+                value={PlainDate.safeParse(properties.value).data}
+                onValueChange={properties.onValueChange}
+                onPick={properties.onPick}
+            />
+        </Show>
+    );
+}
+
+/** Report whether a calendar picks values of a type: a date or a time. */
+export function isCalendarType(type: ActionType): type is CalendarType {
+    return type.kind === "date" || type.kind === "time";
+}
+
 /** Render the input of a value by its kind. */
 export function ValueInput(properties: ValueInputProperties): JSX.Element {
     // choose among an app's listed choices, or else the type's active choices and the value
@@ -464,12 +512,11 @@ function BooleanInput(properties: ValueInputProperties): JSX.Element {
     );
 }
 
-/** Render the input of an instant. */
+/** Render the input of an instant, typed or picked on a calendar. */
 function InstantInput(properties: ValueInputProperties): JSX.Element {
     return (
-        <DateTimeField
+        <DateTimePicker
             aria-label={properties["aria-label"]}
-            aria-describedby={properties["aria-describedby"]}
             value={typeof properties.value === "number" ? properties.value : undefined}
             required={properties.required}
             disabled={properties.disabled}
@@ -478,16 +525,15 @@ function InstantInput(properties: ValueInputProperties): JSX.Element {
     );
 }
 
-/** Render the input of a calendar date. */
+/** Render the input of a calendar date, typed or picked on a calendar. */
 function DateInput(properties: ValueInputProperties): JSX.Element {
     return (
-        <DateField
+        <DatePicker
             aria-label={properties["aria-label"]}
-            aria-describedby={properties["aria-describedby"]}
-            value={PlainDate.safeParse(properties.value).data}
+            selected={PlainDate.safeParse(properties.value).data}
             required={properties.required}
             disabled={properties.disabled}
-            onValueChange={(value) => properties.onValueChange(value)}
+            onSelect={(value) => properties.onValueChange(value)}
         />
     );
 }
