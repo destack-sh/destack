@@ -156,6 +156,7 @@ test("launch a view", async () => {
     const permissions = [
         { permission: note.permission("read"), scope: spaceId },
         { permission: note.permission("manage"), scope: spaceId },
+        { permission: principal.space.permission("members"), scope: spaceId },
         { permission: setting.permission("read"), scope: owner.id },
         { permission: setting.permission("read"), scope: spaceId },
     ];
@@ -364,6 +365,7 @@ test("open a view of Home's space in a frame for its person", async () => {
         granted: [
             { permission: { packageId: tasks.id, type: "task", name: "read" }, scope: spaceId },
             { permission: { packageId: tasks.id, type: "task", name: "manage" }, scope: spaceId },
+            { permission: principal.space.permission("members"), scope: spaceId },
         ],
         // post the failure to Home only
         same: [
