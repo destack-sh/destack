@@ -28,11 +28,6 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Meldingen wachten in deze uren in je inbox."
         },
-        "1e8uucfzgodk6": {
-            "source": "Show notifications as banners on this device.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Meldingen als banners tonen op dit apparaat."
-        },
         "1fhyqbitnr2qh": {
             "source": [
                 ".input {$count :number}",
@@ -79,11 +74,6 @@
             "context": "action",
             "locations": ["src/object/notification.ts"],
             "translation": "Dearchiveren"
-        },
-        "1jwwmnbcu7jw8": {
-            "source": "Let urgent notifications through during quiet hours.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Dringende meldingen in stille uren doorlaten."
         },
         "1n4nkne1t9m9q": {
             "source": "Never",
@@ -172,11 +162,6 @@
             "locations": ["src/object/notification.ts"],
             "translation": ".input {$count :number} .match $count one {{melding}} * {{meldingen}}"
         },
-        "2hy10f1v5a8ro": {
-            "source": "Where to send summaries besides this device.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Waar samenvattingen naast dit apparaat heen gaan."
-        },
         "2i0tviouidp9r": {
             "source": "title",
             "context": "label",
@@ -198,16 +183,16 @@
                 "* {{{$count} vermeldingen}}"
             ]
         },
-        "2kejesoidwokv": {
-            "source": "Email notifications you have not read elsewhere.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Meldingen mailen die je elders niet hebt gelezen."
-        },
         "2lnavznz0shkm": {
             "source": "time",
             "context": "label",
             "locations": ["src/object/notice.ts"],
             "translation": "tijd"
+        },
+        "2omk3kqkcxkc2": {
+            "source": "Applies only to this device.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Geldt alleen voor dit apparaat."
         },
         "2sfu2ta6j6z6t": {
             "source": "Notifications",
@@ -258,6 +243,11 @@
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "Na 15 minuten"
+        },
+        "3c2ajcp6cf3ou": {
+            "source": "Summaries also go to these places.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Samenvattingen gaan ook hierheen."
         },
         "3dejkkn31m3pg": {
             "source": "Notify",
@@ -337,6 +327,11 @@
             "locations": ["src/object/share.ts"],
             "translation": "Iemand deelt iets met je."
         },
+        "3ve1bkh07zbun": {
+            "source": "Destack emails you the notifications you have not read.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Destack mailt je de meldingen die je nog niet hebt gelezen."
+        },
         "6lcknf86lbqt": {
             "source": "Someone starts a comment thread on something you take part in.",
             "locations": ["src/object/thread.ts"],
@@ -374,11 +369,6 @@
             ],
             "locations": ["src/object/thread.ts"],
             "translation": ".input {$count :number} .match $count one {{{$count} discussie}} * {{{$count} discussies}}"
-        },
-        "a160oz2pyvyi": {
-            "source": "When to send your notification summary.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Wanneer je samenvatting van meldingen wordt verstuurd."
         },
         "ay56bf8ka9ts": {
             "source": "text",
@@ -430,6 +420,11 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Dringende meldingen"
         },
+        "mp4ow1ch1jtq": {
+            "source": "Your summary arrives at these times.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Je samenvatting komt op deze tijden."
+        },
         "n394p9fnxt9x": {
             "source": "anyone",
             "context": "label",
@@ -451,6 +446,11 @@
             "source": "{$actor} mentioned you in {$title}",
             "locations": ["src/object/mention.ts"],
             "translation": "{$actor} heeft je vermeld in {$title}"
+        },
+        "qkk4ppz1i7w3": {
+            "source": "Urgent notifications come through during quiet hours.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Dringende meldingen komen door tijdens stille uren."
         },
         "u35anx08nmcf": {
             "source": "Summary delivery",

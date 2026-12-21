@@ -28,11 +28,6 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Durante queste ore le notifiche aspettano nella tua posta in arrivo."
         },
-        "1e8uucfzgodk6": {
-            "source": "Show notifications as banners on this device.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Mostra le notifiche come banner su questo dispositivo."
-        },
         "1fhyqbitnr2qh": {
             "source": [
                 ".input {$count :number}",
@@ -79,11 +74,6 @@
             "context": "action",
             "locations": ["src/object/notification.ts"],
             "translation": "Ripristina dall'archivio"
-        },
-        "1jwwmnbcu7jw8": {
-            "source": "Let urgent notifications through during quiet hours.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Lascia passare le notifiche urgenti nelle ore di silenzio."
         },
         "1n4nkne1t9m9q": {
             "source": "Never",
@@ -172,11 +162,6 @@
             "locations": ["src/object/notification.ts"],
             "translation": ".input {$count :number} .match $count one {{notifica}} * {{notifiche}}"
         },
-        "2hy10f1v5a8ro": {
-            "source": "Where to send summaries besides this device.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Dove inviare i riepiloghi oltre a questo dispositivo."
-        },
         "2i0tviouidp9r": {
             "source": "title",
             "context": "label",
@@ -198,16 +183,16 @@
                 "* {{{$count} menzioni}}"
             ]
         },
-        "2kejesoidwokv": {
-            "source": "Email notifications you have not read elsewhere.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Invia via email le notifiche che non hai letto altrove."
-        },
         "2lnavznz0shkm": {
             "source": "time",
             "context": "label",
             "locations": ["src/object/notice.ts"],
             "translation": "ora"
+        },
+        "2omk3kqkcxkc2": {
+            "source": "Applies only to this device.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Vale solo per questo dispositivo."
         },
         "2sfu2ta6j6z6t": {
             "source": "Notifications",
@@ -258,6 +243,11 @@
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "Dopo 15 minuti"
+        },
+        "3c2ajcp6cf3ou": {
+            "source": "Summaries also go to these places.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "I riepiloghi arrivano anche qui."
         },
         "3dejkkn31m3pg": {
             "source": "Notify",
@@ -337,6 +327,11 @@
             "locations": ["src/object/share.ts"],
             "translation": "Qualcuno condivide qualcosa con te."
         },
+        "3ve1bkh07zbun": {
+            "source": "Destack emails you the notifications you have not read.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Destack ti invia via email le notifiche che non hai letto."
+        },
         "6lcknf86lbqt": {
             "source": "Someone starts a comment thread on something you take part in.",
             "locations": ["src/object/thread.ts"],
@@ -374,11 +369,6 @@
             ],
             "locations": ["src/object/thread.ts"],
             "translation": ".input {$count :number} .match $count one {{{$count} discussione}} * {{{$count} discussioni}}"
-        },
-        "a160oz2pyvyi": {
-            "source": "When to send your notification summary.",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Quando inviare il riepilogo delle notifiche."
         },
         "ay56bf8ka9ts": {
             "source": "text",
@@ -430,6 +420,11 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Avvisi urgenti"
         },
+        "mp4ow1ch1jtq": {
+            "source": "Your summary arrives at these times.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Il tuo riepilogo arriva a questi orari."
+        },
         "n394p9fnxt9x": {
             "source": "anyone",
             "context": "label",
@@ -451,6 +446,11 @@
             "source": "{$actor} mentioned you in {$title}",
             "locations": ["src/object/mention.ts"],
             "translation": "{$actor} ti ha menzionato in {$title}"
+        },
+        "qkk4ppz1i7w3": {
+            "source": "Urgent notifications come through during quiet hours.",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Le notifiche urgenti arrivano anche nelle ore di silenzio."
         },
         "u35anx08nmcf": {
             "source": "Summary delivery",
