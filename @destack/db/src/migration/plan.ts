@@ -15,7 +15,7 @@ import { relation } from "../table/namespace.ts";
 import { bridgeTriggers } from "./bridge.ts";
 import type { TriggerSet } from "./trigger.ts";
 import type { Merge } from "./merge.ts";
-import { canonicalize, Edition, nth, present, Version } from "@destack/schema";
+import { canonicalize, Edition, type JsonValue, nth, present, Version } from "@destack/schema";
 import { Expression } from "../expression/expression.ts";
 import { DatabaseError } from "../error/error.ts";
 import { inline } from "../sql/render.ts";
@@ -835,9 +835,11 @@ function changeTable(
         const renamed = from === undefined ? undefined : columns.get(from);
         if (from !== undefined && renamed !== undefined && !columns.has(column.name)) {
             steps.push(
-                step(
+                columnStep(
                     "rename",
-                    Address.join("table", next.name, "column", column.name),
+                    next.name,
+                    renamed,
+                    column,
                     "backward-incompatible",
                     `rename column ${from} to ${column.name}`,
                     [statement.renameColumn(next.name, from, column.name)],
@@ -914,13 +916,9 @@ function changeSQLiteTable(
             ? added.filter((column) => column.generated === undefined)
             : [];
         const expansions = expanded.map((column) =>
-            step(
-                "create",
-                Address.join("table", next.name, "column", column.name),
-                "safe",
-                `add column ${column.name}`,
-                [statement.addColumn(next.name, { ...column, nullable: true }, "sqlite")],
-            ),
+            columnStep("create", next.name, null, column, "safe", `add column ${column.name}`, [
+                statement.addColumn(next.name, { ...column, nullable: true }, "sqlite"),
+            ]),
         );
         const copied = next.columns
             .filter(
@@ -963,6 +961,11 @@ function changeSQLiteTable(
                     [],
                     isContracted ? "contract" : "tables",
                 ),
+                fields: Object.fromEntries([
+                    ...added.map((column) => columnField(null, column)),
+                    ...removed.map((column) => columnField(column, null)),
+                    ...changed.map(({ applied, declared }) => columnField(applied, declared)),
+                ]),
                 rebuild: { table: next, copied },
             },
             ...expansions,
@@ -974,13 +977,9 @@ function changeSQLiteTable(
 
     return [
         ...added.map((column) =>
-            step(
-                "create",
-                Address.join("table", next.name, "column", column.name),
-                "safe",
-                `add column ${column.name}`,
-                [statement.addColumn(next.name, column, "sqlite")],
-            ),
+            columnStep("create", next.name, null, column, "safe", `add column ${column.name}`, [
+                statement.addColumn(next.name, column, "sqlite"),
+            ]),
         ),
         ...indexes.dropped,
         ...indexes.created,
@@ -1005,24 +1004,20 @@ function changePostgresTable(
         ...constraints.dropped,
         ...indexes.dropped,
         ...added.map((column) =>
-            step(
-                "create",
-                Address.join("table", next.name, "column", column.name),
-                "safe",
-                `add column ${column.name}`,
-                [
-                    statement.addColumn(
-                        next.name,
-                        Object.hasOwn(filled, column.name) ? { ...column, nullable: true } : column,
-                        "postgresql",
-                    ),
-                ],
-            ),
+            columnStep("create", next.name, null, column, "safe", `add column ${column.name}`, [
+                statement.addColumn(
+                    next.name,
+                    Object.hasOwn(filled, column.name) ? { ...column, nullable: true } : column,
+                    "postgresql",
+                ),
+            ]),
         ),
         ...removed.map((column) =>
-            step(
+            columnStep(
                 "delete",
-                Address.join("table", next.name, "column", column.name),
+                next.name,
+                column,
+                null,
                 "destructive",
                 `drop column ${column.name}`,
                 [statement.dropColumn(next.name, column.name)],
@@ -1035,9 +1030,11 @@ function changePostgresTable(
     for (const { applied: old, declared: column } of changed) {
         if (old.generated !== undefined || column.generated !== undefined) {
             steps.push(
-                step(
+                columnStep(
                     "replace",
-                    Address.join("table", next.name, "column", column.name),
+                    next.name,
+                    old,
+                    column,
                     "safe",
                     `recreate column ${column.name}`,
                     [
@@ -1048,9 +1045,11 @@ function changePostgresTable(
             );
         } else {
             steps.push(
-                step(
+                columnStep(
                     "update",
-                    Address.join("table", next.name, "column", column.name),
+                    next.name,
+                    old,
+                    column,
                     old.type !== column.type
                         ? "destructive"
                         : old.nullable && !column.nullable
@@ -1498,6 +1497,44 @@ function filledColumns(
                 : [];
         }),
     );
+}
+
+/** Build a step changing one column, from its applied and declared definitions. */
+function columnStep(
+    action: StepKind,
+    table: string,
+    before: TableDescription["columns"][number] | null,
+    after: TableDescription["columns"][number] | null,
+    risk: Risk,
+    detail: string,
+    statements: readonly string[],
+    phase: TablePhase = "tables",
+): TableStep {
+    // address the column by its name
+    const field = columnField(before, after);
+    const [name] = field;
+
+    return {
+        ...step(
+            action,
+            Address.join("table", table, "column", name),
+            risk,
+            detail,
+            statements,
+            phase,
+        ),
+        fields: Object.fromEntries([field]),
+    };
+}
+
+/** Describe a column's applied and declared definitions, under its name. */
+function columnField(
+    before: TableDescription["columns"][number] | null,
+    after: TableDescription["columns"][number] | null,
+): [string, { before: JsonValue; after: JsonValue }] {
+    const { name } = present(after ?? before, "a changed column");
+
+    return [name, { before, after }];
 }
 
 /** Build a step. */
