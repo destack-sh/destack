@@ -1881,7 +1881,7 @@ export class ObjectStore {
         );
     }
 
-    /** Describe known types and every type they refer to, every served one when given none. */
+    /** Describe types with their packages' types and the types they refer to, else all served. */
     types(types?: readonly ObjectTypeReference[]): ObjectDescription[] {
         // index the known types and every type they refer to
         const declared = this.known.filter((declaration) => declaration instanceof ObjectType);
@@ -1893,8 +1893,20 @@ export class ObjectStore {
         );
         const loaded = ObjectTypePool.of([]);
 
-        // describe each asked type, then each type a description refers to, leaving the exported ones every pool knows
-        const pending = [...(types ?? this.#catalog.declared.map((type) => type.typeReference))];
+        // add the other types of each asked type's package
+        const asked = types ?? this.#catalog.declared.map((type) => type.typeReference);
+        const packages = new Set(asked.map((reference) => reference.packageId));
+        const askedKeys = new Set(asked.map((reference) => ObjectTypeReference.key(reference)));
+        const siblings = declared
+            .map((type) => type.typeReference)
+            .filter(
+                (reference) =>
+                    packages.has(reference.packageId) &&
+                    !askedKeys.has(ObjectTypeReference.key(reference)),
+            );
+
+        // describe each, then each type a description refers to, leaving the exported ones every pool knows
+        const pending = [...siblings, ...asked];
         const described = new Map<string, ObjectDescription>();
         let reference = pending.pop();
         while (reference !== undefined) {

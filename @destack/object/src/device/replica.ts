@@ -719,11 +719,20 @@ export class DeviceReplica<
                 described.filter((each) => !pool.objects.has(ObjectDescription.key(each))),
             );
         }
-        const declared = lacking.map((reference) => {
+        const asked = lacking.map((reference) => {
             const key = sync.ObjectTypeReference.key(reference);
 
             return present(pool.objects.get(key), `the type ${key}`);
         });
+
+        // serve them with the other types of their packages
+        const packages = new Set(asked.map((type) => type.package.id));
+        const siblings = [...pool.objects.values()].filter(
+            (type) => packages.has(type.package.id) && !asked.includes(type),
+        );
+        const declared = [...asked, ...siblings].filter(
+            (type) => !known.has(sync.ObjectTypeReference.key(type.typeReference)),
+        );
         await this.#apply(declared);
     }
 

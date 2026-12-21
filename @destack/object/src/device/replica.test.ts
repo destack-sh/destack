@@ -639,12 +639,12 @@ test("describe a hit of a type the device lacks", async () => {
     };
     await expect.poll(found).toEqual(["notebook"]);
 
-    // expect a described notebook hit, no notebook rows and no refusal
+    // expect the notebook hit's package described, no notebook rows and no refusal
     expect([
         client.$objects.value.map((object) => object.name).toSorted(),
         await storage.database.select({ id: notebook.table.id }).from(notebook.table),
         worldTelemetry(environment).exceptions(),
-    ]).toEqual([["note", "notebook"], [], []]);
+    ]).toEqual([["edit", "note", "notebook"], [], []]);
 });
 
 test("open another scope over a party", async () => {
@@ -754,6 +754,53 @@ test("declare described types through the device", async () => {
         before: [],
         after: ["Packing list"],
     });
+});
+
+test("declare a type with its package's types", async () => {
+    // open a device and a tab of local drafts
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { draft };
+    const caller = principal.user.reference("universe", alice);
+    const browser = principal.device.reference("universe", Identifier.create("device", world));
+    const election = openElection(
+        deviceWorker({
+            database: await deviceDatabase(objects, environment),
+            objects,
+            caller,
+            device: browser,
+            remote: (scope: string) => connection(alice).at(scope),
+            environment,
+        }),
+        environment,
+    );
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election,
+    });
+    onTestFinished(() => tab.$close());
+    await tab.$ready;
+
+    // declare the notebook alone, which rolls up notes
+    const description = await tab.$describe(tab.$scope);
+    const types = await description.types(notesPackage.id);
+    const described = present(types["notebook"], "the described notebook");
+    await tab.$declare([described.typeReference]);
+
+    // hold the notes package's types beside the drafts
+    expect(tab.$objects.value.map((each) => each.name).toSorted()).toEqual([
+        "draft",
+        "edit",
+        "note",
+        "notebook",
+    ]);
 });
 
 test("ready space tabs after chains", async () => {
@@ -1448,7 +1495,7 @@ test("write and read a text field through a tab", async () => {
         texts: [...new Set(texts)],
         divergences: rebased.filter((reason) => reason === "divergence").length,
     }).toEqual({
-        held: ["sheet", "text-chunk", "text-node", "shelf"],
+        held: ["sheet", "text-chunk", "text-node", "shelf", "space"],
         text: "Ship it",
         texts: ["Ship it"],
         divergences: 0,
@@ -1723,8 +1770,8 @@ test.for([{ followers: "kept" }, { followers: "dropped" }] as const)(
         await second.$call(reloaded, "create", { name: "Travel" });
         const names = await second.$collection(reloaded).findMany().subscribe().read();
         expect({ declared, redeclared, names: names.map((row) => row["name"]) }).toEqual({
-            declared: ["draft", "note"],
-            redeclared: ["draft", "note"],
+            declared: ["draft", "edit", "note", "notebook"],
+            redeclared: ["draft", "edit", "note", "notebook"],
             names: ["Travel"],
         });
     },
