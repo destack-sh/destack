@@ -21,10 +21,11 @@ import {
     type Response,
     type Route,
 } from "playwright";
-import { PageTelemetry, TEST_GLOBAL } from "../scenario/page/screen.ts";
+import { TEST_GLOBAL } from "../scenario/page/screen.ts";
 import { ScenarioAddress } from "../scenario/page/address.ts";
 import { MachineRequest, MachineResponse } from "../scenario/page/machine.ts";
 import { type ActionMode, type ScreenTime, TIME_PARAMETER } from "../scenario/page/page.ts";
+import { MemorySpace } from "../scenario/page/memory.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { TelemetryScope } from "@destack/telemetry";
@@ -347,9 +348,12 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             return;
         }
 
-        // make a later call, or cut or join the device's link, in a memory space
+        // act in a memory space
         this.#hasActed ||= !("set" in step) && !("call" in step);
-        if (this.#kind === "memory" && ("call" in step || "isolate" in step || "rejoin" in step)) {
+        if (
+            this.#kind === "memory" &&
+            ("call" in step || "isolate" in step || "rejoin" in step || "signOut" in step)
+        ) {
             await this.#screen.call("synthetic", "act", step);
             await this.#screen.settle();
             await this.#screen.requireClean();
@@ -411,11 +415,12 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     /** Flush a memory page's metrics, records and ended spans into the run's telemetry. */
     async flush(): Promise<void> {
         if (this.#kind === "memory") {
-            const taken = PageTelemetry.parse(await this.#screen.call("telemetry", "take"));
             const { telemetry } = this.simulation;
-            telemetry.ingestSpans(new OtlpExport("traces", taken.traces).spans());
-            telemetry.ingestRecords(new OtlpExport("logs", taken.logs).records());
-            telemetry.receive("page", new OtlpExport("metrics", taken.metrics).metrics());
+            for (const [process, taken] of await this.#screen.take()) {
+                telemetry.ingestSpans(new OtlpExport("traces", taken.traces).spans());
+                telemetry.ingestRecords(new OtlpExport("logs", taken.logs).records());
+                telemetry.receive(process, new OtlpExport("metrics", taken.metrics).metrics());
+            }
         }
     }
 
@@ -736,6 +741,8 @@ class ScenarioTab {
         const browser = await chromium.connect(host.endpoint);
         const context = await browser.newContext({
             viewport: VIEWPORT,
+            locale: MemorySpace.locale,
+            timezoneId: MemorySpace.timeZone,
             hasTouch: kind === "touch",
             permissions: ["clipboard-read", "clipboard-write"],
             ...(videoDirectory === undefined
