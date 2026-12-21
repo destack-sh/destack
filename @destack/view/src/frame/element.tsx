@@ -113,25 +113,11 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
         into: HTMLElement,
         signal: AbortSignal,
     ) => {
-        // link stylesheets not already loaded in the document (deduped by content-addressed pathname)
+        // link stylesheets and modulepreloads not already in the document (deduped by pathname)
         const { head, session, location } = shown;
         const context = present(head.context, "the context of a mounted view");
-        const loaded = new Set(
-            [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map(
-                (existing) => new URL(existing.href, document.baseURI).pathname,
-            ),
-        );
-        const links = head.stylesheets
-            .filter((href) => !loaded.has(new URL(href, document.baseURI).pathname))
-            .map((href) =>
-                Object.assign(document.createElement("link"), { rel: "stylesheet", href }),
-            );
-        if (links.length > 0) {
-            document.head.append(...links);
-            signal.addEventListener("abort", () => links.forEach((link) => link.remove()), {
-                once: true,
-            });
-        }
+        appendHeadLinks("stylesheet", head.stylesheets, signal);
+        appendHeadLinks("modulepreload", head.preloads, signal);
 
         // attach it over a port
         const attaching = present(mount().attach, "a browser page mounting the view");
@@ -482,4 +468,27 @@ function readEmbeddedMount(location: string): EmbeddedMount | undefined {
     }
 
     return embedded;
+}
+
+/** Append deduplicated head link elements for a relation and remove them when the signal aborts. */
+function appendHeadLinks(
+    rel: "stylesheet" | "modulepreload",
+    hrefs: readonly string[],
+    signal: AbortSignal,
+): void {
+    // skip hrefs already linked under this relation by pathname
+    const loaded = new Set(
+        [...document.head.querySelectorAll<HTMLLinkElement>(`link[rel="${rel}"]`)].map(
+            (existing) => new URL(existing.href, document.baseURI).pathname,
+        ),
+    );
+    const links = hrefs
+        .filter((href) => !loaded.has(new URL(href, document.baseURI).pathname))
+        .map((href) => Object.assign(document.createElement("link"), { rel, href }));
+    if (links.length > 0) {
+        document.head.append(...links);
+        signal.addEventListener("abort", () => links.forEach((link) => link.remove()), {
+            once: true,
+        });
+    }
 }
