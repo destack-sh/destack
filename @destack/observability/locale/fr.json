@@ -114,11 +114,6 @@
             "locations": ["src/object/alert.ts", "src/object/issue.ts", "src/object/span.ts"],
             "translation": "statut"
         },
-        "24ygioyzhi0gn": {
-            "source": "Query, follow and alert on the telemetry and analytics of Destack scopes, group their failures into issues, and measure what their spaces use.",
-            "locations": ["src/package.ts"],
-            "translation": "Interroge, suis et alerte sur la télémétrie et les analyses des portées Destack, regroupe leurs échecs en problèmes et mesure ce que leurs espaces utilisent."
-        },
         "25qz70i5jiyze": {
             "source": [".input {$count :number}", ".match $count", "one {{alert}}", "* {{alerts}}"],
             "locations": ["src/object/alert.ts"],
@@ -141,6 +136,11 @@
             "context": "option",
             "locations": ["src/object/span.ts"],
             "translation": "OK"
+        },
+        "2c6u9hk4a9khp": {
+            "source": "Query, follow and alert on the telemetry and analytics of spaces, group their failures into issues, and measure what they use.",
+            "locations": ["src/package.ts"],
+            "translation": "Interroge, suis et surveille la télémétrie et l'analytique des espaces, regroupe leurs échecs en problèmes et mesure ce qu'ils utilisent."
         },
         "2d3qgjyj05u19": {
             "source": "{$p0}{$p1}",

@@ -1,6 +1,6 @@
 # @destack/observability
 
-Query, follow and alert on the telemetry and analytics of Destack scopes, group their failures into issues, and measure what their spaces use.
+Query, follow and alert on the telemetry and analytics of spaces, group their failures into issues, and measure what they use.
 
 ## Overview
 

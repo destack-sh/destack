@@ -26,7 +26,7 @@ export const OBSERVABILITY_INSTALLATION = "observability";
 /** The handle spaces serve issues, alerts, telemetry and analytics through. */
 export default definePackage({
     title: t.context("title")`Observability`,
-    description: t`Query, follow and alert on the telemetry and analytics of Destack scopes, group their failures into issues, and measure what their spaces use.`,
+    description: t`Query, follow and alert on the telemetry and analytics of spaces, group their failures into issues, and measure what they use.`,
     icon: "app/monitoring",
     color: "cyan",
     objects: [
