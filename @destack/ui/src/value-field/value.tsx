@@ -4,6 +4,7 @@ import {
     type Field,
     ObjectFile,
     type ObjectType,
+    tagging,
     ValueType,
 } from "@destack/object";
 import { RelativeTime } from "../relative-time/index.ts";
@@ -26,6 +27,7 @@ import { Icon } from "../icon/index.ts";
 import { Glyph } from "../glyph/index.ts";
 import { Badge } from "../badge/index.ts";
 import { Cluster } from "../cluster/index.ts";
+import { ObjectTags } from "../object-tags/index.ts";
 
 /** The text an absent value shows, a dash muted beside present ones. */
 export const ABSENT = "–";
@@ -83,8 +85,41 @@ export interface ObjectFieldValueProperties {
     readonly properties: Readonly<Record<string, Field>>;
 }
 
-/** Render an object's field value as it is, another object or a person by its face. */
+/** An object's taggings as its row holds them, each with its tag where the person reads it. */
+const Taggings = schema.array(
+    schema.looseObject({
+        tag: schema
+            .looseObject({
+                id: schema.identifier("tag"),
+                name: schema.string(),
+                color: style.Hue.nullish().transform((hue) => hue ?? null),
+            })
+            .nullish(),
+    }),
+);
+
+/** Render an object's field value as it is, another object or a person by its face, or its tags. */
 export function ObjectFieldValue(properties: ObjectFieldValueProperties): JSX.Element {
+    // read the tags of a type people tag
+    const isTags = () => properties.name === tagging.plural && properties.object.attaches(tagging);
+    const taggings = () => Taggings.parse(properties.row[properties.name]);
+
+    return (
+        <Show when={isTags()} fallback={<DeclaredValue {...properties} />}>
+            <Show
+                when={taggings().length > 0}
+                fallback={<span {...style.attrs(styles.absent)}>{ABSENT}</span>}
+            >
+                <Cluster space="1">
+                    <ObjectTags taggings={taggings()} />
+                </Cluster>
+            </Show>
+        </Show>
+    );
+}
+
+/** Render the value of a field the type declares or people add. */
+function DeclaredValue(properties: ObjectFieldValueProperties): JSX.Element {
     // read the page's relations for a value rollup alone
     const rollup = untrack(() => properties.object.fields[properties.name]?.valueRollup);
     const relations = rollup === undefined ? undefined : useRelations();

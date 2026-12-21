@@ -1,8 +1,18 @@
-import { ActionInput, field, Glyph, Icon, type ValueType } from "@destack/object";
+import { principal } from "@destack/access";
+import { argument, plural, t } from "@destack/locale";
+import {
+    ActionInput,
+    defineObject,
+    field,
+    Glyph,
+    Icon,
+    tagging,
+    type ValueType,
+} from "@destack/object";
 import { JsonValue, schema, toJsonSchema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
-import { Value } from "./value.tsx";
+import { ObjectFieldValue, Value } from "./value.tsx";
 
 /** A point of two numbers. */
 const POINT = field.struct({ x: field.number(), y: field.number() });
@@ -76,5 +86,44 @@ test("draw an icon as its glyph", () => {
     expect(drawn).toEqual([
         ["", "brain-off"],
         ["", "brain-off"],
+    ]);
+});
+
+/** Notes, which their writers tag. */
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+        scope: [principal.space],
+        fields: { title: field.string(schema.string().min(1)) },
+        attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
+    },
+    (method) => ({ create: method.create() }),
+);
+
+test("draw an object's tags", () => {
+    // draw two tags beside one the person cannot read, in whole rows, then an object without tags
+    const scope = "space-01996ab0-0000-7000-8000-000000000009";
+    const tags = [
+        { id: "tag-01996ab0-0000-7000-8000-000000000001", scope, name: "Policy", color: "blue" },
+        { id: "tag-01996ab0-0000-7000-8000-000000000002", scope, name: "Draft", color: null },
+        null,
+    ];
+    const rows = [tags.map((tag, index) => ({ id: `tagging-${String(index)}`, scope, tag })), []];
+    const drawn = rows.map((taggings) => {
+        const { container } = render(() => (
+            <ObjectFieldValue object={note} row={{ taggings }} name="taggings" properties={{}} />
+        ));
+
+        return [
+            container.textContent,
+            container.querySelectorAll('[data-slot="object-tag"]').length,
+        ];
+    });
+
+    expect(drawn).toEqual([
+        ["PolicyDraft", 2],
+        ["–", 0],
     ]);
 });
