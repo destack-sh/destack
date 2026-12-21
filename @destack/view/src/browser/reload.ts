@@ -13,6 +13,9 @@ import { ViewError } from "../error/error.ts";
  */
 const RECONNECT_MILLISECONDS = 3_000;
 
+/** The status of an origin that is down for a moment, such as during a publish, per RFC 9110. */
+const UNAVAILABLE_STATUS = 503;
+
 /** How a reload stream ends: a change of build, or the page's stop. */
 export type ReloadEnd = "change" | "stop";
 
@@ -47,9 +50,9 @@ export class ReloadStream {
     async follow(signal: AbortSignal): Promise<ReloadEnd> {
         const { network, navigation, clock, telemetry } = this.#environment;
         while (!signal.aborted) {
-            // open the stream, or read a lost origin as an ended stream
+            // open the stream, or read a lost or unavailable origin as an ended stream
             const response = await network.fetch(new Request(this.url, { signal })).then(
-                (opened) => opened,
+                (opened) => (opened.status === UNAVAILABLE_STATUS ? undefined : opened),
                 () => undefined,
             );
 
