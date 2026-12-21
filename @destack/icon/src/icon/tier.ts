@@ -1,7 +1,7 @@
 import type { FileSystem } from "@destack/environment";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { IconDrawing } from "./icon.ts";
+import { IconDrawing, type IconSheetName } from "./icon.ts";
 import { RULES, type Rule } from "../core/rule/rule.ts";
 import { Figure } from "../path/path.ts";
 
@@ -114,7 +114,7 @@ export class IconTier {
         for (const icon of [...bodies.keys(), ...rules.keys()].toSorted()) {
             try {
                 outlines.set(icon, IconDrawing.draw(resolve(icon)));
-                const filled = name === "core" ? fill(icon) : undefined;
+                const filled = fill(icon);
                 if (filled !== undefined) {
                     fills.set(icon, IconDrawing.draw(filled));
                 }
@@ -138,11 +138,32 @@ export class IconTier {
                   nameList("ICON_NAMES", "Every core icon's name", outlines),
                   nameList("FILL_ICON_NAMES", "Every filled core icon's name", fills),
               ].join("\n")
-            : nameList(
-                  "APP_ICON_NAMES",
-                  "Every app icon's name",
-                  outlines.map((name) => `app/${name}`),
-              );
+            : [
+                  nameList(
+                      "APP_ICON_NAMES",
+                      "Every app icon's name",
+                      outlines.map((name) => `app/${name}`),
+                  ),
+                  nameList(
+                      "FILL_APP_ICON_NAMES",
+                      "Every filled app icon's name",
+                      [...this.fills.keys()].map((name) => `fill/app/${name}`),
+                  ),
+              ].join("\n");
+    }
+
+    /** Group the core and app tiers' drawings by sheet, app fills by their app name. */
+    static sheets(
+        core: IconTier,
+        app: IconTier,
+    ): Record<IconSheetName, ReadonlyMap<string, IconDrawing>> {
+        // file each app fill beside the core fills, under its app name
+        const fills = new Map([
+            ...core.fills,
+            ...[...app.fills].map(([name, drawing]) => [`app/${name}`, drawing] as const),
+        ]);
+
+        return { core: core.outlines, fill: fills, app: app.outlines };
     }
 
     /** Write the module of a sheet: its drawings as SVG symbols by name, one per line. */
@@ -150,7 +171,7 @@ export class IconTier {
         // draw each symbol on its own line
         const symbols = [...drawings].map(([name, { body }]) => {
             // prefix the ids, which every symbol of the page's one document shares
-            const prefixed = body.replaceAll(/(id="|url\(#)/gu, `$1${name}-`);
+            const prefixed = body.replaceAll(/(id="|url\(#)/gu, `$1${name.replaceAll("/", "-")}-`);
 
             return `<symbol id="${name}" viewBox="0 0 24 24">${prefixed}</symbol>`;
         });

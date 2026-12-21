@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
     <g transform="translate(0.308 -0.836) scale(1.039)">
         <path d="M9.5 2.75V6.75M14.5 2.75V6.75M12 16.25V18c0 2-1.5 3.25-3.5 3.25H5"/>
-        <path d="M6.5 6.75H17.5V10.5A5.5 5.5 0 0 1 12 16.25A5.5 5.5 0 0 1 6.5 10.5Z" fill="currentColor" stroke="none"/>
+        <path d="M6.5 6.75H17.5V10.5A5.5 5.5 0 0 1 12 16.25A5.5 5.5 0 0 1 6.5 10.5Z" data-fill="body"/>
     </g>
 </svg>

@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-    <g transform="translate(1.473 0.789) scale(0.911)">
+    <g transform="translate(1.847 1.275) scale(0.879)">
         <g transform="rotate(-4 12 12)">
-            <path d="M4 3.5h9.5A1.5 1.5 0 0 1 15 5v5a1.5 1.5 0 0 1-1.5 1.5H8l-3.5 3v-3H4A1.5 1.5 0 0 1 2.5 10V5A1.5 1.5 0 0 1 4 3.5ZM5.5 6.5h6.5M5.5 8.75h4"/>
-            <path d="M10.5 12h9.5a1.5 1.5 0 0 1 1.5 1.5v4.5a1.5 1.5 0 0 1-1.5 1.5h-.5v3l-3.5-3h-5.5A1.5 1.5 0 0 1 9 18v-4.5a1.5 1.5 0 0 1 1.5-1.5ZM13.65 15.75a0.9 0.9 0 1 1 -1.8 0a0.9 0.9 0 1 1 1.8 0ZM16.15 15.75a0.9 0.9 0 1 1 -1.8 0a0.9 0.9 0 1 1 1.8 0ZM18.65 15.75a0.9 0.9 0 1 1 -1.8 0a0.9 0.9 0 1 1 1.8 0Z" fill="currentColor" stroke="none" fill-rule="evenodd"/>
+            <path d="M16.5 11.5V5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h.5v3.5l4-3.5h.56"/>
+            <path d="M11 11.5h9a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2h-.5V23l-3.5-3H11a2 2 0 0 1-2-2v-4.5a2 2 0 0 1 2-2Z" data-fill="body"/>
+            <path d="M13.6 15.75a1.1 1.1 0 1 1 -2.2 0a1.1 1.1 0 1 1 2.2 0ZM16.6 15.75a1.1 1.1 0 1 1 -2.2 0a1.1 1.1 0 1 1 2.2 0ZM19.6 15.75a1.1 1.1 0 1 1 -2.2 0a1.1 1.1 0 1 1 2.2 0Z" fill="currentColor" stroke="none" data-fill="cut"/>
         </g>
     </g>
 </svg>
