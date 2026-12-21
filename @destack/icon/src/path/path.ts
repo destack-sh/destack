@@ -16,7 +16,7 @@ const GAP_WIDTH = 4.5;
 /** The side of the square a vendored mark fills: the 24 grid less 2 units of padding each side. */
 const MARK_SIDE = 20;
 
-/** The millionths a written number snaps to first, far above the noise of platform trig. */
+/** The steps per unit a written number snaps to: 1e-6, above the 1e-15 noise of platform trig. */
 const SNAP = 1e6;
 
 /** The tokens of path data: commands and numbers, arc flags possibly glued to their neighbours. */
@@ -105,9 +105,9 @@ export class Path {
         this.subpaths = subpaths;
     }
 
-    /** Write a number in hundredths, alike on every platform, without a negative zero. */
+    /** Write a number in hundredths. */
     static format(value: number): string {
-        // snap to millionths, so trig noise never flips a hundredth
+        // drop the noise of platform trig
         const snapped = Math.round(value * SNAP) / (SNAP / 100);
 
         return String(Math.round(snapped) / 100 + 0);

@@ -1,6 +1,6 @@
 import type { ICON_NAMES } from "./name.ts";
 
-/** The other names people and agents call core icons by, each with the icon it draws. */
+/** The other names of core icons, each with the icon it draws. */
 export const ALIASES = {
     "2fa": "two-factor",
     accessibility: "person-wheelchair-mobility",

@@ -113,7 +113,7 @@ test("find the filled version of catalog icons", () => {
 });
 
 test("draw an icon by its other names", () => {
-    // locate a plain name, a filled one and an older one, and compare two names of one icon
+    // locate and compare other names
     expect({
         home: IconDrawing.locate("home"),
         filled: IconDrawing.locate("fill/home"),
