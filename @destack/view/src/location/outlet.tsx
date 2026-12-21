@@ -35,7 +35,7 @@ import { ObjectLookupContext, useEnvironment } from "../page/context.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
-import { useObject } from "../scope/lookup.ts";
+import { useObject, useObjects } from "../scope/lookup.ts";
 import { useActionContext, useClient, useQuery } from "../scope/query.ts";
 import { followRoute } from "../scope/presence.ts";
 import { LocationState, type Navigate, useLocation, type ViewLocation } from "./location.ts";
@@ -108,7 +108,15 @@ export function Outlet<State extends schema.Object>(
     if (properties.view.objects.some((type) => type.same(presence))) {
         const hosts = properties.view.objects.filter((type) => type.attaches(presence));
         const hosted = () => objects().filter((object) => hosts.some((type) => type.is(object)));
-        onBrowser(() => followRoute(hosted, () => root));
+
+        // follow only the objects the person can read
+        const shown = useObjects(hosted);
+        const found = () => {
+            const ids = new Set(shown().map((each) => each.row.id));
+
+            return hosted().filter((object) => ids.has(object.id));
+        };
+        onBrowser(() => followRoute(found, () => root));
     }
 
     // wait for the next shown route or object to settle
