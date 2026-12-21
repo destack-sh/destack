@@ -14,6 +14,7 @@ import {
     flush,
     type JSX,
     onCleanup,
+    until,
     untrack,
     useContext,
 } from "@destack/view";
@@ -378,16 +379,25 @@ export class PaneGroupState {
         else if (move.place.kind !== "window" || this.#open(move.id, move.place)) {
             const change = untrack(() => PaneMove.change(this.layout(), move));
             if (change !== undefined) {
+                // leave the tab's list, which would focus the next tab as this one goes
+                const from = untrack(() => PaneLayout.paneOf(this.layout(), move.id));
+                this.#entries.get(from?.id ?? "")?.tabs.list.focus.leave();
                 this.change(change);
             }
         }
 
-        // go on where it landed, once a menu it came from gave the focus back
-        const landed = this.#latest === before ? undefined : this.#latest?.next.active;
-        if (landed !== undefined && move.type !== PANE_TYPE) {
-            this.manager.environment.display
-                .frame()
-                .then(() => this.focus(landed))
+        // focus the tab where it landed, once drawn and a menu it came from gave the focus back
+        const next = this.#latest === before ? undefined : this.#latest?.next;
+        if (next !== undefined && move.type !== PANE_TYPE) {
+            const landed = PaneLayout.selected(PaneLayout.active(next))?.id;
+            const isDrawn = () => {
+                const pane = PaneLayout.pane(this.layout(), next.active);
+
+                return pane !== undefined && PaneLayout.selected(pane)?.id === landed;
+            };
+            until(isDrawn)
+                .then(() => this.manager.environment.display.frame())
+                .then(() => this.focus(next.active))
                 .catch(reportError);
         }
         await settled;
@@ -497,8 +507,15 @@ export class PaneGroupState {
                     return current === undefined ? undefined : PaneLayout.selected(current);
                 });
                 const root = this.#element?.ownerDocument;
+                // take the pane's own tab, as the pane it left may still draw one
                 const tab =
-                    selected === undefined ? null : root?.getElementById(this.tabId(selected.id));
+                    selected === undefined
+                        ? null
+                        : entry
+                              ?.element()
+                              ?.querySelector<HTMLElement>(
+                                  `#${CSS.escape(this.tabId(selected.id))}`,
+                              );
                 const content =
                     selected === undefined
                         ? null

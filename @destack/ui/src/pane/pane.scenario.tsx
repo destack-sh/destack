@@ -2,7 +2,7 @@ import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
-import { createSignal, type JSX } from "@destack/view";
+import { createSignal, type JSX, useEnvironment } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Tabs, TabsClose, tabsListVariants, TabsTitle, TabsTrigger } from "../tabs/index.ts";
@@ -19,7 +19,7 @@ import {
     Pane,
     TAB_TYPE,
 } from "./index.ts";
-import { PaneLayout } from "@destack/view/frame/pane";
+import { type PaneChange, PaneLayout } from "@destack/view/frame/pane";
 import { Overflow, OverflowMenu } from "../overflow/index.ts";
 
 /** The styles of the examples' windows. */
@@ -79,6 +79,43 @@ function Editor(): JSX.Element {
                     {...style.attributes([text.sm, styles.editor])}
                 >{`// ${item().value}`}</textarea>
             )}
+        />
+    );
+}
+
+/** Files in panes, whose owner selects at once and saves later. */
+export const paneSaved = defineScenario({
+    of: PaneGroup,
+    name: "saved",
+    render: () => <Saved />,
+});
+
+/** Render files in panes, each change saved a moment after its selection. */
+function Saved(): JSX.Element {
+    // start with two panes
+    const { clock } = useEnvironment();
+    const [layout, setLayout] = createSignal(
+        PaneLayout.of(["plan.md", "tabs.tsx", "pane.tsx"], ["README.md"]),
+    );
+    const change = async (made: PaneChange): Promise<void> => {
+        // select the item in focus at once
+        const focused = PaneLayout.selected(PaneLayout.active(PaneLayout.apply(layout(), made)));
+        if (focused !== undefined) {
+            setLayout((all) => PaneLayout.select(all, focused.id));
+        }
+
+        // save the change a moment later
+        await clock.sleep(50);
+        setLayout((all) => PaneLayout.apply(all, made));
+    };
+
+    return (
+        <PaneGroup
+            layout={layout()}
+            onLayoutChange={change}
+            href={(item) => `?file=${item.value}`}
+            xstyle={styles.window}
+            content={(item) => <p>{item().value}</p>}
         />
     );
 }
