@@ -31,7 +31,10 @@ export const ViewRoutePriority = Object.assign(schema.enum(ROUTE_PRIORITIES), {
 /** How strongly a view shows an object type. */
 export type ViewRoutePriority = schema.Infer<typeof ViewRoutePriority>;
 
-/** The pattern of a route's path: literal and `:name` segments, then maybe a last `*name` rest. */
+/** Who reads an address's search: the view as its state, or the route's wildcard. */
+const ROUTE_SEARCHES = ["view", "wildcard"] as const;
+
+/** A route's path pattern: literal and `:name` segments, then maybe a `*name` wildcard. */
 const ROUTE_PATH_PATTERN =
     /^\/(?:(?:[a-z0-9][a-z0-9._~-]*|:[a-z][a-zA-Z0-9]*)(?:\/(?:[a-z0-9][a-z0-9._~-]*|:[a-z][a-zA-Z0-9]*))*(?:\/\*[a-z][a-zA-Z0-9]*)?|\*[a-z][a-zA-Z0-9]*)?$/u;
 
@@ -45,10 +48,17 @@ export const ViewRouteObject = schema.object({
 /** An object type a route's parameter takes. */
 export type ViewRouteObject = schema.Infer<typeof ViewRouteObject>;
 
+/** Who reads an address's search. */
+export const ViewRouteSearch = schema.enum(ROUTE_SEARCHES);
+/** Who reads an address's search. */
+export type ViewRouteSearch = schema.Infer<typeof ViewRouteSearch>;
+
 /** A view's route: a path pattern below the view, its object parameters, and their priority. */
 const viewRoute = schema.object({
     /** The path pattern, such as `/`, `/blog/:slug`, `/docs/*path` or `/:task`. */
     path: schema.string().regex(ROUTE_PATH_PATTERN),
+    /** Who reads the search. */
+    search: ViewRouteSearch,
     /** The object types of the parameters that take objects, by parameter. */
     objects: schema.record(schema.string(), ViewRouteObject),
     /** How strongly the view shows the objects. */
@@ -57,18 +67,27 @@ const viewRoute = schema.object({
 
 /** A view's route, as its declaration describes it. */
 export const ViewRoute = Object.assign(viewRoute, {
-    /** Read the parameters' texts of a path below the view, null when the pattern misses it. */
-    match(route: { readonly path: string }, path: string): Record<string, string> | null {
+    /** Read the parameters' texts of an address below the view, null when the pattern misses it. */
+    match(
+        route: { readonly path: string; readonly search: ViewRouteSearch },
+        address: string,
+    ): Record<string, string> | null {
+        // split off the search
+        const mark = address.indexOf("?");
+        const path = mark === -1 ? address : address.slice(0, mark);
+        const query = mark === -1 || route.search === "view" ? "" : address.slice(mark);
+
         // split both into segments, the root into none
         const patterns = segments(route.path);
         const parts = segments(path);
         const parameters: Record<string, string> = {};
 
-        // match each pattern segment, a rest taking every segment left
+        // match each pattern segment, a wildcard taking every segment left
         for (const [index, pattern] of patterns.entries()) {
             const part = parts[index];
             if (pattern.startsWith("*")) {
-                parameters[pattern.slice(1)] = parts.slice(index).map(decodeURIComponent).join("/");
+                const wildcard = parts.slice(index).map(decodeURIComponent).join("/");
+                parameters[pattern.slice(1)] = `${wildcard}${query}`;
 
                 return parameters;
             }
@@ -93,14 +112,20 @@ export const ViewRoute = Object.assign(viewRoute, {
     },
 
     /** Write the path below the view that the pattern reads as the parameters' texts. */
-    write(route: { readonly path: string }, parameters: Readonly<Record<string, string>>): string {
+    write(
+        route: { readonly path: string; readonly search: ViewRouteSearch },
+        parameters: Readonly<Record<string, string>>,
+    ): string {
         const parts = segments(route.path).map((pattern) => {
-            // fill a rest's segments and a parameter encoded, and keep a literal
+            // fill a wildcard's segments and a parameter encoded, and keep a literal
             const name = pattern.slice(1);
             if (pattern.startsWith("*")) {
                 const text = present(parameters[name], `the '${pattern}' of '${route.path}'`);
+                const mark = route.search === "wildcard" ? text.indexOf("?") : -1;
+                const path = mark === -1 ? text : text.slice(0, mark);
+                const query = mark === -1 ? "" : text.slice(mark);
 
-                return text.split("/").map(encodeURIComponent).join("/");
+                return `${path.split("/").map(encodeURIComponent).join("/")}${query}`;
             } else if (pattern.startsWith(":")) {
                 const text = present(parameters[name], `the '${pattern}' of '${route.path}'`);
 
@@ -267,7 +292,7 @@ export const ViewDescription = Object.assign(viewDescription, {
     },
 
     /** Report whether a view shows a path below it: its root, or one a route matches. */
-    shows(view: { readonly routes: readonly { readonly path: string }[] }, path: string): boolean {
+    shows(view: { readonly routes: readonly ViewRoute[] }, path: string): boolean {
         return path === "/" || view.routes.some((route) => ViewRoute.match(route, path) !== null);
     },
 
