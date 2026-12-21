@@ -95,6 +95,9 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
 /** The cache policy of a file whose content follows the machine's platform, checked by its ETag. */
 const REVALIDATE = "no-cache";
 
+/** The browser data to clear after an ended sign-in: caches and storage, but not cookies. */
+const CLEARED_SITE_DATA = '"cache", "storage"';
+
 /** The cookie prefix remembering each sign-in an origin started at the issuer, by its state. */
 const SIGN_IN_COOKIE = "destack-sign-in";
 
@@ -489,7 +492,10 @@ export class Origin {
         const here = `${url.pathname}${url.search}`;
         if (visitor.kind === "outdated" && prompt === "none") {
             return answer({ error: "interaction_required" });
-        } else if (visitor.kind === "anonymous" && prompt === "none") {
+        } else if (
+            (visitor.kind === "anonymous" || visitor.kind === "ended") &&
+            prompt === "none"
+        ) {
             return answer({ error: "login_required" });
         } else if (visitor.kind !== "person") {
             return this.#signIn(url.origin, here, page, { requested: [] });
@@ -903,12 +909,22 @@ export class Origin {
         });
         const cookie = new OriginCookie(`${SIGN_IN_COOKIE}-${state}`, new URL(origin));
 
+        // clear an ended sign-in's session and browser data (W3C Clear-Site-Data)
+        const ended: [string, string][] =
+            page.visitor.kind === "ended"
+                ? [
+                      ...new OriginCookie(SESSION_COOKIE, new URL(origin)).clear(),
+                      ["clear-site-data", CLEARED_SITE_DATA],
+                  ]
+                : [];
+
         return new Response(null, {
             status: 302,
             headers: [
                 ["location", authorization.url],
                 ["cache-control", "no-store"],
                 ...cookie.write(attempt, SIGN_IN_SECONDS),
+                ...ended,
             ],
         });
     }
@@ -1367,7 +1383,7 @@ export class Origin {
         const audience = PackageId.parse(found.packageId);
         const isNavigation = ViewState.navigation(request) !== undefined;
         if (isNavigation && !(await this.#isSignedIn(actor, person, audience))) {
-            return ANONYMOUS_VISITOR;
+            return ENDED_VISITOR;
         }
 
         return person;
@@ -2493,13 +2509,20 @@ type PagePerson = ExchangeSubject & {
 };
 
 /** Who a page serves: a person, a visitor of an earlier revision, or an anonymous visitor. */
-type PageVisitor = PagePerson | { readonly kind: "outdated" } | { readonly kind: "anonymous" };
+type PageVisitor =
+    | PagePerson
+    | { readonly kind: "outdated" }
+    | { readonly kind: "ended" }
+    | { readonly kind: "anonymous" };
 
 /** The anonymous visitor, whom a route and an origin without a session serve. */
 const ANONYMOUS_VISITOR: PageVisitor = { kind: "anonymous" };
 
 /** The visitor holding a session of an earlier revision. */
 const OUTDATED_VISITOR: PageVisitor = { kind: "outdated" };
+
+/** The visitor holding a session whose sign-in ended at the universe. */
+const ENDED_VISITOR: PageVisitor = { kind: "ended" };
 
 /** The mount of an installation's own origin, its pages at the root. */
 export const ORIGIN_MOUNT: ViewMount = { kind: "origin", base: "" };

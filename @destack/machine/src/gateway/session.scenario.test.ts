@@ -47,6 +47,9 @@ import {
     launch,
 } from "./test/origin.ts";
 
+/** A sign-in's random state, as a cookie's name carries it. */
+const STATE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/u;
+
 test("reload pages on a new build", async () => {
     // install notes and load its page as a visitor, from the build it serves
     const opened = await openHome();
@@ -216,11 +219,27 @@ test("load an ended sign-in's page as a visitor", async () => {
     const after = await load();
     const authorize = new URL(header(after, "location"));
 
-    // expect the page to load signed in, then to send the visitor to the universe to sign in again
-    expect([before.status, after.status, `${authorize.origin}${authorize.pathname}`]).toEqual([
+    // expect the page to load signed in, then to clear the browser's data and sign in again
+    const cookies = after.headers
+        .getSetCookie()
+        .map((each) => present(each.split("=")[0], "a cookie's name").replace(STATE, "<state>"));
+    expect([
+        before.status,
+        after.status,
+        `${authorize.origin}${authorize.pathname}`,
+        after.headers.get("clear-site-data"),
+        cookies,
+    ]).toEqual([
         200,
         302,
         `${opened.computer.world.universe.origin}/oauth/oauth2/authorize`,
+        '"cache", "storage"',
+        [
+            "destack-sign-in-<state>",
+            "destack-sign-in-<state>.1",
+            "destack-session",
+            "destack-session.1",
+        ],
     ]);
 });
 test("open a second space's shell at its origin", async () => {
