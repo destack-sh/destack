@@ -749,11 +749,12 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return await BuildLayer.open(directory, environment);
     }
 
-    /** Read the dependency trees the run's computers and worlds share, beside the run's images. */
+    /** Read the dependency trees the run's computers and worlds share. */
     static async trees(): Promise<string> {
-        // make them once at their real path, for builds to link into
+        // place trees in the shared @destack/machine store so downstream image evictions never break them
         const { files } = testHost();
-        const trees = join((await testImageStore()).directory, TREES_DIRECTORY);
+        const directory = (await testImageStore("@destack/machine")).directory;
+        const trees = join(directory, TREES_DIRECTORY);
         await files.mkdir(trees, { recursive: true });
 
         return await files.realPath(trees);
