@@ -61,7 +61,6 @@ export class Follower implements Audience {
     readonly #revealed = new Set<ObjectType>();
     /** Authorize the follower again, as it resolves access once access changes. */
     readonly #reauthorize: () => Promise<Authorization>;
-    /** The object types the store knows, by table. */
     /** The caller's access, resolved again once access changes. */
     #authorization: Authorization;
     /** Read the follower's mutation id from a commit's caller and request, absent for others. */
