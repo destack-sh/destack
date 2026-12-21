@@ -67,15 +67,12 @@ import { Format, Identifier, nth, Ordinal, present, schema } from "@destack/sche
 import { Scope, Subject } from "@destack/sync";
 import type { Setting, SettingResolution } from "@destack/setting";
 import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
-import settingPackage from "@destack/setting/package";
 import machinePackage from "../../package.ts";
 import { MachineError } from "../../error/index.ts";
-import installationPackage from "@destack/installation/package";
 import { LoopbackCredential } from "./credential.ts";
 import { computer, signIn, type SignInMethod, type SignInState } from "./object/index.ts";
 import { Loopback, MachineHome } from "../process/index.ts";
 import { type Clock, type Environment, FileSystemError } from "@destack/environment";
-import accountPackage from "@destack/account/package";
 
 /** The origin of a request before the package it goes to, never resolving (RFC 2606). */
 const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
@@ -124,8 +121,8 @@ export interface DeviceOptions {
     readonly universe: string;
     /** The migrated SQLite templates by migration stamp, reused across open memory replicas. */
     readonly templates?: Map<string, Promise<Uint8Array>>;
-    /** This computer's record when already fetched by the caller. */
-    readonly computer?: Awaited<ReturnType<Loopback["computer"]>>;
+    /** This computer's record when already fetched or being fetched by the caller. */
+    readonly computer?: Promise<Awaited<ReturnType<Loopback["computer"]>> | undefined>;
 }
 
 /** This computer's device: its identity, local objects, people's credentials and client verbs. */
@@ -176,8 +173,17 @@ export class ComputerDevice<
         this.#fetch = (request) => options.environment.network.fetch(request);
         this.environment = options.environment;
         this.#templates = options.templates;
-        this.#computer =
-            options.computer === undefined ? undefined : Promise.resolve(options.computer);
+        if (options.computer !== undefined) {
+            const seeded = options.computer.then(
+                (recorded) => recorded ?? this.loopback.computer(),
+            );
+            seeded.catch(() => {
+                if (this.#computer === seeded) {
+                    this.#computer = undefined;
+                }
+            });
+            this.#computer = seeded;
+        }
         this.issuer = new Issuer(
             UniverseOrigin.issuer(options.universe),
             this.#fetch,
@@ -192,7 +198,7 @@ export class ComputerDevice<
     /** Open this release channel's device in an environment, as a client of its machine. */
     static current(
         environment: Environment<"files" | "process" | "host" | "server">,
-        recorded?: Awaited<ReturnType<Loopback["computer"]>>,
+        recorded?: Promise<Awaited<ReturnType<Loopback["computer"]>> | undefined>,
     ): Promise<ComputerDevice<LoopbackCredential>> {
         const home = MachineHome.current(environment);
 
@@ -619,6 +625,7 @@ export class ComputerDevice<
     /** Sign a person out on this computer, revoking this computer's client and their session. */
     async signOut(login: Login): Promise<void> {
         // revoke the client the person's sign-in registered, which ends its sessions there
+        const { default: accountPackage } = await import("@destack/account/package");
         await login.session.client(accountPackage).client.revoke({
             scope: schema.identifier("user").parse(login.row.subject.id),
             id: schema.identifier("client").parse(login.row.client.id),
@@ -804,7 +811,10 @@ export class ComputerDevice<
         if (signedIn === undefined) {
             throw MachineError.of("SIGN_IN_UNAUTHENTICATED", "authentication required: signed out");
         }
-        const session = await this.session(signedIn.id);
+        const [{ default: settingPackage }, session] = await Promise.all([
+            import("@destack/setting/package"),
+            this.session(signedIn.id),
+        ]);
         const values = ObjectCollection.http(
             settingPackage,
             session.endpoint(settingPackage.id),
@@ -887,7 +897,9 @@ export class ComputerDevice<
             throw MachineError.of("OBJECTS_REQUIRED", "object to open is required");
         }
         const isSpace = "space" in location && location.installation === undefined;
-        const serving = isSpace ? installationPackage : first.package;
+        const serving = isSpace
+            ? (await import("@destack/installation/package")).default
+            : first.package;
         const scope =
             "space" in location
                 ? (await this.locate(location.space)).placement.space
@@ -980,6 +992,7 @@ export class ComputerDevice<
     ): Promise<{ readonly token: string; readonly target: Identifier<"installation"> }> {
         // open the view's installation in its space
         const spaceId = place.placement.space;
+        const { default: installationPackage } = await import("@destack/installation/package");
         const stack = session.client(installationPackage, PlacementEndpoint.host(place));
         const found = await InstallationView.find(stack, spaceId, view);
         const requested = await InstallationView.open(stack, spaceId, found, view, further);
