@@ -10,7 +10,7 @@ import {
     type ObjectType,
     ScopePath,
 } from "@destack/object";
-import { mapValues, present } from "@destack/schema";
+import { type JsonObject, mapValues, present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import {
     ObjectCollection,
@@ -228,6 +228,8 @@ export interface MutationClient {
         change: ActionChange,
         run: (mutation: MutationContext) => Promise<Value>,
     ) => Submission<Value>;
+    /** Ask a method by name at its home. */
+    readonly $ask: (object: ObjectType, name: string, input: JsonObject) => Promise<unknown>;
 }
 
 /** Read and call some object types on their scopes' replicas, writing as one on a shared one. */
@@ -360,7 +362,11 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         }),
     );
 
-    return Object.assign(collections, { $mutation: mutation });
+    return Object.assign(collections, {
+        $mutation: mutation,
+        $ask: (object: ObjectType, name: string, input: JsonObject) =>
+            source.ask(object, name, input),
+    });
 }
 
 /** Read the scope a hook reads and writes: the one asked, else the one the object type lives in. */
