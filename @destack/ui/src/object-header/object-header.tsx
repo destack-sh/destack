@@ -284,8 +284,8 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                 </Show>
             )}
 
-            {/* Title, read only while locked */}
-            <PageTitle>
+            {/* Title, read only while locked, named by what it shows when untitled too */}
+            <PageTitle aria-label={appearance(properties.row).title}>
                 <ObjectTitleInput
                     object={object}
                     row={properties.row}
