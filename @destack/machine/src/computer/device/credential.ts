@@ -1,7 +1,9 @@
 import { StepUp } from "@destack/access";
 import { TokenCache } from "@destack/access/token";
+import type { TokenBinding } from "@destack/account/client";
 import type { Login, LoginCredential } from "@destack/account/native";
 import { CallError, PackageMount } from "@destack/object";
+import type { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import machinePackage from "../../package.ts";
 import type { Loopback } from "../process/index.ts";
@@ -46,6 +48,37 @@ export class LoopbackCredential implements LoginCredential {
         return token;
     }
 
+    /** Ask the machine for a login's package token, reusing the machine's token cache. */
+    async exchange(
+        person: Login,
+        audience: PackageId,
+        binding: TokenBinding,
+        stepUp?: StepUp,
+    ): Promise<string | undefined> {
+        // delegate standard partition/access/lifetime bindings to the machine's long-lived cache
+        if (
+            binding.subject !== undefined ||
+            binding.grants !== undefined ||
+            binding.requested !== undefined ||
+            binding.credential !== undefined
+        ) {
+            return undefined;
+        }
+        const path = stepUp === undefined ? "token" : `token?${StepUp.query(stepUp).toString()}`;
+        const { token } = schema.object({ token: schema.string() }).parse(
+            await this.#read(person.row.id, path, "POST", {
+                audience,
+                binding: {
+                    ...(binding.partition === undefined ? {} : { partition: binding.partition }),
+                    ...(binding.access === undefined ? {} : { access: binding.access }),
+                    ...(binding.lifetime === undefined ? {} : { lifetime: binding.lifetime }),
+                },
+            }),
+        );
+
+        return token;
+    }
+
     /** Ask the machine to forget a signed-out login: its refresh token and its login here. */
     async forget(row: Login["row"]): Promise<void> {
         await this.#read(row.id, "forget", "POST");
@@ -62,10 +95,23 @@ export class LoopbackCredential implements LoginCredential {
     }
 
     /** Read what the machine answers below a login's path. */
-    async #read(login: string, path: string, method: "GET" | "POST"): Promise<unknown> {
+    async #read(
+        login: string,
+        path: string,
+        method: "GET" | "POST",
+        payload?: unknown,
+    ): Promise<unknown> {
         // call the machine as its owner
         const url = LoopbackCredential.url(login, path);
-        const response = await this.#loopback.fetch(new Request(url, { method }));
+        const options: RequestInit =
+            payload === undefined
+                ? { method }
+                : {
+                      method,
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify(payload),
+                  };
+        const response = await this.#loopback.fetch(new Request(url, options));
         const body: unknown = await response.json();
         if (!response.ok) {
             throw (

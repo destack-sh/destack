@@ -31,6 +31,8 @@ import type { EventStore } from "@destack/event/store";
 import { DistributionHost, distributionServer } from "@destack/update/server";
 import type { ComputerDevice } from "../device/device.ts";
 import type { NativeClient } from "@destack/account/native";
+import { PartitionId } from "@destack/access/token";
+import { PackageId } from "@destack/package";
 import { PEOPLE_PATH } from "../device/credential.ts";
 import { type Identifier, present, schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
@@ -312,9 +314,27 @@ export class ComputerServer {
         const login = await this.device.signedIn(loginId.data);
         const [kind] = target;
 
-        // answer the person's account token for this computer's programs
+        // answer the person's account or package token for this computer's programs
         if (kind === "token") {
             const stepUp = StepUp.ofQuery(new URL(request.url).searchParams);
+            if (request.method === "POST") {
+                const body = schema
+                    .object({
+                        audience: PackageId,
+                        binding: schema
+                            .object({
+                                partition: PartitionId.exactOptional(),
+                                access: schema.literal("read").exactOptional(),
+                                lifetime: schema.number().exactOptional(),
+                            })
+                            .exactOptional(),
+                    })
+                    .parse(await request.json());
+
+                return Response.json({
+                    token: await login.user.token(body.audience, body.binding ?? {}, stepUp),
+                });
+            }
 
             return Response.json({ token: await login.user.accountToken(stepUp) });
         }
