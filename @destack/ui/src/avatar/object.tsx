@@ -7,6 +7,7 @@ import {
     Boundary,
     Loading,
     ObjectLookupContext,
+    omit,
     Show,
     useContext,
     useLocale,
@@ -135,6 +136,13 @@ function Found(properties: {
     // follow how the object appears
     const appearance = useObjectAppearance(() => properties.reference);
 
+    // draw its icon without its color, which the disc has
+    const glyph = () => {
+        const shown = appearance();
+
+        return shown === undefined ? undefined : omit(shown, "color");
+    };
+
     // follow the object whose icon is a file
     const lookup = useContext(ObjectLookupContext);
     const image = () => {
@@ -172,6 +180,7 @@ function Found(properties: {
                 </Avatar>
             }
         >
+            {/* Icon in the label color, on a disc in the object's */}
             <Avatar
                 size={properties.size}
                 shape={properties.shape}
@@ -179,7 +188,7 @@ function Found(properties: {
                 xstyle={properties.xstyle}
             >
                 <AvatarFallback>
-                    <ObjectIcon reference={properties.reference} appearance={appearance()} />
+                    <ObjectIcon reference={properties.reference} appearance={glyph()} />
                 </AvatarFallback>
             </Avatar>
         </Show>

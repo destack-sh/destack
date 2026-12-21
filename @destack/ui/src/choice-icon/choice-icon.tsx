@@ -19,8 +19,9 @@ import { icons } from "../icon/icons.stylex.ts";
 
 /** The styles of an icon and of its color. */
 const styles = style.create({
-    // take the size its container sets, else the size of the text around it, as icons do
+    // take its container's size and color, else those of the text around it, as icons do
     glyph: {
+        color: "inherit",
         width: "1em",
         height: "1em",
         fontSize: icons.size,
