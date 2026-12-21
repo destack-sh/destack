@@ -9,9 +9,6 @@ import type { TrackedDefinition } from "../trait/tracked.ts";
 import { revision } from "../history/revision.ts";
 import type { RevisionKind, RevisionShare } from "../history/line.ts";
 
-/** A role granted to or revoked from a subject on an object. */
-export type Share = RevisionShare & { readonly kind: "grant" | "revoke" };
-
 /** The history of tracked objects: its required reads and the revisions changes record. */
 export const TrackedHistory = {
     /** List each tracked object whose activities nothing serves or whose reads lack history. */
@@ -74,7 +71,7 @@ export const TrackedHistory = {
             readonly after: Row;
             readonly changed: readonly string[];
             readonly contents: readonly string[];
-            readonly shares: readonly Share[];
+            readonly shares: readonly RevisionShare[];
             readonly from: LogPosition;
         },
     ): Promise<void> {
@@ -200,7 +197,7 @@ export const TrackedHistory = {
         context: MethodCall,
         parent: ObjectReference,
         object: ObjectType,
-        share: Share,
+        share: RevisionShare,
         from: LogPosition,
     ): Promise<void> {
         await context.write({
@@ -214,7 +211,7 @@ export const TrackedHistory = {
                     present(context.caller.subject, "the author of a tracked change"),
                 ),
                 actors: [...context.caller.actors],
-                kind: share.kind,
+                kind: share.after === null ? "revoke" : "grant",
                 startedAt: context.now,
                 endedAt: context.now,
                 from,
@@ -222,7 +219,7 @@ export const TrackedHistory = {
                 fields: {},
                 texts: [],
                 contents: [],
-                share: { relation: share.relation, subject: share.subject },
+                share,
                 changes: 1,
                 createdAt: context.now,
                 updatedAt: context.now,

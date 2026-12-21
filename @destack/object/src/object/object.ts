@@ -485,7 +485,12 @@ const DERIVED_NAMESPACE: Uuid = "9b6e4f12-7a3c-8d51-b2e8-4c0f6a9d3e57";
 export const ACCESS_KINDS: ReadonlySet<MethodKind> = new Set(["grant", "invite", "revoke"]);
 
 /** The kinds of the methods sharing an object's row through its relationships. */
-const SHARING_KINDS: ReadonlySet<MethodKind> = new Set(["grant", "revoke", "relationships"]);
+const SHARING_KINDS: ReadonlySet<MethodKind> = new Set([
+    "grant",
+    "revoke",
+    "relationships",
+    "link",
+]);
 
 /** The columns every event has beside its keys: scope, identity, time and data. */
 const EVENT_COLUMN_NAMES = ["scope", "id", "time", "data"] as const;
@@ -2372,13 +2377,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         if (session.kind === "create" || session.kind === "revert") {
             return [this.event(session.kind)];
         }
-        // write a share as its subject and role
+        // write a share as its subject and roles
         else if (session.kind === "grant" || session.kind === "revoke") {
-            const { relation, subject } = present(session.share, `the share of a ${session.kind}`);
-            if (!Shareable.isRole(relation)) {
-                throw new TypeError(`relation '${relation}' is invalid: a share records a role`);
+            const { subject, before, after } = present(
+                session.share,
+                `the share of a ${session.kind}`,
+            );
+
+            // write a role change from one role to another
+            if (before !== null && after !== null) {
+                const values = { before: ObjectType.#role(before), after: ObjectType.#role(after) };
+
+                return [{ kind: "grant", message: { ...REVISION_MESSAGES.role, values }, subject }];
             }
-            const role = Shareable.names[relation];
+            const role = ObjectType.#role(present(after ?? before, "a share's role"));
 
             // write the caller's own share as joining or leaving
             if (Subject.same(subject, session.caller)) {
@@ -2458,6 +2470,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const [head, ...tail]: RevisionLine[] = [...phases, ...changed, ...edited];
 
         return head === undefined ? [this.event("update")] : [head, ...tail];
+    }
+
+    /** Read a share's role by name. */
+    static #role(relation: string) {
+        if (!Shareable.isRole(relation)) {
+            throw new TypeError(`relation '${relation}' is invalid: a share records a role`);
+        }
+
+        return Shareable.names[relation];
     }
 
     /** Render a revision line as plain text, a structure's change as an edit of its field. */
