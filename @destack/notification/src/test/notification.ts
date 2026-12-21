@@ -2,7 +2,7 @@ import type { Crypto, Environment } from "@destack/environment";
 import * as account from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import type { TestPerson } from "@destack/account/test";
-import { asc, eq, Table } from "@destack/db";
+import { and, asc, eq, type SQL, Table } from "@destack/db";
 import type { Simulation, SimulatedClock } from "@destack/environment/simulation";
 import { CatalogSource, type LocaleTag } from "@destack/locale";
 import { type TestMailAnswer, TestMailTransport } from "@destack/mail/test";
@@ -23,17 +23,8 @@ import { type Call, RequestId, type Subject } from "@destack/sync";
 import { testHost } from "@destack/test/host";
 import germanCatalog from "../../locale/de.json" with { type: "json" };
 import { Inbox } from "../notification/inbox.ts";
-import {
-    changed,
-    mentioned,
-    reply,
-    thread,
-    notice,
-    Notification,
-    notification,
-    subscription,
-    summary,
-} from "../object/index.ts";
+import { ENGINE_RULES } from "../server/server.ts";
+import { notice, Notification, notification, subscription, summary } from "../object/index.ts";
 import notificationPackage from "../package.ts";
 import { NotificationServer } from "../server/server.ts";
 import {
@@ -284,7 +275,7 @@ export class TestNotification implements AsyncDisposable {
                     name: declared.name,
                     description: describeSetting(declared),
                 })),
-                ...[changed, mentioned, thread, reply].map((declared) => ({
+                ...ENGINE_RULES.map((declared) => ({
                     kind: "notification",
                     kindPackageId: notificationPackage.id,
                     name: declared.name,
@@ -337,8 +328,10 @@ export class TestNotification implements AsyncDisposable {
             }
         }
 
-        // serve again, as the machine does once installations change, and name the people their homes signed in and relate them as guests
+        // serve again
         await space.serve();
+
+        // name each person and invite them as a guest
         for (const name of PEOPLE) {
             const person = space.universe.person(TestNotification.#email(name));
             await person.client(accountPackage).user.update({
@@ -348,7 +341,7 @@ export class TestNotification implements AsyncDisposable {
             await TestNotification.#relate(space, person, "guest");
         }
 
-        // follow the people's profiles in the space before the tests notify them
+        // wait for the people's profiles
         await space.simulation.idle();
 
         return null;
@@ -542,12 +535,28 @@ export class TestNotification implements AsyncDisposable {
 
     /** Read the space's notices, by recipient and creation order. */
     async notices() {
+        return await this.#notices(eq(notice.table.scope, this.scope.spaceId));
+    }
+
+    /** Read a person's notices in the space, by creation order. */
+    async noticesOf(person: Person) {
         const { table } = notice;
 
+        return await this.#notices(
+            and(
+                eq(table.scope, this.scope.spaceId),
+                eq(table.recipientId, this.subject(person).id),
+            ),
+        );
+    }
+
+    /** Read the notices a condition selects, by recipient and creation order. */
+    async #notices(where: SQL) {
+        const { table } = notice;
         const rows = await this.space.database
             .select()
             .from(table)
-            .where(eq(table.scope, this.scope.spaceId))
+            .where(where)
             .orderBy(asc(table.recipientId), asc(table.createdAt), asc(table.id));
 
         return rows.map((row) => Table.record(table, row));

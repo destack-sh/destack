@@ -2,8 +2,8 @@ import { plural, argument, t } from "@destack/locale";
 import { defineNotification } from "../declare/notification.ts";
 
 /** A text starts to mention the recipient. */
-export const mentioned = defineNotification({
-    name: "mentioned",
+export const mention = defineNotification({
+    name: "mention",
     title: t.context("title")`Mentions`,
     description: t`Someone mentions you.`,
     interruption: "active",

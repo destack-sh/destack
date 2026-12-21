@@ -30,7 +30,7 @@ test("notify subscribers following all of each session of changes", async () => 
         await fixture.simulation.idle();
     };
     const notices = async () =>
-        (await fixture.notices()).map((row) => [
+        (await fixture.noticesOf("alice")).map((row) => [
             row.recipient.id,
             row.actor.id,
             row.name,
@@ -48,7 +48,7 @@ test("notify subscribers following all of each session of changes", async () => 
     await rename("Launch plan v1");
     expect([quiet, await notices(), await subscriptions()]).toEqual([
         [],
-        [[fixture.subject("alice").id, fixture.subject("bob").id, "changed", "Launch plan v1", 1]],
+        [[fixture.subject("alice").id, fixture.subject("bob").id, "change", "Launch plan v1", 1]],
         [
             [fixture.subject("alice").id, "author", "all"],
             [fixture.subject("bob").id, "participating", "participating"],
@@ -98,6 +98,6 @@ test("notify of changes to an untitled top outline", async () => {
     await fixture.simulation.idle();
 
     // expect the change noticed, with no host read for a top outline
-    const notices = (await fixture.notices()).map((row) => row.name);
-    expect(notices).toEqual(["changed"]);
+    const notices = (await fixture.noticesOf("alice")).map((row) => row.name);
+    expect(notices).toEqual(["change"]);
 });

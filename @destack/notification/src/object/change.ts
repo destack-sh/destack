@@ -2,8 +2,8 @@ import { argument, plural, t } from "@destack/locale";
 import { defineNotification } from "../declare/notification.ts";
 
 /** Someone changes an object the recipient follows with all activity. */
-export const changed = defineNotification({
-    name: "changed",
+export const change = defineNotification({
+    name: "change",
     title: t.context("title")`Changes`,
     description: t`Changes to things you follow.`,
     interruption: "passive",

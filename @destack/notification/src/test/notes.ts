@@ -58,7 +58,13 @@ export const document = defineObject(
         access: {
             relations: {
                 editor: { subjects: [principal.user] },
-                viewer: { subjects: [principal.user, principal.group.members("member")] },
+                viewer: {
+                    subjects: [
+                        principal.user,
+                        principal.group.members("member"),
+                        principal.contact,
+                    ],
+                },
             },
             permissions: {
                 read: union(relation("owner"), relation("editor"), relation("viewer")),
@@ -277,10 +283,10 @@ export const review = defineNotification(
 );
 
 /** A document's title changed, sent to its participants in a summary or at once. */
-export const change = defineNotification(
+export const edit = defineNotification(
     {
-        name: "change",
-        title: t`Changes`,
+        name: "edit",
+        title: t`Edits`,
         description: t`A document you follow changed.`,
         interruption: "active",
         content: { title: changed },
@@ -387,7 +393,7 @@ export const draftCreated = defineNotification(
 /** Every notification the documents application declares. */
 export const notifications = [
     review,
-    change,
+    edit,
     status,
     release,
     draftAssigned,

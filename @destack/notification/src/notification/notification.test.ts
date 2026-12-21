@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
-import { change, release, review, status } from "../test/notes.ts";
-import { changed, mentioned } from "../object/index.ts";
+import { edit, release, review, status } from "../test/notes.ts";
+import { change, mention } from "../object/index.ts";
 
 test("hold rules by revision kind and field", () => {
     // a field rule holds once the field changes to a value, and a creation sets every field
@@ -8,9 +8,9 @@ test("hold rules by revision kind and field", () => {
     const published = { state: { before: "publishing", after: "published" } };
     const failed = { state: { before: "publishing", after: "failed" } };
     expect([
-        change.holds({ kind: "update" }, renamed),
-        change.holds({ kind: "update" }, published),
-        change.holds({ kind: "create" }, { title: { before: null, after: "Plan" } }),
+        edit.holds({ kind: "update" }, renamed),
+        edit.holds({ kind: "update" }, published),
+        edit.holds({ kind: "create" }, { title: { before: null, after: "Plan" } }),
         review.holds({ kind: "create" }, {}),
         review.holds({ kind: "update" }, { reviewer: { before: "bob", after: null } }),
     ]).toEqual([true, false, true, false, false]);
@@ -25,9 +25,9 @@ test("hold rules by revision kind and field", () => {
 
     // the engine's rules hold for every update, and for any change
     expect([
-        changed.holds({ kind: "create" }, {}),
-        changed.holds({ kind: "update" }, renamed),
-        mentioned.holds({ kind: "create" }, {}),
-        mentioned.holds({ kind: "update" }, {}),
+        change.holds({ kind: "create" }, {}),
+        change.holds({ kind: "update" }, renamed),
+        mention.holds({ kind: "create" }, {}),
+        mention.holds({ kind: "update" }, {}),
     ]).toEqual([false, true, true, true]);
 });
