@@ -88,10 +88,12 @@ const styles = style.create({
         fontSize: { default: null, ":is([data-size=sm] > *)": "inherit" },
         overflowY: "auto",
     },
-    // drop the page's line margin
+    // drop the page's line margin, and write in the composer's size
     editor: {
         marginInline: 0,
         paddingInline: 0,
+        fontSize: "inherit",
+        lineHeight: "inherit",
     },
     header: {
         gridArea: "header",

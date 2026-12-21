@@ -96,20 +96,14 @@ const styles = style.create({
         flexGrow: 1,
         minWidth: 0,
     },
-    // show a thread's button over its card's corner while the person points at or works in it
+    // show a thread's buttons over its card's corner while the person points at or works in it
     corner: {
         position: "absolute",
         insetBlockStart: space[1],
         insetInlineEnd: space[1],
-        // cover the time under it, with the hover layer over the card's fill
+        display: "flex",
+        // cover the time under them, with each button's hover layer over the card's fill
         backgroundColor: color.muted,
-        backgroundImage: {
-            default: null,
-            ":hover": {
-                default: null,
-                [media.hover]: `linear-gradient(${color.hover}, ${color.hover})`,
-            },
-        },
         opacity: {
             default: null,
             [media.hover]: {
@@ -287,6 +281,9 @@ export function ActivityThreadCard(properties: {
         return threads === null || selection === null ? undefined : threads.quote(selection);
     };
 
+    // open the reply field on demand
+    const [isReplying, setReplying] = createSignal(false);
+
     // show the thread the person points at
     const isFocused = () => threads?.isFocused(properties.first) === true;
     const [card, setCard] = createSignal<HTMLDivElement>();
@@ -323,16 +320,29 @@ export function ActivityThreadCard(properties: {
                         </ActivityTime>
                         <Show when={threads?.isAnswerable() === true ? threads : undefined}>
                             {(verbs) => (
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    isIconOnly
-                                    xstyle={styles.corner}
-                                    aria-label={locale().render(t.context("action")`Resolve`)}
-                                    onClick={() => verbs().resolve(properties.first)}
-                                >
-                                    <Icon icon="check" />
-                                </Button>
+                                <div {...style.attrs(styles.corner)}>
+                                    {/* Reply */}
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        isIconOnly
+                                        aria-label={locale().render(t.context("action")`Reply`)}
+                                        onClick={() => setReplying(true)}
+                                    >
+                                        <Icon icon="reply" />
+                                    </Button>
+
+                                    {/* Resolve */}
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        isIconOnly
+                                        aria-label={locale().render(t.context("action")`Resolve`)}
+                                        onClick={() => verbs().resolve(properties.first)}
+                                    >
+                                        <Icon icon="check" />
+                                    </Button>
+                                </div>
                             )}
                         </Show>
                     </ActivityLine>
@@ -364,18 +374,34 @@ export function ActivityThreadCard(properties: {
                         )}
                     </For>
 
-                    {/* Reply field */}
-                    <Show when={threads?.isAnswerable() === true ? threads : undefined}>
+                    {/* Reply field, once asked */}
+                    <Show
+                        when={
+                            threads?.isAnswerable() === true && isReplying() ? threads : undefined
+                        }
+                    >
                         {(verbs) => (
                             <ActivityCommentForm
-                                onComment={(body) => verbs().reply(properties.first, body)}
+                                onComment={async (body) => {
+                                    await verbs().reply(properties.first, body);
+                                    setReplying(false);
+                                }}
                             >
-                                <div {...style.attrs(styles.reply, styles.answer)}>
+                                <div
+                                    {...style.attrs(styles.reply, styles.answer)}
+                                    onKeyDown={(event) => {
+                                        // close it on Escape
+                                        if (event.key === "Escape") {
+                                            setReplying(false);
+                                        }
+                                    }}
+                                >
                                     <ObjectAvatar reference={view().user} size="xs" />
                                     <ComposerFrame size="sm" variant="plain" xstyle={styles.field}>
                                         <ActivityCommentInput
                                             aria-label={locale().render(t.context("label")`Reply`)}
                                             placeholder={locale().render(t.context("label")`Reply`)}
+                                            autofocus
                                         />
                                         <ComposerAddon>
                                             <ComposerSubmit size="sm" />
