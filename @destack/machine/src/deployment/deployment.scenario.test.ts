@@ -1766,15 +1766,16 @@ test("keep a release serving past a failed migration", async () => {
         name: schema.string(),
         type: schema.string(),
         notnull: schema.number(),
+        dflt_value: schema.string().nullable(),
     });
     const columns = schema
         .array(pragma)
         .parse(
             await database.all(
-                sql`SELECT name, type, "notnull" FROM pragma_table_info('example__notes__note')`,
+                sql`SELECT name, type, "notnull", dflt_value FROM pragma_table_info('example__notes__note')`,
             ),
         );
-    const required = columns.filter((column) => column.notnull === 1);
+    const required = columns.filter((column) => column.notnull === 1 && column.dflt_value === null);
     const values = required.map((column) => (column.type === "INTEGER" ? 0 : `${column.name}-1`));
     const names = sql.join(
         required.map((column) => sql.identifier(column.name)),
