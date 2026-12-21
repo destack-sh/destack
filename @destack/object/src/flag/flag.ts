@@ -22,6 +22,7 @@ import { Markdown } from "../markdown/markdown.ts";
 import { Casing } from "../object/name.ts";
 import { ObjectType } from "../object/object.ts";
 import { ValueType } from "../presentation/value.ts";
+import type { RelationGraph } from "../query/query.ts";
 import { TextSpan } from "../sequence/mark.ts";
 import { OBJECT_SCHEMAS, Presentation } from "../trait/presentable.ts";
 
@@ -483,11 +484,19 @@ export class FlagSet {
     }
 
     /** Read a list's flags, one per scalar field people see. */
-    static filter(type: ObjectType): FlagSet {
+    static filter(type: ObjectType, relations: RelationGraph): FlagSet {
         const shown = new Set([...type.properties, ...Presentation.fields(type.presentation)]);
         const inputs = Object.entries(type.fields)
             .filter(([name, field]) => shown.has(name) && field.textSchema === undefined)
-            .map(([name, field]) => field.actionInput(field.relationAt(name), "optional").as(name));
+            .map(([name, field]) =>
+                field
+                    .actionInput(
+                        field.relationAt(name),
+                        "optional",
+                        relations.valueType(type, name),
+                    )
+                    .as(name),
+            );
 
         return FlagSet.of(type, inputs, "each");
     }
@@ -582,28 +591,32 @@ export class FlagSet {
      *
      * `@me` is the person, days are their local midnight, and dates apply to time and date fields.
      */
-    filter(context?: FlagContext): FilterOptions {
+    static options(
+        type: ObjectType,
+        relations: RelationGraph,
+        context?: FlagContext,
+    ): FilterOptions {
         // read the fields' kinds, which writing a filter takes alone
         const fields: FilterOptions = {
-            fields: new Set(this.type.table[TABLE].fields),
+            fields: new Set([...type.table[TABLE].fields, ...Object.keys(type.rollups)]),
             maps: new Set(
-                Object.entries(this.type.fields).flatMap(([name, field]) =>
+                Object.entries(type.fields).flatMap(([name, field]) =>
                     field.type === "json" ? [name] : [],
                 ),
             ),
             references: new Set(
-                Object.entries(this.type.fields).flatMap(([name, field]) =>
+                Object.entries(type.fields).flatMap(([name, field]) =>
                     field.reference === "object" ? [name] : [],
                 ),
             ),
             texts: new Set(
-                Object.keys(this.type.fields).filter((name) => {
-                    const type = this.type.valueType(name);
+                Object.keys(type.fields).filter((name) => {
+                    const valueType = relations.valueType(type, name);
 
-                    return type.kind === "text" && type.form !== "identifier";
+                    return valueType.kind === "text" && valueType.form !== "identifier";
                 }),
             ),
-            isSearched: this.type.definition.searchable !== undefined,
+            isSearched: type.definition.searchable !== undefined,
         };
 
         // read the named values and the literals where the command runs
@@ -613,8 +626,13 @@ export class FlagSet {
                   ...fields,
                   values: namedValues(context),
                   convert: (path, literal) =>
-                      path.length === 1 && this.type.fields[nth(path, 0)] !== undefined
-                          ? literalOf(this.type.valueType(nth(path, 0)), path, literal, context)
+                      path.length === 1 && type.fields[nth(path, 0)] !== undefined
+                          ? literalOf(
+                                relations.valueType(type, nth(path, 0)),
+                                path,
+                                literal,
+                                context,
+                            )
                           : literal,
               };
     }

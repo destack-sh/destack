@@ -13,6 +13,7 @@ import { presentable } from "../trait/presentable.ts";
 import { RICH_TEXT } from "../sequence/rich.ts";
 import { templated } from "../trait/templated.ts";
 import { space } from "../test/space.ts";
+import { RelationGraph } from "../query/query.ts";
 import { type FlagContext, FlagSet } from "./flag.ts";
 
 /** A task with a person assigned, a due time, a start date, a priority and a state. */
@@ -337,7 +338,8 @@ test("take a cover image from a file beside its focus", async () => {
 });
 
 test("filter lists by flags", async () => {
-    const flags = FlagSet.filter(task);
+    const relations = new RelationGraph([task]);
+    const flags = FlagSet.filter(task, relations);
     const context = contextOf();
 
     // offer the fields a person sees, enumerations as choices and people by their handle
@@ -373,7 +375,10 @@ test("filter lists by flags", async () => {
 
     // read a filter's weekdays as the coming ones, today included
     expect(
-        Filter.parse("due < @friday OR due = @tuesday OR due > @monday", flags.filter(context)),
+        Filter.parse(
+            "due < @friday OR due = @tuesday OR due > @monday",
+            FlagSet.options(task, relations, context),
+        ),
     ).toEqual({
         OR: [{ due: { lt: day(10, 9) } }, { due: day(10, 6) }, { due: { gt: day(10, 12) } }],
     });
@@ -433,7 +438,8 @@ test("build input from flags", async () => {
 test("read relative days in the person's time zone", async () => {
     // set the clock to 23:30 UTC on 24 October 2026, the 25th in Zurich, whose offset falls from +2 to +1 that night
     const context = contextOf({ now: Date.UTC(2026, 9, 24, 23, 30), timeZone: "Europe/Zurich" });
-    const { values } = FlagSet.filter(task).filter(context);
+    const relations = new RelationGraph([task]);
+    const { values } = FlagSet.options(task, relations, context);
     const flags = FlagSet.method(task, "create");
 
     // start each day at Zurich's midnight, and read a day as its local date
@@ -475,7 +481,54 @@ test("read an identifier by the key of its object", async () => {
     });
 });
 
+test("filter by the health of the last report", async () => {
+    // declare a project whose health its last report gives
+    const access = {
+        permissions: { read: relation("owner"), write: relation("owner") },
+        reserved: ["read", "write"],
+    } as const;
+    const project = defineObject({
+        name: "project",
+        plural: "projects",
+        title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            health: field
+                .rollup("last", "reports", { column: "health", by: "createdAt" })
+                .labeled(t.context("label")`health`),
+        },
+        traits: [presentable({ title: "title", properties: ["health"] })],
+        access,
+    });
+    const report = defineObject({
+        name: "report",
+        plural: "reports",
+        title: t`${plural(argument("count"), { one: "report", other: "reports" })}`,
+        scope: space,
+        fields: {
+            project: field.reference(project),
+            health: field.enum(["onTrack", "offTrack"]),
+        },
+        access,
+    });
+
+    // read the flag and the filter as the report's choices
+    const relations = new RelationGraph([project, report]);
+    const flags = FlagSet.filter(project, relations);
+    expect({
+        usage: usages(flags).find(([name]) => name === "health"),
+        condition: await flags.condition({ health: "offTrack" }, contextOf()),
+        filter: Filter.parse("health:offTrack", FlagSet.options(project, relations, contextOf())),
+    }).toEqual({
+        usage: ["health", "Health: onTrack, offTrack", "onTrack|offTrack|null"],
+        condition: [{ health: "offTrack" }],
+        filter: { health: "offTrack" },
+    });
+});
+
 test("read short and ISO 8601 durations", async () => {
+    const relations = new RelationGraph([chore]);
     const flags = FlagSet.method(chore, "create");
     const context = contextOf();
 
@@ -486,7 +539,7 @@ test("read short and ISO 8601 durations", async () => {
         await flags.parse({ estimate: "PT45S" }, context),
         flags.format({ estimate: 5_400_000 }, context),
         await roundTrip(flags, { estimate: 172_845_000 }, context),
-        Filter.parse("estimate > 1h", FlagSet.filter(chore).filter(context)),
+        Filter.parse("estimate > 1h", FlagSet.options(chore, relations, context)),
     ]).toEqual([
         { estimate: 5_400_000 },
         { estimate: 5_400_000 },
@@ -523,7 +576,10 @@ test("take a person by handle, @me or null", async () => {
         me: await flags.parse({ owner: "@me" }, context),
         cleared: await flags.parse({ owner: "null" }, context),
         words: flags.format({ owner: principal.user.reference("universe", "user-1") }, context),
-        conditions: await FlagSet.filter(card).condition({ owner: "@ben,@me,null" }, context),
+        conditions: await FlagSet.filter(card, new RelationGraph([card])).condition(
+            { owner: "@ben,@me,null" },
+            context,
+        ),
     }).toEqual({
         found: { title: "Ship", owner: BEN },
         me: { owner: principal.user.reference("universe", "user-1") },
