@@ -126,9 +126,14 @@ test("store predefined rows", async () => {
     });
 });
 
-test("predefine the owner role", () => {
+test("predefine the share roles", () => {
     // read the roles' predefined rows, and declare roles with separate rows
-    expect(role.predefined.map((row) => row["id"])).toEqual([Role.OWNER]);
+    expect(role.predefined.map((row) => row["id"])).toEqual([
+        Role.OWNER,
+        Role.VIEWER,
+        Role.COMMENTER,
+        Role.EDITOR,
+    ]);
     const mapping = ObjectPolicy.readMapping(accessRole);
     expect(() =>
         defineObject({

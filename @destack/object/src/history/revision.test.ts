@@ -13,7 +13,7 @@ import { definePackage } from "../declare/package.ts";
 import { RequestId, Scope, Subject } from "@destack/sync";
 import { ObjectRemote } from "../client/index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { anyone, principal, relation, through, union } from "@destack/access";
+import { anyone, principal, relation, through, union, Role } from "@destack/access";
 import { asc, defineDatabase, Expression, type LogPosition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { present, schema, type Identifier } from "@destack/schema";
@@ -59,26 +59,13 @@ const page = defineObject(
         title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
         scope: space,
         fields: {
-            owner: field.reference(principal.user).caller().hidden(),
             title: field.string().labeled(t.context("label")`title`),
             body: field.string().labeled(t.context("label")`body`),
         },
         attachments: [checkpoint.attach({ by: "write" })],
-        access: {
-            relations: {
-                editor: { subjects: [user, anyone.all()] },
-                viewer: { subjects: [user] },
-            },
-            permissions: {
-                read: union(relation("owner"), relation("editor"), relation("viewer")),
-                write: union(relation("owner"), relation("editor")),
-                manage: relation("owner"),
-            },
-            reserved: ["manage"],
-        },
         traits: [
             presentable({ title: "title" }),
-            shareable({ by: "manage" }),
+            shareable({ isPublic: true }),
             tracked({ by: "write" }),
         ],
     },
@@ -202,7 +189,7 @@ test("group and revert revisions", async () => {
     await at(1 * MINUTE);
     await call(page, "grant", {
         id: created.id,
-        relation: "editor",
+        role: Role.EDITOR,
         subject: principal.user.reference("universe", users.bob),
     });
     await call(page, "update", { id: created.id, body: "outline" });
@@ -237,6 +224,7 @@ test("group and revert revisions", async () => {
                 owner: { before: null, after: principal.user.reference("universe", users.alice) },
                 title: { before: null, after: "Plan" },
                 body: { before: null, after: "draft" },
+                inheritance: { before: null, after: "inherit" },
             },
             changes: 1,
         },
@@ -360,7 +348,7 @@ test("write each revision as lines of its labeled fields", async () => {
     await call(page, "update", { id: created.id, title: "Roadmap", body: "" });
     await at(60 * MINUTE);
     const bob = principal.user.reference("universe", users.bob);
-    const granted = await call(page, "grant", { id: created.id, relation: "editor", subject: bob });
+    const granted = await call(page, "grant", { id: created.id, role: Role.EDITOR, subject: bob });
     await at(90 * MINUTE);
     await call(page, "update", { id: created.id, body: "notes" });
     await at(120 * MINUTE);
@@ -432,7 +420,7 @@ test("record a link share as a grant to anyone", async () => {
     const everyone = anyone.reference("*", "*");
     await call(page, "grant", {
         id: created.id,
-        relation: "editor",
+        role: Role.EDITOR,
         subject: everyone,
         isLink: true,
     });
@@ -445,7 +433,7 @@ test("record a link share as a grant to anyone", async () => {
         .lines(present(share, "the link's revision"), {})
         .map((line) => page.render(line, {}, localization, () => "anyone with the link"));
     expect([share?.share, texts]).toEqual([
-        { subject: everyone, before: null, after: "editor" },
+        { subject: everyone, before: null, after: Role.EDITOR },
         [`shared with ${isolate("anyone with the link")} as ${isolate("editor")}`],
     ]);
 });
@@ -454,8 +442,8 @@ test("write a role change as one share revision", async () => {
     const { call } = await servePages();
     const created = await call(page, "create", { title: "Plan", body: "draft" });
     const bob = principal.user.reference("universe", users.bob);
-    await call(page, "grant", { id: created.id, relation: "viewer", subject: bob });
-    await call(page, "grant", { id: created.id, relation: "editor", subject: bob });
+    await call(page, "grant", { id: created.id, role: Role.VIEWER, subject: bob });
+    await call(page, "grant", { id: created.id, role: Role.EDITOR, subject: bob });
 
     // record the grant, then the change from commenter to editor
     const listed = await call(revision, "list", {});
@@ -468,8 +456,8 @@ test("write a role change as one share revision", async () => {
     );
     expect([shares.map((each) => [each.kind, each.share]), texts]).toEqual([
         [
-            ["grant", { subject: bob, before: null, after: "viewer" }],
-            ["grant", { subject: bob, before: "viewer", after: "editor" }],
+            ["grant", { subject: bob, before: null, after: Role.VIEWER }],
+            ["grant", { subject: bob, before: Role.VIEWER, after: Role.EDITOR }],
         ],
         [
             [`shared with ${isolate("Bob")} as ${isolate("viewer")}`],
@@ -482,7 +470,7 @@ test("write the caller's own share as joining and leaving", async () => {
     const { call } = await servePages();
     const created = await call(page, "create", { title: "Plan", body: "draft" });
     const bob = principal.user.reference("universe", users.bob);
-    await call(page, "grant", { id: created.id, relation: "editor", subject: bob });
+    await call(page, "grant", { id: created.id, role: Role.EDITOR, subject: bob });
 
     // read the grant as one the caller made for itself, then as its revoke
     const listed = await call(revision, "list", {});
@@ -490,9 +478,15 @@ test("write the caller's own share as joining and leaving", async () => {
         listed.items.find((each) => each.kind === "grant"),
         "the grant",
     );
-    const own = { ...grant, share: { subject: grant.caller, before: null, after: "editor" } };
+    const own = {
+        ...grant,
+        share: { subject: grant.caller, before: null, after: Role.EDITOR },
+    };
     const left = { ...grant, kind: "revoke" as const };
-    const leaving = { ...left, share: { subject: grant.caller, before: "editor", after: null } };
+    const leaving = {
+        ...left,
+        share: { subject: grant.caller, before: Role.EDITOR, after: null },
+    };
     const localization = Localization.of("en", [], { timeZone: "UTC" });
     const texts = [own, leaving].map((each) =>
         page.lines(each, {}).map((line) => page.render(line, {}, localization, () => "")),

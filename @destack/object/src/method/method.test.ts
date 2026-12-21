@@ -49,6 +49,7 @@ import {
     accessInvitation,
     Invitation,
     INVITATION_LIFETIME_MILLISECONDS,
+    Role,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -906,7 +907,7 @@ test("page invitations", async () => {
                             title: "Ship the plan",
                             relationship: {
                                 object,
-                                relation: "viewer",
+                                role: Role.VIEWER,
                                 subject: principal.user.reference("universe", id),
                                 expiresAt: null,
                             },

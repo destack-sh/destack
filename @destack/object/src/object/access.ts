@@ -13,7 +13,7 @@ import {
 } from "@destack/access";
 import type { PackageVersion, PackageId } from "@destack/package";
 import { Field } from "../field/field.ts";
-import { Roles } from "../trait/shareable.ts";
+import { Shareable } from "../trait/shareable.ts";
 import { derivePermissions, type TraitObject, type TraitPolicy } from "../trait/trait.ts";
 import { Casing } from "./name.ts";
 import { AccessName, ObjectReference, ObjectTypeReference, Scope, Subject } from "@destack/sync";
@@ -486,7 +486,9 @@ export const ObjectPolicy = {
 
         // combine the represented, declared and trait rules
         const { relations, permissions, derived, policies } = rules;
-        const gate = Roles.gate(definition);
+        const gate = Shareable.gate(definition);
+        const roles = Shareable.of(definition);
+        const limit = Shareable.limit(definition);
 
         return new Policy(represented?.package ?? owner, {
             name: definition.name,
@@ -520,6 +522,8 @@ export const ObjectPolicy = {
                 ? {}
                 : { relationships: { read: definition.shareable.read } }),
             ...(definition.reserved === undefined ? {} : { reserved: definition.reserved }),
+            ...(roles === undefined ? {} : { roles: { isPublic: roles.isPublic === true } }),
+            ...(limit === undefined ? {} : { limit }),
             ...(definition.elevated === undefined ? {} : { elevated: definition.elevated }),
             ...(definition.suspended === undefined ? {} : { suspended: definition.suspended }),
             ...(definition.moving === undefined ? {} : { moving: definition.moving }),

@@ -1,5 +1,14 @@
 import { expect, test } from "@destack/test";
-import { none, permission, principal, relation, through, union } from "@destack/access";
+import {
+    intersection,
+    none,
+    permission,
+    principal,
+    relation,
+    resource,
+    through,
+    union,
+} from "@destack/access";
 import { defineObject, field, nested, shareable } from "../index.ts";
 import { space } from "../test/space.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -17,9 +26,25 @@ const board = defineObject(
     (method) => ({ update: method.update() }),
 );
 
-/** Grant a permission through each of some relations. */
-function holders(...relations: string[]): ReturnType<typeof relation>[] {
-    return relations.map((name) => relation(name));
+/** Derive each permission from the owner and the same inherited permission. */
+function derived(inherit: (name: string) => ReturnType<typeof through>[]) {
+    // take inherited access only while the object inherits
+    const gated = (name: string) =>
+        inherit(name).length === 0
+            ? []
+            : [intersection(resource({ inheritance: { eq: "inherit" } }), union(...inherit(name)))];
+    const managers = through("scope", "manage");
+
+    return {
+        read: union(relation("owner"), ...gated("read"), permission("write")),
+        comment: union(relation("owner"), ...gated("comment")),
+        write: union(relation("owner"), ...gated("write"), permission("manage")),
+        share: union(relation("owner"), ...gated("share"), permission("manage")),
+        manage: union(relation("owner"), ...gated("manage"), managers),
+        list: permission("read"),
+        create: permission("write"),
+        delete: permission("write"),
+    };
 }
 
 test("derive inherited role permissions", () => {
@@ -62,17 +87,6 @@ test("derive inherited role permissions", () => {
         }),
     );
 
-    // derive each permission from its holders and the same inherited permission
-    const derived = (inherit: (name: string) => ReturnType<typeof through>[]) => ({
-        member: union(...holders("owner", "editor", "commenter", "viewer"), ...inherit("member")),
-        read: union(...holders("commenter", "viewer"), ...inherit("read"), permission("write")),
-        comment: union(...holders("owner", "editor", "commenter"), ...inherit("comment")),
-        write: union(...holders("editor"), ...inherit("write"), permission("manage")),
-        manage: union(...holders("owner"), ...inherit("manage")),
-        list: permission("read"),
-        create: permission("write"),
-        delete: permission("write"),
-    });
     expect([
         card.policy.definition.permissions,
         sheet.policy.definition.permissions,
@@ -89,14 +103,9 @@ test("derive inherited role permissions", () => {
         },
         {
             ...derived(() => []),
-            manage: union(...holders("owner"), through("scope", "manage")),
-            read: union(
-                ...holders("commenter", "viewer"),
-                relation("auditor"),
-                permission("write"),
-            ),
+            read: union(relation("owner"), relation("auditor"), permission("write")),
         },
-        ["auditor", "commenter", "editor", "owner", "scope", "viewer"],
-        ["createdBy", "updatedBy", "parent", "owner", "starred"],
+        ["auditor", "owner", "scope"],
+        ["createdBy", "updatedBy", "parent", "owner", "inheritance", "starred"],
     ]);
 });

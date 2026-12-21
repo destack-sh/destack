@@ -126,12 +126,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "Restaurar {$objects}?"
         },
-        "197ahj9qeasaq": {
-            "source": "Can comment",
-            "context": "label",
-            "locations": ["src/trait/shareable.ts"],
-            "translation": "Pode comentar"
-        },
         "1a04y0ydjjhis": {
             "source": "revoked access to {$objects}",
             "locations": ["src/method/message.ts"],
@@ -207,6 +201,12 @@
             "source": "Could not edit {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "Não foi possível editar {$objects}"
+        },
+        "1ccy3e2srd934": {
+            "source": "Only people listed here",
+            "context": "option",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Apenas as pessoas listadas aqui"
         },
         "1cdmczhv5dhme": {
             "source": "“{$title}”",
@@ -397,6 +397,12 @@
             "context": "action",
             "locations": ["src/object/object.ts"],
             "translation": "Alterar {$field}"
+        },
+        "1oyxytsdxaaph": {
+            "source": "access",
+            "context": "label",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "acesso"
         },
         "1pawgnjspccs4": {
             "source": [
@@ -605,7 +611,7 @@
         "22941slrx6j9": {
             "source": "viewer",
             "context": "label",
-            "locations": ["src/trait/shareable.ts"],
+            "locations": ["src/history/line.ts"],
             "translation": "leitor"
         },
         "22c9eb8cf8ixw": {
@@ -891,7 +897,7 @@
         "2kdjm2xxlha7u": {
             "source": "editor",
             "context": "label",
-            "locations": ["src/trait/record.ts", "src/trait/shareable.ts"],
+            "locations": ["src/history/line.ts", "src/trait/record.ts"],
             "translation": "editor"
         },
         "2kf3uwlkc4wzm": {
@@ -932,12 +938,6 @@
             "context": "action",
             "locations": ["src/access/grant.ts"],
             "translation": "Revogar"
-        },
-        "2mvmkmijl6b5u": {
-            "source": "Owner",
-            "context": "label",
-            "locations": ["src/trait/shareable.ts"],
-            "translation": "Proprietário"
         },
         "2mwbgdl41a7mv": {
             "source": "archived {$objects}",
@@ -1425,12 +1425,6 @@
             "locations": ["src/comment/comment.ts", "src/trait/record.ts"],
             "translation": "autor"
         },
-        "3kim9z872xjq4": {
-            "source": "Can view",
-            "context": "label",
-            "locations": ["src/trait/shareable.ts"],
-            "translation": "Pode ver"
-        },
         "3lb31w0wwap9v": {
             "source": "Remove link",
             "context": "action",
@@ -1446,7 +1440,7 @@
         "3m1wq1i3irgyq": {
             "source": "owner",
             "context": "label",
-            "locations": ["src/trait/shareable.ts"],
+            "locations": ["src/history/line.ts", "src/trait/shareable.ts"],
             "translation": "proprietário"
         },
         "3m54fevbmgmr6": {
@@ -1524,12 +1518,6 @@
             "context": "label",
             "locations": ["src/review/review.ts"],
             "translation": "classificação"
-        },
-        "3viqqg20455o5": {
-            "source": "Can edit",
-            "context": "label",
-            "locations": ["src/trait/shareable.ts"],
-            "translation": "Pode editar"
         },
         "3w5alc5ei3jwt": {
             "source": "the next 30 days",
@@ -1812,6 +1800,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "A ação não se aplica aqui."
         },
+        "k78i5xinzc4e": {
+            "source": "Everyone with access above",
+            "context": "option",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Todos com acesso acima"
+        },
         "kroqwh3400wa": {
             "source": "Release consumer",
             "context": "action",
@@ -1866,7 +1860,7 @@
         "rd91b4ebrf87": {
             "source": "commenter",
             "context": "label",
-            "locations": ["src/trait/shareable.ts"],
+            "locations": ["src/history/line.ts"],
             "translation": "comentador"
         },
         "s1ius4ccl8o2": {

@@ -2983,7 +2983,7 @@ test("derive shared partition roles", () => {
             ["relationships", "grant", "revoke"].includes(name),
         ),
     }).toEqual({
-        relations: ["commenter", "editor", "owner", "scope", "viewer"],
+        relations: ["owner", "scope"],
         sharing: [],
     });
 

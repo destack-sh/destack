@@ -283,8 +283,17 @@ test("define, set and query properties", async () => {
             ["low", ["Acme"]],
         ],
         offered: {
-            filters: ["Owner", "Author", "Editor", "Priority", "Renewal", "Renews", "Text"],
-            sorts: ["properties.renews", "createdAt", "updatedAt"],
+            filters: [
+                "Owner",
+                "Access",
+                "Author",
+                "Editor",
+                "Priority",
+                "Renewal",
+                "Renews",
+                "Text",
+            ],
+            sorts: ["inheritance", "properties.renews", "createdAt", "updatedAt"],
             groupings: ["properties.priority"],
         },
         shown: {

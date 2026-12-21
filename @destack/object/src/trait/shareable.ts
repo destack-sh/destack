@@ -1,16 +1,19 @@
 import * as access from "@destack/access";
 import {
     type AccessExpression,
-    anyone,
+    intersection,
     permission,
     principal,
     relation,
+    resource,
     through,
     union,
     Invitation,
     LinkSecret,
     Relationship,
+    type SharePermission,
 } from "@destack/access";
+import type { Condition } from "@destack/db";
 import type { ObjectReference } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import { schema } from "@destack/schema";
@@ -52,36 +55,29 @@ import {
     type ObjectType,
 } from "../object/object.ts";
 import { type TraitPermission, type Erasure, type TraitBehavior, callableTrait } from "./trait.ts";
-/** The roles, lowest first: viewer, commenter, editor and owner. */
-const ROLES = ["viewer", "commenter", "editor", "owner"] as const;
-
-/** The title of each role. */
-const ROLE_TITLES: { readonly [Name in (typeof ROLES)[number]]: Message } = {
-    viewer: t.context("label")`Can view`,
-    commenter: t.context("label")`Can comment`,
-    editor: t.context("label")`Can edit`,
-    owner: t.context("label")`Owner`,
+/** The permissions that give a role permission beside the roles: managers share. */
+const IMPLIED: Readonly<Partial<Record<SharePermission, readonly SharePermission[]>>> = {
+    share: ["manage"],
 };
 
-/** The name of each role in a sentence, such as "shared with Ada as editor". */
-const ROLE_NAMES: { readonly [Name in (typeof ROLES)[number]]: Message } = {
-    viewer: t.context("label")`viewer`,
-    commenter: t.context("label")`commenter`,
-    editor: t.context("label")`editor`,
-    owner: t.context("label")`owner`,
-};
+/** Whether an object takes the access of its parent and scopes, or only its own. */
+const INHERITANCE = field
+    .enum({
+        inherit: { title: t.context("option")`Everyone with access above`, icon: "users" },
+        limit: { title: t.context("option")`Only people listed here`, icon: "lock" },
+    })
+    .default("inherit")
+    .guardWrite("manage")
+    .labeled(t.context("label")`access`, "lock");
 
-/** The permissions the roles grant. */
-const ROLE_PERMISSIONS = ["member", "read", "comment", "write", "manage"] as const;
+/** The objects that take only their own access. */
+const LIMITED = { inheritance: { eq: "limit" } } as const;
 
-/** The roles granting each permission directly, highest first; verb nesting grants the rest. */
-const HOLDERS: { readonly [Name in RolePermission]: readonly (typeof ROLES)[number][] } = {
-    member: ["owner", "editor", "commenter", "viewer"],
-    read: ["commenter", "viewer"],
-    comment: ["owner", "editor", "commenter"],
-    write: ["editor"],
-    manage: ["owner"],
-};
+/** The objects that take the access of their parent and scopes. */
+const INHERITING = { inheritance: { eq: "inherit" } } as const;
+
+/** The tree roots that take the access of their scopes. */
+const ROOTED = { "parent-id": { isNull: true }, inheritance: { eq: "inherit" } } as const;
 
 /** The methods sharing derives from an object's grant permission. */
 export type ShareableMethodMap<Grant> = [Grant] extends [string]
@@ -102,11 +98,8 @@ export type ShareableType = ObjectType<
     Omit<ObjectConfiguration, "methods"> & { readonly methods: ShareableMethodMap<string> }
 >;
 
-/** A permission the roles grant: membership, read, comment, edit or manage. */
-export type RolePermission = (typeof ROLE_PERMISSIONS)[number];
-
-/** Sharing through the roles: owners, editors, commenters and viewers, shared by `manage`. */
-export interface RolesDefinition {
+/** Sharing through the share roles: owners, editors, commenters and viewers. */
+export interface ShareRoles {
     /** Whether anyone may have the roles below owner, as Drive's general access and links allow. */
     readonly isPublic?: true;
 }
@@ -114,7 +107,7 @@ export interface RolesDefinition {
 /** How callers share objects: through roles, or separate relations by permission, and who sees. */
 export type ShareableDefinition<Permission extends string = string> = (
     | TraitPermission<Permission>
-    | RolesDefinition
+    | ShareRoles
 ) & {
     /** The permission whose holders see the objects' relationships, `read` by default. */
     readonly read?: Permission;
@@ -130,190 +123,29 @@ export interface ShareableOptions {
     readonly isPartition: boolean;
 }
 
-/** The sharing permission: the definition's, `manage` through roles, or undefined. */
+/** The sharing permission: the definition's, `share` through roles, or undefined. */
 export type SharingGateOf<Sharing> = [Sharing] extends [TraitPermission<infer Permission>]
     ? Permission
-    : [Sharing] extends [RolesDefinition]
-      ? "manage"
+    : [Sharing] extends [ShareRoles]
+      ? "share"
       : undefined;
 
 /** The permissions the roles grant when objects are shared through them, none otherwise. */
-export type RolePermissionsOf<Sharing> = [Sharing] extends [TraitPermission]
+export type SharePermissionsOf<Sharing> = [Sharing] extends [TraitPermission]
     ? never
-    : [Sharing] extends [RolesDefinition]
-      ? RolePermission
+    : [Sharing] extends [ShareRoles]
+      ? SharePermission
       : never;
 
-/** The owner field the roles add to objects that are not scopes, none otherwise. */
-export type RoleFieldsOf<Sharing, IsScope> = [RolePermissionsOf<Sharing>] extends [never]
+/** The fields the roles add to objects that are not scopes: an owner and the inheritance switch. */
+export type ShareFieldsOf<Sharing, IsScope> = [SharePermissionsOf<Sharing>] extends [never]
     ? {}
     : IsScope extends true
       ? {}
-      : { readonly owner: ReturnType<ReturnType<typeof field.subject>["caller"]> };
-
-/** The object roles: owners, editors, commenters and viewers, each with lower roles' rights. */
-export const Roles = {
-    /** Read a definition's sharing roles, absent if it shares otherwise or not at all. */
-    of(definition: Pick<ObjectDefinition, "shareable">): RolesDefinition | undefined {
-        const sharing = definition.shareable;
-
-        return sharing === undefined || "by" in sharing ? undefined : sharing;
-    },
-
-    /** Read a definition's sharing permission: its declared one, or `manage` through the roles. */
-    gate(definition: Pick<ObjectDefinition, "shareable">): string | undefined {
-        // share nothing without sharing
-        const sharing = definition.shareable;
-        if (sharing === undefined) {
-            return undefined;
-        }
-
-        return "by" in sharing ? sharing.by : "manage";
-    },
-
-    /** Add the owner, the roles' relations and permissions to a role-shared definition. */
-    expand<Definition extends ObjectDefinition>(
-        definition: Definition,
-    ): Erasure<Definition, "fields" | "relations" | "permissions"> {
-        // leave a definition shared otherwise
-        const roles = Roles.of(definition);
-        if (roles === undefined) {
-            return definition;
-        }
-
-        // refuse bare permission names
-        const permissions = definition.permissions ?? {};
-        if (ObjectPermissions.isList(permissions)) {
-            throw new TypeError(
-                `object '${definition.name}' shares through roles, so it must declare its permissions as expressions`,
-            );
-        }
-        const declared = permissions;
-
-        // refuse the relations the roles define, and an owner field with no subject
-        const owner = Object.entries(definition.fields ?? {}).find(
-            ([property, candidate]) => candidate.relationAt(property) === "owner",
-        )?.[1];
-        const taken = [
-            ...(owner !== undefined && owner.type !== "subject" ? ["owner"] : []),
-            ...ROLES.filter((name) => Object.hasOwn(definition.relations ?? {}, name)),
-        ];
-        if (taken.length > 0) {
-            throw new TypeError(
-                `object '${definition.name}' shares through roles and cannot declare '${taken.join(", ")}'`,
-            );
-        }
-
-        // relate users, installations, agents and group members through the roles
-        const subjects = [
-            principal.user,
-            principal.installation,
-            principal.agent,
-            principal.group.members("member"),
-        ];
-
-        // allow contacts and anyone
-        const contacted = [...subjects, principal.contact];
-        const shared = roles.isPublic === true ? [...contacted, anyone.all()] : contacted;
-        const relations: Record<string, ObjectRelationInput> = {
-            ...(definition.isScope === true ? { owner: { subjects } } : {}),
-            editor: { subjects: shared },
-            commenter: { subjects: shared },
-            viewer: { subjects: shared },
+      : {
+            readonly owner: ReturnType<ReturnType<typeof field.subject>["caller"]>;
+            readonly inheritance: typeof INHERITANCE;
         };
-
-        return {
-            ...definition,
-            fields:
-                definition.isScope === true || owner !== undefined
-                    ? (definition.fields ?? {})
-                    : {
-                          owner: field
-                              .subject()
-                              .caller()
-                              .labeled(t.context("label")`owner`),
-                          ...definition.fields,
-                      },
-            relations: { ...definition.relations, ...relations },
-            permissions: { ...declared, ...Roles.permissions(definition, declared) },
-        };
-    },
-
-    /** Derive each permission: granting roles on the object, the parent's or scopes' same one. */
-    permissions(
-        definition: ObjectDefinition,
-        declared: Readonly<Record<string, AccessExpression>>,
-    ): Readonly<Record<string, AccessExpression>> {
-        // grant each permission through the roles at or above its role, highest first
-        const names = ROLE_PERMISSIONS;
-
-        // widen each by what the definition adds
-        const added = (name: RolePermission) =>
-            declared[name] === undefined ? [] : [declared[name]];
-
-        // inherit from each enclosing scope shared through the roles
-        const enclosing = (name: RolePermission) =>
-            Roles.scopes(definition).map((scope) => through(scope.name, name));
-
-        // inherit the roles of every ancestor of a tree and of the enclosing scopes
-        const parent = definition.nested?.in;
-        if (parent === "self") {
-            return Object.fromEntries(
-                names.flatMap((name) => [
-                    [
-                        `${name}-direct`,
-                        union(...Roles.holders(name), ...added(name), ...Roles.managers(name)),
-                    ],
-                    [
-                        name,
-                        union(
-                            permission(`${name}-direct`),
-                            through("parent", `${name}-direct`, true),
-                            ...enclosing(name),
-                        ),
-                    ],
-                ]),
-            );
-        }
-
-        // inherit from the parent, or else from the scopes
-        const inherited = (name: RolePermission) =>
-            parent !== undefined && parent !== "any" ? [through("parent", name)] : enclosing(name);
-
-        // add the scope's managers at the top type
-        return Object.fromEntries(
-            names.map((name) => [
-                name,
-                union(
-                    ...Roles.holders(name),
-                    ...inherited(name),
-                    ...added(name),
-                    ...(inherited(name).length === 0 ? Roles.managers(name) : []),
-                ),
-            ]),
-        );
-    },
-
-    /** List the relations of the roles granting a permission, highest first. */
-    holders(name: RolePermission): readonly AccessExpression[] {
-        return HOLDERS[name].map((role) => relation(role));
-    },
-
-    /** List the scope's managers for manage alone, as they manage any object's sharing. */
-    managers(name: RolePermission): readonly AccessExpression[] {
-        return name === "manage" ? [through("scope", "manage")] : [];
-    },
-
-    /** List the scope types enclosing a definition's objects that share through the roles. */
-    scopes(definition: ObjectDefinition): readonly ObjectType[] {
-        return [definition.scope ?? []]
-            .flat()
-            .filter(
-                (scope): scope is ObjectType =>
-                    typeof scope !== "string" && "roles" in scope && scope.roles !== undefined,
-            );
-    },
-};
 
 /** Objects callers share through relationships and invitations. */
 const shareableTrait: TraitBehavior<ShareableOptions> = {
@@ -337,7 +169,7 @@ const shareableTrait: TraitBehavior<ShareableOptions> = {
     ],
     options: (definition) => {
         // derive the sharing gate where the roles give one
-        const grant = Roles.gate(definition);
+        const grant = Shareable.gate(definition);
         const isPartition =
             definition.partition === true || definition.represents?.definition.partition === true;
 
@@ -399,23 +231,202 @@ type SharingConfiguration = {
 
 /** The context of a sharing method. */
 type SharingContext = MethodCall<SharingConfiguration>;
-/** The shareable methods' handlers: sharing an object and paging its relationships. */
+
+/** Sharing: the share roles' fields and permissions, and the methods that share an object. */
 export const Shareable = {
     /** Report whether a type shares its objects through relationships and invitations. */
     is(object: ObjectType): object is ShareableType {
         return object.has(shareable);
     },
 
-    /** The roles an object is shared through, lowest first. */
-    roles: ROLES,
-    /** The title of each role. */
-    titles: ROLE_TITLES,
-    /** The name of each role in a sentence. */
-    names: ROLE_NAMES,
+    /** Read a definition's sharing roles, absent if it shares otherwise or not at all. */
+    of(definition: Pick<ObjectDefinition, "shareable">): ShareRoles | undefined {
+        const sharing = definition.shareable;
 
-    /** Decide whether a relation is one of the roles. */
-    isRole(name: string): name is (typeof ROLES)[number] {
-        return ROLES.some((role) => role === name);
+        return sharing === undefined || "by" in sharing ? undefined : sharing;
+    },
+
+    /** Read a definition's sharing permission: its declared one, or `share` through the roles. */
+    gate(definition: Pick<ObjectDefinition, "shareable">): string | undefined {
+        // share nothing without sharing
+        const sharing = definition.shareable;
+        if (sharing === undefined) {
+            return undefined;
+        }
+
+        return "by" in sharing ? sharing.by : "share";
+    },
+
+    /** Add the owner, the roles' relations and permissions to a role-shared definition. */
+    expand<Definition extends ObjectDefinition>(
+        definition: Definition,
+    ): Erasure<Definition, "fields" | "relations" | "permissions" | "reserved" | "attributes"> {
+        // leave a definition shared otherwise
+        const roles = Shareable.of(definition);
+        if (roles === undefined) {
+            return definition;
+        }
+
+        // refuse bare permission names
+        const permissions = definition.permissions ?? {};
+        if (ObjectPermissions.isList(permissions)) {
+            throw new TypeError(
+                `object '${definition.name}' shares through roles, so it must declare its permissions as expressions`,
+            );
+        }
+        const declared = permissions;
+
+        // refuse an owner field with no subject
+        const owner = Object.entries(definition.fields ?? {}).find(
+            ([property, candidate]) => candidate.relationAt(property) === "owner",
+        )?.[1];
+        if (owner !== undefined && owner.type !== "subject") {
+            throw new TypeError(
+                `object '${definition.name}' shares through roles and cannot declare 'owner'`,
+            );
+        }
+
+        // relate a scope's owners: users, installations, agents and group members
+        const subjects = [
+            principal.user,
+            principal.installation,
+            principal.agent,
+            principal.group.members("member"),
+        ];
+        const relations: Record<string, ObjectRelationInput> =
+            definition.isScope === true ? { owner: { subjects } } : {};
+
+        // add the switch between inherited and limited access, except on scopes, which always inherit
+        const isTree = definition.nested?.in === "self";
+        const isScope = definition.isScope === true;
+        const inheritance = isScope ? {} : { inheritance: INHERITANCE };
+
+        return {
+            ...definition,
+            fields:
+                definition.isScope === true || owner !== undefined
+                    ? { ...inheritance, ...definition.fields }
+                    : {
+                          owner: field
+                              .subject()
+                              .caller()
+                              .labeled(t.context("label")`owner`),
+                          ...inheritance,
+                          ...definition.fields,
+                      },
+            attributes: {
+                ...definition.attributes,
+                ...(isScope ? {} : { inheritance: "string" }),
+                ...(isTree ? { "parent-id": "string" } : {}),
+            },
+            relations: { ...definition.relations, ...relations },
+            permissions: { ...declared, ...Shareable.permissions(definition, declared) },
+            reserved: [
+                ...(definition.reserved ?? []),
+                ...(definition.nested?.in === "self"
+                    ? access.SHARE_PERMISSIONS.map((name) => `${name}-direct`)
+                    : []),
+            ],
+        };
+    },
+
+    /** Derive each permission: granting roles on the object, the parent's or scopes' same one. */
+    permissions(
+        definition: ObjectDefinition,
+        declared: Readonly<Record<string, AccessExpression>>,
+    ): Readonly<Record<string, AccessExpression>> {
+        // grant each permission through the roles at or above its role, highest first
+        const names = access.SHARE_PERMISSIONS;
+
+        // widen each by what the definition adds
+        const added = (name: SharePermission) =>
+            declared[name] === undefined ? [] : [declared[name]];
+
+        // inherit from each enclosing scope shared through the roles
+        const enclosing = (name: SharePermission) =>
+            Shareable.scopes(definition).map((scope) => through(scope.name, name));
+
+        // take inherited access only where the objects match a condition
+        const gated = (where: Condition, inherited: readonly AccessExpression[]) =>
+            definition.isScope === true
+                ? inherited
+                : inherited.length === 0
+                  ? []
+                  : [intersection(resource(where), union(...inherited))];
+
+        // inherit the roles of every ancestor of a tree up to a limited one, and the scopes at a root
+        const parent = definition.nested?.in;
+        if (parent === "self") {
+            return Object.fromEntries(
+                names.flatMap((name) => [
+                    [
+                        `${name}-direct`,
+                        union(
+                            relation("owner"),
+                            ...added(name),
+                            ...Shareable.managers(name),
+                            ...gated(ROOTED, enclosing(name)),
+                        ),
+                    ],
+                    [
+                        name,
+                        union(
+                            permission(`${name}-direct`),
+                            through("parent", `${name}-direct`, true),
+                            ...(IMPLIED[name] ?? []).map((each) => permission(each)),
+                        ),
+                    ],
+                ]),
+            );
+        }
+
+        // inherit from the parent, or else from the scopes, unless limited
+        const inherited = (name: SharePermission) =>
+            parent !== undefined && parent !== "any" ? [through("parent", name)] : enclosing(name);
+
+        // keep the scope's managers on every object and on a top scope
+        const isManaged = definition.isScope !== true || inherited("manage").length === 0;
+
+        return Object.fromEntries(
+            names.map((name) => [
+                name,
+                union(
+                    relation("owner"),
+                    ...gated(INHERITING, inherited(name)),
+                    ...added(name),
+                    ...(IMPLIED[name] ?? []).map((each) => permission(each)),
+                    ...(isManaged ? Shareable.managers(name) : []),
+                ),
+            ]),
+        );
+    },
+
+    /** Read the objects of a type that take only the roles on themselves, absent for none. */
+    limit(definition: ObjectDefinition): Condition | undefined {
+        // limit the declared objects, and on a role-shared type but a scope, the limited ones
+        const isLimiting = Shareable.of(definition) !== undefined && definition.isScope !== true;
+        const limits = [
+            ...(definition.limit === undefined ? [] : [definition.limit]),
+            ...(isLimiting ? [LIMITED] : []),
+        ];
+        const [only] = limits;
+
+        return limits.length > 1 ? { OR: limits } : only;
+    },
+
+    /** List the scope's managers for manage alone, as they manage any object's sharing. */
+    managers(name: SharePermission): readonly AccessExpression[] {
+        return name === "manage" ? [through("scope", "manage")] : [];
+    },
+
+    /** List the scope types enclosing a definition's objects that share through the roles. */
+    scopes(definition: ObjectDefinition): readonly ObjectType[] {
+        return [definition.scope ?? []]
+            .flat()
+            .filter(
+                (scope): scope is ObjectType =>
+                    typeof scope !== "string" && "roles" in scope && scope.roles !== undefined,
+            );
     },
 
     /** Read a grant through exactly one declared relation or role, refusing both or neither. */
@@ -544,11 +555,7 @@ export const Shareable = {
                         request.object,
                         { subject: request.subject },
                     );
-                    const role = rows.find(
-                        (row) =>
-                            row.roleId !== null ||
-                            (row.relation !== null && Shareable.isRole(row.relation)),
-                    );
+                    const role = rows.find((row) => row.roleId !== null);
 
                     return role === undefined
                         ? Relationship.grant(request, call.authorization)

@@ -21,6 +21,8 @@ import {
     AccessContext,
     Caller,
     AccessError,
+    Role,
+    anyone,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { defineDatabase, eq, Expression, Table } from "@destack/db";
@@ -1163,11 +1165,28 @@ test("share move and sync notes", async () => {
         "grant is invalid: must have exactly one relation or role",
     ]);
 
+    // refuse a link on a notebook, which is not public
+    expect(
+        await refusal(
+            alice.notebook.grant({
+                spaceId,
+                id: research.id,
+                role: Role.VIEWER,
+                subject: anyone.reference("*", "*"),
+                isLink: true,
+            }),
+        ),
+    ).toEqual([
+        "BAD_REQUEST",
+        "WILDCARD_ROLE_INVALID",
+        "role binding is invalid: only a share role on a public type binds to a wildcard",
+    ]);
+
     // share the notebook: its notes follow, loose notes stay private
     await alice.notebook.grant({
         spaceId,
         id: research.id,
-        relation: "editor",
+        role: Role.EDITOR,
         subject: principal.user.reference("universe", users.bob),
     });
     const listTitles = async () =>
@@ -1245,7 +1264,7 @@ test("share move and sync notes", async () => {
             alice.note.grant({
                 spaceId,
                 id: loose.id,
-                relation: "viewer",
+                role: Role.VIEWER,
                 subject: principal.user.reference("universe", users.bob),
             }),
         ),
@@ -1380,7 +1399,7 @@ test("queue and rebase offline writes", async () => {
     await alice.notebook.grant({
         spaceId,
         id: book.id,
-        relation: "viewer",
+        role: Role.VIEWER,
         subject: principal.user.reference("universe", users.bob),
     });
     bob.online();
@@ -2186,7 +2205,7 @@ test("decide checks from replicated access", async () => {
     const granted = await alice.notebook.grant({
         spaceId,
         id: research.id,
-        relation: "editor",
+        role: Role.EDITOR,
         subject: principal.user.reference("universe", users.bob),
     });
     await device.waitFor(checks, [true, true, false]);
@@ -2229,7 +2248,7 @@ test("decide group checks on the device", async () => {
     await alice.notebook.grant({
         spaceId,
         id: research.id,
-        relation: "editor",
+        role: Role.EDITOR,
         subject: team,
     });
 
@@ -2421,7 +2440,7 @@ test("restart only on relevant access changes", async () => {
         await alice.notebook.grant({
             spaceId,
             id: research.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: principal.user.reference("universe", user),
         });
     await share(users.carol);
@@ -2470,13 +2489,13 @@ test("show relationships to readers only", async () => {
         name: "Research",
     });
     for (const [user, role] of [
-        [users.bob, "editor"],
-        [users.carol, "viewer"],
+        [users.bob, Role.EDITOR],
+        [users.carol, Role.VIEWER],
     ] as const) {
         await alice.notebook.grant({
             spaceId,
             id: research.id,
-            relation: role,
+            role,
             subject: principal.user.reference("universe", user),
         });
     }
@@ -2486,7 +2505,7 @@ test("show relationships to readers only", async () => {
         (await caller.notebook.relationships({ spaceId, id: research.id })).items
             .map(
                 (item) =>
-                    `${"relation" in item ? item.relation : item.role}:${userName(item.subject.id)}`,
+                    `${"role" in item ? Role.predefined(item.role)?.name : item.relation}:${userName(item.subject.id)}`,
             )
             .toSorted();
     expect([await listed(alice), await listed(bob), await listed(carol)]).toEqual([

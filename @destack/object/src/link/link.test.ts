@@ -1,4 +1,4 @@
-import { PRESENT, principal } from "@destack/access";
+import { PRESENT, principal, Role } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
 import { TaskGroup } from "@destack/environment";
@@ -445,7 +445,7 @@ test("read backlinks and live presentations through PRESENT", async () => {
     await alice.relationship.create({
         scope,
         object: ticketReference,
-        relation: "viewer",
+        role: Role.VIEWER,
         subject: principal.user.reference(Scope.universe.id, users.bob),
     });
 
@@ -534,6 +534,7 @@ test("read backlinks and live presentations through PRESENT", async () => {
             body: [],
             summary: [],
             owner: null,
+            inheritance: "inherit",
             labels: null,
             revision: null,
             createdAt: null,

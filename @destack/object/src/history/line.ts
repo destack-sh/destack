@@ -1,6 +1,8 @@
 import { argument, type Message, t } from "@destack/locale";
 import { type JsonValue, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
+import { type PredefinedRole, Role } from "@destack/access";
+import { present } from "@destack/schema";
 
 /** What a revision did to its object: created, changed, restored, shared or stopped sharing it. */
 export const REVISION_KINDS = ["create", "update", "revert", "grant", "revoke"] as const;
@@ -38,15 +40,33 @@ export type RevisionLine =
           readonly subject: Subject;
       };
 
-/** A share: a subject's role before and after. */
-export const RevisionShare = schema.object({
-    /** The person or agent shared with, or anyone with the link. */
-    subject: Subject,
-    /** The role before, null for a new share. */
-    before: schema.string().nullable(),
-    /** The role after, null for a revoke. */
-    after: schema.string().nullable(),
-});
+/** The word for each predefined role in a revision line, such as "shared with Ada as editor". */
+const ROLE_TERMS: { readonly [Name in PredefinedRole["name"]]: Message } = {
+    owner: t.context("label")`owner`,
+    viewer: t.context("label")`viewer`,
+    commenter: t.context("label")`commenter`,
+    editor: t.context("label")`editor`,
+};
+
+/** A share: a subject's predefined role before and after. */
+export const RevisionShare = Object.assign(
+    schema.object({
+        /** The person or agent shared with, or anyone with the link. */
+        subject: Subject,
+        /** The role before, null for a new share. */
+        before: schema.identifier("role").nullable(),
+        /** The role after, null for a revoke. */
+        after: schema.identifier("role").nullable(),
+    }),
+    {
+        /** Read the word for a predefined role in a revision line, such as "editor". */
+        term(id: string): Message {
+            const role = present(Role.predefined(id), `the predefined role '${id}'`);
+
+            return ROLE_TERMS[role.name];
+        },
+    },
+);
 /** The share a grant or revoke revision records. */
 export type RevisionShare = schema.Infer<typeof RevisionShare>;
 

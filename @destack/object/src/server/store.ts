@@ -34,6 +34,7 @@ import {
     type Explanation,
     accessRelationship,
     Relationship,
+    Role,
 } from "@destack/access";
 // NOTE #Cleanup: fold object's Authorization into access's, or name it for what it adds, to drop this import
 import * as accessControl from "@destack/access";
@@ -178,7 +179,6 @@ import { Outbox, type OutboxOptions } from "./outbox.ts";
 import { ACTION_KIND } from "../declare/description.ts";
 import { TrackedHistory } from "./tracked.ts";
 import type { RevisionShare } from "../history/line.ts";
-import { Shareable } from "../trait/shareable.ts";
 import { Settlement } from "./settlement.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Execution } from "../method/execution.ts";
@@ -6481,30 +6481,32 @@ export class ObjectStore {
 
     /** Read a relationship change as a share. */
     static #share(reference: ObjectReference, change: RowChange): RevisionShare[] {
-        // read each side's direct role on this object
+        // read each side's share role on this object
         const role = (row: Row | null) => {
             // skip a missing side
             if (row === null) {
                 return undefined;
             }
             const relationship = Relationship.decode(Table.record(accessRelationship, row));
-            const isShare =
-                "relation" in relationship &&
-                ObjectReference.key(relationship.object) === ObjectReference.key(reference) &&
-                Shareable.isRole(relationship.relation);
+            const predefined =
+                "role" in relationship ? Role.predefined(relationship.role) : undefined;
+            const isOwn =
+                ObjectReference.key(relationship.object) === ObjectReference.key(reference);
 
-            return isShare ? relationship : undefined;
+            return predefined === undefined || !isOwn
+                ? undefined
+                : { subject: relationship.subject, role: predefined.id };
         };
         const before = role(change.before);
         const after = role(change.after);
 
         // skip a change without a role
         const subject = (after ?? before)?.subject;
-        if (subject === undefined || before?.relation === after?.relation) {
+        if (subject === undefined || before?.role === after?.role) {
             return [];
         }
 
-        return [{ subject, before: before?.relation ?? null, after: after?.relation ?? null }];
+        return [{ subject, before: before?.role ?? null, after: after?.role ?? null }];
     }
 
     /** List the content relations of an object whose rows the call's transaction wrote. */

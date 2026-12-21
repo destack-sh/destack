@@ -1,8 +1,10 @@
 import type { FamilyFailure } from "@destack/error";
+import type { SharePermission } from "@destack/access";
 import type { RelationGraph } from "../query/query.ts";
 import {
     type FieldRevision,
     REVISION_MESSAGES,
+    RevisionShare,
     type RevisionLine,
     type RevisionKind,
 } from "../history/line.ts";
@@ -195,11 +197,9 @@ import type { ObjectNesting } from "../display/nesting.ts";
 import type { ChoiceValue, Outcome } from "../field/choice.ts";
 import { published, type PublishedDefinition } from "../trait/published.ts";
 import {
-    type RoleFieldsOf,
-    type RolePermission,
-    type RolePermissionsOf,
-    Roles,
-    type RolesDefinition,
+    type ShareFieldsOf,
+    type SharePermissionsOf,
+    type ShareRoles,
     shareable,
     Shareable,
     type ShareableDefinition,
@@ -709,6 +709,8 @@ export interface ObjectDefinition<
     readonly permissions?: ObjectPermissions<Permissions>;
     /** Permissions only their expressions grant, never roles. */
     readonly reserved?: readonly NoInfer<Granted>[];
+    /** The objects that take only the roles bound on themselves, not their containers'. */
+    readonly limit?: Condition;
     /** Sensitive permissions that apply only after the authentication each requires. */
     readonly elevated?: Readonly<Partial<Record<NoInfer<Granted>, Elevation>>>;
     /** The permission every column but the identity and the shown columns needs. */
@@ -843,7 +845,7 @@ type ObjectDerived<Configuration extends ObjectConfiguration> = {
     /** The parent of nested objects. */
     readonly parent: () => ObjectParent;
     /** The roles the objects are shared through. */
-    readonly roles: () => RolesDefinition | undefined;
+    readonly roles: () => ShareRoles | undefined;
     /** How pickers, mentions and titles show the objects. */
     readonly presentation: () => Presentation;
     /** How the objects are ordered among their siblings. */
@@ -1129,7 +1131,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** The roles the objects are shared through, if they are shared through roles. */
-    get roles(): RolesDefinition | undefined {
+    get roles(): ShareRoles | undefined {
         return this.derived.roles();
     }
 
@@ -2387,11 +2389,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
             // write a role change from one role to another
             if (before !== null && after !== null) {
-                const values = { before: ObjectType.#role(before), after: ObjectType.#role(after) };
+                const values = {
+                    before: RevisionShare.term(before),
+                    after: RevisionShare.term(after),
+                };
 
                 return [{ kind: "grant", message: { ...REVISION_MESSAGES.role, values }, subject }];
             }
-            const role = ObjectType.#role(present(after ?? before, "a share's role"));
+            const role = RevisionShare.term(present(after ?? before, "a share's role"));
 
             // write the caller's own share as joining or leaving
             if (Subject.same(subject, session.caller)) {
@@ -2471,15 +2476,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const [head, ...tail]: RevisionLine[] = [...phases, ...changed, ...edited];
 
         return head === undefined ? [this.event("update")] : [head, ...tail];
-    }
-
-    /** Read a share's role by name. */
-    static #role(relation: string) {
-        if (!Shareable.isRole(relation)) {
-            throw new TypeError(`relation '${relation}' is invalid: a share records a role`);
-        }
-
-        return Shareable.names[relation];
     }
 
     /** Render a revision line as plain text, a structure's change as an edit of its field. */
@@ -5401,7 +5397,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ),
             matchers: once(() => type.#matchers()),
             parent: once(() => ObjectType.#nestedParent(type, withMethods())),
-            roles: once(() => Roles.of(type.declared)),
+            roles: once(() => Shareable.of(type.declared)),
             presentation: once(() => Presentable.of(type.declared)),
             ordering: once(() => Orderable.of(type.declared)),
             numbering: once(() => Numbered.of(type.declared)),
@@ -5943,7 +5939,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             Numbered.expand(
                 Orderable.expand(
                     Presentable.expand(
-                        Roles.expand(
+                        Shareable.expand(
                             Provisioned.expand({
                                 ...written,
                                 ...(built === undefined ? {} : { methods: built }),
@@ -6313,11 +6309,11 @@ type DeclaredPermissions<Definition> = Definition extends {
 
 /** The options that reference permissions, typed by the permissions a definition grants. */
 type Checked<Definition extends ObjectDefinition> = ObjectTraits<
-    DefinedPermissions<Definition> | RolePermission
+    DefinedPermissions<Definition> | SharePermission
 > & {
     /** The parent, adding objects by one of its permissions. */
     readonly nested?: NestedDefinition<
-        DefinedPermissions<Definition> | RolePermission,
+        DefinedPermissions<Definition> | SharePermission,
         Option<Definition, "nested"> extends {
             readonly in: infer Parent extends ObjectType | "self" | "any";
         }
@@ -6326,6 +6322,8 @@ type Checked<Definition extends ObjectDefinition> = ObjectTraits<
     >;
     /** Permissions only their expressions grant, never roles. */
     readonly reserved?: readonly DefinedPermissions<Definition>[];
+    /** The objects that take only the roles bound on themselves, not their containers'. */
+    readonly limit?: Condition;
     /** Sensitive permissions that apply only after the authentication each requires. */
     readonly elevated?: Readonly<Partial<Record<DefinedPermissions<Definition>, Elevation>>>;
     /** Permissions available while the object's scope is suspended. */
@@ -6398,7 +6396,7 @@ type DefinedTraits<Definition> = DefinitionTraits<Definition> &
 
 /** The fields a definition's objects have: its fields, and those of its sharing, kind, traits. */
 type DefinedFields<Definition extends ObjectDefinition> = NonNullable<Definition["fields"]> &
-    RoleFieldsOf<Option<Definition, "shareable">, Option<Definition, "isScope", false>> &
+    ShareFieldsOf<Option<Definition, "shareable">, Option<Definition, "isScope", false>> &
     ProvisionedFieldsOf<Option<Definition, "provisioned">> &
     PresentationFieldsOf<Option<Definition, "presentable">> &
     OrderedFieldsOf<Option<Definition, "orderable">> &
@@ -6418,7 +6416,7 @@ type StateTimesOf<Fields> = {
 /** The permissions a definition's objects have. */
 type DefinedPermissions<Definition> =
     | DeclaredPermissions<Definition>
-    | RolePermissionsOf<Option<Definition, "shareable">>
+    | SharePermissionsOf<Option<Definition, "shareable">>
     | ProvisionedPermissionOf<Option<Definition, "provisioned">>
     | TraitPermissionsOf<DefinedTraits<Definition>>
     | ("write" extends DeclaredPermissions<Definition> ? "create" | "delete" : never);
@@ -6612,6 +6610,8 @@ export interface ObjectAccess {
     readonly relations?: NonNullable<ObjectDefinition["relations"]>;
     /** Permissions only their expressions grant, never roles. */
     readonly reserved?: NonNullable<ObjectDefinition["reserved"]>;
+    /** The objects that take only the roles bound on themselves, not their containers'. */
+    readonly limit?: NonNullable<ObjectDefinition["limit"]>;
     /** An access type whose identity the objects take. */
     readonly represents?: NonNullable<ObjectDefinition["represents"]>;
     /** Sensitive permissions that apply only after the authentication each requires. */

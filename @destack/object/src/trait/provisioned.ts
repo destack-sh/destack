@@ -22,7 +22,7 @@ import type { Condition } from "../object/status.ts";
 import type { ObjectTable } from "../object/table.ts";
 import type { ControlledMethodMap } from "./controlled.ts";
 import { CONSUMER } from "./bindable.ts";
-import type { RolePermission } from "./shareable.ts";
+import type { SharePermission } from "@destack/access";
 import type { Erasure } from "./trait.ts";
 
 import type { Kind, Provisioning } from "@destack/package";
@@ -151,7 +151,7 @@ export type Resource = SelectRecord<ResourceTable<"space">>;
 /** The permission every resource takes, none for other objects. */
 export type ProvisionedPermissionOf<Provisioned> = [Provisioned] extends [undefined]
     ? never
-    : "write" | RolePermission;
+    : "write" | SharePermission;
 
 /** The traits every resource takes, none for other objects. */
 export type ProvisionedTraitsOf<Provisioned> = [Provisioned] extends [undefined]
