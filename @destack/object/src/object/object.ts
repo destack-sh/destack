@@ -2104,7 +2104,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             (each) =>
                 each.rows.length > 0 ||
                 (each.value !== null &&
-                    layout.hasEmptyGroups === true &&
+                    Layout.showsEmptyGroups(layout) &&
                     !field.isArchived(each.value)),
         );
 

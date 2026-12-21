@@ -39,7 +39,7 @@ const layoutShape = schema.object({
     orderBy: OrderBy.schema.exactOptional(),
     /** The fields grouping the objects, outer first, such as status then assignee. */
     groupBy: schema.array(schema.string().min(1)).readonly().exactOptional(),
-    /** Whether the groups without objects show. */
+    /** Whether the groups without objects show, the display's default when absent. */
     hasEmptyGroups: schema.boolean().exactOptional(),
     /** How the children of objects show, none when absent. */
     children: ObjectChildren.exactOptional(),
@@ -234,6 +234,11 @@ export const Layout = Object.assign(layoutSchema, {
     /** Read the first field a layout groups by, refusing a layout grouping none. */
     by(layout: Layout): string {
         return present(layout.groupBy?.[0], `the field layout '${layout.name}' groups by`);
+    },
+
+    /** Report whether a layout shows the groups without objects, as a board does by default. */
+    showsEmptyGroups(layout: Layout): boolean {
+        return layout.hasEmptyGroups ?? layout.display.kind === "board";
     },
 
     /** Refuse a layout whose board groups its objects by no field. */

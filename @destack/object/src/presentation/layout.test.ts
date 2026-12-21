@@ -42,6 +42,29 @@ test("chain no field for the one group of every object", () => {
     expect(ObjectGroup.all([]).chain).toEqual([]);
 });
 
+test("show empty groups on a board by default", () => {
+    // read each display without the option, then with it off and on
+    const shown = (["board", "list"] as const).map((kind) => {
+        const layout = Layout.parse({
+            name: "all",
+            title: t`All`,
+            groupBy: ["status"],
+            display: { kind },
+        });
+
+        return [
+            Layout.showsEmptyGroups(layout),
+            Layout.showsEmptyGroups({ ...layout, hasEmptyGroups: false }),
+            Layout.showsEmptyGroups({ ...layout, hasEmptyGroups: true }),
+        ];
+    });
+
+    expect(shown).toEqual([
+        [true, false, true],
+        [false, false, true],
+    ]);
+});
+
 test("arrange a layout in place of its own arrangement", () => {
     // read the layout's own arrangement, then a person's without grouping or folds
     const layout = Layout.parse({
