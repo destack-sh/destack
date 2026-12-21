@@ -487,6 +487,40 @@ export class Figure {
         return new Figure(shapes);
     }
 
+    /** Drop the bodies a region covers, and shorten its strokes. */
+    clear(region: Region, island: number): Figure {
+        const shapes = this.shapes.flatMap((shape): Shape[] => {
+            // drop each body whose four sides the region covers
+            if (shape.fill === "body") {
+                const subpaths = shape.path.subpaths.filter((subpath) => {
+                    // find the middle of each side
+                    const [left, top, right, bottom] = new Path([subpath]).bounds();
+                    const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+                    const sides: readonly Point[] = [
+                        [x, top],
+                        [right, y],
+                        [x, bottom],
+                        [left, y],
+                    ];
+
+                    return !sides.every(region);
+                });
+
+                return subpaths.length === 0 ? [] : [{ ...shape, path: new Path(subpaths) }];
+            }
+            // shorten a stroke
+            else if (shape.fill === "stroke" && !shape.isSolid) {
+                return [{ ...shape, path: shape.path.cut(region, island) }];
+            }
+            // leave the rest
+            else {
+                return [shape];
+            }
+        });
+
+        return new Figure(shapes);
+    }
+
     /** Draw the filled version with its cuts masked out, or none without a body. */
     filled(mask: string): string | undefined {
         // find the bodies and the shapes apart from them, else draw no filled version

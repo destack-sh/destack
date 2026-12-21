@@ -1346,18 +1346,27 @@ export class Rule {
         // clear the corner out of the base and set the mark there
         else if (recipe.kind === "corner") {
             const disc = `<path d="${circle(...CORNER.center, CORNER.clear)}" fill="#000" stroke="none"/>`;
+            const cleared = Figure.read(body(recipe.base))
+                .clear(Region.around(CORNER.center, CORNER.clear), ISLAND)
+                .filled(`cut-${recipe.base}`);
 
             return (
-                behind(base, mask, disc) +
+                behind(cleared ?? base, mask, disc) +
                 placed(markOf(recipe.mark, body), CORNER.center, CORNER_SCALE)
             );
         }
         // cut the mark out of the filled container or frame
         else {
-            const { center, scale } = inner(recipe);
+            const { center, scale, clear } = inner(recipe);
             const mark = black(placed(markOf(recipe.mark, body), center, scale));
 
-            return `${Figure.mask(mask, mark)}<g mask="url(#${mask})">${base}</g>`;
+            // fill the room the outline clears
+            const room =
+                clear === 0
+                    ? ""
+                    : `<path d="${circle(...center, clear)}" fill="currentColor" stroke="none"/>`;
+
+            return `${Figure.mask(mask, mark)}<g mask="url(#${mask})">${base}${room}</g>`;
         }
     }
 }
