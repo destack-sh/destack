@@ -24,6 +24,7 @@ import {
     field,
     grant,
     Package,
+    role,
     type ObjectType,
 } from "@destack/object";
 import type { ObjectConnection } from "@destack/object/client";
@@ -288,9 +289,8 @@ export async function openServed<Input, Output>(
     });
     for (const user of [alice, bob]) {
         await access.relationship.create({
-            scope: served.scope,
             object: scope,
-            role: member.id,
+            role: role.reference(member.scope, member.id),
             subject: user,
         });
     }

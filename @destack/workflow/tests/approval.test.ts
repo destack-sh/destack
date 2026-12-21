@@ -4,7 +4,7 @@ import { RequestId, Scope } from "@destack/sync";
 import { AccessContext, Caller, principal } from "@destack/access";
 import objectPackage from "@destack/object/package";
 import { expect, single, test } from "@destack/test";
-import { type Approval, approval, grantRequest } from "@destack/object";
+import { type Approval, approval, grantRequest, role } from "@destack/object";
 import { defineWorkflow } from "@destack/workflow";
 import {
     actor,
@@ -332,9 +332,8 @@ test("ask the space for a role's approval", async () => {
         ],
     });
     await access.relationship.create({
-        scope: spaceId,
         object: principal.space.reference(Scope.universe.id, spaceId),
-        role: reviewed.id,
+        role: role.reference(reviewed.scope, reviewed.id),
         subject: bob,
     });
     await fixture.grant(bob, fixture.served.store.as(release.run).subject, [
