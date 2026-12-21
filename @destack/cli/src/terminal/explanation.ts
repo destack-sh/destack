@@ -19,7 +19,7 @@ const FAILURES: Readonly<Record<TupleFailure, string>> = {
     role: "the role does not grant it",
     pending: "not accepted yet",
     expired: "expired",
-    linkSecret: "needs the link",
+    linkDigest: "needs the link",
     arrow: "the path to it is not active",
 };
 
