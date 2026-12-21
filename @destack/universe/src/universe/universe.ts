@@ -2,7 +2,13 @@ import { AccessContext } from "@destack/access";
 import { type TokenVerifier } from "@destack/access/token";
 import { McpServer } from "@destack/mcp";
 import { MCP_PATH, MCP_READONLY_PATH, StreamableHttp } from "@destack/mcp/http";
-import { InstallationOrigin, type UniverseLink, UniverseOrigin } from "@destack/account/address";
+import {
+    InstallationOrigin,
+    ObjectPermalink,
+    SpaceAddress,
+    type UniverseLink,
+    UniverseOrigin,
+} from "@destack/account/address";
 import { UniverseMcpBackend } from "./mcp.ts";
 import { Directory, Issuer, Session } from "@destack/account/client";
 import { defineDatabase, defineTable, eq, text } from "@destack/db";
@@ -11,6 +17,7 @@ import {
     BlobStore,
     type DatabaseConnection,
     type Snapshot,
+    Transaction,
 } from "@destack/db/database";
 import type { BlobStorage } from "@destack/resource";
 import {
@@ -21,8 +28,9 @@ import {
 import type { MailTransport } from "@destack/mail/transport";
 import { IdentityKeystore, IdentityRegistry } from "@destack/account/identity";
 import { OAuthError } from "@destack/account/authentication";
+import { PAGE_LOAD_HEADERS } from "@destack/account/oauth";
 import { Bookmark } from "@destack/object/client";
-import { account, Account, claim, Region } from "@destack/account/object";
+import { account, Account, claim, HOME_INSTALLATION, Region, space } from "@destack/account/object";
 import { Entitlement } from "@destack/finance/object";
 import type { EntitlementUse } from "@destack/account/server";
 import registryPackage from "@destack/registry/package";
@@ -56,7 +64,7 @@ import objectServer, {
 import { PackageVersion, PackageId, PackageRelease } from "@destack/package";
 import { ResourceContext } from "@destack/resource/context";
 import { Digest, Identifier, present, schema } from "@destack/schema";
-import { type Publisher, Scope } from "@destack/sync";
+import { type ObjectReference, type Publisher, Scope } from "@destack/sync";
 import { settingServer } from "@destack/setting/server";
 import settingPackage from "@destack/setting/package";
 import objectPackage from "@destack/object/package";
@@ -185,6 +193,8 @@ export class Universe implements AsyncDisposable {
     readonly #send: Fetch;
     /** Verifies access tokens issued by this universe. */
     readonly #verifier: TokenVerifier;
+    /** Reads the person a browser session signs in. */
+    readonly #authenticator: BetterAuthAuthenticator;
 
     /** Create a started universe. */
     private constructor(started: {
@@ -201,6 +211,7 @@ export class Universe implements AsyncDisposable {
         readonly exchanger: Issuer;
         readonly send: Fetch;
         readonly verifier: TokenVerifier;
+        readonly authenticator: BetterAuthAuthenticator;
     }) {
         // set the fields
         this.origin = started.origin;
@@ -216,6 +227,7 @@ export class Universe implements AsyncDisposable {
         this.#exchanger = started.exchanger;
         this.#send = started.send;
         this.#verifier = started.verifier;
+        this.#authenticator = started.authenticator;
     }
 
     /** Migrate the universe's database to this release, then start its packages over it. */
@@ -532,6 +544,7 @@ export class Universe implements AsyncDisposable {
             exchanger,
             send: identity.send,
             verifier,
+            authenticator: await signIn.promise,
         });
         serving.resolve(universe);
 
@@ -563,11 +576,14 @@ export class Universe implements AsyncDisposable {
         // serve the issuer through the account package's oauth mount
         const { pathname } = new URL(request.url);
         const link = UniverseOrigin.link(pathname);
+        const object = ObjectPermalink.from(pathname);
         const path = UniverseOrigin.path(pathname);
         if (path === "issuer") {
             return this.issuer.fetch(request);
         } else if (link !== undefined) {
             return this.#open(link, request);
+        } else if (object !== undefined) {
+            return this.#permalink(object, request);
         } else if (path === "npm") {
             return this.#serveNpm(request);
         } else if (path === "schema") {
@@ -729,6 +745,49 @@ export class Universe implements AsyncDisposable {
             mount: registryPackage.mounts.git.path,
             path: pathname,
         });
+    }
+
+    /** Redirect an object's permalink to its space's Home, for a person who may list the space. */
+    async #permalink(object: ObjectReference, request: Request): Promise<Response> {
+        // send a signed-out person to sign in, returning to the permalink
+        const authentication = await this.#authenticator.navigate(request, accountPackage.id);
+        if (authentication === undefined) {
+            const page = this.origin.page("signIn").href;
+            const location = UniverseOrigin.leave(page, this.origin.origin, request.url);
+
+            return new Response(null, { status: 303, headers: { location, ...PAGE_LOAD_HEADERS } });
+        }
+
+        // read the object's space, else answer 404 as for a space the person may not list
+        const snapshot = this.store.database.snapshot();
+        const spaceId = schema.identifier("space").safeParse(object.scope);
+        const row = spaceId.success
+            ? await snapshot.read(space.table).findFirst({ where: { id: spaceId.data } })
+            : undefined;
+        if (row === undefined) {
+            return new Response(null, { status: 404, headers: PAGE_LOAD_HEADERS });
+        }
+
+        // answer 404 to a person who may not list the space, hiding whether it exists
+        const caller = AccessContext.authenticated(
+            authentication,
+            this.store.environment.clock.now(),
+        );
+        const reading = Transaction.reading(this.store.database);
+        const authorization = await this.store.authorize(reading, row.scope, caller);
+        const type = this.store.requireType(space.typeReference);
+        const { rows: listed } = await authorization.filter(type, type.permission("list"), [row]);
+        if (listed.length === 0) {
+            return new Response(null, { status: 404, headers: PAGE_LOAD_HEADERS });
+        }
+
+        // redirect to the object's path below its space's link, at the owner's handle
+        const owner = await snapshot.read(account.table).findFirst({ where: { id: row.scope } });
+        const { handle } = present(owner, `the owner '${row.scope}' of space '${row.id}'`);
+        const path = `/${HOME_INSTALLATION}${ObjectPermalink.of(object)}`;
+        const location = `${this.origin.origin}${SpaceAddress.link({ handle, space: row.name }, path)}`;
+
+        return new Response(null, { status: 302, headers: { location, ...PAGE_LOAD_HEADERS } });
     }
 
     /** Forward a request below a package's mount in the owner's home, as its caller. */
