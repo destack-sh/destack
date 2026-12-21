@@ -1,16 +1,8 @@
 import { Localization, type Message, t, argument, plural } from "@destack/locale";
 import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
 import { Failure } from "@destack/error";
-import {
-    createEffect,
-    createMemo,
-    createRoot,
-    createSignal,
-    flush,
-    Loading,
-    onCleanup,
-    Show,
-} from "solid-js";
+import { createMemo, createRoot, createSignal, flush, Loading, onCleanup, Show } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import {
     type Action,
     Keybinding,
@@ -1444,6 +1436,83 @@ test("tell a deletion, then undo it", async () => {
         ],
         titles: ["⁨“⁨Groceries⁩”⁩ moved to trash"],
     });
+});
+
+test("confirm a final delete by title", async () => {
+    // declare notes without a trash
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                title: field.string(schema.string()).labeled(t`title`),
+            },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create(), delete: method.delete() }),
+    );
+    const [client] = await openBoards({ note });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // select a note
+    const { id } = await client.note.create({ title: "Groceries" });
+    const part = document.createElement("section");
+    document.body.append(part);
+    onTestFinished(() => part.remove());
+    const stop = actions.place(
+        () => new Place().with(selected(note), [note.policy.reference(client.$scope, id)]),
+        part,
+    );
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const asked: string[] = [];
+    const stopPrompting = actions.prompt(async ({ title }: ActionQuestion) => {
+        asked.push(title === null ? "" : localization.render(title));
+
+        return { values: {}, again: null };
+    });
+
+    // delete it
+    const deletion = present(
+        (await actions.at(part)).find(({ name }) => name === "note.delete"),
+        "the note's deletion",
+    );
+    const noteTitles = async () => {
+        const live = client.$collection(note).findMany({}).subscribe();
+        const rows = await live.read();
+        await live.close();
+
+        return rows.map((row) => row.title);
+    };
+    await actions.run(deletion, part);
+    await expect.poll(noteTitles).toEqual([]);
+    stop();
+    stopPrompting();
+
+    // expect one question and the creation as newest
+    await expect.poll(() => actions.undo().newest()).toBe(null);
+    expect({
+        asked,
+        isDestructive: deletion.isDestructive,
+        canUndo: actions.undo().canUndo(),
+    }).toEqual({ asked: ["Groceries"], isDestructive: true, canUndo: true });
 });
 
 test("offer the actions the caller may run", async () => {
