@@ -11,6 +11,7 @@ import {
     ANONYMOUS,
     ACCESS_PACKAGE_ID,
     Caller,
+    Contact,
     Relationship,
     accessRelationship,
     accessRole,
@@ -151,6 +152,7 @@ test("decide like permission queries", async () => {
         { ...principal.user.reference("*", "*") },
         { ...group.reference("personal", "g1"), relation: "member" },
         { ...team.reference("personal", "t1"), relation: "member" },
+        Contact.subject(Contact.email("bob@example.test")),
         anyone.reference("*", "*"),
     ];
     const linkSecrets: (Digest | null)[] = [null, null, Digest.parse("c".repeat(64))];
@@ -261,7 +263,7 @@ test("decide like permission queries", async () => {
             permissions: toAgent.permissions,
             now: NOW,
             attributes,
-            contacts: [],
+            contacts: [Contact.email("bob@example.test")],
             linkSecrets: [],
         },
         {

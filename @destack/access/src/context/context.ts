@@ -348,7 +348,7 @@ export const Caller = {
         }
     },
 
-    /** Read the contacts the subject proved, none for actors under a grant. */
+    /** Read the contacts an invitee proved, none for actors under a grant. */
     contacts(caller: Caller): readonly Contact[] {
         return Caller.isDelegated(caller) ? [] : caller.contacts;
     },

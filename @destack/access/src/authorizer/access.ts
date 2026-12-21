@@ -265,7 +265,7 @@ export class Access {
 
         return [
             ...identified,
-            ...Caller.contacts(context).map((contact) => Contact.subject(contact)),
+            ...context.contacts.map((contact) => Contact.subject(contact)),
             ...(context.placement ?? []),
             ...Access.#contained(identified, scopes, authorizer),
         ];
