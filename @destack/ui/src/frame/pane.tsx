@@ -32,8 +32,8 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
         const failed = properties.frame.failure();
         const state = failed === null ? null : ViewState.of(failed);
 
-        // pass an ended session up to the page
-        if (failed !== null && state === "unauthorized") {
+        // pass a page-wide failure up to the page
+        if (failed !== null && state !== null && ViewState.isPageWide(state)) {
             throw Failure.error(failed);
         }
 
