@@ -194,17 +194,26 @@ export function implementInstance(options: DeploymentOptions) {
                     // see each change of a resource of the space, and each of its provisioner's decisions
                     ...options.providers.objects().map((object): ObjectWatch => ({
                         table: object.table,
-                        fields: [
-                            "spec",
-                            "reference",
-                            "provider",
-                            "generation",
-                            "appliedStates",
-                            "conditions",
-                        ],
+                        fields: ["spec", "reference", "provider", "generation", "conditions"],
                         on: { scope: "scope" },
                         isObserving: true,
                     })),
+
+                    // see each settled state of a resource of the space
+                    ...options.providers.objects().flatMap((object): ObjectWatch[] => {
+                        const type = Provisioned.states(object);
+
+                        return type === undefined
+                            ? []
+                            : [
+                                  {
+                                      table: type.table,
+                                      fields: ["status"],
+                                      on: { scope: "scope" },
+                                      isObserving: true,
+                                  },
+                              ];
+                    }),
                 ],
                 follow: async (following) => {
                     // run the instance while it matches, a step per change, reporting caught up once

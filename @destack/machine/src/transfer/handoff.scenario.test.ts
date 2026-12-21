@@ -1,9 +1,7 @@
 import { Recipient } from "@destack/identity";
 import { ResourceId } from "@destack/resource";
-import { type Digest, present, schema } from "@destack/schema";
-import { eq } from "@destack/db";
+import { type Digest, schema } from "@destack/schema";
 import { eventSegment } from "@destack/event";
-import { MAIN_DATABASE } from "@destack/installation/declare";
 import { Scope } from "@destack/sync";
 import { principal } from "@destack/access";
 import { ObjectCollection } from "@destack/object/client";
@@ -71,10 +69,9 @@ test("serve referenced blobs only", async () => {
         fixture.simulation.clock.now() + (await fixture.space).volume.blobs.leaseMilliseconds + 1,
     );
     const listed = await fixture.handoff(fixture.as(target.id)).blobs(ids.space);
-    const [main] = await fixture.database
-        .select({ states: object.database.table.states })
-        .from(object.database.table)
-        .where(eq(object.database.table.name, MAIN_DATABASE));
+    const states = await fixture.database
+        .select({ state: object.databaseState.table.state })
+        .from(object.databaseState.table);
     const revisions = await fixture.database
         .select({ declarations: object.installationRevision.table.declarations })
         .from(object.installationRevision.table);
@@ -82,7 +79,7 @@ test("serve referenced blobs only", async () => {
         .select({ digest: eventSegment.digest })
         .from(eventSegment);
     const referenced = [
-        ...present(main, "the main database").states,
+        ...states.map((each) => each.state),
         ...revisions.map((revision) => revision.declarations),
         ...segments.map((segment) => segment.digest),
     ];
@@ -148,10 +145,9 @@ test("list stored blobs", async () => {
     // list the space's stored blobs to the target, without the release
     const handoff = fixture.handoff(fixture.as(target.id));
     const listed = await handoff.blobs(ids.space);
-    const [main] = await fixture.database
-        .select({ states: object.database.table.states })
-        .from(object.database.table)
-        .where(eq(object.database.table.name, MAIN_DATABASE));
+    const states = await fixture.database
+        .select({ state: object.databaseState.table.state })
+        .from(object.databaseState.table);
     const revisions = await fixture.database
         .select({ declarations: object.installationRevision.table.declarations })
         .from(object.installationRevision.table);
@@ -159,7 +155,7 @@ test("list stored blobs", async () => {
         .select({ digest: eventSegment.digest })
         .from(eventSegment);
     const referenced = [
-        ...present(main, "the main database").states,
+        ...states.map((each) => each.state),
         ...revisions.map((revision) => revision.declarations),
         ...segments.map((segment) => segment.digest),
     ];

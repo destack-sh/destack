@@ -53,7 +53,7 @@ import { DeclarationReference } from "@destack/package/declare";
 import { Condition, DatabaseKind, TABLE } from "@destack/db";
 import type { Reconciliation, Snapshot, Watch } from "@destack/db/database";
 import { type ObjectStore } from "@destack/object/server";
-import { grantRequest } from "@destack/object";
+import { grantRequest, ResourceState } from "@destack/object";
 import { setting } from "@destack/setting/object";
 import { Entitlement } from "@destack/finance/object";
 import { Database } from "@destack/installation/object";
@@ -796,11 +796,12 @@ export class InstallationController {
             const { snapshot, rows, revisions, builds } = passState;
             currentRows = rows;
             const main = currentMain;
-            const appliedMain = new Set(main?.appliedStates ?? []);
+            const mainStates = main === undefined ? [] : await Database.states(snapshot, main);
+            const settledMain = new Set(
+                mainStates.filter((each) => each.status !== "pending").map((each) => each.state),
+            );
             const isMainAutoMigrating =
-                main !== undefined &&
-                main.plan === null &&
-                [...main.states, ...main.drainingStates].some((each) => !appliedMain.has(each));
+                main !== undefined && main.plan === null && ResourceState.isPending(mainStates);
             const desiredRevisions = isMainAutoMigrating ? revisions : undefined;
 
             // resolve the releases of every required package from the already-loaded installations
@@ -832,7 +833,7 @@ export class InstallationController {
                     tried.has(row.id) ||
                     !Installation.isPlanned(row) ||
                     row.released.includes(DEPLOY_CONTROLLER) ||
-                    (mainState !== undefined && !appliedMain.has(mainState)) ||
+                    (mainState !== undefined && !settledMain.has(mainState)) ||
                     (await InstallationController.#isWaiting(store, binder, row))
                 ) {
                     continue;

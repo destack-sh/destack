@@ -57,7 +57,12 @@ import {
     schema,
 } from "@destack/schema";
 import type { IdentityKeystore } from "@destack/account/identity";
-import type { Resource, ResourceType, SettlementContext } from "@destack/object";
+import {
+    type Resource,
+    ResourceState,
+    type ResourceType,
+    type SettlementContext,
+} from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { type ResourceId, ResourceRecord } from "@destack/resource";
 import { Recipient } from "@destack/identity";
@@ -366,18 +371,22 @@ export class SpaceTransfer {
         space: TransferSpace,
         spaceId: Identifier<"space">,
     ): Promise<{ readonly id: ResourceId; readonly states: DatabaseState[] } | null> {
-        const main = await Database.mainMaybe(space.database.snapshot(), spaceId);
+        // read the main database and its applied states
+        const read = space.database.snapshot();
+        const main = await Database.mainMaybe(read, spaceId);
+        if (main === undefined || main.reference === null) {
+            return null;
+        }
+        const states = await Database.states(read, main);
 
-        return main === undefined || main.reference === null
-            ? null
-            : {
-                  id: main.id,
-                  states: await Promise.all(
-                      main.appliedStates.map((digest) =>
-                          space.blobs.readJson(digest, DatabaseState),
-                      ),
-                  ),
-              };
+        return {
+            id: main.id,
+            states: await Promise.all(
+                ResourceState.applied(states).map((digest) =>
+                    space.blobs.readJson(digest, DatabaseState),
+                ),
+            ),
+        };
     }
 
     /** Create the tables a space's main database applied elsewhere, and return them. */
@@ -428,12 +437,13 @@ export class SpaceTransfer {
             const located = await SpaceTransfer.locate(options, record);
 
             // plan its move with its main database's tables, refusing a plan waiting for approval
-            const main = await Database.mainMaybe(options.database.snapshot(), located.space);
+            const read = options.database.snapshot();
+            const main = await Database.mainMaybe(read, located.space);
             const states =
                 main === undefined || main.reference === null
                     ? []
                     : await Promise.all(
-                          appliedDigests(main).map((digest) =>
+                          appliedDigests(main, await Database.states(read, main)).map((digest) =>
                               options.blobs.readJson(digest, DatabaseState),
                           ),
                       );

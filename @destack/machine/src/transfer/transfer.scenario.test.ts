@@ -41,6 +41,7 @@ import {
     fixtureBuild,
     ids,
     insertInstallation,
+    insertState,
     TestRuntime,
     runNotes,
     TestSpace,
@@ -920,19 +921,20 @@ test("move a space's tables", async () => {
         async (transaction) =>
             await transaction
                 .update(object.database.table)
-                .set({
-                    states: [digest],
-                    appliedStates: [digest],
-                    provider: "space",
-                    reference: "space",
-                })
+                .set({ provider: "space", reference: "space" })
                 .where(main),
     );
+    const [mainRow] = await database.select().from(object.database.table).where(main);
+    const provisioned = present(mainRow, "the main database");
+    await database.transaction(
+        async (transaction) => await transaction.delete(object.databaseState.table),
+    );
+    await insertState(database, provisioned, digest, "applied", fixture.simulation.clock.now());
 
     // plan the move with the pins and the space's tables, and read their state at the handoff
     const states = (await SpaceTransfer.main((await fixture.space).volume, ids.space))?.states;
     const moved = names(
-        await SpaceTransfer.of((await fixture.space).volume, moving, UNKNOWN_MACHINE),
+        await SpaceTransfer.of((await fixture.space).volume, moving, UNKNOWN_MACHINE, states),
     );
     const own = names(
         await SpaceTransfer.of((await fixture.space).volume, moving, UNKNOWN_MACHINE, []),
@@ -951,7 +953,10 @@ test("move a space's tables", async () => {
     // read only the applied states while the main database waits to apply its desired ones
     await database.transaction(
         async (transaction) =>
-            await transaction.update(object.database.table).set({ appliedStates: [] }).where(main),
+            await transaction
+                .update(object.databaseState.table)
+                .set({ status: "pending" })
+                .where(eq(object.databaseState.table.state, digest)),
     );
     const waiting = (await SpaceTransfer.main((await fixture.space).volume, ids.space))?.states;
     const pending = names(
@@ -1242,15 +1247,14 @@ test("collect snapshot blobs", async () => {
     const flushed = await segmentPacks();
     await fixture.simulation.jump(start + 2 * DAY_MILLISECONDS);
     await fixture.simulation.jump(fixture.simulation.clock.now() + GRACE_MILLISECONDS);
-    const [main] = await database
-        .select({ states: object.database.table.states })
-        .from(object.database.table)
-        .where(eq(object.database.table.name, MAIN_DATABASE));
+    const states = await database
+        .select({ state: object.databaseState.table.state })
+        .from(object.databaseState.table);
     const revisions = await database
         .select({ declarations: object.installationRevision.table.declarations })
         .from(object.installationRevision.table);
     const kept = [
-        ...present(main, "the main database").states,
+        ...states.map((each) => each.state),
         ...revisions.map((revision) => revision.declarations),
     ];
     expect({

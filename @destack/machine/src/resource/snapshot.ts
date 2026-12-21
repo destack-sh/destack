@@ -2,7 +2,12 @@ import { appliedDigests } from "./resource.ts";
 import { Condition, now } from "@destack/db";
 import type { BlobStore, Transaction } from "@destack/db/database";
 import { AccessContext, Caller, principal } from "@destack/access";
-import type { ObjectReconciliation, Resource, ResourceType } from "@destack/object";
+import {
+    type ObjectReconciliation,
+    type Resource,
+    ResourceState,
+    type ResourceType,
+} from "@destack/object";
 import type { space } from "@destack/account/object";
 import type { ObjectStore } from "@destack/object/server";
 import { type ContentStore, ResourceRecord } from "@destack/resource";
@@ -77,7 +82,14 @@ export function implementSnapshot(options: TransferOptions) {
                         const digest = await snapshotter.snapshot(
                             ResourceRecord.of(kind, resource),
                             await Promise.all(
-                                appliedDigests(resource).map((applied) =>
+                                appliedDigests(
+                                    resource,
+                                    await ResourceState.read(
+                                        reconciliation.store.database.snapshot(),
+                                        object,
+                                        resource,
+                                    ),
+                                ).map((applied) =>
                                     reconciliation.store.blobs.readJson(
                                         applied,
                                         kind.provisioned.state,
@@ -196,7 +208,14 @@ async function restoreRow(
         digest,
         store: relayed(options.blobs, source, spaceId),
         recipient,
-        desired: appliedDigests(found.row),
+        desired: appliedDigests(
+            found.row,
+            await ResourceState.read(
+                reconciliation.store.database.snapshot(),
+                found.object,
+                found.row,
+            ),
+        ),
     };
 
     // provision and restore a resource or catch the restored one up

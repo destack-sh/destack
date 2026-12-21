@@ -20,6 +20,7 @@ import {
     type ObjectType,
     Provisioned,
     type Resource,
+    ResourceState,
     type ResourceType,
     ObjectController,
     CONSUMER,
@@ -141,35 +142,22 @@ export class Binder {
         return [...this.#resources.values()].map((each) => each.object);
     }
 
-    /** Serve databases: a purge drops a package's kept tables from a space's database. */
+    /** Implement the database purge. */
     databases() {
         return database.implement({
             methods: {
                 purge: async (context) => {
-                    // read the states the database applies
+                    // read the states the database applied
                     const { target, input } = context;
                     const { packageId } = input;
-                    const digests = [...target.states, ...target.drainingStates];
+                    const desired = await ResourceState.read(context, database, target);
                     const states = await Promise.all(
-                        digests.map((digest) =>
+                        ResourceState.applied(desired).map((digest) =>
                             context.execution.store.blobs.readJson(digest, DatabaseState),
                         ),
                     );
 
-                    // refuse a package an installation still declares, whose tables it keeps
-                    const isDeclared = states.some((state) =>
-                        Object.values(state.tables).some((tables) =>
-                            tables.some((table) => table.package.id === packageId),
-                        ),
-                    );
-                    if (isDeclared) {
-                        throw InstallationError.of(
-                            "DATABASE_BLOCKED",
-                            `cannot delete the data of package '${packageId}': declared by an installation`,
-                        );
-                    }
-
-                    // drop the package's tables in the purge's commit
+                    // drop the package's old data at commit
                     Binder.#migrateAtCommit(context, target.id, states, [packageId]);
 
                     return target;
@@ -183,10 +171,11 @@ export class Binder {
         return this.#kinds.map((kind) => kind.object);
     }
 
-    /** Watch every logged field of the types bindings target, apart from installations. */
+    /** Watch the logged fields of bound types and their states, apart from installations. */
     watches(): Watch[] {
         return this.targets()
             .filter((object) => !object.same(installation))
+            .flatMap((object) => Provisioned.types(object))
             .map((object) => ({
                 table: object.table,
                 fields: Object.keys(object.table[TABLE].logged),
@@ -814,11 +803,6 @@ export class Binder {
         return { object, condition: { id, ...ready } };
     }
 
-    /** Match a resource that applied a state, any resource when none is required. */
-    static #applied(state: Digest | undefined): Condition {
-        return state === undefined ? {} : { appliedStates: { has: state } };
-    }
-
     /** Require a bindable kind's type to be declarable, as installations declare its records. */
     static #declarable(object: ObjectType) {
         if (!object.isDeclarable()) {
@@ -826,6 +810,40 @@ export class Binder {
         }
 
         return object;
+    }
+
+    /** Key a desired state by its digest and phase. */
+    static #stateKey(state: { readonly state: Digest; readonly phase: string }): string {
+        return `${state.state}:${state.phase}`;
+    }
+
+    /** Wait for a resource to apply a state, refusing a state it failed. */
+    static async #settled(
+        context: MethodCall,
+        object: ResourceType<typeof space>,
+        row: Pick<Resource, "scope" | "id" | "name">,
+        state: Digest,
+    ): Promise<PlanWait | undefined> {
+        // read the resource's state
+        const type = present(Provisioned.states(object), `the state type of ${object.name}`);
+        const where = { scope: row.scope, resource: { id: row.id }, state };
+        const found = await context.read(type.table).findFirst({ where });
+
+        // refuse a failed state with its message
+        if (found?.status === "failed") {
+            throw InstallationError.of(
+                "PLAN_BLOCKED",
+                `cannot apply ${object.name} '${row.name}': '${present(found.message, "the failed state's message")}'`,
+            );
+        }
+        // ready an applied state
+        else if (found?.status === "applied") {
+            return undefined;
+        }
+        // wait for the state to settle
+        else {
+            return { object: type, condition: { ...where, status: { in: ["applied", "failed"] } } };
+        }
     }
 
     /** Read the target a binding records for a selection: its record's id, else its name. */
@@ -901,17 +919,18 @@ export class Binder {
                     `the kind of ${kind.object.name}`,
                 );
                 const state = provisioned.kind.isStateful() ? states[requirement.name] : undefined;
-                const applied = Binder.#applied(state);
-                const isReady = await context.read(kind.object.table).exists({
-                    where: { id, reference: { isNotNull: true }, ...applied },
+                const ready = await context.read(kind.object.table).findFirst({
+                    where: { id, reference: { isNotNull: true } },
                 });
-                if (!isReady) {
+
+                // wait for the provider, then for a stateful kind's state
+                if (ready === undefined) {
                     unready.push(
-                        Binder.#waitFor(kind.object, id, {
-                            reference: { isNotNull: true },
-                            ...applied,
-                        }),
+                        Binder.#waitFor(kind.object, id, { reference: { isNotNull: true } }),
                     );
+                } else if (state !== undefined) {
+                    const waited = await Binder.#settled(context, kind.object, ready, state);
+                    unready.push(...(waited === undefined ? [] : [waited]));
                 }
             }
         }
@@ -922,14 +941,14 @@ export class Binder {
             (entry) => entry.name === MAIN_DATABASE && entry.targetSpaceId === null,
         );
         if (tables !== undefined && !isMainBound) {
-            // wait for the main database to apply the tables
-            const main = {
-                scope: Installation.space(target),
-                name: MAIN_DATABASE,
-                ...Binder.#applied(tables),
-            };
-            if (!(await context.read(database.table).exists({ where: main }))) {
-                unready.push({ object: database, condition: main });
+            // wait for the main database, then for its tables
+            const scope = Installation.space(target);
+            const main = await Database.mainMaybe(context, scope);
+            if (main === undefined) {
+                unready.push({ object: database, condition: { scope, name: MAIN_DATABASE } });
+            } else {
+                const waited = await Binder.#settled(context, database, main, tables);
+                unready.push(...(waited === undefined ? [] : [waited]));
             }
         }
 
@@ -1202,12 +1221,19 @@ export class Binder {
         // specify every changed resource of each bindable kind in one mutation per kind
         for (const object of resources) {
             const rows = await snapshot.read(object.table).findMany({ where: { scope } });
+            const type = Provisioned.states(object);
+            const specified =
+                type === undefined
+                    ? []
+                    : await snapshot.read(type.table).findMany({ where: { scope } });
             const calls = rows.flatMap((row) => {
+                const current = specified.filter((state) => state.resource.id === row.id);
                 const input = Binder.#specification(
                     spaceConsumers,
                     replicated,
                     object,
                     row,
+                    current,
                     approval,
                 );
 
@@ -1275,9 +1301,9 @@ export class Binder {
             return undefined;
         }
 
-        // declare them once main applied every desired state
-        const desired = [...main.states, ...main.drainingStates];
-        if (desired.join() === main.appliedStates.join()) {
+        // declare them once main settled every desired state
+        const states = await ResourceState.read(store.database.snapshot(), database, main);
+        if (!ResourceState.isPending(states)) {
             store.database.state.declare(this.#replicatedTables);
         }
 
@@ -1313,6 +1339,7 @@ export class Binder {
         replicated: readonly Digest[],
         object: ResourceType<typeof space>,
         row: Resource,
+        current: readonly ResourceState[],
         approval: NonNullable<Resource["approval"]>,
     ) {
         // read the states its consumers require by digest, and main's replicated tables beside them
@@ -1320,15 +1347,19 @@ export class Binder {
         const consumed = consumedStates(spaceConsumers, object, row, isMain);
         const desired = desiredStates(consumed);
         const active = [...(isMain ? replicated : []), ...desired.active];
-        const { draining } = desired;
+        const states = [
+            ...active.map((state) => ({ state, phase: "active" as const })),
+            ...desired.draining.map((state) => ({ state, phase: "draining" as const })),
+        ];
+
+        // compare them with the current states and threshold
+        const wanted = new Set(states.map((each) => Binder.#stateKey(each)));
         const isChanged =
-            active.join() !== row.states.join() ||
-            draining.join() !== row.drainingStates.join() ||
+            wanted.size !== current.length ||
+            current.some((each) => !wanted.has(Binder.#stateKey(each))) ||
             approval !== row.approval;
 
-        return isChanged
-            ? { id: row.id, states: active, drainingStates: draining, approval }
-            : undefined;
+        return isChanged ? { id: row.id, states, approval } : undefined;
     }
 
     /** Stop the draining deployments whose revision binds a resource. */

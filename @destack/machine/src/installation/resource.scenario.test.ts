@@ -247,26 +247,30 @@ test("observe databases from their provisioner alone", async () => {
     const recording = await Recording.read(fixture.simulation.telemetry);
     const spans = new Map(recording.spans.map((span) => [span.spanContext().spanId, span]));
 
-    // walk from each database observation to its starting span
-    const observers = recording.logs
+    // walk from each database observation and state update to its starting span
+    const observed = recording.logs
         .filter(
             (log) =>
                 log.eventName === "destack.status.observed" &&
                 String(log.attributes["destack.state"]).startsWith("database "),
         )
-        .map((log) => {
-            let span = spans.get(present(log.spanContext, "the observation's span").spanId);
-            while (
-                span?.parentSpanContext !== undefined &&
-                spans.has(span.parentSpanContext.spanId)
-            ) {
-                span = spans.get(span.parentSpanContext.spanId);
-            }
+        .map((log) => spans.get(present(log.spanContext, "the observation's span").spanId));
+    const settled = recording.spans.filter(
+        (span) =>
+            span.name === "destack.object.call" &&
+            span.attributes["destack.object.type"] === "database-state" &&
+            span.attributes["destack.object.method"] === "update",
+    );
+    const observers = [...observed, ...settled].map((start) => {
+        let span = start;
+        while (span?.parentSpanContext !== undefined && spans.has(span.parentSpanContext.spanId)) {
+            span = spans.get(span.parentSpanContext.spanId);
+        }
 
-            return present(span, "the observation's outermost span").attributes[
-                "destack.controller.name"
-            ];
-        });
+        return present(span, "the observation's outermost span").attributes[
+            "destack.controller.name"
+        ];
+    });
 
     // observe the databases from the space converge controller alone
     expect([...new Set(observers)]).toEqual(["destack.space.reconcile"]);

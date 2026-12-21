@@ -13,6 +13,7 @@ import {
     grant,
     type ObjectType,
     type Isolate,
+    Provisioned,
     relationship,
     type RowShape,
     Shape,
@@ -457,7 +458,10 @@ function stackObjects(served: readonly ObjectType[]): ObjectType[] {
         .filter((type) => type.storage !== "external")
         .map((type) => served.find((each) => each.same(type)) ?? type);
 
-    return [...own, ...served.filter((type) => !own.includes(type))];
+    // serve the others with the state types of their resources
+    const others = served.filter((type) => !own.includes(type));
+
+    return [...own, ...others.flatMap((type) => Provisioned.types(type))];
 }
 
 /** Collect the external types, refusing one under a name the space serves. */

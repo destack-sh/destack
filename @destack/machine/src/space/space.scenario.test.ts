@@ -20,7 +20,14 @@ import { BuildError } from "@destack/build/error";
 import { testHost } from "@destack/test/host";
 import objectDefinition from "@destack/object/destack.json" with { type: "json" };
 import { describeObject } from "@destack/object/inspect";
-import { ids, insertRelease, insertInstallation, readHome, TestSpace } from "../test/index.ts";
+import {
+    ids,
+    insertRelease,
+    insertInstallation,
+    insertState,
+    readHome,
+    TestSpace,
+} from "../test/index.ts";
 import { note } from "../test/schema.ts";
 import { t } from "@destack/locale";
 
@@ -363,16 +370,7 @@ test("serve once bound, leaving out a refused build", async () => {
             .toSorted(([left], [right]) => String(left).localeCompare(String(right)));
 
     // serve nothing while the notes' targets are not bound, though main applied their tables
-    await connection.transaction(
-        async (transaction) =>
-            await transaction
-                .update(database.table)
-                .set({
-                    states: [await Digest.json(STATE, connection.state.environment.crypto)],
-                    appliedStates: [await Digest.json(STATE, connection.state.environment.crypto)],
-                })
-                .where(eq(database.table.id, main.id)),
-    );
+    await insertState(connection, main, state, "applied", 1);
     const unbound = await served();
 
     // serve notes once they are bound, which their resources holding their states decides
@@ -393,18 +391,7 @@ test("serve once bound, leaving out a refused build", async () => {
     const applied = await served();
 
     // serve notes while a plan for another state waits for its approval
-    await connection.transaction(
-        async (transaction) =>
-            await transaction
-                .update(database.table)
-                .set({
-                    states: [
-                        await Digest.json(STATE, connection.state.environment.crypto),
-                        Digest.parse("f".repeat(64)),
-                    ],
-                })
-                .where(eq(database.table.id, main.id)),
-    );
+    await insertState(connection, main, Digest.parse("f".repeat(64)), "pending", 1);
     const waiting = await served();
 
     // serve the space's Home alone once the notes' build refuses to open, failing the notes with the refusal

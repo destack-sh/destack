@@ -8,6 +8,7 @@ import {
     instance,
     Installation,
     type InstallationRevision,
+    databaseState,
 } from "@destack/installation/object";
 import type { Environment } from "@destack/environment";
 import { type Database, eq, Table } from "@destack/db";
@@ -17,7 +18,7 @@ import { testSimulation } from "@destack/object/test";
 import { Digest, Identifier, present, schema } from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { release } from "@destack/registry/object";
-import { type InstallationSource, SYNCED } from "@destack/object";
+import { type InstallationSource, type Resource, SYNCED } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import { account, HOME_INSTALLATION, space } from "@destack/account/object";
 import { ids, spaceDatabase } from "./space.ts";
@@ -121,6 +122,33 @@ export async function insertInstallation(
             .returning();
 
         return Table.record(installation.table, present(inserted, `the installation ${id}`));
+    });
+}
+
+/** Write a desired state of a space's main database. */
+export async function insertState(
+    database: DatabaseConnection,
+    main: Pick<Resource, "id" | "scope">,
+    state: Digest,
+    status: "pending" | "applied",
+    now: number,
+): Promise<void> {
+    await database.transaction(async (transaction) => {
+        await transaction.insert(databaseState.table).values(
+            Table.completeRow(
+                databaseState.table,
+                Table.values(databaseState.table, {
+                    id: databaseState.generateId(database.state.environment),
+                    scope: main.scope,
+                    createdAt: now,
+                    updatedAt: now,
+                    resource: { id: main.id },
+                    state,
+                    phase: "active",
+                    status,
+                }),
+            ),
+        );
     });
 }
 

@@ -1,12 +1,13 @@
 import { type SpaceProvider, dependency } from "@destack/installation/object";
 import { space } from "@destack/account/object";
-import { canonicalize, type Digest, nth, type Identifier, present, schema } from "@destack/schema";
+import { type Digest, nth, type Identifier, present, schema } from "@destack/schema";
 import type { Row, Table } from "@destack/db";
 import { Snapshot } from "@destack/db/database";
 import {
     AWAITING_APPROVAL,
     type ObjectType,
     Provisioned,
+    ResourceState,
     type ResourceType,
     type Resource,
     INSTALLATION_PROVIDER,
@@ -244,10 +245,8 @@ export class ProviderIndex {
 }
 
 /** List the digests of the states a resource applied, refusing one that has not applied them. */
-export function appliedDigests(row: Resource): Digest[] {
+export function appliedDigests(row: Resource, states: readonly ResourceState[]): Digest[] {
     // block a transfer while a plan waits for a person's approval
-    const desired = [...row.states, ...row.drainingStates];
-    const isApplied = canonicalize(row.appliedStates) === canonicalize(desired);
     if (Provisioned.condition(row)?.reason === AWAITING_APPROVAL) {
         throw InstallationError.of(
             "PLAN_BLOCKED",
@@ -255,12 +254,12 @@ export function appliedDigests(row: Resource): Digest[] {
         );
     }
     // wait while its desired states still apply
-    else if (!isApplied || row.plan !== null) {
+    else if (ResourceState.isPending(states) || row.plan !== null) {
         throw InstallationError.of(
             "RESOURCE_UNAVAILABLE",
             `resource '${row.id}' is unavailable: its desired states are still applying`,
         );
     }
 
-    return desired;
+    return ResourceState.applied(states);
 }

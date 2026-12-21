@@ -55,6 +55,7 @@ import {
     PackageMount,
     type ProcedureRouter,
     Provisioned,
+    ResourceState,
     type Signer,
     SpaceMount,
 } from "@destack/object";
@@ -1731,7 +1732,8 @@ export class SpacePartition {
             transientError ??= deployed.error;
 
             // apply the converged installations to the object store once when the served set moved
-            const serveKey = SpacePartition.#serveKeyOf(deployed.rows, deployed.main);
+            const mainKey = await SpacePartition.#mainKey(this.database.snapshot(), deployed.main);
+            const serveKey = SpacePartition.#serveKeyOf(deployed.rows, mainKey);
             const isServedMoved =
                 this.#servedState?.start !== start || this.#servedState.key !== serveKey;
             if (!isServedMoved) {
@@ -1776,13 +1778,25 @@ export class SpacePartition {
             .findMany({ where: { scope: this.id } });
         const main = await Database.mainMaybe(snapshot, this.id);
 
-        return SpacePartition.#serveKeyOf(rows, main);
+        return SpacePartition.#serveKeyOf(rows, await SpacePartition.#mainKey(snapshot, main));
     }
 
-    /** Format a compact key from already-loaded installations and main database rows. */
-    static #serveKeyOf(rows: readonly Installation[], main: Database | undefined): string {
-        const mainKey = main === undefined ? "" : `${main.id}:${main.appliedStates.join(",")}`;
+    /** Key the main database by the states it applied. */
+    static async #mainKey(
+        snapshot: Pick<Snapshot, "read">,
+        main: Database | undefined,
+    ): Promise<string> {
+        // read the applied states, none without a main database
+        if (main === undefined) {
+            return "";
+        }
+        const states = await Database.states(snapshot, main);
 
+        return `${main.id}:${ResourceState.applied(states).join(",")}`;
+    }
+
+    /** Key the installations and the main database. */
+    static #serveKeyOf(rows: readonly Installation[], mainKey: string): string {
         return [
             mainKey,
             ...rows
