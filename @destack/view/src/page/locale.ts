@@ -31,10 +31,16 @@ export const Language = {
             .findFirst({ scope: EVERY_SCOPE, where: { id: person } })
             .subscribe();
 
-        // yield its language and time zone on each change
+        // yield its language and time zone
         let last = from;
         try {
-            for await (const row of Subscription.values(profile, signal)) {
+            for await (const { value: row, isComplete } of Subscription.watch(profile, signal)) {
+                // skip an incomplete read
+                if (!isComplete) {
+                    continue;
+                }
+
+                // yield a changed language or time zone
                 const { locale, timeZone } = present(row, "the person's profile");
                 if (locale !== last.locale || timeZone !== last.timeZone) {
                     last = { locale, timeZone };
