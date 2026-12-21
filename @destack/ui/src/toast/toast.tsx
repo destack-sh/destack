@@ -448,6 +448,11 @@ export const Toaster = defineComponent({
             else if (result.next !== null && navigation !== null) {
                 navigation.enter(result.next);
             }
+            // tell a final removal, which the person confirmed and undo cannot take back
+            else if (result.run.action.isDestructive) {
+                const title = locale().render(result.message("success"));
+                show({ id: result.key, type: "default", title, description: null, button: null });
+            }
             // tell a removal, offering to undo it, and leave every other change to show itself
             else if (result.run.action.call?.isRemoval === true) {
                 const title = locale().render(result.message("success"));
