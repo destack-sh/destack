@@ -381,20 +381,27 @@ test("refuse the connection once the sign-in ended", async () => {
         environment: served.environment,
     });
 
-    // call once signed in, then once the sign-in ended
+    // follow and call once signed in, then call once the sign-in ended
+    const stopping = new AbortController();
+    const pages = connection.stream(access("ended"), stopping.signal)[Symbol.asyncIterator]();
+    await pages.next();
     await connection.store.watermark({ scope: spaceId, homes: [] });
     isSignedIn = false;
     const failed = await refusal(connection.store.watermark({ scope: spaceId, homes: [] }));
+    const followed = await refusal(complete({ [Symbol.asyncIterator]: () => pages }));
     const state = connection.connection.value;
+    stopping.abort();
     connection.close("the test finished");
 
-    // fail the call, and leave the connection refused with why
+    // fail the call and the follow with the refusal, so neither resumes at once
     expect({
         failed,
+        followed,
         state: state.status,
         refusal: Failure.of(ObjectConnectionState.refusal(state)).reason,
     }).toEqual({
         failed: ["UNAUTHORIZED", "SESSION_UNAUTHENTICATED", ended.message],
+        followed: ["UNAUTHORIZED", "SESSION_UNAUTHENTICATED", ended.message],
         state: "offline",
         refusal: "SESSION_UNAUTHENTICATED",
     });

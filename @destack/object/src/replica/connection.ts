@@ -798,8 +798,14 @@ class ObjectConnectionSocket {
             return error;
         }
 
+        // fail the socket's follows with the refusal, as its close states none
+        const refusal = Failure.of(error);
+        if (this.#live !== undefined) {
+            this.#closes.set(this.#live, Failure.error(refusal, { cause: error }));
+        }
+
         // drop the socket, as no call succeeds until the person signs in again
-        this.#drop(Failure.of(error).message);
+        this.#drop(refusal.message);
         this.#change(ObjectConnectionState.offline(error), undefined);
 
         return error;
@@ -969,8 +975,9 @@ class ObjectConnectionSocket {
                 },
             );
 
-            // fail the socket's calls and follows with its refusal or why it closed, and open anew at the next call
-            const lost = refused ?? ObjectConnectionSocket.#lost(located, event);
+            // fail the socket's calls and follows with its refusal, else why it closed, and open anew at the next call
+            const lost =
+                refused ?? this.#closes.get(socket) ?? ObjectConnectionSocket.#lost(located, event);
             this.#closes.set(socket, lost);
             peer.close({ reason: lost });
             if (this.#live === socket) {
