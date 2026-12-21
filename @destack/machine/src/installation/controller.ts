@@ -50,13 +50,13 @@ import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import { Setting } from "@destack/setting";
 import { SettingValue } from "@destack/setting/object";
 import { DeclarationReference } from "@destack/package/declare";
-import { Condition, DatabaseKind, TABLE } from "@destack/db";
+import { Condition, DatabaseKind, DatabaseState, TABLE } from "@destack/db";
 import type { Reconciliation, Snapshot, Watch } from "@destack/db/database";
 import { type ObjectStore } from "@destack/object/server";
 import { grantRequest, ResourceState } from "@destack/object";
 import { setting } from "@destack/setting/object";
 import { Entitlement } from "@destack/finance/object";
-import { Database } from "@destack/installation/object";
+import { Database, database } from "@destack/installation/object";
 import type { SpacePartition } from "../space/partition.ts";
 import type { Binder } from "../resource/binding.ts";
 import {
@@ -522,9 +522,33 @@ export class InstallationController {
                 ]),
             );
 
-            // release an uninstall
+            // read main for an uninstall deleting its data
             if (target.deletedAt !== null) {
+                const snapshot = reconciliation.store.database.snapshot();
+                const scope = schema.identifier("space").parse(target.scope);
+                const main =
+                    target.reclaim === "delete"
+                        ? await Database.mainMaybe(snapshot, scope)
+                        : undefined;
+
+                // wait until main no longer needs its tables
+                if (
+                    main !== undefined &&
+                    (await InstallationController.#isNeeded(main, target, snapshot, reconciliation))
+                ) {
+                    return undefined;
+                }
+
+                // purge its data when asked, then release the uninstall
                 await reconciliation.mutate([
+                    ...(main !== undefined
+                        ? [
+                              database.call("purge", {
+                                  ...database.target(main),
+                                  packageId: target.packageId,
+                              }),
+                          ]
+                        : []),
                     installation.call("finalize", {
                         ...installation.target(target),
                         finalizer: PLAN_CONTROLLER,
@@ -536,6 +560,27 @@ export class InstallationController {
         } catch (error) {
             return await InstallationController.fail(error, target, reconciliation, telemetry);
         }
+    }
+
+    /** Report whether main's active or draining states still have a package's tables. */
+    static async #isNeeded(
+        main: Database,
+        target: Installation,
+        snapshot: Pick<Snapshot, "read">,
+        reconciliation: ObjectReconciliation,
+    ): Promise<boolean> {
+        // read main's needed states
+        const states = await Database.states(snapshot, main);
+        const needed = states.filter((state) => state.phase !== "retained");
+
+        // find the package's tables among them
+        const read = await Promise.all(
+            needed.map((state) => reconciliation.store.blobs.readJson(state.state, DatabaseState)),
+        );
+
+        return read.some((state) =>
+            state.tables.sqlite.some((table) => table.package.id === target.packageId),
+        );
     }
 
     /** Report whether an installation's plan is stale. */

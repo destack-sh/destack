@@ -690,6 +690,30 @@ test("retain an uninstalled app's tables", async () => {
     expect(await isTable(database, "example__notes__note")).toBe(false);
 });
 
+test("purge an app's tables with the app", async () => {
+    // install and deploy notes
+    const { fixture } = await openSpace(TestRuntime);
+    const { database } = fixture;
+    const notes = await installNotes(fixture);
+    await fixture.simulation.idle();
+    expect(await isTable(database, "example__notes__note")).toBe(true);
+
+    // remove it with its data
+    await installations(fixture).purge({ scope: ids.space, id: notes.id });
+    await fixture.simulation.idle();
+
+    // expect the installation and its tables gone
+    const remaining = await database
+        .select({ name: installation.table.name })
+        .from(installation.table)
+        .where(isNotNull(installation.table.name))
+        .orderBy(installation.table.name);
+    expect({
+        installations: remaining,
+        isTable: await isTable(database, "example__notes__note"),
+    }).toEqual({ installations: [{ name: "home" }], isTable: false });
+});
+
 /** Report whether a database has a table, which a count of its rows answers. */
 async function isTable(database: DatabaseConnection, name: string): Promise<boolean> {
     return await database

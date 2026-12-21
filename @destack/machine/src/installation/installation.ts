@@ -121,6 +121,15 @@ export function implementInstallations(options: InstallationOptions) {
                 // remove it, which its space's plan follows by removing what only it required
                 return await next(call);
             },
+            purge: async (call) => {
+                // record the reclaim, then remove it
+                const updated = await call.update({ reclaim: "delete" });
+                await call.mutate(call.self, [
+                    installation.call("delete", installation.target(call.target)),
+                ]);
+
+                return updated;
+            },
             open: async (call) => open(call, call.target, options),
             plan: async (call) => {
                 // join the plans the installation and its managed, owned or bound resources wait on
