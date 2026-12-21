@@ -45,9 +45,6 @@ import {
     type ReplicaTables,
 } from "@destack/sync";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
-import { Failure } from "@destack/error";
-import { ObjectError } from "../error/error.ts";
-import { DurableParameters } from "../replica/replica.ts";
 import {
     defineObject,
     field,
@@ -892,17 +889,8 @@ test("end streams on newly served types", async () => {
     await simulation.jump(clock.now() + 60_000);
     const rest = await Array.fromAsync(pages);
 
-    // refuse the unserved memos on the first page, then end the stream for its follower to resume
-    const reflected = first.done === false ? first.value.parameters : undefined;
-    const unserved = ObjectError.of(
-        "TYPE_NOT_FOUND",
-        `object type 'memo' of '${memo.package.id}' not found`,
-    );
-    expect([
-        first.done === false && first.value.complete,
-        DurableParameters.parse(reflected).refusals,
-        rest,
-    ]).toEqual([true, { memos: Failure.of(unserved) }, []]);
+    // end the stream at once, for its follower to resume and compile the memos
+    expect([first.done === false && first.value.complete, rest]).toEqual([true, []]);
 });
 
 test("end streams on types no longer served", async () => {

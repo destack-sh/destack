@@ -701,14 +701,8 @@ export class ObjectSource {
         return standing;
     }
 
-    /** Split a request's queries into served ones and refusals, failing outside a home. */
-    #served(
-        named: DurableParameters["queries"],
-        isHome: boolean,
-    ): {
-        readonly served: DurableParameters["queries"];
-        readonly refusals: Record<string, Failure>;
-    } {
+    /** Take a request's queries of known types, refusing others outside a scope homed here. */
+    #served(named: DurableParameters["queries"], isHome: boolean): DurableParameters["queries"] {
         // split the queries of types the store serves or replicates from the others
         const known = this.store.followed.objects;
         const entries = Object.entries(named ?? {});
@@ -718,31 +712,20 @@ export class ObjectSource {
             );
         const unknown = entries.find(([, query]) => !isKnown(query));
 
-        // refuse unknown types in a scope homed here, which serves none of their rows
+        // log and leave out unknown types in a scope homed here, which has none of their rows
         if (unknown === undefined || isHome) {
-            const refusals: Record<string, Failure> = {};
             for (const [name, query] of entries.filter(([, each]) => !isKnown(each))) {
-                // log it for the operator
                 this.store.instruments.log.warn("destack.object.query.unserved", {
                     "destack.query.name": name,
                     "destack.object.package": query.package,
                     "destack.object.type": query.object,
                     "destack.object.store.package": this.store.origin.package.id,
                 });
-
-                // refuse it for the reader
-                const error = ObjectError.of(
-                    "TYPE_NOT_FOUND",
-                    `object type '${query.object}' of '${query.package}' not found`,
-                );
-                refusals[name] = Failure.of(error);
             }
-            const served =
-                named === undefined
-                    ? undefined
-                    : Object.fromEntries(entries.filter(([, query]) => isKnown(query)));
 
-            return { served, refusals };
+            return named === undefined
+                ? undefined
+                : Object.fromEntries(entries.filter(([, query]) => isKnown(query)));
         }
         // refuse them elsewhere, as the rows live at a home this store neither is nor replicates
         else {
@@ -813,7 +796,7 @@ export class ObjectSource {
         const compile = (parameters: JsonObject): Compilation => {
             // keep the asked queries the store serves here
             const asked = DurableParameters.parse(parameters).queries;
-            const { served, refusals: unserved } = this.#served(asked, isHome);
+            const served = this.#served(asked, isHome);
             isPartial ||= Object.keys(served ?? {}).length < Object.keys(asked ?? {}).length;
 
             // note the types it compiles, to end the stream once one leaves
@@ -825,7 +808,7 @@ export class ObjectSource {
 
             // leave out each ungranted listing with its refusal
             const granted: Record<string, sync.Query> = {};
-            const refusals: Record<string, Failure> = { ...unserved };
+            const refusals: Record<string, Failure> = {};
             for (const [name, query] of Object.entries(
                 this.store.followed.queries(served, audience.chain),
             )) {
