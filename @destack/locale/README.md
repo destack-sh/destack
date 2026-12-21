@@ -1,13 +1,13 @@
 # @destack/locale
 
-Localise messages and format numbers, money and dates for a person's language and region.
+Localize messages and format numbers, money and dates for a person's language and region.
 
 ## Overview
 
 `@destack/locale` is Destack's message system, like Lingui's `t` macro over Unicode MessageFormat 2.
 You write messages as JSON, and each reader sees them in their language, with numbers, money and dates for their region.
 
-1. **Messages**: write messages in the source language with `t`, `argument`, `plural` and `select`, kept as `Message` JSON.
+1. **Messages**: write messages in the source language with `t`, `argument`, `plural` and `select`, as `Message` JSON.
 2. **Catalogs**: translate a package's messages in `CatalogSource` files, which builds compile to `Catalog`s.
 3. **Rendering**: pick a reader's locale with `Locale`, then render and format for it with `Localization`.
 4. **Keys**: write key combinations as `Shortcut`s, then label and match them on a person's `Keyboard`.
@@ -47,12 +47,12 @@ export const archive = t.context("action")`Archive`;
 
 Each value in the template becomes a variable of the message.
 
-| Part                               | Becomes                                                                           |
+| Value                              | Becomes                                                                           |
 | ---------------------------------- | --------------------------------------------------------------------------------- |
-| a JSON value                       | a positional variable, `p0`, `p1`, …, its value kept in the message               |
+| a JSON value                       | a positional variable, `p0`, `p1`, …, its value stored in the message             |
 | `argument(name)`                   | a variable of a camel case name, which the reader supplies when rendering         |
-| `plural(value, { one, other, … })` | a text by the value's CLDR plural category, `#` standing for the value            |
-| `select(value, { …, other })`      | a text by the value, `other` covering every unlisted one                          |
+| `plural(value, { one, other, … })` | a text by the value's CLDR plural category, with `#` for the value                |
+| `select(value, { …, other })`      | a text by the value, and `other` for every other value                            |
 | `` verbatim`…` ``                  | a plain string instead of a message, which no catalog translates, such as a brand |
 
 #### Message
@@ -135,7 +135,7 @@ export const people = french.list(["Ada", "Grace", "Linus"]);
 | `Localization.parseNumber(text, format)`      | reads a number as people write it, such as `1.234,50 €` in German, undefined for text that is not a number |
 | `Localization.money(amount, currency)`        | formats minor units, such as `1200` `"EUR"` as `€12.00`, and `"x-credits"` as `1200 credits`               |
 | `Localization.date(time, options)`            | formats an instant in epoch milliseconds with `Intl.DateTimeFormat`                                        |
-| `Localization.dateRange(start, end, options)` | formats the span between two instants, sharing their common parts                                          |
+| `Localization.dateRange(start, end, options)` | formats the span between two instants, showing shared fields once                                          |
 | `Localization.list(items, options)`           | joins items, such as `Ada, Grace, and Linus`                                                               |
 | `Localization.relative(time, now, format?)`   | formats an instant in its largest whole unit, such as `3 days ago`                                         |
 | `Localization.tag`, `Localization.direction`  | the locale, and the direction its text runs in                                                             |
@@ -193,10 +193,10 @@ A `Shortcut` is one or more `Stroke`s, such as `mod+k mod+s`, and a `KeyPress` i
 | `Keyboard.format(shortcut)`       | writes a shortcut for people                                             |
 | `Keyboard.aria(shortcut)`         | writes a shortcut for `aria-keyshortcuts`, undefined for several strokes |
 | `Keyboard.press(stroke)`          | reads the key press a person makes for a stroke                          |
-| `Keyboard.matches(stroke, press)` | reports whether a key press presses a stroke                             |
+| `Keyboard.matches(stroke, press)` | reports whether a key press matches a stroke                             |
 | `Shortcut.strokes(shortcut)`      | lists a shortcut's strokes                                               |
 | `KeyPress.of(event)`              | takes the press of a keyboard event, as it crosses to another page       |
-| `KeyPress.isModifier(press)`      | reports whether a press only holds a modifier                            |
+| `KeyPress.isModifier(press)`      | reports whether a press is a modifier key alone                          |
 
 ## Examples
 
@@ -303,20 +303,32 @@ A person or an agent writes only the `translation`: `destack fix` adds the overv
 
 ### Copy
 
-Every text a person reads speaks in one voice: plain, direct and calm, written to the reader as "you".
+Write every text to the reader as "you": plain, direct and calm.
 The rules follow Apple's Human Interface Guidelines on writing, the GOV.UK style guide and the Microsoft Writing Style Guide.
 
 | Rule                             | Write                                             | Avoid                                                                                         |
 | -------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | Speak to the reader              | "Your changes are saved."                         | "The person's changes were stored."                                                           |
-| Use the active present tense     | "Failed and slow traces are always kept."         | "Failed and slow traces will be retained."                                                    |
+| Use the active present tense     | "Destack keeps failed and slow traces."           | "Failed and slow traces will be retained."                                                    |
 | Use the reader's words           | "app", "space", "sign in"                         | "package", "scope", "authenticate"                                                            |
 | Write sentence case              | "Accent color"                                    | "Accent Color"                                                                                |
 | Write words out                  | "You cannot undo this."                           | "You can't undo this."                                                                        |
 | Say each thing once              | "Contrast", "Make text and lines stand out more." | "Contrast", "Follow the device's contrast or set how far text, lines and graphics stand out." |
 | Leave the default to the control | "Font"                                            | "Font", "Use the theme's font, or another font."                                              |
+| Leave out words that add nothing | "Apps show times in this zone."                   | "The time zone every app shows times in."                                                     |
 
-The engine's nouns stay in code and docs, and the reader sees their own words.
+Translations use the informal form of address.
+
+| Locale | Address | Write                | Avoid                    |
+| ------ | ------- | -------------------- | ------------------------ |
+| `de`   | du      | "Wähle eine Option"  | "Wählen Sie eine Option" |
+| `es`   | tú      | "Elige una opción"   | "Elija una opción"       |
+| `fr`   | tu      | "Choisis une option" | "Choisissez une option"  |
+| `it`   | tu      | "Scegli un'opzione"  | "Scelga un'opzione"      |
+| `nl`   | je      | "Kies een optie"     | "Kiest u een optie"      |
+| `pt`   | você    | "Escolha uma opção"  | "Escolhe uma opção"      |
+
+Code and docs use the engine's nouns; the interface uses the reader's words.
 
 | Engine noun           | Reader's word |
 | --------------------- | ------------- |
@@ -329,31 +341,33 @@ The engine's nouns stay in code and docs, and the reader sees their own words.
 
 #### Short messages
 
-The context of a short message sets its shape, siblings share one shape, and none ends with a period.
+A short message takes the shape of its context.
+Siblings share one shape, and no short message ends with a period.
 
 | Context  | Shape                                                                                   | Write                                     | Avoid                                     |
 | -------- | --------------------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------- |
 | `title`  | a noun phrase of one to three words                                                     | "Keyboard", "Scheduled summary"           | "Manage keyboard shortcuts"               |
 | `label`  | the name of a field, or the action of an icon button                                    | "Time zone", "Search settings"            | "Enter your time zone:"                   |
+| `label`  | a placeholder: what goes in the field, as a short hint without `…`                      | "Search fonts", "Add a comment", "Title"  | "Type a title…", "Write something…"       |
 | `option` | one word where possible, parallel with its siblings                                     | "System", "Standard", "More"              | "Use the system setting", "High contrast" |
-| `action` | a verb, then its object where the verb alone is unclear, and `…` where it asks for more | "Archive", "Restore defaults", "Move to…" | "Click to archive", "OK", "Yes"           |
+| `action` | a verb, with its object where the verb alone is unclear, and `…` when it asks for input | "Archive", "Restore defaults", "Move to…" | "Click to archive", "OK", "Yes"           |
 
 #### Sentences
 
-A sentence holds one idea, leads with what the reader decides or learns, and ends with a period.
-A sentence adds what its title leaves out.
+Each sentence has one idea, starts with what the reader decides or learns, and ends with a period.
+An extra sentence (like in a description) should add only what its title doesn't say fully.
 
-| Text         | Shape                                                                                       | Write                                                             | Avoid                                                                                                |
-| ------------ | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| description  | what you decide or learn first, in about 60 characters, where the title and control need it | "How many successful builds to keep for each app."                | "What the palette searches and remembers."                                                           |
-| empty state  | what is missing, then how to add it                                                         | "No notes yet. Create one with ⌘N."                               | "Nothing."                                                                                           |
-| no results   | what found nothing                                                                          | "No terms match these filters."                                   | "No term meets the view and the filter."                                                             |
-| error        | what happened, then what to do                                                              | "Cannot reach your account. Check your connection and try again." | "Cannot reach your account"                                                                          |
-| confirmation | the question, with the thing and what follows, and its verb on the button                   | "Delete “Groceries”? You cannot undo this."                       | "Are you sure?"                                                                                      |
-| notification | what happened as the title, the detail as the body                                          | "Ada mentioned you in Groceries"                                  | "New mention notification"                                                                           |
-| summary      | the count first                                                                             | "3 mentions"                                                      | "You have mentions (3)"                                                                              |
-| app          | what you do with it, verb first                                                             | "Keep notes."                                                     | "A note-taking application."                                                                         |
-| scenario     | what it shows, verb first, in one clause                                                    | "Choose a dark appearance from the account menu."                 | "Open the account menu from the rail's foot, then choose a dark appearance and another theme in it." |
+| Text         | Shape                                                                                    | Write                                                             | Avoid                                                                                                |
+| ------------ | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| description  | what changes for the reader, in about 60 characters, where the title and control need it | "Apps and emails use this language."                              | "The language of every app and of the messages you receive."                                         |
+| empty state  | what is missing, then how to add it                                                      | "No notes yet. Create one with ⌘N."                               | "Nothing."                                                                                           |
+| no results   | what has no match                                                                        | "No terms match these filters."                                   | "No term meets the view and the filter."                                                             |
+| error        | what happened, then what to do                                                           | "Cannot reach your account. Check your connection and try again." | "Cannot reach your account"                                                                          |
+| confirmation | the question, with the thing and what follows, and its verb on the button                | "Delete “Groceries”? You cannot undo this."                       | "Are you sure?"                                                                                      |
+| notification | what happened as the title, the detail as the body                                       | "Ada mentioned you in Groceries"                                  | "New mention notification"                                                                           |
+| summary      | the count first                                                                          | "3 mentions"                                                      | "You have mentions (3)"                                                                              |
+| app          | what you do with it, verb first                                                          | "Keep notes."                                                     | "A note-taking application."                                                                         |
+| scenario     | what it shows, verb first, in one clause                                                 | "Choose a dark appearance from the account menu."                 | "Open the account menu from the rail's foot, then choose a dark appearance and another theme in it." |
 
 #### Personality
 
@@ -362,13 +376,13 @@ Exclamation marks, emoji and jokes stay out of the interface, please :)
 
 | Where                                 | Personality   | Write                                                                                   |
 | ------------------------------------- | ------------- | --------------------------------------------------------------------------------------- |
-| settings, forms, actions, errors      | none          | "Failed and slow traces are always kept."                                               |
+| settings, forms, actions, errors      | none          | "Destack keeps failed and slow traces."                                                 |
 | empty states, first runs, about pages | a little      | "You are all caught up."                                                                |
 | docs and READMEs                      | [docs](#docs) | "Destack is an open-source software engine, much like what Unreal Engine is for games." |
 
 #### Docs
 
-READMEs and doc comments talk to a developer about code, so let the code concept be the subject whenever it does something.
+READMEs and doc comments speak to a developer, so the code concept is the subject wherever it acts.
 The rules borrow from the Google developer documentation style guide, ASD-STE100 and Rust RFC 1574.
 
 | Rule                                                                   | Write                                                                                   | Avoid                                                                                                          |
@@ -393,7 +407,7 @@ The rules borrow from the Google developer documentation style guide, ASD-STE100
 
 #### Format
 
-Text follows the reader's locale through `Localization`, and these marks in every source text.
+`Localization` renders values in the reader's locale, and every source text uses these marks.
 
 | Mark     | Write                      | Avoid                    |
 | -------- | -------------------------- | ------------------------ |
