@@ -792,7 +792,7 @@ export class ObjectSource {
 
         // compile a request's queries over the scope's chain, marking a partial one
         let isPartial = false;
-        const compiled = new Set<string>();
+        const types = new Set<string>();
         const compile = (parameters: JsonObject): Compilation => {
             // keep the asked queries the store serves here
             const asked = DurableParameters.parse(parameters).queries;
@@ -801,7 +801,7 @@ export class ObjectSource {
 
             // note the types it compiles, to end the stream once one leaves
             for (const query of Object.values(served ?? {})) {
-                compiled.add(
+                types.add(
                     sync.ObjectTypeReference.key({ packageId: query.package, type: query.object }),
                 );
             }
@@ -823,17 +823,18 @@ export class ObjectSource {
             return { queries: granted, refusals };
         };
 
-        // end a partial stream, or one over a type the store left, once the store serves other types
+        // end the stream once the store serves other types
         const recompile = new AbortController();
         let serving = this.store.serving;
         const onServing = () => {
+            // end it when partial or when one of its types is gone
             const followed = new Set(
                 this.store.followed.objects.map((object) =>
                     sync.ObjectTypeReference.key(object.typeReference),
                 ),
             );
-            const isLeft = [...compiled].some((key) => !followed.has(key));
-            if (isPartial || isLeft) {
+            const isGone = [...types].some((key) => !followed.has(key));
+            if (isPartial || isGone) {
                 recompile.abort();
             } else {
                 serving = this.store.serving;
