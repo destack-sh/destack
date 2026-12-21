@@ -76,7 +76,7 @@ const styles = style.create({
     // line a lone add button's icon up with the labels, as a property's
     add: {
         alignSelf: "flex-start",
-        marginInlineStart: `calc(-1 * ${space[2]})`,
+        marginInlineStart: `calc(-1 * ${space.controlBase})`,
     },
     // space the files from the add button, as a group's rows from its title
     files: {
@@ -511,7 +511,7 @@ function InspectorTags(properties: { readonly object: LookupObject }): JSX.Eleme
                 <ActionButton
                     action={tagging.action("create", properties.object.type)}
                     variant="quiet"
-                    size="sm"
+                    size={taggings().length > 0 ? "sm" : "default"}
                     icon="plus"
                     isIconOnly={taggings().length > 0}
                     xstyle={taggings().length === 0 && styles.add}
@@ -597,7 +597,7 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
                 {/* Add button */}
                 <DropzoneTrigger
                     render={(attributes) => (
-                        <Button {...attributes} variant="quiet" size="sm" xstyle={styles.add} />
+                        <Button {...attributes} variant="quiet" xstyle={styles.add} />
                     )}
                 >
                     <Icon icon="plus" />

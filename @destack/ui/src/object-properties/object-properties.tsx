@@ -253,7 +253,7 @@ const styles = style.create({
     // set the button under the labels, its text in their column, muted beside the values
     add: {
         alignSelf: "flex-start",
-        marginInlineStart: `calc(-1 * ${space[2]})`,
+        marginInlineStart: `calc(-1 * ${space.controlBase})`,
     },
     // set a value nobody sets in line with the pills' text
     shown: {
@@ -921,7 +921,6 @@ export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.
                         <Button
                             {...mergeProperties(attributes, {
                                 variant: "quiet" as const,
-                                size: "sm" as const,
                                 "data-action": addProperty.name,
                                 ref: adding,
                             })}
