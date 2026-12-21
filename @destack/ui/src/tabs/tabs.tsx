@@ -110,6 +110,7 @@ const styles = style.create({
         blockSize: size[3],
         // set its first button's glyph at the pane's inset, past the row's outdent
         paddingInlineStart: `calc(${space[1]} + ${space[2]} + ${space.rowInset} - (${size[1]} - ${icon.base}) / 2)`,
+        paddingInlineEnd: space[2],
     },
     // join a header's row
     tabs: {
@@ -380,7 +381,6 @@ const variants = style.create({
         alignItems: "center",
         width: "auto",
         justifyContent: "flex-start",
-        paddingInline: space[2],
     },
     subtle: {},
 });
@@ -398,7 +398,9 @@ const contents = style.create({
     // run as tall as the strip, so the selected tab reaches the panel below
     card: {
         alignSelf: "stretch",
-        gap: space[1],
+        borderInlineStartWidth: stroke.border,
+        borderInlineStartStyle: "solid",
+        borderInlineStartColor: color.border,
     },
     subtle: {
         gap: space[1],
@@ -422,15 +424,16 @@ const looks = style.create({
             ":hover": { default: null, [media.hover]: color.foreground },
         },
     },
-    // stand on the strip's floor, rounded atop, so the selected one runs on into its panel
+    // fill the strip's height, a line after each
     card: {
         alignSelf: "stretch",
-        marginBlockStart: space[1],
         marginBlockEnd: `calc(-1 * ${stroke.border})`,
-        // center the words on the strip, as its buttons center, by the room above and the floor
-        paddingBlockEnd: `calc(${space[1]} + ${stroke.border})`,
-        borderEndStartRadius: 0,
-        borderEndEndRadius: 0,
+        // center the words on the strip
+        paddingBlockEnd: stroke.border,
+        borderBlockWidth: 0,
+        borderInlineStartWidth: 0,
+        borderInlineEndColor: color.border,
+        borderRadius: 0,
         backgroundColor: {
             default: null,
             ":hover": { default: null, [media.hover]: color.hover },
@@ -469,7 +472,8 @@ const words = style.create({
     // stand a step shorter than a control, so a bar's tabs keep air above and below
     card: {
         height: `calc(${size[2]} - ${space[1]} - 2 * ${stroke.border})`,
-        paddingInline: `calc(${space[2]} - ${stroke.border})`,
+        // leave room for the close button on both sides
+        paddingInline: size[1],
         fontWeight: weight.regular,
     },
     // stand a chrome row tall, as a sidebar's rows do
@@ -537,7 +541,7 @@ const marks = style.create({
             ":is([data-orientation=vertical]:dir(rtl))": `inset calc(-1 * ${stroke.ring}) 0 0 ${color.foreground}`,
         },
     },
-    // the ground of the panels below, edged atop and aside, covering their edge at its foot
+    // the ground of the panels below, covering their edge at its foot
     card: {
         zIndex: 1,
         backgroundColor: {
@@ -545,8 +549,6 @@ const marks = style.create({
             ":hover": { default: null, [media.hover]: surfaces.ground },
             [media.forcedColors]: "Highlight",
         },
-        borderColor: color.border,
-        borderBlockEndColor: surfaces.ground,
     },
     subtle: {
         backgroundColor: { default: color.selected, [media.forcedColors]: "Highlight" },
@@ -1058,6 +1060,7 @@ export const TabsTrigger = defineComponent({
                         item === null ? looks[variant()] : styles.inside,
                         words[variant()],
                         item?.isClosable() === true &&
+                            variant() !== "card" &&
                             (OVERLAID.has(variant()) ? overlays.words : styles.beside),
                         item === null &&
                             isCut() &&
