@@ -1955,7 +1955,14 @@ async function editorApp(
         entrypoint: EDITOR_ENTRY,
         stylesheets: [],
         sandbox: {},
-        routes: [{ ...route, objects: { memo: { packageId: ADDRESSES.id, type: "memo" } } }],
+        routes: [
+            {
+                ...route,
+                objects: { memo: { packageId: ADDRESSES.id, type: "memo" } },
+                collection: null,
+                title: null,
+            },
+        ],
         opens: [],
         categories: [...categories],
         panels: [],
