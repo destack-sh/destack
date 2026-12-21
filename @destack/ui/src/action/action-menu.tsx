@@ -186,18 +186,20 @@ export function MenuEntryList(properties: {
     );
 }
 
-/** Show the actions on an element in a menu the framing shell draws at a point, until it closes. */
-function show(shell: Shell, actions: ActionRegistry, element: HTMLElement, point: Point): void {
+/** Show the listed actions on an element in a menu the framing shell draws, until it closes. */
+function show(
+    shell: Shell,
+    actions: ActionRegistry,
+    listed: readonly Action[],
+    element: HTMLElement,
+    point: Point,
+): void {
     createRoot((dispose) => {
-        // list the actions at once, then again once their rows load
-        const [listed, setListed] = createSignal(actions.actionsOn(element), { ownedWrite: true });
-        void actions.on(element).then(setListed, reportError);
-
         // describe them at the element, leaving out the one that opens this menu
         const source = new PageMenu(
             actions,
             () => element,
-            () => listed().filter((action) => action !== openMenu),
+            () => listed.filter((action) => action !== openMenu),
         );
 
         // mark the target while the menu shows, then focus it again
@@ -309,9 +311,14 @@ export function ActionMenu(): JSX.Element {
         }
         const element = focusableAround(target, target.ownerDocument.documentElement);
 
-        // ask a framing shell to draw it over the window, else draw it here
+        // ask a framing shell to draw it over the window once its rows load, else draw it here
         if (shell !== null) {
-            runWithOwner(owner, () => show(shell, actions, element, point));
+            actions
+                .on(element)
+                .then((listed) =>
+                    runWithOwner(owner, () => show(shell, actions, listed, element, point)),
+                )
+                .catch(reportError);
         } else {
             const change = new OpenChange("trigger-press", undefined, {
                 element,
