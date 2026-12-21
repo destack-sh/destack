@@ -5,6 +5,8 @@ import { present, schema } from "@destack/schema";
 import { defineMethod } from "../method/method.ts";
 import { type MethodBuilder } from "../method/builder.ts";
 import { defineObject } from "../object/object.ts";
+import { field } from "../field/field.ts";
+import { propagated } from "../trait/index.ts";
 import { ObjectPolicy } from "../object/access.ts";
 import type { MethodCall } from "../method/call.ts";
 import { type Select } from "@destack/db";
@@ -23,6 +25,11 @@ export const role = defineObject(
         plural: "roles",
         title: t`${plural(argument("count"), { one: "role", other: "roles" })}`,
         mapping: ObjectPolicy.readMapping(accessRole),
+        fields: {
+            name: field.string(),
+            description: field.string(),
+        },
+        traits: [propagated({})],
         access: {
             represents: access.role,
             permissions: access.role.definition.permissions,
