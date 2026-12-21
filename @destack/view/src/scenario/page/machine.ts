@@ -1,4 +1,5 @@
 import { type Authentication, Caller } from "@destack/access";
+import { AccountError } from "@destack/account/error";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     type ClientSocket,
@@ -77,6 +78,8 @@ export class MemoryMachine {
     readonly #open = new Set<ClientSocket>();
     /** Whether the device is offline, refusing new sockets until it joins again. */
     #isOffline = false;
+    /** Whether the device's person signed out. */
+    #isSignedOut = false;
     /** Settles at the device's next rejoin, for the waits on its link. */
     #back = Promise.withResolvers<void>();
 
@@ -174,6 +177,21 @@ export class MemoryMachine {
         // drop its sockets without a close frame, as a lost network does
         for (const socket of this.#open) {
             socket.close(WebSocketClosure.abnormal, "");
+        }
+        this.#open.clear();
+    }
+
+    /** End the person's sign-in. */
+    signOut(): void {
+        // refuse a second sign-out
+        if (this.#isSignedOut) {
+            throw new TypeError("person is invalid: they signed out already");
+        }
+        this.#isSignedOut = true;
+
+        // close its sockets
+        for (const socket of this.#open) {
+            socket.close(WebSocketClosure.goingAway, "");
         }
         this.#open.clear();
     }
@@ -301,6 +319,13 @@ export class MemoryMachine {
 
     /** Vouch for the person on a socket to a package, as the device's one person. */
     #authenticate(audience: PackageId): Authentication {
+        // refuse a signed-out person
+        if (this.#isSignedOut) {
+            throw AccountError.of(
+                "SESSION_UNAUTHENTICATED",
+                "authentication required: the person's grant or sign-in ended",
+            );
+        }
         const now = this.#environment.clock.now();
 
         return {
