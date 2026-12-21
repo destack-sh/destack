@@ -18,7 +18,7 @@ import { Scope, Subject } from "@destack/sync";
 import { Identity } from "../object/identity.ts";
 import { client } from "../object/client.ts";
 import { user, User } from "../object/user.ts";
-import { Session } from "../object/session.ts";
+import { Session, type UserSession } from "../object/session.ts";
 import { AccountError } from "../error/error.ts";
 
 /** The callers of account's packages: access tokens, and the credentials exchanged for them. */
@@ -45,11 +45,7 @@ export const AccountAuthentication = {
     },
 
     /** Authenticate a person signed in through a live session, with its assurance and email. */
-    session(
-        live: Awaited<ReturnType<typeof Session.read>>,
-        audience: PackageId,
-        now: number,
-    ): Authentication {
+    session(live: UserSession, audience: PackageId, now: number): Authentication {
         // authenticate the session, with its ceremony's assurance and its user's verified email
         const { session, user: person } = live;
         const assurance = Session.assurance(session);

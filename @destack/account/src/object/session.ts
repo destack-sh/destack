@@ -127,17 +127,18 @@ export const session = defineObject(
 /** A persisted session record. */
 export type Session = SelectRecord<typeof session.table>;
 
+/** A live session with its user's email, as `Session.read` reads it. */
+export interface UserSession {
+    /** The session. */
+    readonly session: Session;
+    /** The email of the session's user, and whether they verified it. */
+    readonly user: { readonly email: string; readonly isEmailVerified: boolean };
+}
+
 /** A person's sign-in, which ends the grants they gave for it alone. */
 export const Session = {
     /** Read a live sign-in and its user's email, refusing an ended one. */
-    async read(
-        id: string,
-        database: DatabaseConnection,
-        now: number,
-    ): Promise<{
-        readonly session: Session;
-        readonly user: { readonly email: string; readonly isEmailVerified: boolean };
-    }> {
+    async read(id: string, database: DatabaseConnection, now: number): Promise<UserSession> {
         // read the session, its user and its client together
         const [found] = await database
             .select({
