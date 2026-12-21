@@ -155,7 +155,7 @@
         "12havzzkmc8mr": {
             "source": "Create '{$title}'",
             "context": "action",
-            "locations": ["src/action/action-menu.tsx", "src/combobox/combobox.tsx"],
+            "locations": ["src/combobox/combobox.tsx", "src/menu/pick.tsx"],
             "translation": "Criar “{$title}”"
         },
         "12phs3h3l68xl": {
@@ -427,6 +427,12 @@
             "context": "label",
             "locations": ["src/calendar/calendar.tsx"],
             "translation": "legenda"
+        },
+        "17bixc1ffv8bj": {
+            "source": "Reply",
+            "context": "action",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Responder"
         },
         "17elrxffe8s1i": {
             "source": "vibrant",
@@ -3923,7 +3929,8 @@
                 "src/command/command.tsx",
                 "src/object-filter/input.tsx",
                 "src/object-picker/object-picker.tsx",
-                "src/search-field/search-field.tsx"
+                "src/search-field/search-field.tsx",
+                "src/value-field/object.tsx"
             ],
             "translation": "Pesquisar"
         },
@@ -5111,6 +5118,12 @@
             "locations": ["src/value-field/box.tsx"],
             "translation": "Superior esquerdo"
         },
+        "374u52s8uvdn9": {
+            "source": "Set {$field}",
+            "context": "action",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Definir {$field}"
+        },
         "378uz5a7apvjw": {
             "source": "Newest first",
             "context": "option",
@@ -5718,6 +5731,12 @@
             "context": "label",
             "locations": ["src/page/page.tsx", "src/popover/popover.tsx"],
             "translation": "largura"
+        },
+        "3g9wbsp3casca": {
+            "source": "Edited {$when} by {$name}",
+            "context": "label",
+            "locations": ["src/object-header/edited.tsx"],
+            "translation": "Editado {$when} por {$name}"
         },
         "3gfd4111fy6mo": {
             "source": "Hidden",

@@ -155,7 +155,7 @@
         "12havzzkmc8mr": {
             "source": "Create '{$title}'",
             "context": "action",
-            "locations": ["src/action/action-menu.tsx", "src/combobox/combobox.tsx"],
+            "locations": ["src/combobox/combobox.tsx", "src/menu/pick.tsx"],
             "translation": "‘{$title}’ maken"
         },
         "12phs3h3l68xl": {
@@ -427,6 +427,12 @@
             "context": "label",
             "locations": ["src/calendar/calendar.tsx"],
             "translation": "bijschrift"
+        },
+        "17bixc1ffv8bj": {
+            "source": "Reply",
+            "context": "action",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Beantwoorden"
         },
         "17elrxffe8s1i": {
             "source": "vibrant",
@@ -3923,7 +3929,8 @@
                 "src/command/command.tsx",
                 "src/object-filter/input.tsx",
                 "src/object-picker/object-picker.tsx",
-                "src/search-field/search-field.tsx"
+                "src/search-field/search-field.tsx",
+                "src/value-field/object.tsx"
             ],
             "translation": "Zoeken"
         },
@@ -5111,6 +5118,12 @@
             "locations": ["src/value-field/box.tsx"],
             "translation": "Linksboven"
         },
+        "374u52s8uvdn9": {
+            "source": "Set {$field}",
+            "context": "action",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "{$field} instellen"
+        },
         "378uz5a7apvjw": {
             "source": "Newest first",
             "context": "option",
@@ -5718,6 +5731,12 @@
             "context": "label",
             "locations": ["src/page/page.tsx", "src/popover/popover.tsx"],
             "translation": "breedte"
+        },
+        "3g9wbsp3casca": {
+            "source": "Edited {$when} by {$name}",
+            "context": "label",
+            "locations": ["src/object-header/edited.tsx"],
+            "translation": "Bewerkt {$when} door {$name}"
         },
         "3gfd4111fy6mo": {
             "source": "Hidden",
