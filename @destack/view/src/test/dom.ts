@@ -287,6 +287,15 @@ export function stubPopovers(): void {
     Object.defineProperty(prototype, "showPopover", {
         configurable: true,
         value(this: HTMLElement, options?: ShowPopoverOptions) {
+            // refuse a popover out of the document, as the platform does
+            if (!this.isConnected) {
+                throw new DOMException(
+                    "Failed to execute 'showPopover' on 'HTMLElement': Invalid on disconnected popover elements.",
+                    "InvalidStateError",
+                );
+            }
+
+            // mark it shown
             if (!this.hasAttribute("data-popover-open")) {
                 this.setAttribute("data-popover-open", String(options?.source?.dataset["slot"]));
                 toggle(this, "open");
