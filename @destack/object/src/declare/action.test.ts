@@ -110,6 +110,25 @@ const note = defineObject(
     }),
 );
 
+/** The marks of a device, each at a target, found by it when dropped. */
+const marker = defineObject(
+    {
+        name: "marker",
+        plural: "markers",
+        title: t`${plural(argument("count"), { one: "marker", other: "markers" })}`,
+        scope: device,
+        fields: { target: field.string(schema.string()) },
+        constraints: { once: { kind: "unique", on: ["target"] } },
+        access: {
+            permissions: { read: none(), write: none(), create: none() },
+        },
+    },
+    (method) => ({
+        aim: method.update({ fields: ["target"] }),
+        drop: method.delete({ key: ["target"] }),
+    }),
+);
+
 /** The drafts of a device, which delete to a trash for 30 days. */
 const draft = defineObject({
     name: "draft",
@@ -459,11 +478,19 @@ test("read a method's action inputs", () => {
         read(draft, "delete"),
         read(job, "delete"),
     ]).toEqual([
-        ["target", ["target", "status", "priority", "labels"], false],
+        ["id", ["id", "status", "priority", "labels"], false],
         [undefined, ["title", "labels"], false],
-        ["target", ["target"], true],
-        ["target", ["target"], false],
-        ["target", ["target"], true],
+        ["id", ["id"], true],
+        ["id", ["id"], false],
+        ["id", ["id"], true],
+    ]);
+});
+
+test("separate the selection from a target field", () => {
+    // expect the selection under id, none for a keyed method
+    expect([read(marker, "aim"), read(marker, "drop")]).toEqual([
+        ["id", ["id", "target", "labels"], false],
+        [undefined, ["target"], false],
     ]);
 });
 
@@ -510,10 +537,7 @@ test("give an action its targets", () => {
     const target = note.policy.reference("device-1", "note-1");
 
     // expect a list for selected objects, one for the current object, else a refusal
-    expect([mark.on([target]), open.on([target])]).toEqual([
-        { target: [target] },
-        { note: target },
-    ]);
+    expect([mark.on([target]), open.on([target])]).toEqual([{ id: [target] }, { note: target }]);
     expect(() => open.on([target, target])).toThrow(
         new TypeError("'note.open' takes one target: got 2"),
     );
@@ -1167,7 +1191,7 @@ test("label method inputs", () => {
     expect(
         ActionCall.of(issue, "edit").inputs.map((each) => [each.name, each.label, each.type.kind]),
     ).toEqual([
-        ["target", issue.title, "object"],
+        ["id", issue.title, "object"],
         ["title", t`title`, "text"],
         ["status", t`status`, "choice"],
         ["assignee", t`assignee`, "person"],
@@ -1269,7 +1293,7 @@ test("offer field setters", () => {
         // read the label isolated from the title around it, as MessageFormat 2 isolates every value
         title: "Change \u2068status\u2069",
         inputs: [
-            ["target", "object"],
+            ["id", "object"],
             ["status", "choice"],
         ],
         method: "edit",
@@ -1302,7 +1326,7 @@ test("offer a duration setter", () => {
     }).toEqual({
         name: "chore.setEstimate",
         inputs: [
-            ["target", "object"],
+            ["id", "object"],
             ["estimate", "duration"],
         ],
     });
@@ -1375,7 +1399,7 @@ test("clear a cover through its setter", async () => {
     // set the cover of one board to null
     const target = board.policy.reference("device-1", "board-1");
     const calls = await present(board.setter("cover").call, "the setter's call").calls(
-        { values: { target, cover: null } },
+        { values: { id: target, cover: null } },
         {
             context: PERSON,
             typeOf: () => board,
@@ -1532,14 +1556,14 @@ test("offer saving a templated object as a template", () => {
         [
             "page.copy",
             [
-                ["target", "required"],
+                ["id", "required"],
                 ["title", "default"],
             ],
         ],
         [
             "page.saveTemplate",
             [
-                ["target", "required"],
+                ["id", "required"],
                 ["title", "required"],
                 ["values", "optional"],
             ],
@@ -1547,7 +1571,7 @@ test("offer saving a templated object as a template", () => {
         [
             "page.repeat",
             [
-                ["target", "required"],
+                ["id", "required"],
                 ["title", "required"],
                 ["timing", "required"],
             ],
@@ -1875,7 +1899,7 @@ test("read declared place keys", async () => {
             ].map((values) =>
                 refusal(() =>
                     ActionCall.of(issue, "edit").calls(
-                        { values: { target: values.issues } },
+                        { values: { id: values.issues } },
                         { context: PERSON, typeOf, read: async () => [] },
                     ),
                 ),
@@ -1901,8 +1925,8 @@ test("read declared place keys", async () => {
         ],
         // a project, and a bare identifier, where an issue belongs
         wrong: [
-            ["BAD_REQUEST", "INPUT_INVALID", "invalid input: target: it takes issue, not project"],
-            ["BAD_REQUEST", "INPUT_INVALID", "invalid input: target: it takes issue, not string"],
+            ["BAD_REQUEST", "INPUT_INVALID", "invalid input: id: it takes issue, not project"],
+            ["BAD_REQUEST", "INPUT_INVALID", "invalid input: id: it takes issue, not string"],
         ],
     });
 });

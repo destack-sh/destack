@@ -23,9 +23,6 @@ const TARGET_FIELD = "id";
 /** The input field of the object a call on an attachment acts under. */
 const PARENT_FIELD = "parent";
 
-/** The name of the input with the objects a method's own action acts on. */
-const TARGET_INPUT = "target";
-
 /** The scope and id of the row a creation answers. */
 const CREATED_ROW = schema.looseObject({ scope: schema.string(), id: schema.string() });
 
@@ -213,11 +210,12 @@ export class ActionCall {
 
     /** Build the call of a method's own action: its objects, and every input it takes. */
     static of(object: ObjectType, method: string): ActionCall {
-        // take the selected objects where the method acts on them
-        const isCreation = object.method(method).kind === "create";
-        const isTargeted = object.method(method).target !== "scope";
+        // take the selected objects where it acts on them, but find a keyed method's by its key
+        const { kind, target: acted, key } = object.method(method);
+        const isCreation = kind === "create";
+        const isTargeted = acted !== "scope" && key === undefined;
         const target = new ActionInput({
-            name: TARGET_INPUT,
+            name: TARGET_FIELD,
             label: object.title,
             presence: "required",
             type: {
@@ -252,7 +250,7 @@ export class ActionCall {
                     template: Template.of(input),
                 };
             },
-            target: isTargeted ? TARGET_INPUT : undefined,
+            target: isTargeted ? TARGET_FIELD : undefined,
             parent: undefined,
         });
     }
@@ -261,7 +259,7 @@ export class ActionCall {
     static field(object: ObjectType, method: string, field: string): ActionCall {
         // take the selected objects and the one field's value
         const target = new ActionInput({
-            name: TARGET_INPUT,
+            name: TARGET_FIELD,
             label: object.title,
             presence: "required",
             type: {
@@ -290,7 +288,7 @@ export class ActionCall {
                     template: Template.of({ [input.name]: new Variable(input.name) }),
                 };
             },
-            target: TARGET_INPUT,
+            target: TARGET_FIELD,
             parent: undefined,
         });
     }
@@ -299,7 +297,7 @@ export class ActionCall {
     static property(object: ObjectType, method: string, key: string, field: Field): ActionCall {
         // take the selected objects and the property's value, written under the object's properties
         const target = new ActionInput({
-            name: TARGET_INPUT,
+            name: TARGET_FIELD,
             label: object.title,
             presence: "required",
             type: {
@@ -320,7 +318,7 @@ export class ActionCall {
                 inputs: [target, field.actionInput(key, "optional")],
                 template: Template.of({ properties: { [key]: new Variable(key) } }),
             }),
-            target: TARGET_INPUT,
+            target: TARGET_FIELD,
             parent: undefined,
         });
     }

@@ -601,8 +601,8 @@ test("ask for an item's fields and parent, never its place", () => {
 
     expect(asked).toEqual({
         create: ["parent", "name"],
-        update: ["target", "name"],
-        move: ["target", "parent"],
+        update: ["id", "name"],
+        move: ["id", "parent"],
     });
 });
 
