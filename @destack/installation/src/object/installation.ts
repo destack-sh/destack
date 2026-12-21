@@ -470,7 +470,13 @@ export const installation = defineObject(
                 "parent",
             ],
         }),
-        delete: method.delete(),
+        delete: method.delete({
+            title: t.context("action")`Remove`,
+            question: t`Remove ${argument("objects")} from this space?`,
+            success: t`${argument("objects")} removed`,
+            failure: t`Could not remove ${argument("objects")}`,
+            event: t`removed ${argument("objects")}`,
+        }),
 
         /** Read the plan awaiting approval and its digest, null when none waits. */
         plan: method.query({
