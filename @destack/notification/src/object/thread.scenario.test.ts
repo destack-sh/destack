@@ -346,7 +346,7 @@ test("subscribe thread participants", async () => {
         [],
     ]);
 
-    // subscribe a principal to each new reply that mentions it
+    // subscribe a principal to each new reply that mentions it, keeping a removed subscription
     await fixture.call(
         "bob",
         comment.call("reply", {
@@ -357,7 +357,6 @@ test("subscribe thread participants", async () => {
     );
     await fixture.simulation.idle();
     expect(await subscriptions("carol")).toEqual([
-        ["comment", "mention"],
         ["comment", "mention"],
         ["comment", "mention"],
     ]);

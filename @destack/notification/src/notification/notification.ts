@@ -595,14 +595,9 @@ export class NotificationType {
             .flat()
             .filter((subject) => PRINCIPALS.some((kind) => kind.is(subject)));
 
-        // leave out people notified before
+        // leave out people notified before, this revision included as it continues
         const earlier = await context.read(notice).findMany({
-            where: {
-                parent: source,
-                packageId: this.reference.packageId,
-                name: this.name,
-                revisionId: { ne: revision.id },
-            },
+            where: { parent: source, packageId: this.reference.packageId, name: this.name },
         });
         const known = new Set(earlier.map((each) => Subject.key(each.recipient)));
         const unique = new Map(found.map((subject) => [Subject.key(subject), subject]));
