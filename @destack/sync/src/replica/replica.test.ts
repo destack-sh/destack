@@ -149,6 +149,39 @@ test("follow and promote a scope", async () => {
     ]).toEqual([false, ["a"]]);
 });
 
+test("replicate a JSON value emptied", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const source = await open({ simulation });
+    const local = await openReplica({ simulation });
+    const feed = new Feed(source, [note, replicaPosition]);
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    await source.transaction(
+        async (transaction) => await transaction.insert(note).values({ ...first, labels: ["a"] }),
+    );
+
+    // follow, then empty the labels
+    const controller = new AbortController();
+    const { following, confirmed } = followConfirmed(
+        notes,
+        local,
+        source,
+        feed,
+        controller.signal,
+        simulation.network.of("replica"),
+    );
+    await confirmed();
+    await source.transaction(
+        async (transaction) =>
+            await transaction.update(note).set({ labels: [] }).where(eq(note.id, "a")),
+    );
+    await confirmed();
+    controller.abort();
+    await simulation.wait(following);
+
+    // hold the emptied labels
+    expect((await local.select().from(note)).map((row) => row.labels)).toEqual([[]]);
+});
+
 test("record the watermarks of replicated writes", async () => {
     // follow a note written after a watermark
     const simulation = testSimulation({ seed: 1, start: START });
