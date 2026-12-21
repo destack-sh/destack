@@ -71,9 +71,11 @@ import { shapeFollower } from "../replica/follower.ts";
 import {
     ObjectCollection,
     type ObjectClient,
+    ObjectConnection,
     ObjectSource,
     Subscription,
 } from "../client/index.ts";
+import { TEST_CONNECTION_URL } from "../test/caller.ts";
 import { DeviceReplica } from "./index.ts";
 import { Observable } from "../client/observable.ts";
 import { ObjectConnectionState } from "../replica/remote.ts";
@@ -128,6 +130,9 @@ function noteOf(id: string, name: string) {
         { package: owner },
     );
 }
+
+/** The longest wait to reopen a lost socket, the sync replica's loss retry cap. */
+const LOSS_WAIT_MILLISECONDS = 5000;
 
 test("key same-named types apart", () => {
     const notes = noteOf("package-01996ab0-0000-7000-8000-0000000000a1", "@example/notes");
@@ -591,6 +596,79 @@ test("fail follows once the remote refuses the connection for good", async () =>
     ];
     expect([await refusal(open.ready), await refusal(later.ready)]).toEqual([refused, refused]);
     await Promise.all([open.close(), later.close()]);
+});
+
+test("wait out an ended sign-in, following again once signed in", async () => {
+    const served = await serveNotes();
+    const alice = served.connect(users.alice);
+    await alice.notebook.create({ spaceId, name: "Research" });
+
+    // open alice's device over a sign-in the test ends
+    const authorize = served.authorize(users.alice);
+    const ended = new CallError("UNAUTHORIZED", {
+        reason: "SESSION_UNAUTHENTICATED",
+        domain: "@destack/account",
+        message: "authentication required: the person's grant or sign-in ended",
+    });
+    let isSignedIn = true;
+    const remote = ObjectConnection.open({
+        scope: spaceId,
+        url: TEST_CONNECTION_URL,
+        authorize: async (signed) => {
+            if (!isSignedIn) {
+                throw ended;
+            }
+
+            return await authorize(signed);
+        },
+        websocket: served.websocket(users.alice),
+        environment: served.environment,
+    });
+    const { environment } = served;
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote,
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
+    tasks.run((signal) => client.$follow(signal));
+    const names = async () => {
+        const found = client.notebook.findMany().subscribe();
+        const listed = (await found.read()).map((row) => row.name).toSorted();
+        await found.close();
+
+        return listed;
+    };
+    await expect.poll(names).toEqual(["Research"]);
+
+    // end the sign-in, then follow a query the device has not opened
+    isSignedIn = false;
+    await remote.reconnect();
+    await served.simulation.sleep(LOSS_WAIT_MILLISECONDS);
+    const refused = client.note.findMany().subscribe();
+    const failed = await refusal(refused.ready);
+    await refused.close();
+
+    // sign in again, then write on the server
+    isSignedIn = true;
+    await remote.reconnect();
+    await alice.notebook.create({ spaceId, name: "Travel" });
+    await served.simulation.sleep(LOSS_WAIT_MILLISECONDS);
+
+    // expect the follow refused, then caught up, with no captured error
+    await expect.poll(names).toEqual(["Research", "Travel"]);
+    expect([failed, worldTelemetry(environment).exceptions()]).toEqual([
+        ["UNAUTHORIZED", "SESSION_UNAUTHENTICATED", ended.message],
+        [],
+    ]);
 });
 
 test("describe a hit of a type the device lacks", async () => {

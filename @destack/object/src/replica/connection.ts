@@ -814,6 +814,11 @@ class ObjectConnectionSocket {
     /** Close the socket for a reason the other end reads, opening one anew at the next call. */
     reconnect(reason: string): void {
         this.#drop(reason);
+
+        // try again at the next call, as the refusal was for the former session
+        if (this.connection.value.status === "offline") {
+            this.#change(ObjectConnectionState.connecting, undefined);
+        }
     }
 
     /** Close the socket open now for a reason the other end reads. */
