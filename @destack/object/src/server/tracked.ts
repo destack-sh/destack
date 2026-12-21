@@ -156,20 +156,31 @@ export const TrackedHistory = {
                     ([, value]) => canonicalize(value.before) !== canonicalize(value.after),
                 ),
             );
+            const continuedTexts = [...new Set([...upgraded.texts, ...texts])];
+            const contents = [...new Set([...latest.contents, ...change.contents])];
+
+            // remove an update session whose changes undo each other
+            const isUndone =
+                latest.kind === "update" &&
+                Object.keys(fields).length === 0 &&
+                continuedTexts.length === 0 &&
+                contents.length === 0;
             await context.write({
                 table,
                 before: latest,
-                after: {
-                    ...latest,
-                    endedAt: context.now,
-                    edition: object.edition,
-                    fields,
-                    texts: [...new Set([...upgraded.texts, ...texts])],
-                    contents: [...new Set([...latest.contents, ...change.contents])],
-                    changes: latest.changes + 1,
-                    revision: latest.revision + 1,
-                    updatedAt: context.now,
-                },
+                after: isUndone
+                    ? null
+                    : {
+                          ...latest,
+                          endedAt: context.now,
+                          edition: object.edition,
+                          fields,
+                          texts: continuedTexts,
+                          contents,
+                          changes: latest.changes + 1,
+                          revision: latest.revision + 1,
+                          updatedAt: context.now,
+                      },
             });
         }
         // start a revision from the position before the change

@@ -543,6 +543,23 @@ test("record trash, restore, archive and unarchive as revisions", async () => {
     ]);
 });
 
+test("drop a session whose changes undo each other", async () => {
+    // retitle a ticket and retitle it back in one session
+    const { call } = await servePages();
+    const created = await call(ticket, "create", { title: "Plan" });
+    await call(ticket, "update", { id: created.id, title: "Trip" });
+    await call(ticket, "update", { id: created.id, title: "Plan" });
+
+    // trash, restore, archive and unarchive it in one session
+    for (const verb of ["delete", "restore", "archive", "unarchive"] as const) {
+        await call(ticket, verb, { id: created.id });
+    }
+
+    // keep only its creation
+    const listed = await call(revision, "list", {});
+    expect(listed.items.map((each) => each.kind)).toEqual(["create"]);
+});
+
 test("read an earlier edition's revision in the type's edition", () => {
     // rename the page's title to name and its body to text, and drop its summary
     const note = defineObject({
