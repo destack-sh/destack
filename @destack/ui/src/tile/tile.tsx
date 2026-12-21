@@ -1,12 +1,13 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
-import { color, radius, size, space } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import type { SwatchName } from "@destack/style";
-import { swatches } from "@destack/theme/swatch";
 import { type JSX, omit } from "@destack/view";
 import { icons, weights } from "../icon/icons.stylex.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { plateFill } from "./plate.ts";
+import { plate } from "./plate.stylex.ts";
 
 /** The width of a tile: its media, with room for a title of about twelve characters. */
 const TILE_WIDTH = `calc(2 * ${size[4]})`;
@@ -40,16 +41,17 @@ const styles = style.create({
         inlineSize: MEDIA_SIZE,
         blockSize: MEDIA_SIZE,
         borderRadius: radius[6],
-        backgroundColor: color.muted,
-        color: color.foreground,
+        [plate.ground]: color.muted,
+        [plate.ring]: "transparent",
+        backgroundColor: plate.ground,
+        color: plate.glyph,
+        boxShadow: `inset 0 0 0 ${stroke.border} ${plate.ring}`,
         [icons.size]: ICON_SIZE,
     },
-    // fill the plate with its hue
-    filled: (background: string, foreground: string) => ({
-        backgroundColor: background,
-        color: foreground,
+    // draw a glyph on a color a step heavier
+    heavier: {
         [icons.weight]: weights.tile,
-    }),
+    },
     title: {
         maxInlineSize: "100%",
         overflow: "hidden",
@@ -84,8 +86,8 @@ export type TileMediaProperties = TileElementProperties<HTMLSpanElement> & {
 export function TileMedia(properties: TileMediaProperties): JSX.Element {
     return renderElement("span", "tile-media", omit(properties, "color"), () => [
         styles.media,
-        properties.color !== undefined &&
-            styles.filled(swatches[properties.color].solid, swatches[properties.color].label),
+        plateFill(properties.color),
+        properties.color !== undefined && styles.heavier,
     ]);
 }
 

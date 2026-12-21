@@ -13,7 +13,8 @@ import {
 } from "@destack/theme/tokens.stylex";
 import { transitionProperty } from "@destack/theme/motion.stylex";
 import { icons, weights } from "../icon/icons.stylex.ts";
-import { tile } from "./rail.stylex.ts";
+import { plateFill } from "../tile/plate.ts";
+import { edges, plate } from "../tile/plate.stylex.ts";
 import { media } from "@destack/style/media.stylex";
 import {
     type Accessor,
@@ -81,7 +82,7 @@ const GAP = space[2];
 const FACE_SHARE = 0.55;
 
 /** The ring around a tile, a hairline in its ring colour. */
-const TILE_RING = `inset 0 0 0 ${stroke.border} ${tile.ring}`;
+const TILE_RING = `inset 0 0 0 ${stroke.border} ${plate.ring}`;
 
 /** The clear layer over a resting tile, which fades to the selected fill. */
 const TILE_CLEAR = `inset 0 0 0 ${size[3]} transparent`;
@@ -89,11 +90,8 @@ const TILE_CLEAR = `inset 0 0 0 ${size[3]} transparent`;
 /** The layer over a tile under the pointer or shown, the selected fill over its card. */
 const TILE_FILL = `inset 0 0 0 ${size[3]} ${color.selected}`;
 
-/** The colour of the edge around a picture or a filled tile: a dark hairline. */
-const TILE_EDGE_COLOR = "color-mix(in oklab, black 12%, transparent)";
-
 /** The edge of a picture on a tile: a dark hairline around it. */
-const TILE_EDGE = `inset 0 0 0 ${stroke.border} ${TILE_EDGE_COLOR}`;
+const TILE_EDGE = `inset 0 0 0 ${stroke.border} ${edges.filled}`;
 
 /** The style of a picture filling a rail tile, such as a space's: its shape and edge. */
 export const railTile = style.create({
@@ -169,8 +167,8 @@ const styles = style.create({
         height: size[3],
         // stand a tile as a squircle on a card above the rail, its glyph in the text's colour
         borderRadius: radius[5],
-        backgroundColor: tile.ground,
-        color: tile.glyph,
+        backgroundColor: plate.ground,
+        color: plate.glyph,
         // fade the selected fill in under the pointer
         boxShadow: {
             default: `${TILE_RING}, ${TILE_CLEAR}`,
@@ -216,10 +214,10 @@ const styles = style.create({
     // grow the pill to the tile's whole height while shown
     shown: {
         backgroundColor: {
-            default: tile.ground,
+            default: plate.ground,
             [media.forcedColors]: "Highlight",
         },
-        color: { default: tile.glyph, [media.forcedColors]: "HighlightText" },
+        color: { default: plate.glyph, [media.forcedColors]: "HighlightText" },
         forcedColorAdjust: { default: null, [media.forcedColors]: "none" },
         "::before": {
             blockSize: {
@@ -228,17 +226,11 @@ const styles = style.create({
             },
         },
     },
-    // fill the tile with its app's color, its glyph in the color's label, edged as a picture
-    hue: (solid: string, label: string) => ({
-        [tile.ground]: solid,
-        [tile.glyph]: label,
-        [tile.ring]: TILE_EDGE_COLOR,
-    }),
     // draw a quiet glyph on the rail's own ground, its tile showing under the pointer
     action: {
-        [tile.ground]: "transparent",
-        [tile.glyph]: color.mutedForeground,
-        [tile.ring]: "transparent",
+        [plate.ground]: "transparent",
+        [plate.glyph]: color.mutedForeground,
+        [plate.ring]: "transparent",
     },
     // stand a tile and what sits on its corners, such as its status
     tile: {
@@ -519,11 +511,7 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                         data-drag-face=""
                         xstyle={[
                             styles.item,
-                            properties.color !== undefined &&
-                                styles.hue(
-                                    swatches[properties.color].solid,
-                                    swatches[properties.color].label,
-                                ),
+                            plateFill(properties.color),
                             (isCounted() || (properties.unread ?? 0) > 0) && styles.waiting,
                             properties.active === true && styles.shown,
                             properties.active === true &&
