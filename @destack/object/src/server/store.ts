@@ -171,6 +171,7 @@ import {
     type CatalogOptions,
     type CatalogExclusion,
     type ObjectTypeImplementation,
+    type ObjectTypeIndex,
 } from "./catalog.ts";
 import type { ResourceControllerOptions } from "./provisioned.ts";
 import { ObjectConnectionState, ObjectRemote, type Signer } from "../replica/remote.ts";
@@ -1259,6 +1260,11 @@ export class ObjectStore {
     /** The declarations installed object types resolve against: the types, policies and kinds. */
     get known(): readonly KnownDeclaration[] {
         return this.#catalog.known;
+    }
+
+    /** The known object types, by table, as the current catalog has them. */
+    get index(): ObjectTypeIndex {
+        return this.#catalog.index;
     }
 
     /** The clock calls run and controllers reconcile at, its environment's. */

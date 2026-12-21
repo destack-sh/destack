@@ -159,12 +159,14 @@ export class Catalog {
     readonly refused: readonly CatalogExclusion[];
     /** The installations it leaves out until types they refer to are served, with why. */
     readonly waiting: readonly CatalogExclusion[];
+    /** The known object types, by table. */
+    readonly index: ObjectTypeIndex;
 
     /** Hold a compiled catalog. */
     private constructor(
         fields: Omit<
             { readonly [Key in keyof Catalog]: Catalog[Key] },
-            "isServing" | "hasMethods" | "objects" | "references"
+            "isServing" | "hasMethods" | "objects" | "references" | "index"
         >,
     ) {
         // keep each compiled field
@@ -194,6 +196,11 @@ export class Catalog {
         this.branch = fields.branch;
         this.refused = fields.refused;
         this.waiting = fields.waiting;
+
+        // index the known object types by table
+        this.index = new ObjectTypeIndex(
+            fields.known.filter((known) => known instanceof ObjectType),
+        );
     }
 
     /** The object types served, as its relations hold them. */
@@ -897,5 +904,33 @@ export class Catalog {
                     ),
             )
             .map((type) => type.table);
+    }
+}
+
+/** Object types by their tables. */
+export class ObjectTypeIndex {
+    /** The object types, by table. */
+    readonly #objects: ReadonlyMap<Table, ObjectType>;
+
+    /** Index object types by their tables. */
+    constructor(objects: readonly ObjectType[]) {
+        this.#objects = new Map(objects.map((object) => [object.table, object]));
+    }
+
+    /** Read the object type of a table, absent for another table. */
+    get(table: Table): ObjectType | undefined {
+        return this.#objects.get(table);
+    }
+
+    /** List an object type's guarded fields, but those a permission reads. */
+    concealable(table: Table, permission?: string): readonly string[] {
+        return this.#objects.get(table)?.concealable(permission) ?? [];
+    }
+
+    /** List the permissions guarding some columns of an object type. */
+    guards(table: Table, columns: readonly string[]): readonly string[] {
+        const object = this.#objects.get(table);
+
+        return [...new Set(columns.flatMap((column) => object?.guards[column] ?? []))];
     }
 }

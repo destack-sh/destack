@@ -314,6 +314,57 @@ const album = defineObject({
     },
 });
 
+test("list a type the store serves after the follow starts", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // store a space's notebooks and notes, serving the notebooks alone
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { space, notebook, note }, tables: [] }],
+            follows: [],
+            tables: [],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await new TestAccess(database, world).replicateScope(
+        space.reference(Scope.universe.id, spaceId),
+        space.policy,
+    );
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: principal.space.reference(Scope.universe.id, spaceId),
+        servers: serversOf([space, notebook]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: notebook.package },
+    });
+
+    // follow the space as ada, then serve the notes
+    const audience = await Follower.of(
+        store,
+        spaceId,
+        AccessContext.of(Caller.of(ada), world.clock.now()),
+    );
+    const unserved = (() => {
+        try {
+            return audience.refusal(note.table);
+        } catch (error) {
+            return error instanceof Error ? error.message : error;
+        }
+    })();
+    store.apply(serversOf([space, notebook, note]), []);
+
+    // refuse the notes' table while unserved, then list them as the store serves them
+    expect([unserved, audience.refusal(note.table)]).toEqual([
+        "object type of table 'note' not found",
+        undefined,
+    ]);
+});
+
 test("redecide on followed relationships", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
