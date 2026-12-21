@@ -149,6 +149,49 @@ test("open an address signed in at its space's origin", async () => {
         statuses: [303, 200],
     });
 });
+test("open another person's home as its guest", async () => {
+    // sign a guest up, and resolve the owner's Home for them
+    const opened = await openHome();
+    const { device } = opened.computer;
+    const listener = opened.computer.computer;
+    const guest = await opened.computer.signIn("guest@example.test");
+    const session = await device.session(guest.id);
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: HOME_INSTALLATION,
+        path: "/",
+    });
+    const { url } = await device.url(session, address);
+
+    // visit it, then load the page it sends to with the cookie it sets
+    const exchanged = await listener.fetch(new Request(url, { headers: DOCUMENT }));
+    const cookie = firstCookie(exchanged);
+    const page = new URL(header(exchanged, "location"), url);
+    const document = await listener.fetch(
+        new Request(page.href, { headers: { cookie, ...DOCUMENT } }),
+    );
+
+    // read the owner's Home as the guest sees it
+    const place = await device.locate(opened.spaceId);
+    const stack = session.client(installationPackage, accountObject.PlacementEndpoint.host(place));
+    const [seen] = await stack.installation.findMany({
+        scope: opened.spaceId,
+        where: { name: HOME_INSTALLATION },
+    });
+
+    // serve the owner's shell to the guest
+    expect({ origin: page.origin, statuses: [exchanged.status, document.status] }).toEqual({
+        origin: await spaceOriginOf(opened),
+        statuses: [303, 200],
+    });
+
+    // show the guest the app's name, without its source
+    expect({ name: seen?.name, source: seen?.source ?? null }).toEqual({
+        name: HOME_INSTALLATION,
+        source: null,
+    });
+});
+
 test("load an ended sign-in's page as a visitor", async () => {
     // sign in at the space's origin from the device's login
     const opened = await openHome();
@@ -534,7 +577,12 @@ test("scope the start page and bind clients", async () => {
 
     // list the applied and the enabled installations
     const listed = await stack.installation.findMany({ scope: home.spaceId });
-    const applied = listed.filter((row) => stackObject.Installation.isApplied(row));
+    const applied = listed.filter((row) =>
+        stackObject.Installation.isApplied({
+            conditions: present(row.conditions, "the installation's conditions"),
+            generation: present(row.generation, "the installation's generation"),
+        }),
+    );
     const installations = await stack.installation.findMany({
         scope: home.spaceId,
         where: { status: "enabled" },
