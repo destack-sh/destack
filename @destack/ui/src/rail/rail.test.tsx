@@ -41,15 +41,11 @@ test("count a group's places on its tile while closed only", () => {
         <Rail aria-label="Apps">
             <RailContent>
                 <RailGroup isOpen={false} color="blue">
-                    <RailGroupTrigger aria-label="Closed" count={4}>
-                        C
-                    </RailGroupTrigger>
+                    <RailGroupTrigger aria-label="Closed" count={4} />
                     <RailGroupContent />
                 </RailGroup>
                 <RailGroup isOpen color="green">
-                    <RailGroupTrigger aria-label="Open" count={4}>
-                        O
-                    </RailGroupTrigger>
+                    <RailGroupTrigger aria-label="Open" count={4} />
                     <RailGroupContent />
                 </RailGroup>
             </RailContent>

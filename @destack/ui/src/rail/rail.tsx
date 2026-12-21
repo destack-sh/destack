@@ -17,7 +17,6 @@ import { media } from "@destack/style/media.stylex";
 import {
     type Accessor,
     Boundary,
-    children,
     createContext,
     createUniqueId,
     type JSX,
@@ -31,7 +30,7 @@ import {
 import { present } from "@destack/schema";
 import { swatches } from "@destack/theme/swatch";
 import type { SwatchName } from "@destack/style";
-import { Icon } from "../icon/index.ts";
+import { Icon, IconFillContext } from "../icon/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
 import { BoundaryFailure } from "../boundary/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -77,36 +76,25 @@ const EDGE = space[3];
 /** The room between any two places: tiles, frames and the separator. */
 const GAP = space[2];
 
-/** The most places a closed group shows the marks of, its count's corner left free. */
-export const RAIL_PREVIEW = 3;
+/** The share of a tile its drawing spans: 22 of a 40 pixel tile, room for the glyph to breathe. */
+const FACE_SHARE = 0.55;
 
-/** The cells of a closed group's marks, the top end left to its count. */
-const cells = style.create({
-    topStart: { gridArea: "1 / 1", display: "inline-flex" },
-    bottomStart: { gridArea: "2 / 1", display: "inline-flex" },
-    bottomEnd: { gridArea: "2 / 2", display: "inline-flex" },
-});
+/** The layer over a tile under the pointer, the selected fill over its card. */
+const TILE_HOVER = `linear-gradient(${color.selected}, ${color.selected})`;
 
-/** The cells in the order marks fill them. */
-const CELL_ORDER = [cells.topStart, cells.bottomStart, cells.bottomEnd];
+/** The ring around a resting tile, a hairline of the border's colour. */
+const TILE_RING = `inset 0 0 0 ${stroke.border} ${color.border}`;
 
-/** The share of a filled tile its drawing spans: 24 of a 40 pixel tile, as tiles on phones draw. */
-const FACE_SHARE = 0.6;
+/** The edge of a picture on a tile: a dark hairline around it. */
+const TILE_EDGE = `inset 0 0 0 ${stroke.border} color-mix(in oklab, black 12%, transparent)`;
 
-/** The light from above on a filled tile, as a glossy app icon has it. */
-const TILE_LIGHT = `linear-gradient(to bottom, color-mix(in oklab, white 16%, transparent), transparent 60%)`;
-
-/** The edge of a filled tile: a dark hairline around it, a light one atop. */
-const TILE_EDGE = `inset 0 0 0 ${stroke.border} color-mix(in oklab, black 12%, transparent), inset 0 ${stroke.border} 0 color-mix(in oklab, white 24%, transparent)`;
-
-/** The style of a mark filling a rail tile, such as a space's: its shape, light and edge. */
+/** The style of a picture filling a rail tile, such as a space's: its shape and edge. */
 export const railTile = style.create({
     fill: {
         inlineSize: "100%",
         blockSize: "100%",
         borderRadius: "inherit",
         borderWidth: 0,
-        backgroundImage: TILE_LIGHT,
         boxShadow: TILE_EDGE,
     },
 });
@@ -177,16 +165,18 @@ const styles = style.create({
             default: radius.full,
             ":hover": { default: null, [media.hover]: radius[5] },
         },
-        // fill a tile without a hue
-        backgroundColor: {
-            default: color.muted,
-            ":hover": { default: null, [media.hover]: color.selected },
+        // stand a resting tile on a card above the rail, its glyph in the text's colour
+        backgroundColor: color.card,
+        backgroundImage: {
+            default: null,
+            ":hover": { default: null, [media.hover]: TILE_HOVER },
         },
-        boxShadow: TILE_EDGE,
-        transitionProperty: "background-color, border-radius",
+        boxShadow: TILE_RING,
+        transitionProperty: "background-color, border-radius, color",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
-        [icons.size]: icon.lg,
+        [icons.size]: `calc(${size[3]} * ${FACE_SHARE})`,
+        [icons.weight]: weights.tile,
         // grow the pill under the pointer
         "::before": {
             content: "''",
@@ -206,16 +196,6 @@ const styles = style.create({
             transitionTimingFunction: motion.easingStandard,
         },
     },
-    // fill the tile with its hue
-    filled: (background: string, foreground: string) => ({
-        backgroundColor: background,
-        // light it from above, edged by a hairline
-        backgroundImage: TILE_LIGHT,
-        boxShadow: TILE_EDGE,
-        color: foreground,
-        [icons.size]: `calc(${size[3]} * ${FACE_SHARE})`,
-        [icons.weight]: weights.tile,
-    }),
     // show a short pill while anything there is unread
     waiting: {
         "::before": {
@@ -228,7 +208,8 @@ const styles = style.create({
     // fill the tile while shown, its pill its whole height
     shown: {
         borderRadius: radius[5],
-        backgroundColor: { default: color.selected, [media.forcedColors]: "Highlight" },
+        backgroundImage: TILE_HOVER,
+        backgroundColor: { default: color.card, [media.forcedColors]: "Highlight" },
         color: { default: color.foreground, [media.forcedColors]: "HighlightText" },
         forcedColorAdjust: { default: null, [media.forcedColors]: "none" },
         "::before": {
@@ -348,20 +329,13 @@ const styles = style.create({
         alignItems: "center",
         gap: GAP,
     },
-    // lay up to three places' marks in a square on a ground
-    preview: {
-        borderRadius: "inherit",
-        backgroundColor: color.selected,
-        display: "grid",
-        gridTemplateColumns: "1fr 1fr",
-        gridTemplateRows: "1fr 1fr",
-        gap: space[1],
-        padding: space[1],
-        inlineSize: "100%",
-        blockSize: "100%",
-        boxSizing: "border-box",
-        [icons.size]: `calc((${size[3]} - 3 * ${space[1]}) / 2)`,
-    },
+    // fill a closed group's square with its color, as a space's mark is
+    closed: (background: string, foreground: string) => ({
+        borderRadius: radius[5],
+        backgroundColor: background,
+        boxShadow: "none",
+        color: foreground,
+    }),
     // fold a group's places while it is closed
     folded: {
         display: "none",
@@ -480,23 +454,12 @@ export type RailItemProperties = Omit<ButtonProperties, "isIconOnly" | "variant"
     readonly count?: number | undefined;
     /** How many things there are unread, which the short pill shows. */
     readonly unread?: number | undefined;
-    /** The hue the tile fills with, such as its app's, else none. */
-    readonly color?: SwatchName | undefined;
 };
 
 /** Render a place of a rail as its mark, named in a hint beside the rail and marked while shown. */
 export function RailItem(properties: RailItemProperties): JSX.Element {
     // render a link for an address, else a button
-    const rest = omit(
-        properties,
-        "active",
-        "xstyle",
-        "href",
-        "count",
-        "unread",
-        "color",
-        "children",
-    );
+    const rest = omit(properties, "active", "xstyle", "href", "count", "unread", "children");
     const countId = createUniqueId();
     const isCounted = () => (properties.count ?? 0) > 0;
     const link =
@@ -526,15 +489,13 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                             styles.item,
                             (isCounted() || (properties.unread ?? 0) > 0) && styles.waiting,
                             properties.active === true && styles.shown,
-                            properties.color !== undefined &&
-                                styles.filled(
-                                    swatches[properties.color].solid,
-                                    swatches[properties.color].label,
-                                ),
                             properties.xstyle,
                         ]}
                     >
-                        {properties.children}
+                        {/* Mark, filled while its item is shown */}
+                        <IconFillContext value={() => properties.active === true}>
+                            {properties.children}
+                        </IconFillContext>
 
                         {/* Count */}
                         <Show when={isCounted()}>
@@ -604,9 +565,10 @@ export function RailGroup(properties: RailGroupProperties): JSX.Element {
     );
 }
 
-/** Render the tile that opens and closes a rail's group: its places' marks while closed. */
-export function RailGroupTrigger(properties: RailItemProperties): JSX.Element {
+/** Render the tile that opens and closes a rail's group: its folder, in its color while closed. */
+export function RailGroupTrigger(properties: Omit<RailItemProperties, "children">): JSX.Element {
     const group = useRailGroup();
+    const hue = () => swatches[group.color()];
 
     return (
         <RailItem
@@ -614,39 +576,11 @@ export function RailGroupTrigger(properties: RailItemProperties): JSX.Element {
             {...properties}
             count={group.isOpen() ? undefined : properties.count}
             unread={group.isOpen() ? undefined : properties.unread}
+            xstyle={[!group.isOpen() && styles.closed(hue().solid, hue().label), properties.xstyle]}
         >
-            <Show
-                when={!group.isOpen()}
-                fallback={
-                    <Icon icon="folder" xstyle={styles.folder(swatches[group.color()].solid)} />
-                }
-            >
-                <RailPreview>{properties.children}</RailPreview>
-            </Show>
+            <Icon icon="folder" xstyle={group.isOpen() && styles.folder(hue().solid)} />
         </RailItem>
     );
-}
-
-/** Render up to three marks in a square, top start, then bottom start, then bottom end. */
-function RailPreview(properties: { readonly children?: JSX.Element }): JSX.Element {
-    // place each mark in its cell, refusing more than the square leaves free
-    const marks = children(() => properties.children);
-    const placed = () => {
-        const all = marks.toArray();
-        if (all.length > RAIL_PREVIEW) {
-            throw new RangeError(
-                `closed group is invalid: it shows more than '${String(RAIL_PREVIEW)}' marks`,
-            );
-        }
-
-        return all.map((mark, index) => (
-            <span {...style.attrs(present(CELL_ORDER[index], "a closed group's cell"))}>
-                {mark}
-            </span>
-        ));
-    };
-
-    return <span {...style.attrs(styles.preview)}>{placed()}</span>;
 }
 
 /** Render a rail's group's places, folded while the group is closed. */

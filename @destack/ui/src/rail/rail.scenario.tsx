@@ -49,19 +49,19 @@ export const railApps = defineScenario({
                 <RailItem aria-label="Home">
                     <Mark variant="tile" />
                 </RailItem>
-                <RailItem aria-label="Tasks" color="blue" active>
+                <RailItem aria-label="Tasks" active>
                     <Icon icon="app/tasks" />
                 </RailItem>
-                <RailItem aria-label="Pages" color="orange">
+                <RailItem aria-label="Pages">
                     <Icon icon="app/pages" />
                 </RailItem>
-                <RailItem aria-label="Canvas" color="purple">
+                <RailItem aria-label="Canvas">
                     <Icon icon="app/canvas" />
                 </RailItem>
-                <RailItem aria-label="Calendar" color="red">
+                <RailItem aria-label="Calendar">
                     <Icon icon="app/calendar" />
                 </RailItem>
-                <RailItem aria-label="Money" color="yellow">
+                <RailItem aria-label="Money">
                     <Icon icon="app/finance" />
                 </RailItem>
             </RailContent>
@@ -115,10 +115,10 @@ export const railSpaces = defineScenario({
                 </RailTile>
                 <RailList>
                     <RailItem aria-label="Tasks" active>
-                        <Icon icon="square-check" />
+                        <Icon icon="app/tasks" />
                     </RailItem>
                     <RailItem aria-label="Pages" unread={2}>
-                        <Icon icon="notebook" />
+                        <Icon icon="app/pages" />
                     </RailItem>
                 </RailList>
                 <RailSeparator />
@@ -135,7 +135,7 @@ export const railSpaces = defineScenario({
                 {/* An app pinned apart from its space, wearing the space's badge */}
                 <RailTile>
                     <RailItem aria-label="Calendar in @example">
-                        <Icon icon="calendar" />
+                        <Icon icon="app/calendar" />
                     </RailItem>
                     <RailBadge>
                         <Avatar shape="square" size="xs" color="green">
@@ -146,15 +146,11 @@ export const railSpaces = defineScenario({
 
                 {/* A closed group, its apps' marks on its tile */}
                 <RailGroup isOpen={false} color="orange">
-                    <RailGroupTrigger aria-label="Writing" count={1}>
-                        <Icon icon="notebook" />
-                        <Icon icon="mail" />
-                        <Icon icon="message-circle" />
-                    </RailGroupTrigger>
+                    <RailGroupTrigger aria-label="Writing" count={1} />
                     <RailGroupContent>
                         <RailList>
                             <RailItem aria-label="Pages">
-                                <Icon icon="notebook" />
+                                <Icon icon="app/pages" />
                             </RailItem>
                         </RailList>
                     </RailGroupContent>
@@ -166,10 +162,10 @@ export const railSpaces = defineScenario({
                     <RailGroupContent>
                         <RailList>
                             <RailItem aria-label="Piano">
-                                <Icon icon="piano" />
+                                <Icon icon="app/piano" />
                             </RailItem>
                             <RailItem aria-label="Chat">
-                                <Icon icon="message-circle" />
+                                <Icon icon="app/chat" />
                             </RailItem>
                         </RailList>
                     </RailGroupContent>
@@ -299,7 +295,7 @@ export const railStatuses = defineScenario({
             <Rail aria-label="Apps">
                 <RailContent>
                     <RailTile>
-                        <RailItem aria-label="Tasks" color="blue">
+                        <RailItem aria-label="Tasks">
                             <Icon icon="app/tasks" />
                         </RailItem>
                         <RailStatus entries={[entry("Waiting for approval", "warning", false)]}>
@@ -307,7 +303,7 @@ export const railStatuses = defineScenario({
                         </RailStatus>
                     </RailTile>
                     <RailTile>
-                        <RailItem aria-label="Pages" color="orange">
+                        <RailItem aria-label="Pages">
                             <Icon icon="app/pages" />
                         </RailItem>
                         <RailStatus entries={[entry("Failed to install", "danger", false)]}>
@@ -315,7 +311,7 @@ export const railStatuses = defineScenario({
                         </RailStatus>
                     </RailTile>
                     <RailTile>
-                        <RailItem aria-label="Canvas" color="purple">
+                        <RailItem aria-label="Canvas">
                             <Icon icon="app/canvas" />
                         </RailItem>
                         <RailStatus entries={[entry("Installing", undefined, true)]}>
