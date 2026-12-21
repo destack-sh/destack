@@ -181,14 +181,8 @@ export class UndoStack {
         steps: readonly StoredStep[],
         composable: string | undefined,
     ): readonly StoredStep[] | undefined {
-        // clear redo entries when an undone entry sits on top
-        let latest = this.#entries.at(-1);
-        if (latest?.state === "undone") {
-            this.#entries = this.#entries.filter((entry) => entry.state !== "undone");
-            latest = this.#entries.at(-1);
-            this.#notify();
-        }
-        const isOpen = latest !== undefined && latest.id === this.#open;
+        // close the open group
+        const open = this.#open;
         this.#open = undefined;
 
         // require a changed row and an undoable call
@@ -214,6 +208,15 @@ export class UndoStack {
         if (!isUndoable) {
             return undefined;
         }
+
+        // clear redo entries when an undone entry sits on top
+        let latest = this.#entries.at(-1);
+        if (latest?.state === "undone") {
+            this.#entries = this.#entries.filter((entry) => entry.state !== "undone");
+            latest = this.#entries.at(-1);
+            this.#notify();
+        }
+        const isOpen = latest !== undefined && latest.id === open;
 
         // join the latest entry's group while open, within the delay, when every step composes into its steps
         const time = this.client.$environment.clock.now();
