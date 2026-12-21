@@ -13,6 +13,10 @@
             "runtimes": ["bun", "workerd"],
             "internal": true
         },
+        "./oauth": {
+            "runtimes": ["bun", "workerd"],
+            "internal": true
+        },
         "./server": {
             "runtimes": ["browser", "bun", "workerd"],
             "internal": true
