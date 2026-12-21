@@ -29,7 +29,6 @@ export function PanelOutlet(properties: PanelOutletProperties): JSX.Element {
     onCleanup(actions.place(() => Place.current(...Object.values(location().objects))));
 
     return createComponent(ViewBoundary, {
-        view: properties.view,
         get children() {
             return createComponent(panel.component, {});
         },

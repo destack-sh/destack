@@ -201,7 +201,6 @@ export function Outlet<State extends schema.Object>(
                     {...style.attrs(styles.route)}
                 >
                     {createComponent(ViewBoundary, {
-                        view: properties.view,
                         get children() {
                             return shown();
                         },

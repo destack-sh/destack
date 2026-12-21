@@ -280,7 +280,6 @@ export function ViewContent(properties: {
     readonly view: View;
 }): JSX.Element {
     return createComponent(ViewBoundary, {
-        view: properties.view,
         get children() {
             return createComponent(properties.view.component, {});
         },
@@ -289,8 +288,6 @@ export function ViewContent(properties: {
 
 /** Draw children, or the kit's wait or failure part while they wait or fail. */
 export function ViewBoundary(properties: {
-    /** The view. */
-    readonly view: View;
     /** The children. */
     readonly children: JSX.Element;
 }): JSX.Element {
