@@ -248,17 +248,10 @@ async function describe(
 
         // read the person's verified contacts
         const delegator = granted[0]?.delegator;
-        const isSelf =
-            delegator !== undefined &&
-            Subject.key(verified.caller.subject) === Subject.key(delegator);
         const contacts =
             delegator === undefined
                 ? []
-                : isSelf
-                  ? verified.caller.contacts
-                  : asked.credential === undefined
-                    ? []
-                    : await User.contacts(transaction, delegator.id);
+                : await contactsOf(transaction, verified, delegator, asked.credential);
         const lapse = Math.min(...lapses, ...expiries, ...ending);
         const lapsing = Number.isFinite(lapse) ? { lapse } : {};
         if (granted.length > 0 && asked.partition === undefined) {
@@ -870,6 +863,26 @@ async function readGrants(
         return requireChain(snapshot, input.grants, caller.subject, undefined, now);
     }
 
+    return [];
+}
+
+/** Read a delegator's verified contacts, proven by their own token or their bound live session. */
+async function contactsOf(
+    transaction: DatabaseConnection,
+    verified: Authentication,
+    delegator: Subject,
+    credential: Identifier<"session"> | Identifier<"client"> | undefined,
+): Promise<readonly Contact[]> {
+    // take the contacts of a person asking themselves
+    if (Subject.key(verified.caller.subject) === Subject.key(delegator)) {
+        return verified.caller.contacts;
+    }
+    // read them for a person whose live session the exchange is bound to
+    else if (credential !== undefined) {
+        return await User.contacts(transaction, delegator.id);
+    }
+
+    // leave them unproven without the person's session
     return [];
 }
 
