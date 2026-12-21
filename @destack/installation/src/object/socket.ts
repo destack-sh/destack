@@ -40,7 +40,7 @@ export const socket = defineObject({
     },
     access: {
         permissions: {
-            read: union(relation("principal"), through("space", "member")),
+            read: union(relation("principal"), through("space", "read")),
             inspect: union(relation("principal"), through("space", "manage")),
         },
     },
