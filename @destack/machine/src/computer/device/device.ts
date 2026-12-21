@@ -900,12 +900,8 @@ export class ComputerDevice<
         // open the view's installation in its space
         const spaceId = place.placement.space;
         const stack = session.client(installationPackage, PlacementEndpoint.host(place));
-        const { installation: found, grant: requested } = await InstallationView.open(
-            stack,
-            spaceId,
-            view,
-            further,
-        );
+        const found = await InstallationView.find(stack, spaceId, view);
+        const requested = await InstallationView.open(stack, spaceId, found, view, further);
 
         // exchange the person's token for the installation's package, asking the person for a missing grant once
         const audience = PackageId.parse(found.packageId);

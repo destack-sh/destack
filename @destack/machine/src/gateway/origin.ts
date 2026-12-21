@@ -337,6 +337,25 @@ export class Origin {
         });
     }
 
+    /** Read a launchable installation of the space by name, as the space finds it. */
+    async #installation(name: string): Promise<Installation> {
+        // refuse a name the space has no launchable installation under
+        const found = await Installation.find(
+            this.#space.database,
+            this.#space.id,
+            name,
+            "launchable",
+        );
+        if (found === undefined) {
+            throw MachineError.of(
+                "INSTALLATION_NOT_FOUND",
+                `installation '${name}' of '${this.#space.id}' not found`,
+            );
+        }
+
+        return found;
+    }
+
     /** Grant a person's session for a view, as the claims of its origin's session. */
     async #grant(
         view: ViewAddress,
@@ -347,9 +366,11 @@ export class Origin {
         // open the view through the session
         const spaceId = this.#space.id;
         const { machine } = this.#space;
-        const { installation: found, grant: requested } = await InstallationView.open(
+        const found = await this.#installation(view.installation);
+        const requested = await InstallationView.open(
             this.#stack(session),
             spaceId,
+            found,
             view,
             further,
         );
@@ -408,7 +429,8 @@ export class Origin {
         else if (launched.success && page.visitor.kind === "person") {
             const view = { space: await this.#address(), installation: launched.data, path: "/" };
             const stack = this.#stack(this.#session(page, page.visitor));
-            const { grant } = await InstallationView.open(stack, this.#space.id, view, []);
+            const found = await this.#installation(view.installation);
+            const grant = await InstallationView.open(stack, this.#space.id, found, view, []);
 
             return this.#signIn(url.origin, back.data, page, { grant, requested: [] });
         }
