@@ -261,6 +261,26 @@ type RowChange = schema.Infer<typeof RowChange>;
 /** The address of the frames the node serving a channel takes. */
 const NODE = "node";
 
+/** The verbs that only read, which the next node answers once their node ends. */
+const READS: ReadonlySet<Send["verb"]> = new Set([
+    "describe",
+    "caller",
+    "declarations",
+    "types",
+    "search",
+    "rows",
+    "results",
+    "find",
+    "get",
+    "measure",
+    "hits",
+    "check",
+    "latest",
+    "history",
+    "ready",
+    "chain",
+]);
+
 /** The encoder of the parties' OTLP/JSON exports, which travel as text. */
 const ENCODER = new TextEncoder();
 
@@ -291,6 +311,8 @@ const ChannelSendAddress = schema
 
 /** An open send of a party: its pages, then its answer or failure. */
 interface OpenSend {
+    /** The verb sent, which a read sends again to the next node. */
+    readonly send: Send;
     /** Take a page of a stream. */
     readonly page: (page: sync.Page) => void;
     /** Take a value before the answer: a read's items, or a mutation's opening. */
@@ -1293,6 +1315,7 @@ export class ObjectChannel implements ObjectRemote {
         this.#next += 1;
         const answered = Promise.withResolvers<JsonValue>();
         this.#open.set(id, {
+            send,
             page,
             value,
             advance,
@@ -1365,8 +1388,16 @@ export class ObjectChannel implements ObjectRemote {
 
         // send once a node serves
         if (frame.kind === "serving") {
+            const isNew = this.#node !== frame.node;
             this.#node = frame.node;
             this.#serving.resolve();
+
+            // send the open reads again to a new node
+            if (isNew) {
+                for (const [id, open] of this.#open) {
+                    this.#channel.notify({ kind: "send", from: this.#party, id, send: open.send });
+                }
+            }
 
             // take the connection once changed, and the sync
             if (!ObjectConnectionState.equals(this.connection.value, frame.sync.connection)) {
@@ -1401,7 +1432,7 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
-    /** Fail an ended node's open sends, holding later sends until the next node serves. */
+    /** Fail an ended node's open writes, holding its reads and later sends for the next node. */
     #stop(reason: "stopped" | "replaced"): void {
         // wait for the next node
         this.#serving = Promise.withResolvers<void>();
@@ -1409,13 +1440,15 @@ export class ObjectChannel implements ObjectRemote {
         this.connection.setIfChanged(ObjectConnectionState.connecting);
         this.sync.set({ ...this.sync.value, connection: ObjectConnectionState.connecting });
 
-        // fail the open sends, whose follows leave their positions
-        for (const open of this.#open.values()) {
-            open.fail(
-                ObjectChannel.#unavailable(`the channel's replica is unavailable: ${reason}`),
-            );
+        // fail the open writes, which the next node must not run twice
+        for (const [id, open] of this.#open) {
+            if (!READS.has(open.send.verb)) {
+                this.#open.delete(id);
+                open.fail(
+                    ObjectChannel.#unavailable(`the channel's replica is unavailable: ${reason}`),
+                );
+            }
         }
-        this.#open.clear();
     }
 
     /** Answer one send with the node's remote as the principal. */

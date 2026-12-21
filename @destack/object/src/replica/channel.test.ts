@@ -1,4 +1,4 @@
-import { toJsonShape } from "@destack/schema";
+import { schema, toJsonShape } from "@destack/schema";
 import { PackageId } from "@destack/package";
 import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
@@ -7,6 +7,19 @@ import { broadcastChannel } from "@destack/db/browser";
 import { CHANNEL_FORMAT, ChannelEnvelope, ChannelFrame, ObjectChannel } from "./channel.ts";
 import { Observable } from "../client/observable.ts";
 import { ObjectSync } from "./remote.ts";
+
+/** A send a node hears from a party, as the channel wraps it. */
+const SentFrame = schema
+    .object({
+        frame: schema
+            .object({
+                kind: schema.literal("send"),
+                id: schema.number(),
+                send: schema.object({ verb: schema.string() }).loose(),
+            })
+            .loose(),
+    })
+    .loose();
 
 test("digest the channel beside its format", async () => {
     // describe the envelope and every frame a tab and a device worker exchange
@@ -56,7 +69,7 @@ test("skip an older build's frames and refuse a newer build's", async () => {
     });
 });
 
-test("fail the sends of a node another node replaced", async () => {
+test("send a replaced node's reads to the next node, and fail its writes", async () => {
     // join a tab's party to the device channel
     const environment = new BrowserSimulation(testSimulation()).environment("browser");
     const party = new ObjectChannel(
@@ -78,18 +91,46 @@ test("fail the sends of a node another node replaced", async () => {
             frame: { kind: "serving", node, sync: ObjectSync.connecting },
         });
 
-    // send to a node that never answers, then hear another node serve without the first stopping
+    // record the verbs the nodes hear, by send number
+    const heard: (readonly [string, number])[] = [];
+    other.listen({
+        receive: (message) => {
+            // record a send
+            const sent = SentFrame.safeParse(message);
+            if (sent.success) {
+                heard.push([sent.data.frame.send.verb, sent.data.frame.id]);
+            }
+        },
+    });
+
+    // read and write at a node that never answers, then hear another node serve
     serve("node-1");
-    const described = refusal(party.describe("inbox"));
-    await environment.clock.sleep(0);
+    const reading = new AbortController();
+    const described = party.describe("inbox", reading.signal).catch(() => undefined);
+    const reconnected = refusal(party.reconnect());
+    for (let tick = 0; tick < 20 && heard.length < 2; tick += 1) {
+        await environment.clock.sleep(0);
+    }
     serve("node-2");
 
-    // fail the send, which the first node no longer answers
-    expect(await described).toEqual([
+    // fail the write, which the next node must not run twice
+    expect(await reconnected).toEqual([
         "SERVICE_UNAVAILABLE",
         "SERVER_UNAVAILABLE",
         "the channel's replica is unavailable: replaced",
     ]);
+
+    // send the read again under its number
+    for (let tick = 0; tick < 20 && heard.length < 3; tick += 1) {
+        await environment.clock.sleep(0);
+    }
+    expect(heard).toEqual([
+        ["reconnect", 0],
+        ["describe", 1],
+        ["describe", 1],
+    ]);
+    reading.abort();
+    await described;
 });
 
 test("fail a send the node refuses", async () => {
