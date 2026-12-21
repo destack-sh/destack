@@ -197,7 +197,9 @@ function mergedLog(newest: TableState, states: readonly TableState[]): TableStat
 }
 
 /** Make a required column without a default nullable. */
-function relax(column: TableDescription["columns"][number]): TableDescription["columns"][number] {
+export function relax(
+    column: TableDescription["columns"][number],
+): TableDescription["columns"][number] {
     return column.nullable || column.default !== undefined || column.generated !== undefined
         ? column
         : { ...column, nullable: true };

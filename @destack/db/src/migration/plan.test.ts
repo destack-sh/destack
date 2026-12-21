@@ -22,6 +22,7 @@ import { type Table } from "../table/table.ts";
 import type { Column } from "../table/column.ts";
 import { qualify } from "../table/namespace.ts";
 import { mergeStates } from "./merge.ts";
+import { DatabaseHandle } from "../database/handle.ts";
 import { applyPlan } from "./apply.ts";
 import { TestDatabase } from "../test/database.ts";
 import { post, remark } from "../dependent/test/fixture.ts";
@@ -999,6 +1000,55 @@ test("drop columns without updates", async () => {
         ],
         rows: [{ id: "a", scope: "inbox", title: "Plan", dueAt: null }],
     });
+});
+
+test("retain a removed column", async () => {
+    const database = await open([taskDropped]);
+    await database.migrate([taskTwo], { scope: TEST_SCOPE });
+    await database.transaction(
+        async (transaction) =>
+            await transaction.run(
+                sql`INSERT INTO ${sql.relation(table(taskTwo))} (id, scope, title, urgent, due_at) VALUES ('a', 'inbox', 'Plan', 1, NULL)`,
+            ),
+    );
+
+    // retain the old release beside the new one
+    const retained = DatabaseHandle.retain([stateOf([taskDropped])], [stateOf([taskTwo])]);
+    const kept = await database.plan(
+        mergeStates([stateOf([taskDropped]), retained]),
+        DATABASE_MANAGER,
+    );
+    await applyPlan(database, kept, DATABASE_MANAGER, TEST_SCOPE);
+
+    // write a row without the flag
+    await database.transaction(
+        async (transaction) =>
+            await transaction.run(
+                sql`INSERT INTO ${sql.relation(table(taskDropped))} (id, scope, title) VALUES ('b', 'inbox', 'Ship')`,
+            ),
+    );
+    const flags = sql`SELECT id, CAST(urgent AS TEXT) AS urgent FROM ${sql.relation(table(taskDropped))} ORDER BY id`;
+
+    // expect the flag nullable with its values
+    expect({ kept: review(kept), flags: await database.all(flags) }).toEqual({
+        kept: [
+            TestDatabase.target() === "sqlite"
+                ? `safe replace table/${table(taskDropped)}: rebuild table: change urgent`
+                : `safe update table/${table(taskDropped)}/column/urgent: change column urgent`,
+        ],
+        flags: [
+            { id: "a", urgent: "1" },
+            { id: "b", urgent: null },
+        ],
+    });
+
+    // drop it without the retained release
+    const dropped = await database.plan(mergeStates([stateOf([taskDropped])]), DATABASE_MANAGER);
+    expect(review(dropped)).toEqual([
+        TestDatabase.target() === "sqlite"
+            ? `destructive replace table/${table(taskDropped)}: rebuild table: drop urgent`
+            : `destructive delete table/${table(taskDropped)}/column/urgent: drop column urgent`,
+    ]);
 });
 
 test("name declaration fixes", async () => {
