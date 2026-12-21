@@ -132,6 +132,17 @@ const sizes = style.create({
     lg: { width: size[3], height: size[3] },
 });
 
+/** The share of an avatar its glyph spans, near the 55% of a rail's tile. */
+const GLYPH_SHARE = 0.6;
+
+/** The size of the glyph at each avatar size, an extra small one as large as its icon box. */
+const glyphs = style.create({
+    xs: { [icons.size]: null },
+    sm: { [icons.size]: `calc(${size[1]} * ${GLYPH_SHARE})` },
+    default: { [icons.size]: `calc(${size[2]} * ${GLYPH_SHARE})` },
+    lg: { [icons.size]: `calc(${size[3]} * ${GLYPH_SHARE})` },
+});
+
 /** The corners of a square avatar at each size, rounder as it grows. */
 const squares = style.create({
     xs: { borderRadius: radius[1] },
@@ -163,6 +174,8 @@ export interface AvatarState {
     readonly setStatus: Setter<AvatarImageStatus>;
     /** The swatch the fallback fills with, the muted colors when absent. */
     readonly color: Accessor<SwatchName | undefined>;
+    /** The size it shows at, which its glyph scales with. */
+    readonly size: Accessor<AvatarSize>;
 }
 
 /** The size of an avatar, from smallest to largest. */
@@ -223,7 +236,9 @@ export const Avatar = Object.assign(
             });
 
             return (
-                <AvatarContext value={{ status, setStatus, color: () => avatar.color }}>
+                <AvatarContext
+                    value={{ status, setStatus, color: () => avatar.color, size: shown }}
+                >
                     {renderElement(
                         "span",
                         "avatar",
@@ -329,6 +344,7 @@ export function AvatarFallback(properties: AvatarFallbackProperties): JSX.Elemen
                     text.xs,
                     state.framed,
                     styles.fallback,
+                    glyphs[avatar.size()],
                     tint !== undefined && styles.tinted(swatches[tint].solid, swatches[tint].label),
                 ];
             })}
