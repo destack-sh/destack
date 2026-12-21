@@ -791,6 +791,26 @@ class ObjectConnectionSocket {
         return `${parsed.origin}${parsed.pathname}`;
     }
 
+    /** Refuse the connection after a revoked session. */
+    #refuse(error: unknown): unknown {
+        // pass other failures on
+        if (error === undefined || Failure.of(error).reason !== "SESSION_UNAUTHENTICATED") {
+            return error;
+        }
+
+        // fail the socket's follows
+        const refusal = Failure.of(error);
+        if (this.#live !== undefined) {
+            this.#closes.set(this.#live, Failure.error(refusal, { cause: error }));
+        }
+
+        // drop the socket
+        this.#drop(refusal.message);
+        this.#change(ObjectConnectionState.offline(error), undefined);
+
+        return error;
+    }
+
     /** Close the socket for good, for a reason the other end reads, failing its calls. */
     close(reason: string): void {
         this.#closure = reason;
@@ -800,6 +820,11 @@ class ObjectConnectionSocket {
     /** Close the socket for a reason the other end reads, opening one anew at the next call. */
     reconnect(reason: string): void {
         this.#drop(reason);
+
+        // connect again at the next call
+        if (this.connection.value.status === "offline") {
+            this.#change(ObjectConnectionState.connecting, undefined);
+        }
     }
 
     /** Close the socket open now for a reason the other end reads. */
@@ -950,8 +975,9 @@ class ObjectConnectionSocket {
                 },
             );
 
-            // fail the socket's calls and follows with its refusal or why it closed, and open anew at the next call
-            const lost = refused ?? ObjectConnectionSocket.#lost(located, event);
+            // fail the socket's calls and follows
+            const lost =
+                refused ?? this.#closes.get(socket) ?? ObjectConnectionSocket.#lost(located, event);
             this.#closes.set(socket, lost);
             peer.close({ reason: lost });
             if (this.#live === socket) {
@@ -1049,7 +1075,9 @@ class ObjectConnectionSocket {
             interceptors: [
                 async (call) => {
                     // read a stream's failure as its call error, or as its own abort or its socket's close
-                    const output: unknown = await call.next();
+                    const output: unknown = await call.next().catch((error: unknown) => {
+                        throw this.#refuse(error);
+                    });
                     const socket = this.#live;
                     const { signal } = call;
                     const ended = (): unknown => {
@@ -1063,7 +1091,12 @@ class ObjectConnectionSocket {
                         return socket === undefined ? undefined : this.#closes.get(socket);
                     };
 
-                    return ObjectConnectionSocket.#readStreamed(output, serializer, ended);
+                    return ObjectConnectionSocket.#readStreamed(
+                        output,
+                        serializer,
+                        ended,
+                        (error) => this.#refuse(error),
+                    );
                 },
             ],
         });
@@ -1093,6 +1126,7 @@ class ObjectConnectionSocket {
         output: unknown,
         serializer: StandardRPCSerializer,
         ended: () => unknown,
+        refuse: (error: unknown) => unknown,
     ): unknown {
         return isAsyncIteratorObject(output)
             ? mapEventIterator(output, {
@@ -1106,7 +1140,7 @@ class ObjectConnectionSocket {
                               ? CallError.fromJson(serializer.deserialize(cause.data))
                               : undefined);
 
-                      return ended() ?? refused ?? error;
+                      return refuse(ended() ?? refused ?? error);
                   },
               })
             : output;

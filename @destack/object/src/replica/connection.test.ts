@@ -20,6 +20,7 @@ import {
 import { ObjectDescription } from "../object/description.ts";
 import { objectStoreProcedures, ObjectTypeEntry } from "./replica.ts";
 import { STORE_FORMAT, CONNECTION_PING, CONNECTION_PONG } from "./connection.ts";
+import { ObjectConnectionState } from "./remote.ts";
 import { describeProcedures } from "../inspect/procedure.ts";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
@@ -354,6 +355,56 @@ test("keep the wait a failed credential exchange states", async () => {
         reason: failed?.reason,
         retryAfter: failed === undefined ? undefined : failed.retryAfter,
     }).toEqual({ reason: "CONNECTION_UNAVAILABLE", retryAfter: STARTING_RETRY_MILLISECONDS });
+});
+
+test("refuse the connection after a revoked session", async () => {
+    // connect alice with an revocable credential
+    const served = await serveNotes();
+    const authorize = served.authorize(users.alice);
+    const revoked = new CallError("UNAUTHORIZED", {
+        reason: "SESSION_UNAUTHENTICATED",
+        domain: "@destack/account",
+        message: "authentication required: the person's session revoked",
+    });
+    let isSignedIn = true;
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: TEST_CONNECTION_URL,
+        authorize: async (request) => {
+            if (!isSignedIn) {
+                throw revoked;
+            }
+
+            return await authorize(request);
+        },
+        websocket: served.websocket(users.alice),
+        environment: served.environment,
+    });
+
+    // call before and after the revocation
+    const stopping = new AbortController();
+    const pages = connection.stream(access("revoked"), stopping.signal)[Symbol.asyncIterator]();
+    await pages.next();
+    await connection.store.watermark({ scope: spaceId, homes: [] });
+    isSignedIn = false;
+    const failed = await refusal(connection.store.watermark({ scope: spaceId, homes: [] }));
+    const followed = await refusal(complete({ [Symbol.asyncIterator]: () => pages }));
+    const state = connection.connection.value;
+    stopping.abort();
+    connection.close("the test finished");
+
+    // expect the refusal in both
+    expect({
+        failed,
+        followed,
+        state: state.status,
+        refusal: Failure.of(ObjectConnectionState.refusal(state)).reason,
+    }).toEqual({
+        failed: ["UNAUTHORIZED", "SESSION_UNAUTHENTICATED", revoked.message],
+        followed: ["UNAUTHORIZED", "SESSION_UNAUTHENTICATED", revoked.message],
+        state: "offline",
+        refusal: "SESSION_UNAUTHENTICATED",
+    });
 });
 
 test("report a lasting loss once", async () => {
