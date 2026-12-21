@@ -62,7 +62,7 @@ async function send(
     );
 
     // send each destination the entries it takes in the summary, in the person's language
-    const locale = await server.localization(context, import.meta.destack.package.id, recipient);
+    const locale = await server.localization(context, [import.meta.destack.package.id], recipient);
     const options = { summaryAt: at };
     const routings = entries.map(
         (entry, index) => new Routing(entry, recipient, nth(settings, index), options, context.now),

@@ -6,8 +6,10 @@ import {
     type RowShape,
     Shape,
 } from "@destack/object";
-import { changed } from "../object/change.ts";
-import { mentioned } from "../object/mention.ts";
+import objectPackage from "@destack/object/package";
+import { change } from "../object/change.ts";
+import { mention } from "../object/mention.ts";
+import { share } from "../object/share.ts";
 import { reply, thread } from "../object/thread.ts";
 import type { TableCondition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
@@ -34,7 +36,7 @@ import type { NotificationOptions } from "./options.ts";
 import { implementSubscription } from "./subscription.ts";
 
 /** The engine's rules, which every package takes after the rules its release declares. */
-const ENGINE_RULES = [changed, mentioned, thread, reply];
+export const ENGINE_RULES = [change, mention, share, thread, reply];
 
 /** How long a push service stores a message for an offline browser by default: one day. */
 const PUSH_TTL: Duration = { days: 1 };
@@ -123,20 +125,24 @@ export class NotificationServer {
         input: NotifyInput,
         at: { readonly occurredAt: number; readonly actor: Subject },
     ): Promise<void> {
-        // render with the declaring release's catalogs in each recipient's locale
-        const { packageId } = rule.reference;
+        // render in each recipient's locale
+        const packages = [rule.reference.packageId, input.parent.packageId, objectPackage.id];
         const localize = async (person: Subject) =>
-            this.localization(context, packageId, await Recipient.profile(context, person));
+            this.localization(context, packages, await Recipient.profile(context, person));
         await rule.notify(localize, context, input, at);
     }
 
-    /** Localize stored text for a person in the catalogs of the space's release. */
+    /** Localize text for a person in packages' catalogs. */
     async localization(
         context: Pick<MethodCall, "catalogs">,
-        packageId: PackageId,
+        packageIds: readonly PackageId[],
         profile: Pick<Recipient, "locale" | "timeZone">,
     ): Promise<Localization> {
-        return Localization.of(profile.locale, await context.catalogs(packageId), {
+        // read each package's catalogs once
+        const unique = [...new Set(packageIds)];
+        const catalogs = await Promise.all(unique.map((packageId) => context.catalogs(packageId)));
+
+        return Localization.of(profile.locale, catalogs.flat(), {
             timeZone: profile.timeZone,
             bidiIsolation: "none",
         });
