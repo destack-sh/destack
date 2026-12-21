@@ -242,10 +242,10 @@ export class Shell {
 
         // open the one object the person is on beside, keeping focus where it is, until the signal aborts
         const stop = actions.handle(peek, {
-            isEnabled: (element) => actions.selection(element).length === 1,
+            isEnabled: (element) => actions.object(element) !== undefined,
             run: ({ element }) => {
-                const [object] = actions.selection(element);
-                this.open(present(object, "the selected object"), "besideBackground");
+                const object = actions.object(element);
+                this.open(present(object, "the object the person is on"), "besideBackground");
             },
         });
         signal.addEventListener("abort", stop, { once: true });
@@ -808,11 +808,11 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
 
     // copy the address of the one object the person is on, at the shell's origin
     const stop = actions.handle(copyLink, {
-        isEnabled: (element) => actions.selection(element).length === 1,
+        isEnabled: (element) => actions.object(element) !== undefined,
         run: async ({ element }) => {
             // write the address
-            const [object] = actions.selection(element);
-            const path = ObjectPath.of(present(object, "the selected object"));
+            const object = actions.object(element);
+            const path = ObjectPath.of(present(object, "the object the person is on"));
             await writeClipboard(new URL(path, shell.origin).href);
 
             // tell the person, in the place of the last such toast

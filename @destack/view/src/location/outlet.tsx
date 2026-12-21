@@ -225,24 +225,9 @@ function useFavoriteToggle(view: View): void {
             .map((type) => ObjectTypeReference.key(type.typeReference)),
     );
 
-    // take the one selected object, else the nearest current one
-    const objectAt = (element: Element | null): ObjectReference | undefined => {
-        const selection = actions.selection(element);
-        // the one selected object
-        if (selection.length === 1) {
-            return selection[0];
-        }
-        // none among several selected
-        else if (selection.length > 1) {
-            return undefined;
-        }
-        // the nearest current object
-        else {
-            return Place.currents(actions.places(element)).at(0);
-        }
-    };
+    // find the star of the object an element acts on
     const starOf = (element: Element | null) => {
-        const object = objectAt(element);
+        const object = actions.object(element);
         const key = object === undefined ? undefined : ObjectReference.key(object);
 
         return stars().find((row) => ObjectReference.key(row.object) === key);
@@ -252,7 +237,7 @@ function useFavoriteToggle(view: View): void {
     onCleanup(
         actions.handle(toggleFavorite, {
             isEnabled: (element) => {
-                const object = objectAt(element);
+                const object = actions.object(element);
 
                 return object !== undefined && starrable.has(ObjectTypeReference.key(object));
             },
@@ -261,7 +246,7 @@ function useFavoriteToggle(view: View): void {
                 const starred = starOf(element);
                 // star it
                 if (starred === undefined) {
-                    const object = present(objectAt(element), "the object");
+                    const object = present(actions.object(element), "the object");
                     await client.favorite.create({ object });
                 }
                 // take its star away

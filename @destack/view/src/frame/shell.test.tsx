@@ -311,24 +311,33 @@ test("ask the shell for each move, and show each entry it sends", async () => {
 });
 
 test("peek the one object the person is on", async () => {
-    // select the task in one list, and the task and a note in another
+    // select the task in one list, the task and a note in another, and show the note on a page
     const one = document.createElement("div");
     const both = document.createElement("div");
-    document.body.append(one, both);
-    onTestFinished(() => void [one.remove(), both.remove()]);
+    const page = document.createElement("div");
+    document.body.append(one, both, page);
+    onTestFinished(() => void [one.remove(), both.remove(), page.remove()]);
     const actions = new ActionRegistry();
     actions.place(() => Place.selected([TASK]), one);
     actions.place(() => Place.selected([TASK, NOTE]), both);
+    actions.place(() => Place.current(NOTE), page);
     const { opened, isOpened } = await connect(actions);
 
-    // refuse to peek two objects, then peek the one
+    // refuse to peek two objects, then peek the one selected
     const refused = await actions.run(peek, both).catch(String);
     await actions.run(peek, one);
     await isOpened;
 
+    // peek the page's object
+    await actions.run(peek, page);
+    await vi.waitFor(() => expect(opened).toHaveLength(2));
+
     expect({ refused, opened }).toEqual({
         refused: `TypeError: the page runs no action '${DeclarationReference.key(peek.reference)}' now`,
-        opened: [{ object: TASK, placement: PEEKED }],
+        opened: [
+            { object: TASK, placement: PEEKED },
+            { object: NOTE, placement: PEEKED },
+        ],
     });
 });
 
