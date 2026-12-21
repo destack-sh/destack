@@ -45,7 +45,7 @@ export const principal = {
     /** A space, which signs with its key and stores replicas for itself. */
     space: new Policy(OWNER, {
         name: "space",
-        permissions: {},
+        permissions: { members: none() },
         scope: true,
         isGlobal: true,
         partition: true,
