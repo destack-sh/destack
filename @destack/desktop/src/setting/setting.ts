@@ -9,6 +9,7 @@ export const desktopGroup = defineSettingGroup({
     name: "desktop",
     title: t.context("title")`Desktop`,
     icon: "monitor",
+    color: "blue",
 });
 
 /** Whether the desktop opens at login on this computer. */
