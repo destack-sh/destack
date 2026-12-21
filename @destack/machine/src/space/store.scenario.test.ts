@@ -326,6 +326,7 @@ test("relay access to installations", async () => {
         ["destack__access__relationship", ids.account],
         ["destack__access__relationship", ids.account],
         ["destack__access__relationship", ids.account],
+        ["destack__access__relationship", ids.account],
         ["destack__sync__replica_position", ids.account],
         ["destack__sync__scope", ids.account],
     ]);
