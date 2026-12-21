@@ -314,6 +314,57 @@ const album = defineObject({
     },
 });
 
+test("list a type the store serves after the follow starts", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    // serve the notebooks alone
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { space, notebook, note }, tables: [] }],
+            follows: [],
+            tables: [],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await new TestAccess(database, world).replicateScope(
+        space.reference(Scope.universe.id, spaceId),
+        space.policy,
+    );
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: principal.space.reference(Scope.universe.id, spaceId),
+        servers: serversOf([space, notebook]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: notebook.package },
+    });
+
+    // follow as ada, then serve the notes
+    const audience = await Follower.of(
+        store,
+        spaceId,
+        AccessContext.of(Caller.of(ada), world.clock.now()),
+    );
+    const unserved = (() => {
+        try {
+            return audience.refusal(note.table);
+        } catch (error) {
+            return error instanceof Error ? error.message : error;
+        }
+    })();
+    store.apply(serversOf([space, notebook, note]), []);
+
+    // expect a refusal, then the notes
+    expect([unserved, audience.refusal(note.table)]).toEqual([
+        "object type of table 'note' not found",
+        undefined,
+    ]);
+});
+
 test("redecide on followed relationships", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");

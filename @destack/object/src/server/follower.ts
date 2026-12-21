@@ -61,8 +61,6 @@ export class Follower implements Audience {
     readonly #revealed = new Set<ObjectType>();
     /** Authorize the follower again, as it resolves access once access changes. */
     readonly #reauthorize: () => Promise<Authorization>;
-    /** The object types the store knows, by table. */
-    readonly #objects: ObjectTypeIndex;
     /** The caller's access, resolved again once access changes. */
     #authorization: Authorization;
     /** Read the follower's mutation id from a commit's caller and request, absent for others. */
@@ -118,9 +116,6 @@ export class Follower implements Audience {
         this.#scope = scope;
         this.#caller = caller;
         this.#reauthorize = reauthorize;
-        this.#objects = new ObjectTypeIndex(
-            store.known.filter((known) => known instanceof ObjectType),
-        );
         this.#authorization = authorization;
         this.#until = authorization.access.until;
         this.#storage = storage;
@@ -457,12 +452,12 @@ export class Follower implements Audience {
 
     /** List an object type's guarded fields, but those a query's permission reads. */
     concealable(table: Table, permission?: string): readonly string[] {
-        return this.#objects.concealable(table, permission);
+        return this.#store.index.concealable(table, permission);
     }
 
     /** List the permissions guarding some columns of an object type. */
     guards(table: Table, columns: readonly string[]): readonly string[] {
-        return this.#objects.guards(table, columns);
+        return this.#store.index.guards(table, columns);
     }
 
     /** List the guarded fields the caller may not read on each row. */
@@ -472,7 +467,7 @@ export class Follower implements Audience {
         position: LogPosition,
     ): Promise<readonly (readonly string[])[]> {
         // conceal nothing of the rows left to their query, or of another table's rows a follower has by containment
-        const listing = this.#isContained ? this.#objects.get(table) : this.#listing(table);
+        const listing = this.#isContained ? this.#store.index.get(table) : this.#listing(table);
         if (listing === "query" || listing === "none" || listing === undefined) {
             return rows.map(() => []);
         }
@@ -622,7 +617,7 @@ export class Follower implements Audience {
         }
 
         // find a row moved under another parent and what reads through it
-        const object = this.#objects.get(change.table);
+        const object = this.#store.index.get(change.table);
         const moved = Change.after(change);
         const isMoved =
             object?.parent !== undefined &&
@@ -1000,7 +995,7 @@ export class Follower implements Audience {
         }
 
         // refuse a table no served type stores
-        const object = this.#objects.get(table);
+        const object = this.#store.index.get(table);
         if (object === undefined) {
             throw new TypeError(`object type of table '${table[TABLE].name}' not found`);
         }
@@ -1035,34 +1030,6 @@ interface Relay {
     readonly watches: readonly Watch[];
     /** Require the follower to replicate the scope. */
     readonly require: () => Promise<void>;
-}
-
-/** Object types by their tables. */
-export class ObjectTypeIndex {
-    /** The object types, by table. */
-    readonly #objects: ReadonlyMap<Table, ObjectType>;
-
-    /** Index object types by their tables. */
-    constructor(objects: readonly ObjectType[]) {
-        this.#objects = new Map(objects.map((object) => [object.table, object]));
-    }
-
-    /** Read the object type of a table, absent for another table. */
-    get(table: Table): ObjectType | undefined {
-        return this.#objects.get(table);
-    }
-
-    /** List an object type's guarded fields, but those a permission reads. */
-    concealable(table: Table, permission?: string): readonly string[] {
-        return this.#objects.get(table)?.concealable(permission) ?? [];
-    }
-
-    /** List the permissions guarding some columns of an object type. */
-    guards(table: Table, columns: readonly string[]): readonly string[] {
-        const object = this.#objects.get(table);
-
-        return [...new Set(columns.flatMap((column) => object?.guards[column] ?? []))];
-    }
 }
 
 /** An object's row: its table, its identifier column and its identifier. */

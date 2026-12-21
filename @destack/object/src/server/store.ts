@@ -171,6 +171,7 @@ import {
     type CatalogOptions,
     type CatalogExclusion,
     type ObjectTypeImplementation,
+    type ObjectTypeIndex,
 } from "./catalog.ts";
 import type { ResourceControllerOptions } from "./provisioned.ts";
 import { ObjectConnectionState, ObjectRemote, type Signer } from "../replica/remote.ts";
@@ -1262,6 +1263,11 @@ export class ObjectStore {
         return this.#catalog.known;
     }
 
+    /** The current catalog's object types, by table. */
+    get index(): ObjectTypeIndex {
+        return this.#catalog.index;
+    }
+
     /** The clock calls run and controllers reconcile at, its environment's. */
     get clock(): Clock {
         return this.environment.clock;
@@ -1894,7 +1900,7 @@ export class ObjectStore {
         );
         const loaded = ObjectTypePool.of([]);
 
-        // describe each asked type, then each type a description refers to, leaving the exported ones every pool knows
+        // describe each asked type, then its references
         const pending = [...(types ?? this.#catalog.declared.map((type) => type.typeReference))];
         const described = new Map<string, ObjectDescription>();
         let reference = pending.pop();
