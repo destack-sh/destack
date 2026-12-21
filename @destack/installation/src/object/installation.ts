@@ -444,6 +444,7 @@ export const installation = defineObject(
                     "view",
                     "panels",
                     "revision",
+                    "trust",
                 ],
             },
             descriptions: { open: t.context("option")`Open apps` },
