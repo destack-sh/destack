@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <g transform="rotate(10 6.85 7.25)">
+        <path d="M2.6 7.25a4.25 1.1 0 1 0 8.5 0a4.25 1.1 0 1 0 -8.5 0Z" data-fill="body"/>
+    </g>
+    <g transform="rotate(-10 17.15 7.25)">
+        <path d="M12.9 7.25a4.25 1.1 0 1 0 8.5 0a4.25 1.1 0 1 0 -8.5 0Z" data-fill="body"/>
+    </g>
+    <g transform="rotate(-14 6.85 10)">
+        <path d="M2.6 10a4.25 1.1 0 1 0 8.5 0a4.25 1.1 0 1 0 -8.5 0Z" data-fill="body"/>
+    </g>
+    <g transform="rotate(14 17.15 10)">
+        <path d="M12.9 10a4.25 1.1 0 1 0 8.5 0a4.25 1.1 0 1 0 -8.5 0Z" data-fill="body"/>
+    </g>
+    <path d="M12 6C12.9 6 13.25 7 13.25 8.25C13.25 9.25 12.75 10 12.6 10.75V20.5C12.6 21.1 11.4 21.1 11.4 20.5V10.75C11.25 10 10.75 9.25 10.75 8.25C10.75 7 11.1 6 12 6Z" data-fill="body"/>
+    <path d="M12 4.25a1.1 1.1 0 1 1 -2.2 0a1.1 1.1 0 1 1 2.2 0ZM14.2 4.25a1.1 1.1 0 1 1 -2.2 0a1.1 1.1 0 1 1 2.2 0Z" data-fill="body"/>
+</svg>
