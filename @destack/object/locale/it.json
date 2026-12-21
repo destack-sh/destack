@@ -1965,6 +1965,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "Accesso revocato: {$objects}"
         },
+        "z4889t5fw4uz": {
+            "source": "changed {$subject} from {$before} to {$after}",
+            "locations": ["src/history/line.ts"],
+            "translation": "ha cambiato il ruolo di {$subject} da {$before} a {$after}"
+        },
         "zn7nga2bwwen": {
             "source": "{$repeat} from {$first} to {$last}",
             "locations": ["src/presentation/value.ts"],

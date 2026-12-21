@@ -16,6 +16,7 @@ export const REVISION_MESSAGES = {
     edited: t`edited ${argument("field")}`,
     grant: t`shared with ${argument("subject")} as ${argument("role")}`,
     revoke: t`stopped sharing with ${argument("subject")} as ${argument("role")}`,
+    role: t`changed ${argument("subject")} from ${argument("before")} to ${argument("after")}`,
     joined: t`joined as ${argument("role")}`,
     left: t`left as ${argument("role")}`,
 };
@@ -37,12 +38,14 @@ export type RevisionLine =
           readonly subject: Subject;
       };
 
-/** The share a grant or revoke revision records: a subject and the role it has. */
+/** The share a grant or revoke revision records: a subject and its role before and after. */
 export const RevisionShare = schema.object({
-    /** The role's relation, such as editor. */
-    relation: schema.string(),
     /** The person or agent shared with, or anyone with the link. */
     subject: Subject,
+    /** The role's relation before, such as viewer, null for a new share. */
+    before: schema.string().nullable(),
+    /** The role's relation after, such as editor, null for a revoke. */
+    after: schema.string().nullable(),
 });
 /** The share a grant or revoke revision records. */
 export type RevisionShare = schema.Infer<typeof RevisionShare>;

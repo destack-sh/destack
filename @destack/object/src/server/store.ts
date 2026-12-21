@@ -178,7 +178,8 @@ import { ObjectConnectionState, ObjectRemote, type Signer } from "../replica/rem
 import { Observable } from "../client/observable.ts";
 import { Outbox, type OutboxOptions } from "./outbox.ts";
 import { ACTION_KIND } from "../declare/description.ts";
-import { type Share, TrackedHistory } from "./tracked.ts";
+import { TrackedHistory } from "./tracked.ts";
+import type { RevisionShare } from "../history/line.ts";
 import { Shareable } from "../trait/shareable.ts";
 import { Settlement } from "./settlement.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -6477,29 +6478,31 @@ export class ObjectStore {
         }
     }
 
-    /** Read a relationship change as a share of an object. */
-    static #share(reference: ObjectReference, change: RowChange): Share[] {
-        // read the relationship the change added, else removed
-        const row = change.after ?? change.before;
-        if (row === null) {
+    /** Read a relationship change as a share of an object, its role before and after. */
+    static #share(reference: ObjectReference, change: RowChange): RevisionShare[] {
+        // read each side's direct role on this object
+        const role = (row: Row | null) => {
+            if (row === null) {
+                return undefined;
+            }
+            const relationship = Relationship.decode(Table.record(accessRelationship, row));
+            const isShare =
+                "relation" in relationship &&
+                ObjectReference.key(relationship.object) === ObjectReference.key(reference) &&
+                Shareable.isRole(relationship.relation);
+
+            return isShare ? relationship : undefined;
+        };
+        const before = role(change.before);
+        const after = role(change.after);
+
+        // skip a change of no role or of nothing
+        const subject = (after ?? before)?.subject;
+        if (subject === undefined || before?.relation === after?.relation) {
             return [];
         }
-        const relationship = Relationship.decode(Table.record(accessRelationship, row));
 
-        // skip anything but a direct role on this object
-        if (!("relation" in relationship)) {
-            return [];
-        }
-        const { object, relation, subject } = relationship;
-        const isShare =
-            ObjectReference.key(object) === ObjectReference.key(reference) &&
-            Shareable.isRole(relation);
-
-        // grant an added row, revoke a removed one
-        const kind =
-            change.before === null ? "grant" : change.after === null ? "revoke" : undefined;
-
-        return !isShare || kind === undefined ? [] : [{ kind, relation, subject }];
+        return [{ subject, before: before?.relation ?? null, after: after?.relation ?? null }];
     }
 
     /** List the content relations of an object whose rows the call's transaction wrote. */

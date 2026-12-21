@@ -54,9 +54,12 @@ const page = defineObject(
         },
         attachments: [checkpoint.attach({ by: "write" })],
         access: {
-            relations: { editor: { subjects: [user, anyone.all()] } },
+            relations: {
+                editor: { subjects: [user, anyone.all()] },
+                viewer: { subjects: [user] },
+            },
             permissions: {
-                read: union(relation("owner"), relation("editor")),
+                read: union(relation("owner"), relation("editor"), relation("viewer")),
                 write: union(relation("owner"), relation("editor")),
                 manage: relation("owner"),
             },
@@ -431,8 +434,45 @@ test("record a link share as a grant to anyone", async () => {
         .lines(present(share, "the link's revision"), {})
         .map((line) => page.render(line, {}, localization, () => "anyone with the link"));
     expect([share?.share, texts]).toEqual([
-        { relation: "editor", subject: everyone },
+        { subject: everyone, before: null, after: "editor" },
         [`shared with ${isolate("anyone with the link")} as ${isolate("editor")}`],
+    ]);
+});
+
+test("write a role change as one share revision", async () => {
+    const { call } = await servePages();
+    const created = await call(page, "create", { title: "Plan", body: "draft" });
+    const bob = principal.user.reference("universe", users.bob);
+    const granted = await call(page, "grant", {
+        id: created.id,
+        relation: "viewer",
+        subject: bob,
+    });
+    await call(page, "grant", {
+        id: created.id,
+        relation: "editor",
+        subject: bob,
+        replaces: granted.id,
+    });
+
+    // record the grant, then the change from commenter to editor
+    const listed = await call(revision, "list", {});
+    const shares = listed.items
+        .filter((each) => each.share !== null)
+        .toSorted((left, right) => left.startedAt - right.startedAt);
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const texts = shares.map((each) =>
+        page.lines(each, {}).map((line) => page.render(line, {}, localization, () => "Bob")),
+    );
+    expect([shares.map((each) => [each.kind, each.share]), texts]).toEqual([
+        [
+            ["grant", { subject: bob, before: null, after: "viewer" }],
+            ["grant", { subject: bob, before: "viewer", after: "editor" }],
+        ],
+        [
+            [`shared with ${isolate("Bob")} as ${isolate("viewer")}`],
+            [`changed ${isolate("Bob")} from ${isolate("viewer")} to ${isolate("editor")}`],
+        ],
     ]);
 });
 
@@ -448,9 +488,11 @@ test("write the caller's own share as joining and leaving", async () => {
         listed.items.find((each) => each.kind === "grant"),
         "the grant",
     );
-    const own = { ...grant, share: { relation: "editor", subject: grant.caller } };
+    const own = { ...grant, share: { subject: grant.caller, before: null, after: "editor" } };
+    const left = { ...grant, kind: "revoke" as const };
+    const leaving = { ...left, share: { subject: grant.caller, before: "editor", after: null } };
     const localization = Localization.of("en", [], { timeZone: "UTC" });
-    const texts = [own, { ...own, kind: "revoke" as const }].map((each) =>
+    const texts = [own, leaving].map((each) =>
         page.lines(each, {}).map((line) => page.render(line, {}, localization, () => "")),
     );
     expect(texts).toEqual([[`joined as ${isolate("editor")}`], [`left as ${isolate("editor")}`]]);
