@@ -7,6 +7,8 @@ import { ObjectError } from "../error/index.ts";
 import type { ObjectStore } from "../server/store.ts";
 import type { HmacKey } from "../webhook/hmac.ts";
 import { ImageSize } from "./image.ts";
+import { FileSize } from "./size.ts";
+import type { Localization } from "@destack/locale";
 
 /** The bytes of each part of a file but the last: 8 MiB, 6 seconds at 10 Mbit/s. */
 export const PART_BYTES = 8 * 1024 * 1024;
@@ -66,6 +68,14 @@ export const ObjectFile = Object.assign(objectFile, {
     /** Decide whether a file is an image. */
     isImage(file: ObjectFile): boolean {
         return file.type.startsWith(IMAGE_TYPE);
+    },
+
+    /** Write a file on one line: its name, type, an image's dimensions and its size. */
+    line(file: ObjectFile, localization: Localization): string {
+        const dimensions = file.image === null ? [] : [`${file.image.width}×${file.image.height}`];
+        const size = FileSize.write(file.size, localization.number);
+
+        return [file.name, file.type, ...dimensions, size].join(" · ");
     },
 
     /** Write the address of an object's file at the URL its store is mounted at. */
