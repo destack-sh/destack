@@ -24,7 +24,7 @@ export const POSITION_KINDS = {
     fixed: { title: t.context("option")`Fixed`, description: t`Pinned to the screen's edges.` },
     sticky: {
         title: t.context("option")`Sticky`,
-        description: t`In flow, then held at an edge as the page scrolls.`,
+        description: t`In flow, then stuck to an edge as the page scrolls.`,
     },
 } satisfies Record<PositionKind, { readonly title: Message; readonly description: Message }>;
 

@@ -47,6 +47,11 @@
             "locations": ["src/paint/paint.ts"],
             "translation": "Image"
         },
+        "147avni7g86fk": {
+            "source": "Stays on one line.",
+            "locations": ["src/text/text.ts"],
+            "translation": "Reste sur une ligne."
+        },
         "14h7jvcx39i1k": {
             "source": "Row",
             "context": "option",
@@ -170,11 +175,6 @@
             "context": "option",
             "locations": ["src/motion/motion.ts"],
             "translation": "Filtres"
-        },
-        "1fyvss0ixsvz0": {
-            "source": "Keeps to one line.",
-            "locations": ["src/text/text.ts"],
-            "translation": "Reste sur une ligne."
         },
         "1ht8r6kcea2pw": {
             "source": "sRGB",
@@ -467,6 +467,11 @@
             "context": "option",
             "locations": ["src/text/text.ts"],
             "translation": "Barré"
+        },
+        "2gmjd8qq4zru4": {
+            "source": "Avoids a lone last line, as in paragraphs.",
+            "locations": ["src/text/text.ts"],
+            "translation": "Évite une dernière ligne isolée, comme dans les paragraphes."
         },
         "2gwd64kyxhvl8": {
             "source": "Pinned to its container's edges, out of its layout.",
@@ -802,6 +807,11 @@
             "locations": ["src/position/position.ts"],
             "translation": "Relative"
         },
+        "3rg29mu4y0czu": {
+            "source": "In flow, then stuck to an edge as the page scrolls.",
+            "locations": ["src/position/position.ts"],
+            "translation": "Dans le flux, puis fixé à un bord quand la page défile."
+        },
         "3rmvvpb9ro0mu": {
             "source": "Orange",
             "context": "option",
@@ -995,11 +1005,6 @@
             "locations": ["src/stroke/stroke.ts"],
             "translation": "Relief"
         },
-        "ki7z3di471p3": {
-            "source": "In flow, then held at an edge as the page scrolls.",
-            "locations": ["src/position/position.ts"],
-            "translation": "Dans le flux, puis retenu à un bord au défilement."
-        },
         "kjzxij1bdrsv": {
             "source": "Sticky",
             "context": "option",
@@ -1017,11 +1022,6 @@
             "context": "option",
             "locations": ["src/bezier/bezier.ts"],
             "translation": "Douce"
-        },
-        "m6o02o4thwe1": {
-            "source": "Keeps a last line from standing alone, as for paragraphs.",
-            "locations": ["src/text/text.ts"],
-            "translation": "Évite une dernière ligne isolée, comme pour les paragraphes."
         },
         "mg17sd8jyk94": {
             "source": "Tile",

@@ -47,6 +47,11 @@
             "locations": ["src/paint/paint.ts"],
             "translation": "Afbeelding"
         },
+        "147avni7g86fk": {
+            "source": "Stays on one line.",
+            "locations": ["src/text/text.ts"],
+            "translation": "Blijft op één regel."
+        },
         "14h7jvcx39i1k": {
             "source": "Row",
             "context": "option",
@@ -170,11 +175,6 @@
             "context": "option",
             "locations": ["src/motion/motion.ts"],
             "translation": "Filters"
-        },
-        "1fyvss0ixsvz0": {
-            "source": "Keeps to one line.",
-            "locations": ["src/text/text.ts"],
-            "translation": "Blijft op één regel."
         },
         "1ht8r6kcea2pw": {
             "source": "sRGB",
@@ -467,6 +467,11 @@
             "context": "option",
             "locations": ["src/text/text.ts"],
             "translation": "Doorgehaald"
+        },
+        "2gmjd8qq4zru4": {
+            "source": "Avoids a lone last line, as in paragraphs.",
+            "locations": ["src/text/text.ts"],
+            "translation": "Voorkomt een losse laatste regel, zoals in alinea's."
         },
         "2gwd64kyxhvl8": {
             "source": "Pinned to its container's edges, out of its layout.",
@@ -802,6 +807,11 @@
             "locations": ["src/position/position.ts"],
             "translation": "Relatief"
         },
+        "3rg29mu4y0czu": {
+            "source": "In flow, then stuck to an edge as the page scrolls.",
+            "locations": ["src/position/position.ts"],
+            "translation": "In de flow, daarna vast aan een rand als de pagina scrolt."
+        },
         "3rmvvpb9ro0mu": {
             "source": "Orange",
             "context": "option",
@@ -995,11 +1005,6 @@
             "locations": ["src/stroke/stroke.ts"],
             "translation": "Verheven"
         },
-        "ki7z3di471p3": {
-            "source": "In flow, then held at an edge as the page scrolls.",
-            "locations": ["src/position/position.ts"],
-            "translation": "In de stroom, daarna bij het scrollen aan een rand vastgehouden."
-        },
         "kjzxij1bdrsv": {
             "source": "Sticky",
             "context": "option",
@@ -1017,11 +1022,6 @@
             "context": "option",
             "locations": ["src/bezier/bezier.ts"],
             "translation": "Vloeiend"
-        },
-        "m6o02o4thwe1": {
-            "source": "Keeps a last line from standing alone, as for paragraphs.",
-            "locations": ["src/text/text.ts"],
-            "translation": "Voorkomt een losse laatste regel, zoals bij alinea's."
         },
         "mg17sd8jyk94": {
             "source": "Tile",

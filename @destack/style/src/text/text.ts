@@ -50,14 +50,14 @@ export const TEXT_DECORATIONS = {
 /** How text breaks into lines, titled and described. */
 export const TEXT_WRAPS = {
     wrap: { title: t.context("option")`Wrap`, description: t`Breaks where a line is full.` },
-    nowrap: { title: t.context("option")`No wrap`, description: t`Keeps to one line.` },
+    nowrap: { title: t.context("option")`No wrap`, description: t`Stays on one line.` },
     balance: {
         title: t.context("option")`Balance`,
         description: t`Evens out the lines' lengths, as for headings.`,
     },
     pretty: {
         title: t.context("option")`Pretty`,
-        description: t`Keeps a last line from standing alone, as for paragraphs.`,
+        description: t`Avoids a lone last line, as in paragraphs.`,
     },
 } satisfies Record<TextWrap, { readonly title: Message; readonly description: Message }>;
 
