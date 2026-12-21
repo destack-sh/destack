@@ -111,7 +111,7 @@ const styles = style.create({
         borderColor: { default: "transparent", ":focus-visible": color.ring },
         borderRadius: radius[3],
     },
-    // set a list's rows into a card's inset, their text in line with the card's title
+    // set a list's rows into a card's or section's inset, their text in line with its title
     group: {
         display: "flex",
         flexDirection: "column",

@@ -2,6 +2,7 @@ import * as style from "@destack/style";
 import { color, size, space, weight } from "@destack/theme/tokens.stylex";
 import { createContext, createUniqueId, type JSX, merge, useContext } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { contentMarker } from "../card/marker.stylex.ts";
 
 /** The styles of a section and its parts. */
 const styles = style.create({
@@ -63,12 +64,10 @@ export function Section(properties: SectionElementProperties): JSX.Element {
 
     return (
         <SectionTitleContext value={title}>
-            {renderElement(
-                "section",
-                "section",
-                { "aria-labelledby": title, ...properties },
+            {renderElement("section", "section", { "aria-labelledby": title, ...properties }, [
+                contentMarker,
                 styles.section,
-            )}
+            ])}
         </SectionTitleContext>
     );
 }
