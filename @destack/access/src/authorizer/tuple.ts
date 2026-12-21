@@ -1,6 +1,6 @@
 import { AccessContext } from "../context/context.ts";
 import { type ObjectReference, type ObjectTypeReference, Scope, Subject } from "@destack/sync";
-import { type Match, Predicate, type Row, TABLE, type SelectRecord } from "@destack/db";
+import { type Match, Predicate, type Row, TABLE, type RecordImage } from "@destack/db";
 import { type Snapshot } from "@destack/db/database";
 import { found, present, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
@@ -102,7 +102,7 @@ export class Reader {
     /** The read holding each object's relationships, by object key. */
     readonly #read: Map<
         string,
-        Promise<ReadonlyMap<string, SelectRecord<typeof accessRelationship>[]>>
+        Promise<ReadonlyMap<string, RecordImage<typeof accessRelationship>[]>>
     >;
     /** The walk holding each node's proper ancestors, by tree, scope and node. */
     readonly #ancestry: Map<string, Promise<ReadonlyMap<string, string[]>>>;
@@ -117,7 +117,7 @@ export class Reader {
         this.#chains = new Map<string, Promise<readonly ObjectReference[] | undefined>>();
         this.#read = new Map<
             string,
-            Promise<ReadonlyMap<string, SelectRecord<typeof accessRelationship>[]>>
+            Promise<ReadonlyMap<string, RecordImage<typeof accessRelationship>[]>>
         >();
         this.#ancestry = new Map<string, Promise<ReadonlyMap<string, string[]>>>();
         this.#loaded = new Map<string, Promise<Row | undefined>>();
@@ -141,7 +141,7 @@ export class Reader {
     creating(
         object: ObjectReference,
         row: Row,
-        relationships: readonly SelectRecord<typeof accessRelationship>[],
+        relationships: readonly RecordImage<typeof accessRelationship>[],
     ): void {
         // know the new row and its first relationships, reading neither
         const mapping = this.#authorizer.schema.requireMapping(object);
@@ -303,7 +303,7 @@ export class Reader {
             ...new Map(related.map((object) => [Reader.#objectKey(object), object])).values(),
         ].filter((object) => !this.#read.has(Reader.#objectKey(object)));
         const read = (async () => {
-            const byObject = new Map<string, SelectRecord<typeof accessRelationship>[]>(
+            const byObject = new Map<string, RecordImage<typeof accessRelationship>[]>(
                 objects.map((object) => [Reader.#objectKey(object), []]),
             );
             for (const chunk of Reader.#chunks(objects)) {
@@ -919,7 +919,7 @@ export class Reader {
     async #throughRelationship(
         expression: Extract<AccessExpression, { kind: "through" }>,
         relation: RelationDescription,
-        entry: SelectRecord<typeof accessRelationship>,
+        entry: RecordImage<typeof accessRelationship>,
         scope: string,
         trail: Trail,
     ): Promise<Tree[]> {
@@ -1352,12 +1352,12 @@ export class Reader {
     #rowRelationships(
         mapping: TableMapping,
         row: Row,
-    ): Promise<SelectRecord<typeof accessRelationship>[]> {
+    ): Promise<RecordImage<typeof accessRelationship>[]> {
         return this.#relationships(Reader.object(mapping, row));
     }
 
     /** Read every relationship on one object once. */
-    #relationships(object: ObjectReference): Promise<SelectRecord<typeof accessRelationship>[]> {
+    #relationships(object: ObjectReference): Promise<RecordImage<typeof accessRelationship>[]> {
         // reuse the relationships read before
         const key = Reader.#objectKey(object);
         const known = this.#read.get(key);

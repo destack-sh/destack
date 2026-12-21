@@ -5,6 +5,7 @@ import {
     Predicate,
     type Row,
     type Select,
+    type RecordImage,
     type SelectRecord,
     TABLE,
 } from "@destack/db";
@@ -264,7 +265,7 @@ export class Access {
 
         return [
             ...identified,
-            ...Caller.contacts(context).map((contact) => Contact.subject(contact)),
+            ...context.contacts.map((contact) => Contact.subject(contact)),
             ...(context.placement ?? []),
             ...Access.#contained(identified, scopes, authorizer),
         ];
@@ -1010,7 +1011,7 @@ export class Access {
             // assemble the scopes' rows in the caller's chain order
             const rows: Select<typeof accessRole>[] = [];
             const permissions: Select<typeof accessRolePermission>[] = [];
-            const relationships: SelectRecord<typeof accessRelationship>[] = [];
+            const relationships: RecordImage<typeof accessRelationship>[] = [];
             for (const scope of keys) {
                 const scoped = byScope.get(scope);
                 if (scoped !== undefined) {
@@ -1127,7 +1128,7 @@ export class Access {
 
     /** Decide whether a relationship makes its subject a member of a set of some or all types. */
     static #isMembership(
-        row: SelectRecord<typeof accessRelationship>,
+        row: RecordImage<typeof accessRelationship>,
         sets: readonly SubjectType[] | undefined,
     ): boolean {
         return (
@@ -1211,5 +1212,5 @@ type RoleRows = {
     /** The permissions the roles grant. */
     readonly permissions: readonly Select<typeof accessRolePermission>[];
     /** The relationships on the roles, such as their inclusions. */
-    readonly relationships: readonly SelectRecord<typeof accessRelationship>[];
+    readonly relationships: readonly RecordImage<typeof accessRelationship>[];
 };

@@ -1,5 +1,5 @@
 import type { ObjectReference } from "@destack/sync";
-import { type LogPosition, type Select, type SelectRecord, TABLE, type Table } from "@destack/db";
+import { type LogPosition, type Select, type RecordImage, TABLE, type Table } from "@destack/db";
 import { type DatabaseConnection, ReadSet, type Snapshot } from "@destack/db/database";
 import { nth, zip } from "@destack/schema";
 import { accessRelationship } from "../relationship/table.ts";
@@ -75,7 +75,7 @@ export class AuthorizerCache {
         CacheEntry<{
             readonly rows: readonly Select<typeof accessRole>[];
             readonly permissions: readonly Select<typeof accessRolePermission>[];
-            readonly relationships: readonly SelectRecord<typeof accessRelationship>[];
+            readonly relationships: readonly RecordImage<typeof accessRelationship>[];
             readonly until?: undefined;
         }>
     >();
@@ -126,7 +126,7 @@ export class AuthorizerCache {
         | {
               readonly rows: readonly Select<typeof accessRole>[];
               readonly permissions: readonly Select<typeof accessRolePermission>[];
-              readonly relationships: readonly SelectRecord<typeof accessRelationship>[];
+              readonly relationships: readonly RecordImage<typeof accessRelationship>[];
           }
         | undefined
     > {
@@ -141,7 +141,7 @@ export class AuthorizerCache {
         roles: {
             readonly rows: readonly Select<typeof accessRole>[];
             readonly permissions: readonly Select<typeof accessRolePermission>[];
-            readonly relationships: readonly SelectRecord<typeof accessRelationship>[];
+            readonly relationships: readonly RecordImage<typeof accessRelationship>[];
             readonly until?: undefined;
         },
         tables: readonly string[],
