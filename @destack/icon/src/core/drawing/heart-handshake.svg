@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-    <path d="M12 20.5S3.5 15.5 3.5 9.25A4.25 4.25 0 0 1 12 7.5a4.25 4.25 0 0 1 8.5 1.75C20.5 15.5 12 20.5 12 20.5Z" data-fill="body"/>
+    <path d="M12 20.5C9 17.75 3.5 14.5 3.5 8.75A4.5 4.5 0 0 1 12 6.69A4.5 4.5 0 0 1 20.5 8.75C20.5 14.5 15 17.75 12 20.5Z" data-fill="body"/>
     <g transform="matrix(.42 0 0 .42 6.96 7.25)">
         <path d="M2.5 7H5.5V16H2.5ZM21.5 7H18.5V16H21.5Z" data-fill="cut"/>
         <path d="M5.5 8.5 9 7Q12 5.5 14.5 6.25L18.5 8.5V15L16 17V17.75a1.25 1.25 0 0 1-2.5 0a1.25 1.25 0 0 1-2.5 0a1.25 1.25 0 0 1-2.5 0V16.5L5.5 14.5Z" data-fill="cut"/>
