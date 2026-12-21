@@ -67,6 +67,7 @@ export const objectShareLink = defineScenario({
                     scope: "*",
                     id: "*",
                 },
+                isLink: true,
             },
         },
         {
@@ -88,8 +89,16 @@ export const objectShareLink = defineScenario({
             then: [
                 { count: { role: "button", name: "Anyone with the link" }, is: 1 },
                 { count: { role: "button", name: "Withdraw" }, is: 1 },
-                { count: { role: "button", name: "Copy new link" }, is: 1 },
+                { count: { role: "button", name: "Copy link", within: { role: "dialog" } }, is: 1 },
             ],
+        },
+        {
+            click: { role: "button", name: "Can view" },
+            then: [{ count: { role: "menuitem", name: "Reset link" }, is: 1 }],
+        },
+        {
+            click: { role: "menuitem", name: "Reset link" },
+            then: [{ count: { role: "button", name: "Anyone with the link" }, is: 1 }],
         },
     ],
 });

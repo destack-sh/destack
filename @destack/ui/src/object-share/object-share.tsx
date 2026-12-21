@@ -1,4 +1,4 @@
-import { anyone, Contact, LinkSecret } from "@destack/access";
+import { anyone, Contact } from "@destack/access";
 import { argument, type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
@@ -10,11 +10,11 @@ import {
     type ObjectType,
     relationship,
     Shareable,
+    ShareLink,
 } from "@destack/object";
-import { Digest, JsonValue, schema } from "@destack/schema";
+import { JsonValue, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import {
-    ActionRegistry,
     createMemo,
     createSignal,
     For,
@@ -23,7 +23,6 @@ import {
     useActionContext,
     useActions,
     useClient,
-    useEnvironment,
     useLocale,
     useMount,
     useObjectAppearance,
@@ -166,8 +165,6 @@ const RoleRelationship = schema.object({
     subject: Subject,
     /** The role relation, owner included. */
     relation: schema.enum(Shareable.roles),
-    /** The digest of the secret a link presents, null for a subject. */
-    linkSecret: Digest.nullable(),
 });
 
 /** A relationship through a role. */
@@ -216,9 +213,7 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
     const roleRows = createMemo(() =>
         rows()
             .filter((row) => row.relation !== null && Shareable.isRole(row.relation))
-            .map(({ id, subject, relation, linkSecret }) =>
-                RoleRelationship.parse({ id, subject, relation, linkSecret }),
-            ),
+            .map(({ id, subject, relation }) => RoleRelationship.parse({ id, subject, relation })),
     );
     const relationships = () =>
         roleRows()
@@ -304,45 +299,38 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
         toaster.info(locale().render(t.context("title")`Link copied`), {});
     };
 
-    // share through a new link secret, copying its address
-    const environment = useEnvironment();
-    const [secret, setSecret] = createSignal<string | undefined>(undefined, { ownedWrite: true });
-    const share = async (relation: (typeof Shareable.roles)[number]) => {
-        // grant anyone holding the secret the role
-        const created = await LinkSecret.create(environment);
-        const subject = anyone.reference("*", "*");
-        const given = values({ relation, subject, linkSecret: created.digest });
-        await actions.run(properties.object.action("grant"), anchor(), given);
+    // copy a relationship's link
+    const copyLinkOf = async (current: RoleRelationship) => {
+        // read the link's secret
+        const asked = await client.$ask(properties.object, "link", {
+            scope: properties.row.scope,
+            id: properties.row.id,
+            relationshipId: current.id,
+        });
 
-        // revoke the link it replaces, then copy the new one
-        const replaced = link();
-        if (replaced !== undefined) {
-            start("revoke", { relationshipId: replaced.id });
-        }
-        setSecret(created.secret);
+        // copy the address with it
         const url = address();
-        url.searchParams.set(LINK_PARAMETER, created.secret);
+        url.searchParams.set(LINK_PARAMETER, ShareLink.parse(asked).secret);
         await copy(url);
     };
 
-    // copy the link with its secret, else a new link where the secret is gone
+    // copy the link, or the address for a non-manager
     const copyLink = () => {
-        const current = link();
-        const known = secret();
-        // copy the plain address without a link
-        if (current === undefined) {
-            copy(address()).catch(reportError);
-        }
-        // copy the link this menu made
-        else if (known !== undefined) {
-            const url = address();
-            url.searchParams.set(LINK_PARAMETER, known);
-            copy(url).catch(reportError);
-        }
-        // replace a link whose secret only its digest keeps
-        else {
-            share(current.relation).catch(reportError);
-        }
+        const current = isManaged() ? link() : undefined;
+        const copied = current === undefined ? copy(address()) : copyLinkOf(current);
+        copied.catch(reportError);
+    };
+
+    // share by a new link
+    const share = (relation: (typeof Shareable.roles)[number]) => {
+        const replaced = link();
+        const replaces = replaced === undefined ? {} : { replaces: replaced.id };
+        start("grant", {
+            relation,
+            subject: anyone.reference("*", "*"),
+            isLink: true,
+            ...replaces,
+        });
     };
 
     // invite someone by email, who joins on accepting
@@ -373,18 +361,9 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
         return person !== undefined && Subject.key(subject) === Subject.key(person);
     };
 
-    // grant the new role with the same link secret, then revoke the old
+    // change a role
     const change = (current: RoleRelationship, next: Role) => {
-        // grant the new role to the same subject, through the same link
-        const grant = properties.object.action("grant");
-        const sameLink = current.linkSecret === null ? {} : { linkSecret: current.linkSecret };
-        const given = values({ relation: next, subject: current.subject, ...sameLink });
-        void actions
-            .run(grant, anchor(), given)
-            .then(() => start("revoke", { relationshipId: current.id }))
-            .catch((error: unknown) =>
-                actions.fail(ActionRegistry.change(grant, given, null), error),
-            );
+        start("grant", { relation: next, subject: current.subject, replaces: current.id });
     };
 
     return (
@@ -395,9 +374,7 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                     <PopoverTitle>{locale().render(t.context("title")`Share`)}</PopoverTitle>
                     <Button variant="ghost" size="sm" onClick={copyLink}>
                         <Icon icon="link" />
-                        {link() !== undefined && secret() === undefined
-                            ? locale().render(t.context("action")`Copy new link`)
-                            : locale().render(t.context("action")`Copy link`)}
+                        {locale().render(t.context("action")`Copy link`)}
                     </Button>
                 </Cluster>
             </PopoverHeader>
@@ -409,12 +386,12 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                         <ComboboxInput
                             aria-label={locale().render(t.context("label")`Person`)}
                             placeholder={locale().render(
-                                t.context("label")`Add people, agents or an email…`,
+                                t.context("label")`Add people, agents or an email`,
                             )}
                         />
                         <ComboboxContent>
                             <ComboboxEmpty>
-                                {locale().render(t.context("title")`No people to add.`)}
+                                {locale().render(t.context("title")`No people to add`)}
                             </ComboboxEmpty>
                             <ComboboxCreate>
                                 {(typed) =>
@@ -516,7 +493,7 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                             <ObjectShareLink
                                 link={link()}
                                 isManaged={isManaged()}
-                                onShare={(relation) => void share(relation).catch(reportError)}
+                                onShare={share}
                                 onRoleChange={(next) => {
                                     const current = link();
                                     if (current !== undefined) {
@@ -527,7 +504,12 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                                     const current = link();
                                     if (current !== undefined) {
                                         start("revoke", { relationshipId: current.id });
-                                        setSecret(undefined);
+                                    }
+                                }}
+                                onReset={() => {
+                                    const current = link();
+                                    if (current !== undefined) {
+                                        share(current.relation);
                                     }
                                 }}
                             />
@@ -551,18 +533,16 @@ function ObjectShareLink(properties: {
     readonly onRoleChange: (role: Role) => void;
     /** Stop sharing through the link. */
     readonly onRemove: () => void;
+    /** Reset the link. */
+    readonly onReset: () => void;
 }): JSX.Element {
-    // title who may open the object, and what they may do
+    // title who may open the object
     const locale = useLocale();
     const isOn = () => properties.link !== undefined;
     const title = () =>
         isOn()
             ? locale().render(t.context("option")`Anyone with the link`)
             : locale().render(t.context("option")`Only people with access`);
-    const description = () =>
-        isOn()
-            ? locale().render(t`Anyone with the link can open it.`)
-            : locale().render(t`Only the people above can open it.`);
 
     return (
         <Item size="xs">
@@ -614,7 +594,6 @@ function ObjectShareLink(properties: {
                         </DropdownMenu>
                     </ItemTitle>
                 </Show>
-                <ItemDescription>{description()}</ItemDescription>
             </ItemContent>
 
             {/* Role */}
@@ -626,6 +605,7 @@ function ObjectShareLink(properties: {
                             isManaged={properties.isManaged}
                             onRoleChange={properties.onRoleChange}
                             onRemove={undefined}
+                            onReset={properties.onReset}
                         />
                     </ItemActions>
                 )}
@@ -787,6 +767,8 @@ function RoleMenu(properties: {
     readonly onRoleChange: (role: Role) => void;
     /** Remove the access, none where it is removed elsewhere. */
     readonly onRemove: (() => void) | undefined;
+    /** Reset the link, absent for a subject. */
+    readonly onReset?: () => void;
 }): JSX.Element {
     const locale = useLocale();
 
@@ -830,6 +812,18 @@ function RoleMenu(properties: {
                             )}
                         </For>
                     </DropdownMenuRadioGroup>
+
+                    {/* Reset */}
+                    <Show when={properties.onReset}>
+                        {(reset) => (
+                            <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onSelect={reset()}>
+                                    {locale().render(t.context("action")`Reset link`)}
+                                </DropdownMenuItem>
+                            </>
+                        )}
+                    </Show>
 
                     {/* Removal */}
                     <Show when={properties.onRemove}>

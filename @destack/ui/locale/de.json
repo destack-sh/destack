@@ -2202,11 +2202,6 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "Alle Zeilen anzeigen"
         },
-        "1ze6yof1etyhn": {
-            "source": "Only the people above can open it.",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Nur die Personen oben können es öffnen."
-        },
         "1zebvedternzj": {
             "source": "The end of the edge they stand at.",
             "locations": ["src/bubble/bubble.tsx"],
@@ -2840,12 +2835,6 @@
             "locations": ["src/object-layout-options/object-layout-options.scenario.tsx"],
             "translation": "Priorität"
         },
-        "28ojf86mrwvjy": {
-            "source": "Copy new link",
-            "context": "action",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Neuen Link kopieren"
-        },
         "28pjqjnroo787": {
             "source": "Notes by priority",
             "context": "title",
@@ -2947,6 +2936,12 @@
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Tag anzeigen"
         },
+        "2aaxk0bsnr0hn": {
+            "source": "No people to add",
+            "context": "title",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Keine Personen zum Hinzufügen"
+        },
         "2ag7v2qhjk1wg": {
             "source": "Reopen",
             "context": "action",
@@ -2967,11 +2962,6 @@
             "context": "label",
             "locations": ["src/motion-field/track.tsx"],
             "translation": "Versatz"
-        },
-        "2aixo3jdd3f0n": {
-            "source": "Anyone with the link can open it.",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Jeder mit dem Link kann es öffnen."
         },
         "2ajepv72h5l47": {
             "source": "Minute",
@@ -4899,12 +4889,6 @@
             "locations": ["src/item/item.tsx"],
             "translation": "Ob der Eintrag ohne Rahmen, umrandet oder auf gedämpfter Fläche steht."
         },
-        "349ro90xspy9b": {
-            "source": "No people to add.",
-            "context": "title",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Keine Personen zum Hinzufügen."
-        },
         "34l19jm9wy458": {
             "source": "Top center",
             "context": "option",
@@ -5013,6 +4997,12 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "sehr dunkles"
+        },
+        "3602z0stwurbz": {
+            "source": "Add people, agents or an email",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Personen, Agenten oder E-Mail hinzufügen"
         },
         "367diyd1bud5d": {
             "source": "week numbers",
@@ -5907,6 +5897,12 @@
             "context": "option",
             "locations": ["src/sort/state.ts"],
             "translation": "Niedrigste zuerst"
+        },
+        "3j0rhvsh2gnug": {
+            "source": "Reset link",
+            "context": "action",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Link zurücksetzen"
         },
         "3j1mg625p225l": {
             "source": "Calendar",
@@ -6944,12 +6940,6 @@
             "context": "action",
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Tage anzeigen"
-        },
-        "7i1uxn0duj7d": {
-            "source": "Add people, agents or an email…",
-            "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Personen, Agenten oder E-Mail hinzufügen…"
         },
         "7ifpwrtcdmgh": {
             "source": "Agents",
