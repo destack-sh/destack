@@ -31,10 +31,16 @@ export const Language = {
             .findFirst({ scope: EVERY_SCOPE, where: { id: person } })
             .subscribe();
 
-        // yield its language and time zone on each change
+        // yield its language and time zone on each complete change
         let last = from;
         try {
-            for await (const row of Subscription.values(profile, signal)) {
+            for await (const { value: row, isComplete } of Subscription.watch(profile, signal)) {
+                // wait for the profile until the replica has the query
+                if (!isComplete) {
+                    continue;
+                }
+
+                // yield a changed language or time zone
                 const { locale, timeZone } = present(row, "the person's profile");
                 if (locale !== last.locale || timeZone !== last.timeZone) {
                     last = { locale, timeZone };
