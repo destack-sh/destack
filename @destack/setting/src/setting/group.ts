@@ -2,6 +2,7 @@ import { IconName } from "@destack/icon/name";
 import { Message } from "@destack/locale";
 import { DeclarationName, defineKind, PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
+import { Hue } from "@destack/style";
 
 /** A group of settings as declared: its name, heading and icon. */
 export const SettingGroupDefinition = schema.object({
@@ -11,6 +12,8 @@ export const SettingGroupDefinition = schema.object({
     title: Message,
     /** The icon beside its heading. */
     icon: IconName,
+    /** The hue of the icon's plate, as each pane of a settings list has one. */
+    color: Hue,
 });
 /** A group of settings as declared. */
 export type SettingGroupDefinition = schema.Infer<typeof SettingGroupDefinition>;

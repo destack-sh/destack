@@ -27,6 +27,7 @@ export const list = defineSettingGroup({
     name: "list",
     title: t`List`,
     icon: "layout-list",
+    color: "purple",
 });
 export const pageSize = defineSetting({
     name: "pageSize",
@@ -71,6 +72,7 @@ export const storage = defineSettingGroup({
     name: "storage",
     title: t`Storage`,
     icon: "database",
+    color: "gray",
 });
 export const region = defineSetting({
     name: "region",
@@ -143,6 +145,7 @@ export const editor = defineSettingGroup({
     name: "editor",
     title: t`Editor`,
     icon: "text-cursor",
+    color: "blue",
 });
 ```
 

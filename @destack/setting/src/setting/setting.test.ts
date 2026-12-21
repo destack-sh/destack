@@ -776,7 +776,7 @@ test("refuse a group of another package", () => {
         name: "@bob/other",
     };
     const foreign = defineSettingGroup(
-        { name: "editor", title: t`Editor`, icon: "text-cursor" },
+        { name: "editor", title: t`Editor`, icon: "text-cursor", color: "gray" },
         { package: other },
     );
     expect(() =>
@@ -816,6 +816,7 @@ test("describe setting groups", () => {
             name: "editor",
             title: editorGroup.definition.title,
             icon: "text-cursor",
+            color: "gray",
         },
     });
 });
