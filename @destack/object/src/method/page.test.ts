@@ -11,7 +11,7 @@ import { PackageVersion } from "@destack/package";
 import { present, schema, type Identifier } from "@destack/schema";
 import { ObjectCollection, type ClientOptions } from "@destack/object/client";
 import { RequestId, Scope } from "@destack/sync";
-import { anyone, principal, type ExplanationStep } from "@destack/access";
+import { anyone, Contact, principal, type ExplanationStep } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -359,6 +359,37 @@ test("share page trees", async () => {
         false,
         "grant",
     ]);
+});
+
+test("share a page with an email", async () => {
+    // serve alice's pages, and read dana's email as a contact
+    const world = testSimulation().environment("test");
+    const { as, store } = await servePages(world);
+    const alice = as(users.alice).client(pagesPackage);
+    const dana = Contact.subject(Contact.email("dana@example.test"));
+    const plan = await alice.page.create({ spaceId, title: "Plan" });
+
+    // check the email's access to the page
+    const check = (permission: string) =>
+        store.check(userContext(users.alice, spaceId, { environment: world }).access(), {
+            scope: spaceId,
+            object: page.reference(spaceId, plan.id),
+            permission,
+            subject: dana,
+        });
+    const before = (await check("read")).isAllowed;
+
+    // grant the email edit access before it signs up
+    await alice.page.grant({ spaceId, id: plan.id, relation: "editor", subject: dana });
+
+    // expect the email to read and write the page once granted
+    const read = (await check("read")).isAllowed;
+    const write = (await check("write")).isAllowed;
+    expect({ before, read, write }).toEqual({
+        before: false,
+        read: true,
+        write: true,
+    });
 });
 
 test("call verbs taken off a collection", async () => {

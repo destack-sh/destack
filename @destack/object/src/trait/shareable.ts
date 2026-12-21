@@ -206,8 +206,9 @@ export const Roles = {
             principal.group.members("member"),
         ];
 
-        // add anyone below owner on a public type
-        const shared = roles.isPublic === true ? [...subjects, anyone.all()] : subjects;
+        // add email contacts below owner, and anyone on a public type
+        const contacted = [...subjects, principal.contact];
+        const shared = roles.isPublic === true ? [...contacted, anyone.all()] : contacted;
         const relations: Record<string, ObjectRelationInput> = {
             ...(definition.isScope === true ? { owner: { subjects } } : {}),
             editor: { subjects: shared },
