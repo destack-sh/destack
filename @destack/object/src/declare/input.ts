@@ -29,6 +29,7 @@ import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
 import {
     type ActionInputDefinition,
     type ActionSource,
+    CurrentObject,
     PlaceKey,
     ObjectInput,
 } from "./variable.ts";
@@ -320,6 +321,21 @@ export class ActionInput {
                     initial: undefined,
                 },
             });
+        } else if (definition instanceof CurrentObject) {
+            return new ActionInput({
+                name,
+                label: undefined,
+                presence: "required",
+                type: {
+                    kind: "object",
+                    types: "any",
+                    source: definition.source,
+                    where: undefined,
+                    within: undefined,
+                    under: undefined,
+                    initial: undefined,
+                },
+            });
         } else if (definition instanceof PlaceKey) {
             const { label, key: placeKey, isOptional } = definition;
             const inner = ActionInput.of(name, definition.schema);
@@ -380,6 +396,11 @@ export class ActionInput {
         const { objects, placeKey } = this;
         if (objects === undefined) {
             return placeKey === undefined ? undefined : Place.nearest(places, [placeKey]);
+        }
+
+        // take the one object the person is on for an input of any type
+        if (objects.types === "any" && objects.source === "current") {
+            return Place.one(places);
         }
 
         // take the nearest objects of each type, for objects places give rather than people pick

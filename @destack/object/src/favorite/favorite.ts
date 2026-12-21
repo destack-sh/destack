@@ -1,5 +1,6 @@
 import { permission, principal, relation } from "@destack/access";
 import { defineAction } from "../declare/action.ts";
+import { currentObject } from "../declare/variable.ts";
 import { defineObject } from "../object/object.ts";
 import { field } from "../field/field.ts";
 import { orderable } from "../trait/orderable.ts";
@@ -70,4 +71,5 @@ export const toggleFavorite = defineAction({
     icon: "star",
     category: t.context("title")`Favorites`,
     keybinding: "mod+shift+s",
+    input: { object: currentObject },
 });

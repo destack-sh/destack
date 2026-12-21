@@ -87,6 +87,17 @@ export class Place {
         return [...nearest.values()].flatMap((value) => schema.array(ObjectReference).parse(value));
     }
 
+    /** Read the one object some places give: the one selected, else the nearest current one. */
+    static one(places: readonly Place[]): ObjectReference | undefined {
+        const selection = Place.selection(places);
+
+        return selection.length === 0
+            ? Place.currents(places)[0]
+            : selection.length === 1
+              ? selection[0]
+              : undefined;
+    }
+
     /** Read the shared values of some places by key, each from the nearest place giving it. */
     static shared(places: readonly Place[]): Record<string, JsonValue> {
         // take each key's nearest value, the farthest place first

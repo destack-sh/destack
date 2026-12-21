@@ -188,6 +188,15 @@ export function selected<Object extends ObjectType>(
     return new ObjectInput({ object, source: "selected", where, isOptional: false });
 }
 
+/** An input that takes the one object the person is on, whatever its type. */
+export class CurrentObject {
+    /** Where the object comes from. */
+    readonly source = "current";
+}
+
+/** Take the one object the person is on, whatever its type. */
+export const currentObject = new CurrentObject();
+
 /** Take the nearest object of a type around the person, where it meets a condition. */
 export function current<Object extends ObjectType>(
     object: Object,
@@ -343,7 +352,7 @@ export function definePlaceKey<const Type extends schema.Schema>(
 }
 
 /** An input of an action: objects, a variable places give, or a field or schema a person gives. */
-export type ActionInputDefinition = ObjectInput | PlaceKey | Field | schema.Schema;
+export type ActionInputDefinition = ObjectInput | CurrentObject | PlaceKey | Field | schema.Schema;
 
 /** The inputs of an action, by name. */
 export type ActionInputs = Readonly<Record<string, ActionInputDefinition>>;
@@ -358,13 +367,15 @@ type ValueFields<Value> =
 type VariableOf<Definition> =
     Definition extends ObjectInput<infer Object>
         ? ObjectVariable<Object>
-        : Definition extends PlaceKey<infer Type>
-          ? Variable<schema.Output<Type>> & ValueFields<schema.Output<Type>>
-          : Definition extends Field<infer Configuration>
-            ? Variable<Configuration["value"]>
-            : Definition extends schema.Schema
-              ? Variable<schema.Output<Definition>>
-              : never;
+        : Definition extends CurrentObject
+          ? Variable<ObjectReference>
+          : Definition extends PlaceKey<infer Type>
+            ? Variable<schema.Output<Type>> & ValueFields<schema.Output<Type>>
+            : Definition extends Field<infer Configuration>
+              ? Variable<Configuration["value"]>
+              : Definition extends schema.Schema
+                ? Variable<schema.Output<Definition>>
+                : never;
 
 /** The variables of an action's inputs, which its call reads. */
 export type VariablesOf<Inputs extends ActionInputs> = {
@@ -377,33 +388,37 @@ type ValueOf<Definition> =
         ? "selected" extends Source
             ? ObjectReference | readonly ObjectReference[]
             : ObjectReference
-        : Definition extends PlaceKey<infer Type>
-          ? schema.Output<Type>
-          : Definition extends Field<infer Configuration>
-            ? Configuration["reference"] extends "none"
-                ? Configuration["value"]
-                : ObjectReference
-            : Definition extends schema.Schema
-              ? schema.Output<Definition>
-              : never;
+        : Definition extends CurrentObject
+          ? ObjectReference
+          : Definition extends PlaceKey<infer Type>
+            ? schema.Output<Type>
+            : Definition extends Field<infer Configuration>
+              ? Configuration["reference"] extends "none"
+                  ? Configuration["value"]
+                  : ObjectReference
+              : Definition extends schema.Schema
+                ? schema.Output<Definition>
+                : never;
 
 /** Whether an input's value may be absent: an optional one, which its default does not fill. */
 type IsOptional<Definition> =
     Definition extends ObjectInput<ObjectType, ActionSource, infer Optional>
         ? Optional
-        : Definition extends PlaceKey<schema.Schema, infer Optional>
-          ? Optional
-          : Definition extends Field<infer Configuration>
-            ? Configuration extends { readonly default: true }
-                ? false
-                : Configuration extends { readonly required: true }
+        : Definition extends CurrentObject
+          ? false
+          : Definition extends PlaceKey<schema.Schema, infer Optional>
+            ? Optional
+            : Definition extends Field<infer Configuration>
+              ? Configuration extends { readonly default: true }
                   ? false
-                  : true
-            : Definition extends schema.Schema
-              ? undefined extends schema.Output<Definition>
-                  ? true
-                  : false
-              : true;
+                  : Configuration extends { readonly required: true }
+                    ? false
+                    : true
+              : Definition extends schema.Schema
+                ? undefined extends schema.Output<Definition>
+                    ? true
+                    : false
+                : true;
 
 /** The values of an action's inputs, by name, the optional ones left out as they may be. */
 export type ValuesOf<Inputs extends ActionInputs> = string extends keyof Inputs
