@@ -148,7 +148,10 @@ export const SignUp = Object.assign(SignUpValues, {
             );
         }
 
-        return parsed.data;
+        // take the time zone's region for a locale without one
+        const locale = Locale.regional(parsed.data.locale, parsed.data.timeZone);
+
+        return { ...parsed.data, locale };
     },
 
     /** Read a provider's well-formed name, zoneinfo and locale claims. */

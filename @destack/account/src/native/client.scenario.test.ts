@@ -8,6 +8,7 @@ import { present, schema } from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, single, test } from "@destack/test";
 import { account } from "../object/account.ts";
+import { user } from "../object/user.ts";
 import { client } from "../object/client.ts";
 import accountPackage from "../package.ts";
 import { SignUp } from "../better-auth/sign-up.ts";
@@ -389,7 +390,11 @@ test("sign up by mailed code", async () => {
         .select({ scope: account.table.scope, kind: account.table.kind })
         .from(account.table)
         .where(eq(account.table.handle, "bea"));
-    expect({ refused, taken, personal }).toEqual({
+    const person = await accounts.database
+        .select({ locale: user.table.locale })
+        .from(user.table)
+        .where(eq(user.table.id, present(signedIn, "the login").subject.id));
+    expect({ refused, taken, personal, person }).toEqual({
         refused: [
             "BAD_REQUEST",
             "GRANT_INVALID",
@@ -401,6 +406,8 @@ test("sign up by mailed code", async () => {
             "the token endpoint refused the request: invalid_request: handle 'bea' is invalid: taken, so choose another",
         ],
         personal: [{ scope: present(signedIn, "the login").subject.id, kind: "personal" }],
+        // store the time zone's region with a bare locale
+        person: [{ locale: "en-CH" }],
     });
 });
 
