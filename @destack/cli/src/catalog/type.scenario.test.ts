@@ -338,8 +338,8 @@ Usage: destack card <command>
   <id> save-template  Save as template
   <id> repeat         Repeat
   <id> relationships  Show access
+  <id> link           Show link
   <id> grant          Share
-  <id> invite         Invite
   <id> revoke         Remove access
   <id> revert         Revert
   <id> series         Read series
