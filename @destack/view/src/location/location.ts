@@ -14,6 +14,7 @@ import {
     type RouteParameters,
     type View,
 } from "../declare/view.ts";
+import { HOSTED_PARAMETERS } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount, ViewHost } from "../page/context.ts";
 
@@ -126,8 +127,11 @@ export function useLocation<State extends schema.Object>(
             );
         }
 
-        // show the first route whose pattern reads the path, and the view's start at its root
-        const located = `${path}${address.search}`;
+        // show the first route whose pattern reads the path and the search its hosts leave
+        const nested = new URLSearchParams(
+            [...address.searchParams].filter(([name]) => !HOSTED_PARAMETERS.has(name)),
+        ).toString();
+        const located = nested === "" ? path : `${path}?${nested}`;
         const matched = view.routes.find((each) => each.match(located) !== null);
         const route = matched ?? (path === "/" ? view.start() : undefined);
         if (route === undefined) {

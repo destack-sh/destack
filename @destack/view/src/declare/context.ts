@@ -37,6 +37,28 @@ export const LOG_PARAMETER = "log";
 /** The query parameter of a reload stream with the image of the page's build. */
 export const BUILD_PARAMETER = "build";
 
+/** The query parameters of a scenario page's address, beside the page it shows. */
+export const SCENARIO_PARAMETERS = [
+    "name",
+    "globals",
+    "properties",
+    "matrix",
+    "start",
+    "time",
+    "view",
+] as const;
+
+/** The query parameters a page's hosts own, which a nested location leaves to them. */
+export const HOSTED_PARAMETERS: ReadonlySet<string> = new Set([
+    TOKEN_PARAMETER,
+    HOST_PARAMETER,
+    CATEGORY_PARAMETER,
+    PANEL_PARAMETER,
+    LOG_PARAMETER,
+    BUILD_PARAMETER,
+    ...SCENARIO_PARAMETERS,
+]);
+
 /** The event a reload stream sends once its origin serves another build than the page's. */
 export const RELOAD_EVENT = "change";
 

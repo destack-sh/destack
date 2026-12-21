@@ -9,7 +9,9 @@ import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineRoute, defineView, type View } from "../declare/view.ts";
 import { ActionRegistry, useActions } from "../page/action.ts";
 import { ViewMount } from "../page/context.ts";
-import { ViewContext } from "../declare/context.ts";
+import { SCENARIO_PARAMETERS, ViewContext } from "../declare/context.ts";
+import { ScenarioAddress } from "../scenario/page/address.ts";
+import { TIME_PARAMETER, VIEW_PARAMETER } from "../scenario/page/page.ts";
 import { renderView } from "../page/mount.ts";
 import { testBrowser } from "../test/browser.ts";
 import { useLocation } from "./location.ts";
@@ -259,10 +261,23 @@ test("hand a nested location its search, and write it back as a search", () => {
         );
     };
 
-    // read the search into the app's rest
-    expect(show(host, "/pages/phases?phase=archived&filter=mine", Location).textContent).toEqual(
+    // read the search into the app's rest, leaving its hosts' parameters to them
+    const hosted = "host=https%3A%2F%2Fhome.example.test&name=main.wiki&log=debug";
+    expect([
+        show(host, "/pages/phases?phase=archived&filter=mine", Location).textContent,
+        show(host, `/pages/phases?phase=archived&${hosted}`, Location).textContent,
+    ]).toEqual([
         '[{"app":"pages","path":"phases?phase=archived&filter=mine"},{"filter":"all"}] /tasks/phases?phase=trashed',
-    );
+        `[{"app":"pages","path":"phases?phase=archived"},{"filter":"all"}] /tasks/phases?phase=trashed&host=https%3A%2F%2Fhome.example.test`,
+    ]);
+});
+
+test("list every scenario address parameter as a host's", () => {
+    expect(SCENARIO_PARAMETERS).toEqual([
+        ...Object.keys(ScenarioAddress.shape),
+        TIME_PARAMETER,
+        VIEW_PARAMETER,
+    ]);
 });
 
 test("open at the first list, and keep the list's view in the query", () => {
