@@ -321,6 +321,17 @@
             "locations": ["src/package.ts"],
             "translation": "Pile"
         },
+        "3e4z54tl6hu2g": {
+            "source": "Remove {$objects} and delete its data?",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Retirer {$objects} et supprimer ses données ?"
+        },
+        "3faa7bm3li2xs": {
+            "source": "data on removal",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "données à la suppression"
+        },
         "3likbb8dq1bo2": {
             "source": [
                 ".input {$count :number}",
@@ -401,6 +412,12 @@
             "locations": ["src/object/bucket.ts"],
             "translation": "Lire le fichier"
         },
+        "8zftulto2wnd": {
+            "source": "Remove and delete data",
+            "context": "action",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Retirer et supprimer les données"
+        },
         "913nfw92dmkt": {
             "source": "Declare",
             "context": "action",
@@ -427,6 +444,11 @@
             "source": "Its changes wait for approval.",
             "locations": ["src/error/error.ts"],
             "translation": "Ses modifications attendent une approbation."
+        },
+        "c8wdddtzeclf": {
+            "source": "removed {$objects} and deleted its data",
+            "locations": ["src/object/installation.ts"],
+            "translation": "a retiré {$objects} et supprimé ses données"
         },
         "cya7m9m0glqm": {
             "source": [
@@ -533,6 +555,11 @@
             ],
             "locations": ["src/object/socket.ts"],
             "translation": ".input {$count :number} .match $count one {{socket}} * {{sockets}}"
+        },
+        "ywzjuaipto09": {
+            "source": "Its data is deleted from this space. This cannot be undone.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Ses données sont supprimées de cet espace. Cette action est irréversible."
         },
         "z3hbertax6mf": {
             "source": "The app cannot run. Open Apps to check it.",

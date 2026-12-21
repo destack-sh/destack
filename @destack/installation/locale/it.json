@@ -321,6 +321,17 @@
             "locations": ["src/package.ts"],
             "translation": "Stack"
         },
+        "3e4z54tl6hu2g": {
+            "source": "Remove {$objects} and delete its data?",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Rimuovere {$objects} ed eliminare i suoi dati?"
+        },
+        "3faa7bm3li2xs": {
+            "source": "data on removal",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "dati alla rimozione"
+        },
         "3likbb8dq1bo2": {
             "source": [
                 ".input {$count :number}",
@@ -401,6 +412,12 @@
             "locations": ["src/object/bucket.ts"],
             "translation": "Leggi file"
         },
+        "8zftulto2wnd": {
+            "source": "Remove and delete data",
+            "context": "action",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Rimuovi ed elimina i dati"
+        },
         "913nfw92dmkt": {
             "source": "Declare",
             "context": "action",
@@ -427,6 +444,11 @@
             "source": "Its changes wait for approval.",
             "locations": ["src/error/error.ts"],
             "translation": "Le sue modifiche attendono l'approvazione."
+        },
+        "c8wdddtzeclf": {
+            "source": "removed {$objects} and deleted its data",
+            "locations": ["src/object/installation.ts"],
+            "translation": "ha rimosso {$objects} ed eliminato i suoi dati"
         },
         "cya7m9m0glqm": {
             "source": [
@@ -533,6 +555,11 @@
             ],
             "locations": ["src/object/socket.ts"],
             "translation": ".input {$count :number} .match $count one {{socket}} * {{socket}}"
+        },
+        "ywzjuaipto09": {
+            "source": "Its data is deleted from this space. This cannot be undone.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "I suoi dati vengono eliminati da questo spazio. L’operazione non è reversibile."
         },
         "z3hbertax6mf": {
             "source": "The app cannot run. Open Apps to check it.",

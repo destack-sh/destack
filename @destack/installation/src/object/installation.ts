@@ -346,6 +346,11 @@ export const installation = defineObject(
                 })
                 .default("untrusted")
                 .labeled(t.context("label")`runs`),
+            /** What removing the installation does with its data. */
+            reclaim: field
+                .enum(["retain", "delete"])
+                .default("retain")
+                .labeled(t.context("label")`data on removal`),
             /** The installation of its space it is browsable below, absent at the top. */
             parent: field
                 .reference((): ObjectOf<{ identity: "installation" }> => installation)
@@ -508,6 +513,20 @@ export const installation = defineObject(
             success: t`${argument("objects")} removed`,
             failure: t`Could not remove ${argument("objects")}`,
             event: t`removed ${argument("objects")}`,
+        }),
+
+        /** Remove the installation and delete its data. */
+        purge: method.mutation({
+            title: t.context("action")`Remove and delete data`,
+            icon: "trash",
+            permission: "delete",
+            question: t`Remove ${argument("objects")} and delete its data?`,
+            description: t`Its data is deleted from this space. This cannot be undone.`,
+            success: t`${argument("objects")} removed`,
+            failure: t`Could not remove ${argument("objects")}`,
+            event: t`removed ${argument("objects")} and deleted its data`,
+            isPredicted: false,
+            isUndoable: false,
         }),
 
         /** Read the plan awaiting approval and its digest, null when none waits. */
