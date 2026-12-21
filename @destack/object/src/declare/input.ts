@@ -251,41 +251,52 @@ export class ActionInput {
 
     /** Read a non-object value the input takes as a choice, titled in a locale. */
     choice(value: JsonValue, localization: Localization): Choice {
-        // title a listed choice as listed, then other values in the reader's format
+        // take a listed choice as listed
         const { type: taken } = this;
         if (taken.kind === "choice") {
             return ValueType.choice(taken, value, localization);
-        } else if (taken.kind === "date") {
-            const date = PlainDate.parse(value);
-
-            return {
-                value,
-                title: localization.plainDate(date, { month: "short", day: "numeric" }),
-            };
-        } else if (taken.kind === "time") {
-            const time = ValueType.milliseconds(taken, value);
-
-            return { value, title: localization.date(time, { month: "short", day: "numeric" }) };
-        } else if (taken.kind === "number") {
-            const number = schema.number().parse(value);
-
-            return { value, title: localization.number(number, taken.format) };
-        } else if (taken.kind === "duration") {
-            const duration = ValueType.milliseconds(taken, value);
-
-            return { value, title: localization.duration(duration) };
         }
         // refuse an object, which its row titles
         else if (taken.kind === "object" || taken.kind === "person") {
             throw new TypeError(`input '${this.name}' titles its objects by their rows`);
         }
+        // title any other value beside the input's icon
+        else {
+            const title = this.#title(value, localization);
+            const icon = this.icon === undefined ? undefined : { icon: this.icon };
+
+            return { value, title, icon };
+        }
+    }
+
+    /** Read the title of a typed value in the reader's format. */
+    #title(value: JsonValue, localization: Localization): string {
+        // title a date, a time, a number or a duration in the reader's format
+        const { type: taken } = this;
+        if (taken.kind === "date") {
+            const date = PlainDate.parse(value);
+
+            return localization.plainDate(date, { month: "short", day: "numeric" });
+        } else if (taken.kind === "time") {
+            const time = ValueType.milliseconds(taken, value);
+
+            return localization.date(time, { month: "short", day: "numeric" });
+        } else if (taken.kind === "number") {
+            const number = schema.number().parse(value);
+
+            return localization.number(number, taken.format);
+        } else if (taken.kind === "duration") {
+            const duration = ValueType.milliseconds(taken, value);
+
+            return localization.duration(duration);
+        }
         // title text as it is
         else if (typeof value === "string") {
-            return { value, title: value };
+            return value;
         }
         // title anything else as its JSON
         else {
-            return { value, title: JSON.stringify(value) };
+            return JSON.stringify(value);
         }
     }
 
