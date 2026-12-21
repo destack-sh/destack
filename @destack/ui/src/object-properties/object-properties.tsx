@@ -273,10 +273,9 @@ const styles = style.create({
         alignSelf: "flex-start",
         marginInlineStart: `calc(-1 * ${space.controlBase})`,
     },
-    // set a value nobody sets in line with the pills' text
+    // line a value nobody sets up with the title, as the pills' icons
     shown: {
         minWidth: 0,
-        paddingInlineStart: space[2],
     },
 });
 
