@@ -9,6 +9,24 @@ test("parse every command and write it absolute", () => {
     );
 });
 
+test("write a hundredth the same under one ulp of noise either side", () => {
+    // 5.145 is the issues mark's radius, on the rounding boundary
+    const values = [
+        5.145,
+        5.145 + Number.EPSILON * 8,
+        5.145 - Number.EPSILON * 8,
+        -0.001,
+        0.004999999999,
+    ];
+    expect(values.map((value) => Path.format(value))).toEqual([
+        "5.15",
+        "5.15",
+        "5.15",
+        "0",
+        "0.01",
+    ]);
+});
+
 test("split arc flags glued to the numbers after them", () => {
     // read "00.5" as two flags and .5, "014" as two flags and 4, and "11-3" as two flags and -3
     expect(Path.parse("M0 0a1 1 0 00.5 0a1 1 0 014 0a1 1 0 11-3 0").toString()).toBe(

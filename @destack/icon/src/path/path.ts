@@ -16,6 +16,9 @@ const GAP_WIDTH = 4.5;
 /** The side of the square a vendored mark fills: the 24 grid less 2 units of padding each side. */
 const MARK_SIDE = 20;
 
+/** The millionths a written number snaps to first, far above the noise of platform trig. */
+const SNAP = 1e6;
+
 /** The tokens of path data: commands and numbers, arc flags possibly glued to their neighbours. */
 const TOKEN = /[MmLlHhVvCcSsQqTtAaZz]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/gu;
 
@@ -100,6 +103,14 @@ export class Path {
     /** Create a path from its subpaths. */
     constructor(subpaths: readonly Subpath[]) {
         this.subpaths = subpaths;
+    }
+
+    /** Write a number in hundredths, alike on every platform, without a negative zero. */
+    static format(value: number): string {
+        // snap to millionths, so trig noise never flips a hundredth
+        const snapped = Math.round(value * SNAP) / (SNAP / 100);
+
+        return String(Math.round(snapped) / 100 + 0);
     }
 
     /** Parse SVG path data, absolute and relative, quadratics turned into cubics. */
@@ -384,7 +395,9 @@ export class Path {
             .map(({ segments, closed }) => {
                 const head = segments[0];
                 const move =
-                    head === undefined ? "" : `M${format(head.from[0])} ${format(head.from[1])}`;
+                    head === undefined
+                        ? ""
+                        : `M${Path.format(head.from[0])} ${Path.format(head.from[1])}`;
 
                 return move + segments.map(emit).join("") + (closed ? "Z" : "");
             })
@@ -907,21 +920,16 @@ function lengthOf(segments: readonly Segment[]): number {
 /** Write one segment's command after its start. */
 function emit(segment: Segment): string {
     if (segment.kind === "line") {
-        return `L${format(segment.to[0])} ${format(segment.to[1])}`;
+        return `L${Path.format(segment.to[0])} ${Path.format(segment.to[1])}`;
     }
     if (segment.kind === "cubic") {
         const points = [segment.first, segment.second, segment.to];
 
-        return `C${points.map(([x, y]) => `${format(x)} ${format(y)}`).join(" ")}`;
+        return `C${points.map(([x, y]) => `${Path.format(x)} ${Path.format(y)}`).join(" ")}`;
     }
     const rotation = ((segment.rotation % 360) + 360) % 360;
 
-    return `A${format(segment.radii[0])} ${format(segment.radii[1])} ${format(rotation)} ${segment.large ? 1 : 0} ${segment.sweep ? 1 : 0} ${format(segment.to[0])} ${format(segment.to[1])}`;
-}
-
-/** Write a number rounded to hundredths, without a trailing zero or a negative zero. */
-function format(value: number): string {
-    return String(Math.round(value * 100) / 100 + 0);
+    return `A${Path.format(segment.radii[0])} ${Path.format(segment.radii[1])} ${Path.format(rotation)} ${segment.large ? 1 : 0} ${segment.sweep ? 1 : 0} ${Path.format(segment.to[0])} ${Path.format(segment.to[1])}`;
 }
 
 /** Measure the signed angle from one vector to another. */

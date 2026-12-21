@@ -1439,7 +1439,7 @@ function bandOf(from: Point, to: Point, half: number): string {
         [start[0] - nx, start[1] - ny],
     ];
 
-    return `M${corners.map(([x = 0, y = 0]) => `${round(x)} ${round(y)}`).join("L")}Z`;
+    return `M${corners.map(([x = 0, y = 0]) => `${Path.format(x)} ${Path.format(y)}`).join("L")}Z`;
 }
 
 /** Read a mark's source body: one of the marks above, or another icon's body. */
@@ -1474,17 +1474,12 @@ function isPoint(shape: Shape): boolean {
     return shape.isSolid && shape.path.extent() <= POINT_EXTENT;
 }
 
-/** Write a number rounded to hundredths. */
-function round(value: number): string {
-    return String(Math.round(value * 100) / 100);
-}
-
 /** Write a circle as path data in two arcs, numbers rounded to hundredths. */
 function circle(x: number, y: number, radius: number): string {
-    return `M${round(x + radius)} ${round(y)}a${round(radius)} ${round(radius)} 0 1 1 ${round(-2 * radius)} 0a${round(radius)} ${round(radius)} 0 1 1 ${round(2 * radius)} 0Z`;
+    return `M${Path.format(x + radius)} ${Path.format(y)}a${Path.format(radius)} ${Path.format(radius)} 0 1 1 ${Path.format(-2 * radius)} 0a${Path.format(radius)} ${Path.format(radius)} 0 1 1 ${Path.format(2 * radius)} 0Z`;
 }
 
 /** Write a straight line as path data, numbers rounded to hundredths. */
 function line(from: Point, to: Point): string {
-    return `M${round(from[0])} ${round(from[1])}L${round(to[0])} ${round(to[1])}`;
+    return `M${Path.format(from[0])} ${Path.format(from[1])}L${Path.format(to[0])} ${Path.format(to[1])}`;
 }
