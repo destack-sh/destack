@@ -72,3 +72,12 @@ test("read the locale's week", () => {
         "en-US-u-fw-mon": { firstDay: 1, weekend: [6, 7], minimalDays: 1 },
     });
 });
+
+test("give a tag the region of its time zone", () => {
+    expect([
+        Locale.regional("en", "Europe/Zurich"),
+        Locale.regional("de", "America/New_York"),
+        Locale.regional("en-GB", "Europe/Zurich"),
+        Locale.regional("en", "UTC"),
+    ]).toEqual(["en-CH", "de-US", "en-GB", "en"]);
+});
