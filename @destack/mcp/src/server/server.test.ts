@@ -126,6 +126,21 @@ test("list objects, describe, create, find, get, and read resources over MCP", a
         method: "tools/call",
         params: { name: "find", arguments: { object: "task" } },
     });
+    await server.handle({
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: {
+            name: "call",
+            arguments: { object: "task", verb: "create", input: { title: "Draft notes" } },
+        },
+    });
+    const filtered = await server.handle({
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/call",
+        params: { name: "find", arguments: { object: "task", where: { title: "Ship MCP" } } },
+    });
     const resource = await server.handle({
         jsonrpc: "2.0",
         id: 7,
@@ -160,6 +175,14 @@ test("list objects, describe, create, find, get, and read resources over MCP", a
             }),
         })
         .parse(found?.result)
+        .structuredContent.items.map((entry) => entry.title);
+    const filteredItems = schema
+        .looseObject({
+            structuredContent: schema.looseObject({
+                items: schema.array(schema.looseObject({ title: schema.string() })),
+            }),
+        })
+        .parse(filtered?.result)
         .structuredContent.items.map((entry) => entry.title);
     const resourceText = schema
         .looseObject({ contents: schema.array(schema.looseObject({ text: schema.string() })) })
@@ -205,6 +228,7 @@ test("list objects, describe, create, find, get, and read resources over MCP", a
         objectNames.includes("task"),
         verbs.includes("create"),
         items,
+        filteredItems,
         resourceText !== undefined && resourceText.includes("Ship MCP"),
     ]).toEqual([
         "2025-11-25",
@@ -214,6 +238,7 @@ test("list objects, describe, create, find, get, and read resources over MCP", a
         true,
         true,
         true,
+        ["Ship MCP"],
         ["Ship MCP"],
         true,
     ]);

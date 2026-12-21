@@ -307,7 +307,7 @@ export class ObjectStoreBackend implements McpBackend {
             "findMany";
         const queryInput: Record<string, JsonValue> = {
             ...type.in(this.#spaceId),
-            ...(input.where === undefined ? {} : { filter: input.where }),
+            ...(input.where === undefined ? {} : { where: input.where }),
             ...(input.order === undefined ? {} : { order: input.order }),
             ...(input.limit === undefined ? {} : { limit: input.limit }),
         };
