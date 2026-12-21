@@ -152,13 +152,13 @@ test("open an address signed in at its space's origin", async () => {
         statuses: [303, 200],
     });
 });
-test("open another person's home as its guest", async () => {
-    // sign a guest up
+test("open another person's home as its collaborator", async () => {
+    // sign a collaborator up
     const opened = await openHome();
     const { device } = opened.computer;
     const listener = opened.computer.computer;
-    const guest = await opened.computer.signIn("guest@example.test");
-    const session = await device.session(guest.id);
+    const collaborator = await opened.computer.signIn("collaborator@example.test");
+    const session = await device.session(collaborator.id);
     const address = ViewAddress.of({
         space: opened.address,
         installation: HOME_INSTALLATION,
@@ -174,7 +174,7 @@ test("open another person's home as its guest", async () => {
         new Request(page.href, { headers: { cookie, ...DOCUMENT } }),
     );
 
-    // read the Home installation as the guest
+    // read the Home installation as the collaborator
     const place = await device.locate(opened.spaceId);
     const stack = session.client(installationPackage, accountObject.PlacementEndpoint.host(place));
     const [seen] = await stack.installation.findMany({
@@ -182,7 +182,7 @@ test("open another person's home as its guest", async () => {
         where: { name: HOME_INSTALLATION },
     });
 
-    // serve the owner's shell to the guest
+    // serve the owner's shell to the collaborator
     expect({ origin: page.origin, statuses: [exchanged.status, document.status] }).toEqual({
         origin: await spaceOriginOf(opened),
         statuses: [303, 200],

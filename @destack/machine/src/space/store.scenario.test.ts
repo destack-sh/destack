@@ -555,11 +555,16 @@ test("project mentions across computers", async () => {
         body: [{ node: { type: "mention", value: recipient } }, { text: " a question for you" }],
     });
 
-    // read the owner's notifications from the board's space once one arrives in the home's inbox
+    // read the owner's mention notice
     const notifications = (await home.machine.space(world.owner.home)).database;
     const read = async () =>
         (await notifications.select().from(notice.table))
-            .filter((row) => row.recipientId === recipient.id && row.scope === spaceId)
+            .filter(
+                (row) =>
+                    row.recipientId === recipient.id &&
+                    row.scope === spaceId &&
+                    row.name === "mention",
+            )
             .map((row) => [row.body, row.title, row.summary]);
     await home.waitUntil(notifications, async () => (await read()).length === 1);
     expect(await read()).toEqual([
@@ -584,21 +589,22 @@ test("project mentions across computers", async () => {
         home.device.environment,
     );
     const listed = await inbox.notice.findMany({ scope: world.owner.home });
-    expect(listed.map((row) => row.title)).toEqual([
+    expect(listed.map((row) => row.title).toSorted()).toEqual([
         "stranger@example.test mentioned you in Remark on Launch",
+        "stranger@example.test shared Launch with you",
     ]);
 });
 
-test("match a space's guests to its shares", async () => {
+test("match a space's collaborators to its shares", async () => {
     // serve the board and sign a stranger in
     const world = await TestWorld.open(scenarios.home);
     const home = await world.computer(HOME);
     const source = await openBoard(home, world.publisher);
     const stranger = await world.universe.signIn(STRANGER_EMAIL);
 
-    // read the space's guests
+    // read the space's collaborators
     const { database } = await source.computer.machine.space(source.space);
-    const guests = async () =>
+    const collaborators = async () =>
         (
             await database
                 .select({ subjectId: accessRelationship.subjectId })
@@ -606,7 +612,7 @@ test("match a space's guests to its shares", async () => {
                 .where(
                     and(
                         eq(accessRelationship.objectId, source.space),
-                        eq(accessRelationship.relation, "guest"),
+                        eq(accessRelationship.relation, "collaborator"),
                         eq(accessRelationship.subjectType, principal.user.name),
                     ),
                 )
@@ -622,14 +628,17 @@ test("match a space's guests to its shares", async () => {
         relation: "viewer",
         subject: principal.user.reference(Scope.universe.id, stranger.id),
     });
-    await source.computer.waitUntil(database, async () => (await guests()).length === 1);
-    const shared = await guests();
+    await source.computer.waitUntil(database, async () => (await collaborators()).length === 1);
+    const shared = await collaborators();
 
     // revoke the share
     await client.card.revoke({ spaceId, id: created.id, relationshipId: granted.id });
-    await source.computer.waitUntil(database, async () => (await guests()).length === 0);
+    await source.computer.waitUntil(database, async () => (await collaborators()).length === 0);
 
-    expect({ shared, revoked: await guests() }).toEqual({ shared: [stranger.id], revoked: [] });
+    expect({ shared, revoked: await collaborators() }).toEqual({
+        shared: [stranger.id],
+        revoked: [],
+    });
 });
 
 test("follow the profile of each person who grants into a space", async () => {

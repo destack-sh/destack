@@ -49,7 +49,7 @@ import { Scheduler } from "../machine/scheduler.ts";
 import type { TelemetryScope } from "@destack/telemetry";
 
 /** The space's relation for a person with a share in it. */
-const GUEST = "guest";
+const COLLABORATOR = "collaborator";
 
 /** An assignment's placement, the space of which its change touches. */
 const ASSIGNMENT_PLACEMENT: Relation = {
@@ -268,7 +268,7 @@ async function send(
     await store.waitWatermarks([watermark], signal);
 }
 
-/** The projections of a space on its primary machine: placement, assignments and guests. */
+/** The projections of a space on its primary machine: placement, assignments and collaborators. */
 export class SpaceProjector {
     /** The hosted space identifier. */
     readonly #spaceId: Identifier<"space">;
@@ -585,10 +585,10 @@ export class SpaceProjector {
         ];
     }
 
-    /** Declare the projection of the space's guests. */
-    guests(remote: ObjectRemote): Projection {
+    /** Declare the projection of the space's collaborators. */
+    collaborators(remote: ObjectRemote): Projection {
         return {
-            name: "destack.space.guest",
+            name: "destack.space.collaborator",
             key: "id",
             result: "process",
             all: [{ table: accountObject.space.table, column: "id" }],
@@ -606,12 +606,12 @@ export class SpaceProjector {
                     on: { id: "objectId" },
                 },
             ],
-            project: async (key) => this.#guest(key, remote),
+            project: async (key) => this.#collaborator(key, remote),
         };
     }
 
-    /** Match the space's guests to the people its objects are shared with. */
-    async #guest(key: string, remote: ObjectRemote): Promise<void> {
+    /** Match the space's collaborators to the people its objects are shared with. */
+    async #collaborator(key: string, remote: ObjectRemote): Promise<void> {
         // act only for the hosted space
         if (key !== this.#spaceId) {
             return;
@@ -638,15 +638,15 @@ export class SpaceProjector {
         );
         const wanted = new Set(shared.map((each) => each.subject.id));
 
-        // read the space's guests
-        const guests = await reader.read(relationship.table).findMany({
+        // read the space's collaborators
+        const collaborators = await reader.read(relationship.table).findMany({
             where: {
                 object: { type: accountObject.space.name, id: row.id },
-                relation: GUEST,
+                relation: COLLABORATOR,
                 subject: { type: user },
             },
         });
-        const known = new Set(guests.map((each) => each.subject.id));
+        const known = new Set(collaborators.map((each) => each.subject.id));
 
         // add each new person
         const object = accountObject.space.reference(row.scope, row.id);
@@ -654,13 +654,13 @@ export class SpaceProjector {
             relationship.call("touch", {
                 ...relationship.in(row.scope),
                 object,
-                relation: GUEST,
+                relation: COLLABORATOR,
                 subject: principal.user.reference(Scope.universe.id, subjectId),
             }),
         );
 
         // remove each person without a share
-        const removed = guests
+        const removed = collaborators
             .filter((each) => !wanted.has(each.subject.id))
             .map((each) =>
                 relationship.call("delete", { ...relationship.in(each.scope), id: each.id }),
