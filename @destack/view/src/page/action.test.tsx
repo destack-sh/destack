@@ -1,6 +1,6 @@
 import { Localization, type Message, t, argument, plural } from "@destack/locale";
 import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
-import type { Failure } from "@destack/error";
+import { Failure } from "@destack/error";
 import {
     createEffect,
     createMemo,
@@ -948,6 +948,21 @@ test("tell a background refusal without leaving the page", () => {
             },
         ],
     });
+});
+
+test("leave an ended session's failed changes to the page", () => {
+    // fail and refuse two changes as an ended session does
+    const told: Omit<ActionResult, "message">[] = [];
+    const actions = new ActionRegistry();
+    actions.report(({ message: _message, ...result }) => void told.push(result));
+    const ended = Failure.error(
+        Failure.http("UNAUTHORIZED", "authentication required: the person's session ended"),
+    );
+    actions.fail({ key: "call-presence.create", message: () => t`Create presence` }, ended);
+    actions.refuse({ key: "call-receipt.create", message: () => t`Create receipt` }, ended);
+
+    // expect no part told, as the page shows the ended session
+    expect(told).toEqual([]);
 });
 
 test("span a run to the frame painting its result", async () => {
