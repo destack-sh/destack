@@ -73,7 +73,7 @@ test("call cards from the command line", async () => {
         error: "",
     });
 
-    // create, retitle, list the relationships of, and get a card by its noun, then get it by its plural
+    // create, retitle and get a card by its noun, then get it by its plural
     const id = await create(terminal, "Plans");
     const created = await terminal.object(card, "work", id);
     const updated = await line(terminal, [
@@ -86,8 +86,6 @@ test("call cards from the command line", async () => {
         "1",
         "--json",
     ]);
-    const related = await line(terminal, ["card", id, "relationships", "--json"]);
-    const relatedText = await line(terminal, ["card", id, "relationships"]);
     const got = await line(terminal, ["work:card", id, "--json"]);
     const plural = await line(terminal, ["cards", id, "--json"]);
 
@@ -198,8 +196,6 @@ test("call cards from the command line", async () => {
     expect({
         created,
         updated,
-        related,
-        relatedText,
         got,
         plural,
         conflict,
@@ -237,13 +233,6 @@ test("call cards from the command line", async () => {
     }).toEqual({
         created: { ...stored, title: "Plans", revision: 1 },
         updated: { code: 0, output: `${JSON.stringify(stored)}\n`, error: "" },
-        related: { code: 0, output: `${JSON.stringify({ items: [], cursor: null })}\n`, error: "" },
-        // print the page as JSON
-        relatedText: {
-            code: 0,
-            output: `${JSON.stringify({ items: [], cursor: null })}\n`,
-            error: "",
-        },
         got: { code: 0, output: `${JSON.stringify(stored)}\n`, error: "" },
         plural: { code: 0, output: `${JSON.stringify(stored)}\n`, error: "" },
         conflict: {
@@ -350,16 +339,16 @@ Usage: destack card <command>
   <id> copy           Duplicate
   <id> save-template  Save as template
   <id> repeat         Repeat
-  <id> relationships  Show access
-  <id> link           Show link
-  <id> grant          Share
-  <id> revoke         Remove access
   <id> revert         Revert
   <id> series         Read series
   <id> detach         Detach
   <id> attach         Attach
   <id> undo           Undo
   <id> retitle-ideas  Retitle to Ideas
+  <id> delete-file    Delete file
+  <id> invite         Invite
+  <id> share          Share
+  <id> unshare        Unshare
 
   -h, --help              Show help
 `,

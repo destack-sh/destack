@@ -97,9 +97,6 @@ const RESULT_WORDS: Readonly<Record<string, string | undefined>> = {
     move: "Moved",
     revert: "Reverted",
     edit: "Edited",
-    grant: "Shared",
-    invite: "Invited to",
-    revoke: "Unshared",
 };
 
 /** The word that downloads an object's file. */
@@ -663,7 +660,8 @@ async function ran(
     try {
         for (const target of targets) {
             const id = schema.string().parse(target["id"]);
-            await invoke(noun, call, remote, { ...input, ...targetOf(call, remote, id) }, acting);
+            const values = { ...input, ...targetOf(noun, call, remote, id) };
+            await invoke(noun, call, remote, values, acting, context);
         }
     } catch (error) {
         return `${title} failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -677,11 +675,25 @@ function scopeOf(remote: ObjectConnection): string {
     return remote.scope ?? Scope.universe.id;
 }
 
-/** Read the value of the object an action's call acts on, by its identifier. */
-function targetOf(call: ActionCall, remote: ObjectConnection, id: string): JsonObject {
-    return call.target === undefined
-        ? {}
-        : { [call.target]: call.object.policy.reference(scopeOf(remote), id) };
+/** Read the value of the object an action's call acts on or under, by its identifier. */
+function targetOf(
+    noun: DiscoveryType,
+    call: ActionCall,
+    remote: ObjectConnection,
+    id: string,
+): JsonObject {
+    // take the object a call acts on
+    if (call.target !== undefined) {
+        return { [call.target]: call.object.policy.reference(scopeOf(remote), id) };
+    }
+    // take the host an attachment's call acts under
+    else if (call.parent !== undefined) {
+        return { [call.parent]: [noun.type.policy.reference(scopeOf(remote), id)] };
+    }
+    // take neither
+    else {
+        return {};
+    }
 }
 
 /** Run an action's call on values, reading the rows it needs, and answer its last result. */
@@ -691,6 +703,7 @@ async function invoke(
     remote: ObjectConnection,
     values: JsonObject,
     acting: ActionContext,
+    context: CommandContext,
 ): Promise<JsonValue> {
     // declare the types the call's inputs take, as the store describes them
     const inputTypes = await Promise.all(
@@ -710,10 +723,16 @@ async function invoke(
     const { revision } = values;
     const required = revision === undefined ? {} : { revision };
     const referred = Object.fromEntries(
-        call.inputs.map(({ name, type: takes }) => {
+        call.inputs.flatMap(({ name, type: takes }) => {
+            // leave out an input nobody gave
             const value = values[name];
+            if (value === undefined) {
+                return [];
+            }
+
+            // take a person by identifier
             if (typeof value === "string" && takes.kind === "person") {
-                return [name, principal.user.reference(Scope.universe.id, value)];
+                return [[name, principal.user.reference(Scope.universe.id, value)]];
             }
             // find an object's type by its identifier's prefix, refusing an input of any type
             else if (typeof value === "string" && takes.kind === "object") {
@@ -723,10 +742,10 @@ async function invoke(
                     `the type of '${value}' for input '${name}': give its full reference`,
                 );
 
-                return [name, type.policy.reference(scopeOf(remote), value)];
+                return [[name, type.policy.reference(scopeOf(remote), value)]];
             }
 
-            return [name, value];
+            return [[name, value]];
         }),
     );
 
@@ -741,8 +760,13 @@ async function invoke(
         },
     );
     let result: JsonValue = null;
-    for (const { input } of calls) {
-        result = await remote.run(call.object, call.method, { ...input, ...required });
+    for (const { scope, input } of calls) {
+        // run each call at its own scope's store
+        const called =
+            scope === undefined || scope === remote.scope
+                ? remote
+                : await noun.client(context, scope);
+        result = await called.run(call.object, call.method, { ...input, ...required });
     }
 
     return result;
@@ -853,10 +877,10 @@ function objectCommand(noun: DiscoveryType): CommandBody {
 
                 return rows.map((row) => schema.string().parse(row["id"]));
             },
-            command: (id) => ({
-                ...getCommand(noun, id),
-                commands: Object.fromEntries([
-                    [CAN, canCommand(noun, id)] satisfies [string, Command],
+            command: (id) => {
+                // call the object's own methods and actions
+                const own: [string, Command][] = [
+                    [CAN, canCommand(noun, id)],
                     ...(fileFields(noun.type).length === 0
                         ? []
                         : [[DOWNLOAD, downloadCommand(noun, id)] satisfies [string, Command]]),
@@ -868,8 +892,21 @@ function objectCommand(noun: DiscoveryType): CommandBody {
                         action.verb,
                         actionCommand(noun, action, id),
                     ]),
-                ]),
-            }),
+                ];
+
+                // call its attachments' actions by their titles, unless its own take the word
+                const taken = new Set(own.map(([word]) => word));
+                const attached = noun.type.attachers().flatMap((action): [string, Command][] => {
+                    const word = plain(action.title).toLowerCase().replaceAll(" ", "-");
+
+                    return taken.has(word) ? [] : [[word, actionCommand(noun, action, id, word)]];
+                });
+
+                return {
+                    ...getCommand(noun, id),
+                    commands: Object.fromEntries([...own, ...attached]),
+                };
+            },
         },
     };
 }
@@ -1157,6 +1194,10 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             // refuse an input that lacks a required one before calling
             flags.require(input);
 
+            // call a locating method at its own scope
+            const read = noun.type.method(method).locate;
+            const called = read === undefined ? remote : await noun.client(context, read(input));
+
             // take the texts the type's replace writes
             const kind = noun.type.method(method).kind;
             const isText = (field: string) => noun.type.fields[field]?.textSchema !== undefined;
@@ -1182,7 +1223,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             const hasTexts = Object.keys(texts).length > 0;
             const hasFields = Object.keys(rest).some((field) => field !== "id");
             if (kind !== "replace" && kind !== "splice" && (hasFields || !hasTexts)) {
-                const result = await remote.run(noun.type, method, rest);
+                const result = await called.run(noun.type, method, rest);
                 await context.terminal.print(
                     json
                         ? JSON.stringify(result)
@@ -1268,18 +1309,26 @@ async function requireConfirmation(
 }
 
 /** Build the command running a declared action's call on a matching object, or on its scope. */
-function actionCommand(noun: DiscoveryType, action: Action, id: string | undefined): Command {
+function actionCommand(
+    noun: DiscoveryType,
+    action: Action,
+    id: string | undefined,
+    word: string = action.verb,
+): Command {
+    // ask each input but the object the action is on
     const call = present(action.call, `the call of action '${action.name}'`);
-    const flags = () =>
-        FlagSet.of(
-            noun.type,
-            call.inputs.filter(({ name }) => name !== call.target),
-            "each",
-        );
+    const asked = () =>
+        call.inputs.filter(({ name }) => name !== call.target && name !== call.parent);
+    const flags = () => FlagSet.of(call.object, asked(), "each");
+
+    // take an attachment's one required input as words, once per word
+    const [lone, ...others] = asked().filter((input) => input.presence === "required");
+    const positional = call.parent !== undefined && others.length === 0 ? lone : undefined;
 
     return {
         description: TERMINAL_SOURCE.render(action.title),
         isJson: true,
+        ...(positional === undefined ? {} : { rest: { name: positional.name } }),
         get options() {
             return {
                 ...CommandFlagSet.options(flags()),
@@ -1288,7 +1337,7 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
                     ? REVISION_OPTION
                     : {}),
                 ...(call.isDestructive ? YES_OPTION : {}),
-                ...(noun.type.conditions.length > 0 ? WAIT_OPTION : {}),
+                ...(call.object.conditions.length > 0 ? WAIT_OPTION : {}),
             };
         },
         async run(given, context) {
@@ -1298,63 +1347,75 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
                     ? { remote: await noun.client(context), id: undefined }
                     : await noun.locate(id, context);
             const [applies] =
-                target === undefined
+                target === undefined || call.target === undefined
                     ? []
                     : await remote.list(noun.type, { ...call.query([target]), limit: 1 });
-            if (target !== undefined && applies === undefined) {
+            if (target !== undefined && call.target !== undefined && applies === undefined) {
                 throw CliError.of(
                     "COMMAND_BLOCKED",
-                    `cannot run '${action.verb}' on ${noun.name} '${id}': does not apply`,
+                    `cannot run '${word}' on ${noun.name} '${id}': does not apply`,
                 );
             }
 
             // ask before an action that removes its target for good
             if (call.isDestructive) {
-                await requireConfirmation(
-                    action.verb,
-                    call.method,
-                    noun,
-                    id,
-                    given.options,
-                    context,
-                );
+                await requireConfirmation(word, call.method, noun, id, given.options, context);
             }
 
-            // fill the inputs from the JSON option, the flags and the object, refusing a missing one
-            const values = {
-                ...(await methodInput(noun, flags(), given.options, remote, context)),
-                ...(target === undefined ? {} : targetOf(call, remote, target)),
-            };
-            const missing = call.inputs.find(
-                (each) => each.presence === "required" && !(each.name in values),
-            );
-            if (missing !== undefined) {
-                throw CliError.of(
-                    "USAGE_INVALID",
-                    `input '${missing.name}' of action '${action.verb}' is invalid: must be given`,
+            // run once for each word of the positional input, else once
+            const words = positional === undefined ? [] : given.rest;
+            const runs =
+                words.length === 0
+                    ? [given.options]
+                    : words.map((each) => ({ ...given.options, [positional?.name ?? ""]: each }));
+            for (const options of runs) {
+                // fill the inputs from the JSON option, the flags and the object, refusing a missing one
+                const values = {
+                    ...(await methodInput(noun, flags(), options, remote, context)),
+                    ...(target === undefined ? {} : targetOf(noun, call, remote, target)),
+                };
+                const missing = call.inputs.find(
+                    (each) => each.presence === "required" && !(each.name in values),
                 );
-            }
+                if (missing !== undefined) {
+                    throw CliError.of(
+                        "USAGE_INVALID",
+                        `input '${missing.name}' of action '${word}' is invalid: must be given`,
+                    );
+                }
 
-            // call the method and show its result
-            const acting = await noun.context(context, remote);
-            const result = await invoke(noun, call, remote, values, acting);
-            await context.terminal.print(
-                given.isJson
+                // call the method
+                const acting = await noun.context(context, remote);
+                const result = await invoke(noun, call, remote, values, acting, context);
+
+                // show what it answered, or tell what it did to the host
+                const isHosted = call.parent !== undefined;
+                const shown = given.isJson
                     ? JSON.stringify(result)
-                    : await renderResult(
-                          context,
-                          noun,
-                          call.method,
-                          result,
-                          target,
-                          acting,
-                          applies,
-                      ),
-            );
-            if (given.options["wait"] === true) {
-                const isDelete = noun.type.method(call.method).kind === "delete";
-                const follow = await noun.watch(result, target, remote, context);
-                await follow.settle(isDelete, given.isJson);
+                    : isHosted
+                      ? context.terminal.event(
+                            "Done",
+                            "done",
+                            `${word} ${noun.name} '${id}'`,
+                            positional === undefined ? undefined : String(options[positional.name]),
+                        )
+                      : await renderResult(
+                            context,
+                            noun,
+                            call.method,
+                            result,
+                            target,
+                            acting,
+                            applies,
+                        );
+                await context.terminal.print(shown);
+
+                // follow the result until its conditions settle, when asked
+                if (given.options["wait"] === true) {
+                    const isDelete = call.object.method(call.method).kind === "delete";
+                    const follow = await noun.watch(result, target, remote, context);
+                    await follow.settle(isDelete, given.isJson);
+                }
             }
         },
     };
@@ -1446,20 +1507,27 @@ async function findOf(
         return await context.subject(word);
     }
 
-    // find the noun listing the one type, else the type the identifier's prefix names
+    // read a noun before a slash, as in `space/desk`, else the whole word as the key
+    const slash = word.indexOf("/");
+    const prefixed = slash > 0 ? discovery.find(word.slice(0, slash)) : undefined;
+    const [named, key] =
+        prefixed === undefined ? [undefined, word] : [prefixed, word.slice(slash + 1)];
+
+    // find the named noun, the noun listing the one type, or the identifier's type
     const [only, ...others] = taken.types === "any" ? [] : taken.types;
-    const parsed = schema.anyIdentifier().safeParse(word);
+    const parsed = schema.anyIdentifier().safeParse(key);
     const listed =
-        only !== undefined && others.length === 0
+        named ??
+        (only !== undefined && others.length === 0
             ? discovery.noun(only)
             : parsed.success
               ? discovery.identity(Identifier.prefix(parsed.data))
-              : undefined;
+              : undefined);
 
     // locate the object through its noun, taking an unlisted type's identifier as given
     if (listed !== undefined) {
         const found = await listed.open(context);
-        const { remote: located, id } = await found.locate(word, context);
+        const { remote: located, id } = await found.locate(key, context);
 
         return found.type.reference(scopeOf(located), id);
     } else if (only !== undefined && others.length === 0) {

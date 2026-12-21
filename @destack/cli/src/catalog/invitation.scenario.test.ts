@@ -9,6 +9,9 @@ import * as scenarios from "@destack/machine/scenario";
 /** The email of the person the owner shares a space with. */
 const OTHER_EMAIL = "other@example.test";
 
+/** The emails of two people the owner shares an agent with at once. */
+const VIEWER_EMAILS = ["third@example.test", "fourth@example.test"];
+
 /** The words signing the person up, in the test world's region. */
 const SIGN_UP = [
     "login",
@@ -47,8 +50,8 @@ test("share a space", async () => {
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
     const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
     await terminal.space("desk");
-    const words = ["space", "desk", "invite", "--role", "editor", "--subject", OTHER_EMAIL];
-    const invite = await terminal.run([...words, "--json"]);
+    const words = ["space", "desk", "invite", OTHER_EMAIL, "--role", "editor", "--json"];
+    const invite = await terminal.run(words);
     expect([invite.code, invite.error]).toEqual([0, ""]);
     const invitation = Invitation.schema.parse(JSON.parse(invite.output));
 
@@ -65,6 +68,7 @@ test("share a space", async () => {
 
     // check the invitee's write on the owner's desk by its address
     const desk = await terminal.run(["space", terminal.address("desk"), "can", "write"]);
+    const switched = await terminal.run(["switch", "desk"]);
     expect({
         own: [own.code, own.output],
         other: [other.code, other.output],
@@ -73,7 +77,7 @@ test("share a space", async () => {
         accept: [accept.code, accept.error],
         after: invitationIds(after.output),
         desk: [desk.code, desk.output, desk.error],
-        switch: [early.code, (await terminal.run(["switch", "desk"])).output],
+        switch: [early.code, switched.output, switched.error],
     }).toEqual({
         own: [
             0,
@@ -112,7 +116,7 @@ test("share a space", async () => {
             ].join("\n"),
             "",
         ],
-        switch: [1, `Switched  to space '${terminal.address("desk")}'\n`],
+        switch: [1, `Switched  to space '${terminal.address("desk")}'\n`, ""],
     });
 });
 
@@ -131,9 +135,21 @@ test("create and share an agent", async () => {
     // check who may act as it, then make the other person an editor
     const own = await terminal.run(["agent", id, "can", "impersonate"]);
     const before = await terminal.run(["agent", id, "can", "impersonate", "--as", handle]);
-    const share = ["agent", id, "grant", "--role", "editor", "--subject", handle];
-    const shared = await terminal.run(share);
+    const shared = await terminal.run(["agent", "Writer", "share", handle, "--role", "editor"]);
     const after = await terminal.run(["agent", id, "can", "impersonate", "--as", handle]);
+
+    // share it with two people at once, as viewers by default
+    const viewers = await terminal.run(["agent", "Writer", "share", ...VIEWER_EMAILS]);
+    const reading = VIEWER_EMAILS.map((email) => ["agent", id, "can", "read", "--as", email]);
+    const viewing = [];
+    for (const words of reading) {
+        viewing.push((await terminal.run(words)).output);
+    }
+
+    // stop sharing it with the first of them
+    const [removed = ""] = VIEWER_EMAILS;
+    const unshared = await terminal.run(["agent", "Writer", "unshare", removed]);
+    const left = await terminal.run(["agent", id, "can", "read", "--as", removed]);
 
     // check the desk as the agent by its identifier, and as an unknown agent
     await terminal.space("desk");
@@ -145,7 +161,10 @@ test("create and share an agent", async () => {
         listed: [listed.code, listed.output],
         own: [own.code, own.output],
         before: [before.code, before.output],
-        shared: [shared.code, shared.error],
+        shared: [shared.code, shared.output, shared.error],
+        viewers: [viewers.code, viewers.output, viewers.error],
+        viewing,
+        unshared: [unshared.code, unshared.output, unshared.error, left.output],
         after: [after.code, after.output],
         reads: [reads.code, reads.output],
         unknown: [unknown.code, unknown.error],
@@ -177,7 +196,31 @@ test("create and share an agent", async () => {
                 "",
             ].join("\n"),
         ],
-        shared: [0, ""],
+        shared: [0, `Done  share agent 'Writer' @${other.handle}\n`, ""],
+        viewers: [
+            0,
+            VIEWER_EMAILS.map((email) => `Done  share agent 'Writer' ${email}\n`).join(""),
+            "",
+        ],
+        viewing: VIEWER_EMAILS.map((email) =>
+            [
+                `yes  ${email} can read agent Writer`,
+                "     ├─ ✗ manage → viewer role  the role does not grant it",
+                "     ├─ ✗ write → viewer role  the role does not grant it",
+                "     └─ ✓ viewer role",
+                "",
+            ].join("\n"),
+        ),
+        unshared: [
+            0,
+            `Done  unshare agent 'Writer' ${VIEWER_EMAILS[0]}\n`,
+            "",
+            [
+                `no  ${VIEWER_EMAILS[0]} cannot read agent Writer`,
+                "others  have it as owner, owner role, viewer role, commenter role, editor role",
+                "",
+            ].join("\n"),
+        ],
         after: [
             0,
             [
