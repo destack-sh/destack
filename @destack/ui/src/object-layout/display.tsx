@@ -4,7 +4,7 @@ import { Hue } from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
 import { type JsonObject, PlainDate, present, schema, TimeZone } from "@destack/schema";
 import { text } from "@destack/theme/text";
-import { space } from "@destack/theme/tokens.stylex";
+import { color, space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
@@ -158,6 +158,26 @@ const styles = style.create({
         gap: space[2],
         paddingBlock: space[2],
         paddingInline: space[4],
+    },
+    // stack a card's title over its values
+    card: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[1],
+        minWidth: 0,
+    },
+    cardTitle: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[2],
+        minWidth: 0,
+    },
+    cardValues: {
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: space[2],
+        color: color.mutedForeground,
     },
     title: {
         flexGrow: 1,
@@ -780,25 +800,38 @@ export interface ObjectLayoutBoardItemProperties {
 
 /** Render an object's default card: its icon and title, then the values the layout shows. */
 export function ObjectLayoutBoardItem(properties: ObjectLayoutBoardItemProperties): JSX.Element {
+    // show the fields with a value
     const display = useDisplay();
     const appearance = useAppearance(display.object);
+    const shown = () =>
+        display.query
+            .fields()
+            .filter((name) => display.object.value(properties.row, name) !== undefined);
 
     return (
         <board.BoardItem id={properties.row.id} label={appearance(properties.row).title}>
-            <board.BoardItemTitle>
-                <ChoiceIcon choice={{ value: properties.row.id, ...appearance(properties.row) }} />
-                {appearance(properties.row).title}
-            </board.BoardItemTitle>
-            <For each={display.query.fields()}>
-                {(name) => (
-                    <ObjectFieldValue
-                        object={display.object}
-                        row={properties.row}
-                        name={name}
-                        properties={display.query.catalog.properties()}
+            <div {...style.attrs(styles.card)}>
+                <board.BoardItemTitle xstyle={styles.cardTitle}>
+                    <ChoiceIcon
+                        choice={{ value: properties.row.id, ...appearance(properties.row) }}
                     />
-                )}
-            </For>
+                    {appearance(properties.row).title}
+                </board.BoardItemTitle>
+                <Show when={shown().length > 0}>
+                    <div {...style.attrs(text.xs, styles.cardValues)}>
+                        <For each={shown()}>
+                            {(name) => (
+                                <ObjectFieldValue
+                                    object={display.object}
+                                    row={properties.row}
+                                    name={name}
+                                    properties={display.query.catalog.properties()}
+                                />
+                            )}
+                        </For>
+                    </div>
+                </Show>
+            </div>
         </board.BoardItem>
     );
 }
@@ -998,12 +1031,12 @@ function ObjectLayoutTimelineBars(): JSX.Element {
     const state = Object.entries(object.fields).find(([, field]) => field.type === "state");
     const colorOf = (row: JsonObject): { readonly color?: Hue } => {
         const value = state === undefined ? undefined : row[state[0]];
-        const color =
+        const hue =
             state === undefined || typeof value !== "string"
                 ? undefined
                 : state[1].choice(value, locale()).color;
 
-        return color === undefined ? {} : { color: Hue.parse(color) };
+        return hue === undefined ? {} : { color: Hue.parse(hue) };
     };
     const items = createMemo((): TimelineItem[] =>
         display.rows().flatMap((row) => {
