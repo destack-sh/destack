@@ -8,10 +8,10 @@
             "locations": ["src/package.ts"],
             "translation": "Forge"
         },
-        "3d178vybpdzqv": {
-            "source": "Host the Git repositories of accounts and publish, resolve and distribute their Destack packages.",
+        "30drkeypw0psl": {
+            "source": "Host the Git repositories of accounts and publish, resolve and distribute their apps.",
             "locations": ["src/package.ts"],
-            "translation": "Hospede os repositórios Git das contas e publique, resolva e distribua seus pacotes Destack."
+            "translation": "Hospede os repositórios Git das contas e publique, resolva e distribua os apps delas."
         },
         "3v9kccwnuzm4i": {
             "source": "Sync your repositories with GitHub and other Git remotes",

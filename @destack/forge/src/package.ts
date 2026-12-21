@@ -10,7 +10,7 @@ export { FORGE_INSTALLATION } from "./client/installation.ts";
 /** The handle stacks install the forge by, and clients call its packages and repositories by. */
 export default definePackage({
     title: t.context("title")`Forge`,
-    description: t`Host the Git repositories of accounts and publish, resolve and distribute their Destack packages.`,
+    description: t`Host the Git repositories of accounts and publish, resolve and distribute their apps.`,
     icon: "app/source",
     color: "gray",
     // the store of pushed builds, indexed beside the forge's objects

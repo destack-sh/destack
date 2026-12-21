@@ -1,6 +1,6 @@
 # @destack/forge
 
-Host the Git repositories of accounts and publish, resolve and distribute their Destack packages.
+Host the Git repositories of accounts and publish, resolve and distribute their apps.
 
 ## Overview
 

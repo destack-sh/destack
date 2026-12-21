@@ -3,7 +3,7 @@
     "license": "Apache-2.0",
     "type": "module",
     "sideEffects": false,
-    "description": "Host the Git repositories of accounts and publish, resolve and distribute their Destack packages.",
+    "description": "Host the Git repositories of accounts and publish, resolve and distribute their apps.",
     "exports": {
         "./error": "./src/error/index.ts",
         "./server": "./src/server.ts",
