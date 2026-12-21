@@ -323,6 +323,7 @@ export const VERBS: ReadonlySet<string> = new Set([
     "install",
     "publish",
     "signIn",
+    "signOut",
     "join",
     "invite",
     "accept",
@@ -592,6 +593,31 @@ export interface Scenario<
 
 /** The verbs of scenarios. */
 export const Scenario = {
+    /** Make a declaration's scenario without steps or checks. */
+    bare<Of extends Declaration, Step, Observation, Globals>(
+        of: Of,
+        name: string,
+        interaction: Interaction<Step, Observation, Globals>,
+    ): Scenario<Of, Step, Observation, Globals> {
+        // validate the name
+        requireQualified("scenario", name);
+
+        return Object.freeze({
+            kind: "scenario",
+            package: of.package,
+            of,
+            name,
+            from: undefined,
+            interaction,
+            render: undefined,
+            layout: undefined,
+            globals: undefined,
+            parameters: {},
+            when: [],
+            then: [],
+        });
+    },
+
     /** Report whether a scenario checks anything: its end, or an own step's checks or refusal. */
     isChecked(scenario: Scenario): boolean {
         return (

@@ -90,6 +90,28 @@ test("place a scenario where it says, else where the host chooses", () => {
     ]);
 });
 
+test("draw a declaration bare in its own package", () => {
+    // make a counter's bare scenario
+    const counter = { package: declare([]).package, name: "counter" };
+    const bare = Scenario.bare(counter, "counter.bare", countInteraction);
+
+    expect(bare).toEqual({
+        kind: "scenario",
+        package: counter.package,
+        of: counter,
+        name: "counter.bare",
+        from: undefined,
+        interaction: countInteraction,
+        render: undefined,
+        layout: undefined,
+        globals: undefined,
+        parameters: {},
+        when: [],
+        then: [],
+    });
+    expect(Scenario.isChecked(bare)).toBe(false);
+});
+
 test("tell checked scenarios from examples", () => {
     // check an end, an own step's checks, an own step's refusal, and nothing
     const counted = { mark: {} } as const;
