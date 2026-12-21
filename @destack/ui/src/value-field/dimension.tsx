@@ -27,7 +27,7 @@ export function DimensionInput(
             disabled={properties.disabled}
             value={properties.value ?? Dimension.zero}
             onValueChange={properties.onValueChange}
-            detach={(probe, reference) => probe.dimension(reference)}
+            detach={(reader, reference) => reader.dimension(reference)}
             css={(length) => Dimension.css(length)}
         >
             {(length, bind) => (

@@ -69,7 +69,7 @@ export function ColorInput(
             disabled={properties.disabled}
             value={properties.value}
             onValueChange={properties.onValueChange}
-            detach={(probe, reference) => probe.color(reference)}
+            detach={(reader, reference) => reader.color(reference)}
             css={(color) => color}
         >
             {(color, bind) => (

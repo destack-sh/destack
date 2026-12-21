@@ -77,7 +77,7 @@ export function FontFamilyInput(properties: InputProperties<Bindable<FontFamily>
             disabled={properties.disabled}
             value={properties.value ?? START_FAMILY}
             onValueChange={properties.onValueChange}
-            detach={(probe, reference) => probe.fontFamily(reference)}
+            detach={(reader, reference) => reader.fontFamily(reference)}
             css={(families) => FontFamily.css(families)}
         >
             {(families, bind) => (
@@ -259,7 +259,7 @@ export function FontWeightInput(properties: InputProperties<Bindable<FontWeight>
             disabled={properties.disabled}
             value={properties.value ?? START_WEIGHT}
             onValueChange={properties.onValueChange}
-            detach={(probe, reference) => probe.fontWeight(reference)}
+            detach={(reader, reference) => reader.fontWeight(reference)}
         >
             {(weight, bind) => (
                 <InputGroup>

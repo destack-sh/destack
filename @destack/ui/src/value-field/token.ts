@@ -30,8 +30,8 @@ const MILLISECONDS_PER_SECOND = 1000;
 /** The digits a line height keeps, as tokens write it. */
 const LINE_HEIGHT_PRECISION = 10_000;
 
-/** Reads what tokens draw where an element is, through the computed styles of a hidden element. */
-export class TokenProbe {
+/** A reader of the values tokens draw where an element is, through a hidden element's styles. */
+export class TokenReader {
     /** The element whose theme the tokens are read in. */
     readonly #anchor: Element;
 

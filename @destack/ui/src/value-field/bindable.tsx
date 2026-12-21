@@ -23,7 +23,7 @@ import { useFieldState } from "../field/state.ts";
 import { Icon } from "../icon/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { valueStyles } from "./group.tsx";
-import { TokenProbe } from "./probe.ts";
+import { TokenReader } from "./token.ts";
 
 /** A token's button too narrow for its name and what it draws, which keeps its name. */
 const NARROW_QUERY = "@container token (max-width: 9rem)";
@@ -117,7 +117,7 @@ export interface TokenBindingProperties<Value> {
     /** Handle the value changing, or its binding. */
     readonly onValueChange: (value: Bindable<Value>) => void;
     /** Read the value a token draws now, which detaching it writes. */
-    readonly detach: (probe: TokenProbe, reference: Reference) => Value;
+    readonly detach: (reader: TokenReader, reference: Reference) => Value;
     /** Write the value as CSS, so the menu finds the tokens that draw it, none to find none. */
     readonly css?: ((value: Value) => string) | undefined;
     /** Render the value's own input while it binds to no token, with the button to bind it. */
@@ -141,7 +141,7 @@ export function TokenBinding<Value>(properties: TokenBindingProperties<Value>): 
     // detach a reference into the value its token draws now
     const detach = (bound: Reference): void => {
         const element = present(root(), "a token binding's element");
-        properties.onValueChange(properties.detach(new TokenProbe(element), bound));
+        properties.onValueChange(properties.detach(new TokenReader(element), bound));
     };
 
     // offer to bind the value, inside its own input
@@ -329,12 +329,12 @@ export function TokenList(properties: {
         }
 
         // draw the value and every token of the type here, then compare them
-        const probe = new TokenProbe(root);
-        const value = probe.literal(properties.type, literal);
+        const reader = new TokenReader(root);
+        const value = reader.literal(properties.type, literal);
         const references = families().flatMap((family) =>
             family.entries.map((entry) => Reference.to(entry.path)),
         );
-        const css = probe.css(properties.type, references);
+        const css = reader.css(properties.type, references);
         const values = new Map(references.map((reference, index) => [reference, css[index] ?? ""]));
 
         return TOKENS.matching(properties.type, value, (reference) => values.get(reference) ?? "");
@@ -403,7 +403,7 @@ function drawnOf(
 ): readonly string[] {
     return root === undefined || !DRAWN_TYPES.has(type)
         ? references.map(() => "")
-        : new TokenProbe(root).css(type, references);
+        : new TokenReader(root).css(type, references);
 }
 
 /** Render a token's mark: its color for a color token, else the token mark. */

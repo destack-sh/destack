@@ -42,7 +42,7 @@ export function CubicBezierInput(properties: InputProperties<Bindable<CubicBezie
             disabled={properties.disabled}
             value={properties.value ?? EASINGS["ease-out"].curve}
             onValueChange={properties.onValueChange}
-            detach={(probe, reference) => probe.cubicBezier(reference)}
+            detach={(reader, reference) => reader.cubicBezier(reference)}
         >
             {(curve, bind) => (
                 <div {...style.attrs(valueStyles.item)}>

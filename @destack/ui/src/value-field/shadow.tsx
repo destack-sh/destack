@@ -110,7 +110,7 @@ export function ShadowStackInput(properties: InputProperties<Bindable<Shadow[]>>
             disabled={properties.disabled}
             value={properties.value ?? []}
             onValueChange={properties.onValueChange}
-            detach={(probe, reference) => probe.shadow(reference)}
+            detach={(reader, reference) => reader.shadow(reference)}
             bound={(token, unbind) => (
                 <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
                     <ValueSetActions>{unbind}</ValueSetActions>

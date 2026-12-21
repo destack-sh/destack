@@ -54,7 +54,7 @@ export function TypographyInput(properties: InputProperties<Bindable<Typography>
             disabled={properties.disabled}
             value={properties.value}
             onValueChange={properties.onValueChange}
-            detach={(probe, reference) => probe.typography(reference)}
+            detach={(reader, reference) => reader.typography(reference)}
             bound={(token, unbind) => (
                 <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
                     <ValueSetActions>{unbind}</ValueSetActions>

@@ -32,7 +32,7 @@ export function TimeInput(
             disabled={properties.disabled}
             value={properties.value ?? Duration.of(0, "milliseconds")}
             onValueChange={properties.onValueChange}
-            detach={(probe, reference) => probe.duration(reference)}
+            detach={(reader, reference) => reader.duration(reference)}
         >
             {(time, bind) => (
                 <NumberField

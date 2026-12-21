@@ -56,7 +56,7 @@ import { NumberField } from "../number-field/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { Select, SelectItem } from "../select/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
-import { TokenProbe } from "../value-field/probe.ts";
+import { TokenReader } from "../value-field/token.ts";
 
 /** The share of the strip an arrow key moves a stop by. */
 const STEP = 0.01;
@@ -313,7 +313,7 @@ export const GradientPicker = defineComponent({
         // read what a token draws here once on the page, for the stops bound to one
         let root: HTMLElement | undefined;
         const resolve: Resolve = (reference) =>
-            new TokenProbe(present(root, "a gradient picker's element")).color(reference);
+            new TokenReader(present(root, "a gradient picker's element")).color(reference);
         const [isSettled, setSettled] = createSignal(false);
         onSettled(() => void setSettled(true));
 
@@ -391,7 +391,7 @@ export const PaintPicker = defineComponent({
 
         // read what a token draws here once on the page, showing a bound color as drawn
         const resolve: Resolve = (reference) =>
-            new TokenProbe(present(root, "a paint picker's element")).color(reference);
+            new TokenReader(present(root, "a paint picker's element")).color(reference);
         const [isSettled, setSettled] = createSignal(false);
         onSettled(() => void setSettled(true));
 
@@ -801,8 +801,8 @@ function GradientStrip(properties: {
                 onPointerDown={(event) => {
                     // add a stop on the track itself, then drag it
                     if (event.target === event.currentTarget && !properties.disabled) {
-                        const probe = new TokenProbe(event.currentTarget);
-                        const resolve = (reference: string): string => probe.color(reference);
+                        const reader = new TokenReader(event.currentTarget);
+                        const resolve = (reference: string): string => reader.color(reference);
                         properties.onChange(properties.gradient.add(placeOf(event), resolve));
                         drag(properties.gradient.stops.length, event);
                     }
