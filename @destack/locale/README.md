@@ -335,6 +335,7 @@ The context of a short message sets its shape, siblings share one shape, and non
 | -------- | --------------------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------- |
 | `title`  | a noun phrase of one to three words                                                     | "Keyboard", "Scheduled summary"           | "Manage keyboard shortcuts"               |
 | `label`  | the name of a field, or the action of an icon button                                    | "Time zone", "Search settings"            | "Enter your time zone:"                   |
+| `label`  | a placeholder: what goes in the field, as a short hint without `…`                      | "Search fonts", "Add a comment", "Title"  | "Type a title…", "Write something…"       |
 | `option` | one word where possible, parallel with its siblings                                     | "System", "Standard", "More"              | "Use the system setting", "High contrast" |
 | `action` | a verb, then its object where the verb alone is unclear, and `…` where it asks for more | "Archive", "Restore defaults", "Move to…" | "Click to archive", "OK", "Yes"           |
 
