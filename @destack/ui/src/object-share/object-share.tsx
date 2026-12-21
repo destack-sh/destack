@@ -368,7 +368,7 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                             <ComboboxCreate>
                                 {(typed) =>
                                     locale().render(
-                                        t.context("action")`Invite ${argument("email")}`,
+                                        t.context("action")`Share with ${argument("email")}`,
                                         { email: typed },
                                     )
                                 }
@@ -409,12 +409,13 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                             >
                                 {(each) => (
                                     <Show
-                                        when={!principal.contact.is(each.subject)}
+                                        when={principal.contact.is(each.subject)}
                                         fallback={
-                                            <ObjectShareContact
+                                            <ObjectShareSubject
                                                 subject={each.subject}
                                                 role={each.relation}
-                                                isManaged={isManaged()}
+                                                isYou={isYou(each.subject)}
+                                                isManaged={isManaged() && each.relation !== "owner"}
                                                 onRoleChange={(next) => change(each, next)}
                                                 onRemove={() =>
                                                     start("revoke", { relationshipId: each.id })
@@ -422,11 +423,10 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                                             />
                                         }
                                     >
-                                        <ObjectShareSubject
+                                        <ObjectShareContact
                                             subject={each.subject}
                                             role={each.relation}
-                                            isYou={isYou(each.subject)}
-                                            isManaged={isManaged() && each.relation !== "owner"}
+                                            isManaged={isManaged()}
                                             onRoleChange={(next) => change(each, next)}
                                             onRemove={() =>
                                                 start("revoke", { relationshipId: each.id })

@@ -162,23 +162,24 @@ function draw(type: ValueType, value: JsonValue | undefined, locale: Localizatio
             </span>
         );
     }
-    // show an email contact as its address
-    else if (type.kind === "person" && principal.contact.is(ValueType.reference(type, value))) {
-        return (
-            <span {...style.attrs(styles.choice)}>
-                <span {...style.attrs(styles.icon)}>
-                    <Icon icon="mail" />
-                </span>
-                <span {...style.attrs(styles.title)}>
-                    {Contact.read(ValueType.reference(type, value).id).address}
-                </span>
-            </span>
-        );
-    }
     // show another object or a principal as its chip, with its avatar
     else if (type.kind === "object" || type.kind === "person") {
+        const reference = ValueType.reference(type, value);
+
+        // show an email contact as its address
+        if (principal.contact.is(reference)) {
+            return (
+                <span {...style.attrs(styles.choice)}>
+                    <span {...style.attrs(styles.icon)}>
+                        <Icon icon="mail" />
+                    </span>
+                    <span {...style.attrs(styles.title)}>{Contact.read(reference.id).address}</span>
+                </span>
+            );
+        }
+
         return (
-            <ObjectChip reference={ValueType.reference(type, value)}>
+            <ObjectChip reference={reference}>
                 <ObjectChipTrigger variant="plain">
                     <ObjectChipAvatar />
                     <ObjectChipTitle />

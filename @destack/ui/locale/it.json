@@ -1496,6 +1496,12 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Normale"
         },
+        "1oeigdqz243c8": {
+            "source": "Share with {$email}",
+            "context": "action",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Condividi con {$email}"
+        },
         "1og13fecdajxp": {
             "source": "How tall the button is, and how much room its label gets.",
             "locations": ["src/button/button.tsx"],
@@ -2659,12 +2665,6 @@
             "context": "option",
             "locations": ["src/popover/popover.tsx"],
             "translation": "Automatico"
-        },
-        "26zjolruq51ko": {
-            "source": "Invite {$email}",
-            "context": "action",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Invita {$email}"
         },
         "2704qeya2n6mi": {
             "source": "Tabs over a rule, the shown one underlined.",
