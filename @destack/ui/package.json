@@ -58,6 +58,7 @@
         "./date-field": "./src/date-field/index.ts",
         "./date-picker": "./src/date-picker/index.ts",
         "./date-time-field": "./src/date-time-field/index.ts",
+        "./date-time-picker": "./src/date-time-picker/index.ts",
         "./dialog": "./src/dialog/index.ts",
         "./drawer": "./src/drawer/index.ts",
         "./dropzone": "./src/dropzone/index.ts",
