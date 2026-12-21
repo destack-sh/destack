@@ -42,7 +42,7 @@ export const objectShareRoles = defineScenario({
     ],
 });
 
-/** An article anyone with its link may view, with an invitation out to an email. */
+/** An article anyone with its link may view, and an email may edit. */
 export const objectShareLink = defineScenario({
     of: wiki,
     interaction: viewInteraction,
@@ -71,7 +71,7 @@ export const objectShareLink = defineScenario({
             },
         },
         {
-            call: "article.invite",
+            call: "article.grant",
             as: "owner",
             input: {
                 id: "$roadmap",
@@ -88,7 +88,7 @@ export const objectShareLink = defineScenario({
             click: { role: "button", name: "Share" },
             then: [
                 { count: { role: "button", name: "Anyone with the link" }, is: 1 },
-                { count: { role: "button", name: "Withdraw" }, is: 1 },
+                { count: { text: "bob@example.test" }, is: 1 },
                 { count: { role: "button", name: "Copy link", within: { role: "dialog" } }, is: 1 },
             ],
         },

@@ -1,11 +1,10 @@
-import { anyone, Contact } from "@destack/access";
+import { anyone, Contact, principal } from "@destack/access";
 import { argument, type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     type Choice,
-    invitation,
     type ObjectRow,
     type ObjectType,
     relationship,
@@ -32,7 +31,7 @@ import {
 } from "@destack/view";
 import { LINK_PARAMETER, ObjectPath } from "@destack/view/declare";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
-import { Avatar, AvatarFallback, ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
+import { Avatar, AvatarFallback, ObjectAvatar } from "../avatar/index.ts";
 import { Button } from "../button/index.ts";
 import { Cluster } from "../cluster/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -44,15 +43,7 @@ import {
     ComboboxInput,
     ComboboxItem,
 } from "../combobox/index.ts";
-import {
-    Item,
-    ItemActions,
-    ItemContent,
-    ItemDescription,
-    ItemGroup,
-    ItemMedia,
-    ItemTitle,
-} from "../item/index.ts";
+import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "../item/index.ts";
 import {
     Popover,
     PopoverContent,
@@ -143,9 +134,6 @@ const PERMISSION_ROLES = [
     ["read", "viewer"],
 ] as const;
 
-/** The principal type of a contact, such as an email address. */
-const CONTACT_TYPE = "contact";
-
 /** The principal type of an app, which the menu leaves out. */
 const APP_TYPE = "installation";
 
@@ -202,7 +190,7 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
     // follow the object's relationships through roles
     const locale = useLocale();
     const actions = useActions();
-    const client = useClient({ relationship, invitation });
+    const client = useClient({ relationship });
     const reference = () => properties.object.reference(properties.row.scope, properties.row.id);
     const rows = useQuery(() =>
         client.relationship.findMany({ where: { objectKey: ObjectReference.key(reference()) } }),
@@ -246,15 +234,6 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
         }
 
         return entries;
-    });
-
-    // follow the object's pending invitations
-    const invitations = useQuery(() => {
-        const { packageId, type, scope, id } = reference();
-
-        return client.invitation.findMany({
-            where: { status: "pending", object: { packageId, type, scope, id } },
-        });
     });
 
     // address the object at the shell's origin, else the page's
@@ -332,8 +311,8 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
         });
     };
 
-    // invite someone by email, who joins on accepting
-    const inviteEmail = (typed: string) => {
+    // grant a typed email
+    const addEmail = (typed: string) => {
         // refuse text that is no email
         const email = schema.email().safeParse(typed.trim());
         if (!email.success) {
@@ -341,15 +320,9 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
             return;
         }
 
-        // offer the default role
+        // grant the default role
         const subject = Contact.subject(Contact.email(email.data));
-        start("invite", { relation: DEFAULT_ROLE, subject });
-    };
-
-    // withdraw a pending invitation
-    const withdraw = (pending: { readonly scope: string; readonly id: string }) => {
-        const target = invitation.reference(pending.scope, pending.id);
-        actions.start(invitation.action("delete"), anchor(), JsonValue.object({ target }));
+        start("grant", { relation: DEFAULT_ROLE, subject });
     };
 
     // read who the person is, to mark their own row
@@ -381,7 +354,7 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
             <Stack space="4">
                 {/* Invite, for a manager */}
                 <Show when={isManaged()}>
-                    <Combobox value={chosenKey()} onValueChange={add} onCreate={inviteEmail}>
+                    <Combobox value={chosenKey()} onValueChange={add} onCreate={addEmail}>
                         <ComboboxInput
                             aria-label={locale().render(t.context("label")`Person`)}
                             placeholder={locale().render(
@@ -395,7 +368,7 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                             <ComboboxCreate>
                                 {(typed) =>
                                     locale().render(
-                                        t.context("action")`Invite '${argument("email")}'`,
+                                        t.context("action")`Invite ${argument("email")}`,
                                         { email: typed },
                                     )
                                 }
@@ -435,25 +408,31 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                                 each={relationships().filter((each) => !isAppSubject(each.subject))}
                             >
                                 {(each) => (
-                                    <ObjectShareSubject
-                                        subject={each.subject}
-                                        role={each.relation}
-                                        isYou={isYou(each.subject)}
-                                        isManaged={isManaged() && each.relation !== "owner"}
-                                        onRoleChange={(next) => change(each, next)}
-                                        onRemove={() =>
-                                            start("revoke", { relationshipId: each.id })
+                                    <Show
+                                        when={!principal.contact.is(each.subject)}
+                                        fallback={
+                                            <ObjectShareContact
+                                                subject={each.subject}
+                                                role={each.relation}
+                                                isManaged={isManaged()}
+                                                onRoleChange={(next) => change(each, next)}
+                                                onRemove={() =>
+                                                    start("revoke", { relationshipId: each.id })
+                                                }
+                                            />
                                         }
-                                    />
-                                )}
-                            </For>
-                            <For each={invitations()}>
-                                {(each) => (
-                                    <ObjectShareInvitation
-                                        subject={each.subject}
-                                        relation={each.relation}
-                                        onWithdraw={isManaged() ? () => withdraw(each) : undefined}
-                                    />
+                                    >
+                                        <ObjectShareSubject
+                                            subject={each.subject}
+                                            role={each.relation}
+                                            isYou={isYou(each.subject)}
+                                            isManaged={isManaged() && each.relation !== "owner"}
+                                            onRoleChange={(next) => change(each, next)}
+                                            onRemove={() =>
+                                                start("revoke", { relationshipId: each.id })
+                                            }
+                                        />
+                                    </Show>
                                 )}
                             </For>
                         </ItemGroup>
@@ -661,75 +640,41 @@ function ObjectShareSubject(properties: {
     );
 }
 
-/** Render a pending invitation: the invitee, its role, and a way to withdraw it. */
-function ObjectShareInvitation(properties: {
-    /** The invited principal or contact. */
+/** Render an email with access: its address and its role. */
+function ObjectShareContact(properties: {
+    /** The email's contact. */
     readonly subject: Subject;
-    /** The relation the invitation offers, absent for a bound role. */
-    readonly relation: string | null | undefined;
-    /** Withdraw the invitation, absent for a person who cannot. */
-    readonly onWithdraw: (() => void) | undefined;
+    /** The role it holds. */
+    readonly role: (typeof Shareable.roles)[number];
+    /** Whether the person may change and remove this access. */
+    readonly isManaged: boolean;
+    /** Change the email's role. */
+    readonly onRoleChange: (role: Role) => void;
+    /** Remove the email's access. */
+    readonly onRemove: () => void;
 }): JSX.Element {
-    // read the invitee as an address, else as the principal it is
-    const locale = useLocale();
-    const isContact = () => properties.subject.type === CONTACT_TYPE;
-    const role = () => {
-        const { relation } = properties;
-
-        return relation !== null && relation !== undefined && Shareable.isRole(relation)
-            ? locale().render(Shareable.titles[relation])
-            : undefined;
-    };
-
     return (
         <Item size="xs">
             <ItemMedia>
-                <Show
-                    when={!isContact()}
-                    fallback={
-                        <Avatar size="sm">
-                            <AvatarFallback>
-                                <Icon icon="mail" />
-                            </AvatarFallback>
-                        </Avatar>
-                    }
-                >
-                    <ObjectAvatar reference={Subject.object(properties.subject)} size="sm" />
-                </Show>
+                <Avatar size="sm">
+                    <AvatarFallback>
+                        <Icon icon="mail" />
+                    </AvatarFallback>
+                </Avatar>
             </ItemMedia>
             <ItemContent>
-                <ItemTitle>
-                    <Show
-                        when={!isContact()}
-                        fallback={Contact.read(properties.subject.id).address}
-                    >
-                        <ObjectTitle reference={Subject.object(properties.subject)} />
-                    </Show>
-                </ItemTitle>
-                <ItemDescription>
-                    {role() === undefined
-                        ? locale().render(t.context("label")`Invited`)
-                        : locale().render(t.context("label")`Invited · ${argument("role")}`, {
-                              role: role() ?? "",
-                          })}
-                </ItemDescription>
+                <ItemTitle>{Contact.read(properties.subject.id).address}</ItemTitle>
             </ItemContent>
 
-            {/* Withdraw */}
-            <Show when={properties.onWithdraw}>
-                {(withdraw) => (
-                    <ItemActions>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            xstyle={[text.sm, styles.quiet]}
-                            onClick={() => withdraw()()}
-                        >
-                            {locale().render(t.context("action")`Withdraw`)}
-                        </Button>
-                    </ItemActions>
-                )}
-            </Show>
+            {/* Role */}
+            <ItemActions>
+                <RoleMenu
+                    role={properties.role}
+                    isManaged={properties.isManaged}
+                    onRoleChange={properties.onRoleChange}
+                    onRemove={properties.onRemove}
+                />
+            </ItemActions>
         </Item>
     );
 }

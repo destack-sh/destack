@@ -1149,12 +1149,6 @@
             "locations": ["src/switcher/switcher.tsx"],
             "translation": "Le plus d'éléments sur une ligne, au-delà duquel ils s'empilent toujours."
         },
-        "1k1dh1wwjosxm": {
-            "source": "Invite '{$email}'",
-            "context": "action",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Inviter '{$email}'"
-        },
         "1k48s53dwfowd": {
             "source": "Estimate",
             "context": "label",
@@ -1999,12 +1993,6 @@
             ],
             "translation": "Effacer"
         },
-        "1vrepi06wola7": {
-            "source": "Withdraw",
-            "context": "action",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Retirer"
-        },
         "1w290cvg9186g": {
             "source": "Use {$tool}",
             "context": "action",
@@ -2671,6 +2659,12 @@
             "context": "option",
             "locations": ["src/popover/popover.tsx"],
             "translation": "Automatique"
+        },
+        "26zjolruq51ko": {
+            "source": "Invite {$email}",
+            "context": "action",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Inviter {$email}"
         },
         "2704qeya2n6mi": {
             "source": "Tabs over a rule, the shown one underlined.",
@@ -4678,12 +4672,6 @@
             "locations": ["src/list-box/list-box.tsx"],
             "translation": "L'un après l'autre."
         },
-        "30va5sbp2fl2r": {
-            "source": "Invited · {$role}",
-            "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Invité · {$role}"
-        },
         "311shrzquzx3q": {
             "source": "How much the button stands out among its neighbours.",
             "locations": ["src/button/button.tsx"],
@@ -6646,12 +6634,6 @@
             "context": "option",
             "locations": ["src/composer/composer.tsx"],
             "translation": "Surélevé"
-        },
-        "3u3im8sz2rg76": {
-            "source": "Invited",
-            "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Invité"
         },
         "3u72ika9c3kbj": {
             "source": "Even out the panes",
