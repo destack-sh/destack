@@ -314,8 +314,8 @@ test("sum meters per space", async () => {
         blocked: [["bucket", CAPACITY, 1200, "blocked"]],
     });
 
-    // record the quota within, then near, then blocked
-    expect(states).toEqual(["within", "near", "blocked"]);
+    // record the quota near at creation, then blocked
+    expect(states).toEqual(["near", "blocked"]);
 });
 
 test("bill averaged meters", async () => {
