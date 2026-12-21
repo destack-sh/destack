@@ -448,7 +448,7 @@ export const Relationship = {
         });
     },
 
-    /** Replace one relationship of an object with another, keeping its link for anyone. */
+    /** Replace one relationship of an object with another, keeping its link while it shares with anyone. */
     change(
         id: string,
         request: RelationshipRequest,
