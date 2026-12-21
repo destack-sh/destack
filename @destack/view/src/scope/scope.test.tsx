@@ -1198,6 +1198,7 @@ const editorGroup = defineSettingGroup({
     name: "editor",
     title: t`Editor`,
     icon: "text-cursor",
+    color: "gray",
 });
 
 /** An editor mode the person sets, which a space may override. */
