@@ -1,17 +1,16 @@
 import { space } from "@destack/account/object";
-import { and, eq } from "@destack/db";
 import type { DatabaseConnection, Projection } from "@destack/db/database";
 import type { Environment } from "@destack/environment";
-import { relationship } from "@destack/object";
+import { relationship, Shareable } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
 import { Caller, principal } from "@destack/access";
 import type { Identifier } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 
-/** The space's relation for a person who may find it, as a page guest of a workspace. */
+/** The space's relation for a person a share lets find the space. */
 const GUEST = "guest";
 
-/** Projects a space's guests to the universe: the people its objects relate to. */
+/** Projects a space's guests to the universe: the people its objects are shared with. */
 export class SpaceGuest {
     /** The hosted space identifier. */
     readonly #spaceId: Identifier<"space">;
@@ -42,7 +41,7 @@ export class SpaceGuest {
                 // take the space of a relationship to one of its objects
                 {
                     table: relationship.table,
-                    fields: ["subjectType", "subjectId"],
+                    fields: ["relation", "subjectType", "subjectId"],
                     on: { id: "objectScope" },
                 },
                 // take the space of a relationship to the space itself
@@ -56,40 +55,41 @@ export class SpaceGuest {
         };
     }
 
-    /** Add the people related to the space's objects as its guests. */
+    /** Add the people the space's objects are shared with as its guests. */
     async #project(key: string, remote: ObjectRemote): Promise<void> {
         // act only for the hosted space
         if (key !== this.#spaceId) {
             return;
         }
+
+        // read the space's row
         const reader = this.#database.snapshot();
         const row = await reader.read(space.table).findFirst({ where: { id: this.#spaceId } });
+
+        // wait for the space's row to replicate
         if (row === undefined) {
             return;
         }
 
-        // read the people related to the space's objects
-        const table = relationship.table;
+        // read the people a role shares the space's objects with
         const user = principal.user.name;
-        const related = await this.#database
-            .select({ subjectId: table.subjectId })
-            .from(table)
-            .where(and(eq(table.objectScope, row.id), eq(table.subjectType, user)));
-        const wanted = new Set(related.map((each) => each.subjectId));
+        const related = await reader
+            .read(relationship.table)
+            .findMany({ where: { object: { scope: row.id }, subject: { type: user } } });
+        const shared = related.filter(
+            (each) => each.relation !== null && Shareable.isRole(each.relation),
+        );
+        const wanted = new Set(shared.map((each) => each.subject.id));
 
         // read the space's guests at the universe, as its replica has them
-        const guests = await this.#database
-            .select({ subjectId: table.subjectId })
-            .from(table)
-            .where(
-                and(
-                    eq(table.objectType, space.name),
-                    eq(table.objectId, row.id),
-                    eq(table.relation, GUEST),
-                    eq(table.subjectType, user),
-                ),
-            );
-        const known = new Set(guests.map((each) => each.subjectId));
+        const guests = await reader.read(relationship.table).findMany({
+            where: {
+                object: { type: space.name, id: row.id },
+                relation: GUEST,
+                subject: { type: user },
+            },
+        });
+        const known = new Set(guests.map((each) => each.subject.id));
 
         // add each new person
         // TODO #Incomplete: remove a guest after their last share (SHARE-GUEST)
