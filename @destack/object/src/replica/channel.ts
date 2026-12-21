@@ -261,25 +261,44 @@ type RowChange = schema.Infer<typeof RowChange>;
 /** The address of the frames the node serving a channel takes. */
 const NODE = "node";
 
-/** The verbs that only read, which the next node answers once their node ends. */
-const READS: ReadonlySet<Send["verb"]> = new Set([
-    "describe",
-    "caller",
-    "declarations",
-    "types",
-    "search",
-    "rows",
-    "results",
-    "find",
-    "get",
-    "measure",
-    "hits",
-    "check",
-    "latest",
-    "history",
-    "ready",
-    "chain",
-]);
+/** Each verb's effect: the next node answers a read again, and fails a write once its node ends. */
+const EFFECTS = {
+    stream: "write",
+    request: "write",
+    push: "write",
+    apply: "write",
+    call: "write",
+    broadcast: "write",
+    declare: "write",
+    reconnect: "write",
+    describe: "read",
+    caller: "read",
+    declarations: "read",
+    types: "read",
+    search: "read",
+    rows: "read",
+    results: "read",
+    find: "read",
+    get: "read",
+    measure: "read",
+    hits: "read",
+    mutate: "write",
+    ask: "write",
+    mutation: "write",
+    invoke: "write",
+    commit: "write",
+    cancel: "write",
+    check: "read",
+    undo: "write",
+    redo: "write",
+    close: "write",
+    latest: "read",
+    history: "read",
+    ready: "read",
+    dismiss: "write",
+    chain: "read",
+    export: "write",
+} as const satisfies Record<Send["verb"], "read" | "write">;
 
 /** The encoder of the parties' OTLP/JSON exports, which travel as text. */
 const ENCODER = new TextEncoder();
@@ -1442,7 +1461,7 @@ export class ObjectChannel implements ObjectRemote {
 
         // fail the open writes, which the next node must not run twice
         for (const [id, open] of this.#open) {
-            if (!READS.has(open.send.verb)) {
+            if (EFFECTS[open.send.verb] === "write") {
                 this.#open.delete(id);
                 open.fail(
                     ObjectChannel.#unavailable(`the channel's replica is unavailable: ${reason}`),
