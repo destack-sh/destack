@@ -1,3 +1,9 @@
+/** The offset basis of 32-bit FNV-1a, from the FNV specification. */
+const FNV_OFFSET = 0x81_1c_9d_c5;
+
+/** The prime of 32-bit FNV-1a, from the FNV specification. */
+const FNV_PRIME = 0x01_00_01_93;
+
 /** Pair the items of two aligned lists, refusing lists of different lengths. */
 export function zip<Left, Right>(left: readonly Left[], right: readonly Right[]): [Left, Right][] {
     // require equal lengths
@@ -29,4 +35,15 @@ export function nth<Item>(list: readonly Item[], index: number): Item {
     }
 
     return item;
+}
+
+/** Pick an item for a key such as an object's id, the same one each time it is asked. */
+export function pick<Item>(list: readonly Item[], key: string): Item {
+    // hash the key's code units with 32-bit FNV-1a
+    let hash = FNV_OFFSET;
+    for (let index = 0; index < key.length; index++) {
+        hash = Math.imul(hash ^ key.charCodeAt(index), FNV_PRIME);
+    }
+
+    return nth(list, (hash >>> 0) % list.length);
 }
