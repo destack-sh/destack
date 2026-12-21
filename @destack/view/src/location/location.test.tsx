@@ -14,6 +14,7 @@ import { ScenarioAddress, VIEW_PARAMETER } from "../scenario/page/address.ts";
 import { TIME_PARAMETER } from "../scenario/page/page.ts";
 import { renderView } from "../page/mount.ts";
 import { testBrowser } from "../test/browser.ts";
+import { onCleanup, untrack } from "../solid/reactive.ts";
 import { useLocation } from "./location.ts";
 import { Outlet } from "./outlet.tsx";
 import { PanelOutlet } from "./panel.tsx";
@@ -376,6 +377,35 @@ test("read the address while its route's object loads", async () => {
         () => new Promise<never>(() => {}),
     );
     expect(element.textContent).toEqual("/:note groceries");
+});
+
+test("read the current location", () => {
+    // show a main view's location, reading both as the history moves
+    const first = routes();
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        routes: first.all,
+        component: async () => ({ default: () => <p /> }),
+    });
+    const tab = testBrowser();
+    const read: string[] = [];
+    const Address = () => {
+        const [location, navigate] = useLocation(main);
+        const following = tab.navigation.on(() => {
+            read.push(untrack(location).path, navigate.current().path);
+        });
+        onCleanup(() => following[Symbol.dispose]());
+
+        return <p>{location().path}</p>;
+    };
+    show(main, "/tasks", Address, refuse, tab);
+    tab.navigation.navigate(new URL("/board", tab.navigation.currentEntry.url).href, {
+        history: "replace",
+    });
+
+    expect(read).toEqual(["/tasks", "/board"]);
 });
 
 test("keep the objects a path alone opens in its entry, rendering its route once", async () => {

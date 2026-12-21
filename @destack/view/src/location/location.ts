@@ -105,6 +105,8 @@ export interface Navigate<State extends schema.Object> {
     readonly href: <Declared extends RouteParameters>(
         destination: ViewDestination<State, Declared>,
     ) => string;
+    /** Read where the history is now, which the page shows once what it waits for has loaded. */
+    readonly current: () => ViewLocation<State>;
 }
 
 /** Follow what a view's page shows, as its address and history say, and move it. */
@@ -250,6 +252,7 @@ export function useLocation<State extends schema.Object>(
     const navigate = Object.assign(move, {
         href: <Declared extends RouteParameters>(destination: ViewDestination<State, Declared>) =>
             locate(destination).href,
+        current: () => read(navigation.currentEntry),
     });
 
     return [location, navigate];
