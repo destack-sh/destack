@@ -448,14 +448,14 @@ export class ResourceController {
                 { status: "unknown", reason: AWAITING_APPROVAL, message },
             );
         }
-        // report draining for the consumers' owner to stop them
+        // approve the plan and report draining
         else if (isDraining) {
             const message = "stopping the draining consumers before applying the plan";
             await ResourceController.#observe(
                 object,
                 row,
                 reconciliation,
-                { ...provisioned, plan: waiting },
+                { ...provisioned, plan: waiting, approvedPlan: planDigest },
                 { status: "unknown", reason: RECREATING, message },
             );
         }
