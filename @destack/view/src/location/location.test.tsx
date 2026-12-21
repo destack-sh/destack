@@ -229,6 +229,42 @@ test("keep the host's parameters in the addresses a page moves to", () => {
     );
 });
 
+test("hand a nested location its search, and write it back as a search", () => {
+    // declare a host view nesting an app's location
+    const app = defineRoute("/:app/*path", {
+        title: t`App`,
+        rest: "location",
+        parameters: { app: schema.string(), path: schema.string() },
+        component: async () => ({ default: () => <p /> }),
+    });
+    const host = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        state: schema.object({ filter: schema.string().default("all") }),
+        routes: [app],
+        component: async () => ({ default: () => <p /> }),
+    });
+    const Location = () => {
+        const [location, navigate] = useLocation(host);
+
+        return (
+            <p>
+                {JSON.stringify([location().texts, location().state])}{" "}
+                {navigate.href({
+                    route: app,
+                    parameters: { app: "tasks", path: "phases?phase=trashed" },
+                })}
+            </p>
+        );
+    };
+
+    // read the search into the app's rest
+    expect(show(host, "/pages/phases?phase=archived&filter=mine", Location).textContent).toEqual(
+        '[{"app":"pages","path":"phases?phase=archived&filter=mine"},{"filter":"all"}] /tasks/phases?phase=trashed',
+    );
+});
+
 test("open at the first list, and keep the list's view in the query", () => {
     // declare tasks, listed at their plural without a root of their own
     const task = defineObject({

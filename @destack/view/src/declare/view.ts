@@ -11,6 +11,7 @@ import {
     ViewDescription,
     ViewRoute,
     type ViewRoutePriority,
+    type ViewRouteRest,
 } from "@destack/package/manifest";
 import { Action, ActionDescription, Keybinding, ObjectType } from "@destack/object";
 import {
@@ -253,6 +254,8 @@ type RouteComponent<Declared extends RouteParameters> = () => Promise<{
 export type RouteDefinition<Path extends string, Declared extends RouteParameters> = {
     /** How strongly the view shows the route's objects, as its default route by default. */
     readonly priority?: ViewRoutePriority;
+    /** What its rest parameter takes, the path by default. */
+    readonly rest?: ViewRouteRest;
     /** Load the module whose default export shows the route's parameters. */
     readonly component: RouteComponent<NoInfer<Declared>>;
 } & ([PathParameters<Path>] extends [never]
@@ -289,6 +292,8 @@ export interface RouteProperties<Declared extends RouteParameters = RouteParamet
 export class Route<Declared extends RouteParameters = RouteParameters> {
     /** The path pattern, such as `/`, `/blog/:slug`, `/docs/*path` or `/:task`. */
     readonly path: string;
+    /** What its rest parameter takes. */
+    readonly rest: ViewRouteRest;
     /** The schema or object type of each parameter. */
     readonly parameters: Declared;
     /** How strongly the view shows the route's objects. */
@@ -300,9 +305,10 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
     /** The component, loaded as it first draws. */
     readonly component: LazyComponent<never>;
 
-    /** Create a route from its path, parameters, priority, collection, title and component. */
+    /** Create a route from its declaration and component. */
     constructor(
         path: string,
+        rest: ViewRouteRest,
         parameters: Declared,
         priority: ViewRoutePriority,
         collection: ObjectType | null,
@@ -311,6 +317,7 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
     ) {
         // copy the definition
         this.path = path;
+        this.rest = rest;
         this.parameters = parameters;
         this.priority = priority;
         this.collection = collection;
@@ -366,7 +373,12 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
                 : [],
         );
 
-        return { path: this.path, objects: Object.fromEntries(objects), priority: this.priority };
+        return {
+            path: this.path,
+            rest: this.rest,
+            objects: Object.fromEntries(objects),
+            priority: this.priority,
+        };
     }
 
     /** Read a path's texts, null where the pattern or a parameter refuses it. */
@@ -503,6 +515,7 @@ export function defineRoute<
 
     return new Route(
         path,
+        definition.rest ?? "path",
         parameters,
         definition.priority ?? "default",
         collection,
@@ -549,7 +562,7 @@ const PHASES_TITLE = t.context("title")`${select(argument("phase"), {
 
 /** Declare the route listing a view's objects in the lifecycle phase its address picks. */
 export function definePhaseRoute(component: RouteComponent<{}>): Route<{}> {
-    return new Route(PHASES_PATH, {}, "default", null, PHASES_TITLE, component);
+    return new Route(PHASES_PATH, "path", {}, "default", null, PHASES_TITLE, component);
 }
 
 /** Declare a type's routes: its list at its plural, such as `/tasks`, and `/tasks/:task` below. */
@@ -572,7 +585,15 @@ export function defineRoutes<
         definition.object === undefined
             ? {}
             : {
-                  object: new Route(below, parameters, "default", null, null, definition.object),
+                  object: new Route(
+                      below,
+                      "path",
+                      parameters,
+                      "default",
+                      null,
+                      null,
+                      definition.object,
+                  ),
               };
 
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the keys follow the definition's

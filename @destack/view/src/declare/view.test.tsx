@@ -142,9 +142,10 @@ test("describe a view without loading it", () => {
             name: "notes",
             title: view.title,
             routes: [
-                { path: "/", objects: {}, priority: "default" },
+                { path: "/", rest: "path", objects: {}, priority: "default" },
                 {
                     path: "/:note",
+                    rest: "path",
                     objects: { note: { packageId: note.package.id, type: "note" } },
                     priority: "default",
                 },
