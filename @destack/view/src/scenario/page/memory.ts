@@ -696,6 +696,17 @@ export class MemorySpace {
         if (!(universe instanceof MemoryPort)) {
             this.homes.set(scope, await this.#home(universe, scope, lives, opened, this.#lifetime));
         }
+
+        // bind a space as `$space`, so calls can refer to it
+        if (lives.same(space)) {
+            this.outputs.set("space", [
+                {
+                    id: scope,
+                    scope: Scope.universe.id,
+                    reference: space.reference(Scope.universe.id, scope),
+                },
+            ]);
+        }
         const client = await this.#replica(scope, opened);
         this.clients.set(scope, client);
 
@@ -877,6 +888,27 @@ export class MemorySpace {
         }
     }
 
+    /** Find the home of the scope holding a type, else the universe's home for its global types. */
+    #holder(type: string, universe: ObjectStore) {
+        // take a scope's home first
+        const held = [...this.homes].flatMap(([scope, home]) => {
+            const object = home.objects.find((each) => each.name === type);
+
+            return object === undefined ? [] : [{ scope, object, home }];
+        })[0];
+        if (held !== undefined) {
+            return held;
+        }
+
+        // fall back to the universe's own types, such as spaces
+        const object = present(
+            universe.objects.find((each) => each.name === type),
+            `the scope holding '${type}'`,
+        );
+
+        return { scope: Scope.universe.id, object, home: universe };
+    }
+
     /** Resolve one scenario call step to its home, object, caller, and built call or mutation. */
     #resolveCall(step: CallStep) {
         // refuse a call on a framed page, since the framing page makes the calls
@@ -885,17 +917,9 @@ export class MemorySpace {
             throw new TypeError(`call '${step.call}' is invalid: the framing page makes the calls`);
         }
 
-        // find the home of the scope holding the call's type
+        // find the home of the scope holding the call's type, or the universe's
         const { type, method } = CallStep.target(step.call);
-        const [scope, object] = present(
-            [...this.homes].flatMap(([key, home]) => {
-                const found = home.objects.find((each) => each.name === type);
-
-                return found === undefined ? [] : [[key, found] as const];
-            })[0],
-            `the scope holding '${type}'`,
-        );
-        const home = present(this.homes.get(scope), `the home of scope '${scope}'`);
+        const { scope, object, home } = this.#holder(type, universe);
         const input = CallStep.input(step.input, this.outputs, (name) => this.#principal(name));
         const caller = step.as === undefined ? home.principal : this.#principal(step.as);
         const built = object.callFrom(method, input, scope, home.environment);
@@ -928,17 +952,9 @@ export class MemorySpace {
         }
         await this.#join([step]);
 
-        // find the home of the scope holding the call's type
+        // find the home of the scope holding the call's type, or the universe's
         const { type, method } = CallStep.target(step.call);
-        const [scope, object] = present(
-            [...this.homes].flatMap(([key, home]) => {
-                const found = home.objects.find((each) => each.name === type);
-
-                return found === undefined ? [] : [[key, found] as const];
-            })[0],
-            `the scope holding '${type}'`,
-        );
-        const home = present(this.homes.get(scope), `the home of scope '${scope}'`);
+        const { scope, object, home } = this.#holder(type, universe);
 
         // call it there as the person, or as the store without one, binding its answer under the step's name
         const { outputs } = this;
