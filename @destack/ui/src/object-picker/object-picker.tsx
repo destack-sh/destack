@@ -33,6 +33,7 @@ import {
     useCommand,
 } from "../command/index.ts";
 import { Highlight } from "../highlight/index.ts";
+import { OverlayContext } from "../layer/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Value } from "../value-field/value.tsx";
 
@@ -97,6 +98,9 @@ export function ObjectPicker(properties: {
         },
     });
 
+    // hide the overlay around until the first objects arrive
+    useContext(OverlayContext)?.wait(() => found.choices() !== undefined);
+
     return (
         <ObjectPickerContext
             value={{
@@ -114,13 +118,20 @@ export function ObjectPicker(properties: {
     );
 }
 
-/** Render the search of the nearest picker. */
+/** Render the search of the nearest picker, titled by its one type, else as a search. */
 export function ObjectPickerInput(properties: Parameters<typeof CommandInput>[0]): JSX.Element {
+    // title it by the one type it picks
     const locale = useLocale();
+    const picker = useObjectPicker();
+    const title = () => {
+        const [only] = picker.types.length === 1 ? picker.types : [];
 
-    return (
-        <CommandInput placeholder={locale().render(t.context("label")`Search`)} {...properties} />
-    );
+        return only === undefined
+            ? locale().render(t.context("label")`Search`)
+            : locale().capitalize(locale().render(only.declared.title, { count: 1 }));
+    };
+
+    return <CommandInput placeholder={title()} {...properties} />;
 }
 
 /** Render the list of the nearest picker: its objects, and what else it offers. */
