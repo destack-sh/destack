@@ -43,7 +43,7 @@ test("chain no field for the one group of every object", () => {
 });
 
 test("show empty groups on a board by default", () => {
-    // read each display without the option, outside and inside a group, then with it off and on
+    // read each display by level and option
     const shown = (["board", "list"] as const).map((kind) => {
         const layout = Layout.parse({
             name: "all",
