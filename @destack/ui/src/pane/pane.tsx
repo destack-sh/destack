@@ -1,7 +1,8 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
-import { color, motion, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, icon, motion, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { transitionProperty } from "@destack/theme/motion.stylex";
 import {
     createEffect,
@@ -78,6 +79,18 @@ const styles = style.create({
         boxSizing: "border-box",
         flexShrink: 0,
         blockSize: size[3],
+    },
+    // overlay the start of a tab's header, aligned with the tab bar
+    controls: {
+        position: "absolute",
+        insetBlockStart: 0,
+        insetInlineStart: 0,
+        zIndex: 1,
+        display: "flex",
+        alignItems: "center",
+        boxSizing: "border-box",
+        blockSize: size[3],
+        paddingInlineStart: `calc(${space[2]} + ${space.rowInset} - (${size[1]} - ${icon.base}) / 2)`,
     },
     group: {
         position: "relative",
@@ -496,6 +509,15 @@ export function PaneEmpty(properties: {
     return <Show when={pane().items.length === 0}>{properties.children}</Show>;
 }
 
+/** The properties of a pane's controls, the native element's attributes included. */
+export type PaneControlsProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> &
+    ElementProperties;
+
+/** Render a tab's controls over the start of its header, in place of its pane's bar. */
+export function PaneControls(properties: PaneControlsProperties): JSX.Element {
+    return renderElement("div", "pane-controls", properties, styles.controls);
+}
+
 /** The properties of a pane's tabs: its list, and controls beside it such as a new tab's button. */
 export type PaneTabsProperties = {
     /** The list of tabs and the controls beside it. */
@@ -507,7 +529,7 @@ export function PaneTabs(properties: PaneTabsProperties): JSX.Element {
     const { tabs } = usePane();
 
     return (
-        <Tabs state={tabs} xstyle={styles.tabs}>
+        <Tabs state={tabs} xstyle={[styles.tabs, transition.appear]}>
             <PaneHeader render={(bar) => <TabsHeader {...bar} />}>{properties.children}</PaneHeader>
         </Tabs>
     );
