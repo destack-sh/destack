@@ -43,6 +43,7 @@
         "./primitives/event-listener": "./src/primitives/event-listener.ts",
         "./primitives/event-props": "./src/primitives/event-props.ts",
         "./primitives/favicon": "./src/primitives/favicon.ts",
+        "./primitives/file": "./src/primitives/file.ts",
         "./primitives/focus": "./src/primitives/focus.ts",
         "./primitives/fullscreen": "./src/primitives/fullscreen.ts",
         "./primitives/geolocation": "./src/primitives/geolocation.ts",

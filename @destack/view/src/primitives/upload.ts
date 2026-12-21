@@ -2,6 +2,8 @@ import { isServer } from "@solidjs/web";
 import { type Accessor, createSignal, onCleanup } from "solid-js";
 import { createEffect } from "../solid/effect.ts";
 import { TRANSPARENT } from "./utils.ts";
+import { LocalFiles } from "./file.ts";
+import { useEnvironment } from "../page/context.ts";
 
 /** The most files read of dropped folders, more than a project and fewer than a disk. */
 const FOLDER_FILES = 10_000;
@@ -118,29 +120,29 @@ export function createFilePicker(options: FilePickerOptions = {}): FilePicker {
     const [error, setError] = createSignal<unknown>(null, { ownedWrite: true });
     const [isLoading, setIsLoading] = createSignal(false, { ownedWrite: true });
     let callback: UserCallback = ignoreFiles;
+    const local = new LocalFiles(document, useEnvironment().clock);
 
     // open a fresh file input, then hold the chosen files and run the callback, recording its failure
     const selectFiles = (next?: UserCallback): void => {
-        // make a fresh input of the chosen kinds
+        // pick files of the chosen kinds, leaving the list as it is on a cancel
         callback = next ?? callback;
-        const input = document.createElement("input");
-        input.type = "file";
-        input.accept = options.accept ?? "";
-        input.multiple = options.multiple ?? false;
-        input.addEventListener(
-            "change",
-            (event) => {
-                // keep the event from the page
-                event.preventDefault();
-                event.stopPropagation();
-                const chosen = readUploadFiles(input.files);
-                input.remove();
+        const picked = local.pick({
+            accept: options.accept ?? "",
+            isMultiple: options.multiple ?? false,
+        });
+        picked
+            .then(async (picks) => {
+                // hold the chosen files and run the callback on them
+                if (picks.length === 0) {
+                    return;
+                }
+                const chosen = picks.map((file) =>
+                    uploadFile(file, file.webkitRelativePath, false),
+                );
                 setFiles(chosen);
-                run(callback, chosen, setError, setIsLoading).catch(reportError);
-            },
-            { once: true },
-        );
-        input.click();
+                await run(callback, chosen, setError, setIsLoading);
+            })
+            .catch(reportError);
     };
 
     return { files, error, isLoading, selectFiles, removeFile, clearFiles };
