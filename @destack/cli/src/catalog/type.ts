@@ -111,7 +111,7 @@ const CAN = "can";
 /** The ending of a file being saved, until it is whole. */
 const PARTIAL = ".partial";
 
-/** The option confirming an action that cannot be undone. */
+/** The option confirming a removal. */
 const YES_OPTION = {
     yes: { type: "boolean", description: "Run without asking" },
 } as const;
@@ -1129,7 +1129,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             // ask before a method that removes its target for good
             const { isJson: json, options } = call;
             if (noun.type.isDestructive(method)) {
-                await requireConfirmation(method, noun, id, options, context);
+                await requireConfirmation(method, method, noun, id, options, context);
             }
 
             // read the method's flags
@@ -1238,9 +1238,10 @@ async function keyOf(
     );
 }
 
-/** Ask a person on a terminal before a verb that cannot be undone, unless they passed --yes. */
+/** Ask before a removal on a terminal, unless --yes. */
 async function requireConfirmation(
     verb: string,
+    method: string,
     noun: DiscoveryType,
     id: string | undefined,
     options: Readonly<Record<string, unknown>>,
@@ -1250,11 +1251,16 @@ async function requireConfirmation(
     const target = id ?? noun.plural;
     const word = `${verb.charAt(0).toUpperCase()}${verb.slice(1)}`;
     const subject = id === undefined ? `'${noun.plural}'` : `${noun.name} '${id}'`;
-    const question = `${word} ${subject}? You cannot undo this.`;
+    const { description } = noun.type.method(method);
+    const consequence =
+        description === undefined
+            ? "You cannot undo this."
+            : context.terminal.localization.render(description);
+    const question = `${word} ${subject}? ${consequence}`;
     if (!(await context.isConfirmed(options["yes"] === true, question))) {
         throw CliError.of(
             "COMMAND_BLOCKED",
-            `cannot run '${verb}' on '${target}': cannot be undone, so confirm it with --yes`,
+            `cannot run '${verb}' on '${target}': confirm it with --yes`,
         );
     }
 }
@@ -1302,7 +1308,14 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
 
             // ask before an action that removes its target for good
             if (call.isDestructive) {
-                await requireConfirmation(action.verb, noun, id, given.options, context);
+                await requireConfirmation(
+                    action.verb,
+                    call.method,
+                    noun,
+                    id,
+                    given.options,
+                    context,
+                );
             }
 
             // fill the inputs from the JSON option, the flags and the object, refusing a missing one

@@ -244,7 +244,7 @@ test("delete a space", async () => {
         // refuse the delete without --yes, as a controller removes the space for good
         unconfirmed: [
             1,
-            `{"error":{"code":"PRECONDITION_FAILED","message":"cannot run 'delete' on '${desk}': cannot be undone, so confirm it with --yes","causes":[]}}\n`,
+            `{"error":{"code":"PRECONDITION_FAILED","message":"cannot run 'delete' on '${desk}': confirm it with --yes","causes":[]}}\n`,
         ],
         deleted: [0, "{}\n", `Waiting  for you to confirm it is you\nOpening  ${page ?? ""}\n`],
         opened: 1,
