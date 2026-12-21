@@ -1,10 +1,9 @@
-import { anyone, principal } from "@destack/access";
+import { anyone, Contact, principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, type Revision } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { Scope } from "@destack/sync";
 import { createSignal, For, type JSX, Show, useEnvironment, useLocale } from "@destack/view";
-import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { viewInteraction } from "@destack/view/scenario";
 import { RelativeTime } from "../relative-time/index.ts";
@@ -17,6 +16,7 @@ import {
     ActivityChangeIcon,
     ActivityItem,
     ActivityLine,
+    ActivityMore,
     ActivityTime,
 } from "./activity.tsx";
 
@@ -118,16 +118,21 @@ function sessions(now: number): { readonly by: string; readonly revision: Sessio
         },
     });
 
+    // share with dana's email
+    const dana = Contact.subject(Contact.email("dana@example.test"));
+
     return [
         session("Grace", 1, "update", { status: { before: "doing", after: "done" } }),
-        session("Ada", 2, "grant", {}, { relation: "editor", subject: PEOPLE.Ada }),
+        session("Ada", 2, "grant", {}, { subject: PEOPLE.Ada, before: null, after: "editor" }),
+        session("Grace", 2, "grant", {}, { subject: dana, before: null, after: "commenter" }),
         session(
             "Grace",
             3,
             "grant",
             {},
-            { relation: "viewer", subject: anyone.reference("*", "*") },
+            { subject: anyone.reference("*", "*"), before: null, after: "viewer" },
         ),
+        session("Grace", 4, "grant", {}, { subject: dana, before: "commenter", after: "editor" }),
         session("Ada", 5, "update", {
             title: { before: "Price the plans", after: "Price the annual plan" },
             dueOn: { before: null, after: "2026-12-18" },
@@ -162,7 +167,9 @@ export const activityRevisions = defineScenario({
             is: [
                 "Status Doing changed to Done",
                 "joined as editor",
+                "shared with dana@example.test as commenter",
                 "shared with anyone with the link as viewer",
+                "changed dana@example.test from commenter to editor",
                 "Title Price the plans changed to Price the annual plan",
                 "Estimate 3",
                 "Status Todo changed to Doing",
@@ -211,11 +218,11 @@ function SessionLines(properties: {
                     </ActivityBadge>
                     <ActivityBody>
                         <ActivityLine>
-                            <Button variant="link" onClick={() => setOpen(true)}>
+                            <ActivityMore onClick={() => setOpen(true)}>
                                 {locale().render(
                                     t`${plural(lines().length - FOLD + 1, { one: "# more change", other: "# more changes" })}`,
                                 )}
-                            </Button>
+                            </ActivityMore>
                         </ActivityLine>
                     </ActivityBody>
                 </ActivityItem>
