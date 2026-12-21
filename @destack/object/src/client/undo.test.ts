@@ -266,6 +266,69 @@ const preference = defineObject(
     }),
 );
 
+/** Serve a space's badges to a device that pushes and follows, with a reader of both sides. */
+async function serveBadges() {
+    // run in a new world, serving the badges of a space
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { badge }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const badges = definePackage({ ...testIdentity, objects: [badge] });
+    const served = TestObjectStore.serve(
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            servers: [testLocal(implementPackage(badges, {}))],
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(badges) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+        }),
+    );
+    onTestFinished(() => served[Symbol.asyncDispose]());
+
+    // store the space's badges on a device that pushes and follows
+    const local = await TestDatabase.create(DeviceReplica.tables({ badge }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { badge });
+    const client = await DeviceReplica.open({
+        environment: world,
+        database: local.database,
+        objects: { badge },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: served.as(users.alice).connect(badges, { scope: spaceId }),
+    });
+    client.$collection(badge).findMany().subscribe();
+    const loops = new TaskGroup();
+    loops.run((signal) => client.$follow(signal));
+    loops.run((signal) => client.$push(signal));
+    const read = async (database: DatabaseConnection) =>
+        database
+            .select({
+                label: badge.table.label,
+                color: badge.table.color,
+                revision: badge.table.revision,
+            })
+            .from(badge.table);
+
+    return { client, storage, loops, read };
+}
+
 test("leave methods alone that undo skips", () => {
     // drop the inverse of the creation and deletion, keeping the update's
     const { create, update, delete: remove } = preference.methods;
@@ -1238,63 +1301,8 @@ test("upsert over a pending creation", async () => {
 });
 
 test("undo an upsert", async () => {
-    // run in a new world, serving the badges of a space
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create(
-        defineDatabase({
-            name: "main",
-            ...tablesOf({
-                packages: [objectPackage, { objects: { badge }, tables: [] }],
-                follows: [],
-                tables: [],
-            }),
-        }),
-        { environment: world, isMigrated: true },
-    );
-    onTestFinished(() => storage.close());
-    await openSpace(storage.database, world, spaceId);
-    const badges = definePackage({ ...testIdentity, objects: [badge] });
-    const served = TestObjectStore.serve(
-        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
-            servers: [testLocal(implementPackage(badges, {}))],
-            chain: async () => undefined,
-            environment: world,
-            origin: { package: PackageVersion.of(badges) },
-            principal: spacePrincipal(spaceId),
-            callKey: testCallKey,
-            events: await testEvents(storage.database, world),
-        }),
-    );
-    onTestFinished(() => served[Symbol.asyncDispose]());
-
-    // store the space's badges on a device that pushes and follows
-    const local = await TestDatabase.create(DeviceReplica.tables({ badge }), {
-        environment: world,
-        dialect: "sqlite",
-        storage: "file",
-    });
-    onTestFinished(() => local.close());
-    await DeviceReplica.migrate(local.database, spaceId, { badge });
-    const client = await DeviceReplica.open({
-        environment: world,
-        database: local.database,
-        objects: { badge },
-        scope: spaceId,
-        caller: principal.user.reference("universe", users.alice),
-        remote: served.as(users.alice).connect(badges, { scope: spaceId }),
-    });
-    client.$collection(badge).findMany().subscribe();
-    const loops = new TaskGroup();
-    loops.run((signal) => client.$follow(signal));
-    loops.run((signal) => client.$push(signal));
-    const read = async (database: DatabaseConnection) =>
-        database
-            .select({
-                label: badge.table.label,
-                color: badge.table.color,
-                revision: badge.table.revision,
-            })
-            .from(badge.table);
+    // serve the badges of a space to a device
+    const { client, storage, loops, read } = await serveBadges();
 
     // create a badge, then again by its label in another colour, then in the same, one undo each
     const first = client.badge.create({ label: "ops", color: "red" });
@@ -1336,6 +1344,26 @@ test("undo an upsert", async () => {
         ],
         undone: [[], []],
         exceptions: [],
+    });
+    await client.$close();
+});
+
+test("skip a final removal, which undo cannot take back", async () => {
+    // serve the badges of a space to a device
+    const { client, loops } = await serveBadges();
+
+    // create a badge, then delete it for good
+    const created = await client.badge.create({ label: "ops", color: "red" }).predicted;
+    await client.$undoStack.close();
+    const group = (await client.$undoStack.latest("done"))?.group;
+    await client.badge.delete({ id: created.id }).predicted;
+    const latest = (await client.$undoStack.latest("done"))?.group;
+    await loops.close();
+
+    // keep the creation as the latest group to undo
+    expect({ isDestructive: badge.isDestructive("delete"), latest }).toEqual({
+        isDestructive: true,
+        latest: group,
     });
     await client.$close();
 });
