@@ -200,7 +200,11 @@ test("list declared, saved and arranged layouts, sharing and resetting them", as
 
         return output();
     };
-    const arranged = await press("list");
+
+    // read the list before its write reaches the person's home
+    element.querySelector<HTMLButtonElement>('button[name="list"]')?.click();
+    await Promise.resolve();
+    const arranged = output();
 
     // share the person's list with the space, then arrange a board and reset it
     const shared = await press("share");

@@ -18,13 +18,20 @@ import {
 import type { FindResult } from "@destack/object";
 import { Random } from "@destack/environment";
 import { type ObjectClient, type ObjectQuery, Submission } from "@destack/object/client";
-import { type Identifier, present, type TimeScale } from "@destack/schema";
+import { present, type TimeScale } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
-import { type Accessor, createMemo, createSignal, onCleanup } from "../solid/reactive.ts";
+import {
+    type Accessor,
+    action,
+    createMemo,
+    createOptimistic,
+    createSignal,
+    onCleanup,
+} from "../solid/reactive.ts";
 import { arrangements } from "../setting/arrangement.ts";
 import { useEnvironment, useView } from "../page/context.ts";
 import { type QueryAccessor, useClient, useQuery } from "./query.ts";
-import { type SettingState, useSetting } from "./scope.ts";
+import { useSetting } from "./scope.ts";
 import { useOutlet } from "../location/outlet.tsx";
 import { useActions } from "../page/action.ts";
 
@@ -54,10 +61,10 @@ export class LayoutCatalog {
     readonly #key: string;
     /** How the person arranges each layout, by key. */
     readonly #arrangements: Accessor<Readonly<Record<string, LayoutArrangement>>>;
-    /** Set the person's values of settings, as their own scope keeps them. */
-    readonly #set: SettingState<typeof arrangements.definition.schema>[1];
-    /** The page's installation, where the person's arrangement of its layouts applies. */
-    readonly #installation: Accessor<Identifier<"installation">>;
+    /** Set the person's arrangements in the page's installation. */
+    readonly #set: (next: Readonly<Record<string, LayoutArrangement>>) => Submission<unknown>;
+    /** Set the person's arrangements and show them at once. */
+    readonly #show: (next: Readonly<Record<string, LayoutArrangement>>) => Submission<unknown>;
     /** The randomness new properties draw their keys from. */
     readonly #random: Random;
     /** The space's properties of the type, archived ones too, each at its revision. */
@@ -92,10 +99,25 @@ export class LayoutCatalog {
 
         // follow the person's arrangement of them
         const [kept, set] = useSetting(arrangements);
-        this.#arrangements = kept;
-        this.#set = set;
         const context = useView();
-        this.#installation = () => context().installation.id;
+        const [shown, setShown] = createOptimistic(() => kept());
+        const show = action(function* (
+            next: Readonly<Record<string, LayoutArrangement>>,
+            written: Promise<unknown>,
+        ) {
+            // show them until their write settles
+            setShown(() => next);
+            yield written;
+        });
+        this.#arrangements = shown;
+        this.#set = (next) => set(next, { installation: context().installation.id });
+        this.#show = (next) => {
+            // leave a refusal to the submission's caller
+            const submission = this.#set(next);
+            show(next, submission.predicted).catch(() => undefined);
+
+            return submission;
+        };
 
         // list the layouts as the person sees them
         this.layouts = createMemo(() => {
@@ -151,18 +173,21 @@ export class LayoutCatalog {
         const kept = this.#arrangements();
         const next = { ...kept, [this.#keyOf(changed.name)]: LayoutArrangement.of(changed) };
 
-        return this.#set(next, { installation: this.#installation() });
+        return this.#show(next);
     }
 
     /** Drop the person's arrangement of a layout, showing it as the space keeps it again. */
     reset(name: string): Submission<unknown> {
-        // set every other arrangement again in the page's installation
+        return this.#show(this.#without(name));
+    }
+
+    /** List the person's arrangements of the other layouts. */
+    #without(name: string): Readonly<Record<string, LayoutArrangement>> {
         const key = this.#keyOf(name);
-        const others = Object.fromEntries(
+
+        return Object.fromEntries(
             Object.entries(this.#arrangements()).filter(([each]) => each !== key),
         );
-
-        return this.#set(others, { installation: this.#installation() });
     }
 
     /** Keep a layout as the person arranged it for everyone in the space, then drop their own. */
@@ -181,7 +206,7 @@ export class LayoutCatalog {
                 : this.#client.layout.update({ id: row.id, title, layout: shown });
 
         // drop the person's own, answered once the home took both
-        const reset = this.reset(name);
+        const reset = this.#set(this.#without(name));
 
         return new Submission(
             Promise.all([saved.predicted, reset.predicted]),
@@ -206,7 +231,7 @@ export class LayoutCatalog {
             title,
             layout: shown,
         });
-        const reset = this.reset(name);
+        const reset = this.#set(this.#without(name));
 
         // answer the new name once the home took both
         return new Submission(
