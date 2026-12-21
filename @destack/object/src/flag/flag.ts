@@ -414,24 +414,35 @@ export class Flag {
     }
 }
 
+/** What a call needs of its flags: each required one, or one text flag. */
+export type FlagRequirement = "each" | "text";
+
 /** The flags of one call, or of a list's filters. */
 export class FlagSet {
     /** The object type whose fields and inputs the flags set. */
     readonly type: ObjectType;
     /** The flags. */
     readonly flags: readonly Flag[];
+    /** What a call needs of its flags. */
+    readonly requirement: FlagRequirement;
 
     /** Keep a type's flags. */
-    constructor(type: ObjectType, flags: readonly Flag[]) {
+    constructor(type: ObjectType, flags: readonly Flag[], requirement: FlagRequirement) {
         this.type = type;
         this.flags = flags;
+        this.requirement = requirement;
     }
 
     /** Read the flags of a call's inputs: one per scalar, a struct's and a variant's per member. */
-    static of(type: ObjectType, inputs: readonly ActionInput[]): FlagSet {
+    static of(
+        type: ObjectType,
+        inputs: readonly ActionInput[],
+        requirement: FlagRequirement,
+    ): FlagSet {
         return new FlagSet(
             type,
             inputs.flatMap((input) => flagsOf(input, [input.name], input.presence === "required")),
+            requirement,
         );
     }
 
@@ -440,7 +451,13 @@ export class FlagSet {
         // take a replacement's text fields as one flag of Markdown each
         const declared = type.method(method);
         if (declared.kind === "replace") {
-            return FlagSet.of(type, textInputs(type));
+            return FlagSet.of(type, textInputs(type), "text");
+        }
+        // take a splice's passage and texts
+        else if (declared.kind === "splice") {
+            const find = ActionInput.of("find", schema.string().min(1).exactOptional());
+
+            return FlagSet.of(type, [find, ...textInputs(type)], "text");
         }
 
         // take the inputs of fields people see, the required ones, and the others
@@ -470,7 +487,7 @@ export class FlagSet {
         const given = new Set(inputs.map(({ name }) => name));
         const texts = isReplaceable ? textInputs(type).filter(({ name }) => !given.has(name)) : [];
 
-        return FlagSet.of(type, [...targeted, ...texts]);
+        return FlagSet.of(type, [...targeted, ...texts], "each");
     }
 
     /** Read a list's flags, one per scalar field people see. */
@@ -480,7 +497,7 @@ export class FlagSet {
             .filter(([name, field]) => shown.has(name) && field.textSchema === undefined)
             .map(([name, field]) => field.actionInput(field.relationAt(name), "optional").as(name));
 
-        return FlagSet.of(type, inputs);
+        return FlagSet.of(type, inputs, "each");
     }
 
     /** Read the given flags' texts as the call's input, refusing a missing required one. */
@@ -518,23 +535,25 @@ export class FlagSet {
 
     /** Refuse an input that lacks a required one, naming the flag that gives it. */
     require(input: JsonObject): void {
-        // require one flag of a replacement's
-        const isReplace = this.flags.every((flag) => flag.type.kind === "text");
+        // require one text flag
+        const texts = this.flags.filter(
+            ({ type }) => type.kind === "text" && type.form === "spans",
+        );
         if (
-            isReplace &&
-            this.flags.length > 0 &&
-            !this.flags.some(({ path }) => input[nth(path, 0)] !== undefined)
+            this.requirement === "text" &&
+            !texts.some(({ path }) => input[nth(path, 0)] !== undefined)
         ) {
-            const named = this.flags.map((flag) => `--${flag.name}`);
+            const named = texts.map((flag) => `--${flag.name}`);
             throw ObjectError.of("FLAG_REQUIRED", `one of '${named.join("', '")}' is required`);
         }
 
         // require each required flag's value
-        const missing = isReplace
-            ? []
-            : this.flags.filter(
-                  (flag) => flag.isRequired && valueAt(input, flag.path) === undefined,
-              );
+        const missing =
+            this.requirement === "text"
+                ? []
+                : this.flags.filter(
+                      (flag) => flag.isRequired && valueAt(input, flag.path) === undefined,
+                  );
         if (missing.length > 0) {
             const named = missing.map((flag) => `--${flag.name}`);
             throw ObjectError.of("FLAG_REQUIRED", `'${named.join("', '")}' is required`);
@@ -615,6 +634,7 @@ export class FlagSet {
         return new FlagSet(
             this.type,
             this.flags.filter(({ path }) => !left.has(nth(path, 0))),
+            this.requirement,
         );
     }
 
