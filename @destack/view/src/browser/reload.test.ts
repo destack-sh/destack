@@ -9,13 +9,14 @@ const KEEPALIVE = ":\n\n";
 /** A reload stream's change frame, as the origin sends it. */
 const CHANGE = "event: change\ndata:\n\n";
 
-test("end once the stream sends a change, reopening it when lost", async () => {
-    // end a stream while idle, then lose the origin, then send a change
+test("end once the stream sends a change, reopening it when lost or unavailable", async () => {
+    // end, lose, then find the origin unavailable
     await using simulation = testSimulation();
     const browser = new BrowserSimulation(simulation).environment("page");
     const responses = [
         () => Promise.resolve(new Response(KEEPALIVE)),
         () => Promise.reject(new TypeError("fetch failed")),
+        () => Promise.resolve(new Response(null, { status: 503 })),
         () => Promise.resolve(new Response(`${KEEPALIVE}${CHANGE}`)),
     ];
     const requested: string[] = [];
@@ -41,10 +42,10 @@ test("end once the stream sends a change, reopening it when lost", async () => {
     const end = await simulation.wait(stream.follow(new AbortController().signal));
     const waited = simulation.clock.now() - start;
 
-    // expect three opens 3 s apart and no reload
+    // expect four opens 3 s apart and no reload
     expect({ requested, waited, end, loads: browser.navigation.loads }).toEqual({
-        requested: [stream.url, stream.url, stream.url],
-        waited: 6_000,
+        requested: [stream.url, stream.url, stream.url, stream.url],
+        waited: 9_000,
         end: "change",
         loads: [],
     });
