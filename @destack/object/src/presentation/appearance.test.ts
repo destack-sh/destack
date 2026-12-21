@@ -359,3 +359,21 @@ test("read message fields in the locale", () => {
 
     expect(type.kind === "message" && ValueType.text(type, t`Notes`, SOURCE)).toBe("Notes");
 });
+
+test("label an object without a key by its title", () => {
+    const campaign = defineObject({
+        name: "campaign",
+        plural: "campaigns",
+        title: t`${plural(argument("count"), { one: "campaign", other: "campaigns" })}`,
+        scope: space,
+        key: "key",
+        fields: { name: field.string(), key: field.string().optional() },
+        traits: [presentable({ title: "name" })],
+    });
+
+    expect(
+        [null, "LAUNCH"].map((key) =>
+            ObjectAppearance.label(campaign, { name: "Launch", key }, SOURCE),
+        ),
+    ).toEqual(["Launch", "LAUNCH"]);
+});

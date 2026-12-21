@@ -259,9 +259,7 @@ export const ObjectAppearance = {
 
     /** Read the label people read for an object: its key, else its title. */
     label(type: ObjectType, row: JsonObject, localization: Localization): string {
-        return type.keyed === undefined
-            ? ObjectAppearance.title(type, row, localization)
-            : present(type.readKey(row), `the key of a ${type.name}`);
+        return type.readKey(row) ?? ObjectAppearance.title(type, row, localization);
     },
 
     /** Read the word a command finds an object by: its key, else its identifier. */
