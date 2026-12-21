@@ -93,7 +93,7 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
         }
     };
 
-    // sign in again
+    // sign in again on the page, else load it again
     const signIn = () => {
         if (!consent()) {
             environment.navigation.reload();
