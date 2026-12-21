@@ -7,6 +7,10 @@ export const SubjectFields = {
     subject: Subject,
     /** Optional expiry in UTC epoch milliseconds. */
     expiresAt: Instant.exactOptional(),
+};
+
+/** The fields a share adds to a grant: a link, and the relationship it replaces. */
+export const ShareFields = {
     /** Whether to create a share link. */
     isLink: schema.boolean().exactOptional(),
     /** The relationship to replace. */
@@ -24,8 +28,8 @@ export const GrantFields = {
 
 /** A relationship sharing methods grant: through exactly one declared relation or role. */
 export const GrantInput = schema.union([
-    schema.object({ ...SubjectFields, relation: AccessName }),
-    schema.object({ ...SubjectFields, role: schema.identifier("role") }),
+    schema.object({ ...SubjectFields, ...ShareFields, relation: AccessName }),
+    schema.object({ ...SubjectFields, ...ShareFields, role: schema.identifier("role") }),
 ]);
 
 /** The relationship an invitation offers: a relation or role, and its subject. */
@@ -54,7 +58,13 @@ export const InviteFields = {
 };
 
 /** A relationship sharing methods invite: through exactly one declared relation or role. */
-export const InviteInput = schema.object({ ...InviteFields, relationship: GrantInput });
+export const InviteInput = schema.object({
+    ...InviteFields,
+    relationship: schema.union([
+        schema.object({ ...SubjectFields, relation: AccessName }),
+        schema.object({ ...SubjectFields, role: schema.identifier("role") }),
+    ]),
+});
 
 /** A share link's secret. */
 export const ShareLink = schema.object({

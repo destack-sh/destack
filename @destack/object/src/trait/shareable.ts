@@ -23,6 +23,7 @@ import {
     InviteInput,
     InviteRelationship,
     RelationshipFields,
+    ShareFields,
     ShareLink,
 } from "../access/input.ts";
 import { field } from "../field/field.ts";
@@ -361,7 +362,9 @@ export type ShareableProcedures<Object extends ObjectType> = {
         typeof ShareLink
     >;
     grant: Procedure<
-        schema.Object<TargetFields<Object> & ReplayFields<Object> & typeof GrantFields>,
+        schema.Object<
+            TargetFields<Object> & ReplayFields<Object> & typeof GrantFields & typeof ShareFields
+        >,
         typeof Relationship.schema
     >;
     invite: Procedure<
@@ -511,7 +514,8 @@ export const Shareable = {
                 t.context("action")`Share`,
                 { permission: grant, mutates: true },
                 { method: "POST", path: "/{id}/relationships" },
-                (schemas) => schemas.target.extend({ ...schemas.replay, ...GrantFields }),
+                (schemas) =>
+                    schemas.target.extend({ ...schemas.replay, ...GrantFields, ...ShareFields }),
                 Relationship.schema,
                 async (call) => {
                     // grant only on an object outside the trash
