@@ -4,7 +4,7 @@ import { ObjectTypeReference } from "@destack/sync";
 import { Action } from "../declare/action.ts";
 import { ACTION_KIND, PACKAGE_KIND, type PackageDescription } from "../declare/description.ts";
 import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
-import type { ObjectType } from "../object/object.ts";
+import { ObjectType } from "../object/object.ts";
 import type { ObjectRemote } from "../replica/remote.ts";
 import type { PackageImplementationDescription, StoreDescription } from "../replica/replica.ts";
 
@@ -34,6 +34,8 @@ export class ObjectStoreDescription {
 
     /** The store reading unknown types and builds. */
     readonly #reader: ObjectStoreReader | undefined;
+    /** The types read so far with their attachments, by reference key. */
+    readonly #types = new Map<string, ObjectType>();
     /** The declarations of each build read so far, by its digest and their kind. */
     readonly #builds = new Map<string, Promise<readonly graph.Declaration[]>>();
 
@@ -62,8 +64,39 @@ export class ObjectStoreDescription {
         return new ObjectStoreDescription(described, ObjectTypePool.of(known), reader);
     }
 
-    /** Declare a listed type on its first use: a known one, else as the store describes it. */
+    /** Read a listed type with the attachments its traits take in this store. */
     async type(reference: ObjectTypeReference): Promise<ObjectType> {
+        // take a type read before
+        const key = ObjectTypeReference.key(reference);
+        const read = this.#types.get(key);
+        if (read !== undefined) {
+            return read;
+        }
+
+        // list the attachment types the store lists
+        const declared = await this.#declare(reference);
+        const listed = new Set(
+            this.packages.flatMap(({ types }) =>
+                types.map((entry) => ObjectTypeReference.key(entry)),
+            ),
+        );
+        const attaching = [...this.pool.objects.values()].filter(
+            (type) =>
+                type.on !== undefined &&
+                !type.same(declared) &&
+                listed.has(ObjectTypeReference.key(type.typeReference)),
+        );
+
+        // attach them by its traits, as the store's catalog does
+        const [first] = ObjectType.compose([declared, ...attaching]);
+        const type = this.#types.get(key) ?? present(first, `the type ${reference.type}`);
+        this.#types.set(key, type);
+
+        return type;
+    }
+
+    /** Declare a listed type on its first use: a known one, else as the store describes it. */
+    async #declare(reference: ObjectTypeReference): Promise<ObjectType> {
         // take a type the reader knows or declared before
         const { packageId, type } = reference;
         const key = ObjectTypeReference.key({ packageId, type });

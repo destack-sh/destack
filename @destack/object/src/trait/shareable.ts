@@ -9,48 +9,21 @@ import {
     through,
     union,
     Invitation,
-    LinkSecret,
     Relationship,
     type SharePermission,
 } from "@destack/access";
 import type { Condition } from "@destack/db";
 import type { ObjectReference } from "@destack/sync";
-import type * as sync from "@destack/sync";
-import { schema } from "@destack/schema";
-import { type Message, t } from "@destack/locale";
+import { type Identifier, type JsonObject, schema } from "@destack/schema";
+import { t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
-import {
-    GrantFields,
-    GrantInput,
-    InviteDetails,
-    InviteInput,
-    InviteRelationship,
-    RelationshipFields,
-    ShareFields,
-    ShareLink,
-} from "../access/input.ts";
+import { GrantInput } from "../access/input.ts";
 import { field } from "../field/field.ts";
 import type { MethodCall } from "../method/call.ts";
-import type { InputObject } from "../method/input.ts";
-import { defineMethod, Method, type MethodKind } from "../method/method.ts";
-import { ListPage, Page } from "../method/page.ts";
-import {
-    Empty,
-    type MethodProcedure,
-    type ObjectSchema,
-    PageFields,
-    type Procedure,
-    type ReplayFields,
-    type Route,
-    type TargetFields,
-} from "../method/procedure.ts";
-import { Step } from "../method/step.ts";
 import { ObjectPolicy } from "../object/access.ts";
-import { ObjectAppearance } from "../presentation/appearance.ts";
 import {
     ObjectPermissions,
     type ObjectDefinition,
-    type ObjectConfiguration,
     type ObjectRelationInput,
     type ObjectType,
 } from "../object/object.ts";
@@ -79,25 +52,6 @@ const INHERITING = { inheritance: { eq: "inherit" } } as const;
 /** The tree roots that take the access of their scopes. */
 const ROOTED = { "parent-id": { isNull: true }, inheritance: { eq: "inherit" } } as const;
 
-/** The methods sharing derives from an object's grant permission. */
-export type ShareableMethodMap<Grant> = [Grant] extends [string]
-    ? {
-          readonly relationships: Method<{
-              kind: "relationships";
-              permission: string;
-              mutates: false;
-          }>;
-          readonly link: Method<{ kind: "link"; permission: string; mutates: false }>;
-          readonly grant: Method<{ kind: "grant"; permission: string; mutates: true }>;
-          readonly revoke: Method<{ kind: "revoke"; permission: string; mutates: true }>;
-      }
-    : {};
-
-/** An object type that shares its objects. */
-export type ShareableType = ObjectType<
-    Omit<ObjectConfiguration, "methods"> & { readonly methods: ShareableMethodMap<string> }
->;
-
 /** Sharing through the share roles: owners, editors, commenters and viewers. */
 export interface ShareRoles {
     /** Whether anyone may have the roles below owner, as Drive's general access and links allow. */
@@ -118,13 +72,6 @@ export interface ShareableOptions {
     /** Whether the objects are partitions, whose access lives in their partition. */
     readonly isPartition: boolean;
 }
-
-/** The sharing permission: the definition's, `share` through roles, or undefined. */
-export type SharingGateOf<Sharing> = [Sharing] extends [TraitPermission<infer Permission>]
-    ? Permission
-    : [Sharing] extends [ShareRoles]
-      ? "share"
-      : undefined;
 
 /** The permissions the roles grant when objects are shared through them, none otherwise. */
 export type SharePermissionsOf<Sharing> = [Sharing] extends [TraitPermission]
@@ -175,63 +122,16 @@ const shareableTrait: TraitBehavior<ShareableOptions> = {
     },
     columns: () => ({}),
     constraints: () => [],
-    methods: (gate) => {
-        // invite to partitions only
-        const { invite, ...methods } = Shareable.methods(gate);
-
-        return gate.isPartition ? { invite } : methods;
-    },
+    methods: () => ({}),
 };
 
 /** Share objects through relationships and invitations. */
 export const shareable = callableTrait("shareable", shareableTrait);
 
-/** The procedures sharing derives. */
-export type ShareableProcedures<Object extends ObjectType> = {
-    relationships: Procedure<
-        schema.Object<TargetFields<Object> & typeof PageFields>,
-        ReturnType<typeof ListPage.schema<typeof Relationship.schema>>
-    >;
-    link: Procedure<
-        schema.Object<TargetFields<Object> & typeof RelationshipFields>,
-        typeof ShareLink
-    >;
-    grant: Procedure<
-        schema.Object<
-            TargetFields<Object> & ReplayFields<Object> & typeof GrantFields & typeof ShareFields
-        >,
-        typeof Relationship.schema
-    >;
-    invite: Procedure<
-        schema.Object<
-            TargetFields<Object> &
-                ReplayFields<Object> &
-                typeof InviteRelationship &
-                typeof InviteDetails
-        >,
-        typeof Invitation.schema
-    >;
-    revoke: Procedure<
-        schema.Object<TargetFields<Object> & ReplayFields<Object> & typeof RelationshipFields>,
-        schema.Object<{}>
-    >;
-};
-
-/** The signature of a sharing method, acting on one object by its identifier. */
-type SharingConfiguration = {
-    kind: MethodKind;
-    permission: string;
-    mutates: boolean;
-    target: "object" | "id";
-};
-
-/** The context of a sharing method. */
-type SharingContext = MethodCall<SharingConfiguration>;
-
 /** Sharing: the share roles' fields and permissions, and the methods that share an object. */
 export const Shareable = {
     /** Report whether a type shares its objects through relationships and invitations. */
-    is(object: ObjectType): object is ShareableType {
+    is(object: ObjectType): boolean {
         return object.has(shareable);
     },
 
@@ -425,42 +325,33 @@ export const Shareable = {
             );
     },
 
-    /** Read a grant through exactly one declared relation or role, refusing both or neither. */
-    readGrant(input: unknown): schema.Infer<typeof GrantInput> {
-        const grant = GrantInput.safeParse(input);
+    /** Read a grant through one declared relation or role, the viewer role by default. */
+    readGrant(input: JsonObject) {
+        // refuse both a relation and a role
+        const isBound = Object.hasOwn(input, "relation") || Object.hasOwn(input, "role");
+        const grant = GrantInput.safeParse(
+            isBound ? input : { ...input, role: access.Role.VIEWER },
+        );
         if (!grant.success) {
             throw ObjectError.of(
                 "CALL_INVALID",
-                "grant is invalid: must have exactly one relation or role",
+                "grant is invalid: must have one relation or role, not both",
             );
         }
 
-        return grant.data;
+        // bind a role by its identifier
+        const { data } = grant;
+
+        return "role" in data ? { ...data, role: Shareable.readRole(data.role) } : data;
     },
 
-    /** Invite a subject to a relationship on an object, titled for the invitee. */
-    async invite(
-        context: MethodCall,
-        object: ObjectReference,
-        input: unknown,
-    ): Promise<Invitation> {
-        // invite to the relationship on the object, in the scope it would live in
-        const { relationship: offered, ...details } = InviteInput.parse(input);
-        const relationship = { ...offered, object };
-        await ObjectPolicy.requireScope(context, relationship);
-        const { type, row } = await ObjectPolicy.requireObject(context, object, {
-            deleted: "exclude",
-        });
+    /** Read a role reference as its identifier, refusing a reference to another type. */
+    readRole(reference: ObjectReference): Identifier<"role"> {
+        if (!access.role.is(reference)) {
+            throw ObjectError.of("CALL_INVALID", "role is invalid: must reference a role");
+        }
 
-        // title it by the object's title, else the identifier people use for it
-        const { title: titleField } = type.presentation;
-        const stored = titleField === undefined ? undefined : row[titleField];
-        const title =
-            typeof stored === "string" && stored !== ""
-                ? stored
-                : ObjectAppearance.identifier(type, row);
-
-        return Invitation.create({ ...details, title, relationship }, context.authorization);
+        return schema.identifier("role").parse(reference.id);
     },
 
     /** Accept an invitation as the caller, on an object outside the trash. */
@@ -469,176 +360,5 @@ export const Shareable = {
         await ObjectPolicy.requireObject(context, relationship.object, { deleted: "exclude" });
 
         return Invitation.accept(id, context.authorization);
-    },
-
-    /** Declare an object's sharing methods: relationships, grants, invitations and explanations. */
-    methods({ grant, read }: ShareableOptions) {
-        return {
-            relationships: Shareable.sharingMethod(
-                "relationships",
-                t.context("action")`Show access`,
-                { permission: read, mutates: false },
-                { method: "GET", path: "/{id}/relationships" },
-                (schemas) => schemas.target.extend(PageFields),
-                ListPage.schema(Relationship.schema),
-                async (call) => {
-                    // page the object's relationships by identifier
-                    const { authorization } = call;
-                    const listing = Shareable.sharingPage(call, "relationships");
-                    const relationships = await authorization.authorizer.relationships(
-                        authorization.snapshot,
-                        call.reference(),
-                        authorization.access,
-                        {
-                            ...(listing.after === undefined ? {} : { after: listing.after }),
-                            limit: listing.limit + 1,
-                        },
-                    );
-
-                    return listing.result(relationships, (relationship) => relationship.id);
-                },
-            ),
-            link: Shareable.sharingMethod(
-                "link",
-                t.context("action")`Show link`,
-                { permission: grant, mutates: false },
-                { method: "GET", path: "/{id}/relationships/{relationshipId}/link" },
-                (schemas) => schemas.target.extend(RelationshipFields),
-                ShareLink,
-                async (call) => {
-                    // read the link's secret
-                    const { relationshipId } = schema.object(RelationshipFields).parse(call.input);
-                    const link = await Relationship.link(
-                        call.reference(),
-                        relationshipId,
-                        call.authorization,
-                    );
-                    if (link === undefined) {
-                        throw ObjectError.of(
-                            "CALL_INVALID",
-                            "relationship is invalid: has no link",
-                        );
-                    }
-
-                    return { secret: link.secret };
-                },
-            ),
-            grant: Shareable.sharingMethod(
-                "grant",
-                t.context("action")`Share`,
-                { permission: grant, mutates: true },
-                { method: "POST", path: "/{id}/relationships" },
-                (schemas) =>
-                    schemas.target.extend({ ...schemas.replay, ...GrantFields, ...ShareFields }),
-                Relationship.schema,
-                async (call) => {
-                    // grant only on an object outside the trash
-                    await ObjectPolicy.requireObject(call, call.reference(), {
-                        deleted: "exclude",
-                    });
-
-                    // create a new link secret when asked
-                    const { isLink, ...given } = Shareable.readGrant(call.input);
-                    const link =
-                        isLink === true
-                            ? { link: await LinkSecret.create(call.execution.store.environment) }
-                            : {};
-                    const request = { ...given, ...link, object: call.reference() };
-
-                    // find the subject's role
-                    const rows = await Relationship.read(
-                        call.authorization.transaction.view(),
-                        request.object,
-                        { subject: request.subject },
-                    );
-                    const role = rows.find((row) => row.roleId !== null);
-
-                    return role === undefined
-                        ? Relationship.grant(request, call.authorization)
-                        : Relationship.change(role.id, request, call.authorization);
-                },
-            ),
-            invite: Shareable.sharingMethod(
-                "invite",
-                t.context("action")`Invite`,
-                { permission: grant, mutates: true },
-                { method: "POST", path: "/{id}/invite" },
-                (schemas) =>
-                    schemas.target.extend({
-                        ...schemas.replay,
-                        ...InviteRelationship,
-                        ...InviteDetails,
-                    }),
-                Invitation.schema,
-                async (call) => {
-                    // split the relationship from the invitation's purpose and lapse
-                    const details = schema.object(InviteDetails).strip().parse(call.input);
-                    const relationship = schema
-                        .object(InviteRelationship)
-                        .strip()
-                        .parse(call.input);
-
-                    return await Shareable.invite(call, call.reference(), {
-                        relationship,
-                        ...details,
-                    });
-                },
-            ),
-            revoke: Shareable.sharingMethod(
-                "revoke",
-                t.context("action")`Remove access`,
-                { permission: grant, mutates: true },
-                { method: "DELETE", path: "/{id}/relationships/{relationshipId}" },
-                (schemas) => schemas.target.extend({ ...schemas.replay, ...RelationshipFields }),
-                Empty,
-                async (call) => {
-                    // revoke on any object that exists, in the trash too
-                    await ObjectPolicy.requireObject(call, call.reference(), {
-                        deleted: "include",
-                    });
-                    await Relationship.revoke(
-                        call.reference(),
-                        schema.object(RelationshipFields).parse(call.input).relationshipId,
-                        call.authorization,
-                    );
-
-                    return {};
-                },
-            ),
-        };
-    },
-
-    /** Declare a sharing method: a listing loads its target, a change defers to its relation. */
-    sharingMethod(
-        kind: MethodKind,
-        title: Message,
-        requirement: { readonly permission: string; readonly mutates: boolean },
-        route: Route,
-        input: (schema: ObjectSchema) => InputObject,
-        output: MethodProcedure["output"],
-        handler: (context: SharingContext) => Promise<unknown>,
-        inverse?: (step: Step) => readonly sync.Call[] | undefined,
-    ): Method {
-        return defineMethod<SharingConfiguration>({
-            title,
-            kind,
-            permission: requirement.permission,
-            mutates: requirement.mutates,
-            target: requirement.mutates ? "id" : "object",
-            result: "value",
-            isPredicted: false,
-            procedure: (_name, schemas) => ({ route, input: input(schemas), output }),
-            handler,
-            ...(inverse === undefined ? {} : { inverse }),
-        });
-    },
-
-    /** Read the page a sharing listing asks for, bound to its object. */
-    sharingPage(context: SharingContext, list: string) {
-        return new Page(
-            context.input,
-            [context.object.name, context.scope, context.id, list],
-            schema.string(),
-        );
     },
 };

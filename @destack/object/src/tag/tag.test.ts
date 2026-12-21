@@ -1,6 +1,5 @@
 import { RelationGraph } from "../query/query.ts";
 import { principal, through } from "@destack/access";
-import { PackageId } from "@destack/package";
 import { argument, plural, t } from "@destack/locale";
 import { present, schema } from "@destack/schema";
 import { Scope, ObjectReference } from "@destack/sync";
@@ -50,7 +49,7 @@ const note = defineObject(
 
 /** What a tag action's call passes to each tagging call: the object, and the tag. */
 const Tagged = schema.object({
-    parent: schema.object({ packageId: PackageId, type: schema.string(), id: schema.string() }),
+    parent: ObjectReference,
     tag: ObjectReference.extend({ id: schema.identifier("tag") }),
 });
 

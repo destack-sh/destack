@@ -4,7 +4,7 @@ import { t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { RequestId, Scope, type Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { approval, type Approval, grantRequest } from "../index.ts";
+import { approval, type Approval, grantRequest, role } from "../index.ts";
 import objectPackage from "../package.ts";
 import type { TestObjectStore } from "../test/index.ts";
 import {
@@ -255,7 +255,7 @@ test("activate a role once a manager approves", async () => {
         description: "Publishes notes once a manager approves",
         permissions: [{ ...note.permission("publish"), mode: "approval" }],
     });
-    await fixture.bind(id, reviewer.id, bob);
+    await fixture.bind(id, role.reference(reviewer.scope, reviewer.id), bob);
 
     // publish as bob, refused, then ask the space
     const publishing = () =>

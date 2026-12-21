@@ -1,6 +1,6 @@
 import { Caller, type Creation } from "@destack/access";
 import type { InputFields, InputObject, InputSchema } from "./input.ts";
-import { schema } from "@destack/schema";
+import { schema, type JsonObject } from "@destack/schema";
 import { type Expression, type JsonCondition, Row, type Table } from "@destack/db";
 import type * as sync from "@destack/sync";
 import type {
@@ -97,6 +97,8 @@ export interface MethodConfiguration {
     readonly isStreaming?: boolean;
     /** What the method acts on: its loaded object, its object by identifier, or its scope. */
     readonly target?: MethodTarget;
+    /** Whether the method locates its scope from its input. */
+    readonly locate?: boolean;
     /** The columns a creation, update or move writes. */
     readonly fields?: string;
     /** The written columns a creation's handler fills, which its caller cannot give. */
@@ -273,6 +275,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     };
     /** What the method acts on, its loaded target when absent. */
     readonly target?: OptionOf<Configuration, "target", "object">;
+    /** Locate a call's scope from its input. */
+    readonly locate?: LocateOf<OptionOf<Configuration, "locate", false>>;
     /** The condition its target meets, offered and run only on objects that meet it. */
     readonly where?: JsonCondition;
     /** What the method returns. */
@@ -355,6 +359,13 @@ export type MethodDefinition<Configuration extends MethodConfiguration> = Omit<
     /** Execute a call as the method types it around `this.handler`. */
     readonly execute?: (this: Method, context: MethodCall<Configuration>) => Promise<unknown>;
 };
+
+/** The type of `Method.locate` for a method's `locate` option. */
+type LocateOf<Locates> = Locates extends true
+    ? (input: JsonObject) => string
+    : Locates extends false
+      ? undefined
+      : ((input: JsonObject) => string) | undefined;
 
 /** What every method can report about itself. */
 export const Method = {

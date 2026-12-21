@@ -40,6 +40,7 @@ import { userContext, users } from "../../tests/fixture/user.ts";
 import { testCallKey, testServerContext } from "@destack/object/test";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import objectPackage from "../package.ts";
+import { relationship } from "../access/relationship.ts";
 import { argument, Localization, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
 import { REVISION_MESSAGES } from "./line.ts";
@@ -187,8 +188,8 @@ test("group and revert revisions", async () => {
     };
     const beforeGrant = await storage.database.log.position();
     await at(1 * MINUTE);
-    await call(page, "grant", {
-        id: created.id,
+    await call(relationship, "create", {
+        object: page.reference(spaceId, created.id),
         role: Role.EDITOR,
         subject: principal.user.reference("universe", users.bob),
     });
@@ -348,11 +349,15 @@ test("write each revision as lines of its labeled fields", async () => {
     await call(page, "update", { id: created.id, title: "Roadmap", body: "" });
     await at(60 * MINUTE);
     const bob = principal.user.reference("universe", users.bob);
-    const granted = await call(page, "grant", { id: created.id, role: Role.EDITOR, subject: bob });
+    const granted = await call(relationship, "create", {
+        object: page.reference(spaceId, created.id),
+        role: Role.EDITOR,
+        subject: bob,
+    });
     await at(90 * MINUTE);
     await call(page, "update", { id: created.id, body: "notes" });
     await at(120 * MINUTE);
-    await call(page, "revoke", { id: created.id, relationshipId: granted.id });
+    await call(relationship, "delete", { id: granted.id });
 
     // write a creation as its event, each labeled field as a line, and a share by its subject,
     //  an empty value as none, the body too though the face leaves it out
@@ -418,8 +423,8 @@ test("record a link share as a grant to anyone", async () => {
     const { call } = await servePages();
     const created = await call(page, "create", { title: "Plan", body: "draft" });
     const everyone = anyone.reference("*", "*");
-    await call(page, "grant", {
-        id: created.id,
+    await call(relationship, "create", {
+        object: page.reference(spaceId, created.id),
         role: Role.EDITOR,
         subject: everyone,
         isLink: true,
@@ -433,7 +438,7 @@ test("record a link share as a grant to anyone", async () => {
         .lines(present(share, "the link's revision"), {})
         .map((line) => page.render(line, {}, localization, () => "anyone with the link"));
     expect([share?.share, texts]).toEqual([
-        { subject: everyone, before: null, after: Role.EDITOR },
+        { subject: everyone, before: null, after: Role.EDITOR.id },
         [`shared with ${isolate("anyone with the link")} as ${isolate("editor")}`],
     ]);
 });
@@ -442,10 +447,14 @@ test("write a role change as one share revision", async () => {
     const { call } = await servePages();
     const created = await call(page, "create", { title: "Plan", body: "draft" });
     const bob = principal.user.reference("universe", users.bob);
-    await call(page, "grant", { id: created.id, role: Role.VIEWER, subject: bob });
-    await call(page, "grant", { id: created.id, role: Role.EDITOR, subject: bob });
+    const viewer = await call(relationship, "create", {
+        object: page.reference(spaceId, created.id),
+        role: Role.VIEWER,
+        subject: bob,
+    });
+    await call(relationship, "update", { id: viewer.id, role: Role.EDITOR });
 
-    // record the grant, then the change from commenter to editor
+    // record the grant, then the change from viewer to editor
     const listed = await call(revision, "list", {});
     const shares = listed.items
         .filter((each) => each.share !== null)
@@ -456,8 +465,8 @@ test("write a role change as one share revision", async () => {
     );
     expect([shares.map((each) => [each.kind, each.share]), texts]).toEqual([
         [
-            ["grant", { subject: bob, before: null, after: Role.VIEWER }],
-            ["grant", { subject: bob, before: Role.VIEWER, after: Role.EDITOR }],
+            ["grant", { subject: bob, before: null, after: Role.VIEWER.id }],
+            ["grant", { subject: bob, before: Role.VIEWER.id, after: Role.EDITOR.id }],
         ],
         [
             [`shared with ${isolate("Bob")} as ${isolate("viewer")}`],
@@ -470,7 +479,11 @@ test("write the caller's own share as joining and leaving", async () => {
     const { call } = await servePages();
     const created = await call(page, "create", { title: "Plan", body: "draft" });
     const bob = principal.user.reference("universe", users.bob);
-    await call(page, "grant", { id: created.id, role: Role.EDITOR, subject: bob });
+    await call(relationship, "create", {
+        object: page.reference(spaceId, created.id),
+        role: Role.EDITOR,
+        subject: bob,
+    });
 
     // read the grant as one the caller made for itself, then as its revoke
     const listed = await call(revision, "list", {});
@@ -480,12 +493,12 @@ test("write the caller's own share as joining and leaving", async () => {
     );
     const own = {
         ...grant,
-        share: { subject: grant.caller, before: null, after: Role.EDITOR },
+        share: { subject: grant.caller, before: null, after: Role.EDITOR.id },
     };
     const left = { ...grant, kind: "revoke" as const };
     const leaving = {
         ...left,
-        share: { subject: grant.caller, before: Role.EDITOR, after: null },
+        share: { subject: grant.caller, before: Role.EDITOR.id, after: null },
     };
     const localization = Localization.of("en", [], { timeZone: "UTC" });
     const texts = [own, leaving].map((each) =>
@@ -946,7 +959,17 @@ async function servePages() {
     const world = simulation.environment("test");
 
     // store the pages, their revisions and checkpoints, and requests in one database
-    const objects = [revision, checkpoint, page, document, board, card, ticket, textChunk];
+    const objects = [
+        revision,
+        checkpoint,
+        page,
+        document,
+        board,
+        card,
+        ticket,
+        textChunk,
+        relationship,
+    ];
     const storage = await TestDatabase.create(
         defineDatabase({
             name: "main",
@@ -1189,8 +1212,8 @@ test("attribute each run to its writer", async () => {
         field: "body",
         edits: [{ insert: "Ship ", run: "ada", start: 0 }],
     });
-    await call(document, "grant", {
-        id: created.id,
+    await call(relationship, "create", {
+        object: document.reference(spaceId, created.id),
         relation: "editor",
         subject: principal.user.reference("universe", users.bob),
     });

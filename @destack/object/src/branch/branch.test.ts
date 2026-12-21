@@ -20,6 +20,7 @@ import {
     TextSequence,
 } from "../index.ts";
 import { TextDocument } from "../client/index.ts";
+import { role } from "../access/index.ts";
 import type { JsonObject } from "@destack/schema";
 import { Branch } from "./branch.ts";
 import { branchType } from "./object.ts";
@@ -284,9 +285,8 @@ test("merge once another approves", async () => {
     });
     const bob = principal.user.reference(Scope.universe.id, users.bob);
     await client.relationship.create({
-        ...request(),
         object: branch.reference(objects.scope, id),
-        role: contributor.id,
+        role: role.reference(contributor.scope, contributor.id),
         subject: bob,
     });
 
@@ -353,9 +353,8 @@ test("merge others' calls as a collaborator", async () => {
     });
     const bob = principal.user.reference(Scope.universe.id, users.bob);
     await client.relationship.create({
-        ...request(),
         object: branch.reference(objects.scope, id),
-        role: merger.id,
+        role: role.reference(merger.scope, merger.id),
         subject: bob,
     });
 

@@ -81,7 +81,10 @@ export class BranchType {
                 `call '${sync.Call.label(entry)}' is invalid: in a different scope from its branch`,
             );
         }
-        const input = field === undefined ? entry.input : { ...entry.input, [field]: scope };
+        const input =
+            type === undefined || field === undefined
+                ? entry.input
+                : { ...entry.input, ...type.scoped(entry.method, scope) };
         const resolved = ObjectType.resolve(objects, { ...entry, input }, true, CallSite.client);
 
         // refuse ephemeral objects and branch bookkeeping

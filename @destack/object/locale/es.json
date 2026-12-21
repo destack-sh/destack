@@ -62,6 +62,12 @@
             "locations": ["src/favorite/favorite.ts"],
             "translation": "Favoritos"
         },
+        "140i20otkfl63": {
+            "source": "Change role",
+            "context": "action",
+            "locations": ["src/access/relationship.ts"],
+            "translation": "Cambiar rol"
+        },
         "14f1xedpc9gw6": {
             "source": "Edit option",
             "context": "action",
@@ -126,15 +132,10 @@
             "locations": ["src/method/message.ts"],
             "translation": "¿Restaurar {$objects}?"
         },
-        "1a04y0ydjjhis": {
-            "source": "revoked access to {$objects}",
-            "locations": ["src/method/message.ts"],
-            "translation": "revocó el acceso a {$objects}"
-        },
         "1a0icpkrm7cpo": {
             "source": "Show link",
             "context": "action",
-            "locations": ["src/trait/shareable.ts"],
+            "locations": ["src/access/relationship.ts"],
             "translation": "Ver enlace"
         },
         "1a8dw9r5eoypi": {
@@ -452,7 +453,7 @@
         "1ru9qbmayqgg8": {
             "source": "Invite",
             "context": "action",
-            "locations": ["src/trait/shareable.ts"],
+            "locations": ["src/access/invitation.ts"],
             "translation": "Invitar"
         },
         "1s56a5qaj35z": {
@@ -548,11 +549,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "No se pudo eliminar {$objects} definitivamente"
         },
-        "1xfvaziqhayu5": {
-            "source": "Grant access to {$objects}?",
-            "locations": ["src/method/message.ts"],
-            "translation": "¿Conceder acceso a {$objects}?"
-        },
         "1xkvnsnjbapvz": {
             "source": "Timeline",
             "context": "option",
@@ -570,12 +566,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "Creado: {$objects}"
         },
-        "1zawffsdpot8w": {
-            "source": "Touch",
-            "context": "action",
-            "locations": ["src/access/relationship.ts"],
-            "translation": "Refrescar"
-        },
         "20helcmhtz7zy": {
             "source": "No access",
             "context": "label",
@@ -591,11 +581,6 @@
             "source": "Could not unarchive {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "No se pudo desarchivar {$objects}"
-        },
-        "21vu1u5ur1n52": {
-            "source": "Could not revoke access to {$objects}",
-            "locations": ["src/method/message.ts"],
-            "translation": "No se pudo revocar el acceso a {$objects}"
         },
         "224cg0h5hlte6": {
             "source": "Fence scope",
@@ -636,11 +621,6 @@
             "locations": ["src/error/error.ts"],
             "translation": "El espacio no tiene almacenamiento libre."
         },
-        "24depsfnwwvio": {
-            "source": "Could not grant access to {$objects}",
-            "locations": ["src/method/message.ts"],
-            "translation": "No se pudo conceder acceso a {$objects}"
-        },
         "24oad87v39soc": {
             "source": "Verify",
             "context": "action",
@@ -656,11 +636,6 @@
             "source": "removed {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "quitó {$objects}"
-        },
-        "25mgze2v0163f": {
-            "source": "granted access to {$objects}",
-            "locations": ["src/method/message.ts"],
-            "translation": "concedió acceso a {$objects}"
         },
         "25ocl9gnmzcs8": {
             "source": [
@@ -790,11 +765,6 @@
             "locations": ["src/review/review.ts"],
             "translation": ".input {$count :number} .match $count one {{reseña}} * {{reseñas}}"
         },
-        "2dit6h3pqptcx": {
-            "source": "Access to {$objects} granted",
-            "locations": ["src/method/message.ts"],
-            "translation": "Acceso concedido: {$objects}"
-        },
         "2dpuql6lgvr4s": {
             "source": "shared with {$subject} as {$role}",
             "locations": ["src/history/line.ts"],
@@ -858,7 +828,7 @@
         "2igy7zzrm6hb4": {
             "source": "Share",
             "context": "action",
-            "locations": ["src/trait/shareable.ts"],
+            "locations": ["src/access/relationship.ts"],
             "translation": "Compartir"
         },
         "2iiii13pk1lzj": {
@@ -1146,12 +1116,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "Vinculado: {$objects}"
         },
-        "3387rlvrdfip9": {
-            "source": "Remove access",
-            "context": "action",
-            "locations": ["src/trait/shareable.ts"],
-            "translation": "Quitar acceso"
-        },
         "339onr1wri8rj": {
             "source": "is not empty",
             "locations": ["src/filter/comparison.ts"],
@@ -1180,11 +1144,6 @@
             "context": "label",
             "locations": ["src/trait/presentable.ts"],
             "translation": "icono"
-        },
-        "3523odsekfm4b": {
-            "source": "Revoke access to {$objects}?",
-            "locations": ["src/method/message.ts"],
-            "translation": "¿Revocar el acceso a {$objects}?"
         },
         "36d39b4djo1l6": {
             "source": "{$repeat} at {$time}",
@@ -1222,11 +1181,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "Ya existe."
         },
-        "38pbh9swjxgp2": {
-            "source": "Show access",
+        "38oao4fsv5snd": {
+            "source": "Unshare",
             "context": "action",
-            "locations": ["src/trait/shareable.ts"],
-            "translation": "Ver acceso"
+            "locations": ["src/access/relationship.ts"],
+            "translation": "Dejar de compartir"
         },
         "38u0l58mhsshd": {
             "source": "Link",
@@ -1783,12 +1742,6 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "esta semana"
         },
-        "ik58c1jiosdh": {
-            "source": "Create",
-            "context": "action",
-            "locations": ["src/access/invitation.ts", "src/access/relationship.ts"],
-            "translation": "Crear"
-        },
         "ipj4qsn8zcn3": {
             "source": "is less than",
             "locations": ["src/filter/comparison.ts"],
@@ -1964,11 +1917,6 @@
             "source": "is on or after",
             "locations": ["src/filter/comparison.ts"],
             "translation": "es a partir de"
-        },
-        "yt0z80ijbga4": {
-            "source": "Access to {$objects} revoked",
-            "locations": ["src/method/message.ts"],
-            "translation": "Acceso revocado: {$objects}"
         },
         "z4889t5fw4uz": {
             "source": "changed {$subject} from {$before} to {$after}",

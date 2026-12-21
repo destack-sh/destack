@@ -1,7 +1,7 @@
 import { testIdentity } from "../../src/test/index.ts";
 import { schema } from "@destack/schema";
 import { defineDatabase } from "@destack/db";
-import { invitation, role } from "../../src/access/index.ts";
+import { invitation, relationship, role } from "../../src/access/index.ts";
 import { definePackage } from "@destack/object";
 import { defineObject, field } from "../../src/index.ts";
 import { space } from "../../src/test/space.ts";
@@ -39,7 +39,7 @@ export const page = defineObject(
 /** The package of pages, their trees, sharing, roles, links, trash and sync. */
 export const pagesPackage = definePackage({
     ...testIdentity,
-    objects: [page, invitation, role],
+    objects: [page, invitation, relationship, role],
 });
 
 /** The database of one space's pages. */

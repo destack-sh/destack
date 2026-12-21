@@ -1,9 +1,12 @@
 import * as access from "@destack/access";
-import { accessInvitation, Invitation } from "@destack/access";
-import { InviteFields } from "./input.ts";
+import { accessInvitation, Invitation, Relationship } from "@destack/access";
+import { InviteDetails, RelationshipPlace } from "./input.ts";
 import { Shareable } from "../trait/shareable.ts";
+import { StackTarget } from "../stack/reference.ts";
+import { ObjectAppearance } from "../presentation/appearance.ts";
+import { role } from "./role.ts";
 import { Empty } from "../method/procedure.ts";
-import { ObjectReference } from "@destack/sync";
+import { AccessName, ObjectReference, Subject } from "@destack/sync";
 import { schema } from "@destack/schema";
 import { defineMethod } from "../method/method.ts";
 import { type MethodBuilder } from "../method/builder.ts";
@@ -11,8 +14,14 @@ import { defineObject } from "../object/object.ts";
 import { ObjectPolicy } from "../object/access.ts";
 import { argument, plural, t } from "@destack/locale";
 
-/** An invitation to create: its object, the relationship it offers, and why. */
-const InvitationInput = schema.object({ object: ObjectReference, ...InviteFields });
+/** An invitation to create: the relationship it offers, and why and until when. */
+const InvitationInput = schema.object({
+    object: StackTarget.on(ObjectReference, () => "object"),
+    relation: AccessName.exactOptional(),
+    role: StackTarget.on(ObjectReference.exactOptional(), () => role),
+    subject: StackTarget.on(Subject, () => "subject"),
+    ...InviteDetails,
+});
 
 /** The invitations to a scope's objects: created, listed, accepted and withdrawn by identifier. */
 export const invitation = defineObject(
@@ -21,6 +30,7 @@ export const invitation = defineObject(
         plural: "invitations",
         title: t`${plural(argument("count"), { one: "invitation", other: "invitations" })}`,
         mapping: ObjectPolicy.readMapping(accessInvitation),
+        on: { trait: "shareable", by: "grant" },
         access: {
             represents: access.invitation,
             permissions: access.invitation.definition.permissions,
@@ -34,27 +44,53 @@ export const invitation = defineObject(
             output: typeof access.Invitation.schema;
             mutates: true;
             target: "scope";
+            locate: true;
             table: typeof accessInvitation;
         }>({
-            title: t.context("action")`Create`,
+            title: t.context("action")`Invite`,
             kind: "custom",
             permission: "grant",
             input: InvitationInput,
             output: access.Invitation.schema,
             mutates: true,
             target: "scope",
+            locate: (input) => Relationship.locate(RelationshipPlace.parse(input)),
             result: "value",
             isPredicted: false,
             procedure: (_name, schemas) => ({
                 route: { method: "POST", path: "" },
-                input: schemas.scope.extend({ ...schemas.replay, ...InvitationInput.shape }),
+                input: schema.object({ ...schemas.replay, ...InvitationInput.shape }),
                 output: access.Invitation.schema,
             }),
             handler: async (context) => {
-                // invite to the relationship on the object the input refers to
-                const { object, ...invited } = InvitationInput.parse(context.input);
+                // read the relationship it offers
+                const { object, purpose, expiresAt, ...offered } = InvitationInput.parse(
+                    context.input,
+                );
+                const relationship = { ...Shareable.readGrant(offered), object };
 
-                return await Shareable.invite(context, object, invited);
+                // require the object here, outside the trash
+                await ObjectPolicy.requireScope(context, relationship);
+                const { type, row } = await ObjectPolicy.requireObject(context, object, {
+                    deleted: "exclude",
+                });
+
+                // title it by the object's title, else the identifier people use for it
+                const { title: titleField } = type.presentation;
+                const stored = titleField === undefined ? undefined : row[titleField];
+                const title =
+                    typeof stored === "string" && stored !== ""
+                        ? stored
+                        : ObjectAppearance.identifier(type, row);
+                const details = {
+                    ...(purpose === undefined ? {} : { purpose }),
+                    ...(expiresAt === undefined ? {} : { expiresAt }),
+                };
+
+                return Invitation.create(
+                    { ...details, title, relationship },
+                    context.authorization,
+                );
             },
         }),
         accept: defineMethod<{

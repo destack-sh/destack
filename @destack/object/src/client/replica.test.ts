@@ -1,4 +1,12 @@
-import { Call, ReplicaSet, RequestId, Scope, type Page, SyncError } from "@destack/sync";
+import {
+    Call,
+    ObjectReference,
+    ReplicaSet,
+    RequestId,
+    Scope,
+    type Page,
+    SyncError,
+} from "@destack/sync";
 import { Failure } from "@destack/error";
 import { worldTelemetry } from "../test/world.ts";
 import {
@@ -1128,7 +1136,7 @@ async function titles(database: DatabaseConnection): Promise<string[]> {
 const HEARTBEAT_MILLISECONDS = 10_000;
 
 test("share move and sync notes", async () => {
-    const { connect, openDevice } = await serveNotes();
+    const { access, connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);
     const bob = connect(users.bob);
 
@@ -1151,26 +1159,24 @@ test("share move and sync notes", async () => {
     // refuse a grant through both a relation and a role
     expect(
         await refusal(
-            alice.notebook.grant({
-                spaceId,
-                id: research.id,
+            access(users.alice).relationship.create({
+                object: notebook.reference(spaceId, research.id),
                 relation: "editor",
-                role: "role-01996ab0-0000-7000-8000-0000000000a8",
+                role: Role.EDITOR,
                 subject: principal.user.reference("universe", users.bob),
             }),
         ),
     ).toEqual([
         "BAD_REQUEST",
         "CALL_INVALID",
-        "grant is invalid: must have exactly one relation or role",
+        "grant is invalid: must have one relation or role, not both",
     ]);
 
     // refuse a link on a notebook, which is not public
     expect(
         await refusal(
-            alice.notebook.grant({
-                spaceId,
-                id: research.id,
+            access(users.alice).relationship.create({
+                object: notebook.reference(spaceId, research.id),
                 role: Role.VIEWER,
                 subject: anyone.reference("*", "*"),
                 isLink: true,
@@ -1183,9 +1189,8 @@ test("share move and sync notes", async () => {
     ]);
 
     // share the notebook: its notes follow, loose notes stay private
-    await alice.notebook.grant({
-        spaceId,
-        id: research.id,
+    await access(users.alice).relationship.create({
+        object: notebook.reference(spaceId, research.id),
         role: Role.EDITOR,
         subject: principal.user.reference("universe", users.bob),
     });
@@ -1261,9 +1266,8 @@ test("share move and sync notes", async () => {
     ]);
     expect(
         await refusal(
-            alice.note.grant({
-                spaceId,
-                id: loose.id,
+            access(users.alice).relationship.create({
+                object: note.reference(spaceId, loose.id),
                 role: Role.VIEWER,
                 subject: principal.user.reference("universe", users.bob),
             }),
@@ -1275,10 +1279,12 @@ test("share move and sync notes", async () => {
     ]);
 
     // list the trashed note's relationships
-    expect(await alice.note.relationships({ spaceId, id: loose.id })).toEqual({
-        items: [],
-        cursor: null,
-    });
+    expect(
+        await access(users.alice).relationship.findMany({
+            scope: spaceId,
+            where: { objectKey: ObjectReference.key(note.reference(spaceId, loose.id)) },
+        }),
+    ).toEqual([]);
     await alice.note.restore({
         spaceId,
         id: loose.id,
@@ -1305,7 +1311,7 @@ test("share move and sync notes", async () => {
 });
 
 test("queue and rebase offline writes", async () => {
-    const { connect, connection, database, openDevice, environment } = await serveNotes();
+    const { access, connect, connection, database, openDevice, environment } = await serveNotes();
     const alice = connect(users.alice);
 
     // queue a notebook and its first note in one offline mutation
@@ -1396,9 +1402,8 @@ test("queue and rebase offline writes", async () => {
 
     // refuse a batch the server forbids as a whole, and revert both of its predictions
     const bob = await openDevice(users.bob);
-    await alice.notebook.grant({
-        spaceId,
-        id: book.id,
+    await access(users.alice).relationship.create({
+        object: notebook.reference(spaceId, book.id),
         role: Role.VIEWER,
         subject: principal.user.reference("universe", users.bob),
     });
@@ -2169,7 +2174,7 @@ async function renameArchived() {
 }
 
 test("decide checks from replicated access", async () => {
-    const { connect, openDevice } = await serveNotes();
+    const { access, connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);
 
     // create a notebook of alice, which bob's device cannot read yet
@@ -2202,9 +2207,8 @@ test("decide checks from replicated access", async () => {
     const before = await next();
 
     // let bob edit once the grant arrives at the device, without managing
-    const granted = await alice.notebook.grant({
-        spaceId,
-        id: research.id,
+    const granted = await access(users.alice).relationship.create({
+        object: notebook.reference(spaceId, research.id),
         role: Role.EDITOR,
         subject: principal.user.reference("universe", users.bob),
     });
@@ -2212,11 +2216,7 @@ test("decide checks from replicated access", async () => {
     const during = await next();
 
     // take the access away again once the revocation arrives at the device
-    await alice.notebook.revoke({
-        spaceId,
-        id: research.id,
-        relationshipId: granted.id,
-    });
+    await access(users.alice).relationship.delete({ scope: spaceId, id: granted.id });
     await device.waitFor(checks, [false, false, false]);
 
     const after = await next();
@@ -2234,7 +2234,7 @@ test("decide checks from replicated access", async () => {
 
 test("decide group checks on the device", async () => {
     const team = { ...principal.group.reference("universe", "team"), relation: "member" };
-    const { connect, openDevice } = await serveNotes({
+    const { access, connect, openDevice } = await serveNotes({
         groups: new Map([[users.bob, [team]]]),
     });
     const alice = connect(users.alice);
@@ -2245,9 +2245,8 @@ test("decide group checks on the device", async () => {
         spaceId,
         name: "Research",
     });
-    await alice.notebook.grant({
-        spaceId,
-        id: research.id,
+    await access(users.alice).relationship.create({
+        object: notebook.reference(spaceId, research.id),
         role: Role.EDITOR,
         subject: team,
     });
@@ -2400,7 +2399,7 @@ test("follow one's own access rows", async () => {
 test("restart only on relevant access changes", async () => {
     // run in a world of its own
     const simulation = testSimulation();
-    const { connect, connection } = await serveNotes({ simulation });
+    const { access, connect, connection } = await serveNotes({ simulation });
     const alice = connect(users.alice);
     const research = await alice.notebook.create({
         spaceId,
@@ -2437,9 +2436,8 @@ test("restart only on relevant access changes", async () => {
 
     // share the notebook with carol, then with bob
     const share = async (user: (typeof users)[keyof typeof users]) =>
-        await alice.notebook.grant({
-            spaceId,
-            id: research.id,
+        await access(users.alice).relationship.create({
+            object: notebook.reference(spaceId, research.id),
             role: Role.VIEWER,
             subject: principal.user.reference("universe", user),
         });
@@ -2477,11 +2475,8 @@ test("restart only on relevant access changes", async () => {
 });
 
 test("show relationships to readers only", async () => {
-    const { connect } = await serveNotes();
+    const { access, connect } = await serveNotes();
     const alice = connect(users.alice);
-    const bob = connect(users.bob);
-    const carol = connect(users.carol);
-    const dave = connect(users.dave);
 
     // share alice's notebook with bob as editor and carol as viewer
     const research = await alice.notebook.create({
@@ -2492,32 +2487,30 @@ test("show relationships to readers only", async () => {
         [users.bob, Role.EDITOR],
         [users.carol, Role.VIEWER],
     ] as const) {
-        await alice.notebook.grant({
-            spaceId,
-            id: research.id,
+        await access(users.alice).relationship.create({
+            object: notebook.reference(spaceId, research.id),
             role,
             subject: principal.user.reference("universe", user),
         });
     }
 
-    // list the same relationships for each reader, and refuse a stranger
-    const listed = async (caller: typeof alice) =>
-        (await caller.notebook.relationships({ spaceId, id: research.id })).items
+    // list the same relationships for each reader, and none for a stranger
+    const objectKey = ObjectReference.key(notebook.reference(spaceId, research.id));
+    const listed = async (user: Identifier<"user">) =>
+        (await access(user).relationship.findMany({ scope: spaceId, where: { objectKey } }))
             .map(
                 (item) =>
-                    `${"role" in item ? Role.predefined(item.role)?.name : item.relation}:${userName(item.subject.id)}`,
+                    `${item.roleId === null ? item.relation : Role.predefined(item.roleId)?.name}:${userName(item.subject.id)}`,
             )
             .toSorted();
-    expect([await listed(alice), await listed(bob), await listed(carol)]).toEqual([
-        ["editor:bob", "viewer:carol"],
-        ["editor:bob", "viewer:carol"],
-        ["editor:bob", "viewer:carol"],
-    ]);
-    expect(await refusal(dave.notebook.relationships({ spaceId, id: research.id }))).toEqual([
-        "NOT_FOUND",
-        "OBJECT_NOT_FOUND",
-        `notebook '${research.id}' not found`,
-    ]);
+    expect([await listed(users.alice), await listed(users.bob), await listed(users.carol)]).toEqual(
+        [
+            ["editor:bob", "viewer:carol"],
+            ["editor:bob", "viewer:carol"],
+            ["editor:bob", "viewer:carol"],
+        ],
+    );
+    expect(await listed(users.dave)).toEqual([]);
 });
 
 test("read with limited includes", async () => {

@@ -20,9 +20,6 @@ import type { Place } from "./place.ts";
 /** The input field of the object a call acts on. */
 const TARGET_FIELD = "id";
 
-/** The input field of the object a call on an attachment acts under. */
-const PARENT_FIELD = "parent";
-
 /** The scope and id of the row a creation answers. */
 const CREATED_ROW = schema.looseObject({ scope: schema.string(), id: schema.string() });
 
@@ -528,17 +525,19 @@ export class ActionCall {
             return this.#isMove ? ActionCall.#chain(called) : called;
         } else if (parent !== undefined) {
             return ActionCall.#references(values[parent]).map((reference) => {
+                // give the attachment's method its host
                 const given = { values: { ...values, [parent]: reference }, rows, context };
-                const { packageId, type, id } = reference;
-
-                return {
-                    scope: reference.scope,
-                    input: {
-                        ...initial,
-                        ...this.#spans(this.template.bind(given)),
-                        [PARENT_FIELD]: { packageId, type, id },
-                    },
+                const { packageId, type, scope, id } = reference;
+                const input = {
+                    ...initial,
+                    ...this.#spans(this.template.bind(given)),
+                    [this.object.host]: { packageId, type, scope, id },
                 };
+
+                // call a locating method at its own scope, else at the host's
+                const locate = this.object.method(this.method).locate;
+
+                return { scope: locate === undefined ? scope : locate(input), input };
             });
         } else {
             const input = this.#spans(this.template.bind({ values, rows, context }));

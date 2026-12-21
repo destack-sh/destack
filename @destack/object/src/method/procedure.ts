@@ -45,7 +45,6 @@ import type { RecordProcedures } from "./builder.ts";
 import type { TrashableProcedures } from "../trait/trashable.ts";
 import type { ArchivableProcedures } from "../trait/archivable.ts";
 import type { MoveProcedures } from "../trait/move.ts";
-import type { ShareableProcedures } from "../trait/shareable.ts";
 import type { BindableProcedures } from "../trait/bindable.ts";
 import type { TrackedProcedures } from "../trait/tracked.ts";
 import type { UndoableProcedures } from "../trait/undoable.ts";
@@ -332,7 +331,6 @@ type MethodProcedureOf<
           ArchivableProcedures<Object> &
           TransitionProcedures<Object, Declaration> &
           MoveProcedures<Object, Declaration> &
-          ShareableProcedures<Object> &
           BindableProcedures &
           TrackedProcedures<Object> &
           UndoableProcedures<Object> &
@@ -399,11 +397,16 @@ export type ParsedInput<Object extends ObjectType, Name extends MethodName<Objec
               | ScopeField<Object>
           >;
 
-/** A call's input: the method's input with its scope, the running context's if absent. */
+/** A call's input: the method's input and its scope field. */
 export type CallInput<Object extends ObjectType, Name extends MethodName<Object>> =
     string extends MethodName<Object>
         ? Readonly<Record<string, unknown>>
-        : MethodInput<Object, Name> & CallScope<Object>;
+        : MethodInput<Object, Name> &
+              (ScopeField<Object> extends keyof schema.Input<
+                  ProcedureOf<Object, Name>["~orpc"]["inputSchema"]
+              >
+                  ? CallScope<Object>
+                  : {});
 
 /** The scope of a call, the running call's when absent; a store requires it. */
 export type CallScope<Object extends ObjectType> = {

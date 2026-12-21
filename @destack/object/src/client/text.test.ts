@@ -1,4 +1,5 @@
 import { worldTelemetry } from "../test/world.ts";
+import { relationship } from "../access/relationship.ts";
 import {
     testSimulation,
     testIdentity,
@@ -86,7 +87,7 @@ const document = defineObject(
 /** The documents package. */
 const documentsPackage = definePackage({
     ...testIdentity,
-    objects: [document],
+    objects: [document, relationship],
 });
 
 /** The database of one space's documents. */
@@ -413,9 +414,8 @@ test("edit through chunk splits", async () => {
     const listed = async () =>
         (await bob.document.findMany({ scope: spaceId })).map((item) => TextSpan.plain(item.body));
     expect(await listed()).toEqual([]);
-    await alice.document.grant({
-        spaceId,
-        id: created.id,
+    await alice.relationship.create({
+        object: document.reference(spaceId, created.id),
         relation: "editor",
         subject: principal.user.reference("universe", users.bob),
     });
@@ -427,7 +427,7 @@ test("converge predicted edits", async () => {
     const simulation = testSimulation();
     const world = simulation.environment("test");
     await (async () => {
-        const { connection } = await serveDocuments(world);
+        const { connect, connection } = await serveDocuments(world);
         const alice = await openClient(world, users.alice, connection(users.alice));
         const bob = await openClient(world, users.bob, connection(users.bob));
         const carol = await openClient(world, users.carol, connection(users.carol));
@@ -441,8 +441,8 @@ test("converge predicted edits", async () => {
             { run: "alice", offset: 0 },
         );
         await alice.client.document.edit({ id, field: "body", edits: base });
-        await alice.client.document.grant({
-            id,
+        await connect(users.alice).relationship.create({
+            object: document.reference(spaceId, id),
             relation: "editor",
             subject: principal.user.reference("universe", users.bob),
         });
@@ -515,12 +515,12 @@ test("type after a refused edit", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
-    const { connection } = await serveDocuments(world);
+    const { connect, connection } = await serveDocuments(world);
     const alice = await openClient(world, users.alice, connection(users.alice));
     const bob = await openClient(world, users.bob, connection(users.bob));
     const share = (granted: "viewer" | "editor") =>
-        alice.client.document.grant({
-            id,
+        connect(users.alice).relationship.create({
+            object: document.reference(spaceId, id),
             relation: granted,
             subject: principal.user.reference("universe", users.bob),
         });
@@ -624,7 +624,7 @@ test("type by offsets", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
-    const { connection } = await serveDocuments(world);
+    const { connect, connection } = await serveDocuments(world);
     const alice = await openClient(world, users.alice, connection(users.alice));
     const bob = await openClient(world, users.bob, connection(users.bob));
 
@@ -632,8 +632,8 @@ test("type by offsets", async () => {
     const created = alice.client.document.create({ title: "Plan" });
     const { id } = await created.predicted;
     await created;
-    await alice.client.document.grant({
-        id,
+    await connect(users.alice).relationship.create({
+        object: document.reference(spaceId, id),
         relation: "editor",
         subject: principal.user.reference("universe", users.bob),
     });
@@ -661,14 +661,14 @@ test("type by offsets", async () => {
 test("read an earlier version and restore it", async () => {
     // isolate the world: alice writes a document that bob also edits
     const world = testSimulation().environment("test");
-    const { connection, database } = await serveDocuments(world);
+    const { connect, connection, database } = await serveDocuments(world);
     const alice = await openClient(world, users.alice, connection(users.alice));
     const bob = await openClient(world, users.bob, connection(users.bob));
     const created = alice.client.document.create({ title: "Plan" });
     const { id } = await created.predicted;
     await created;
-    await alice.client.document.grant({
-        id,
+    await connect(users.alice).relationship.create({
+        object: document.reference(spaceId, id),
         relation: "editor",
         subject: principal.user.reference("universe", users.bob),
     });

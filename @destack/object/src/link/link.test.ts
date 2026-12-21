@@ -443,7 +443,6 @@ test("read backlinks and live presentations through PRESENT", async () => {
 
     // share the issue with Bob (not the page), so Bob can read the issue but not the mentioning page
     await alice.relationship.create({
-        scope,
         object: ticketReference,
         role: Role.VIEWER,
         subject: principal.user.reference(Scope.universe.id, users.bob),

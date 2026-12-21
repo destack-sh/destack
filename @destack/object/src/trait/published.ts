@@ -105,7 +105,7 @@ export const Published = {
                         (type) =>
                             named.length === 0 ||
                             named.some((each) =>
-                                each instanceof Policy ? type.policy === each : type.same(each),
+                                each instanceof Policy ? type.policy.same(each) : type.same(each),
                             ),
                     )
                     .map((type) => ({

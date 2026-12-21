@@ -98,9 +98,9 @@ test("plan a project", async () => {
     // let a user ask to join, and plan once the owner accepts
     const launched = project.reference(spaceId, launch.id);
     const asked = await carol.invitation.create({
-        scope: spaceId,
         object: launched,
-        relationship: { relation: "member", subject: person(users.carol) },
+        relation: "member",
+        subject: person(users.carol),
         purpose: "help with the launch",
     });
     expect(

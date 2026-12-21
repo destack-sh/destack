@@ -1,7 +1,9 @@
 import * as access from "@destack/access";
-import { accessRelationship, Relationship } from "@destack/access";
-import { GrantFields } from "./input.ts";
+import { accessRelationship, LinkSecret, Relationship } from "@destack/access";
+import { GrantFields, RelationshipPlace, ShareFields, ShareLink } from "./input.ts";
+import type { MethodCall } from "../method/call.ts";
 import { Shareable } from "../trait/shareable.ts";
+import { ObjectError } from "../error/error.ts";
 import { ObjectReference, Subject } from "@destack/sync";
 import { StackTarget } from "../stack/reference.ts";
 import { schema } from "@destack/schema";
@@ -22,9 +24,27 @@ import { argument, plural, t } from "@destack/locale";
 /** A relationship to create: its object, and its subject through one relation or role. */
 const RelationshipInput = schema.object({
     ...GrantFields,
+    ...ShareFields,
     object: StackTarget.on(ObjectReference, () => "object"),
-    role: StackTarget.on(GrantFields.role, () => role),
+    role: StackTarget.on(ObjectReference.exactOptional(), () => role),
     subject: StackTarget.on(Subject, () => "subject"),
+});
+
+/** The relationships a call removed. */
+const RelationshipList = schema.array(access.Relationship.schema);
+
+/** The relationships to remove: a subject's on an object, or its one binding of a role. */
+const UnshareInput = schema.object({
+    object: StackTarget.on(ObjectReference, () => "object"),
+    subject: StackTarget.on(Subject, () => "subject"),
+    role: StackTarget.on(ObjectReference.exactOptional(), () => role),
+});
+
+/** A role binding's new role, and whether its link takes a new secret. */
+const RelationshipUpdate = schema.object({
+    /** The role to bind in place of the current one. */
+    role: StackTarget.on(ObjectReference, () => role),
+    ...ShareFields,
 });
 
 /** The relationships of a scope, created and deleted under the grant rules. */
@@ -34,6 +54,7 @@ export const relationship = defineObject(
         plural: "relationships",
         title: t`${plural(argument("count"), { one: "relationship", other: "relationships" })}`,
         mapping: ObjectPolicy.readMapping(accessRelationship),
+        on: { trait: "shareable", by: "grant" },
         access: {
             represents: access.relationship,
             permissions: access.relationship.definition.permissions,
@@ -126,29 +147,38 @@ export const relationship = defineObject(
             output: typeof access.Relationship.schema;
             mutates: true;
             target: "scope";
+            locate: true;
             table: typeof accessRelationship;
         }>({
-            title: t.context("action")`Create`,
+            title: t.context("action")`Share`,
             kind: "custom",
             permission: "grant",
             input: RelationshipInput,
             output: access.Relationship.schema,
             mutates: true,
             target: "scope",
+            locate: (input) => Relationship.locate(RelationshipPlace.parse(input)),
             result: "value",
             isPredicted: false,
             procedure: (_name, schemas) => ({
                 route: { method: "POST", path: "" },
-                input: schemas.scope.extend({ ...schemas.replay, ...RelationshipInput.shape }),
+                input: schema.object({ ...schemas.replay, ...RelationshipInput.shape }),
                 output: access.Relationship.schema,
             }),
             handler: async (context) => {
                 // grant in the scope the relationship lives in, under the relation's grant rules
-                const { object, ...granted } = RelationshipInput.parse(context.input);
-                const request = { ...Shareable.readGrant(granted), object };
+                const { isLink, ...request } = readRequest(context.input);
+                const { object } = request;
                 await ObjectPolicy.requireScope(context, request);
+                await requireUntrashed(context, object);
 
-                return Relationship.grant(request, context.authorization);
+                // create a new link secret when asked
+                const link =
+                    isLink === true
+                        ? { link: await LinkSecret.create(context.execution.store.environment) }
+                        : {};
+
+                return Relationship.grant({ ...request, ...link }, context.authorization);
             },
         }),
         touch: defineMethod<{
@@ -158,26 +188,26 @@ export const relationship = defineObject(
             output: typeof access.Relationship.schema;
             mutates: true;
             target: "scope";
+            locate: true;
             table: typeof accessRelationship;
         }>({
-            title: t.context("action")`Touch`,
             kind: "custom",
             permission: "grant",
             input: RelationshipInput,
             output: access.Relationship.schema,
             mutates: true,
             target: "scope",
+            locate: (input) => Relationship.locate(RelationshipPlace.parse(input)),
             result: "value",
             isPredicted: false,
             procedure: (_name, schemas) => ({
                 route: { method: "POST", path: "/touch" },
-                input: schemas.scope.extend({ ...schemas.replay, ...RelationshipInput.shape }),
+                input: schema.object({ ...schemas.replay, ...RelationshipInput.shape }),
                 output: access.Relationship.schema,
             }),
             handler: async (context) => {
                 // create the relationship or keep the same one, as SpiceDB's touch writes it
-                const { object, ...granted } = RelationshipInput.parse(context.input);
-                const request = { ...Shareable.readGrant(granted), object };
+                const { isLink: _, ...request } = readRequest(context.input);
                 await ObjectPolicy.requireScope(context, request);
 
                 return Relationship.touch(request, context.authorization);
@@ -213,5 +243,155 @@ export const relationship = defineObject(
                 return Relationship.revoke(target.object, target.id, context.authorization);
             },
         }),
+        unshare: defineMethod<{
+            kind: "custom";
+            permission: "grant";
+            input: typeof UnshareInput;
+            output: typeof RelationshipList;
+            mutates: true;
+            target: "scope";
+            locate: true;
+            table: typeof accessRelationship;
+        }>({
+            title: t.context("action")`Unshare`,
+            kind: "custom",
+            permission: "grant",
+            input: UnshareInput,
+            output: RelationshipList,
+            mutates: true,
+            target: "scope",
+            locate: (input) => Relationship.locate(RelationshipPlace.parse(input)),
+            result: "value",
+            isPredicted: false,
+            procedure: (_name, schemas) => ({
+                route: { method: "POST", path: "/unshare" },
+                input: schema.object({ ...schemas.replay, ...UnshareInput.shape }),
+                output: RelationshipList,
+            }),
+            handler: async (context) => {
+                // find the subject's relationships on the object, as SpiceDB deletes by filter
+                const { object, subject, ...given } = UnshareInput.parse(context.input);
+                const binding =
+                    given.role === undefined ? {} : { roleId: Shareable.readRole(given.role) };
+                const rows = await context.snapshot.read(accessRelationship).findMany({
+                    where: { object, subject, ...binding },
+                });
+
+                // tell only a person who may share the object that the subject has none
+                if (rows.length === 0) {
+                    await context.authorization.requireGrant(object, undefined);
+                    throw ObjectError.of(
+                        "OBJECT_NOT_FOUND",
+                        `relationship of ${subject.type} '${subject.id}' on ${object.type} '${object.id}' not found`,
+                    );
+                }
+
+                // revoke each under its relation's grant rules
+                const removed: Relationship[] = [];
+                for (const { id } of rows) {
+                    removed.push(await Relationship.revoke(object, id, context.authorization));
+                }
+
+                return removed;
+            },
+        }),
+        update: defineMethod<{
+            kind: "custom";
+            permission: "read";
+            input: typeof RelationshipUpdate;
+            output: typeof access.Relationship.schema;
+            mutates: true;
+            target: "object";
+            table: typeof accessRelationship;
+        }>({
+            title: t.context("action")`Change role`,
+            kind: "custom",
+            permission: "read",
+            input: RelationshipUpdate,
+            output: access.Relationship.schema,
+            mutates: true,
+            target: "object",
+            result: "value",
+            isPredicted: false,
+            procedure: (_name, schemas) => ({
+                route: { method: "PATCH", path: "/{id}" },
+                input: schemas.target.extend({ ...schemas.replay, ...RelationshipUpdate.shape }),
+                output: access.Relationship.schema,
+            }),
+            handler: async (context) => {
+                // bind the new role in place, keeping the object and subject
+                const current = Relationship.decode(context.target);
+                if (!("role" in current)) {
+                    throw ObjectError.of("CALL_INVALID", "relationship is invalid: binds no role");
+                }
+                const update = RelationshipUpdate.parse(context.input);
+                const next = Shareable.readRole(update.role);
+
+                // keep the link's secret, or create a new one when asked
+                const link =
+                    update.isLink === true
+                        ? { link: await LinkSecret.create(context.execution.store.environment) }
+                        : {};
+                const request = { object: current.object, subject: current.subject, role: next };
+
+                return Relationship.change(
+                    current.id,
+                    { ...request, ...link },
+                    context.authorization,
+                );
+            },
+        }),
+        link: defineMethod<{
+            kind: "custom";
+            permission: "read";
+            input: typeof Empty;
+            output: typeof ShareLink;
+            mutates: false;
+            target: "object";
+            table: typeof accessRelationship;
+        }>({
+            title: t.context("action")`Show link`,
+            kind: "custom",
+            permission: "read",
+            input: Empty,
+            output: ShareLink,
+            mutates: false,
+            target: "object",
+            result: "value",
+            isPredicted: false,
+            procedure: (_name, schemas) => ({
+                route: { method: "GET", path: "/{id}/link" },
+                input: schemas.target,
+                output: ShareLink,
+            }),
+            handler: async (context) => {
+                // read the link's secret, as the caller may revoke the relationship
+                const { target } = context;
+                const link = await Relationship.link(
+                    target.object,
+                    target.id,
+                    context.authorization,
+                );
+                if (link === undefined) {
+                    throw ObjectError.of("CALL_INVALID", "relationship is invalid: has no link");
+                }
+
+                return { secret: link.secret };
+            },
+        }),
     }),
 );
+
+/** Refuse sharing a trashed object, except a partition, whose row lives in another store. */
+async function requireUntrashed(context: MethodCall, object: ObjectReference): Promise<void> {
+    if (object.id !== context.scope) {
+        await ObjectPolicy.requireObject(context, object, { deleted: "exclude" });
+    }
+}
+
+/** Read a new relationship as an access request. */
+function readRequest(input: unknown) {
+    const { object, ...granted } = RelationshipInput.parse(input);
+
+    return { ...Shareable.readGrant(granted), object };
+}

@@ -13,11 +13,12 @@ import {
     none,
     accessRelationship,
     Relationship,
+    Role,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { defineDatabase, Table, defineTable, text } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
-import { present, schema, Identifier, Uuid } from "@destack/schema";
+import { type JsonObject, present, schema, Identifier, Uuid } from "@destack/schema";
 import {
     subjectContext,
     type SubjectContextOptions,
@@ -267,7 +268,6 @@ test("touch a relationship once", async () => {
                 id: RequestId.create(store.environment),
                 calls: [
                     relationship.call("touch", {
-                        scope: Scope.universe.id,
                         object,
                         relation: "reader",
                         subject: carol,
@@ -290,6 +290,51 @@ test("touch a relationship once", async () => {
         }),
     );
     expect([second, readers.items.map((row) => row.id)]).toEqual([first, [first]]);
+});
+
+test("unshare a subject's every relationship", async () => {
+    // relate carol to alice's space as a reader and an editor
+    const world = testSimulation().environment("test");
+    const { store, object } = await serveSpace(world, Scope.universe.id);
+    const call = async (caller: Subject, name: "touch" | "unshare", input: JsonObject) =>
+        await store.mutate(subjectContext(caller, SPACE_ID, { environment: world }).access(), {
+            id: RequestId.create(store.environment),
+            calls: [relationship.call(name, { object, subject: carol, ...input })],
+        });
+    await call(alice, "touch", { relation: "reader" });
+    await call(alice, "touch", { role: Role.EDITOR });
+
+    // refuse bob, who may not share the space, whether or not the subject has access
+    const stranger = principal.user.reference("universe", Identifier.create("user", world));
+    const forbidden = [
+        await refusal(call(bob, "unshare", {})),
+        await refusal(call(bob, "unshare", { subject: stranger })),
+    ];
+
+    // remove the role alone, then what is left, then nothing
+    const counts = [];
+    for (const input of [{ role: Role.EDITOR }, {}]) {
+        const [removed] = await call(alice, "unshare", input);
+        counts.push(schema.array(schema.unknown()).parse(removed).length);
+    }
+    const missing = await refusal(call(alice, "unshare", {}));
+
+    expect({
+        forbidden: forbidden.map(([status, code]) => [status, code]),
+        counts,
+        missing,
+    }).toEqual({
+        forbidden: [
+            ["FORBIDDEN", "PERMISSION_DENIED"],
+            ["FORBIDDEN", "PERMISSION_DENIED"],
+        ],
+        counts: [1, 1],
+        missing: [
+            "NOT_FOUND",
+            "OBJECT_NOT_FOUND",
+            `relationship of user '${carol.id}' on space '${SPACE_ID}' not found`,
+        ],
+    });
 });
 
 /** Serve a private space of alice, read by bob, with its relationships, as one partition. */

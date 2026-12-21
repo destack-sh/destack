@@ -494,16 +494,10 @@ test("invert trait methods", () => {
 
     // undo archive and unarchive only
     expect([
-        invert("grant", {
-            input: { ...target, relation: "reader" },
-            result: { id: "relationship-1" },
-        }),
         invert("archive", { input: target }),
         invert("unarchive", { input: target }),
         invert("announce", { input: target }),
-        invert("revoke", { input: { ...target, relationshipId: "relationship-1" } }),
     ]).toEqual([
-        undefined,
         [
             {
                 type: page.typeReference,
@@ -522,7 +516,6 @@ test("invert trait methods", () => {
                 input: target,
             },
         ],
-        undefined,
         undefined,
     ]);
 });

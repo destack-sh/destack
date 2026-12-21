@@ -129,10 +129,10 @@ test("store predefined rows", async () => {
 test("predefine the share roles", () => {
     // read the roles' predefined rows, and declare roles with separate rows
     expect(role.predefined.map((row) => row["id"])).toEqual([
-        Role.OWNER,
-        Role.VIEWER,
-        Role.COMMENTER,
-        Role.EDITOR,
+        Role.OWNER.id,
+        Role.VIEWER.id,
+        Role.COMMENTER.id,
+        Role.EDITOR.id,
     ]);
     const mapping = ObjectPolicy.readMapping(accessRole);
     expect(() =>

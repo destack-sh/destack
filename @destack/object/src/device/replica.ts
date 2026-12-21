@@ -3381,8 +3381,7 @@ export class DeviceReplica<
                   : {};
 
         // place the scope in the route field
-        const field = object.route.field;
-        const scoped = field === undefined ? {} : { [field]: scope };
+        const scoped = object.scoped(name, scope);
 
         return object.call(name, { ...input, ...generated, ...scoped });
     }

@@ -57,7 +57,7 @@ test("allow methods by phase", () => {
 
     // allow every kind but the trash's and the archive's own outside those phases
     const others = METHOD_KINDS.filter((kind) => !["restore", "purge", "unarchive"].includes(kind));
-    const trash = ["get", "restore", "purge", "relationships"];
+    const trash = ["get", "restore", "purge"];
     expect(matrix).toEqual([
         {
             phase: "deleting",
@@ -71,23 +71,13 @@ test("allow methods by phase", () => {
         {
             phase: "archived",
             reads: METHOD_KINDS,
-            writes: ["delete", "unarchive", "grant", "invite", "revoke"],
+            writes: ["delete", "unarchive"],
             isParent: false,
         },
         {
             phase: "template",
             reads: METHOD_KINDS,
-            writes: [
-                "update",
-                "delete",
-                "move",
-                "grant",
-                "invite",
-                "revoke",
-                "edit",
-                "replace",
-                "splice",
-            ],
+            writes: ["update", "delete", "move", "edit", "replace", "splice"],
             isParent: true,
         },
         { phase: "live", reads: METHOD_KINDS, writes: others, isParent: true },

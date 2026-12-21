@@ -55,7 +55,7 @@ export {
     type SearchableDefinition,
 } from "./searchable.ts";
 export { orderable, Orderable, type OrderableDefinition, type Ordering } from "./orderable.ts";
-export { shareable, Shareable, type ShareableType } from "./shareable.ts";
+export { shareable, Shareable } from "./shareable.ts";
 export { numbered, Numbered, type NumberedDefinition } from "./numbered.ts";
 export {
     customizable,

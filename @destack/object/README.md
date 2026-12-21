@@ -1385,14 +1385,15 @@ export async function open(scope: string, named: string, reader: Pick<Snapshot, 
 
 ### Share an object
 
-`shareable` gives a type `grant`, `revoke`, `relationships` and `explain`.
-A grant relates a person to the object by a relation, such as `editor`.
+`shareable` gives a type its share roles, and the `relationship` type's `create`, `update` and `delete` grant, change and revoke access.
+A relationship lives in the object's scope, or in the object itself for a partition.
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
 import { principal } from "@destack/access";
 import { defineObject, field, shareable } from "@destack/object";
-import type { DeviceClient } from "@destack/object/device";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type objectPackage from "@destack/object/package";
 
 // declare shareable notebooks
 const notebook = defineObject({
@@ -1406,14 +1407,13 @@ const notebook = defineObject({
 
 /** Let Bob edit a notebook. */
 export async function shareWithBob(
-    client: DeviceClient<{ readonly notebook: typeof notebook }>,
+    client: ObjectClient<ObjectsOf<typeof objectPackage>>,
     scope: string,
     notebookId: string,
     bob: string,
 ) {
-    await client.notebook.grant({
-        scope,
-        id: notebookId,
+    await client.relationship.create({
+        object: notebook.reference(scope, notebookId),
         relation: "editor",
         subject: principal.user.reference("universe", bob),
     });

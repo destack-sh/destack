@@ -43,11 +43,9 @@ import {
     Shape,
     field,
     DURABLE_PUBLICATION,
-    ObjectDescription,
     type ObjectType,
     tablesOf,
     shareable,
-    Shareable,
 } from "../index.ts";
 import { ObjectSink, ObjectStore, implementPackage } from "../server/index.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
@@ -2976,42 +2974,6 @@ test("derive shared partition roles", () => {
         traits: [shareable({ isPublic: true })],
     });
 
-    // derive the roles' relations, and no sharing methods
-    expect({
-        relations: Object.keys(shared.policy.definition.relations).toSorted(),
-        sharing: Object.keys(shared.methods).filter((name) =>
-            ["relationships", "grant", "revoke"].includes(name),
-        ),
-    }).toEqual({
-        relations: ["owner", "scope"],
-        sharing: [],
-    });
-
-    // refuse a room declaring a sharing method on its row
-    expect(() =>
-        ObjectDescription.of(
-            defineObject(
-                {
-                    name: "room",
-                    plural: "rooms",
-                    title: t`${plural(argument("count"), { one: "room", other: "rooms" })}`,
-                    scope: space,
-                    fields: {},
-                    container: "partition",
-                    access: {
-                        permissions: { read: none(), manage: none() },
-                    },
-                },
-                () => ({
-                    grant: Shareable.methods({
-                        grant: "manage",
-                        read: "read",
-                        isPartition: false,
-                    }).grant,
-                }),
-            ),
-        ),
-    ).toThrow(
-        new TypeError("object 'room' must share a partitioned scope through its relationships"),
-    );
+    // derive the roles' relations
+    expect(Object.keys(shared.policy.definition.relations).toSorted()).toEqual(["owner", "scope"]);
 });

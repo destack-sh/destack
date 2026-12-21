@@ -149,7 +149,7 @@ import { Limits } from "../method/limits.ts";
 import { StoredStep } from "../method/step.ts";
 import { Method } from "../method/method.ts";
 import { callableProcedures } from "../method/procedure.ts";
-import { ACCESS_KINDS, LIST_METHOD, type ObjectStorage, ObjectType } from "../object/object.ts";
+import { LIST_METHOD, type ObjectStorage, ObjectType } from "../object/object.ts";
 import { EVERY_SCOPE } from "../method/kind.ts";
 import { ObjectTypePool, ObjectDescription, type KnownDeclaration } from "../object/description.ts";
 import { ObjectController } from "../object/controller.ts";
@@ -1888,10 +1888,11 @@ export class ObjectStore {
 
     /** Describe types, their packages' types and their references, else all served. */
     types(types?: readonly ObjectTypeReference[]): ObjectDescription[] {
-        // index the known types and every type they refer to
+        // index the known types and every type they refer to, the served ones with their attachments
         const declared = this.known.filter((declaration) => declaration instanceof ObjectType);
+        const served = this.#catalog.declared;
         const known = new Map(
-            [...declared, ...ObjectType.dependencies(declared)].map((type) => [
+            [...declared, ...ObjectType.dependencies(declared), ...served].map((type) => [
                 ObjectTypeReference.key(type.typeReference),
                 type,
             ]),
@@ -1910,7 +1911,7 @@ export class ObjectStore {
                     !askedKeys.has(ObjectTypeReference.key(reference)),
             );
 
-        // describe each, then its references
+        // describe each, then its references and the attachments its traits take
         const pending = [...siblings, ...asked];
         const described = new Map<string, ObjectDescription>();
         let reference = pending.pop();
@@ -1925,7 +1926,8 @@ export class ObjectStore {
             } else if (!described.has(key) && !loaded.objects.has(key)) {
                 const description = ObjectDescription.of(type);
                 described.set(key, description);
-                pending.push(...loaded.references(description));
+                const attached = type.attachments.map(({ object }) => object.typeReference);
+                pending.push(...loaded.references(description), ...attached);
             }
             reference = pending.pop();
         }
@@ -3416,16 +3418,19 @@ export class ObjectStore {
 
     /** Place a call without a scope in one, by its served or replicated type's route field. */
     #place(entry: sync.Call, scope: string): sync.Call {
-        // find the route field of the call's method, which resolution refuses when unknown
+        // keep a call with a scope or an unknown method
         const type = ObjectType.find([...this.objects, ...this.replicated], entry);
-        const field =
-            type !== undefined && Object.hasOwn(type.methods, entry.method)
-                ? type.route.field
-                : undefined;
+        const field = type?.route.field;
+        if (
+            type === undefined ||
+            !Object.hasOwn(type.methods, entry.method) ||
+            (field !== undefined && Object.hasOwn(entry.input, field))
+        ) {
+            return entry;
+        }
 
-        return field === undefined || Object.hasOwn(entry.input, field)
-            ? entry
-            : { ...entry, input: { ...entry.input, [field]: scope } };
+        // add the scope field
+        return { ...entry, input: { ...type.scoped(entry.method, scope), ...entry.input } };
     }
 
     /** Run calls inside a running mutation without external work. */
@@ -5277,8 +5282,7 @@ export class ObjectStore {
         // refuse executing row changes to replicas, which their home writes and this store predicts
         const method = object.method(name);
         const scope = this.#readScope(object, name, input);
-        const isRowChange = method.mutates && !ACCESS_KINDS.has(method.kind);
-        if (isRowChange && (await this.isReplica(object, transaction.view(), scope))) {
+        if (method.mutates && (await this.isReplica(object, transaction.view(), scope))) {
             throw ObjectError.of(
                 "REPLICA_BLOCKED",
                 `cannot change ${object.name} rows of '${scope}': replicas here, so send changes to their home`,
@@ -6083,19 +6087,17 @@ export class ObjectStore {
                 : earlierText === undefined
                   ? transaction.changes.changes
                   : transaction.changes.changes.filter((change) => !earlierText.has(change));
-            const shareChanges =
-                transaction.changes.writes([accessRelationship]) === shareWrites
-                    ? []
-                    : transaction.changes.changes.filter(
-                          (change) =>
-                              change.table === accessRelationship &&
-                              earlierShares?.has(change) !== true,
-                      );
-            await ObjectStore.#change(object, context.with({ id }), transaction.base, {
-                texts: textChanges,
-                shares: shareChanges,
-            });
+            await ObjectStore.#change(object, context.with({ id }), transaction.base, textChanges);
             await ObjectStore.#changeContents(object, context.with({ id }), transaction.base);
+        }
+
+        // record the relationships the call wrote on the objects they share
+        if (transaction.changes.writes([accessRelationship]) > shareWrites) {
+            const shareChanges = transaction.changes.changes.filter(
+                (change) =>
+                    change.table === accessRelationship && earlierShares?.has(change) !== true,
+            );
+            await ObjectStore.#shares(context, transaction.base, shareChanges);
         }
         this.#record(
             transaction,
@@ -6398,12 +6400,12 @@ export class ObjectStore {
         return record;
     }
 
-    /** Update an object for a call's writes beside its row, then record its history and shares. */
+    /** Update an object for a call's writes beside its row, then record its history. */
     static async #change(
         object: ObjectType,
         context: MethodCall,
         from: LogPosition,
-        changes: { readonly texts: readonly RowChange[]; readonly shares: readonly RowChange[] },
+        texts: readonly RowChange[],
     ): Promise<void> {
         // skip objects without history or texts
         const history = object.definition.tracked;
@@ -6442,12 +6444,12 @@ export class ObjectStore {
         // list the fields the call changed: its row's and its texts'
         const reference = object.reference(context.scope, id);
         const fields =
-            changes.texts.length === 0
+            texts.length === 0
                 ? object.changed(before, after)
                 : [
                       ...new Set([
                           ...object.changed(before, after),
-                          ...Chunk.fields(reference, changes.texts),
+                          ...Chunk.fields(reference, texts),
                       ]),
                   ];
 
@@ -6473,9 +6475,32 @@ export class ObjectStore {
                 after,
                 changed: fields,
                 contents: ObjectStore.#writtenContents(object, context, id),
-                shares: changes.shares.flatMap((change) => ObjectStore.#share(reference, change)),
                 from,
             });
+        }
+    }
+
+    /** Record each relationship change in the history of the object it shares, where kept. */
+    static async #shares(
+        context: MethodCall,
+        from: LogPosition,
+        changes: readonly RowChange[],
+    ): Promise<void> {
+        for (const change of changes) {
+            // find the shared object's type, where the store keeps its history
+            const row = present(change.after ?? change.before, "a relationship change");
+            const { object } = Relationship.decode(Table.record(accessRelationship, row));
+            const key = ObjectTypeReference.key(object);
+            const type = context.execution.store.objects.find(
+                (served) => ObjectTypeReference.key(served.typeReference) === key,
+            );
+
+            // record its role change
+            if (type?.definition.tracked !== undefined) {
+                for (const share of ObjectStore.#share(object, change)) {
+                    await TrackedHistory.share(context, object, type, share, from);
+                }
+            }
         }
     }
 
@@ -6556,7 +6581,6 @@ export class ObjectStore {
                     after: found,
                     changed: [],
                     contents: [relation],
-                    shares: [],
                     from,
                 });
             }

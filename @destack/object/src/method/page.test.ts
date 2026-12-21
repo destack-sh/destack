@@ -10,7 +10,7 @@ import { DeviceReplica } from "../device/index.ts";
 import { PackageVersion } from "@destack/package";
 import { present, schema, type Identifier } from "@destack/schema";
 import { ObjectCollection, type ClientOptions } from "@destack/object/client";
-import { RequestId, Scope } from "@destack/sync";
+import { ObjectReference, RequestId, Scope } from "@destack/sync";
 import {
     anyone,
     Contact,
@@ -21,6 +21,7 @@ import {
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
+import { role } from "../access/index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { testCallKey } from "@destack/object/test";
 import { Environment, TaskGroup } from "@destack/environment";
@@ -173,9 +174,8 @@ test("share page trees", async () => {
     ).toEqual(["NOT_FOUND", "OBJECT_NOT_FOUND", `page '${week.id}' not found`]);
 
     // share the tree's root: editors edit every subpage but may not delete or move them
-    await alice.page.grant({
-        spaceId,
-        id: handbook.id,
+    await alice.relationship.create({
+        object: page.reference(spaceId, handbook.id),
         role: Role.EDITOR,
         subject: principal.user.reference("universe", users.bob),
     });
@@ -229,18 +229,13 @@ test("share page trees", async () => {
     ]);
 
     // publish the tree through a link anyone presenting its secret may read, signed in or not
-    const granted = await alice.page.grant({
-        spaceId,
-        id: handbook.id,
+    const granted = await alice.relationship.create({
+        object: page.reference(spaceId, handbook.id),
         role: Role.VIEWER,
         subject: anyone.reference("*", "*"),
         isLink: true,
     });
-    const { secret } = await alice.page.link({
-        spaceId,
-        id: handbook.id,
-        relationshipId: granted.id,
-    });
+    const { secret } = await alice.relationship.link({ scope: spaceId, id: granted.id });
     const visitor = connect({ "Destack-Link-Secret": secret });
     expect((await visitor.page.get({ scope: spaceId, id: tools.id })).title).toBe("Tools");
     expect(
@@ -267,24 +262,21 @@ test("share page trees", async () => {
     ]);
 
     // change the link's role
-    const everyone = anyone.reference("*", "*");
-    const changed = await alice.page.grant({
-        spaceId,
-        id: handbook.id,
+    const changed = await alice.relationship.update({
+        scope: spaceId,
+        id: granted.id,
         role: Role.COMMENTER,
-        subject: everyone,
     });
     expect((await visitor.page.get({ scope: spaceId, id: tools.id })).title).toBe("Tools");
 
     // reset the link
-    const reset = await alice.page.grant({
-        spaceId,
-        id: handbook.id,
+    const reset = await alice.relationship.update({
+        scope: spaceId,
+        id: granted.id,
         role: Role.COMMENTER,
-        subject: everyone,
         isLink: true,
     });
-    const fresh = await alice.page.link({ spaceId, id: handbook.id, relationshipId: reset.id });
+    const fresh = await alice.relationship.link({ scope: spaceId, id: reset.id });
     const reader = connect({ "Destack-Link-Secret": fresh.secret });
 
     // keep the link's identifier
@@ -344,12 +336,9 @@ test("share page trees", async () => {
 
     // let a reader ask for editing, and edit once the owner accepts
     const request = await carol.invitation.create({
-        scope: spaceId,
         object: page.reference(spaceId, handbook.id),
-        relationship: {
-            role: Role.EDITOR,
-            subject: principal.user.reference("universe", users.carol),
-        },
+        role: Role.EDITOR,
+        subject: principal.user.reference("universe", users.carol),
     });
     await alice.invitation.accept({
         scope: spaceId,
@@ -402,11 +391,10 @@ test("limit a page and the pages below it", async () => {
     const handbook = await create("Handbook");
     const onboarding = await create("Onboarding", handbook.id);
     const week = await create("First week", onboarding.id);
-    const grant = (id: Identifier<"page">, role: string, user: Identifier<"user">) =>
-        alice.page.grant({
-            spaceId,
-            id,
-            role,
+    const grant = (id: Identifier<"page">, given: ObjectReference, user: Identifier<"user">) =>
+        alice.relationship.create({
+            object: page.reference(spaceId, id),
+            role: given,
             subject: principal.user.reference("universe", user),
         });
     await grant(handbook.id, Role.EDITOR, users.bob);
@@ -507,22 +495,24 @@ test("share a page through a role giving only sharing", async () => {
     });
     const plan = await alice.page.create({ spaceId, title: "Plan" });
     const carol = principal.user.reference("universe", users.carol);
-    await alice.page.grant({
-        spaceId,
-        id: plan.id,
-        role: sharer.id,
+    await alice.relationship.create({
+        object: page.reference(spaceId, plan.id),
+        role: role.reference(sharer.scope, sharer.id),
         subject: principal.user.reference("universe", users.bob),
     });
 
     // share it on as bob: as a viewer, as an editor, and limit it
-    const viewer = await bob.page.grant({
-        spaceId,
-        id: plan.id,
+    const viewer = await bob.relationship.create({
+        object: page.reference(spaceId, plan.id),
         role: Role.VIEWER,
         subject: carol,
     });
     const editor = await refusal(
-        bob.page.grant({ spaceId, id: plan.id, role: Role.EDITOR, subject: carol }),
+        bob.relationship.create({
+            object: page.reference(spaceId, plan.id),
+            role: Role.EDITOR,
+            subject: carol,
+        }),
     );
     const limit = await refusal(
         bob.page.update({ spaceId, id: plan.id, revision: plan.revision, inheritance: "limit" }),
@@ -570,10 +560,9 @@ test("list a page shared through a wildcard role", async () => {
     });
     const plan = await alice.page.create({ spaceId, title: "Plan" });
     await alice.page.create({ spaceId, title: "Notes" });
-    await alice.page.grant({
-        spaceId,
-        id: plan.id,
-        role: reader.id,
+    await alice.relationship.create({
+        object: page.reference(spaceId, plan.id),
+        role: role.reference(reader.scope, reader.id),
         subject: principal.user.reference("universe", users.bob),
     });
 
@@ -601,7 +590,11 @@ test("share a page with an email", async () => {
     const before = (await check("read")).isAllowed;
 
     // grant the email edit access before it signs up
-    await alice.page.grant({ spaceId, id: plan.id, role: Role.EDITOR, subject: dana });
+    await alice.relationship.create({
+        object: page.reference(spaceId, plan.id),
+        role: Role.EDITOR,
+        subject: dana,
+    });
 
     // expect the email to read and write the page once granted
     const read = (await check("read")).isAllowed;
@@ -613,33 +606,50 @@ test("share a page with an email", async () => {
     });
 });
 
-test("change a role on sharing again", async () => {
+test("add a role on sharing again, and change one in place", async () => {
     // share a page with dana's email
     const world = testSimulation().environment("test");
     const { as } = await servePages(world);
     const alice = as(users.alice).client(pagesPackage);
     const dana = Contact.subject(Contact.email("dana@example.test"));
     const plan = await alice.page.create({ spaceId, title: "Plan" });
-    const granted = await alice.page.grant({
-        spaceId,
-        id: plan.id,
+    const object = page.reference(spaceId, plan.id);
+    const viewer = await alice.relationship.create({
+        object,
         role: Role.VIEWER,
         subject: dana,
     });
 
-    // share it again as an editor
-    await alice.page.grant({
-        spaceId,
-        id: plan.id,
-        role: Role.EDITOR,
-        subject: dana,
+    // list dana's roles on the page
+    const roles = async () =>
+        (
+            await alice.relationship.findMany({
+                scope: spaceId,
+                where: { objectKey: ObjectReference.key(object) },
+            })
+        )
+            .flatMap((row) =>
+                row.subject.id === dana.id && row.roleId !== null ? [row.roleId] : [],
+            )
+            .toSorted((one, other) => one.localeCompare(other));
+
+    // share it again as an editor, then change the viewer role to commenter
+    await alice.relationship.create({ object, role: Role.EDITOR, subject: dana });
+    const added = await roles();
+    await alice.relationship.update({
+        scope: spaceId,
+        id: viewer.id,
+        role: Role.COMMENTER,
     });
-    const { items } = await alice.page.relationships({ spaceId, id: plan.id });
-    expect(
-        items
-            .filter((item) => item.subject.id === dana.id)
-            .map((item) => [item.id, "relation" in item ? item.relation : item.role]),
-    ).toEqual([[granted.id, Role.EDITOR]]);
+    const changed = await roles();
+
+    // the roles add up, and a change replaces one role
+    expect({ added, changed }).toEqual({
+        added: [Role.VIEWER.id, Role.EDITOR.id].toSorted((one, other) => one.localeCompare(other)),
+        changed: [Role.COMMENTER.id, Role.EDITOR.id].toSorted((one, other) =>
+            one.localeCompare(other),
+        ),
+    });
 });
 
 test("call verbs taken off a collection", async () => {
@@ -742,9 +752,8 @@ test("follow a shared tree", async () => {
     const onboarding = await create("Onboarding", handbook.id);
     const week = await create("First week", onboarding.id);
     await create("Day one", week.id);
-    await alice.page.grant({
-        spaceId,
-        id: handbook.id,
+    await alice.relationship.create({
+        object: page.reference(spaceId, handbook.id),
         role: Role.VIEWER,
         subject: principal.user.reference("universe", users.bob),
     });
@@ -917,9 +926,8 @@ test("undo an editor's update of a shared page", async () => {
 
     // share a page with bob as an editor
     const handbook = await alice.page.create({ spaceId, title: "Handbook" });
-    await alice.page.grant({
-        spaceId,
-        id: handbook.id,
+    await alice.relationship.create({
+        object: page.reference(spaceId, handbook.id),
         role: Role.EDITOR,
         subject: principal.user.reference("universe", users.bob),
     });
@@ -955,9 +963,8 @@ test("refuse undoing another caller's request", async () => {
         calls: [page.call("create", { spaceId, title: "Handbook" })],
     });
     const { id } = schema.looseObject({ id: schema.identifier("page") }).parse(created);
-    await alice.page.grant({
-        spaceId,
-        id,
+    await alice.relationship.create({
+        object: page.reference(spaceId, id),
         role: Role.EDITOR,
         subject: principal.user.reference("universe", users.bob),
     });

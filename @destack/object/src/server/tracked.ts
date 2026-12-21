@@ -71,15 +71,9 @@ export const TrackedHistory = {
             readonly after: Row;
             readonly changed: readonly string[];
             readonly contents: readonly string[];
-            readonly shares: readonly RevisionShare[];
             readonly from: LogPosition;
         },
     ): Promise<void> {
-        // record each share in its own revision
-        for (const share of change.shares) {
-            await TrackedHistory.share(context, change.parent, change.object, share, change.from);
-        }
-
         // read each changed field's values as JSON, the text fields apart, skipping a field left as it was
         const { object, parent, changed } = change;
         const encode = (row: Row | undefined) =>

@@ -575,12 +575,13 @@ export class Catalog {
 
         return new Authorizer(
             [
-                ...served.flatMap((object) => [
-                    object.policy,
-                    ...object.scopes
+                // list the served types first, as the authorizer takes a type's first policy
+                ...served.map((object) => object.policy),
+                ...served.flatMap((object) =>
+                    object.scopes
                         .flatMap((scope) => [scope, ...scope.ancestors])
                         .map((scope) => scope.policy),
-                ]),
+                ),
                 ...options.policies.map((other) =>
                     other instanceof Policy ? other : other.policy,
                 ),

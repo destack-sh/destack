@@ -15,7 +15,7 @@ import {
 import type { Environment } from "@destack/environment";
 import { PackageVersion } from "@destack/package";
 import { Identifier, present, schema } from "@destack/schema";
-import { Scope, type Subject } from "@destack/sync";
+import { type ObjectReference, Scope, type Subject } from "@destack/sync";
 import { onTestFinished } from "@destack/test";
 import {
     approval,
@@ -29,7 +29,7 @@ import {
 import objectPackage from "../../src/package.ts";
 import { implementPackage } from "../../src/server/index.ts";
 import { TestObjectStore, testSimulation } from "../../src/test/index.ts";
-import { shareable } from "../../src/index.ts";
+import { role, shareable } from "../../src/index.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** The longest a grant takes to reach the space's replica, in milliseconds. */
@@ -151,7 +151,7 @@ export interface TestApproval {
     /** Write a note as alice, which bob and carol approve as members, answering its identifier. */
     readonly write: () => Promise<string>;
     /** Bind a role of the space on a note to a subject, as alice. */
-    readonly bind: (id: string, role: string, subject: Subject) => Promise<void>;
+    readonly bind: (id: string, role: ObjectReference, subject: Subject) => Promise<void>;
     /** Bind a role across the space to a subject, as the space's declarations do. */
     readonly assign: (role: string, subject: Subject) => Promise<void>;
     /** Read the live grant chain from a delegator to a delegate. */
@@ -232,18 +232,17 @@ export async function openApprovals(): Promise<TestApproval> {
         description: "Reads and approves notes",
         permissions: [note.permission("read"), note.permission("approve")],
     });
-    const bind = async (id: string, role: string, subject: Subject) => {
+    const bind = async (id: string, bound: ObjectReference, subject: Subject) => {
         await access.relationship.create({
-            scope: served.scope,
             object: note.reference(served.scope, id),
-            role,
+            role: bound,
             subject,
         });
     };
-    const assign = async (role: string, subject: Subject) => {
+    const assign = async (bound: string, subject: Subject) => {
         await new TestAccess(served.database, served.environment).relate({
             object: scope,
-            role,
+            role: bound,
             subject,
             id: Identifier.create("relationship", served.environment),
             createdAt: served.environment.clock.now(),
@@ -256,7 +255,7 @@ export async function openApprovals(): Promise<TestApproval> {
             title: "Plan",
         });
         for (const subject of [bob, carol]) {
-            await bind(id, member.id, subject);
+            await bind(id, role.reference(member.scope, member.id), subject);
         }
 
         return id;

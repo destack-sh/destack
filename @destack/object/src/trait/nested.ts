@@ -35,8 +35,6 @@ export type NestedDefinition<
     readonly move?: Permissions;
     /** The attachments a host takes with these objects. */
     readonly with?: readonly Attachment[];
-    /** The trait of the hosts these attachments go on. */
-    readonly on?: AttachmentOn;
     /** Trait tags whose deletion cascades to this attachment even without explicit attachment. */
     readonly cascade?: readonly string[];
     /** The capabilities a host's package needs to show and add these attachments. */
@@ -47,8 +45,8 @@ export type NestedDefinition<
 export interface AttachmentOn {
     /** The hosts' trait. */
     readonly trait: keyof ObjectTraits;
-    /** Attach by the host's read permission, else by the trait's own permission. */
-    readonly by?: "read";
+    /** Attach by the host's read or grant permission, else by the trait's own permission. */
+    readonly by?: "read" | "grant";
 }
 
 /** The permissions of a parent: its type's, the type's own in a tree, any for attachments. */
@@ -90,9 +88,13 @@ type IsRequired<Parent extends { readonly optional?: boolean }> = Parent["option
     : true;
 
 /** Objects nested under a parent, or under an object of their type in a tree. */
-const nestedTrait: TraitBehavior<NestedDefinition> = {
+const nestedTrait: TraitBehavior<NestedDefinition & { readonly on?: AttachmentOn }> = {
     key: "nested",
-    options: (definition) => definition.nested,
+    options: (definition) =>
+        definition.nested && {
+            ...definition.nested,
+            ...(definition.on === undefined ? {} : { on: definition.on }),
+        },
     capabilities: (options) => options.capabilities ?? [],
     fields: (options, object) => {
         // refer to a parent of any type

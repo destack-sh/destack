@@ -55,7 +55,7 @@ import { TestAccess } from "@destack/access/test";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
-import { invitation } from "../access/index.ts";
+import { invitation, relationship } from "../access/index.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
 
@@ -97,10 +97,6 @@ test("derive and describe routes", () => {
         reopen: "POST /spaces/{spaceId}/tasks/{id}/reopen",
         restore: "POST /spaces/{spaceId}/tasks/{id}/restore",
         purge: "POST /spaces/{spaceId}/tasks/{id}/purge",
-        relationships: "GET /spaces/{spaceId}/tasks/{id}/relationships",
-        link: "GET /spaces/{spaceId}/tasks/{id}/relationships/{relationshipId}/link",
-        grant: "POST /spaces/{spaceId}/tasks/{id}/relationships",
-        revoke: "DELETE /spaces/{spaceId}/tasks/{id}/relationships/{relationshipId}",
         detach: "POST /spaces/{spaceId}/tasks/{id}/detach",
         attach: "POST /spaces/{spaceId}/tasks/{id}/attach",
         undo: "POST /spaces/{spaceId}/tasks/{id}/undo",
@@ -252,6 +248,7 @@ test("create once per request id", async () => {
         "taskVersion",
         "folder",
         "invitation",
+        "relationship",
     ]);
 
     // create once per request identifier, replaying the original result
@@ -385,7 +382,7 @@ test("share and narrow agents", async () => {
     // run in a world of its own
     const simulation = testSimulation();
 
-    const { clock, execute, invite, events, act, delegate, environment } =
+    const { clock, execute, invite, relate, events, act, delegate, environment } =
         await serveTasks(simulation);
     const created = await execute("create", {
         requestId: RequestId.create(environment),
@@ -395,37 +392,32 @@ test("share and narrow agents", async () => {
 
     // share the task with another user as a viewer, list it, and revoke it again
     const viewer = principal.user.reference("universe", users.grace);
-    const shared = await execute("grant", {
-        id: created.id,
+    const shared = await relate("create", {
         requestId: RequestId.create(environment),
+        object,
         relation: "viewer",
         subject: viewer,
     });
-    expect(await execute("relationships", { id: created.id })).toEqual({
-        items: [
-            {
-                id: shared.id,
-                object: {
-                    packageId: task.policy.definition.packageId,
-                    type: "task",
-                    scope: spaceId,
-                    id: created.id,
-                },
-                relation: "viewer",
-                subject: viewer,
-                createdAt: clock.now(),
-                expiresAt: null,
-            },
-        ],
-        cursor: null,
+    expect(await relate("get", { id: shared.id })).toEqual({
+        id: shared.id,
+        object: {
+            packageId: task.policy.definition.packageId,
+            type: "task",
+            scope: spaceId,
+            id: created.id,
+        },
+        relation: "viewer",
+        subject: viewer,
+        createdAt: clock.now(),
+        expiresAt: null,
     });
     act(users.grace);
     expect((await execute("get", { id: created.id })).title).toBe("Ship the plan");
     expect(
         await refusal(
-            execute("grant", {
-                id: created.id,
+            relate("create", {
                 requestId: RequestId.create(environment),
+                object,
                 relation: "viewer",
                 subject: { ...viewer, id: users.ivan },
             }),
@@ -436,11 +428,7 @@ test("share and narrow agents", async () => {
         `permission 'task.write' is forbidden: user 'universe/${users.grace}' cannot write task '${spaceId}/${created.id}'`,
     ]);
     act(users.frank);
-    await execute("revoke", {
-        id: created.id,
-        requestId: RequestId.create(environment),
-        relationshipId: shared.id,
-    });
+    await relate("delete", { id: shared.id, requestId: RequestId.create(environment) });
     act(users.grace);
     expect(await refusal(execute("get", { id: created.id }))).toEqual([
         "NOT_FOUND",
@@ -454,7 +442,8 @@ test("share and narrow agents", async () => {
     const asked = await invite("create", {
         requestId: RequestId.create(environment),
         object,
-        relationship: { relation: "viewer", subject: { ...viewer, id: users.heidi } },
+        relation: "viewer",
+        subject: { ...viewer, id: users.heidi },
         purpose: "follow the plan",
     });
     expect(await refusal(execute("get", { id: created.id }))).toEqual([
@@ -614,8 +603,8 @@ test("share and narrow agents", async () => {
     // audit each change once
     expect(await events()).toEqual([
         "task.create",
-        "task.grant",
-        "task.revoke",
+        "relationship.create",
+        "relationship.delete",
         "invitation.create",
         "invitation.accept",
         "task.create",
@@ -626,7 +615,7 @@ test("guard fields and run transitions once", async () => {
     // run in a world of its own
     const simulation = testSimulation();
 
-    const { execute, events, act, environment } = await serveTasks(simulation);
+    const { execute, relate, events, act, environment } = await serveTasks(simulation);
     const created = await execute("create", {
         requestId: RequestId.create(environment),
         title: "Write the plan",
@@ -639,8 +628,8 @@ test("guard fields and run transitions once", async () => {
         estimate: 3,
     });
     const viewer = principal.user.reference("universe", users.heidi);
-    await execute("grant", {
-        id: created.id,
+    await relate("create", {
+        object: task.reference(spaceId, created.id),
         requestId: RequestId.create(environment),
         relation: "viewer",
         subject: viewer,
@@ -652,8 +641,8 @@ test("guard fields and run transitions once", async () => {
     expect([viewed.title, "estimate" in viewed]).toEqual(["Ship the plan", false]);
     expect((await execute("list", {})).items.map((item) => "estimate" in item)).toEqual([false]);
     act(users.frank);
-    await execute("grant", {
-        id: created.id,
+    await relate("create", {
+        object: task.reference(spaceId, created.id),
         requestId: RequestId.create(environment),
         relation: "editor",
         subject: { ...viewer, id: users.judy },
@@ -700,8 +689,8 @@ test("guard fields and run transitions once", async () => {
     expect(await events()).toEqual([
         "task.create",
         "task.update",
-        "task.grant",
-        "task.grant",
+        "relationship.create",
+        "relationship.create",
         "task.update",
         "task.complete",
         "task.complete PRECONDITION_FAILED",
@@ -907,7 +896,7 @@ test("page invitations", async () => {
                             title: "Ship the plan",
                             relationship: {
                                 object,
-                                role: Role.VIEWER,
+                                role: Role.VIEWER.id,
                                 subject: principal.user.reference("universe", id),
                                 expiresAt: null,
                             },
@@ -960,14 +949,14 @@ test("refuse trashed invitations", async () => {
         title: "Ship the plan",
     });
     const object = task.reference(spaceId, created.id);
-    const relationship = {
+    const wanted = {
         relation: "viewer",
         subject: principal.user.reference("universe", users.heidi),
     };
     const asked = await invite("create", {
         requestId: RequestId.create(environment),
         object,
-        relationship,
+        ...wanted,
     });
     await database.transaction(
         async (transaction) =>
@@ -985,7 +974,11 @@ test("refuse trashed invitations", async () => {
     ];
     expect({
         invited: await refusal(
-            invite("create", { requestId: RequestId.create(environment), object, relationship }),
+            invite("create", {
+                requestId: RequestId.create(environment),
+                object,
+                ...wanted,
+            }),
         ),
         accepted: await refusal(
             invite("accept", { id: asked.id, requestId: RequestId.create(environment) }),
@@ -1700,7 +1693,7 @@ async function serveTasks(simulation: Simulation) {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([handled, remark, taskVersion, handleDraw(), invitation]),
+        servers: serversOf([handled, remark, taskVersion, handleDraw(), invitation, relationship]),
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: {
@@ -1729,6 +1722,11 @@ async function serveTasks(simulation: Simulation) {
             name: Name,
             input: NoInfer<RequestInput<typeof invitation, Name>>,
         ) => request(store, invitation, name, spaceId, input, context),
+        /** Execute a relationship method as the current caller. */
+        relate: <Name extends CallableName<typeof relationship>>(
+            name: Name,
+            input: NoInfer<RequestInput<typeof relationship, Name>>,
+        ) => request(store, relationship, name, spaceId, input, context),
         /** Act as a user. */
         act: (user: Identifier<"user">) => {
             current = user;

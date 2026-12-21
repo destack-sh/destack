@@ -1,4 +1,6 @@
 import { installation } from "../test/installed.ts";
+import { invitation } from "../access/invitation.ts";
+import { relationship } from "../access/relationship.ts";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import {
     testSimulation,
@@ -507,12 +509,12 @@ test("write an attached object under a grant on its parent", async () => {
 });
 
 test("keep marks private", async () => {
-    const { call, host, as } = await serveObjects({ mark, board });
+    const { call, host, as } = await serveObjects({ mark, board, relationship });
 
     // let the owner and a viewer each mark the board, once
     const plans = await call(board, "create", {});
-    const shared = await call(board, "grant", {
-        id: plans.id,
+    const shared = await call(relationship, "create", {
+        object: board.reference(spaceId, plans.id),
         relation: "viewer",
         subject: principal.user.reference("universe", users.bob),
     });
@@ -539,7 +541,7 @@ test("keep marks private", async () => {
 
     // hide a mark from a reader who lost the board, and delete the marks with the board
     as(users.alice);
-    await call(board, "revoke", { id: plans.id, relationshipId: shared.id });
+    await call(relationship, "delete", { id: shared.id });
     as(users.bob);
     expect(await listed()).toEqual([]);
     as(users.alice);
@@ -866,7 +868,8 @@ test("derive announce for an attachment", () => {
         scope: [principal.space],
         fields: { body: field.string().labeled(t.context("label")`body`) },
         access: { permissions: { read: through("parent", "read") } },
-        traits: [nested({ in: "any", add: "announce", on: { trait: "authored", by: "read" } })],
+        on: { trait: "authored", by: "read" },
+        traits: [nested({ in: "any", add: "announce" })],
     });
     const [composed] = ObjectType.compose([memo, bulletin]);
     const { permissions } = present(composed, "the composed memo").policy.definition;
@@ -886,6 +889,44 @@ test("derive announce for an attachment", () => {
     ]);
 });
 
+test("offer share and invite on a shareable host", () => {
+    // compose a shareable memo with the types that attach to it by its trait
+    const memo = defineObject({
+        name: "memo",
+        plural: "memos",
+        title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+        scope: [principal.space],
+        fields: { title: field.string().labeled(t.context("label")`title`) },
+        traits: [shareable({})],
+    });
+    const [composed] = ObjectType.compose([memo, relationship, invitation]);
+    const host = present(composed, "the composed memo");
+
+    // expect each to take the memos as its object, and the memo's own permissions unchanged
+    expect({
+        attachments: host.attachments.map(({ object, input, by }) => [object.name, input, by]),
+        actions: host
+            .attachers()
+            .map(({ name, title, inputs }) => [
+                name,
+                title,
+                inputs.filter((input) => input.presence === "required").map((input) => input.name),
+            ]),
+        permissions: host.policy.definition.permissions,
+    }).toEqual({
+        attachments: [
+            ["relationship", "object", "share"],
+            ["invitation", "object", "share"],
+        ],
+        actions: [
+            ["memo.relationship.create", t.context("action")`Share`, ["memos", "subject"]],
+            ["memo.relationship.unshare", t.context("action")`Unshare`, ["memos", "subject"]],
+            ["memo.invitation.create", t.context("action")`Invite`, ["memos", "subject"]],
+        ],
+        permissions: memo.policy.definition.permissions,
+    });
+});
+
 test("refuse an attachment deriving a standard permission", () => {
     const memo = defineObject({
         name: "memo",
@@ -903,7 +944,8 @@ test("refuse an attachment deriving a standard permission", () => {
         scope: [principal.space],
         fields: { body: field.string().labeled(t.context("label")`body`) },
         access: { permissions: { read: through("parent", "read") } },
-        traits: [nested({ in: "any", add: "create", on: { trait: "authored", by: "read" } })],
+        on: { trait: "authored", by: "read" },
+        traits: [nested({ in: "any", add: "create" })],
     });
 
     // refuse deriving create

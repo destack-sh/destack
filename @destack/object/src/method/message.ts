@@ -86,18 +86,6 @@ export const KIND_MESSAGES: Readonly<
         failure: t`Could not change the state of ${argument("objects")}`,
         event: t`changed the state of ${argument("objects")}`,
     },
-    grant: {
-        question: t`Grant access to ${argument("objects")}?`,
-        success: t`Access to ${argument("objects")} granted`,
-        failure: t`Could not grant access to ${argument("objects")}`,
-        event: t`granted access to ${argument("objects")}`,
-    },
-    revoke: {
-        question: t`Revoke access to ${argument("objects")}?`,
-        success: t`Access to ${argument("objects")} revoked`,
-        failure: t`Could not revoke access to ${argument("objects")}`,
-        event: t`revoked access to ${argument("objects")}`,
-    },
     bind: {
         question: t`Bind ${argument("objects")}?`,
         success: t`${argument("objects")} bound`,
@@ -136,8 +124,6 @@ export const OUTCOME_KINDS: ReadonlySet<MessageKind> = new Set<MessageKind>([
     "purge",
     "archive",
     "unarchive",
-    "grant",
-    "revoke",
 ]);
 
 /** The kinds that take objects out of view, whose success a person may undo. */

@@ -472,14 +472,6 @@ export class FlagSet {
                     presence === "required",
             );
 
-        // take an input naming another type's object, such as a space's machine, as that object
-        const { inputTargets } = type;
-        const targeted = inputs.map((input) => {
-            const target = inputTargets[input.name];
-
-            return target instanceof ObjectType ? targetInput(input, target) : input;
-        });
-
         // take all text fields for an update beside a replace
         const isReplaceable =
             declared.kind === "update" &&
@@ -487,7 +479,7 @@ export class FlagSet {
         const given = new Set(inputs.map(({ name }) => name));
         const texts = isReplaceable ? textInputs(type).filter(({ name }) => !given.has(name)) : [];
 
-        return FlagSet.of(type, [...targeted, ...texts], "each");
+        return FlagSet.of(type, [...inputs, ...texts], "each");
     }
 
     /** Read a list's flags, one per scalar field people see. */
@@ -692,17 +684,6 @@ function flagsOf(input: ActionInput, path: readonly string[], isRequired: boolea
 /** Report whether a value type takes a stored file, by its schema's name. */
 function isFile(type: ValueType): boolean {
     return type.kind === "json" && SchemaReference.root(type.schema) === FILE_SCHEMA;
-}
-
-/** Read an input naming an object of a type by its address as an identifier of that type. */
-function targetInput(input: ActionInput, target: ObjectType): ActionInput {
-    return new ActionInput({
-        name: input.name,
-        label: input.label,
-        presence: input.presence,
-        isNullable: input.isNullable,
-        type: { kind: "text", form: "identifier", identity: target.identity },
-    });
 }
 
 /** Read the inputs of a type's text fields, as a replacement writes them. */

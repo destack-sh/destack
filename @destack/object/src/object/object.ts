@@ -6,7 +6,6 @@ import {
     REVISION_MESSAGES,
     RevisionShare,
     type RevisionLine,
-    type RevisionKind,
 } from "../history/line.ts";
 import type { Revision } from "../history/revision.ts";
 import type { IconName } from "@destack/icon/name";
@@ -203,8 +202,6 @@ import {
     shareable,
     Shareable,
     type ShareableDefinition,
-    type ShareableMethodMap,
-    type SharingGateOf,
 } from "../trait/shareable.ts";
 import {
     suspendable,
@@ -481,17 +478,6 @@ const FOREIGN_REFUSED = [
 /** The namespace of the identifiers objects derive from their keys. */
 const DERIVED_NAMESPACE: Uuid = "9b6e4f12-7a3c-8d51-b2e8-4c0f6a9d3e57";
 
-/** The kinds of the methods that write only an object's access rows. */
-export const ACCESS_KINDS: ReadonlySet<MethodKind> = new Set(["grant", "invite", "revoke"]);
-
-/** The kinds of the methods sharing an object's row through its relationships. */
-const SHARING_KINDS: ReadonlySet<MethodKind> = new Set([
-    "grant",
-    "revoke",
-    "relationships",
-    "link",
-]);
-
 /** The columns every event has beside its keys: scope, identity, time and data. */
 const EVENT_COLUMN_NAMES = ["scope", "id", "time", "data"] as const;
 
@@ -736,6 +722,8 @@ export interface ObjectDefinition<
     readonly fields?: Readonly<Record<string, Field>>;
     /** The attachments the objects take. */
     readonly attachments?: readonly Attachment[];
+    /** The trait of the hosts the objects attach to. */
+    readonly on?: AttachmentOn;
     /** Whether each object joins two other types, which relate to each other through these. */
     readonly isJunction?: true;
     /** Checks, indexes, unique constraints and foreign keys over the columns, by name. */
@@ -818,8 +806,6 @@ type ObjectParent =
           readonly delete: "cascade" | "trash" | "restrict";
           /** The attachments a host takes with these objects. */
           readonly with: readonly Attachment[];
-          /** The trait of the hosts these attachments go on. */
-          readonly on: AttachmentOn | undefined;
       }
     | undefined;
 
@@ -2372,7 +2358,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Write what a revision did to one object as a line, such as "edited page". */
-    event(kind: RevisionKind): RevisionLine {
+    event(kind: "create" | "update" | "revert"): RevisionLine {
         return {
             kind,
             message: {
@@ -3003,18 +2989,23 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }
             // take another input by its schema, a place input labeled as the trait does
             else if (field === undefined) {
-                const document = toJsonSchema(
-                    schema.object({ [name]: present(property, `the schema of input '${name}'`) }),
-                );
+                const declared = present(property, `the schema of input '${name}'`);
+                const document = toJsonSchema(schema.object({ [name]: declared }));
                 const propertySchema = present(
                     document.properties?.[name],
                     `the schema of input '${name}'`,
                 );
-                const taken = ActionInput.ofProperty(
+                const described = ActionInput.ofProperty(
                     name,
                     JsonValue.object(propertySchema),
                     JsonValue.object(document),
                     presence,
+                );
+                const isReference = JsonValue.object(propertySchema)["type"] === "object";
+                const taken = ObjectType.#targetInput(
+                    described,
+                    StackTarget.of(declared),
+                    isReference,
                 );
                 const label = Orderable.labels[name];
 
@@ -3184,12 +3175,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Build the action calling an attachment's titled method under each selected object. */
     #attaching(
         this: ObjectType,
-        { object: attachment }: Attachment,
+        { object: attachment, input }: Attachment,
         name: string,
     ): Action | undefined {
-        // take a titled method clients call under a parent: a creation, or one its parent finds
+        // take a titled method clients call on a host: a change taking it, or one its host finds
         const method = attachment.method(name);
-        const isUnder = method.kind === "create" || method.key?.includes("parent") === true;
+        const isTaking = attachment.inputs(name).some((each) => each.name === input);
+        const isUnder = (method.mutates && isTaking) || method.key?.includes(input) === true;
         const isClient = (method.visibility ?? "client") === "client";
         if (method.title === undefined || !isClient || !isUnder) {
             return undefined;
@@ -3204,8 +3196,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 // add or remove under the parents
                 const { inputs, template } =
                     method.kind === "delete"
-                        ? this.#removing(attachment, name)
-                        : this.#adding(attachment, name);
+                        ? this.#removing(attachment, name, input)
+                        : this.#adding(attachment, name, input);
 
                 return { inputs: [parents, ...inputs], template };
             },
@@ -3248,11 +3240,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         this: ObjectType,
         attachment: ObjectType,
         name: string,
+        host: string,
     ): { readonly inputs: ActionInput[]; readonly template: Template } {
         // ask each input the method takes, narrowed to the types the attachment allows here
         const inputs = attachment
             .inputs(name)
-            .filter((input) => input.name !== "parent")
+            .filter((input) => input.name !== host)
             .map((input) => input.narrow(this.narrowed(attachment, input.name)));
         const template = Template.of(
             Object.fromEntries(inputs.map((input) => [input.name, new Variable(input.name)])),
@@ -3266,6 +3259,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         this: ObjectType,
         attachment: ObjectType,
         name: string,
+        host: string,
     ): { readonly inputs: ActionInput[]; readonly template: Template } {
         // pick one of the attachments under the selected objects, by the type that titles it
         const { titledBy } = attachment;
@@ -3281,13 +3275,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 source: "picked",
                 where: undefined,
                 within: undefined,
-                under: "parent",
+                under: host,
                 initial: undefined,
             },
         });
 
-        // read each field the method finds it by, but its parent, from the picked one
-        const keys = (attachment.method(name).key ?? []).filter((key) => key !== "parent");
+        // read each field the method finds it by, but its host, from the picked one
+        const keys = (attachment.method(name).key ?? []).filter((key) => key !== host);
         const template = Template.of(
             Object.fromEntries(keys.map((key) => [key, new Variable(`${attachment.name}.${key}`)])),
         );
@@ -3606,7 +3600,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // ask the rollup's column and the required inputs
         const label = present(field.label, `the label of rollup '${name}'`);
-        const inputs = this.#adding(attachment, create).inputs.filter(
+        const inputs = this.#adding(attachment, create, attachment.host).inputs.filter(
             (input) => input.name === column || input.presence === "required",
         );
         const asked = inputs.map((input) =>
@@ -3783,8 +3777,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             );
         }
 
-        // read the scope field, or the universe
+        // locate the scope, refusing a scope field
+        const read = this.methods[name]?.locate;
         const field = this.route.field;
+        if (read !== undefined && field !== undefined && Object.hasOwn(input, field)) {
+            throw ObjectError.of(
+                "SCOPE_INVALID",
+                `call field '${field}' is invalid: '${this.name}.${name}' reads its own scope`,
+            );
+        } else if (read !== undefined) {
+            return read(input);
+        }
+
+        // read the scope field, or the universe
         const scope = field === undefined ? Scope.universe.id : input[field];
         if (typeof scope !== "string") {
             throw ObjectError.of("FIELD_REQUIRED", `call field '${field}' is required`);
@@ -3969,12 +3974,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Record a method's call from JSON input in a scope. */
     record(this: ObjectType, name: string, input: JsonObject, scope: string): Call {
+        return ObjectType.#record(this, name, { ...this.scoped(name, scope), ...input });
+    }
+
+    /** Build a call's scope field, empty for a locating method. */
+    scoped(name: string, scope: string): JsonObject {
         const { field } = this.route;
 
-        return ObjectType.#record(this, name, {
-            ...(field === undefined ? {} : { [field]: scope }),
-            ...input,
-        });
+        return field === undefined || this.methods[name]?.locate !== undefined
+            ? {}
+            : { [field]: scope };
     }
 
     /** Build a routed method's call from JSON input in a scope: a query or a mutation. */
@@ -3998,10 +4007,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
 
         // set the scope and a durable change's request, an ephemeral one naming its writer instead
-        const field = this.route.field;
         const isReplayed = declared.mutates && this.storage !== "ephemeral";
         const scoped = {
-            ...(field === undefined ? {} : { [field]: scope }),
+            ...this.scoped(name, scope),
             ...(isReplayed ? { [REQUEST_FIELD]: RequestId.create(environment) } : {}),
             ...input,
         };
@@ -4142,9 +4150,37 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return inArray(this.table[TABLE].column("id"), [...ids]);
     }
 
-    /** Whether the objects attach to any host, such as comments. */
+    /** Whether the objects nest under any host, such as comments. */
     get isAttachment(): boolean {
         return this.parent?.object === "any";
+    }
+
+    /** The trait of the hosts the objects attach to, absent where hosts declare them. */
+    get on(): AttachmentOn | undefined {
+        return this.definition.on;
+    }
+
+    /** Read the input taking an attachment's host: its parent, else its one input on any object. */
+    get host(): string {
+        // take the parent of a nested attachment
+        if (this.isAttachment) {
+            return "parent";
+        }
+
+        // take the one input any method declares on any object
+        const inputs = new Set(
+            Object.keys(this.methods).flatMap((name) =>
+                Object.entries(InputSchema.fields(this.input(name)).shape).flatMap(
+                    ([input, property]) => (StackTarget.of(property) === "object" ? [input] : []),
+                ),
+            ),
+        );
+        const [input, ...others] = inputs;
+        if (input === undefined || others.length > 0) {
+            throw new TypeError(`object '${this.name}' must take its host in one input`);
+        }
+
+        return input;
     }
 
     /** Take these objects as attachments of a host, many to each, a property once labeled. */
@@ -4152,9 +4188,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         options: AttachmentOptions,
     ): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
         // refuse a type a host has once, which extends it instead
-        if (this.parent?.object !== "any") {
-            throw new TypeError(`object '${this.name}' is not nested in any parent`);
-        } else if (this.parent.once) {
+        if (this.parent?.object !== "any" && this.on === undefined) {
+            throw new TypeError(`object '${this.name}' attaches to no host`);
+        } else if (this.parent?.once === true) {
             throw new TypeError(`object '${this.name}' is once per parent: extend with it`);
         }
 
@@ -4192,10 +4228,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         return {
             object: this,
+            input: this.host,
             by: options.by,
             label: options.label,
             types,
-            with: present(this.parent, "an attachment's nesting").with,
+            with: this.parent?.with ?? [],
         };
     }
 
@@ -4500,7 +4537,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Decide whether objects of another type attach to these objects. */
     attaches(child: ObjectType): boolean {
         return (
-            this.attachments.some((attachment) => child.same(attachment.object)) ||
+            this.attachments.some(({ object }) => object.isAttachment && child.same(object)) ||
             (child.table === textChunkTable && this.text.length > 0)
         );
     }
@@ -4795,6 +4832,39 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const isOptional = target === "object" || schema.isOptional(written);
 
         return isOptional ? declared.exactOptional() : declared;
+    }
+
+    /** Describe an object input as a reference or an identifier. */
+    static #targetInput(
+        input: ActionInput,
+        target: StackTarget | undefined,
+        isReference: boolean,
+    ): ActionInput {
+        // keep a plain input
+        const { name, label, presence, isNullable } = input;
+        if (target === undefined || target === "subject") {
+            return input;
+        }
+        // take an identifier
+        else if (target !== "object" && !isReference) {
+            const type = { kind: "text", form: "identifier", identity: target.identity } as const;
+
+            return new ActionInput({ name, label, presence, isNullable, type });
+        }
+
+        // take a reference
+        const types = target === "object" ? "any" : [target.typeReference];
+        const type = {
+            kind: "object",
+            types,
+            source: "picked",
+            where: undefined,
+            within: undefined,
+            under: undefined,
+            initial: undefined,
+        } as const;
+
+        return new ActionInput({ name, label, presence, isNullable, type });
     }
 
     /** The create input fields beyond reference fields whose schemas declare what they refer to. */
@@ -5449,7 +5519,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         ObjectType.#requireIndexes(type);
         ObjectType.#requireOwner(type);
         ObjectType.#requireStorage(type, definition, type.traits);
-        ObjectType.#requireRowSharing(type);
         ObjectType.#requireRoutes(type);
         ObjectType.#requireLabels(type);
 
@@ -5489,18 +5558,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 );
             }
             routes.set(key, name);
-        }
-    }
-
-    /** Refuse sharing methods on a partitioned scope, whose access lives in its partition. */
-    static #requireRowSharing(type: ObjectType): void {
-        const isSharing = Object.values(type.methods).some((declared) =>
-            SHARING_KINDS.has(declared.kind),
-        );
-        if (type.isPartition && isSharing) {
-            throw new TypeError(
-                `object '${type.name}' must share a partitioned scope through its relationships`,
-            );
         }
     }
 
@@ -6197,7 +6254,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 add: definition.nested.add,
                 delete: definition.nested.delete ?? "cascade",
                 with: definition.nested.with ?? [],
-                on: definition.nested.on,
             }
         );
     }
@@ -6205,22 +6261,27 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Attach each trait's attachment types to the durable types with that trait. */
     static compose(types: readonly ObjectType[]): ObjectType[] {
         // find the attachment types on a trait
-        const attaching = types.filter((type) => type.parent?.on !== undefined);
+        const attaching = types.filter((type) => type.on !== undefined);
 
         // attach them to each host with the trait
         return types.map((host) => {
             // list the attachments the host takes
             const added = attaching.flatMap((attachment) => {
                 // skip other hosts
-                const on = present(attachment.parent?.on, "an attachment's hosts");
+                const on = present(attachment.on, "an attachment's hosts");
                 const options: unknown = host.declared[on.trait];
                 const isHosted = host.attachments.some((each) => each.object.same(attachment));
                 if (host.storage !== "durable" || options === undefined || isHosted) {
                     return [];
                 }
 
-                // attach by the host's read permission, else the trait's
-                const by = on.by === "read" ? host.reading?.name : TraitPermission.of(options);
+                // attach by the host's read or grant permission, else the trait's
+                const by =
+                    on.by === "read"
+                        ? host.reading?.name
+                        : on.by === "grant"
+                          ? (host.policy.definition.grantedBy ?? undefined)
+                          : TraitPermission.of(options);
                 if (by === undefined) {
                     throw new TypeError(
                         `cannot attach '${attachment.name}' to '${host.name}': it lacks a permission to attach by`,
@@ -6254,8 +6315,10 @@ export interface AttachmentOptions {
 
 /** A type of attachments a host takes. */
 export interface Attachment<Object extends ObjectType = ObjectType> {
-    /** The attachment type, nested in any parent. */
+    /** The attachment type. */
     readonly object: Object;
+    /** The input taking the host. */
+    readonly input: string;
     /** The attachments a host takes with this one. */
     readonly with: readonly Attachment[];
     /** The host permission whose holders attach. */
@@ -6517,14 +6580,10 @@ type TableConfiguration<Definition extends ObjectDefinition, Methods> = {
         TraitMethods<
             NonNullable<Definition["fields"]>,
             DefinedTraits<Definition> & {
-                readonly shareable: Option<Definition, "partition"> extends true
-                    ? undefined
-                    : Option<Definition, "represents"> extends Policy<string, string, true>
-                      ? undefined
-                      : ProvisionedSharingOf<
-                            Option<Definition, "provisioned">,
-                            Option<Definition, "shareable">
-                        >;
+                readonly shareable: ProvisionedSharingOf<
+                    Option<Definition, "provisioned">,
+                    Option<Definition, "shareable">
+                >;
             }
         >;
     readonly permissions: DefinedPermissions<Definition> | ManagerPermissionOf<Definition, Methods>;
@@ -6607,7 +6666,6 @@ export type TraitMethods<
     TemplatedMethodMap<TraitOf<Traits, "templated">> &
     ControlledMethodMap<TraitOf<Traits, "controlled">> &
     MoveMethodMap<Fields, TraitOf<Traits, "nested">, TraitOf<Traits, "orderable">> &
-    ShareableMethodMap<SharingGateOf<TraitOf<Traits, "shareable">>> &
     SuspendableMethodMap<TraitPermissionOf<TraitOf<Traits, "suspendable">>> &
     VerifiableMethodMap<TraitOf<Traits, "verifiable">> &
     FencingMethodMap<TraitPermissionOf<TraitOf<Traits, "fencing">>> &

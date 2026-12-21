@@ -1,7 +1,7 @@
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { users, userName } from "../../tests/fixture/user.ts";
-import { expect, expectTypeOf, onTestFinished, single, test, refusal } from "@destack/test";
+import { expect, onTestFinished, single, test, refusal } from "@destack/test";
 import {
     AccessContext,
     accessGrant,
@@ -607,18 +607,16 @@ test("make principals partitions", () => {
         (method) => ({ create: method.create({ permission: "manage" }) }),
     );
 
-    // inherit the partition on the policy and the type, which then shares through its relationships alone, in its type as well
-    expectTypeOf(partitioned.methods).not.toHaveProperty("grant");
-    expectTypeOf(shared.methods).toHaveProperty("grant");
+    // inherit the partition on the policy and the type, which shares like a row
     expect({
         partitioned: [
             partitioned.policy.definition.partition,
             partitioned.isPartition,
             Object.keys(partitioned.methods).toSorted(),
         ],
-        shared: [shared.policy.definition.partition, shared.isPartition, "grant" in shared.methods],
+        shared: [shared.policy.definition.partition, shared.isPartition, shared.has(shareable)],
     }).toEqual({
-        partitioned: [true, true, ["attach", "create", "detach", "get", "invite", "list", "undo"]],
+        partitioned: [true, true, ["attach", "create", "detach", "get", "list", "undo"]],
         shared: [undefined, false, true],
     });
 });

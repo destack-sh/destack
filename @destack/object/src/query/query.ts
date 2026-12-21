@@ -133,7 +133,9 @@ export class RelationGraph {
         // note each host's attachment types and text chunks under its table
         const tabled = Map.groupBy(this.#listable, (type) => RelationGraph.#table(type));
         for (const host of this.#listable) {
-            const attached = host.attachments.map((attachment) => attachment.object);
+            const attached = host.attachments.flatMap(({ object }) =>
+                object.isAttachment ? [object] : [],
+            );
             const taken = host.text.length > 0 ? [...attached, textChunk] : attached;
             for (const type of taken.flatMap(
                 (each) => tabled.get(RelationGraph.#table(each)) ?? [],
@@ -492,7 +494,9 @@ export class RelationGraph {
 
         // read the tables the type takes as attachments, the text chunks with its text
         const attached = new Set(
-            object.attachments.map((attachment) => RelationGraph.#table(attachment.object)),
+            object.attachments.flatMap(({ object: attachment }) =>
+                attachment.isAttachment ? [RelationGraph.#table(attachment)] : [],
+            ),
         );
         if (object.text.length > 0) {
             attached.add(RelationGraph.#table(textChunk));
@@ -574,7 +578,7 @@ export class RelationGraph {
             (type) =>
                 declared.length === 0 ||
                 declared.some((each) =>
-                    each instanceof Policy ? type.policy === each : type.same(each),
+                    each instanceof Policy ? type.policy.same(each) : type.same(each),
                 ),
         );
     }

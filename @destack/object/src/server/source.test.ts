@@ -1,4 +1,5 @@
 import { EVERY_SCOPE } from "../method/kind.ts";
+import { relationship } from "../access/relationship.ts";
 import { TaskGroup } from "@destack/environment";
 import { Health } from "./health.ts";
 import { worldTelemetry } from "../test/world.ts";
@@ -1638,7 +1639,7 @@ async function serveTasks(world: Environment) {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([task, team, remark, taskVersion, folder]),
+        servers: serversOf([task, team, remark, taskVersion, folder, relationship]),
         callKey: testCallKey,
         events: await testEvents(database, world),
         origin: {
@@ -1652,7 +1653,7 @@ async function serveTasks(world: Environment) {
         signal: controller.signal,
     });
     const execute = async <
-        Object extends typeof task | typeof team,
+        Object extends typeof task | typeof team | typeof relationship,
         Name extends CallableName<Object>,
     >(
         caller: Identifier<"user">,
@@ -1715,8 +1716,8 @@ test("follow visible tasks", async () => {
 
     // select the task a grant relates the caller to
     const viewer = principal.user.reference("universe", users.grace);
-    const shared = await execute(users.frank, task, "grant", {
-        id: first,
+    const shared = await execute(users.frank, relationship, "create", {
+        object: task.reference(spaceId, first),
         requestId: RequestId.create(world),
         relation: "viewer",
         subject: viewer,
@@ -1765,10 +1766,9 @@ test("follow visible tasks", async () => {
     expect(await next()).toEqual([[false, "delete", undefined, undefined]]);
 
     // leave the task once the grant is revoked
-    await execute(users.frank, task, "revoke", {
-        id: first,
+    await execute(users.frank, relationship, "delete", {
+        id: shared.id,
         requestId: RequestId.create(world),
-        relationshipId: shared.id,
     });
     expect(await next()).toEqual([[false, "delete", undefined, undefined]]);
 });
@@ -1796,16 +1796,16 @@ test("follow team grants", async () => {
                 ),
             ),
     );
-    const shared = await execute(users.frank, task, "grant", {
-        id: first,
+    const shared = await execute(users.frank, relationship, "create", {
+        object: task.reference(spaceId, first),
         requestId: RequestId.create(world),
         relation: "viewer",
         subject: { ...team.reference(spaceId, teamId), relation: "member" },
     });
 
     // select the task once the caller joins the team, only a relationship on the team
-    const joined = await execute(users.frank, team, "grant", {
-        id: teamId,
+    const joined = await execute(users.frank, relationship, "create", {
+        object: team.reference(spaceId, teamId),
         requestId: RequestId.create(world),
         relation: "member",
         subject: principal.user.reference("universe", users.grace),
@@ -1813,25 +1813,23 @@ test("follow team grants", async () => {
     expect(await next()).toEqual([[false, "insert", "First", undefined]]);
 
     // drop the task once the team's grant is revoked
-    await execute(users.frank, task, "revoke", {
-        id: first,
+    await execute(users.frank, relationship, "delete", {
+        id: shared.id,
         requestId: RequestId.create(world),
-        relationshipId: shared.id,
     });
     expect(await next()).toEqual([[false, "delete", undefined, undefined]]);
 
     // select it again through a new team grant, and drop it once the caller leaves the team
-    await execute(users.frank, task, "grant", {
-        id: first,
+    await execute(users.frank, relationship, "create", {
+        object: task.reference(spaceId, first),
         requestId: RequestId.create(world),
         relation: "viewer",
         subject: { ...team.reference(spaceId, teamId), relation: "member" },
     });
     expect(await next()).toEqual([[false, "insert", "First", undefined]]);
-    await execute(users.frank, team, "revoke", {
-        id: teamId,
+    await execute(users.frank, relationship, "delete", {
+        id: joined.id,
         requestId: RequestId.create(world),
-        relationshipId: joined.id,
     });
     expect(await next()).toEqual([[false, "delete", undefined, undefined]]);
 });
@@ -1844,8 +1842,8 @@ test("drop expired grants", async () => {
     const { execute, next, first } = await serveTasks(world);
 
     // select a task through a grant that expires shortly
-    await execute(users.frank, task, "grant", {
-        id: first,
+    await execute(users.frank, relationship, "create", {
+        object: task.reference(spaceId, first),
         requestId: RequestId.create(world),
         relation: "viewer",
         subject: principal.user.reference("universe", users.grace),
@@ -1885,7 +1883,7 @@ test("follow a scope's chain in process", async () => {
     expect({
         owners,
         titles: notes.items.map((entry) => entry.title),
-    }).toEqual({ owners: [{ subject: users.ada, role: Role.OWNER }], titles: ["Bread"] });
+    }).toEqual({ owners: [{ subject: users.ada, role: Role.OWNER.id }], titles: ["Bread"] });
 });
 
 test("follow a type after another at a chained home", async () => {

@@ -66,7 +66,6 @@ test("ask reviewers as one set", async () => {
         .as(alice)
         .client(objectPackage)
         .relationship.create({
-            scope,
             object: note.reference(scope, id),
             relation: "reviewer",
             subject: bob,

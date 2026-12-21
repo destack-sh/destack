@@ -13,6 +13,7 @@ import { TestCaller } from "../../src/test/caller.ts";
 import { space } from "../../src/test/space.ts";
 import { TestObjectStore, testBuiltin, worldTelemetry } from "../../src/test/index.ts";
 import { implementPackage } from "../../src/server/implementation.ts";
+import objectPackage from "../../src/package.ts";
 import type { CapturedException } from "@destack/telemetry/test";
 import type { Environment } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
@@ -51,7 +52,10 @@ export async function serveNotes(
 ) {
     // store and serve the space's notes, public to anyone
     const objects = await TestObjectStore.open({
-        packages: [await testBuiltin(implementPackage(notesPackage, {}))],
+        packages: [
+            await testBuiltin(implementPackage(objectPackage, {})),
+            await testBuiltin(implementPackage(notesPackage, {})),
+        ],
         scope: space.reference(Scope.universe.id, spaceId),
         ...options,
     });
@@ -79,6 +83,7 @@ export async function serveNotes(
 
     return {
         connect: (user: Identifier<"user">) => objects.as(user).client(notesPackage),
+        access: (user: Identifier<"user">) => objects.as(user).client(objectPackage),
         procedures: (user: Identifier<"user">) => objects.as(user).procedures(notesPackage),
         connection,
         websocket,

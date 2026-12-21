@@ -7,6 +7,7 @@ import { expect, refusal, test, onTestFinished } from "@destack/test";
 import { TestDatabase } from "@destack/db/test";
 import { type Identifier, present, schema } from "@destack/schema";
 import { type ObjectConnection } from "../client/index.ts";
+import { role } from "../access/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import {
     ObjectAppearance,
@@ -345,9 +346,8 @@ test("keep imported numbers", async () => {
         permissions: [issue.permission("manage")],
     });
     await client.relationship.create({
-        ...scoped(),
         object: space.reference(Scope.universe.id, spaceId),
-        role: planner.id,
+        role: role.reference(planner.scope, planner.id),
         subject: principal.user.reference(Scope.universe.id, users.bob),
     });
     const bob = objects.as(users.bob).client(issuesPackage);

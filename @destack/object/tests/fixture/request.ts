@@ -24,7 +24,7 @@ export async function request<Type extends ObjectType, Name extends CallableName
     const call: Call<MethodOutput<Type, Name>> = {
         type: object.typeReference,
         method: name,
-        input: { ...rest, ...object.in(scope) },
+        input: { ...rest, ...object.scoped(name, scope) },
         release: object.package.version,
         edition: 1,
     };

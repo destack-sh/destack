@@ -402,7 +402,9 @@ export type RecordProcedures<Object extends ObjectType, Declaration extends Meth
     custom: Procedure<
         CustomSchema<
             (NonNullable<Declaration["target"]> extends "scope"
-                ? ScopeFields<Object>
+                ? [NonNullable<Declaration["locate"]>] extends [never]
+                    ? ScopeFields<Object>
+                    : {}
                 : TargetFields<Object>) &
                 (Declaration["mutates"] extends false ? {} : ReplayFields<Object>),
             Declaration["input"]

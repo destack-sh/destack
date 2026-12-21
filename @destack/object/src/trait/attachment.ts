@@ -24,9 +24,12 @@ export const attachments: TraitBehavior<readonly Attachment[]> = {
             .flatMap((attachment) => [attachment, ...attachment.with])
             .flatMap((attachment) => attachment.object.capabilities()),
     table: (options, object) => {
-        // select durable attachments hosted by this type
+        // select durable attachments nested under this type
         const hosted = { parentPackageId: object.packageId, parentType: object.name };
-        const durable = options.filter((attachment) => attachment.object.storage === "durable");
+        const durable = options.filter(
+            (attachment) =>
+                attachment.object.storage === "durable" && attachment.object.isAttachment,
+        );
 
         // delete attachments with their host
         return {
@@ -50,9 +53,10 @@ export const attachments: TraitBehavior<readonly Attachment[]> = {
         };
     },
     policy: (options, object, permissions) => {
-        // derive each attachment's add permission
+        // derive each nested attachment's add permission
+        const nested = options.filter((attachment) => attachment.object.isAttachment);
         const attaching: Record<string, AccessExpression> = {};
-        for (const attachment of options) {
+        for (const attachment of nested) {
             const add = present(attachment.object.parent, "an attachment's nesting").add;
             const plural = attachment.object.plural;
             // refuse a permission the host lacks
@@ -97,7 +101,7 @@ export const attachments: TraitBehavior<readonly Attachment[]> = {
         return {
             permissions: attaching,
             sets: isGranting ? [installedPackage] : [],
-            contributes: options.map((attachment) => ({
+            contributes: nested.map((attachment) => ({
                 policy: attachment.object.policy,
                 relation: "parent",
             })),

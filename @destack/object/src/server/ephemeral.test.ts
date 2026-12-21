@@ -31,6 +31,7 @@ import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { Environment, TaskGroup } from "@destack/environment";
 import objectPackage from "../package.ts";
+import { relationship } from "../access/relationship.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "./store.ts";
 import { testLocal } from "../test/server.ts";
@@ -140,7 +141,7 @@ const profile = defineObject(
 /** The package serving the boards, profiles and presence. */
 const boardsPackage = definePackage({
     ...testIdentity,
-    objects: [presence, board, profile],
+    objects: [presence, board, profile, relationship],
 });
 
 test("refuse ephemeral creator relations", () => {
@@ -176,8 +177,8 @@ test("share presence across instances", async () => {
 
         // let the owner share a board, and follow every durable type of the space beside presence
         const plans = await east.call(users.alice, board, "create", {});
-        const shared = await east.call(users.alice, board, "grant", {
-            id: plans.id,
+        const shared = await east.call(users.alice, relationship, "create", {
+            object: board.reference(spaceId, plans.id),
             relation: "viewer",
             subject: principal.user.reference("universe", users.bob),
         });
@@ -262,10 +263,7 @@ test("share presence across instances", async () => {
             .from(presence.table);
 
         // hide the board's presence from the viewer once the owner revokes it
-        await east.call(users.alice, board, "revoke", {
-            id: plans.id,
-            relationshipId: shared.id,
-        });
+        await east.call(users.alice, relationship, "delete", { id: shared.id });
         await until(simulation, seen, (rows) => rows.length === 0);
         expect(held).toEqual([{ id: viewing.id }]);
     })();
@@ -279,8 +277,8 @@ test("change many presences", async () => {
 
     // let the owner share a board, both users editing on it through their clients
     const plans = await east.call(users.alice, board, "create", {});
-    await east.call(users.alice, board, "grant", {
-        id: plans.id,
+    await east.call(users.alice, relationship, "create", {
+        object: board.reference(spaceId, plans.id),
         relation: "viewer",
         subject: principal.user.reference("universe", users.bob),
     });
@@ -319,8 +317,8 @@ test("follow presence across clients", async () => {
     await (async () => {
         const { east, west } = await serveBoards(world);
         const plans = await east.call(users.alice, board, "create", {});
-        await east.call(users.alice, board, "grant", {
-            id: plans.id,
+        await east.call(users.alice, relationship, "create", {
+            object: board.reference(spaceId, plans.id),
             relation: "viewer",
             subject: principal.user.reference("universe", users.bob),
         });
@@ -365,8 +363,8 @@ test("find presence by its parent", async () => {
     await (async () => {
         const { east, west } = await serveBoards(world);
         const plans = await east.call(users.alice, board, "create", {});
-        await east.call(users.alice, board, "grant", {
-            id: plans.id,
+        await east.call(users.alice, relationship, "create", {
+            object: board.reference(spaceId, plans.id),
             relation: "viewer",
             subject: principal.user.reference("universe", users.bob),
         });
@@ -456,8 +454,8 @@ test("deliver events to new readers", async () => {
         const received = bob.client.$broadcasts(board, plans.id, listening.signal).next();
 
         // grant him the board and deliver her reaction once his replicas have it and follow its events
-        await east.call(users.alice, board, "grant", {
-            id: plans.id,
+        await east.call(users.alice, relationship, "create", {
+            object: board.reference(spaceId, plans.id),
             relation: "viewer",
             subject: principal.user.reference("universe", users.bob),
         });
@@ -478,8 +476,8 @@ test("count live viewers", async () => {
         await simulation.jump(simulation.clock.now() + 1);
         const notes = await east.call(users.alice, board, "create", {});
         for (const shared of [plans, notes]) {
-            await east.call(users.alice, board, "grant", {
-                id: shared.id,
+            await east.call(users.alice, relationship, "create", {
+                object: board.reference(spaceId, shared.id),
                 relation: "viewer",
                 subject: principal.user.reference("universe", users.bob),
             });
