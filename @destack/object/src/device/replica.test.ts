@@ -644,7 +644,7 @@ test("describe a hit of a type the device lacks", async () => {
         client.$objects.value.map((object) => object.name).toSorted(),
         await storage.database.select({ id: notebook.table.id }).from(notebook.table),
         worldTelemetry(environment).exceptions(),
-    ]).toEqual([["edit", "note", "notebook"], [], []]);
+    ]).toEqual([["edit", "note", "notebook", "space"], [], []]);
 });
 
 test("open another scope over a party", async () => {
@@ -749,7 +749,7 @@ test("declare described types through the device", async () => {
         after: after.map((row) => row["title"]),
     }).toEqual({
         types: ["edit", "note", "notebook"],
-        held: ["draft", "edit", "note", "notebook"],
+        held: ["draft", "edit", "note", "notebook", "space"],
         isDescribed: true,
         before: [],
         after: ["Packing list"],
@@ -794,12 +794,13 @@ test("declare a type with its package's types", async () => {
     const described = present(types["notebook"], "the described notebook");
     await tab.$declare([described.typeReference]);
 
-    // hold the notes package's types beside the drafts
+    // hold the notes package's types and their space beside the drafts
     expect(tab.$objects.value.map((each) => each.name).toSorted()).toEqual([
         "draft",
         "edit",
         "note",
         "notebook",
+        "space",
     ]);
 });
 
@@ -1770,8 +1771,8 @@ test.for([{ followers: "kept" }, { followers: "dropped" }] as const)(
         await second.$call(reloaded, "create", { name: "Travel" });
         const names = await second.$collection(reloaded).findMany().subscribe().read();
         expect({ declared, redeclared, names: names.map((row) => row["name"]) }).toEqual({
-            declared: ["draft", "edit", "note", "notebook"],
-            redeclared: ["draft", "edit", "note", "notebook"],
+            declared: ["draft", "edit", "note", "notebook", "space"],
+            redeclared: ["draft", "edit", "note", "notebook", "space"],
             names: ["Travel"],
         });
     },

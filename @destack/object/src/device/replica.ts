@@ -707,32 +707,20 @@ export class DeviceReplica<
             return;
         }
 
-        // declare those the store's clients lack, using the pool before asking the scope's home
+        // ask the scope's home to describe them with the types it declares beside them
         const base = this.#base ?? this;
         const pool = base.#pool;
-        const missing = lacking.filter(
-            (reference) => !pool.objects.has(sync.ObjectTypeReference.key(reference)),
-        );
-        if (missing.length > 0) {
-            const described = await this.#remote.types(this.$scope, missing, this.#closing.signal);
-            pool.declare(
-                described.filter((each) => !pool.objects.has(ObjectDescription.key(each))),
-            );
-        }
-        const asked = lacking.map((reference) => {
-            const key = sync.ObjectTypeReference.key(reference);
+        const described = await this.#remote.types(this.$scope, lacking, this.#closing.signal);
+        pool.declare(described.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
 
-            return present(pool.objects.get(key), `the type ${key}`);
-        });
-
-        // serve them with the other types of their packages
-        const packages = new Set(asked.map((type) => type.package.id));
-        const siblings = [...pool.objects.values()].filter(
-            (type) => packages.has(type.package.id) && !asked.includes(type),
-        );
-        const declared = [...asked, ...siblings].filter(
-            (type) => !known.has(sync.ObjectTypeReference.key(type.typeReference)),
-        );
+        // serve the asked and described types the client lacks
+        const keys = new Set([
+            ...lacking.map((reference) => sync.ObjectTypeReference.key(reference)),
+            ...described.map((each) => ObjectDescription.key(each)),
+        ]);
+        const declared = [...keys]
+            .filter((key) => !known.has(key))
+            .map((key) => present(pool.objects.get(key), `the type ${key}`));
         await this.#apply(declared);
     }
 

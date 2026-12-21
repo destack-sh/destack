@@ -274,17 +274,17 @@ export class ChannelReplica<
         described: readonly ObjectDescription[],
         references: readonly ObjectTypeReference[],
     ): void {
-        // take the types the tab lacks, with the other described types of their packages
+        // take the referenced and described types the tab lacks
         const held = new Set(
             this.$objects.value.map((object) => ObjectTypeReference.key(object.typeReference)),
         );
-        const packages = new Set(references.map((each) => each.packageId));
-        const siblings = described
-            .filter((each) => packages.has(each.package.id))
-            .map((each) => ({ packageId: each.package.id, type: each.name }));
+        const describedReferences = described.map((each) => ({
+            packageId: each.package.id,
+            type: each.name,
+        }));
         const lacking = [
             ...new Map(
-                [...references, ...siblings].map(
+                [...references, ...describedReferences].map(
                     (each) => [ObjectTypeReference.key(each), each] as const,
                 ),
             ).values(),
