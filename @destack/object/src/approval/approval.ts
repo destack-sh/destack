@@ -25,8 +25,8 @@ import { argument, plural, t } from "@destack/locale";
 /** The longest comment an approver writes with a decision, a review summary's worth. */
 const COMMENT_LENGTH = 4000;
 
-/** The states of an approval: asked, approved or rejected. */
-export const APPROVAL_STATES = ["requested", "approved", "rejected"] as const;
+/** The states of an approval. */
+export const APPROVAL_STATES = ["requested", "approved", "rejected", "withdrawn"] as const;
 
 /** The state of an approval, and the decision of several. */
 export type ApprovalState = (typeof APPROVAL_STATES)[number];
@@ -41,10 +41,10 @@ export const approval = defineObject(
         fields: {
             /** The principal or subject set asked to decide, as GitHub asks a person or a team. */
             approver: field.subject().open(),
-            /** Whether the approver has yet to decide, approved, or rejected. */
+            /** Where the decision stands. */
             state: field.state({
                 initial: "requested",
-                final: ["approved", "rejected"],
+                final: ["approved", "rejected", "withdrawn"],
                 transitions: {
                     approve: {
                         from: ["requested", "rejected"],
@@ -59,6 +59,11 @@ export const approval = defineObject(
                     request: {
                         from: ["approved", "rejected"],
                         to: "requested",
+                        permission: "request",
+                    },
+                    withdraw: {
+                        from: ["requested"],
+                        to: "withdrawn",
                         permission: "request",
                     },
                 },

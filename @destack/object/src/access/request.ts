@@ -132,6 +132,22 @@ export const grantRequest = defineObject(
 
             return row;
         },
+        withdraw: async (context, next) => {
+            // withdraw its open approvals
+            const asked = await context.read(approval.table).findMany({
+                where: {
+                    scope: context.scope,
+                    parent: { id: context.target.id },
+                    state: "requested",
+                },
+            });
+            await context.mutate(
+                context.self,
+                asked.map((row) => approval.call("withdraw", approval.target(row))),
+            );
+
+            return await next();
+        },
         approve: async (context, next) => {
             // require the approvals, then grant
             const request = new GrantRequest(context.target);

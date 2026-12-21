@@ -147,7 +147,7 @@ test("grant an agent's ask once approved", async () => {
 });
 
 test("withdraw a request before decision", async () => {
-    // ask alice, withdraw, then approve
+    // approve after a withdraw
     const fixture = await openApprovals();
     const id = await fixture.write();
     const scope = fixture.served.scope;
@@ -165,12 +165,17 @@ test("withdraw a request before decision", async () => {
         id: RequestId.create(fixture.environment),
         calls: [grantRequest.call("withdraw", { scope: alice.id, id: request })],
     });
-    await fixture.decide(alice, pending, "approve");
+    const late = await refusal(fixture.decide(alice, pending, "approve"));
 
-    // expect the request withdrawn and the grant unchanged
+    // expect the approval refused
     const after = await fixture.acting(alice, agent);
-    expect([await stateOf(fixture, fixture.universal, request), after.permissions]).toEqual([
+    expect([await stateOf(fixture, fixture.universal, request), late, after.permissions]).toEqual([
         "withdrawn",
+        [
+            "PRECONDITION_FAILED",
+            "TRANSITION_BLOCKED",
+            "cannot 'approve' approval: 'state' is 'withdrawn'",
+        ],
         [
             { permission: grantRequest.permission("open"), scope: alice.id },
             { permission: grantRequest.permission("withdraw"), scope: alice.id },
