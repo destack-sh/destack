@@ -2,7 +2,7 @@ import { argument, plural, t } from "@destack/locale";
 import { none } from "@destack/access";
 import { defineAction, defineObject, field } from "@destack/object";
 import { Scope } from "@destack/sync";
-import { schema } from "@destack/schema";
+import { JsonValue, schema } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { present } from "@destack/schema";
 import { Button } from "../button/index.ts";
@@ -410,6 +410,68 @@ test("toast a failed action", async () => {
         toasts: ["“Archive” did not work"],
         reported: [broken],
     });
+});
+
+/** A sketch, which deletes for good. */
+const sketch = defineObject(
+    {
+        name: "sketch",
+        plural: "sketches",
+        title: t`${plural(argument("count"), { one: "sketch", other: "sketches" })}`,
+        scope: Scope.universe.id,
+        fields: { title: field.string(schema.string()).labeled(t`title`) },
+    },
+    (method) => ({ delete: method.delete() }),
+);
+
+/** A board, whose deletion leaves its sketches. */
+const board = defineObject(
+    {
+        name: "board",
+        plural: "boards",
+        title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
+        scope: Scope.universe.id,
+        fields: { title: field.string(schema.string()).labeled(t`title`) },
+    },
+    (method) => ({ delete: method.delete({ description: t`Its sketches stay.` }) }),
+);
+
+test("describe a removal before it runs", async () => {
+    // confirm each type's deletion, cancelling it
+    stubPopovers();
+    const actions = new ActionRegistry();
+    render(
+        () => {
+            onCleanup(actions.handle(board.action("delete"), { run: () => undefined }));
+            onCleanup(actions.handle(sketch.action("delete"), { run: () => undefined }));
+
+            return <ActionDialog />;
+        },
+        { actions },
+    );
+    flush();
+    const describe = async (type: typeof sketch | typeof board) => {
+        const remove = type.action("delete");
+        actions.start(
+            remove,
+            null,
+            JsonValue.object(remove.on([type.policy.reference(Scope.universe.id, "one")])),
+        );
+        await wait(0);
+        flush();
+        const text = document.querySelector("[data-slot=alert-dialog-description]")?.textContent;
+        document.querySelector<HTMLButtonElement>("[data-slot=alert-dialog-cancel]")?.click();
+        await wait(0);
+        flush();
+
+        return text;
+    };
+
+    // expect the board's own description, and the default for the sketch
+    expect([await describe(board), await describe(sketch)]).toEqual([
+        "Its sketches stay.",
+        "You cannot undo this.",
+    ]);
 });
 
 /** Read the popover a form shows in. */

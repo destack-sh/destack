@@ -675,6 +675,9 @@ function ActionConfirm(properties: {
     const given = target === undefined ? undefined : values[target];
     const count = Array.isArray(given) ? given.length : 1;
 
+    // read the method's description
+    const description = action.call?.object.method(action.call.method).description;
+
     return (
         <AlertDialog
             open={properties.prompt.isOpen()}
@@ -691,7 +694,8 @@ function ActionConfirm(properties: {
                     </AlertDialogTitle>
                     <AlertDialogDescription>
                         {locale().render(
-                            t`${plural(count, { one: "You cannot undo this.", other: "This affects # items. You cannot undo this." })}`,
+                            description ??
+                                t`${plural(count, { one: "You cannot undo this.", other: "This affects # items. You cannot undo this." })}`,
                         )}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
