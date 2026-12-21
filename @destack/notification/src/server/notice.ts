@@ -10,6 +10,7 @@ import {
     Property,
     type ResultOf,
     revision,
+    Shareable,
     textChunk,
 } from "@destack/object";
 import { Mention } from "@destack/object/markdown";
@@ -175,6 +176,13 @@ async function notify(
     const titled = (subject: Subject) =>
         present(titles.get(Subject.key(subject)), `the title of '${subject.id}'`);
 
+    // read the role a share grants
+    const granted = session.share?.after;
+    const role =
+        granted !== null && granted !== undefined && Shareable.isRole(granted)
+            ? granted
+            : undefined;
+
     // subscribe the author, and read their title
     const author = Subject.object(session.caller);
     const actorTitle = await readTitle(call, author);
@@ -232,10 +240,22 @@ async function notify(
         const isQuoted = session.kind === "create" || audience.kind === "mentioned";
         const text = isQuoted ? passage : "";
         const change = (locale: Localization) => ({ title: title(locale), text });
-        const body = (locale: Localization) =>
-            text === ""
-                ? lines.map((line) => type.render(line, properties, locale, titled)).join(", ")
-                : text;
+        const body = (locale: Localization) => {
+            // quote the passage
+            if (text !== "") {
+                return text;
+            }
+            // tell a share's recipient their role
+            else if (audience.kind === "shared" && role !== undefined) {
+                return locale.render(Shareable.titles[role]);
+            }
+            // list the change's lines
+            else {
+                return lines
+                    .map((line) => type.render(line, properties, locale, titled))
+                    .join(", ");
+            }
+        };
         const groups = Map.groupBy(recipients, (entry) => `${entry.reason}:${entry.thread}`);
         for (const entries of groups.values()) {
             const { reason, thread } = present(entries[0], "a group's first person");

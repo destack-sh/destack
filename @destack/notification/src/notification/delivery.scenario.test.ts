@@ -327,11 +327,7 @@ test("collect summaries", async () => {
         await settled(drafted),
     ]).toEqual([
         [
-            [
-                "erin@example.test",
-                "alice shared Launch plan with you",
-                "shared with erin as viewer",
-            ],
+            ["erin@example.test", "alice shared Launch plan with you", "Can view"],
             ["erin@example.test", "Scheduled summary", "1 change"],
         ],
         [["sent", "Synced"]],
@@ -398,7 +394,7 @@ test("translate emails and summaries", async () => {
         3,
         [
             // NOTE #Broken: lines stay English, test builds lack engine catalogs (NOTICE-LINE-CATALOGS)
-            ["alice hat Launch plan mit dir geteilt", "shared with erin as viewer"],
+            ["alice hat Launch plan mit dir geteilt", "Can view"],
             ["Dokument geändert", "edited document"],
             ["Geplante Zusammenfassung", "1 Änderung"],
         ],
