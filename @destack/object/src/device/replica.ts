@@ -892,13 +892,27 @@ export class DeviceReplica<
             return;
         }
 
-        // read the descriptions, or none when one has another format: they refer to each other
-        const read = stored.flatMap((row) => {
+        // read the descriptions
+        const rows = stored.flatMap((row) => {
             const description = ObjectDescription.safeParse(row.description).data;
 
             return description === undefined ? [] : [{ ...row, description }];
         });
-        const rows = read.length === stored.length ? read : [];
+
+        // drop every type and follow when one is unsupported
+        if (rows.length < stored.length) {
+            await this.$database.transaction(async (transaction) => {
+                await transaction.delete(typeDeclaration).where(eq(typeDeclaration.scope, scope));
+                await transaction.delete(shapeFollower).where(eq(shapeFollower.scope, scope));
+                await transaction.delete(replicaRequest).where(eq(replicaRequest.scope, scope));
+            });
+            this.#instruments.log.info("destack.client.undeclared", {
+                "destack.scope.id": scope,
+                "destack.object.types": stored.map((row) => row.key),
+            });
+
+            return;
+        }
 
         // read the scope's queried types
         const followers = await view.read(shapeFollower).findMany({ where: { scope } });
@@ -948,7 +962,7 @@ export class DeviceReplica<
             ),
         );
         const live = rows.filter((row) => keys.has(row.key));
-        const stale = stored.filter((row) => !keys.has(row.key));
+        const stale = rows.filter((row) => !keys.has(row.key));
 
         // log the live and stale declarations
         this.#instruments.log.debug("destack.client.redeclared", {

@@ -7,6 +7,6 @@ export const typeDeclaration = defineTable("type_declaration", {
     scope: text("scope").primaryKey(),
     /** The type's reference key. */
     key: text("key").primaryKey(),
-    /** The type's description as its build wrote it, which a later build may not read. */
+    /** The type's description in its build's format. */
     description: json("description", schema.jsonObject()).notNull(),
 });
