@@ -3,6 +3,8 @@ import type { IconName } from "@destack/icon";
 import { state } from "@destack/theme/state";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import type { SwatchName } from "@destack/style";
+import { swatches } from "@destack/theme/swatch";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
@@ -31,7 +33,7 @@ import { CollapsibleIndicator, CollapsibleTrigger } from "../collapsible/index.t
 import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 import { Icon } from "../icon/index.ts";
-import { icons } from "../icon/icons.stylex.ts";
+import { icons, weights } from "../icon/icons.stylex.ts";
 import { KbdShortcut } from "../kbd/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { Input, type InputProperties } from "../input/index.ts";
@@ -51,8 +53,27 @@ const FNV_OFFSET = 2_166_136_261;
 /** The 32-bit FNV-1a prime, which mixes each character into the hash. */
 const FNV_PRIME = 16_777_619;
 
+/** The share of a plate an icon on it fills, leaving a ring of its hue around it. */
+const PLATE_ICON = 0.75;
+
 /** The styles of a panel's parts. */
 const styles = style.create({
+    // set an entry's icon on a plate the size of a plain icon, so labels line up
+    plate: {
+        display: "grid",
+        placeItems: "center",
+        flexShrink: 0,
+        inlineSize: icon.base,
+        blockSize: icon.base,
+        borderRadius: radius[1],
+        [icons.size]: `calc(${icon.base} * ${PLATE_ICON})`,
+    },
+    // fill the plate with its hue
+    plateFill: (background: string, foreground: string) => ({
+        backgroundColor: background,
+        color: foreground,
+        [icons.weight]: weights.tile,
+    }),
     header: { display: "flex", flexDirection: "column", gap: space[2], padding: space[2] },
     footer: { display: "flex", flexDirection: "column", gap: space[2], padding: space[2] },
     content: {
@@ -372,6 +393,22 @@ export function PanelMenuItem(
     properties: PanelElementProperties<JSX.LiHTMLAttributes<HTMLLIElement>>,
 ): JSX.Element {
     return renderElement("li", "panel-menu-item", properties, [entryMarker, styles.menuItem]);
+}
+
+/** The properties of an entry's icon plate: its element's, and the hue it fills with. */
+export type PanelMenuIconProperties = PanelElementProperties<
+    JSX.HTMLAttributes<HTMLSpanElement>
+> & {
+    /** The hue the plate fills with, such as a settings pane's. */
+    readonly color: SwatchName;
+};
+
+/** Render an entry's icon on a small plate in its hue, as a settings list marks each pane. */
+export function PanelMenuIcon(properties: PanelMenuIconProperties): JSX.Element {
+    return renderElement("span", "panel-menu-icon", omit(properties, "color"), () => [
+        styles.plate,
+        styles.plateFill(swatches[properties.color].solid, swatches[properties.color].label),
+    ]);
 }
 
 /** Render an entry's button, or its link with `href`. */
