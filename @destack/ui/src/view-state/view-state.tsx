@@ -93,12 +93,10 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
         }
     };
 
-    // sign in again
+    // sign in again on the page, else load it again
     const signIn = () => {
-        if (ViewState.request(properties.failure) === undefined) {
+        if (!consent()) {
             environment.navigation.reload();
-        } else {
-            properties.retry();
         }
     };
 

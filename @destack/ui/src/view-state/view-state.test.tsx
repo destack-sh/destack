@@ -2,6 +2,7 @@ import { Failure } from "@destack/error";
 import { ObjectError } from "@destack/object";
 import { expect, test } from "@destack/test";
 import { ViewMountContext } from "@destack/view";
+import { ViewState } from "@destack/view/declare";
 import { framedMount, render, testBrowser } from "@destack/view/test";
 import { ViewErrored, ViewLoading, ViewStateRoot } from "./index.ts";
 
@@ -94,6 +95,35 @@ test("request what the person lifts on continue", () => {
     expect([container.textContent, consented]).toEqual([
         "Approval requiredAllow the app to continue.Continue",
         ["VIEW_GRANT_DENIED"],
+    ]);
+});
+
+test("sign in again on the page for an ended session", () => {
+    // end the person's session
+    const refusal = Failure.parse({
+        code: "UNAUTHORIZED",
+        reason: "SESSION_UNAUTHENTICATED",
+        domain: "@destack/account",
+        message: "authentication required: the person's grant or sign-in ended",
+    });
+
+    // sign in from the drawn state
+    const consented: (Record<string, string> | undefined)[] = [];
+    const consenting = {
+        ...framedMount(null),
+        consent: (each: Failure) => consented.push(ViewState.request(each)) > 0,
+    };
+    const { container } = render(() => (
+        <ViewMountContext value={() => consenting}>
+            <ViewErrored failure={refusal} retry={() => {}} />
+        </ViewMountContext>
+    ));
+    container.querySelector("button")?.click();
+
+    // ask for a fresh sign-in once
+    expect([container.textContent, consented]).toEqual([
+        "Session endedSign in to continue.Sign in",
+        [{ assurance: "1" }],
     ]);
 });
 
