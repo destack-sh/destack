@@ -21,6 +21,7 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 import { surface } from "@destack/theme/surface";
+import { state } from "@destack/theme/state";
 
 /** The icon of each kind of change, beside its line. */
 const CHANGE_ICONS: Readonly<Record<RevisionLine["kind"], IconName>> = {
@@ -61,6 +62,18 @@ const styles = style.create({
         // flow its words and values into the line
         display: "contents",
         color: color.mutedForeground,
+    },
+    // write a fold as muted text
+    more: {
+        appearance: "none",
+        padding: 0,
+        borderStyle: "none",
+        backgroundColor: "transparent",
+        font: "inherit",
+        color: {
+            default: color.mutedForeground,
+            ":hover": { default: null, [media.hover]: color.foreground },
+        },
     },
     // write a change's field and arrow quieter than its values
     quiet: {
@@ -381,6 +394,16 @@ export function ActivityTime(properties: ActivityElementProperties<HTMLSpanEleme
 /** Render the muted words of a line, such as what someone did. */
 export function ActivityVerb(properties: ActivityElementProperties<HTMLSpanElement>): JSX.Element {
     return renderElement("span", "activity-verb", properties, styles.change);
+}
+
+/** Render a fold's button, such as one that shows more changes. */
+export function ActivityMore(
+    properties: ActivityElementProperties<HTMLButtonElement>,
+): JSX.Element {
+    return renderElement("button", "activity-more", { type: "button", ...properties }, [
+        styles.more,
+        state.focus,
+    ]);
 }
 
 /** Render a value in a line, such as the state a change picked. */
