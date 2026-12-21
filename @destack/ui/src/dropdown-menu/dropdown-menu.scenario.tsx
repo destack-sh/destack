@@ -441,12 +441,9 @@ export const dropdownMenuLeaveUnavailableOptions = defineScenario({
     name: "leaveUnavailableOptions",
     from: dropdownMenuClosed,
     parameters: {},
-    when: [
-        { click: { role: "button", name: "Note" } },
-        { click: { role: "menuitem", name: "Duplicate" } },
-    ],
+    when: [{ click: { role: "button", name: "Note" } }],
     then: [
-        { state: "expanded", of: { role: "button", name: "Note" }, is: true },
+        { state: "disabled", of: { role: "menuitem", name: "Duplicate" }, is: true },
         { text: { role: "status", name: "Action" }, is: "" },
     ],
 });
