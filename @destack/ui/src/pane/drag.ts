@@ -210,11 +210,19 @@ export class PaneDrag {
                 : physical === "start"
                   ? "end"
                   : "start";
-        // leave its bar to its tabs
         const layout = untrack(() => this.group.layout());
+        const pane = PaneLayout.pane(layout, entry.id);
         const bounds = (entry.body() ?? entry.element())?.getBoundingClientRect();
-        if (bounds === undefined || y < bounds.top) {
+        if (bounds === undefined) {
             return undefined;
+        }
+
+        // take a tab on its bar after its last one
+        if (y < bounds.top) {
+            const isLast = pane?.items.at(-1)?.id === operation.item;
+            const isTaken = operation.type !== PANE_TYPE && !isLast;
+
+            return isTaken ? { kind: "side", droppable, side: "middle" } : undefined;
         }
 
         // take what comes near the group's own sides beside every pane, its top below the bars
@@ -232,7 +240,6 @@ export class PaneDrag {
         }
 
         // take a pane's sides and its middle, where that changes something
-        const pane = PaneLayout.pane(layout, entry.id);
         const isOwn =
             operation.type === PANE_TYPE
                 ? operation.item === entry.id
