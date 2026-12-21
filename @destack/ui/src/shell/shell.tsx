@@ -25,9 +25,11 @@ import { Move } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
+import { Timeout } from "@destack/view/primitives/timer";
 import { toggleEnd, toggleStart } from "./actions.ts";
 import { ViewStateRoot } from "../view-state/index.ts";
 import { surface } from "@destack/theme/surface";
+import { transition } from "@destack/theme/motion";
 import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The height of a shell: its host's size container. */
@@ -41,6 +43,9 @@ const SHEET_SHARE = 0.85;
 
 /** The rems under which a shell lays its sides over its content: the theme's medium breakpoint. */
 const NARROW_REMS = 48;
+
+/** How long a pointer rests on a focused shell's start edge before its sheet opens. */
+const EDGE_DELAY = 200;
 
 /** The pixels a key moves a region's edge by, as it moves a line between panes. */
 const KEY_STEP = 16;
@@ -98,7 +103,7 @@ const styles = style.create({
         inlineSize: width.inspector,
         maxInlineSize: `${String(LARGEST_SHARE * 100)}cqw`,
     },
-    // draw a ground under the element below its header's band, edged atop
+    // draw a ground under the element below its header's band
     card: {
         isolation: "isolate",
         // set the page as the ground of the content
@@ -110,20 +115,12 @@ const styles = style.create({
             insetBlock: `${size[3]} 0`,
             insetInline: 0,
             backgroundColor: surfaces.ground,
-            boxShadow: `0 calc(-1 * ${stroke.border}) ${color.border}`,
         },
     },
-    // draw the header line across the sidebar, over its content
-    band: {
-        "::after": {
-            content: "''",
-            position: "absolute",
-            zIndex: 1,
-            pointerEvents: "none",
-            insetBlockStart: size[3],
-            insetInline: 0,
-            blockSize: stroke.border,
-            backgroundColor: color.border,
+    // edge the content's ground atop, under the tabs
+    edged: {
+        "::before": {
+            boxShadow: `0 calc(-1 * ${stroke.border}) ${color.border}`,
         },
     },
     // lay a side region over the content as a sheet in a narrow shell, its column taking no room
@@ -134,6 +131,14 @@ const styles = style.create({
         maxInlineSize: `${String(SHEET_SHARE * 100)}cqw`,
         boxShadow: shadow.overlay,
         "::before": { display: "none" },
+    },
+    // catch a pointer at the start edge of a focused shell, over the content
+    edge: {
+        position: "absolute",
+        zIndex: 1,
+        insetBlock: 0,
+        insetInlineStart: 0,
+        inlineSize: space[2],
     },
     // dim the content under an open sheet, closing the sheet once pressed
     scrim: {
@@ -186,6 +191,12 @@ const sheets = style.create({
     },
 });
 
+/** The slide each region's sheet comes in with, from its own edge. */
+const slides = {
+    start: transition.panelStart,
+    end: transition.panelEnd,
+} as const;
+
 /** The handle of each region, on the edge it moves. */
 const handles = style.create({
     start: {
@@ -233,30 +244,31 @@ export type ShellProperties = ShellElementProperties<HTMLDivElement> & {
 export class ShellState {
     /** How the person arranged the regions. */
     readonly layout: Accessor<ShellLayout>;
-    /** Whether the shell is too narrow to set its regions beside its content. */
-    readonly isNarrow: Accessor<boolean>;
-    /** The region open over the content of a narrow shell, null with none. */
+    /** Where the regions sit: beside the content, or over it as sheets while narrow or focused. */
+    readonly arrangement: Accessor<"beside" | "over">;
+    /** The region open over the content, null with none. */
     readonly sheet: Accessor<PanelRegion | null>;
-    /** Open a region over the content of a narrow shell, or close it with null. */
+    /** Open a region over the content, or close it with null. */
     readonly #setSheet: (region: PanelRegion | null) => void;
     /** Handle the person arranging the regions. */
     readonly #change: (layout: ShellLayout) => void;
 
     /** Read a shell's arrangement from its properties and its width. */
     constructor(properties: ShellProperties, isNarrow: Accessor<boolean>) {
-        // start narrow with every sheet closed
+        // set the regions over the content while narrow or focused, every sheet closed at first
         // NOTE #Incomplete: move the focus into an opened sheet and back once it closes, as drawers do
         const [sheet, setSheet] = createSignal<PanelRegion | null>(null, { ownedWrite: true });
         this.layout = () => properties.layout;
-        this.isNarrow = isNarrow;
+        this.arrangement = () =>
+            isNarrow() || properties.layout.mode === "focus" ? "over" : "beside";
         this.sheet = sheet;
         this.#setSheet = setSheet;
         this.#change = (layout) => properties.onLayoutChange(layout);
     }
 
-    /** Report whether a region is folded away: a closed sheet while narrow, else as arranged. */
+    /** Report whether a region is folded away: a closed sheet over the content, else as set. */
     isFolded(region: PanelRegion): boolean {
-        return this.isNarrow()
+        return this.arrangement() === "over"
             ? this.sheet() !== region
             : ShellLayout.isFolded(this.layout(), region);
     }
@@ -271,10 +283,10 @@ export class ShellState {
         this.#change(ShellLayout.resize(this.layout(), region, length));
     }
 
-    /** Fold a region away, or unfold a folded one, a sheet alone at a time while narrow. */
+    /** Fold a region away, or unfold a folded one, one sheet at a time over the content. */
     toggle(region: PanelRegion): void {
         // open or close the sheet, else fold the region as arranged
-        if (this.isNarrow()) {
+        if (this.arrangement() === "over") {
             this.#setSheet(this.sheet() === region ? null : region);
         } else {
             this.#change(ShellLayout.toggle(this.layout(), region));
@@ -310,6 +322,17 @@ export function Shell(properties: ShellProperties): JSX.Element {
 
     // fold the side regions by their actions
     const shell = new ShellState(properties, isNarrow);
+    const edge = new Timeout();
+
+    // close the sheet once the regions go back beside the content
+    createEffect(
+        () => shell.arrangement(),
+        (arrangement) => {
+            if (arrangement === "beside") {
+                shell.close();
+            }
+        },
+    );
     const actions = useActions();
     onCleanup(actions.handle(toggleStart, { run: () => shell.toggle("start") }));
     onCleanup(actions.handle(toggleEnd, { run: () => shell.toggle("end") }));
@@ -332,9 +355,10 @@ export function Shell(properties: ShellProperties): JSX.Element {
         },
     );
 
-    // make all but an open sheet inert
+    // make all but a narrow shell's open sheet inert
+    const isModal = () => shell.sheet() !== null && properties.layout.mode === "all";
     createEffect(
-        () => [shell.sheet(), element()] as const,
+        () => [isModal() ? shell.sheet() : null, element()] as const,
         ([sheet, root]) => {
             if (sheet === null || root === undefined) {
                 return undefined;
@@ -370,8 +394,26 @@ export function Shell(properties: ShellProperties): JSX.Element {
                                 <>
                                     {properties.children}
 
+                                    {/* Start edge of a focused shell, opening its start once a pointer rests there */}
+                                    <Show
+                                        when={
+                                            properties.layout.mode === "focus" &&
+                                            shell.sheet() === null
+                                        }
+                                    >
+                                        <div
+                                            data-slot="shell-edge"
+                                            aria-hidden="true"
+                                            onPointerEnter={() =>
+                                                edge.set(() => shell.toggle("start"), EDGE_DELAY)
+                                            }
+                                            onPointerLeave={() => edge.clear()}
+                                            {...style.attrs(styles.edge)}
+                                        />
+                                    </Show>
+
                                     {/* Scrim under an open sheet */}
-                                    <Show when={shell.sheet() !== null}>
+                                    <Show when={isModal()}>
                                         <div
                                             data-slot="shell-scrim"
                                             aria-hidden="true"
@@ -401,7 +443,11 @@ export function ShellEnd(properties: ShellElementProperties<HTMLElement>): JSX.E
 
 /** Render a shell's content, between its regions. */
 export function ShellContent(properties: ShellElementProperties<HTMLElement>): JSX.Element {
-    return renderElement("main", "shell-content", properties, [styles.card, styles.content]);
+    return renderElement("main", "shell-content", properties, [
+        styles.card,
+        styles.edged,
+        styles.content,
+    ]);
 }
 
 /** Render the button that folds a region away and unfolds it, pressed while shown. */
@@ -437,6 +483,9 @@ function ShellRegion(
         readonly region: PanelRegion;
     },
 ): JSX.Element {
+    // close a focused shell's sheet a moment after the pointer leaves it
+    const leave = new Timeout();
+
     // read the size the person set, or the one the handle moves it to
     const shell = useShell();
     const [moved, setMoved] = createSignal<number | undefined>(undefined, { ownedWrite: true });
@@ -453,17 +502,28 @@ function ShellRegion(
 
             return [
                 styles.region,
-                properties.region === "start" && [surface.sidebar, styles.band],
+                properties.region === "start" && surface.sidebar,
                 properties.region === "end" && styles.card,
                 styles[properties.region],
                 sized,
-                shell.isNarrow() && [[surface.page, styles.sheet], sheets[properties.region]],
+                shell.arrangement() === "over" && [
+                    [surface.page, styles.sheet],
+                    sheets[properties.region],
+                    slides[properties.region],
+                ],
                 shell.isFolded(properties.region) && styles.folded,
             ];
         },
         {
             get hidden() {
                 return shell.isFolded(properties.region);
+            },
+            onPointerEnter: () => leave.clear(),
+            onPointerLeave: () => {
+                // close a focused shell's sheet once the pointer leaves it
+                if (shell.layout().mode === "focus") {
+                    leave.set(() => shell.close(), EDGE_DELAY);
+                }
             },
             ref: (created: HTMLElement) => {
                 element = created;

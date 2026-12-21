@@ -67,8 +67,8 @@ test("fold and unfold a region from its toggle, saving each layout", () => {
         pressed: toggle.getAttribute("aria-pressed"),
     }).toEqual({
         saved: [
-            { sizes: {}, folded: ["start"] },
-            { sizes: {}, folded: [] },
+            { sizes: {}, folded: ["start"], mode: "all" },
+            { sizes: {}, folded: [], mode: "all" },
         ],
         folded: { hidden: true, pressed: "false" },
         hidden: false,
@@ -103,7 +103,7 @@ test("fold the end from the shell's map", () => {
         hidden: end.hidden,
         pressed: region.getAttribute("aria-pressed"),
     }).toEqual({
-        layout: { sizes: {}, folded: ["end"] },
+        layout: { sizes: {}, folded: ["end"], mode: "all" },
         hidden: true,
         pressed: "false",
     });
