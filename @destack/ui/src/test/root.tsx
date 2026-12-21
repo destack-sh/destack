@@ -1,5 +1,5 @@
 import { type JSX, Outlet } from "@destack/view";
-import { ActionDialog } from "../../src/action/index.ts";
+import { ActionDialog } from "../action/index.ts";
 import { wiki } from "./wiki.ts";
 
 /** Render the wiki's routes, and ask for what their actions still need. */

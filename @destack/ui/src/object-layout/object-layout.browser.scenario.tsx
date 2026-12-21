@@ -1,6 +1,6 @@
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { WIKI_CALLS, wiki } from "../../tests/fixture/wiki.ts";
+import { WIKI_CALLS, wiki } from "../test/wiki.ts";
 
 /** A space's terms with their layouts as tabs and a picker, all terms shown. */
 export const objectLayoutTabsTerms = defineScenario({

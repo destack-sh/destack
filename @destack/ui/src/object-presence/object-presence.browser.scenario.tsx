@@ -31,7 +31,7 @@ const drafts = defineView({
     name: "drafts",
     title: t.context("title")`Drafts`,
     objects: [draft, presence],
-    component: () => import("../../tests/fixture/root.tsx"),
+    component: () => import("../test/root.tsx"),
 });
 
 /** A draft nobody else has open. */

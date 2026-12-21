@@ -34,7 +34,7 @@ const notes = defineView({
     name: "notes",
     title: t.context("title")`Notes`,
     objects: [note, comment, reaction, revision],
-    component: () => import("../../tests/fixture/root.tsx"),
+    component: () => import("../test/root.tsx"),
 });
 
 /** A note's activity: its creation, then a comment on it, then the field to comment. */

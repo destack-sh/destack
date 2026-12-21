@@ -1,7 +1,7 @@
 import { defineScenario } from "@destack/scenario";
 import { type JSX, Show, useClient, useQuery } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
-import { article, wiki } from "../../tests/fixture/wiki.ts";
+import { article, wiki } from "../test/wiki.ts";
 import { Toaster } from "../toast/index.ts";
 import { toggleFavorite } from "@destack/object";
 import { copyLink } from "@destack/view/frame";

@@ -1,6 +1,6 @@
 import { term, type Term } from "./term.ts";
 import { For, type JSX, LayoutCatalog, LayoutQuery, useClient } from "@destack/view";
-import { Button } from "../../src/button/index.ts";
+import { Button } from "../button/index.ts";
 import {
     ObjectLayoutPicker,
     ObjectLayoutPickerContent,
@@ -10,8 +10,8 @@ import {
     ObjectLayoutTabs,
     ObjectLayoutTabsList,
     ObjectLayoutTabsSave,
-} from "../../src/object-layout/object-layout.tsx";
-import { ObjectLayoutContent } from "../../src/object-layout/status.tsx";
+} from "../object-layout/object-layout.tsx";
+import { ObjectLayoutContent } from "../object-layout/status.tsx";
 
 /** Render the space's terms, their layouts to pick, and a filter matching none. */
 export default function Terms(): JSX.Element {

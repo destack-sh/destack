@@ -1,6 +1,6 @@
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { wiki } from "../../tests/fixture/wiki.ts";
+import { wiki } from "../test/wiki.ts";
 
 /** The wiki's trash, which no type of it allows, as an empty phase. */
 export const objectPhaseEmpty = defineScenario({

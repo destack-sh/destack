@@ -1,12 +1,12 @@
 import { note } from "./wiki.ts";
 import { term } from "./term.ts";
 import { type JSX, useClient } from "@destack/view";
-import { PageMain } from "../../src/page/index.ts";
+import { PageMain } from "../page/index.ts";
 import {
     ObjectPhase,
     ObjectPhaseSection,
     ObjectPhaseTitle,
-} from "../../src/object-phase/object-phase.tsx";
+} from "../object-phase/object-phase.tsx";
 
 /** Render the wiki's notes and terms in the phase the address picks. */
 export default function Phases(): JSX.Element {

@@ -2,7 +2,7 @@ import { Place, template } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { For, type JSX, placeAt, Show, useClient, useQuery } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
-import { note, WIKI_CALLS, wiki } from "../../tests/fixture/wiki.ts";
+import { note, WIKI_CALLS, wiki } from "../test/wiki.ts";
 import { Cluster } from "../cluster/index.ts";
 import { Stack } from "../stack/index.ts";
 import { Toaster } from "../toast/index.ts";

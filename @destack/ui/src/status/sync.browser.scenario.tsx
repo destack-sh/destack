@@ -2,7 +2,7 @@ import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { For, type JSX, Show, useClient, useQuery, useStatuses } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
-import { note, WIKI_CALLS, wiki } from "../../tests/fixture/wiki.ts";
+import { note, WIKI_CALLS, wiki } from "../test/wiki.ts";
 import { Icon } from "../icon/index.ts";
 import { Rail, RailContent, RailItem, RailStatus, RailTile } from "../rail/index.ts";
 import { StatusPanel } from "./status.tsx";
