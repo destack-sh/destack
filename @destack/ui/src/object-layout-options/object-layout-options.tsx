@@ -699,6 +699,7 @@ export function ObjectLayoutOptionsCommand(): JSX.Element {
     const options = useOptions();
     const filter = useContext(ObjectFilterContext);
     const actions = useActions();
+    const relations = useRelations();
 
     // write the filter's condition as one filter, and the layout by its name
     const command = (): string => {
@@ -706,7 +707,7 @@ export function ObjectLayoutOptionsCommand(): JSX.Element {
         const written =
             Object.keys(where).length === 0
                 ? []
-                : [Filter.format(where, FlagSet.filter(options.object).filter())];
+                : [Filter.format(where, FlagSet.options(options.object, relations()))];
 
         return ["destack", options.object.plural, ...written, "--layout", options.layout.name]
             .map((word) => Flag.quote(word))
