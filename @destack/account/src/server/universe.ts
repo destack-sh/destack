@@ -24,6 +24,7 @@ import { endpoint } from "../object/endpoint.ts";
 import { identity } from "../object/identity.ts";
 import { machine, ProviderCode } from "../object/machine.ts";
 import { claim } from "../object/claim.ts";
+import { role } from "@destack/object";
 import { accreditation } from "../object/accreditation.ts";
 import { notarization } from "../object/notarization.ts";
 import { placement } from "../object/placement.ts";
@@ -73,9 +74,10 @@ const SPACE_ROLE = {
 const SIGNED_IN_ROLE = {
     name: "signed-in",
     description:
-        "Resolve Destack's names, regions and the endpoints of machines, and read and extend identities",
+        "Resolve Destack's names, regions and the endpoints of machines, read the predefined roles, and read and extend identities",
     permissions: [
         claim.permission("resolve"),
+        role.permission("read"),
         region.permission("read"),
         endpoint.permission("read"),
         identity.permission("read"),
