@@ -2691,9 +2691,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         properties: Readonly<Record<string, Field>>,
         relations: RelationGraph,
     ): ActionInput[] {
-        const { fields = {} } = this.declared.source;
-
-        return Object.entries({ ...fields, ...properties }).flatMap(([name, field]) =>
+        // build an input for each field that groups
+        return Object.entries(this.#groupingFields(properties)).flatMap(([name, field]) =>
             field.label === undefined || !field.isGrouping
                 ? []
                 : [this.#input(name, field, properties, relations)],
@@ -2764,6 +2763,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
     }
 
+    /** Read the own, shown and custom fields of a layout's grouping. */
+    #groupingFields(properties: Readonly<Record<string, Field>>): Readonly<Record<string, Field>> {
+        const { fields = {} } = this.declared.source;
+        const shown = this.properties.flatMap((name) => {
+            const field = this.fields[name];
+
+            return field === undefined ? [] : [[name, field] as const];
+        });
+
+        return { ...fields, ...Object.fromEntries(shown), ...properties };
+    }
+
     /** Read a field a layout groups by, refusing one that groups nothing. */
     grouping(
         layout: Layout,
@@ -2775,8 +2786,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         readonly kind: "value" | "initial";
     } {
         // require a declared field or a property that groups objects by its value
-        const { fields = {} } = this.declared.source;
-        const field = fields[by] ?? properties[by];
+        const field = this.#groupingFields(properties)[by];
         if (field?.isGrouping === true) {
             return { field, name: by, kind: "value" };
         }
