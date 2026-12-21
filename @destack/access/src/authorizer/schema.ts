@@ -1189,18 +1189,21 @@ export class AccessSchema {
         return path;
     }
 
-    /** Report whether a permission reads in a scope of a type, its own or one it reads through. */
+    /** Report whether a permission reads in a scope of a type: its own, or one on its path. */
     readsIn(
         permission: PermissionReference,
         scope: Pick<ObjectTypeReference, "packageId" | "type">,
     ): boolean {
-        // read in any scope for objects living in any, else in one of the path's scope types
+        // read anywhere, in an object of the type itself, or along the path
         const [own = [], ...enclosing] = this.path(permission);
-        const isType = (type: ObjectTypeReference) =>
+        const isType = (type: Pick<ObjectTypeReference, "packageId" | "type">) =>
             type.packageId === scope.packageId && type.type === scope.type;
 
         return (
-            own.length === 0 || own.some(isType) || enclosing.some((types) => types.some(isType))
+            own.length === 0 ||
+            isType(permission) ||
+            own.some(isType) ||
+            enclosing.some((types) => types.some(isType))
         );
     }
 
