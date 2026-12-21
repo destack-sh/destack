@@ -1,3 +1,4 @@
+import { Role } from "@destack/access";
 import { nth, present } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
 import { notification, subscription, notice, Notification } from "../object/index.ts";
@@ -23,7 +24,7 @@ test("coalesce notifications", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "editor",
+            role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
     );
@@ -32,7 +33,7 @@ test("coalesce notifications", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "editor",
+            role: Role.EDITOR,
             subject: fixture.subject("carol"),
         }),
     );
@@ -153,7 +154,7 @@ test("plan notifications", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "editor",
+            role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
     );
@@ -221,7 +222,7 @@ test("notify readers a page at a time", async () => {
             document.call("grant", {
                 ...scope,
                 id: plan.id,
-                relation: "viewer",
+                role: Role.VIEWER,
                 subject: fixture.subject(viewer),
             }),
         );
@@ -263,7 +264,7 @@ test("notify by subscription reason", async () => {
             document.call("grant", {
                 ...scope,
                 id: plan.id,
-                relation: "viewer",
+                role: Role.VIEWER,
                 subject: fixture.subject(viewer),
             }),
         );
@@ -318,7 +319,7 @@ test("leave out notifications turned off", async () => {
             document.call("grant", {
                 ...fixture.scope,
                 id: plan.id,
-                relation: "viewer",
+                role: Role.VIEWER,
                 subject: fixture.subject(person),
             }),
         );
@@ -361,7 +362,7 @@ test("defer through quiet hours", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: fixture.subject("carol"),
         }),
     );

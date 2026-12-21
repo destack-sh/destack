@@ -1,3 +1,4 @@
+import { Role } from "@destack/access";
 import type { Crypto, Environment } from "@destack/environment";
 import * as account from "@destack/account/object";
 import accountPackage from "@destack/account/package";
@@ -338,7 +339,7 @@ export class TestNotification implements AsyncDisposable {
                 id: person.id,
                 name,
             });
-            await TestNotification.#relate(space, person, "guest");
+            await TestNotification.#relate(space, person, { relation: "guest" });
         }
 
         // wait for the people's profiles
@@ -422,7 +423,7 @@ export class TestNotification implements AsyncDisposable {
 
     /** Make a person a member reading the space: its owner relates them as a viewer. */
     async join(person: Person): Promise<void> {
-        await TestNotification.#relate(this.space, this.people[person], "viewer");
+        await TestNotification.#relate(this.space, this.people[person], { role: Role.VIEWER });
         await this.simulation.idle();
     }
 
@@ -430,12 +431,12 @@ export class TestNotification implements AsyncDisposable {
     static async #relate(
         space: TestSpace,
         person: TestPerson,
-        relation: "guest" | "viewer",
+        given: { readonly relation: "guest" } | { readonly role: string },
     ): Promise<void> {
         await space.owner.client(objectPackage).relationship.create({
             scope: space.account,
             object: account.space.reference(space.account, space.id),
-            relation,
+            ...given,
             subject: person.subject,
         });
     }

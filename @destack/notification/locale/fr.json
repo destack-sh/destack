@@ -2,6 +2,12 @@
     "package": "package-01a0e95b-c8db-7258-a257-e7661dbc93c3",
     "locale": "fr",
     "messages": {
+        "197ahj9qeasaq": {
+            "source": "Can comment",
+            "context": "label",
+            "locations": ["src/server/notice.ts"],
+            "translation": "Peut commenter"
+        },
         "197arrx0syxww": {
             "source": [
                 ".input {$count :number}",
@@ -189,6 +195,12 @@
             "locations": ["src/object/notice.ts"],
             "translation": "heure"
         },
+        "2mvmkmijl6b5u": {
+            "source": "Owner",
+            "context": "label",
+            "locations": ["src/server/notice.ts"],
+            "translation": "Propriétaire"
+        },
         "2omk3kqkcxkc2": {
             "source": "Applies only to this device.",
             "locations": ["src/setting/setting.ts"],
@@ -298,6 +310,12 @@
             "locations": ["src/object/thread.ts"],
             "translation": "Réponses"
         },
+        "3kim9z872xjq4": {
+            "source": "Can view",
+            "context": "label",
+            "locations": ["src/server/notice.ts"],
+            "translation": "Peut voir"
+        },
         "3o6n579nusnzb": {
             "source": "Snooze",
             "context": "action",
@@ -331,6 +349,12 @@
             "source": "Destack emails you the notifications you have not read.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Destack t’envoie par e-mail les notifications que tu n’as pas lues."
+        },
+        "3viqqg20455o5": {
+            "source": "Can edit",
+            "context": "label",
+            "locations": ["src/server/notice.ts"],
+            "translation": "Peut modifier"
         },
         "6lcknf86lbqt": {
             "source": "Someone starts a comment thread on something you take part in.",

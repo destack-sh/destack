@@ -1,4 +1,4 @@
-import { Contact } from "@destack/access";
+import { Contact, Role } from "@destack/access";
 import { nth, present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { notice } from "../object/index.ts";
@@ -41,7 +41,7 @@ test("follow access changes", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: fixture.subject("carol"),
         }),
     );
@@ -90,7 +90,7 @@ test("follow access changes", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: fixture.subject("carol"),
         }),
     );
@@ -151,7 +151,7 @@ test("notify the person a document is shared with", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: fixture.subject("carol"),
         }),
     );
@@ -164,7 +164,7 @@ test("notify the person a document is shared with", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "editor",
+            role: Role.EDITOR,
             subject: fixture.subject("carol"),
         }),
     );
@@ -192,7 +192,7 @@ test("notify a share with an email contact", async () => {
     ]) {
         await fixture.call(
             "alice",
-            document.call("grant", { ...fixture.scope, id: plan.id, relation: "viewer", subject }),
+            document.call("grant", { ...fixture.scope, id: plan.id, role: Role.VIEWER, subject }),
         );
     }
     await fixture.simulation.idle();
@@ -221,7 +221,7 @@ test("record and replicate mentions", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "editor",
+            role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
     );
@@ -410,7 +410,7 @@ test("deliver mentions", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "editor",
+            role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
     );
@@ -419,7 +419,7 @@ test("deliver mentions", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: draft.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: fixture.subject("bob"),
         }),
     );
@@ -576,7 +576,7 @@ test("notify a mentioned group's members", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: members,
         }),
     );

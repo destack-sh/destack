@@ -1,3 +1,4 @@
+import { Role } from "@destack/access";
 import { expect, test } from "@destack/test";
 import { subscription } from "../object/index.ts";
 import { draft, journal, outline } from "../test/notes.ts";
@@ -12,7 +13,7 @@ test("notify subscribers following all of each session of changes", async () => 
         draft.call("grant", {
             ...scope,
             id: plan.id,
-            relation: "editor",
+            role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
     );
@@ -85,7 +86,7 @@ test("notify of changes to an untitled top outline", async () => {
     await using fixture = await TestNotification.open();
     const { scope } = fixture;
     const created = await fixture.call("alice", outline.call("create", { ...scope }));
-    const editor = { relation: "editor", subject: fixture.subject("bob") };
+    const editor = { role: Role.EDITOR, subject: fixture.subject("bob") };
     await fixture.call("alice", outline.call("grant", { ...scope, id: created.id, ...editor }));
     await fixture.simulation.idle();
 

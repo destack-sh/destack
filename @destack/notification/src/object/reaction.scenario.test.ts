@@ -1,3 +1,4 @@
+import { Role } from "@destack/access";
 import { article, TestActivity } from "../test/index.ts";
 import { expect, refusal, test } from "@destack/test";
 import { comment, reaction } from "@destack/object";
@@ -16,7 +17,7 @@ test("react once per emoji", async () => {
         article.call("grant", {
             ...scope,
             id: draft.id,
-            relation: "commenter",
+            role: Role.COMMENTER,
             subject: actors.bob,
         }),
     );
@@ -25,7 +26,7 @@ test("react once per emoji", async () => {
         article.call("grant", {
             ...scope,
             id: draft.id,
-            relation: "commenter",
+            role: Role.COMMENTER,
             subject: actors.app,
         }),
     );
@@ -34,7 +35,7 @@ test("react once per emoji", async () => {
         article.call("grant", {
             ...scope,
             id: draft.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: actors.carol,
         }),
     );

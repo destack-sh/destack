@@ -1,3 +1,4 @@
+import { Role } from "@destack/access";
 import { expect, test } from "@destack/test";
 import { receipt } from "@destack/object";
 import { subscription } from "../object/index.ts";
@@ -15,7 +16,7 @@ test("read an object's notifications through its receipt", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "editor",
+            role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
     );

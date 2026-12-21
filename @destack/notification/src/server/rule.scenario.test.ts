@@ -1,3 +1,4 @@
+import { Role } from "@destack/access";
 import { expect, test } from "@destack/test";
 import { subscription } from "../object/index.ts";
 import { draft, folder } from "../test/notes.ts";
@@ -20,7 +21,7 @@ test("notify from rules over revisions", async () => {
             draft.call("grant", {
                 ...scope,
                 id: plan.id,
-                relation: "editor",
+                role: Role.EDITOR,
                 subject: fixture.subject(person),
             }),
         );
@@ -76,7 +77,7 @@ test("notify from rules over revisions", async () => {
         folder.call("grant", {
             ...scope,
             id: plans.id,
-            relation: "editor",
+            role: Role.EDITOR,
             subject: fixture.subject("carol"),
         }),
     );

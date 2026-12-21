@@ -1,3 +1,4 @@
+import { Role } from "@destack/access";
 import { present, schema, found } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
 import { notification, subscription, notice } from "../object/index.ts";
@@ -24,7 +25,7 @@ test("push to phones", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: fixture.subject("bob"),
         }),
     );
@@ -77,7 +78,7 @@ test("push review requests", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "editor",
+            role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
     );
@@ -210,7 +211,7 @@ test("encrypt emailed content", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "editor",
+            role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
     );
@@ -261,7 +262,7 @@ test("collect summaries", async () => {
             document.call("grant", {
                 ...fixture.scope,
                 id: edited.id,
-                relation: "viewer",
+                role: Role.VIEWER,
                 subject: fixture.subject("erin"),
             }),
         );
@@ -270,7 +271,7 @@ test("collect summaries", async () => {
             document.call("grant", {
                 ...fixture.scope,
                 id: edited.id,
-                relation: "editor",
+                role: Role.EDITOR,
                 subject: fixture.subject("bob"),
             }),
         );
@@ -350,7 +351,7 @@ test("translate emails and summaries", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: fixture.subject("erin"),
         }),
     );
@@ -359,7 +360,7 @@ test("translate emails and summaries", async () => {
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "editor",
+            role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
     );
@@ -394,7 +395,7 @@ test("translate emails and summaries", async () => {
         3,
         [
             // NOTE #Broken: lines stay English, test builds lack engine catalogs (NOTICE-LINE-CATALOGS)
-            ["alice hat Launch plan mit dir geteilt", "Can view"],
+            ["alice hat Launch plan mit dir geteilt", "Kann ansehen"],
             ["Dokument geändert", "edited document"],
             ["Geplante Zusammenfassung", "1 Änderung"],
         ],

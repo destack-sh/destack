@@ -1,5 +1,5 @@
 import { space } from "@destack/account/object";
-import { principal, relation, through, union } from "@destack/access";
+import { relation, through, union } from "@destack/access";
 import { argument, type Catalog, plural, t } from "@destack/locale";
 import {
     RICH_TEXT,
@@ -55,24 +55,7 @@ export const document = defineObject(
             /** The latest reply to it, absent before any. */
             reply: field.string().optional(),
         },
-        access: {
-            relations: {
-                editor: { subjects: [principal.user] },
-                viewer: {
-                    subjects: [
-                        principal.user,
-                        principal.group.members("member"),
-                        principal.contact,
-                    ],
-                },
-            },
-            permissions: {
-                read: union(relation("owner"), relation("editor"), relation("viewer")),
-                write: union(relation("owner"), relation("editor")),
-                manage: union(relation("owner"), through("scope", "manage")),
-            },
-        },
-        traits: [shareable({ by: "manage" }), tracked({ by: "read" })],
+        traits: [shareable({}), tracked({ by: "read" })],
     },
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title", "body"] }),
@@ -132,14 +115,7 @@ export const folder = defineObject(
             /** The title. */
             title: field.string(schema.string().min(1)),
         },
-        access: {
-            relations: { editor: { subjects: [principal.user] } },
-            permissions: {
-                read: union(relation("owner"), relation("editor")),
-                manage: union(relation("owner"), through("scope", "manage")),
-            },
-        },
-        traits: [shareable({ by: "manage" }), tracked({ by: "read" })],
+        traits: [shareable({}), tracked({ by: "read" })],
     },
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title"] }),
@@ -167,14 +143,12 @@ export const draft = defineObject(
             folder: field.reference(folder).optional(),
         },
         access: {
-            relations: { editor: { subjects: [principal.user] } },
             permissions: {
-                read: union(relation("owner"), relation("editor"), through("folder", "read")),
-                write: union(relation("owner"), relation("editor")),
+                read: through("folder", "read"),
                 manage: union(relation("owner"), through("scope", "manage")),
             },
         },
-        traits: [shareable({ by: "manage" }), tracked({ by: "write", session: { minutes: 1 } })],
+        traits: [shareable({}), tracked({ by: "write", session: { minutes: 1 } })],
     },
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title", "folder"] }),
@@ -198,17 +172,9 @@ export const outline = defineObject(
             /** The outline's goal, absent until set. */
             goal: field.string().optional(),
         },
-        access: {
-            relations: { editor: { subjects: [principal.user] } },
-            permissions: {
-                read: union(relation("owner"), relation("editor")),
-                write: union(relation("owner"), relation("editor")),
-                manage: union(relation("owner"), through("scope", "manage")),
-            },
-        },
         traits: [
             nested({ in: "self", optional: true, add: "write" }),
-            shareable({ by: "manage" }),
+            shareable({}),
             tracked({ by: "write", session: { minutes: 1 } }),
         ],
     },

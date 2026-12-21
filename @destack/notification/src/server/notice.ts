@@ -1,6 +1,6 @@
-import { Contact, principal } from "@destack/access";
+import { Contact, type PredefinedRole, principal, Role } from "@destack/access";
 import { Table, TABLE } from "@destack/db";
-import { argument, type Localization, SOURCE_LOCALIZATION, t } from "@destack/locale";
+import { argument, type Localization, type Message, SOURCE_LOCALIZATION, t } from "@destack/locale";
 import {
     Chunk,
     type MethodCallOf,
@@ -10,7 +10,6 @@ import {
     Property,
     type ResultOf,
     revision,
-    Shareable,
     textChunk,
 } from "@destack/object";
 import { Mention } from "@destack/object/markdown";
@@ -25,6 +24,14 @@ const PASSAGE_LENGTH = 280;
 
 /** The title of an untitled nested object, such as "Comment on Launch plan". */
 const HOSTED_TITLE = t`${argument("type")} on ${argument("host")}`;
+
+/** What a share's recipient may do, as each predefined role tells them. */
+const ROLE_TITLES: { readonly [Name in PredefinedRole["name"]]: Message } = {
+    owner: t.context("label")`Owner`,
+    editor: t.context("label")`Can edit`,
+    commenter: t.context("label")`Can comment`,
+    viewer: t.context("label")`Can view`,
+};
 
 /** Implement notices. */
 export function implementNotice(server: NotificationServer): typeof notice {
@@ -190,12 +197,8 @@ async function notify(
     const titled = (subject: Subject) =>
         present(titles.get(Subject.key(subject)), `the title of '${subject.id}'`);
 
-    // read the role a share grants
-    const granted = session.share?.after;
-    const role =
-        granted !== null && granted !== undefined && Shareable.isRole(granted)
-            ? granted
-            : undefined;
+    // read the predefined role a share grants
+    const role = Role.predefined(session.share?.after ?? null);
 
     // subscribe the author, and read their title
     const author = Subject.object(session.caller);
@@ -261,7 +264,7 @@ async function notify(
             }
             // tell a share's recipient their role
             else if (audience.kind === "shared" && role !== undefined) {
-                return locale.render(Shareable.titles[role]);
+                return locale.render(ROLE_TITLES[role.name]);
             }
             // list the change's lines
             else {

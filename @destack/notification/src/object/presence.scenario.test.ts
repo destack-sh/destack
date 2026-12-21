@@ -1,3 +1,4 @@
+import { Role } from "@destack/access";
 import type { TextSelection } from "@destack/object";
 import { article, type TestFollower, TestActivity } from "../test/index.ts";
 import { expect, refusal, test } from "@destack/test";
@@ -15,7 +16,7 @@ test("show presence", async () => {
         article.call("grant", {
             ...scope,
             id: draft.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: actors.bob,
         }),
     );

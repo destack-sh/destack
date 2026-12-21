@@ -1,3 +1,4 @@
+import { Role } from "@destack/access";
 import { type Actor, article, TestActivity } from "../test/index.ts";
 import { expect, test } from "@destack/test";
 import { favorite } from "@destack/object";
@@ -14,7 +15,7 @@ test("star an object once per principal", async () => {
         article.call("grant", {
             ...scope,
             id: draft.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: actors.bob,
         }),
     );

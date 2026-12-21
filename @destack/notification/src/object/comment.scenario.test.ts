@@ -1,3 +1,4 @@
+import { Role } from "@destack/access";
 import { type TextSelection, TextSequence, TextSpan } from "@destack/object";
 import { schema } from "@destack/schema";
 import { article, TestActivity } from "../test/index.ts";
@@ -18,7 +19,7 @@ test("comment in threads", async () => {
         article.call("grant", {
             ...scope,
             id: draft.id,
-            relation: "editor",
+            role: Role.EDITOR,
             subject: actors.dave,
         }),
     );
@@ -27,7 +28,7 @@ test("comment in threads", async () => {
         article.call("grant", {
             ...scope,
             id: draft.id,
-            relation: "commenter",
+            role: Role.COMMENTER,
             subject: actors.bob,
         }),
     );
@@ -36,7 +37,7 @@ test("comment in threads", async () => {
         article.call("grant", {
             ...scope,
             id: draft.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: actors.carol,
         }),
     );

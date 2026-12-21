@@ -1,3 +1,4 @@
+import { Role } from "@destack/access";
 import { nth, present, schema } from "@destack/schema";
 import { notice, subscription } from "./index.ts";
 import { expect, test } from "@destack/test";
@@ -21,7 +22,7 @@ test("notify mentions and replies", async () => {
         article.call("grant", {
             ...scope,
             id: draft.id,
-            relation: "commenter",
+            role: Role.COMMENTER,
             subject: actors.bob,
         }),
     );
@@ -30,7 +31,7 @@ test("notify mentions and replies", async () => {
         article.call("grant", {
             ...scope,
             id: draft.id,
-            relation: "commenter",
+            role: Role.COMMENTER,
             subject: actors.carol,
         }),
     );
@@ -39,7 +40,7 @@ test("notify mentions and replies", async () => {
         article.call("grant", {
             ...scope,
             id: draft.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: actors.dave,
         }),
     );
@@ -172,7 +173,7 @@ test("notify duplicate mentions once", async () => {
         article.call("grant", {
             ...scope,
             id: draft.id,
-            relation: "commenter",
+            role: Role.COMMENTER,
             subject: actors.bob,
         }),
     );
@@ -236,7 +237,7 @@ test("subscribe thread participants", async () => {
         article.call("grant", {
             ...scope,
             id: draft.id,
-            relation: "commenter",
+            role: Role.COMMENTER,
             subject: actors.bob,
         }),
     );
@@ -245,7 +246,7 @@ test("subscribe thread participants", async () => {
         article.call("grant", {
             ...scope,
             id: draft.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: actors.carol,
         }),
     );
@@ -254,7 +255,7 @@ test("subscribe thread participants", async () => {
         article.call("grant", {
             ...scope,
             id: draft.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: actors.app,
         }),
     );
