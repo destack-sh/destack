@@ -1148,11 +1148,11 @@ export class DeviceReplica<
     ): Submission<unknown> {
         // send an ephemeral call at once, and write a local one at once in the client's database
         if (object.storage === "ephemeral" || object.storage === "local") {
-            const call = this.#recordCall(object, name, input);
-            const done =
+            const done = this.#recordCall(object, name, input).then((call) =>
                 object.storage === "ephemeral" || this.#isLocalFollowed
                     ? this.#send(call, this.#readScope(object))
-                    : this.#write(object, name, call);
+                    : this.#write(object, name, call),
+            );
 
             return new Submission(done, done);
         }
@@ -1280,7 +1280,7 @@ export class DeviceReplica<
                         name,
                         input,
                     );
-                    const entry = this.#recordCall(object, name, input, scope);
+                    const entry = await this.#recordCall(object, name, input, scope);
                     this.#requireOneHome(calls, entry);
                     calls.push(entry);
                     const stepped = await this.$step(
@@ -1689,7 +1689,9 @@ export class DeviceReplica<
             );
         }
 
-        return this.#remote.call(this.$scope, this.#recordCall(object, name, input));
+        return this.#recordCall(object, name, input).then((call) =>
+            this.#remote.call(this.$scope, call),
+        );
     }
 
     /** Follow a query's items live over the local replica with predictions until closed. */
@@ -3353,25 +3355,28 @@ export class DeviceReplica<
     }
 
     /** Record a call in a scope, the type's scope by default, with identifiers for creations. */
-    #recordCall(
+    async #recordCall(
         object: ObjectType,
         name: string,
         input: JsonObject,
         scope = this.#readScope(object),
-    ): sync.Call {
-        // generate the identifiers of a creation and of each item of a bulk creation
+    ): Promise<sync.Call> {
+        // identify a creation and each item of a bulk creation, as the server does
         const { kind } = object.method(name);
+        const environment = this.$environment;
         const generated =
             kind === "create" && input["id"] === undefined
-                ? { id: object.generateId(this.$environment) }
+                ? { id: await object.assignId(input, scope, environment) }
                 : kind === "createMany"
                   ? {
-                        items: BatchItem.array()
-                            .parse(input["items"])
-                            .map((item) => ({
-                                id: object.generateId(this.$environment),
-                                ...item,
-                            })),
+                        items: await Promise.all(
+                            BatchItem.array()
+                                .parse(input["items"])
+                                .map(async (item) => ({
+                                    id: await object.assignId(item, scope, environment),
+                                    ...item,
+                                })),
+                        ),
                     }
                   : {};
 

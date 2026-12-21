@@ -98,8 +98,6 @@ import {
     Ordinal,
     present,
     schema,
-    Uuid,
-    type UuidEnvironment,
     zip,
 } from "@destack/schema";
 import type { ServerContext } from "../workload/workload.ts";
@@ -3327,8 +3325,9 @@ export class ObjectStore {
         }
 
         // expand calls into the calls they run after, and identify prepared creations
-        const calls = (await this.#expand(originals, scope, caller, options.signal)).map((call) =>
-            ObjectStore.#identified(call, this.environment),
+        const expanded = await this.#expand(originals, scope, caller, options.signal);
+        const calls = await Promise.all(
+            expanded.map((call) => ObjectStore.#identified(call, scope, this.environment)),
         );
 
         // identify the mutation and prepare external work
@@ -6625,8 +6624,12 @@ export class ObjectStore {
         });
     }
 
-    /** Give a prepared creation without an identifier a fresh one, for its prepared work. */
-    static #identified(call: Expansion, environment: UuidEnvironment): Expansion {
+    /** Give a prepared creation without an identifier its own, for its prepared work. */
+    static async #identified(
+        call: Expansion,
+        scope: string,
+        environment: Environment,
+    ): Promise<Expansion> {
         const method = call.object.method(call.name);
         const isUnnamed =
             method.kind === "create" &&
@@ -6636,12 +6639,15 @@ export class ObjectStore {
         return isUnnamed
             ? {
                   ...call,
-                  input: { ...call.input, id: `${call.object.identity}-${Uuid.v7(environment)}` },
+                  input: {
+                      ...call.input,
+                      id: await call.object.assignId(call.input, scope, environment),
+                  },
               }
             : call;
     }
 
-    /** Identify a creation its caller leaves unnamed at the transaction's next position. */
+    /** Identify an unnamed creation of an underived type at the transaction's next position. */
     static #named(
         transaction: Transaction,
         object: ObjectType,
@@ -6651,6 +6657,7 @@ export class ObjectStore {
     ): JsonObject {
         const isUnnamed =
             object.method(name).kind === "create" &&
+            object.definition.identify === undefined &&
             input["id"] === undefined &&
             requestId !== undefined &&
             !transaction.isReading;

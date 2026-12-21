@@ -736,6 +736,8 @@ export interface ObjectDefinition<
     readonly isJunction?: true;
     /** Checks, indexes, unique constraints and foreign keys over the columns, by name. */
     readonly constraints?: Readonly<Record<string, ObjectConstraint>>;
+    /** Derive a created object's identifier from its input in its scope, the same on every side. */
+    readonly identify?: (input: JsonObject, scope: string, crypto: DigestCrypto) => Promise<string>;
     /** Unique indexes the key index has across databases, by name. */
     readonly indexes?: Readonly<Record<string, ObjectIndex>>;
     /** Where the objects live: a kind, or the event log with its settings. */
@@ -2856,6 +2858,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Generate an object's identifier from an environment. */
     generateId(environment: UuidEnvironment): Identifier<Configuration["identity"]> {
         return Identifier.create(this.identity, environment);
+    }
+
+    /** Assign a created object its identifier, from its input when the type derives it. */
+    async assignId(
+        input: JsonObject,
+        scope: string,
+        environment: UuidEnvironment & { readonly crypto: DigestCrypto },
+    ): Promise<Identifier<Configuration["identity"]>> {
+        const { identify } = this.definition;
+
+        return identify === undefined
+            ? this.generateId(environment)
+            : this.identifier(await identify(input, scope, environment.crypto));
     }
 
     /** Derive an object's identifier from its key within a namespace, the same everywhere. */

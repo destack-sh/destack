@@ -1,7 +1,7 @@
 import type { Environment } from "@destack/environment";
 import { type ObjectPhase, PHASE_REASONS } from "../object/lifecycle.ts";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
-import { ObjectError } from "../error/error.ts";
+import { ObjectError, refuseInput } from "../error/error.ts";
 import {
     AccessContext,
     Caller,
@@ -2891,11 +2891,24 @@ export class MethodCall<
 
     /** Take a caller's identifier, which the insert refuses once taken, or generate one. */
     async createdId(this: MethodCall): Promise<string> {
+        // take the chosen identifier, else one from the call's request
         const { object, id: chosen } = this;
+        const { identify } = object.definition;
+        if (identify === undefined) {
+            return chosen === undefined
+                ? this.deriveId(object.identity)
+                : object.idSchema.parse(chosen);
+        }
 
-        return chosen === undefined
-            ? this.deriveId(object.identity)
-            : object.idSchema.parse(chosen);
+        // derive it from the input, refusing a chosen one that differs
+        const id = await object.assignId(this.input, this.scope, this.environment);
+        if (chosen !== undefined && chosen !== id) {
+            throw refuseInput(this.input, [
+                { path: ["id"], message: `its input identifies it as '${id}', not '${chosen}'` },
+            ]);
+        }
+
+        return id;
     }
 
     /** Refuse changing a managed object as a whole, such as deleting it, but as its manager. */

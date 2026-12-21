@@ -60,7 +60,15 @@ import {
 import { TestDatabase } from "@destack/db/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
-import { Identifier, nth, present, schema } from "@destack/schema";
+import {
+    type DigestCrypto,
+    Identifier,
+    type JsonObject,
+    nth,
+    present,
+    schema,
+    type Uuid,
+} from "@destack/schema";
 import { testCallKey } from "@destack/object/test";
 import { ChannelReplica } from "../client/browser.ts";
 import { type BrowserTabWorker, DeviceElection } from "../client/election.ts";
@@ -2727,6 +2735,113 @@ test("predict a nested create under its home's identifier", async () => {
         predicted: stored,
         rows: [original.id, stored].toSorted(),
         refused: "cannot predict 'chore.stamp' inside a predicted call: it is unpredicted",
+    });
+});
+
+/** The namespace of the chimes' derived identifiers. */
+const CHIME_NAMESPACE: Uuid = "0b9f3c1e-5d2a-8c4b-9e7f-1a2b3c4d5e6f";
+
+/** The field a chime's identifier comes from in its space: its name. */
+const CHIME_KEY = schema.looseObject({ name: schema.string() });
+
+/** Chimes of a space, each identified by its space and its name. */
+const chime = defineObject(
+    {
+        name: "chime",
+        plural: "chimes",
+        title: t`${plural(argument("count"), { one: "chime", other: "chimes" })}`,
+        scope: space,
+        fields: { name: field.string(schema.string()) },
+        traits: [shareable({})],
+        identify: async (
+            input: JsonObject,
+            scope: string,
+            crypto: DigestCrypto,
+        ): Promise<string> => {
+            const { name } = CHIME_KEY.parse(input);
+
+            return Identifier.hash("chime", CHIME_NAMESPACE, `${scope}/${name}`, crypto);
+        },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+test("predict a create under its declared identifier", async () => {
+    // serve the chimes of a space
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { chime }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const chimes = definePackage({ ...testIdentity, objects: [chime] });
+    const served = TestObjectStore.serve(
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            servers: [testLocal(implementPackage(chimes, { objects: [] }))],
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(chimes) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+        }),
+    );
+    onTestFinished(() => served[Symbol.asyncDispose]());
+
+    // follow them on a device of Alice's
+    const local = await TestDatabase.create(DeviceReplica.tables({ chime }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { chime });
+    const client = await DeviceReplica.open({
+        environment: world,
+        database: local.database,
+        objects: { chime },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: served.as(users.alice).connect(chimes, { scope: spaceId }),
+    });
+    onTestFinished(() => client.$close());
+    client.$collection(chime).findMany().subscribe();
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$follow(signal));
+    tasks.run((signal) => client.$push(signal));
+
+    // create one and read the prediction's identifier first
+    const creating = client.chime.create({ ...chime.in(spaceId), name: "Dawn" });
+    const predicted = (await creating.predicted).id;
+    const stored = (await creating).id;
+    const listed = async () => (await client.$collection(chime).findMany()).map((row) => row.id);
+    await expect.poll(listed).toEqual([stored]);
+
+    // refuse a chosen identifier the input does not derive
+    const chosen = chime.generateId(world);
+    const refused = await client.chime
+        .create({ ...chime.in(spaceId), id: chosen, name: "Dusk" })
+        .then(
+            () => "created",
+            (error: unknown) => (error instanceof Error ? error.message : String(error)),
+        );
+    await tasks.close();
+
+    // see the device and the home agree on the derived identifier
+    const derived = await chime.assignId({ name: "Dawn" }, spaceId, world);
+    expect({ predicted, stored, rows: await listed(), refused }).toEqual({
+        predicted: derived,
+        stored: derived,
+        rows: [derived],
+        refused: `invalid input: id: its input identifies it as '${await chime.assignId({ name: "Dusk" }, spaceId, world)}', not '${chosen}'`,
     });
 });
 
