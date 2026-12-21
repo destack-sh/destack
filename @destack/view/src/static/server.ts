@@ -1,4 +1,3 @@
-import { IconSheetName } from "@destack/icon";
 import type { Environment } from "@destack/environment";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import type { Workload } from "@destack/object/workload";
@@ -127,8 +126,7 @@ export class ViewServer {
     ): Promise<Response> {
         // load the view's code and icon sheets together, so the page renders in one pass
         const { page } = this;
-        const sheets = IconSheetName.options.map(async (sheet) => await page.icons.load(sheet));
-        await Promise.all([page.preload(), ...sheets]);
+        await Promise.all([page.preload(), page.icons.preload()]);
         const { url, localization } = this.#localize(request.url, catalogs);
         const rendered = BrowserEnvironment.server(this.environment, url);
         const sprite = new IconSpriteMarkup();
