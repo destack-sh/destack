@@ -2038,17 +2038,18 @@ export class ObjectChannel implements ObjectRemote {
         // list the send's types
         const types =
             send.verb === "hits" ? (send.types ?? []) : "query" in send ? [send.query] : [send];
-        const references = types.map((each) =>
-            sync.ObjectTypeReference.parse({ packageId: each.package, type: each.object }),
-        );
 
         // declare the missing ones
         const replica = await replicas(send.scope);
-        const missing = references.filter(
-            (reference) => !replica.$objects.value.some((type) => type.isTypeOf(reference)),
+        const missing = types.filter(
+            (each) => ObjectChannel.#find(replica, each.package, each.object) === undefined,
         );
         if (missing.length > 0) {
-            await replica.$declare(missing);
+            await replica.$declare(
+                missing.map((each) =>
+                    sync.ObjectTypeReference.parse({ packageId: each.package, type: each.object }),
+                ),
+            );
         }
 
         return replica;
@@ -2139,14 +2140,16 @@ export class ObjectChannel implements ObjectRemote {
         return { object, query };
     }
 
-    /** Find a node's object type by package and name, refusing one it lacks. */
-    static #object(replica: ObjectReplica, packageId: string, name: string): ObjectType {
-        return ObjectChannel.#type(replica.$objects.value, packageId, name);
+    /** Find a node's object type by package and name. */
+    static #find(replica: ObjectReplica, packageId: string, name: string): ObjectType | undefined {
+        return replica.$objects.value.find(
+            (type) => type.package.id === packageId && type.name === name,
+        );
     }
 
-    /** Find an object type among some by package and name, refusing one they lack. */
-    static #type(objects: readonly ObjectType[], packageId: string, name: string): ObjectType {
-        const object = objects.find((type) => type.package.id === packageId && type.name === name);
+    /** Find a node's object type by package and name, refusing one it lacks. */
+    static #object(replica: ObjectReplica, packageId: string, name: string): ObjectType {
+        const object = ObjectChannel.#find(replica, packageId, name);
         if (object === undefined) {
             throw new TypeError(`the replica has no object '${name}'`);
         }

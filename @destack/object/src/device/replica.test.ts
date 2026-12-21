@@ -891,6 +891,27 @@ test("read through a device restart", async () => {
     expect({ before, reopened }).toEqual({ before: [], reopened: [] });
 });
 
+test("read a principal's type through the device", async () => {
+    // serve a device of agents
+    const agent = defineObject({
+        name: "agent",
+        plural: "agents",
+        title: t`${plural(argument("count"), { one: "agent", other: "agents" })}`,
+        scope: user,
+        storage: "local",
+        fields: { name: field.string() },
+        access: { represents: principal.agent, permissions: ["read", "write"] },
+    });
+    const { party } = await openParty({ agent });
+    const followed = party.reads(spaceId).rows(agent, {});
+    onTestFinished(() => followed.close());
+
+    expect({ package: agent.typeReference.packageId, rows: await followed.read() }).toEqual({
+        package: principal.agent.package.id,
+        rows: [],
+    });
+});
+
 test("declare a type with its package's types", async () => {
     // open a device and a tab of local drafts
     const simulation = testSimulation();
@@ -1956,7 +1977,7 @@ test("drop unsupported types on open", async () => {
 });
 
 /** Serve Alice's device to a party on the tabs' channel, querying the space's notes through it. */
-async function openParty() {
+async function openParty(extra: Readonly<Record<string, ObjectType>> = {}) {
     // serve Alice's notes, and open her device on the browser
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -1964,12 +1985,13 @@ async function openParty() {
     const alice = Identifier.create("user", world);
     const environment = new BrowserSimulation(simulation).environment("browser");
     const objects = { notebook, note, draft };
+    const served = { ...objects, ...extra };
     const caller = principal.user.reference("universe", alice);
     const browser = principal.device.reference("universe", Identifier.create("device", world));
     openElection(
         deviceWorker({
-            database: await deviceDatabase(objects, environment),
-            objects,
+            database: await deviceDatabase(served, environment),
+            objects: served,
             caller,
             device: browser,
             remote: (scope: string) => connection(alice).at(scope),
