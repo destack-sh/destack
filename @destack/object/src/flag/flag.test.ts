@@ -253,7 +253,7 @@ test("describe a choice flag by its titles", async () => {
     ]);
 });
 
-test("take a replacement's texts as Markdown flags", async () => {
+test("take text flags as Markdown", async () => {
     // write a journal's body and summary whole, one call each
     const journal = defineObject(
         {
@@ -290,8 +290,18 @@ test("take a replacement's texts as Markdown flags", async () => {
         update: ["title", "body", "summary"],
     });
 
-    // require one flag for a replacement
-    expect([await refusal(() => replace.require({})), replace.require({ body: [] })]).toEqual([
+    // require one text flag for a replacement and a splice, the passage optional
+    const splice = FlagSet.method(journal, "splice");
+    expect([
+        await refusal(() => replace.require({})),
+        replace.require({ body: [] }),
+        usages(splice).map(([name]) => name),
+        await refusal(() => splice.require({ find: "plan" })),
+        splice.require({ summary: [] }),
+    ]).toEqual([
+        ["BAD_REQUEST", "FLAG_REQUIRED", "one of '--body', '--summary' is required"],
+        undefined,
+        ["find", "body", "summary"],
         ["BAD_REQUEST", "FLAG_REQUIRED", "one of '--body', '--summary' is required"],
         undefined,
     ]);

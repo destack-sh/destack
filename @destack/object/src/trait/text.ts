@@ -62,6 +62,12 @@ export type TextMethodMap<Fields> = {
               output: typeof Undo;
               mutates: true;
           }>;
+          readonly splice: Method<{
+              kind: "splice";
+              permission: string;
+              output: typeof Undo;
+              mutates: true;
+          }>;
           readonly contains: Method<{
               kind: "contains";
               permission: string;
@@ -87,6 +93,18 @@ export type TextProcedures<Object extends ObjectType> = {
             TargetFields<Object> &
                 ReplayFields<Object> & {
                     field: schema.Schema<TextFieldName<Object["fields"]>>;
+                    text: schema.Schema<TextSpan[]>;
+                    run: schema.Schema<string>;
+                }
+        >,
+        typeof Undo
+    >;
+    splice: Procedure<
+        schema.Object<
+            TargetFields<Object> &
+                ReplayFields<Object> & {
+                    field: schema.Schema<TextFieldName<Object["fields"]>>;
+                    find: schema.ExactOptional<schema.Schema<string>>;
                     text: schema.Schema<TextSpan[]>;
                     run: schema.Schema<string>;
                 }
@@ -198,6 +216,7 @@ export const text: TraitBehavior<TextDefinition> = {
             : {
                   edit: Text.edit(options.permission, options.fields),
                   replace: Text.replace(options.permission, options.fields),
+                  splice: Text.splice(options.permission, options.fields),
                   contains: Text.contains(options.fields),
               },
     validate: (options, object) => {
@@ -251,6 +270,22 @@ export const Text = {
         });
     },
 
+    /** Write spans in place of one passage of a text field, else at its end. */
+    splice(
+        required: string,
+        fields: readonly [string, ...string[]],
+    ): Method<{ kind: "splice"; permission: string; output: typeof Undo; mutates: true }> {
+        const input = {
+            find: schema.string().min(1).exactOptional(),
+            text: schema.array(TextSpan).max(TEXT_SPANS),
+            run: schema.string().min(1),
+        };
+
+        return textMethod("splice", t.context("action")`Splice text`, required, fields, input, {
+            handler: (context) => Chunk.splice(context),
+        });
+    },
+
     /** Decide whether one text field of an object has some elements, as its text readers may. */
     contains(fields: readonly [string, ...string[]]): Method<{
         kind: "contains";
@@ -296,7 +331,7 @@ export const Text = {
 };
 
 /** Build a method writing one text field, undone by the edits that invert it. */
-function textMethod<const Kind extends "edit" | "replace">(
+function textMethod<const Kind extends "edit" | "replace" | "splice">(
     kind: Kind,
     title: Message,
     required: string,

@@ -61,6 +61,14 @@ const REPLACE_INPUT = schema.looseObject({
     run: schema.string(),
 });
 
+/** The input of a splice: the field, the passage it replaces, the spans and the run. */
+const SPLICE_INPUT = schema.looseObject({
+    field: schema.string(),
+    find: schema.string().exactOptional(),
+    text: schema.array(TextSpan),
+    run: schema.string(),
+});
+
 /** The columns of an included chunk that assemble its owner's text. */
 const INCLUDED_CHUNK = schema.looseObject({
     field: schema.string(),
@@ -277,6 +285,28 @@ export const Chunk = {
             call,
             await writeSpans(call, call.id, field, text, current, run, false),
         );
+    },
+
+    /** Write spans in place of one passage of a text field, else at its end. */
+    async splice(context: MethodCall): Promise<Undo> {
+        // read the current text
+        const { field, find, text, run } = SPLICE_INPUT.parse(context.input);
+        const call = targeted(context);
+        trace.getSpan(context.environment.telemetry.context.active())?.setAttributes({
+            "destack.object.field": field,
+        });
+        const parent = {
+            scope: call.scope,
+            parent: call.object.reference(call.scope, call.id),
+            field,
+        };
+        const current = joinChunks(await readChunks(call, parent));
+
+        // splice the spans in, writing nothing for an unchanged text
+        const edits = current.splice(find, text, textSchema(call.object, field), run);
+        const undo = edits.length === 0 ? [] : await Chunk.apply(call, call.id, field, edits);
+
+        return await revise(call, undo);
     },
 
     /** Apply edits to one text field of an owner, answering the edits that undo them. */
