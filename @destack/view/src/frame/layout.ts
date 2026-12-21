@@ -7,19 +7,21 @@ const SCHEMA = schema.object({
     sizes: schema.partialRecord(PanelRegion, schema.number().min(0)),
     /** The regions the person folded away. */
     folded: schema.array(PanelRegion),
+    /** Whether the shell shows its regions beside the content, or the content alone. */
+    mode: schema.enum(["all", "focus"]),
 });
 
-/** How a person arranged a shell's regions: their sizes, and the folded ones. */
+/** How a person arranged a shell's regions: their sizes, the folded ones, and its mode. */
 export type ShellLayout = schema.Infer<typeof SCHEMA>;
 
-/** How a person arranged a shell's regions: their sizes, and the folded ones. */
+/** How a person arranged a shell's regions: their sizes, the folded ones, and its mode. */
 export const ShellLayout = {
     /** The schema of a layout. */
     schema: SCHEMA,
 
     /** Make the layout of a shell the person did not arrange: the theme's sizes, all shown. */
     of(): ShellLayout {
-        return { sizes: {}, folded: [] };
+        return { sizes: {}, folded: [], mode: "all" };
     },
 
     /** Report whether the person folded a region away. */
@@ -30,6 +32,11 @@ export const ShellLayout = {
     /** Set a region's size in pixels. */
     resize(layout: ShellLayout, region: PanelRegion, size: number): ShellLayout {
         return { ...layout, sizes: { ...layout.sizes, [region]: size } };
+    },
+
+    /** Show the content alone with the regions over it on demand, or show them all again. */
+    toggleFocus(layout: ShellLayout): ShellLayout {
+        return { ...layout, mode: layout.mode === "all" ? "focus" : "all" };
     },
 
     /** Fold a region away, or unfold a folded one. */
