@@ -342,6 +342,54 @@ test("grant space permissions implicitly, asking consent for the rest", async ()
     });
 });
 
+test("act with the person's email through an installation", async () => {
+    // start an identity for a shared space with an installation
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.signIn(OWNER_EMAIL);
+    const shared = await fixture.createSpace(owner);
+    await fixture.startIdentity(shared.spaceId, shared.machine);
+    const inbox = principal.installation.reference(
+        shared.spaceId,
+        Identifier.create("installation", fixture.environment),
+    );
+    const [signedIn] = await fixture.storage.database
+        .select({ id: session.table.id })
+        .from(session.table)
+        .where(eq(session.table.userId, owner.id));
+
+    // exchange the installation's token for the owner
+    const token = await fixture.identityOf(inbox).exchange(accountPackage.id, {
+        subject: owner.subject,
+        partition: shared.spaceId,
+        credential: present(signedIn, "the owner's session").id,
+        requested: {
+            type: GRANT_DETAIL,
+            delegate: inbox,
+            installation: "app",
+            package: "@example/app",
+            packageId: accountPackage.id,
+            space: `@${owner.handle}`,
+            permissions: [
+                {
+                    entry: { permission: client.permission("read"), scope: shared.spaceId },
+                    within: "space",
+                    description: {
+                        package: accountPackage.id,
+                        id: "permission.client.read",
+                        source: "permission.client.read",
+                        values: {},
+                    },
+                },
+            ],
+        },
+    });
+
+    // sign the owner's verified email into the token
+    expect(TestJwt.claims(token).caller.contacts).toEqual([
+        { medium: "email", address: OWNER_EMAIL },
+    ]);
+});
+
 test("merge a later grant into the live one, keeping its id", async () => {
     // start an identity for a shared space with an installation
     await using fixture = await TestAccount.open();
