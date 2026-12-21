@@ -515,6 +515,12 @@
             "locations": ["src/item/item.tsx"],
             "translation": "Embutida"
         },
+        "18mswoz02eyp7": {
+            "source": "Tomorrow",
+            "context": "option",
+            "locations": ["src/date-picker/content.tsx"],
+            "translation": "Amanhã"
+        },
         "18vx5hcd9xete": {
             "source": "indeterminate",
             "context": "label",
@@ -2009,6 +2015,7 @@
             "source": "Clear",
             "context": "action",
             "locations": [
+                "src/date-picker/content.tsx",
                 "src/object-filter/object-filter.tsx",
                 "src/search-field/search-field.tsx"
             ],
@@ -6531,6 +6538,12 @@
             "locations": ["src/diff/lines.tsx"],
             "translation": "Sem quebra de linha no final"
         },
+        "3rcn8jekcrp59": {
+            "source": "Today",
+            "context": "option",
+            "locations": ["src/date-picker/content.tsx"],
+            "translation": "Hoje"
+        },
         "3rmius9myh70d": {
             "source": "Top right",
             "context": "option",
@@ -7062,7 +7075,10 @@
         },
         "7vnosieugwff": {
             "source": "Pick a date",
-            "locations": ["src/date-picker/date-picker.tsx"],
+            "locations": [
+                "src/date-picker/date-picker.tsx",
+                "src/date-time-picker/date-time-picker.tsx"
+            ],
             "translation": "Escolher uma data"
         },
         "84nrbj8y5xkl": {
@@ -7492,6 +7508,12 @@
                 "one {{{$count} linha inalterada}}",
                 "* {{{$count} linhas inalteradas}}"
             ]
+        },
+        "e2bg36ti1ye1": {
+            "source": "In one week",
+            "context": "option",
+            "locations": ["src/date-picker/content.tsx"],
+            "translation": "Daqui a uma semana"
         },
         "e6s7iggjl3w": {
             "source": "placeholder",
