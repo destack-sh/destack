@@ -4,10 +4,10 @@ Draw interface icons and app icons.
 
 ## Overview
 
-`@destack/icon` is the icon set of Destack: Lucide's names, drawn in our own style with a filled version of most icons.
+`@destack/icon` is the icon set of Destack: Lucide's names, drawn in our own style, with a filled version of most icons and every app icon.
 You draw interface icons, brand marks in their colors, and app icons in one style.
 
-1. **Names**: draw and store an icon by its name, such as `bell`, `fill/bell` or `app/tasks`.
+1. **Names**: draw and store an icon by its name, such as `bell`, `fill/bell`, `app/tasks` or `fill/app/tasks`.
 2. **Sprites**: draw named icons from symbols each page includes once.
 3. **Brand icons**: draw a brand's mark, in its official color.
 4. **Declared icons**: declare your package's own icon with `defineIcon`.
@@ -25,25 +25,46 @@ export const icon = (isOn: boolean): IconName => (isOn ? "fill/bell" : "bell");
 
 ### Names
 
-`IconName` types the name of a core, filled or app icon, or a reference to a declared icon, and checks only a name's shape at runtime so stored schemas stay small.
+`IconName` names a core, filled or app icon, or a reference to a declared icon.
 A name's prefix picks its sheet, one generated module of SVG symbols.
 
-| Name          | What it draws    | Sheet           |
-| ------------- | ---------------- | --------------- |
-| `<name>`      | an icon          | `sheet/core.ts` |
-| `fill/<name>` | the icon, filled | `sheet/fill.ts` |
-| `app/<name>`  | an app's icon    | `sheet/app.ts`  |
+| Name              | What it draws         | Sheet           |
+| ----------------- | --------------------- | --------------- |
+| `<name>`          | an icon               | `sheet/core.ts` |
+| `fill/<name>`     | the icon, filled      | `sheet/fill.ts` |
+| `app/<name>`      | an app's icon         | `sheet/app.ts`  |
+| `fill/app/<name>` | an app's icon, filled | `sheet/fill.ts` |
 
-`IconDrawing.locate` reads a name's sheet and its id there.
-`ICONS` lists every core icon with its categories and search words.
+#### IconName
+
+`IconName` checks only a name's shape at runtime, so stored schemas stay small.
+`IconName.filled` returns a catalog icon's filled name, or undefined when the catalog draws no fill.
 
 ```ts
-import { IconName } from "@destack/icon";
+import { IconDrawing, IconName } from "@destack/icon";
 import { ICONS } from "@destack/icon/icons";
 
 // refuse a malformed name
 export const result = IconName.safeParse("Bell");
 
+// find the bell's filled name
+export const filled = IconName.filled("bell");
+```
+
+#### IconDrawing
+
+`IconDrawing` is an icon's SVG body on the 24 grid, and `IconDrawing.locate` reads a name's sheet and its id there.
+
+```ts
+// find the sheet and the symbol of the filled tasks icon
+export const located = IconDrawing.locate("fill/app/tasks");
+```
+
+#### ICONS
+
+`ICONS` lists every core icon with its categories and search words.
+
+```ts
 // find the icons for money
 export const money = ICONS.filter((icon) => icon.categories.includes("finance"));
 ```
@@ -97,6 +118,20 @@ export const icon = defineIcon({
 export const drawing = new IconLibrary([describeIcon(icon)]).get(icon);
 ```
 
+## Examples
+
+### Fill a selected icon
+
+Show an icon's filled version while its item is selected, and its outline otherwise.
+
+```ts
+import { IconName } from "@destack/icon";
+
+// fill the icon of a selected tab, where the catalog draws a fill
+export const tabIcon = (icon: IconName, isSelected: boolean): IconName =>
+    isSelected ? (IconName.filled(icon) ?? icon) : icon;
+```
+
 ## Conventions
 
 ### Drawing icons
@@ -105,21 +140,24 @@ Draw each icon like a quick sketch by a good illustrator.
 Keep only the lines that make the thing recognisable, like Picasso's bull.
 
 1. Draw the shape most people already know.
-2. Cut every line the icon still reads without.
+2. Cut every line the icon still reads without, and keep every line it needs to read at a glance.
 3. Draw it light, calm and simple, with clean curves.
 4. Check it at 16 px, next to its siblings.
 5. Give siblings the same detail, weight and viewpoint.
+6. Build it from the parts of our own icons, never from another set's shapes.
 
 Use the same grid, stroke and shapes for every icon.
 
-| Rule       | Value                                       |
-| ---------- | ------------------------------------------- |
-| Canvas     | a 24 × 24 viewBox, with 2 of padding        |
-| Stroke     | 1.25 px at 16 px, 1.5 px at 24 px           |
-| Ends       | flat ends, pointed joins                    |
-| Shapes     | circles of radius 8.5, squares of 17        |
-| Arrowheads | 6 on arrows, 4 on actions, 3 on marks       |
-| Direction  | tools point up to the right, vehicles right |
+| Rule       | Value                                         |
+| ---------- | --------------------------------------------- |
+| Canvas     | a 24 × 24 viewBox, with 2 of padding          |
+| Stroke     | 1.25 px at 16 px, 1.5 px at 24 px             |
+| Ends       | flat ends, pointed joins                      |
+| Shapes     | circles of radius 8.5, squares of 17          |
+| Arrowheads | 6 on arrows, 4 on actions, 3 on marks         |
+| Direction  | tools point up to the right, vehicles right   |
+| Joins      | ends stop on the center of the line they meet |
+| Handles    | capsules on hand tools, single lines on poles |
 
 Mark the parts of a drawing, and the generator fills it.
 Arrows and other icons without a body do not have a filled version.
@@ -134,19 +172,18 @@ Arrows and other icons without a body do not have a filled version.
 
 Draw a brand's outline from its own mark, and use the mark itself for the filled version.
 
-1. Start from the mark's outline in an open set, such as Tabler's, where one exists.
+1. Start from the brand's own mark.
 2. Reduce a dense mark to a few single lines.
 3. Draw a wordmark-only brand as its letter in a rounded tile.
 4. Keep the mark unchanged, apart from fitting it inside the padding.
 
 ### Drawing app icons
 
-Draw an app icon with more character than a core icon.
+Draw an app icon as a core icon with more character, and mark its fill the same way.
 
 1. Draw the object itself, not a box around it.
 2. Add one fun detail, such as smoke from a chimney.
-3. Fill one shape.
-4. Tilt loose things, such as letters, by 4°.
+3. Mark its fill roles, so its filled version is `fill/app/<name>`.
 
 ### Adding icons
 
@@ -172,7 +209,7 @@ just test @destack/icon
 
 ### Lucide
 
-Icons use the names of the current Lucide release, else Tabler's, else a `<noun>-<mark>` name.
+Icons use the names of the current Lucide release, else a plain noun such as `kangaroo`, or `<noun>-<mark>` for a variant.
 The drawings are our own: early Macintosh icons, redrawn with clean, light lines.
 
 | Lucide          | `@destack/icon`   | Difference                  |
