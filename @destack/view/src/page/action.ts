@@ -2692,7 +2692,7 @@ export class ActionRegistry {
         }
 
         // leave a page-wide failure to the page
-        if (ActionRegistry.#isPageWide(error)) {
+        if (ViewState.isPageWide(ViewState.of(Failure.of(error)))) {
             return;
         }
 
@@ -2722,11 +2722,12 @@ export class ActionRegistry {
     /** Tell the person of a predicted change its home refused, without leaving the page. */
     refuse(change: ActionChange, error: unknown): void {
         // leave a page-wide refusal to the page
-        if (ActionRegistry.#isPageWide(error)) {
+        if (ViewState.isPageWide(ViewState.of(Failure.of(error)))) {
             return;
         }
+
         // tell a refusal through the latest part
-        else if (Failure.isRefusal(error)) {
+        if (Failure.isRefusal(error)) {
             const described = this.describe(Failure.of(error), []);
             this.#reports.at(-1)?.({ ...change, kind: "failed", ...described });
         }
@@ -2734,11 +2735,6 @@ export class ActionRegistry {
         else {
             this.fail(change, error);
         }
-    }
-
-    /** Tell whether the page shows a failure itself, rather than the part that ran it. */
-    static #isPageWide(error: unknown): boolean {
-        return ViewState.isPageWide(ViewState.of(Failure.of(error)));
     }
 
     /** Read a failure's description and the arguments it renders with. */
