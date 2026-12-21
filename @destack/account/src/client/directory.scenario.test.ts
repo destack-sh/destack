@@ -12,7 +12,7 @@ import { Directory } from "./index.ts";
 import { Account, endpoint, placement } from "../object/index.ts";
 import { DOMAINS, TestAccount, UNIVERSE, ids, STRANGER_EMAIL, OWNER_EMAIL } from "../test/index.ts";
 import { claimNames, place } from "../test/fixture.ts";
-import { EVERY_SCOPE, Claimant } from "@destack/object";
+import { EVERY_SCOPE, Claimant, tablesOf } from "@destack/object";
 
 /** The origin of the region's relay serving the machine's tunnel. */
 const RELAY_ORIGIN = "https://relay-eu.machine.test";
@@ -248,7 +248,14 @@ test("locate many spaces at once", async () => {
 
     // open a database of placements and endpoints
     const storage = await TestDatabase.create(
-        defineDatabase({ name: "directory", tables: [...placement.tables, ...endpoint.tables] }),
+        defineDatabase({
+            name: "directory",
+            ...tablesOf({
+                packages: [{ objects: { placement, endpoint }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
         { environment: world, isMigrated: true },
     );
     onTestFinished(() => storage.close());
