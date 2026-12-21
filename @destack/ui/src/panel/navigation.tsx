@@ -2,6 +2,8 @@ import { t } from "@destack/locale";
 import { DeclarationReference } from "@destack/package/declare";
 import { type JSX, For, palette, useActions, useLocale } from "@destack/view";
 import type { View } from "@destack/view/declare";
+import type { ObjectType } from "@destack/object";
+import { present } from "@destack/schema";
 import { PanelMenuLayouts, PanelMenuListing } from "./listing.tsx";
 import { PanelMenuSortable } from "./sortable.tsx";
 import {
@@ -63,6 +65,24 @@ export function PanelMenuSearch(): JSX.Element {
             <PanelMenuActionButton action={palette} icon="search">
                 {locale().render(t.context("action")`Search`)}
             </PanelMenuActionButton>
+        </PanelMenuItem>
+    );
+}
+
+/** Render the entry creating an object of a type. */
+export function PanelMenuCreate(properties: {
+    /** The type it creates. */
+    readonly type: ObjectType;
+}): JSX.Element {
+    // run the type's creation
+    const creation = present(
+        properties.type.creation(),
+        `the creation of '${properties.type.name}'`,
+    );
+
+    return (
+        <PanelMenuItem>
+            <PanelMenuActionButton action={creation} />
         </PanelMenuItem>
     );
 }
