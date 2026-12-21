@@ -2565,7 +2565,8 @@ export async function describeUngranted(
                   },
               });
     const isResolved = (row: (typeof rows)[number]) =>
-        row.desired !== null || InstallationTarget.isPinned(row);
+        row.desired !== null ||
+        InstallationTarget.isPinned({ source: present(row.source, "the installation's source") });
     const waiting = required
         .filter(
             (entry) =>

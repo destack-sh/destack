@@ -590,7 +590,7 @@ export class ComputerServer {
             },
         });
 
-        return new Map(spaces.map((each) => [each.role, each.id]));
+        return new Map(spaces.map((each) => [present(each.role, "the space's role"), each.id]));
     }
 
     /** Name a space of a machine: its name cut to fit, then the suffix. */
