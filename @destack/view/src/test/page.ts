@@ -21,7 +21,7 @@ import {
     type Response,
     type Route,
 } from "playwright";
-import { PageTelemetry, TEST_GLOBAL } from "../scenario/page/screen.ts";
+import { TEST_GLOBAL } from "../scenario/page/screen.ts";
 import { ScenarioAddress } from "../scenario/page/address.ts";
 import { MachineRequest, MachineResponse } from "../scenario/page/machine.ts";
 import { type ActionMode, type ScreenTime, TIME_PARAMETER } from "../scenario/page/page.ts";
@@ -414,11 +414,12 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     /** Flush a memory page's metrics, records and ended spans into the run's telemetry. */
     async flush(): Promise<void> {
         if (this.#kind === "memory") {
-            const taken = PageTelemetry.parse(await this.#screen.call("telemetry", "take"));
             const { telemetry } = this.simulation;
-            telemetry.ingestSpans(new OtlpExport("traces", taken.traces).spans());
-            telemetry.ingestRecords(new OtlpExport("logs", taken.logs).records());
-            telemetry.receive("page", new OtlpExport("metrics", taken.metrics).metrics());
+            for (const [process, taken] of await this.#screen.take()) {
+                telemetry.ingestSpans(new OtlpExport("traces", taken.traces).spans());
+                telemetry.ingestRecords(new OtlpExport("logs", taken.logs).records());
+                telemetry.receive(process, new OtlpExport("metrics", taken.metrics).metrics());
+            }
         }
     }
 

@@ -7,7 +7,12 @@ import { testHost } from "@destack/test/host";
 import { STEP_LIMIT } from "@destack/test/scenario";
 import type { TelemetryScope } from "@destack/telemetry";
 import type { Frame, Page, Response } from "playwright";
-import { FRAME_INTERVAL, TEST_GLOBAL, type TestTarget } from "../scenario/page/screen.ts";
+import {
+    FRAME_INTERVAL,
+    PageTelemetry,
+    TEST_GLOBAL,
+    type TestTarget,
+} from "../scenario/page/screen.ts";
 import type { ScreenTime } from "../scenario/page/page.ts";
 import { LOCATED_OBSERVATIONS, Locator, Observation, type Step } from "../scenario/index.ts";
 import type { PageDebugger } from "./debugger.ts";
@@ -489,6 +494,23 @@ export class BrowserScreen {
     /** Record an error of the page, such as a load it should not make. */
     fail(error: string): void {
         this.#errors.push(error);
+    }
+
+    /** Take the telemetry of the page and of each framed page, by the page's or frame's address. */
+    async take(): Promise<readonly (readonly [string, PageTelemetry])[]> {
+        // take the page's own, then each framed page's, which another origin keeps from the page
+        const page = PageTelemetry.parse(await this.call("telemetry", "take"));
+        const framed = await Promise.all(
+            this.#framed().map(async (frame) => {
+                // wait for the frame to start, as its telemetry starts before its screen
+                await this.#untilError(BrowserScreen.ready(frame));
+                const taken = await this.#call(frame, "telemetry", "take", []);
+
+                return [frame.url(), PageTelemetry.parse(taken)] as const;
+            }),
+        );
+
+        return [["page", page], ...framed];
     }
 
     /** Call a verb of an object the page exposes, such as its screen. */
