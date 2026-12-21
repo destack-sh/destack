@@ -29,9 +29,16 @@ import {
 } from "@destack/view";
 import { HOST_PARAMETER } from "@destack/view/declare";
 import { presence } from "@destack/object";
-import { Frame, FrameNavigation, INSPECTOR, useHost, type FrameEntry } from "@destack/view/frame";
+import {
+    Frame,
+    FrameNavigation,
+    INSPECTOR,
+    useHeaderInset,
+    useHost,
+    type FrameEntry,
+} from "@destack/view/frame";
 import type { NavigationChange } from "@destack/environment/browser";
-import { color } from "@destack/theme/tokens.stylex";
+import { color, space } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import { type PanelRegion, type ViewPanel, ViewPath } from "@destack/package/manifest";
 import { present } from "@destack/schema";
@@ -64,6 +71,10 @@ const REGIONS = ["start", "end"] as const satisfies readonly PanelRegion[];
 
 /** The styles of a frame's parts. */
 const styles = style.create({
+    // start the header's row past the shell's controls over it
+    inset: (inset: string) => ({
+        paddingInlineStart: `calc(${inset} + ${space[2]})`,
+    }),
     // fill the shell's region it mounts in, else its own frame's viewport
     fill: {
         blockSize: "100cqh",
@@ -140,6 +151,7 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                 : link(reference),
         open: (reference, placement) => link.open(reference, placement),
         enter: (reference) => link.enter(reference),
+        show: (location, placement) => link.show(location, placement),
     };
 
     return (
@@ -216,9 +228,13 @@ export function FrameHeader(properties: HeaderElementProperties): JSX.Element {
     // toggle the start region outside a shell, where the page frames its panels itself
     const view = useFrame();
     const isToggled = useHost() === null && view.panels.some(({ region }) => region === "start");
+    const inset = useHeaderInset();
 
     return (
-        <Header {...omit(properties, "children")}>
+        <Header
+            {...omit(properties, "children", "xstyle")}
+            xstyle={[inset() > 0 && styles.inset(`${inset()}px`), properties.xstyle]}
+        >
             <Show when={isToggled}>
                 <FrameToggle />
             </Show>
@@ -331,6 +347,7 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
                         document.activeElement.blur();
                     }
                 },
+                show: (location, placement) => link.show(location, placement),
                 run: (action, input) => {
                     // start the action where the person is
                     actions.start(actions.require(action), document.activeElement, input);

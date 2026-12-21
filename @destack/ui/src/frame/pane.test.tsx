@@ -109,6 +109,7 @@ function showBoard(
         traverse: () => {},
         leave: () => {},
         open: () => {},
+        show: () => {},
         run: () => {},
         blur: () => {},
         prompt: async () => null,

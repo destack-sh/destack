@@ -22,7 +22,7 @@ import {
     useObject,
     useObjectAppearance,
 } from "@destack/view";
-import type { FramePlacement } from "@destack/view/frame";
+import type { FrameLocation, FramePlacement } from "@destack/view/frame";
 import { ObjectAvatar } from "../avatar/index.ts";
 import { ObjectIcon } from "../choice-icon/index.ts";
 import { type ElementProperties } from "../render/index.ts";
@@ -32,7 +32,7 @@ import { ObjectFieldValue } from "../value-field/index.ts";
 /** The lines of an object's description its preview shows at most. */
 const DESCRIPTION_LINES = 4;
 
-/** Link and open objects: on the view's own route, else in Home through the shell. */
+/** Link and open objects and show apps' locations, on the view's own route or through the shell. */
 export interface ObjectNavigation {
     /** Link an object to its page, none where nothing opens it. */
     readonly link: (reference: ObjectReference) => LinkAttributes | undefined;
@@ -40,6 +40,8 @@ export interface ObjectNavigation {
     readonly open: (reference: ObjectReference, placement: FramePlacement) => void;
     /** Open an object's page here and move the focus into it, as after creating it. */
     readonly enter: (reference: ObjectReference) => void;
+    /** Show a location of an app, such as another app's list, where the placement asks. */
+    readonly show: (location: FrameLocation, placement: FramePlacement) => void;
 }
 
 /** The frame's object navigation, null outside a frame. */

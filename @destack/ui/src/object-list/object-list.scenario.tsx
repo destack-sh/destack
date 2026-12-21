@@ -183,7 +183,12 @@ function OpenedNotes(properties: { readonly notes: readonly Note[] }): JSX.Eleme
         );
         setOpened(found.title);
     };
-    const navigation: ObjectNavigation = { link: () => undefined, open, enter: open };
+    const navigation: ObjectNavigation = {
+        link: () => undefined,
+        open,
+        enter: open,
+        show: () => {},
+    };
 
     return (
         <ObjectNavigationContext value={navigation}>

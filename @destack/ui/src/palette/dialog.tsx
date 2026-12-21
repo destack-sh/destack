@@ -106,6 +106,10 @@ function PaletteWindow(properties: {
             palette.close();
             present(navigation, "the page's object navigation").open(object, placement);
         },
+        show: (location, placement) => {
+            palette.close();
+            present(navigation, "the page's object navigation").show(location, placement);
+        },
         run: (action, input) => {
             const nearest = actions.nearest(focus);
             nearest.start(nearest.require(action), focus, input);
