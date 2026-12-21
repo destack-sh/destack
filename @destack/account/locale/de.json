@@ -2,6 +2,11 @@
     "package": "package-01a0c80b-614c-76c1-90c6-f83bdcd72b32",
     "locale": "de",
     "messages": {
+        "10ihzquh8agtx": {
+            "source": "Commands use this space unless you choose another.",
+            "locations": ["src/native/setting.ts"],
+            "translation": "Befehle nutzen diesen Space, außer du wählst einen anderen."
+        },
         "10z40kdp5e3im": {
             "source": "Unsubscribe",
             "context": "action",
@@ -246,11 +251,6 @@
             "locations": ["src/object/machine.ts"],
             "translation": "Aktivieren"
         },
-        "2e86atdlmv4ct": {
-            "source": "Who the terminal and desktop act as.",
-            "locations": ["src/native/setting.ts"],
-            "translation": "Als wer Terminal und Desktop handeln."
-        },
         "2eq6chi4xkg2y": {
             "source": "Read recipient",
             "context": "action",
@@ -353,11 +353,6 @@
             "context": "action",
             "locations": ["src/object/machine.ts", "src/object/space.ts"],
             "translation": "Umbenennen"
-        },
-        "2qukzt7onompi": {
-            "source": "The space commands use when they don't name one.",
-            "locations": ["src/native/setting.ts"],
-            "translation": "Der Space, den Befehle nutzen, wenn sie keinen nennen."
         },
         "2rdzhpiw070k": {
             "source": "Place",
@@ -593,6 +588,11 @@
             "context": "action",
             "locations": ["src/object/machine.ts"],
             "translation": "Tunneln"
+        },
+        "f2vn1tq4mctz": {
+            "source": "The terminal and desktop app act as this account.",
+            "locations": ["src/native/setting.ts"],
+            "translation": "Terminal und Desktop-App handeln als dieses Konto."
         },
         "hfv86uk4cm5n": {
             "source": "Check handle",
