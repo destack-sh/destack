@@ -7,8 +7,15 @@ import { IconLibrary, IconSprite } from "@destack/icon";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
-import { defineObject, field, ObjectDescription, ObjectError, ObjectType } from "@destack/object";
-import { ObjectRemote, type ObjectReplica, Subscription } from "@destack/object/client";
+import {
+    defineObject,
+    field,
+    ObjectConnectionState,
+    ObjectDescription,
+    ObjectError,
+    ObjectType,
+} from "@destack/object";
+import { ObjectRemote, type ObjectReplica, Observable, Subscription } from "@destack/object/client";
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import { Digest, present, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
@@ -943,6 +950,72 @@ test("keep shown objects while another of their group joins later", async () => 
     await changed(element, () => element.textContent === "Apples;Bread;", RENDER_MILLISECONDS);
     observer.disconnect();
     expect(shown.filter((text) => !text.startsWith("Apples;"))).toEqual([]);
+});
+
+test("show present objects while a missing sibling is still pending", async () => {
+    // keep the space's remote stream online without completing sync
+    const { simulation, tab } = testWorld();
+    const unanswered = ObjectRemote.unanswered();
+    const connection = new Observable<ObjectConnectionState>(ObjectConnectionState.connecting);
+    const client = await openClient(simulation.environment("view"), {
+        ...unanswered,
+        connection,
+        request: async () => {},
+    });
+    const settings = await openOfflineReplica(
+        CONTEXT.user,
+        { ...settingReplica, objects: {} },
+        simulation.environment("view"),
+    );
+    const apples = await client.card.create({ title: "Apples" }).predicted;
+    const missing = "card-01996ab0-0000-7000-8000-000000009999";
+
+    // read a local card and a missing sibling in the same batched lookup
+    const element = document.createElement("main");
+    onTestFinished(
+        renderView(
+            () => (
+                <>
+                    <Loading fallback={<span>waiting-present;</span>}>
+                        <Referenced reference={cardOf(apples.id)} />
+                    </Loading>
+                    <Loading fallback={<span>waiting-missing;</span>}>
+                        <Referenced reference={cardOf(missing)} />
+                    </Loading>
+                </>
+            ),
+            element,
+            {
+                package: import.meta.destack.package,
+                actions: new ActionRegistry(),
+                theme: destackTheme,
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+                mount: ViewMount.of({
+                    context: CONTEXT,
+                    clients: () =>
+                        new Map<string, ObjectReplica>([
+                            [SPACE_ID, client],
+                            [CONTEXT.user.id, settings],
+                        ]),
+                    signal: new AbortController().signal,
+                    open: noSpace,
+                }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                environment: tab,
+            },
+        ),
+    );
+
+    // expect the present card immediately while the missing sibling stays pending
+    await changed(
+        element,
+        () => element.textContent === "Apples;waiting-missing;",
+        RENDER_MILLISECONDS,
+    );
+
+    // settle the missing sibling once the remote goes offline
+    connection.set(unanswered.connection.value);
+    await changed(element, () => element.textContent === "Apples;missing;", RENDER_MILLISECONDS);
 });
 
 /** Describe types and every type they reach, as a home answers for the types it serves. */

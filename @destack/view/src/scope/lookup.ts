@@ -22,6 +22,7 @@ import {
     createMemo,
     createRoot,
     getOwner,
+    NotReadyError,
     onCleanup,
     type Owner,
     runWithOwner,
@@ -290,8 +291,18 @@ class LookupGroup {
             const query = present(this.#queries.get(id), `the query of object '${id}'`);
             entry = runWithOwner(this.#owner, () =>
                 createRoot((dispose) => {
-                    // read it from its query's latest read, its readers following only a change
-                    const read = createMemo(() => query.read().objects.get(id));
+                    // read this object as soon as it is present locally, suspending only if this id is still pending
+                    const read = createMemo(() => {
+                        // return present rows or settled misses immediately
+                        const { objects, isComplete } = query.read();
+                        const found = objects.get(id);
+                        if (found !== undefined || isComplete) {
+                            return found;
+                        }
+
+                        // suspend only this missing id until the query completes
+                        throw new NotReadyError(null);
+                    });
 
                     return { read, dispose };
                 }),
@@ -365,6 +376,8 @@ interface LookupQuery {
 interface LookupRead {
     /** The read's objects, by id. */
     readonly objects: ReadonlyMap<string, LookupObject>;
+    /** Whether the replica has the whole query or is offline, so absent ids are settled. */
+    readonly isComplete: boolean;
 }
 
 /** Follow the objects that joined a query once it starts, until the signal aborts. */
@@ -395,7 +408,7 @@ async function* follow(
 
     // find nothing without ids
     if (ids.length === 0) {
-        yield { objects: new Map() };
+        yield { objects: new Map(), isComplete: true };
     }
     // follow the objects live by id, in any phase
     else {
@@ -421,37 +434,34 @@ async function* follow(
                     throw error;
                 });
             let next = advance();
-            let pending: LookupRead | undefined;
+            let last: LookupRead | undefined;
             let isOffline = false;
             while (true) {
                 // wake at the next snapshot, or once offline
                 const step = await (isOffline ? next : Promise.race([next, offline]));
 
-                // show a pending read once offline
+                // settle missing objects once offline
                 if (step === "offline") {
                     isOffline = true;
-                    if (pending !== undefined) {
-                        yield pending;
+                    if (last !== undefined && !last.isComplete) {
+                        last = { objects: last.objects, isComplete: true };
+                        yield last;
                     }
-                    pending = undefined;
                 }
                 // stop with the view
                 else if (step === "stopped" || step.done === true) {
                     return;
                 }
-                // keep a read that misses objects pending until complete or offline
+                // yield found objects immediately so present ids never wait on missing siblings
                 else {
                     next = advance();
                     const { value: rows, isComplete } = step.value;
                     const objects = rows.map((row) => reuse({ type, row: objectRow(row) }));
-                    const lookup = {
+                    last = {
                         objects: new Map(objects.map((object) => [object.row.id, object])),
+                        isComplete: isComplete || isOffline,
                     };
-                    const isWhole = ids.every((id) => lookup.objects.has(id));
-                    pending = isComplete || isOffline || isWhole ? undefined : lookup;
-                    if (pending === undefined) {
-                        yield lookup;
-                    }
+                    yield last;
                 }
             }
         } finally {
