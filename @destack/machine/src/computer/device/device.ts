@@ -1,13 +1,7 @@
 import { join } from "node:path";
-import type { Table, SelectRecord } from "@destack/db";
+import { and, eq, inArray, Table, type SelectRecord } from "@destack/db";
 import { pathToFileURL } from "node:url";
-import {
-    AccessContext,
-    Caller,
-    principal,
-    Authorization,
-    type PermissionReference,
-} from "@destack/access";
+import { principal, type PermissionReference } from "@destack/access";
 import { SpaceAddress, UniverseOrigin } from "@destack/account/address";
 import {
     Account,
@@ -28,13 +22,11 @@ import {
 import { Failure } from "@destack/error";
 import {
     CLIENT_KEYS,
-    ClientKey,
     type LoginCredential,
-    NativeClient,
+    type NativeClient,
     type NativeClientOptions,
     Login,
     SESSIONS,
-    SessionStore,
     currentLogin,
 } from "@destack/account/native";
 import * as native from "@destack/account/native";
@@ -56,12 +48,7 @@ import {
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { distribution } from "@destack/update/object";
-import {
-    implementPackage,
-    ObjectStore,
-    type PackageImplementation,
-    type PackageServer,
-} from "@destack/object/server";
+import type { ObjectStore, PackageImplementation, PackageServer } from "@destack/object/server";
 import {
     ObjectRemote,
     Bookmark,
@@ -74,7 +61,7 @@ import { InstallationError } from "@destack/installation/error";
 import { InstallationView } from "@destack/installation/object";
 import { type ViewCategory, ViewDescription, ViewPath } from "@destack/package/manifest";
 import { TOKEN_PARAMETER, VIEW_KIND, ViewAddress } from "@destack/view/declare";
-import { DeviceReplica, type DeviceClient } from "@destack/object/device";
+import type { DeviceClient } from "@destack/object/device";
 import { PackageVersion, PackageId } from "@destack/package";
 import { Format, Identifier, nth, Ordinal, present, schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
@@ -157,8 +144,8 @@ export class ComputerDevice<
     readonly subject: Subject;
     /** The device's database of local objects, shared by its processes. */
     readonly database: SqliteDatabase;
-    /** The device's local objects: its logins and client settings. */
-    readonly local: DeviceClient<DeviceObjects>;
+    /** The device's local objects, opened on first mutation or explicit access. */
+    #local: Promise<DeviceClient<DeviceObjects>> | undefined;
     /** The issuer people sign in with. */
     readonly issuer: Issuer;
     /** The people's credentials: the keychain in the machine, the machine in its clients. */
@@ -172,10 +159,12 @@ export class ComputerDevice<
     /** The migrated SQLite templates by migration stamp, reused across open memory replicas. */
     readonly #templates: Map<string, Promise<Uint8Array>> | undefined;
 
-    /** Take a device's local objects, and build the credential of its people. */
+    /** Take a device's database, and build the credential of its people. */
     private constructor(
         options: DeviceOptions,
-        fields: Pick<ComputerDevice, "subject" | "database" | "local">,
+        fields: Pick<ComputerDevice, "subject" | "database"> & {
+            readonly local?: DeviceClient<DeviceObjects>;
+        },
         credential: (device: ComputerDevice) => Credential,
     ) {
         // set the device's state and its issuer
@@ -183,7 +172,7 @@ export class ComputerDevice<
         this.loopback = new Loopback(options.home, options.environment, this.bookmark);
         this.subject = fields.subject;
         this.database = fields.database;
-        this.local = fields.local;
+        this.#local = fields.local === undefined ? undefined : Promise.resolve(fields.local);
         this.#fetch = (request) => options.environment.network.fetch(request);
         this.environment = options.environment;
         this.#templates = options.templates;
@@ -240,13 +229,24 @@ export class ComputerDevice<
 
         // migrate the local objects' tables beside the device store's tables, then keep the open database
         const { environment } = options;
-        const file = await ComputerDevice.#file(options.home, environment);
+        const [{ DeviceReplica }, { ClientKey, NativeClient, SessionStore }, file] =
+            await Promise.all([
+                import("@destack/object/device"),
+                import("@destack/account/native"),
+                ComputerDevice.#file(options.home, environment),
+            ]);
         try {
             await DeviceReplica.migrate(
                 file.database,
                 file.subject.id,
                 objects,
                 ComputerDevice.#stored(),
+            );
+            const local = await ComputerDevice.#objects(
+                file.subject,
+                file.database,
+                { login: native.login, deviceSetting, discovery },
+                environment,
             );
 
             // sign people in with the keychain's sessions and client keys
@@ -257,11 +257,11 @@ export class ComputerDevice<
                         issuer: opened.issuer,
                         sessions: new SessionStore(keychain(SESSIONS)),
                         keys: new ClientKey(keychain(CLIENT_KEYS), environment),
-                        logins: opened.local,
+                        logins: local,
                         environment,
                         client: ComputerDevice.#registration(environment),
                     }),
-                file,
+                { ...file, local },
             );
         } catch (error) {
             await file.database.close();
@@ -282,7 +282,10 @@ export class ComputerDevice<
         }
 
         // forget each login's session and its client's key
-        const database = await ComputerDevice.#database(home, environment);
+        const [{ SessionStore }, database] = await Promise.all([
+            import("@destack/account/native"),
+            ComputerDevice.#database(home, environment),
+        ]);
         try {
             const logins = await database
                 .select({
@@ -318,24 +321,21 @@ export class ComputerDevice<
         return ComputerDevice.#open(options, (opened) => new LoopbackCredential(opened.loopback));
     }
 
-    /** Open the device its machine created: its local objects, logins and settings. */
+    /** Open the device its machine created: its shared database and credential. */
     static async #open<Credential extends LoginCredential>(
         options: DeviceOptions,
         credential: (device: ComputerDevice) => Credential,
-        file?: { readonly subject: Subject; readonly database: SqliteDatabase },
+        file?: {
+            readonly subject: Subject;
+            readonly database: SqliteDatabase;
+            readonly local?: DeviceClient<DeviceObjects>;
+        },
     ): Promise<ComputerDevice<Credential>> {
-        // open the shared database unless already opened, then open its local objects
+        // open the shared database unless already opened
         const { environment } = options;
-        const { subject, database } =
-            file ?? (await ComputerDevice.#file(options.home, environment));
-        const local = await ComputerDevice.#objects(
-            subject,
-            database,
-            { login: native.login, deviceSetting, discovery },
-            environment,
-        );
+        const opened = file ?? (await ComputerDevice.#file(options.home, environment));
 
-        return new ComputerDevice(options, { subject, database, local }, credential);
+        return new ComputerDevice(options, opened, credential);
     }
 
     /** Describe the client a sign-in here registers, with its system when Client Hints list it. */
@@ -404,13 +404,15 @@ export class ComputerDevice<
     }
 
     /** Open a client of some local object types as a device over its database. */
-    static #objects<const Objects extends Readonly<Record<string, ObjectType>>>(
+    static async #objects<const Objects extends Readonly<Record<string, ObjectType>>>(
         subject: Subject,
         database: SqliteDatabase,
         objects: Objects,
         environment: Environment,
     ): Promise<DeviceClient<Objects>> {
-        return DeviceReplica.open({
+        const { DeviceReplica } = await import("@destack/object/device");
+
+        return await DeviceReplica.open({
             environment,
             database,
             objects,
@@ -424,6 +426,33 @@ export class ComputerDevice<
                 ),
             ),
         });
+    }
+
+    /** Open the device's local objects replica on first mutation or explicit access. */
+    local(): Promise<DeviceClient<DeviceObjects>> {
+        this.#local ??= ComputerDevice.#objects(
+            this.subject,
+            this.database,
+            { login: native.login, deviceSetting, discovery },
+            this.environment,
+        );
+
+        return this.#local;
+    }
+
+    /** Read cached store descriptions by discovery key directly from the device database. */
+    async discoveries(keys: readonly string[]): Promise<SelectRecord<typeof discovery.table>[]> {
+        if (keys.length === 0) {
+            return [];
+        }
+        const rows = await this.database
+            .select()
+            .from(discovery.table)
+            .where(
+                and(eq(discovery.table.scope, this.id), inArray(discovery.table.key, [...keys])),
+            );
+
+        return rows.map((row) => Table.record(discovery.table, row));
     }
 
     /** The device's identifier. */
@@ -444,7 +473,9 @@ export class ComputerDevice<
     }
 
     /** Implement local types of other packages at the device's store, one per package. */
-    implementations(objects: readonly ObjectType[]): PackageImplementation[] {
+    async implementations(objects: readonly ObjectType[]): Promise<PackageImplementation[]> {
+        const { implementPackage } = await import("@destack/object/server");
+
         return [...Map.groupBy(objects, (type) => type.package.id).values()].map((types) => {
             const owner = nth(types, 0).package;
             const handle = Package.of(owner, { objects: types });
@@ -460,6 +491,10 @@ export class ComputerDevice<
         events: EventStore,
     ): Promise<ObjectStore> {
         // serve each package as the device's own, acting as the device
+        const [{ ObjectStore }, { AccessContext, Authorization, Caller }] = await Promise.all([
+            import("@destack/object/server"),
+            import("@destack/access"),
+        ]);
         const { clock } = this;
         const store = new ObjectStore({
             servers,
@@ -551,11 +586,17 @@ export class ComputerDevice<
 
             // read the login the machine signed in
             if (state.kind === "signedIn") {
-                const found = await this.local.login.findFirst({
-                    where: { id: state.login },
-                });
+                const [found] = await this.database
+                    .select()
+                    .from(native.login.table)
+                    .where(
+                        and(
+                            eq(native.login.table.scope, this.id),
+                            eq(native.login.table.id, state.login),
+                        ),
+                    );
 
-                return present(found, `login ${state.login}`);
+                return Table.record(native.login.table, present(found, `login ${state.login}`));
             }
             // refuse a failed sign-in
             else if (state.kind === "failed") {
@@ -590,19 +631,20 @@ export class ComputerDevice<
     /** Forget a person here: their login setting, discoveries, session and login. */
     async forget(row: Login["row"]): Promise<void> {
         // reset the login setting where it picked the person
-        const values = await this.local.deviceSetting.findMany({
+        const local = await this.local();
+        const values = await local.deviceSetting.findMany({
             where: currentLogin.reference,
         });
         for (const picked of values.filter((each) => each.value === row.id)) {
-            await this.local.deviceSetting.delete({ id: picked.id });
+            await local.deviceSetting.delete({ id: picked.id });
         }
 
         // forget the descriptions of the person's stores
-        const discovered = await this.local.discovery.findMany({
+        const discovered = await local.discovery.findMany({
             where: { key: row.subject.id },
         });
         for (const each of discovered) {
-            await this.local.discovery.delete({ id: each.id });
+            await local.discovery.delete({ id: each.id });
         }
 
         // forget the session and the login
@@ -616,12 +658,28 @@ export class ComputerDevice<
 
     /** Read the person this computer acts as. */
     async login(): Promise<Login["row"] | undefined> {
+        // read signed-in logins and the login setting directly from the device database
         const [signedIn, values] = await Promise.all([
-            this.local.login.findMany(),
-            this.local.deviceSetting.findMany({ where: currentLogin.reference }),
+            this.database
+                .select()
+                .from(native.login.table)
+                .where(eq(native.login.table.scope, this.id)),
+            this.database
+                .select()
+                .from(deviceSetting.table)
+                .where(
+                    and(
+                        eq(deviceSetting.table.scope, this.id),
+                        eq(deviceSetting.table.packageId, currentLogin.reference.packageId),
+                        eq(deviceSetting.table.name, currentLogin.reference.name),
+                    ),
+                ),
         ]);
 
-        return this.choose(signedIn, values);
+        return this.choose(
+            signedIn.map((row) => Table.record(native.login.table, row)),
+            values.map((row) => Table.record(deviceSetting.table, row)),
+        );
     }
 
     /** Pick the person this computer acts as among those signed in, as the login setting says. */
@@ -676,7 +734,17 @@ export class ComputerDevice<
         space?: Identifier<"space">,
     ): Promise<SettingResolution<schema.Infer<Value>>> {
         // read this device's values of the setting, which only the device stores
-        const own = await this.local.deviceSetting.findMany({ where: declared.reference });
+        const rows = await this.database
+            .select()
+            .from(deviceSetting.table)
+            .where(
+                and(
+                    eq(deviceSetting.table.scope, this.id),
+                    eq(deviceSetting.table.packageId, declared.reference.packageId),
+                    eq(deviceSetting.table.name, declared.reference.name),
+                ),
+            );
+        const own = rows.map((row) => Table.record(deviceSetting.table, row));
         const { scope } = declared.definition;
         const signedIn = await this.login();
 
@@ -718,7 +786,8 @@ export class ComputerDevice<
         // store a device setting's value in this device, over the one it stored
         const { scope } = declared.definition;
         if (scope === "device") {
-            await this.local.deviceSetting.set(declared.deviceWrite(value));
+            const local = await this.local();
+            await local.deviceSetting.set(declared.deviceWrite(value));
 
             return;
         }
@@ -761,6 +830,7 @@ export class ComputerDevice<
         const isLocal = first.scopes.some((type) => type.name === device.name);
 
         // store the objects in memory, closed after the client
+        const { DeviceReplica } = await import("@destack/object/device");
         const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
             environment: this.environment,
             ...(this.#templates === undefined ? {} : { images: this.#templates }),
@@ -836,6 +906,7 @@ export class ComputerDevice<
         stack: AsyncDisposableStack,
     ): Promise<DeviceClient<Objects>> {
         // store the objects in memory
+        const { DeviceReplica } = await import("@destack/object/device");
         const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
             environment: this.environment,
             ...(this.#templates === undefined ? {} : { images: this.#templates }),
@@ -1232,14 +1303,19 @@ export class ComputerDevice<
 
     /** Close the device's clients and its database. */
     async [Symbol.asyncDispose](): Promise<void> {
-        // close the client, then its database
-        await this.local.$close();
+        // close any opened local replica, then its database
+        if (this.#local !== undefined) {
+            await (await this.#local).$close();
+        }
         await this.database[Symbol.asyncDispose]();
     }
 
     /** Read a signed-in person's login, refusing one signed out. */
     async #login(loginId: Identifier<"login">): Promise<Login["row"]> {
-        const signedIn = await this.local.login.findFirst({ where: { id: loginId } });
+        const [signedIn] = await this.database
+            .select()
+            .from(native.login.table)
+            .where(and(eq(native.login.table.scope, this.id), eq(native.login.table.id, loginId)));
         if (signedIn === undefined) {
             throw MachineError.of(
                 "SIGN_IN_UNAUTHENTICATED",
@@ -1247,7 +1323,7 @@ export class ComputerDevice<
             );
         }
 
-        return signedIn;
+        return Table.record(native.login.table, signedIn);
     }
 
     /** Enroll the machine in the person's account unless enrolled, then provision their spaces. */

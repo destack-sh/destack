@@ -37,7 +37,7 @@ test("store device settings", async () => {
     await device.set(currentSpace, work);
     await device.set(currentSpace, home);
     await device.set(currentLogin, signedIn.id);
-    const rows = await device.local.deviceSetting.findMany();
+    const rows = await (await device.local()).deviceSetting.findMany();
 
     // turn off time-sensitive alerts through the owner's settings client
     const session = await device.session(signedIn.id);
@@ -235,7 +235,7 @@ test("sign up through the machine", async () => {
     const signedIn = await read();
 
     // expect the wait for the mailed code, then the login the machine signed in
-    const logins = await device.local.login.findMany();
+    const logins = await (await device.local()).login.findMany();
     expect({ waiting, signedIn, logins: logins.map((login) => login.id) }).toEqual({
         waiting: { kind: "waiting", email },
         signedIn: { kind: "signedIn", login: logins[0]?.id },

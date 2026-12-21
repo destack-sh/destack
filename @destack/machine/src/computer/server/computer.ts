@@ -167,7 +167,7 @@ export class ComputerServer {
         // implement the device and the other local types, then the distribution and the object package
         const implementations = [
             this.#implementDevice(machineObjects),
-            ...device.implementations(otherObjects),
+            ...(await device.implementations(otherObjects)),
             distributionServer(this.distribution),
             objectServer,
         ];
