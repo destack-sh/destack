@@ -14,6 +14,7 @@ import { TestDatabase } from "@destack/db/test";
 import { present, schema, Uuid } from "@destack/schema";
 import { ObjectConnection } from "../client/index.ts";
 import { ObjectConnectionState } from "./remote.ts";
+import { CallError } from "../error/call.ts";
 import { tapSocket } from "../../tests/fixture/socket.ts";
 import { TEST_CONNECTION_URL } from "../test/caller.ts";
 import { implementPackage } from "../server/index.ts";
@@ -330,6 +331,31 @@ test("read within the bound space", async () => {
         refused,
         described.map((each) => each.name).toSorted(),
     ]).toEqual(["https://destack.com", "NOT_FOUND", ["bookmark", "label", "shelf", "space"]]);
+});
+
+/** Read a revoked session's refusal. */
+function revoked(message: string): Error {
+    return new CallError("UNAUTHORIZED", {
+        reason: "SESSION_UNAUTHENTICATED",
+        domain: "@destack/account",
+        message,
+    });
+}
+
+test("match a connection's refusal by domain and reason", () => {
+    const refused = ObjectConnectionState.offline(revoked("the session revoked"));
+    const lost = ObjectConnectionState.offline(new Error("connection is unavailable: lost"));
+
+    // match by domain and reason
+    expect([
+        ObjectConnectionState.isRefusal(refused, revoked("the grant revoked")),
+        ObjectConnectionState.isRefusal(refused, new Error("the session revoked")),
+        ObjectConnectionState.isRefusal(lost, revoked("the session revoked")),
+        ObjectConnectionState.isRefusal(
+            ObjectConnectionState.online,
+            revoked("the session revoked"),
+        ),
+    ]).toEqual([true, false, false, false]);
 });
 
 test("combine connections to the first offline one with its failure", () => {
