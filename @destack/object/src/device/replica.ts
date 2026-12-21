@@ -869,10 +869,12 @@ export class DeviceReplica<
             return;
         }
 
-        // read the types the follows, requests and subscriptions query
+        // read the types the scope's follows, requests and subscriptions query
         const followers = await view.read(shapeFollower).findMany({ where: { scope } });
-        const requests = await view.read(replicaRequest).findMany();
-        const subscriptions = await view.read(sync.replicaSubscription).findMany();
+        const requests = await view.read(replicaRequest).findMany({ where: { scope } });
+        const subscriptions = await view
+            .read(sync.replicaSubscription)
+            .findMany({ where: { scope } });
         const queryKeys = new Set(
             [
                 ...followers.flatMap((row) =>
@@ -892,8 +894,8 @@ export class DeviceReplica<
             ),
         );
 
-        // read the tables the replicas store
-        const replicas = await view.read(sync.replica).findMany();
+        // read the tables the scope's replicas store
+        const replicas = await view.read(sync.replica).findMany({ where: { scope } });
         const tables = new Set(replicas.flatMap((row) => row.tables));
 
         // keep each declaration its queries or stored rows still need
