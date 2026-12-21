@@ -1,5 +1,6 @@
 import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import {
+    COVER_FOCUS,
     defineObject,
     field,
     ObjectDescription,
@@ -170,8 +171,8 @@ function declare(definition: Record<string, unknown>) {
         );
 }
 
-test("refuse a cover patched without its focus", async () => {
-    // create a board without a cover, then patch in only its image, a sized one
+test("patch a cover in", async () => {
+    // create a board without a cover, a sized image beside it
     const world = testSimulation().environment("test");
     const { store } = await openBoards(world);
     const file = await ObjectFile.sign(
@@ -189,22 +190,31 @@ test("refuse a cover patched without its focus", async () => {
         await store.mutate(caller, { id: RequestId.create(world), calls: [call] });
     const [created] = await mutate(board.call("create", { spaceId, name: "Roadmap" }));
     const id = schema.looseObject({ id: schema.string() }).parse(created).id;
-    const patched = await refusal(
+
+    // patch in only a focus, then only an image
+    const refused = await refusal(
         mutate(
             board.call("update", {
                 spaceId,
                 id,
-                cover: { file },
+                cover: { focus: 0.4 },
             }),
         ),
     );
 
-    // refuse the merged cover as invalid input, naming the missing focus
-    expect(patched).toEqual([
-        "BAD_REQUEST",
-        "INPUT_INVALID",
-        "invalid input: cover.focus: invalid input: expected number, received undefined",
-    ]);
+    const [patched] = await mutate(board.call("update", { spaceId, id, cover: { file } }));
+
+    // refuse a cover without its image, and centre one without its focus
+    expect([refused, schema.looseObject({ cover: schema.unknown() }).parse(patched).cover]).toEqual(
+        [
+            [
+                "BAD_REQUEST",
+                "INPUT_INVALID",
+                "invalid input: cover.file: invalid input: expected object, received undefined",
+            ],
+            { file, focus: COVER_FOCUS },
+        ],
+    );
 });
 
 test("remove a cover by null", async () => {

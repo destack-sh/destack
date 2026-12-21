@@ -52,8 +52,8 @@ export const Cover = schema
     .object({
         /** The image. */
         file: ObjectFile,
-        /** The point the banner centres on, from 0 at the top to 1 at the bottom. */
-        focus: schema.number().min(0).max(1),
+        /** The banner's centre, from 0 at the top to 1 at the bottom, else the middle. */
+        focus: schema.number().min(0).max(1).default(COVER_FOCUS),
     })
     .meta({ id: "object.cover", title: "Cover" });
 /** An object's cover. */
