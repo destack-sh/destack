@@ -296,7 +296,7 @@ test("serve a site on a hostname", async () => {
         assetHeaders: {
             "x-robots-tag": "noindex",
             "permissions-policy":
-                "camera=(), microphone=(), geolocation=(), display-capture=(), clipboard-read=(), clipboard-write=(), fullscreen=(), midi=(), usb=(), hid=(), serial=(), bluetooth=(), screen-wake-lock=(), idle-detection=(), local-fonts=(), window-management=(), xr-spatial-tracking=()",
+                "camera=(), microphone=(), geolocation=(), display-capture=(), clipboard-read=(), fullscreen=(), midi=(), usb=(), hid=(), serial=(), bluetooth=(), screen-wake-lock=(), idle-detection=(), local-fonts=(), window-management=(), xr-spatial-tracking=()",
             "cache-control": "public, max-age=60",
         },
         installed: [302, "https://download.example/install"],

@@ -302,7 +302,7 @@ export function notesBuild(
             home: {
                 entrypoint: "browser/home.js",
                 stylesheets: [],
-                sandbox: { "clipboard-write": {} },
+                sandbox: { camera: {} },
                 routes: [
                     { path: "/", objects: {}, priority: "default" },
                     {
