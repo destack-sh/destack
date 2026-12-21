@@ -203,7 +203,7 @@ test("launch a view", async () => {
             user: person,
         },
         // let the page use the camera its capability declares
-        policy: Sandbox.policy({ "clipboard-write": {}, camera: {} }),
+        policy: Sandbox.policy({ camera: {} }),
         root: [200, "home"],
         unnamed: [200, "home"],
         strongest: ["/editor/groceries", "editor"],
