@@ -65,15 +65,31 @@ else {
     const device = new Once<ComputerDevice<LoopbackCredential>>();
     const open = async () => {
         // load the machine's modules only once a command needs the device, and start the machine
-        const [{ ComputerDevice }, { MachineProcess, START_TIMEOUT_MILLISECONDS }] =
-            await Promise.all([
-                import("@destack/machine/device"),
-                import("@destack/machine/process"),
-            ]);
+        const [
+            { ComputerDevice },
+            { MachineProcess, START_TIMEOUT_MILLISECONDS },
+            { MachineHome },
+        ] = await Promise.all([
+            import("@destack/machine/device"),
+            import("@destack/machine/process"),
+            import("@destack/machine/home"),
+        ]);
         const deadline = environment.clock.timeout(START_TIMEOUT_MILLISECONDS);
-        const computer = await MachineProcess.current(environment).start(deadline);
+        const started = MachineProcess.current(environment).start(deadline);
+        const { directory } = MachineHome.current(environment);
 
-        return await ComputerDevice.current(environment, computer);
+        // overlap opening device.db with the machine version check when the database already exists
+        if (await environment.files.exists(`${directory}/device.db`)) {
+            const [, opened] = await Promise.all([
+                started,
+                ComputerDevice.current(environment, started),
+            ]);
+
+            return opened;
+        }
+        await started;
+
+        return await ComputerDevice.current(environment, started);
     };
     const home = async () => {
         // read the device's home without opening the device
