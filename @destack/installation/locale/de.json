@@ -2,6 +2,11 @@
     "package": "package-01a0c80b-614e-739c-9b50-70e5119010b1",
     "locale": "de",
     "messages": {
+        "10kuzsucjannj": {
+            "source": "{$objects} removed",
+            "locations": ["src/object/installation.ts"],
+            "translation": "{$objects} entfernt"
+        },
         "13zd1ppfrrxu7": {
             "source": "installation",
             "context": "label",
@@ -62,6 +67,11 @@
             ],
             "locations": ["src/object/installation.ts"],
             "translation": ".input {$count :number} .match $count one {{Installation}} * {{Installationen}}"
+        },
+        "1dgls4tadfdcd": {
+            "source": "Could not remove {$objects}",
+            "locations": ["src/object/installation.ts"],
+            "translation": "{$objects} konnte nicht entfernt werden"
         },
         "1enaygoqpohlc": {
             "source": "In its own frame",
@@ -177,6 +187,11 @@
             ],
             "locations": ["src/object/graph.ts"],
             "translation": ".input {$count :number} .match $count one {{Katalog}} * {{Kataloge}}"
+        },
+        "25bryllehzbe3": {
+            "source": "removed {$objects}",
+            "locations": ["src/object/installation.ts"],
+            "translation": "hat {$objects} entfernt"
         },
         "2do8qbt69y5zq": {
             "source": "Deploy",
@@ -409,6 +424,11 @@
             "locations": ["src/object/installation.ts"],
             "translation": "Läufe"
         },
+        "ekxth2pcqvp8": {
+            "source": "Remove {$objects} from this space?",
+            "locations": ["src/object/installation.ts"],
+            "translation": "{$objects} aus diesem Space entfernen?"
+        },
         "g0htjesqnk0y": {
             "source": [
                 ".input {$count :number}",
@@ -475,7 +495,7 @@
         "u3wuxywryzd1": {
             "source": "Remove",
             "context": "action",
-            "locations": ["src/object/bucket.ts"],
+            "locations": ["src/object/bucket.ts", "src/object/installation.ts"],
             "translation": "Entfernen"
         },
         "valegblxfj3s": {
