@@ -97,6 +97,7 @@ test("derive and describe routes", () => {
         restore: "POST /spaces/{spaceId}/tasks/{id}/restore",
         purge: "POST /spaces/{spaceId}/tasks/{id}/purge",
         relationships: "GET /spaces/{spaceId}/tasks/{id}/relationships",
+        link: "GET /spaces/{spaceId}/tasks/{id}/relationships/{relationshipId}/link",
         grant: "POST /spaces/{spaceId}/tasks/{id}/relationships",
         invite: "POST /spaces/{spaceId}/tasks/{id}/invite",
         revoke: "DELETE /spaces/{spaceId}/tasks/{id}/relationships/{relationshipId}",
