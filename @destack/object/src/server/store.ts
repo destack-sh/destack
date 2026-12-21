@@ -4020,6 +4020,11 @@ export class ObjectStore {
                 this.instruments.log.warn("destack.object.mutation.refused", {
                     "destack.object.mutation.id": mutation.id,
                     "destack.object.mutation.method": nth(mutation.calls, 0).method,
+                    "destack.caller.subject": Subject.key(caller.subject),
+                    "destack.caller.actors": caller.actors
+                        .map((actor) => Subject.key(actor))
+                        .join(" "),
+                    "destack.caller.contacts": caller.contacts.length,
                     "error.type": failure.error.reason,
                     "error.message": failure.error.message,
                 });
