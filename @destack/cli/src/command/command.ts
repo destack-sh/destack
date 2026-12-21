@@ -108,6 +108,8 @@ export interface CommandTarget {
     readonly name: string;
     /** Build the subcommand of a value. */
     readonly command: (value: string) => Command;
+    /** Report whether a word is a value. */
+    readonly isValue?: (word: string) => boolean;
     /** List the values completion offers. */
     readonly complete?: (context: CommandContext) => Promise<readonly string[]>;
 }
@@ -213,10 +215,13 @@ export class CommandTree {
 
     /** Find and load a command's subcommand of a word: a named or resolved one, or its target's. */
     async child(command: Command, word: string): Promise<Command | undefined> {
-        // take a named subcommand, then a resolved one
+        // take a named subcommand, then a resolved one, then a value
         const found = await this.find(command, word);
-        if (found?.load === undefined) {
-            return found ?? command.target?.command(word);
+        const target = command.target;
+        if (found === undefined) {
+            return target?.isValue?.(word) === false ? undefined : target?.command(word);
+        } else if (found.load === undefined) {
+            return found;
         }
 
         // load a lazy subcommand, keeping its parent's description

@@ -1,5 +1,5 @@
 import type { Message } from "@destack/locale";
-import { Condition, Predicate, Table, TABLE } from "@destack/db";
+import { Condition, Filter, Predicate, Table, TABLE } from "@destack/db";
 import { type ObjectConnection } from "@destack/object/client";
 import {
     Claim,
@@ -845,6 +845,8 @@ function objectCommand(noun: DiscoveryType): CommandBody {
         // call the methods and actions of one object, getting it without either
         target: {
             name: "id",
+            // leave filter words to the list
+            isValue: (word) => !Filter.isRestriction(word, new Set(Object.keys(noun.type.fields))),
             // offer the identifiers of the first page of objects
             complete: async (context) => {
                 const rows = await (await noun.client(context)).list(noun.type, { limit: ID_PAGE });

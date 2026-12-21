@@ -533,9 +533,10 @@ test("list and filter objects", async () => {
         "--sort=title",
     ]);
     const json = await line(terminal, ["work:cards", "--where", "title = Plans", "--json"]);
+    const words = await line(terminal, ["cards", "title:Plans", "--fields", "id,title"]);
 
     // expect the matching cards in order, each as stored
-    expect([table.output, rows.output, json.output]).toEqual([
+    expect([table.output, rows.output, json.output, words.output]).toEqual([
         [
             "  ID                                         Title",
             `  ${"─".repeat(41)}  ${"─".repeat(5)}`,
@@ -547,6 +548,7 @@ test("list and filter objects", async () => {
         ].join("\n"),
         `${ideas}\tIdeas\n${plans}\tPlans\n`,
         `${JSON.stringify([await terminal.object(card, "work", plans)])}\n`,
+        `${plans}\tPlans\n`,
     ]);
 });
 
