@@ -44,6 +44,7 @@ const LAZY_PATHS: readonly (readonly string[])[] = [
     ["indexes", "*", "across"],
     ["constraints", "*", "references", "object"],
     ["contributes", "[]", "object"],
+    ["provisioned", "states"],
 ];
 
 /** The builders taking lazy function references, such as `field.reference(() => note)`. */

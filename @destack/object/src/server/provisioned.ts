@@ -13,16 +13,7 @@ import {
     type Step,
 } from "@destack/resource";
 import { ResourceError } from "@destack/resource/error";
-import {
-    nth,
-    Digest,
-    Duration,
-    type Identifier,
-    JsonValue,
-    present,
-    schema,
-    zip,
-} from "@destack/schema";
+import { nth, Digest, Duration, type Identifier, present, schema, zip } from "@destack/schema";
 import type { ObjectStore } from "./store.ts";
 import { ObjectController, type ObjectReconciliation } from "../object/controller.ts";
 import { AWAITING_APPROVAL, type Decision, Report, SYNCED } from "../object/status.ts";
@@ -33,6 +24,7 @@ import {
     PROVISION_CONTROLLER,
     Provisioned,
     RECREATING,
+    ResourceState,
     type ResourceType,
     type Resource,
 } from "../trait/provisioned.ts";
@@ -40,6 +32,9 @@ import type { Kind, Provisioning } from "@destack/package";
 
 /** The plan step's target stopping a recreated resource's draining consumers. */
 export const DRAINING = "Draining";
+
+/** The reason of a resource whose new states failed to apply. */
+export const FAILED = "Failed";
 
 /** The parsed desired states a controller stores: the platform's, its predecessor's and apps'. */
 const DESIRED_STATES_KEPT = 16;
@@ -59,6 +54,24 @@ export interface ResourceControllerOptions {
 interface ReconcileOptions extends ResourceControllerOptions {
     /** Read the desired states of some digests a resource lists. */
     readonly states: (row: Resource, digests: readonly Digest[]) => Promise<unknown[]>;
+}
+
+/** One pass applying a resource's desired states. */
+interface ApplyPass {
+    /** The resource's type. */
+    readonly object: ResourceType<"space">;
+    /** The resource. */
+    readonly row: Resource;
+    /** The provider applying its states. */
+    readonly provider: ResourceControllerOptions["providers"][number];
+    /** The desired states it applies, without the failed ones. */
+    readonly states: readonly ResourceState[];
+    /** The least risk of a plan that waits for approval. */
+    readonly approval: Risk;
+    /** The reconciliation running the pass. */
+    readonly reconciliation: ResourcePass;
+    /** The options of the reconciliation. */
+    readonly options: ReconcileOptions;
 }
 
 /** What one pass of the controller over a resource reads and writes through. */
@@ -85,7 +98,7 @@ export class ResourceController {
         { readonly generation: number; readonly run: Promise<void | "waiting"> }
     >();
     /** The table commit versions of the last converged provision pass, by scope. */
-    readonly #provisionedVersion = new Map<string, number>();
+    readonly #provisionedVersion = new Map<string, string>();
 
     /** Reconcile a kind's provisioned objects via its providers, refusing self-controlled ones. */
     constructor(object: ResourceType<"space">, options: ResourceControllerOptions) {
@@ -154,29 +167,32 @@ export class ResourceController {
         scope: Identifier<"space">,
         reconciliation: Reconciliation,
     ): Promise<void> {
-        // skip when this resource table has not changed since the last converged pass
-        const tableName = this.#object.table[TABLE].sqlName;
-        const [version] = store.database.cacheVersions([tableName]) ?? [];
+        // skip unchanged resource and state tables
+        const type = Provisioned.states(this.#object);
+        const tables = [this.#object.table, ...(type === undefined ? [] : [type.table])];
+        const versions = store.database.cacheVersions(tables.map((table) => table[TABLE].sqlName));
+        const version = versions?.join(",");
         if (version !== undefined && this.#provisionedVersion.get(scope) === version) {
             return;
         }
 
-        // read the space's live resources of this kind
-        const rows = await store.database
-            .snapshot()
-            .read(this.#object.table)
-            .findMany({ where: { scope } });
+        // read the resources and their pending states
+        const snapshot = store.database.snapshot();
+        const rows = await snapshot.read(this.#object.table).findMany({ where: { scope } });
+        const waiting =
+            type === undefined
+                ? []
+                : await snapshot.read(type.table).findMany({ where: { scope, status: "pending" } });
         const pending = rows.filter((row) => {
             if (row.deletedAt !== null || row.approval === null) {
                 return false;
             }
-            const desired = [...row.states, ...row.drainingStates];
 
             return (
                 !Provisioned.isObserved(row) ||
                 row.reference === null ||
                 !Provisioned.isSynced(row) ||
-                !JsonValue.equals(desired, row.appliedStates)
+                waiting.some((state) => state.resource.id === row.id)
             );
         });
         if (pending.length === 0) {
@@ -221,7 +237,9 @@ export class ResourceController {
 
         // record the post-provision table version once every pending row converged
         if (isConverged) {
-            const [after] = store.database.cacheVersions([tableName]) ?? [];
+            const after = store.database
+                .cacheVersions(tables.map((table) => table[TABLE].sqlName))
+                ?.join(",");
             if (after !== undefined) {
                 this.#provisionedVersion.set(scope, after);
             }
@@ -407,38 +425,50 @@ export class ResourceController {
             );
         }
 
-        // skip resources whose desired states applied already, flushing any fresh provision fields
-        const desired = [...row.states, ...row.drainingStates];
-        const stateDigest = await Digest.json(desired, reconciliation.store.environment.crypto);
-        const appliedDigest = await Digest.json(
-            row.appliedStates,
-            reconciliation.store.environment.crypto,
-        );
-        if (appliedDigest === stateDigest && Provisioned.isSynced(row)) {
+        // read the desired states, without the failed ones
+        const all = await ResourceState.read(reconciliation.database.snapshot(), object, row);
+        const states = all.filter((state) => state.status !== "failed");
+        const isFailed = states.length < all.length;
+        const isPending = states.some((state) => state.status === "pending");
+        const active = states.filter((state) => state.phase === "active");
+        const draining = states.filter((state) => state.phase === "draining");
+        const desired = [...active, ...draining].map((state) => state.state);
+
+        // skip a resource without pending states, reporting its failure
+        if (!isPending && (Provisioned.isSynced(row) || isFailed)) {
             if (Object.keys(provisioned).length > 0) {
-                await ResourceController.#observe(object, row, reconciliation, provisioned, {
-                    status: "true",
-                    reason: SYNCED,
-                    message: "0 steps applied",
-                });
+                const failed = all.length - states.length;
+                await ResourceController.#observe(
+                    object,
+                    row,
+                    reconciliation,
+                    provisioned,
+                    isFailed
+                        ? { status: "false", reason: FAILED, message: `${failed} states failed` }
+                        : { status: "true", reason: SYNCED, message: "0 steps applied" },
+                );
             }
 
             return;
         }
 
-        // plan the desired states or a recreation stopping the draining consumers first
-        const { plan, isDraining } = await ResourceController.#planRecreation(
-            object,
-            row,
-            provider,
-            reconciliation,
-            options,
-        );
+        // plan the desired states or a recreation
+        const pass = { object, row, provider, states, approval, reconciliation, options };
+        const planned = await ResourceController.#planRecreation(
+            pass,
+            active.map((state) => state.state),
+            draining.map((state) => state.state),
+        ).catch((error: unknown) => ResourceController.#applyEach(pass, error));
+        if (planned === undefined) {
+            return;
+        }
+        const { plan, isDraining } = planned;
         const planDigest = await Plan.digest(plan, reconciliation.store.environment.crypto);
         const waiting = { steps: plan.steps.map((step) => ResourceController.#planStep(step)) };
 
         // wait for an approval of this exact plan when its risk is at the approval threshold
-        if (Plan.isAtLeast(plan, approval) && row.approvedPlan !== planDigest) {
+        const isApproved = !Plan.isAtLeast(plan, approval) || row.approvedPlan === planDigest;
+        if (!isApproved) {
             const message = `waiting for approval of ${String(plan.steps.length)} steps`;
             await ResourceController.#observe(
                 object,
@@ -459,19 +489,95 @@ export class ResourceController {
                 { status: "unknown", reason: RECREATING, message },
             );
         }
-        // apply the plan and record the desired states it applied
+        // apply the plan, else each new state alone
         else {
-            await ResourceController.#applyPlan(
-                object,
-                row,
-                provider,
-                plan,
-                desired,
-                reconciliation,
-                options,
-                provisioned,
+            await ResourceController.#applyPlan(pass, plan, desired, provisioned).catch(
+                (error: unknown) => ResourceController.#applyEach(pass, error),
             );
         }
+    }
+
+    /** Apply each pending state alone. */
+    static async #applyEach(pass: ApplyPass, error: unknown): Promise<undefined> {
+        // rethrow unless a pending state fails for good
+        const { object, row, provider, states, approval, reconciliation, options } = pass;
+        const applied = states.filter((state) => state.status === "applied");
+        const pending = states.filter((state) => state.status === "pending");
+        if (!ResourceController.#isLasting(error) || pending.length === 0) {
+            throw error;
+        }
+
+        // apply each pending state in order, stopping at one that needs approval
+        const record = ResourceRecord.of(provider.kind, row);
+        const digests = applied.map((state) => state.state);
+        const settled: { readonly state: ResourceState; readonly message: string | null }[] = [];
+        for (const state of pending) {
+            try {
+                const read = await options.states(row, [...digests, state.state]);
+                const plan = (await provider.reconcile?.plan(record, read)) ?? { steps: [] };
+                if (Plan.isAtLeast(plan, approval)) {
+                    break;
+                }
+                await provider.reconcile?.apply(record, read, plan);
+                digests.push(state.state);
+                settled.push({ state, message: null });
+            } catch (cause) {
+                if (!ResourceController.#isLasting(cause)) {
+                    throw cause;
+                }
+                settled.push({ state, message: Failure.message(cause) });
+            }
+        }
+
+        // record each state's outcome, rethrowing when none failed for good
+        await ResourceController.#settle(pass, settled);
+        const failed = settled.filter((each) => each.message !== null);
+        if (failed.length === 0) {
+            throw error;
+        }
+        const message = `${failed.length} states failed`;
+        await ResourceController.#observe(
+            object,
+            row,
+            reconciliation,
+            { plan: null, approvedPlan: null },
+            { status: "false", reason: FAILED, message },
+        );
+
+        return undefined;
+    }
+
+    /** Record states applied, or failed with a message. */
+    static async #settle(
+        { object, reconciliation }: ApplyPass,
+        settled: readonly { readonly state: ResourceState; readonly message: string | null }[],
+    ): Promise<void> {
+        // settle nothing for a kind without states
+        if (settled.length === 0) {
+            return;
+        }
+
+        // update each state whose status moved
+        const type = present(Provisioned.states(object), `the state type of ${object.name}`);
+        const calls = settled.flatMap(({ state, message }) => {
+            const status = message === null ? "applied" : "failed";
+
+            return state.status === status && state.message === message
+                ? []
+                : [type.call("update", { ...type.target(state), status, message })];
+        });
+        if (calls.length > 0) {
+            await reconciliation.mutate(calls);
+        }
+    }
+
+    /** Report whether a failure lasts. */
+    static #isLasting(error: unknown): boolean {
+        return (
+            !Failure.isUnavailable(error) &&
+            !Failure.isAbort(error) &&
+            !Failure.isTransient(Failure.of(error))
+        );
     }
 
     /** Declare a provider's own failure unavailable, retried until the provider recovers. */
@@ -495,11 +601,9 @@ export class ResourceController {
 
     /** Plan a resource's desired states, or a recreation without draining-only states. */
     static async #planRecreation(
-        object: ResourceType<"space">,
-        row: Resource,
-        provider: ResourceControllerOptions["providers"][number],
-        reconciliation: ResourcePass,
-        options: ReconcileOptions,
+        { row, provider, options }: ApplyPass,
+        states: readonly Digest[],
+        draining: readonly Digest[],
     ): Promise<{ readonly plan: Plan; readonly isDraining: boolean }> {
         // plan the desired states
         const planDigests = async (digests: readonly Digest[]) =>
@@ -511,14 +615,14 @@ export class ResourceController {
                 : { steps: [] };
         try {
             return {
-                plan: await planDigests([...row.states, ...row.drainingStates]),
+                plan: await planDigests([...states, ...draining]),
                 isDraining: false,
             };
         } catch (error) {
             // plan without the states only draining consumers need
             const recreated =
-                ResourceError.is(error, "PLAN_BLOCKED") && row.drainingStates.length > 0
-                    ? await planDigests(row.states).catch((failure: unknown) => {
+                ResourceError.is(error, "PLAN_BLOCKED") && draining.length > 0
+                    ? await planDigests(states).catch((failure: unknown) => {
                           // block when the active consumers conflict by themselves too
                           if (ResourceError.is(failure, "PLAN_BLOCKED")) {
                               return undefined;
@@ -537,37 +641,38 @@ export class ResourceController {
                 action: "delete",
                 target: Address.join("consumer", DRAINING),
                 risk: "backward-incompatible",
-                detail: `stop the consumers needing ${row.drainingStates.length} draining states`,
+                detail: `stop the consumers needing ${draining.length} draining states`,
             };
 
             return { plan: { steps: [stop, ...recreated.steps] }, isDraining: true };
         }
     }
 
-    /** Apply a plan through the resource's provider and record the desired states it applied. */
+    /** Apply a plan through the resource's provider and record the states it applied. */
     static async #applyPlan(
-        object: ResourceType<"space">,
-        row: Resource,
-        provider: ResourceControllerOptions["providers"][number],
+        pass: ApplyPass,
         plan: Plan,
-        states: readonly Digest[],
-        reconciliation: ResourcePass,
-        options: ReconcileOptions,
-        provisioned: NonNullable<Report["fields"]> = {},
+        desired: readonly Digest[],
+        provisioned: NonNullable<Report["fields"]>,
     ): Promise<void> {
         // apply the plan, a failure leaving the next pass to plan again
+        const { object, row, provider, states, reconciliation, options } = pass;
         const record = ResourceRecord.of(provider.kind, row);
         if (provider.reconcile !== undefined) {
-            await provider.reconcile.apply(record, await options.states(row, states), plan);
+            await provider.reconcile.apply(record, await options.states(row, desired), plan);
         }
 
-        // record the desired states it applied and the end of a drain
+        // record the applied states
+        await ResourceController.#settle(
+            pass,
+            states.map((state) => ({ state, message: null })),
+        );
         const message = `${plan.steps.length} steps applied`;
         await ResourceController.#observe(
             object,
             row,
             reconciliation,
-            { ...provisioned, appliedStates: [...states], plan: null, approvedPlan: null },
+            { ...provisioned, plan: null, approvedPlan: null },
             { status: "true", reason: SYNCED, message },
         );
     }

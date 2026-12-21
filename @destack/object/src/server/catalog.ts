@@ -752,11 +752,13 @@ export class Catalog {
         // read the package's code as its installation's, else as a builtin's
         const server = source.implementation;
         const context = source.kind === "installation" ? source.server : undefined;
-        // refuse a handled type of the package that its handle neither declares nor its providers provision
+        // refuse a handled type of the package that its handle neither declares nor its providers provision with their states
         const definition = server.definition(PackageContext.of(context, blobs));
         const handled = definition.objects ?? [];
         const served = Object.values(server.package.objects);
-        const provisioned = (definition.providers ?? []).map((provider) => provider.object);
+        const provisioned = (definition.providers ?? []).flatMap((provider) =>
+            Provisioned.types(provider.object),
+        );
         const others = handled.filter((type) => !served.some((each) => each.same(type)));
         const stray = others.find(
             (type) =>

@@ -26,6 +26,10 @@ export {
     RECREATING,
     PROVISIONED_CONDITION,
     PROVISION_CONTROLLER,
+    ResourceState,
+    STATE_PHASES,
+    STATE_STATUSES,
+    type ResourceStateType,
     type ResourceType,
     type Resource,
 } from "./provisioned.ts";

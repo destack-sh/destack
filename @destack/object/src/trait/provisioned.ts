@@ -1,6 +1,7 @@
 import { callableTrait } from "./trait.ts";
 import { principal, relation, none } from "@destack/access";
 import type { SelectRecord, Table } from "@destack/db";
+import type { Snapshot } from "@destack/db/database";
 import { PackageId } from "@destack/package";
 import { ResourcePlacement, ResourceRetention, Risk } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
@@ -34,6 +35,12 @@ export const PROVISIONED_CONDITION = "provisioned";
 
 /** The controller provisioning resources, releasing a deleted one. */
 export const PROVISION_CONTROLLER = "provision";
+
+/** Who needs a desired state: active consumers, or only draining ones. */
+export const STATE_PHASES = ["active", "draining"] as const;
+
+/** Where a desired state stands at its resource's provider. */
+export const STATE_STATUSES = ["pending", "applied", "failed"] as const;
 
 /** The constraints every resource takes. */
 const RESOURCE_CONSTRAINTS: Readonly<Record<string, ObjectConstraint>> = {
@@ -71,6 +78,8 @@ export interface ProvisionedDefinition<
     readonly kind: Provisioned;
     /** The conditions the type's own controllers decide, each with its controller. */
     readonly conditions?: Readonly<Record<string, string>>;
+    /** The type of the resources' desired states, for a kind with states. */
+    readonly states?: () => ObjectType;
 }
 
 /** The fields of a kind's resources. */
@@ -86,12 +95,6 @@ function resourceFields(kind: Kind<schema.Schema, Provisioning>) {
         definitionName: field.string(),
         /** The desired specification. */
         spec: field.json(kind.provisioned.spec),
-        /** The desired states the active consumers need, which the provider applies. */
-        states: field.blobs().default([]),
-        /** The desired states only draining consumers need, until they stop. */
-        drainingStates: field.blobs().default([]),
-        /** The desired states the provider applied, none before the first apply. */
-        appliedStates: field.blobs().default([]),
         /** The requested placement, absent for automatic selection. */
         placement: field.json(ResourcePlacement).optional(),
         /** The provider supplying the resource, absent before provisioning. */
@@ -208,6 +211,13 @@ export const Provisioned = {
             throw new TypeError(`resources '${definition.name}' must belong to scope types`);
         }
 
+        // require a state type exactly for a kind with states
+        if (provisioned.kind.isStateful() !== (provisioned.states !== undefined)) {
+            throw new TypeError(
+                `resources '${definition.name}' must declare a state type exactly when their kind has states`,
+            );
+        }
+
         // require permissions declared as expressions
         const permissions = definition.permissions ?? {};
         if (ObjectPermissions.isList(permissions)) {
@@ -269,7 +279,116 @@ export const Provisioned = {
     isSynced(row: Pick<Resource, "generation" | "conditions">): boolean {
         return Provisioned.isObserved(row) && Provisioned.condition(row)?.status === "true";
     },
+
+    /** Read the type of a resource type's desired states, absent for a kind without states. */
+    states(object: ObjectType): ResourceStateType<unknown> | undefined {
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- expand requires a state type to take ResourceState's fields
+        return object.provisioned?.states?.() as ResourceStateType<unknown> | undefined;
+    },
+
+    /** List a type with its state type, if it has one. */
+    types(object: ObjectType): ObjectType[] {
+        const states = Provisioned.states(object);
+
+        return states === undefined ? [object] : [object, states];
+    },
 };
+
+/** The fields of a resource's desired state. */
+function stateFields<Target extends ObjectType>(resource: () => Target) {
+    return {
+        /** The resource the state is for. */
+        resource: field.reference(resource, { delete: "cascade" }).local(),
+        /** The desired state, such as one release's tables. */
+        state: field.blob(),
+        /** Who needs the state. */
+        phase: field.enum(STATE_PHASES),
+        /** Where the state stands at the provider. */
+        status: field.enum(STATE_STATUSES).default("pending"),
+        /** Why the provider failed the state, absent otherwise. */
+        message: field.string().optional(),
+    };
+}
+
+/** The table of a resource's desired states in a scope type. */
+export type ResourceStateTable<Scope> = ObjectTable<
+    string,
+    ScopeIdentityOf<Scope>,
+    ReturnType<typeof stateFields<ResourceType<unknown>>>
+>;
+
+/** The object type of a resource's desired states. */
+export type ResourceStateType<Scope> =
+    ResourceStateTable<Scope> extends infer Definition extends Table
+        ? ObjectOf<{
+              table: Definition;
+              scope: Extract<ScopeIdentityOf<Scope>, string>;
+              methods: ReturnType<typeof stateMethods>;
+          }>
+        : never;
+
+/** One desired state of a resource in its space. */
+export type ResourceState = SelectRecord<ResourceStateTable<unknown>>;
+
+/** The desired states of a stateful kind's resources. */
+export const ResourceState = {
+    /** Declare the fields, constraint and methods of a resource type's desired states. */
+    declare<Target extends ObjectType>(resource: () => Target) {
+        return {
+            fields: stateFields(resource),
+            constraints: {
+                resourceState: { kind: "unique", on: ["resource", "state"] },
+            } as const,
+            methods: stateMethods(),
+        };
+    },
+
+    /** Read a resource's desired states in the order they arrived. */
+    async read(
+        snapshot: Pick<Snapshot, "read">,
+        object: ObjectType,
+        row: Pick<SelectRecord<ResourceTable<unknown>>, "scope" | "id">,
+    ): Promise<ResourceState[]> {
+        // read none for a kind without states
+        const type = Provisioned.states(object);
+        if (type === undefined) {
+            return [];
+        }
+        const states = await snapshot.read(type.table).findMany({
+            where: { scope: row.scope, resource: { id: row.id } },
+        });
+
+        return states.toSorted((one, other) => one.id.localeCompare(other.id));
+    },
+
+    /** Report whether a state is still to apply. */
+    isPending(states: readonly ResourceState[]): boolean {
+        return states.some((state) => state.status === "pending");
+    },
+
+    /** List the applied states' digests. */
+    applied(states: readonly ResourceState[]): Digest[] {
+        return states.filter((state) => state.status === "applied").map((state) => state.state);
+    },
+};
+
+/** Declare the methods of a resource's desired states. */
+function stateMethods() {
+    return {
+        list: method.list(),
+        create: method.create({
+            permission: "declare",
+            visibility: "installation",
+            fields: ["resource", "state", "phase"],
+        }),
+        update: method.update({
+            permission: "declare",
+            visibility: "installation",
+            fields: ["phase", "status", "message"],
+        }),
+        delete: method.delete({ permission: "declare", visibility: "installation" }),
+    };
+}
 
 /** The method declarations of provisioned resources. */
 const provisionedMethod = new MethodBuilder<ResourceTable<unknown>>();
@@ -283,26 +402,31 @@ const restore = provisionedMethod
     })
     .handle((context) => context.update({ deletedAt: null }));
 
-/** Write the desired states' digests and the approval threshold. */
+/** Write the desired states and the approval threshold. */
 const specify = provisionedMethod
     .mutation({
         title: t.context("action")`Specify`,
         permission: "declare",
         visibility: "installation",
         input: schema.object({
-            /** The digests of the states the active consumers need. */
-            states: schema.array(Digest),
-            /** The digests of the states only draining consumers still need. */
-            drainingStates: schema.array(Digest),
+            /** The states the consumers need. */
+            states: schema.array(
+                schema.object({
+                    /** The digest of the state. */
+                    state: Digest,
+                    /** Who needs the state. */
+                    phase: schema.enum(STATE_PHASES),
+                }),
+            ),
             /** The least risk of a plan that waits for approval. */
             approval: Risk,
         }),
     })
     .replace(async (call) => {
-        // refuse a state without a blob, then write the digests
-        const { states, drainingStates } = call.input;
-        const { blobs } = call.execution.store;
-        const missing = await blobs.missing([...new Set([...states, ...drainingStates])]);
+        // refuse a state without a blob
+        const { states, approval } = call.input;
+        const digests = [...new Set(states.map((each) => each.state))];
+        const missing = await call.execution.store.blobs.missing(digests);
         if (missing.length > 0) {
             throw ObjectError.of(
                 "STATE_REQUIRED",
@@ -310,7 +434,43 @@ const specify = provisionedMethod
             );
         }
 
-        return await call.update(call.input);
+        // refuse states for a kind without them
+        const type = Provisioned.states(call.object);
+        if (type === undefined && states.length > 0) {
+            throw new TypeError(`${call.object.name} resources take no states`);
+        }
+        // write nothing more for a kind without states
+        else if (type === undefined) {
+            return await call.update({ approval });
+        }
+        const current = await ResourceState.read(call, call.object, call.target);
+
+        // delete the states no consumer needs
+        const needed = new Map(states.map((each) => [each.state, each.phase]));
+        const removed = current.filter((each) => !needed.has(each.state));
+        const deletes = removed.map((each) => type.call("delete", type.target(each)));
+
+        // update the changed phases
+        const updates = current.flatMap((each) => {
+            const phase = needed.get(each.state);
+
+            return phase === undefined || phase === each.phase
+                ? []
+                : [type.call("update", { ...type.target(each), phase })];
+        });
+
+        // create the new states
+        const known = new Set(current.map((each) => each.state));
+        const added = states.filter((each) => !known.has(each.state));
+        const resource = call.object.reference(call.scope, call.target.id);
+        const creates = added.map((each) =>
+            type.call("create", { ...type.in(call.scope), resource, ...each }),
+        );
+
+        // write the states and the threshold
+        await call.mutate(call.self, [...deletes, ...updates, ...creates]);
+
+        return await call.update({ approval });
     });
 
 /** Declare the methods every resource takes beside those of its kind. */

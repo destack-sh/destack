@@ -9,6 +9,7 @@ import {
     principal,
     accessRelationship,
     Relationship,
+    through,
 } from "@destack/access";
 import { defineDatabase, eq, Table } from "@destack/db";
 import { PackageId, defineKind } from "@destack/package";
@@ -21,10 +22,12 @@ import {
     controlled,
     defineObject,
     ObjectController,
+    type ObjectOf,
     type ObjectType,
     PROVISIONED_CONDITION,
     PROVISION_CONTROLLER,
     provisioned,
+    ResourceState,
     type Status,
     tablesOf,
 } from "../index.ts";
@@ -61,8 +64,31 @@ const box = defineObject({
     title: t`${plural(argument("count"), { one: "box", other: "boxes" })}`,
     scope: space,
     fields: {},
-    traits: [provisioned({ kind: BoxKind })],
+    traits: [provisioned({ kind: BoxKind, states: (): ObjectType => boxState })],
 });
+
+/** The declared state of a box. */
+const declaredBox = ResourceState.declare((): ObjectOf<{ identity: "box" }> => box);
+
+/** One desired state of a box. */
+const boxState = defineObject(
+    {
+        name: "box-state",
+        plural: "boxStates",
+        title: t`${plural(argument("count"), { one: "box state", other: "box states" })}`,
+        scope: space,
+        fields: declaredBox.fields,
+        constraints: declaredBox.constraints,
+        access: {
+            permissions: {
+                read: through("resource", "read"),
+                list: through("resource", "read"),
+                declare: through("resource", "declare"),
+            },
+        },
+    },
+    () => declaredBox.methods,
+);
 
 /** Sockets outside Destack, which the egress reaches at their identifiers. */
 const SocketKind = defineKind({
@@ -103,7 +129,10 @@ const boxDatabase = defineDatabase({
     tables: [
         ...new Set(
             tablesOf({
-                packages: [objectPackage, { objects: { space, box, wire, socket }, tables: [] }],
+                packages: [
+                    objectPackage,
+                    { objects: { space, box, boxState, wire, socket }, tables: [] },
+                ],
                 follows: [],
                 tables: [],
             }).tables,
@@ -199,7 +228,7 @@ function digests(
 async function serve(
     world: Environment,
     boxes: Boxes,
-    served: readonly ObjectType[] = [box, wire],
+    served: readonly ObjectType[] = [box, boxState, wire],
 ) {
     // open the database with the space
     const storage = await TestDatabase.create(boxDatabase, {
@@ -287,8 +316,16 @@ async function serve(
                     calls: [
                         box.call("specify", {
                             ...box.target(row),
-                            states: await digests(states, world.crypto),
-                            drainingStates: await digests(drainingStates, world.crypto),
+                            states: [
+                                ...(await digests(states, world.crypto)).map((state) => ({
+                                    state,
+                                    phase: "active" as const,
+                                })),
+                                ...(await digests(drainingStates, world.crypto)).map((state) => ({
+                                    state,
+                                    phase: "draining" as const,
+                                })),
+                            ],
                             approval: declared.approval,
                         }),
                     ],
@@ -380,8 +417,10 @@ test("provision and resize a box", async () => {
             calls: [
                 box.call("specify", {
                     ...box.target(shrunk),
-                    states: await digests([{ size: 4 }], world.crypto),
-                    drainingStates: [],
+                    states: (await digests([{ size: 4 }], world.crypto)).map((state) => ({
+                        state,
+                        phase: "active" as const,
+                    })),
                     approval: declared.approval,
                 }),
             ],
@@ -710,7 +749,7 @@ test("leave external kinds alone", async () => {
     const own = { name: "provision", when: {}, reconcile: async () => {} };
     const sockets = socket.implement({ controllers: [own] });
     const implemented = box.implement({ controllers: [own] });
-    const { store } = await serve(world, new Boxes(), [box, wire, sockets]);
+    const { store } = await serve(world, new Boxes(), [box, boxState, wire, sockets]);
     const names = store
         .control()
         .flatMap((set) => set.controllers)
