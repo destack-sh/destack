@@ -217,7 +217,7 @@ test("end a refused login", async () => {
         refused: [
             "UNAUTHORIZED",
             "SESSION_UNAUTHENTICATED",
-            "authentication required: the login ended, so sign in again",
+            "authentication required: the login ended",
         ],
         session: undefined,
     });
@@ -255,7 +255,7 @@ test("end a revoked client's login", async () => {
         refused: [
             "UNAUTHORIZED",
             "SESSION_UNAUTHENTICATED",
-            "authentication required: the login ended, so sign in again",
+            "authentication required: the login ended",
         ],
         session: undefined,
     });

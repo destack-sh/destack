@@ -280,7 +280,7 @@ export class NativeClient implements LoginCredential {
             if (isEnded) {
                 throw AccountError.of(
                     "SESSION_UNAUTHENTICATED",
-                    "authentication required: the login ended, so sign in again",
+                    "authentication required: the login ended",
                     { cause: refreshed },
                 );
             }
