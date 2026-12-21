@@ -2,10 +2,12 @@ import { t } from "@destack/locale";
 import {
     type Field,
     type FindResult,
+    LocalTextBuffer,
     type ObjectType,
     type revision,
     type TextSelection,
     type TextSpan,
+    TextState,
 } from "@destack/object";
 import { present } from "@destack/schema";
 import { comment } from "@destack/object";
@@ -18,6 +20,7 @@ import {
     For,
     type JSX,
     Show,
+    untrack,
     useContext,
     useView,
     useLocale,
@@ -27,8 +30,8 @@ import {
     ComposerAddon,
     ComposerFooter,
     ComposerFrame,
-    ComposerInput,
     ComposerSubmit,
+    ComposerText,
 } from "../composer/index.ts";
 import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
@@ -65,9 +68,6 @@ import {
 
 /** The rich text a comment's body holds, as the comment type declares it. */
 const COMMENT_TEXT = present(comment.fields["body"]?.textSchema, "the comment body's text");
-
-/** The name of a comment composer's text in its form. */
-const COMMENT_FIELD = "comment";
 
 /** The hue of comment threads in text highlights and card rings. */
 export const THREAD_HUE: Hue = "yellow";
@@ -156,7 +156,9 @@ export interface ActivityThreads {
     /** Report whether the person points at a thread, such as with the caret in its text. */
     readonly isFocused: (first: ActivityCommentRow) => boolean;
     /** Reply in a thread. */
-    readonly reply: (first: ActivityCommentRow, words: string) => void;
+    readonly reply: (first: ActivityCommentRow, body: readonly TextSpan[]) => void;
+    /** Render the menu an @ in a reply opens, which finds people to mention. */
+    readonly mentions: () => JSX.Element;
     /** Resolve an open thread. */
     readonly resolve: (first: ActivityCommentRow) => void;
     /** Reopen a resolved thread. */
@@ -165,6 +167,9 @@ export interface ActivityThreads {
 
 /** The threads of the activity around, null where nothing answers them. */
 export const ActivityThreadsContext = createContext<ActivityThreads | null>(null);
+
+/** The draft of the comment form around, null outside one. */
+const ActivityDraftContext = createContext<LocalTextBuffer | null>(null);
 
 /** A session of changes to an object, as its query finds it. */
 export type ActivitySessionRow = FindResult<typeof revision, typeof revision>;
@@ -361,31 +366,26 @@ export function ActivityThreadCard(properties: {
                     {/* Reply field */}
                     <Show when={threads?.isAnswerable() === true ? threads : undefined}>
                         {(verbs) => (
-                            <Composer
-                                onSubmit={(event) => {
-                                    // send the words, unless blank
-                                    const words = ActivityComposerForm.take(event);
-                                    if (words !== "") {
-                                        verbs().reply(properties.first, words);
-                                    }
-                                }}
+                            <ActivityCommentForm
+                                onComment={(body) => verbs().reply(properties.first, body)}
                             >
                                 <div {...style.attrs(styles.reply, styles.answer)}>
                                     <ObjectAvatar reference={view().user} size="xs" />
                                     <ComposerFrame size="sm" variant="plain" xstyle={styles.field}>
-                                        <ComposerInput
-                                            name={COMMENT_FIELD}
+                                        <ActivityCommentInput
                                             aria-label={locale().render(t.context("label")`Reply`)}
                                             placeholder={locale().render(
                                                 t.context("label")`Reply…`,
                                             )}
-                                        />
+                                        >
+                                            {verbs().mentions()}
+                                        </ActivityCommentInput>
                                         <ComposerAddon>
                                             <ComposerSubmit size="sm" />
                                         </ComposerAddon>
                                     </ComposerFrame>
                                 </div>
-                            </Composer>
+                            </ActivityCommentForm>
                         )}
                     </Show>
                 </ActivityCard>
@@ -479,43 +479,78 @@ export function ActivitySession(properties: {
 /** Render a form that takes a comment's words, around its frame. */
 export function ActivityCommentForm(properties: {
     /** Send the comment's words. */
-    readonly onComment: (text: string) => void;
+    readonly onComment: (body: readonly TextSpan[]) => void;
+    /** The words it starts with, such as a draft given back after a refusal. */
+    readonly body?: readonly TextSpan[];
     /** The frame with its field and buttons. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    // send the form's words, unless blank
-    const send = (event: SubmitEvent) => {
-        const text = ActivityComposerForm.take(event);
-        if (text !== "") {
-            properties.onComment(text);
+    // start the draft from the given words
+    const draft = new LocalTextBuffer(COMMENT_TEXT);
+    const given = untrack(() => properties.body ?? []);
+    if (given.length > 0) {
+        new TextState(draft).insert(given);
+    }
+
+    // send the draft
+    const send = () => {
+        // skip a blank draft
+        const written = draft.read().read();
+        if (written.text().trim() === "") {
+            return;
         }
+
+        // send the words, then clear them
+        properties.onComment(written.spans(COMMENT_TEXT));
+        void draft.replace("");
     };
 
-    return <Composer onSubmit={send}>{properties.children}</Composer>;
+    return (
+        <ActivityDraftContext value={draft}>
+            <Composer onSubmit={send}>{properties.children}</Composer>
+        </ActivityDraftContext>
+    );
 }
 
-/** Render the field of a comment form. */
-export function ActivityCommentInput(): JSX.Element {
+/** Render the field of a comment form, with its menus. */
+export function ActivityCommentInput(properties: {
+    /** The label of the field. */
+    readonly "aria-label"?: string;
+    /** The placeholder of an empty field. */
+    readonly placeholder?: string;
+    /** Whether it takes the focus once shown. */
+    readonly autofocus?: boolean;
+    /** The menus of its text, such as the people an @ finds. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
     const locale = useLocale();
+    const draft = present(useContext(ActivityDraftContext), "a comment field's form");
 
     return (
-        <ComposerInput
-            name={COMMENT_FIELD}
-            aria-label={locale().render(t.context("label")`Comment`)}
-            placeholder={locale().render(t.context("label")`Leave a comment…`)}
-        />
+        <ComposerText
+            text={draft}
+            aria-label={properties["aria-label"] ?? locale().render(t.context("label")`Comment`)}
+            placeholder={
+                properties.placeholder ?? locale().render(t.context("label")`Leave a comment…`)
+            }
+            autofocus={properties.autofocus === true}
+        >
+            {properties.children}
+        </ComposerText>
     );
 }
 
 /** Render a field to comment, with its send button. */
 export function ActivityComposer(properties: {
     /** Send the comment's words. */
-    readonly onComment: (text: string) => void;
+    readonly onComment: (body: readonly TextSpan[]) => void;
+    /** The menus of its text, such as the people an @ finds. */
+    readonly children?: JSX.Element;
 }): JSX.Element {
     return (
         <ActivityCommentForm onComment={properties.onComment}>
             <ComposerFrame size="sm">
-                <ActivityCommentInput />
+                <ActivityCommentInput>{properties.children}</ActivityCommentInput>
                 <ComposerFooter>
                     <ComposerSubmit />
                 </ComposerFooter>
@@ -523,23 +558,3 @@ export function ActivityComposer(properties: {
         </ActivityCommentForm>
     );
 }
-
-/** The verbs of a comment composer's form. */
-const ActivityComposerForm = {
-    /** Take a submitted form's trimmed words and clear its text area. */
-    take(event: SubmitEvent): string {
-        // find the form's text area
-        const form = event.currentTarget;
-        const field =
-            form instanceof HTMLFormElement ? form.elements.namedItem(COMMENT_FIELD) : null;
-        if (!(field instanceof HTMLTextAreaElement)) {
-            throw new TypeError("a comment composer needs its text area");
-        }
-
-        // read the words, then clear them
-        const words = field.value.trim();
-        field.value = "";
-
-        return words;
-    },
-};

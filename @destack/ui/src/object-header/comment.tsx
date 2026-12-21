@@ -1,5 +1,6 @@
 import { t } from "@destack/locale";
-import { comment, type ObjectType, type TextAnchor } from "@destack/object";
+import { comment, type ObjectType, type TextAnchor, type TextSpan } from "@destack/object";
+import { present } from "@destack/schema";
 import {
     createEffect,
     createMemo,
@@ -16,14 +17,9 @@ import {
 } from "@destack/view";
 import type { AnchorBox } from "../position/index.ts";
 import { ActionButton } from "../action/index.ts";
-import {
-    Composer,
-    ComposerFooter,
-    ComposerFrame,
-    ComposerInput,
-    ComposerSubmit,
-} from "../composer/index.ts";
-import { THREAD_HUE } from "../activity/index.ts";
+import { ComposerFooter, ComposerFrame, ComposerSubmit } from "../composer/index.ts";
+import { ActivityCommentForm, ActivityCommentInput, THREAD_HUE } from "../activity/index.ts";
+import { ObjectTextMentions } from "./mention.tsx";
 import { COMMENT_CHANGE } from "../object-activity/index.ts";
 import { Popover, PopoverContent } from "../popover/index.ts";
 import {
@@ -33,13 +29,12 @@ import {
     useTextEditor,
 } from "../text-editor/index.ts";
 
-/** The name of the comment's words in its form. */
-const COMMENT_FIELD = "comment";
-
 /** The properties of an object text's comments. */
 export interface ObjectTextCommentsProperties {
     /** The object's type. */
     readonly object: ObjectType;
+    /** The object's scope. */
+    readonly scope: string;
     /** The object's identifier. */
     readonly id: string;
     /** The text field the comments select in. */
@@ -55,7 +50,7 @@ interface ObjectTextDraft {
     /** The selected text's box, with the composer below it. */
     readonly box: AnchorBox | undefined;
     /** The words written so far, given back after a refusal. */
-    readonly words: string;
+    readonly body: readonly TextSpan[];
 }
 
 /** Highlight the open threads on an object's text, and start one on the selected text. */
@@ -113,7 +108,7 @@ export function ObjectTextComments(properties: ObjectTextCommentsProperties): JS
         run: () => {
             const { anchor, head } = editor.edges();
             const box = editor.box(editor.state.from(), editor.state.to());
-            setDraft(() => ({ anchor, head, box, words: "" }));
+            setDraft(() => ({ anchor, head, box, body: [] }));
         },
         isEnabled: () => editor.state.from() !== editor.state.to(),
     });
@@ -128,36 +123,25 @@ export function ObjectTextComments(properties: ObjectTextCommentsProperties): JS
         setDraft(undefined);
         editor.focus();
     };
-    const send = (event: SubmitEvent) => {
-        // read the words from the form
-        const started = draft();
-        const form = event.currentTarget;
-        const input =
-            form instanceof HTMLFormElement ? form.elements.namedItem(COMMENT_FIELD) : null;
-        if (started === undefined || !(input instanceof HTMLTextAreaElement)) {
-            throw new TypeError("a comment draft needs its selection and its text area");
-        }
+    const send = (body: readonly TextSpan[]) => {
+        // create the thread's first comment on the selected text
+        const started = present(draft(), "a comment draft");
+        const created = client.comment.create({
+            parent: parent(),
+            body: [...body],
+            selection: {
+                field: properties.field,
+                anchor: started.anchor,
+                head: started.head,
+                kind: "text",
+            },
+        });
 
-        // create the thread's first comment on the selected text, unless blank
-        const words = input.value.trim();
-        if (words !== "") {
-            const created = client.comment.create({
-                parent: parent(),
-                body: [{ text: words }],
-                selection: {
-                    field: properties.field,
-                    anchor: started.anchor,
-                    head: started.head,
-                    kind: "text",
-                },
-            });
-
-            // tell the person of a refusal, and give the words back to send again
-            created.then(undefined, (error: unknown) => {
-                actions.fail(COMMENT_CHANGE, error);
-                setDraft(() => ({ ...started, words }));
-            });
-        }
+        // tell the person of a refusal, and give the words back to send again
+        created.then(undefined, (error: unknown) => {
+            actions.fail(COMMENT_CHANGE, error);
+            setDraft(() => ({ ...started, body }));
+        });
 
         // put the caret after the commented text
         editor.state.select(editor.state.to());
@@ -188,24 +172,20 @@ export function ObjectTextComments(properties: ObjectTextCommentsProperties): JS
                     {/* A fresh composer per draft */}
                     <Show when={draft()} keyed>
                         {(started) => (
-                            <Composer onSubmit={send}>
+                            <ActivityCommentForm onComment={send} body={started.body}>
                                 <ComposerFrame size="sm">
-                                    <ComposerInput
-                                        name={COMMENT_FIELD}
-                                        ref={(element: HTMLTextAreaElement) =>
-                                            void (element.value = started.words)
-                                        }
-                                        autofocus
-                                        aria-label={locale().render(t.context("label")`Comment`)}
-                                        placeholder={locale().render(
-                                            t.context("label")`Leave a comment…`,
-                                        )}
-                                    />
+                                    <ActivityCommentInput autofocus>
+                                        <ObjectTextMentions
+                                            object={properties.object}
+                                            scope={properties.scope}
+                                            id={properties.id}
+                                        />
+                                    </ActivityCommentInput>
                                     <ComposerFooter>
                                         <ComposerSubmit />
                                     </ComposerFooter>
                                 </ComposerFrame>
-                            </Composer>
+                            </ActivityCommentForm>
                         )}
                     </Show>
                 </PopoverContent>

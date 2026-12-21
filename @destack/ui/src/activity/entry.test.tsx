@@ -1,27 +1,42 @@
+import type { TextSpan } from "@destack/object";
+import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { flush } from "@destack/view";
-import { render } from "@destack/view/test";
+import { render, wait } from "@destack/view/test";
 import { ActivityCommentBody, ActivityComposer } from "./index.ts";
 
-test("send a comment's trimmed words once, then clear them", () => {
-    // write blank words, then words with spaces around them, pressing Enter after each
-    const sent: string[] = [];
-    const { container } = render(() => <ActivityComposer onComment={(text) => sent.push(text)} />);
-    const input = container.querySelector("textarea");
-    const press = (value: string) => {
-        if (input !== null) {
-            input.value = value;
-        }
-        input?.dispatchEvent(
+test("send a comment's words once, then clear them", async () => {
+    // press Enter on the blank field, then after typing words
+    const sent: (readonly TextSpan[])[] = [];
+    const { container } = render(() => <ActivityComposer onComment={(body) => sent.push(body)} />);
+    const content = present(
+        container.querySelector<HTMLElement>("[contenteditable='true']"),
+        "the comment field",
+    );
+    const enter = () => {
+        content.dispatchEvent(
             new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
         );
         flush();
     };
-    press("   ");
-    press("  Looks good  ");
+    enter();
+    content.dispatchEvent(
+        new InputEvent("beforeinput", {
+            inputType: "insertText",
+            data: "Looks good",
+            bubbles: true,
+            cancelable: true,
+        }),
+    );
+    flush();
+    enter();
+    await wait(0);
 
-    // send only the words, and empty the field after
-    expect({ sent, value: input?.value }).toEqual({ sent: ["Looks good"], value: "" });
+    // send the words, and empty the field after
+    expect({ sent, text: content.textContent }).toEqual({
+        sent: [[{ text: "Looks good" }]],
+        text: "",
+    });
 });
 
 test("render a comment body's marks", () => {

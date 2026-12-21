@@ -83,7 +83,7 @@
         "11h9p8en4q9a8": {
             "source": "People",
             "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx", "src/object-header/text.tsx"],
+            "locations": ["src/icon-picker/icon-picker.tsx", "src/object-header/mention.tsx"],
             "translation": "Personnes"
         },
         "11jdtyeqbeq4j": {
@@ -2268,7 +2268,7 @@
         "20helcmhtz7zy": {
             "source": "No access",
             "context": "label",
-            "locations": ["src/object-header/text.tsx"],
+            "locations": ["src/object-header/mention.tsx"],
             "translation": "Aucun accès"
         },
         "20jrw3285vb8q": {
@@ -3544,7 +3544,7 @@
         "2igy7zzrm6hb4": {
             "source": "Share",
             "context": "action",
-            "locations": ["src/object-header/text.tsx", "src/object-share/object-share.tsx"],
+            "locations": ["src/object-header/mention.tsx", "src/object-share/object-share.tsx"],
             "translation": "Partager"
         },
         "2ii5w705ch6pp": {
@@ -4174,7 +4174,7 @@
         "2recg52v1whd0": {
             "source": "Leave a comment…",
             "context": "label",
-            "locations": ["src/activity/entry.tsx", "src/object-header/comment.tsx"],
+            "locations": ["src/activity/entry.tsx"],
             "translation": "Écrire un commentaire…"
         },
         "2rj9qkl802yay": {
@@ -6089,7 +6089,7 @@
         "3lsy316z0b8ow": {
             "source": "{$name} can't see this",
             "context": "title",
-            "locations": ["src/object-header/text.tsx"],
+            "locations": ["src/object-header/mention.tsx"],
             "translation": "{$name} ne peut pas voir ceci"
         },
         "3lw15h3dk2abk": {
@@ -6920,7 +6920,7 @@
         "7ifpwrtcdmgh": {
             "source": "Agents",
             "context": "title",
-            "locations": ["src/object-header/text.tsx"],
+            "locations": ["src/object-header/mention.tsx"],
             "translation": "Agents"
         },
         "7osrdixak28j": {
@@ -8016,7 +8016,7 @@
         "oc5ffhr543k8": {
             "source": "Mentions",
             "context": "title",
-            "locations": ["src/object-header/text.tsx"],
+            "locations": ["src/object-header/mention.tsx"],
             "translation": "Mentions"
         },
         "oe9d1wdd9cwy": {
@@ -8702,7 +8702,7 @@
         "xtex7csykaar": {
             "source": "Groups",
             "context": "title",
-            "locations": ["src/object-header/text.tsx"],
+            "locations": ["src/object-header/mention.tsx"],
             "translation": "Groupes"
         },
         "y0og7ppbw9ji": {

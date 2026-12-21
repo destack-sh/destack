@@ -7,6 +7,7 @@ import { type JSX, Show, useClient, useQuery } from "@destack/view";
 import { defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { ObjectActivity } from "./object-activity.tsx";
+import { Toaster } from "../toast/index.ts";
 
 /** A note that takes comments, and whose every change stays in its history. */
 const note = defineObject(
@@ -79,5 +80,9 @@ function FirstNote(): JSX.Element {
     const client = useClient({ note });
     const rows = useQuery(() => client.note.findMany({}));
 
-    return <Show when={rows()[0]}>{(row) => <ObjectActivity object={note} row={row()} />}</Show>;
+    return (
+        <Toaster>
+            <Show when={rows()[0]}>{(row) => <ObjectActivity object={note} row={row()} />}</Show>
+        </Toaster>
+    );
 }
