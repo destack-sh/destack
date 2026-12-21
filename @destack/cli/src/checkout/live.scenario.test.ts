@@ -151,11 +151,14 @@ test("serve views live", async () => {
     // wait for the connection, as Vite sends updates to connected clients alone
     await connected.promise;
 
-    // save the view's file, then read the module the update names
+    // save the view's file as editors do, writing a copy and moving it in place
     const { files } = terminal.computer.environment;
     const page = join(directory, "src/view/page.tsx");
     const saved = (await files.readTextFile(page)).replace("<h1>Page</h1>", "<h1>Saved</h1>");
-    await files.writeTextFile(page, saved);
+    await files.writeTextFile(`${page}.saving`, saved);
+    await files.rename(`${page}.saving`, page);
+
+    // read the module the update names
     await updated.promise;
     const edited = await (await fetch(`${DEVELOPMENT}/src/view/page.tsx`)).text();
     socket.close();
