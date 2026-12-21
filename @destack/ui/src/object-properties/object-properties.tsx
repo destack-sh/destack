@@ -342,7 +342,7 @@ export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Elemen
     const isBlock = () => {
         const given = input();
 
-        return given !== undefined && inputs.placement(given.type) === "block";
+        return given !== undefined && inputs.placement(given.type) !== "inline";
     };
 
     return (

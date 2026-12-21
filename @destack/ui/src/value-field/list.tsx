@@ -2,26 +2,26 @@ import { t } from "@destack/locale";
 import { type ActionType, Choice } from "@destack/object";
 import { type JsonValue, schema } from "@destack/schema";
 import * as style from "@destack/style";
-import { space } from "@destack/theme/tokens.stylex";
+import { space, swatch } from "@destack/theme/tokens.stylex";
 import { createSignal, For, type JSX, Match, Show, Switch, useLocale } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
+import { Item, ItemActions, ItemContent } from "../item/index.ts";
 import { TagField, TagFieldInput, TagFieldList } from "../tag-field/index.ts";
 import { ChoicesInput } from "./input.tsx";
 import { ValueInput, type ValueInputProperties } from "./value-field.tsx";
 
 /** The styles of a list's input. */
 const styles = style.create({
-    rows: {
-        display: "flex",
-        flexDirection: "column",
+    // size each input to its content
+    input: {
         alignItems: "flex-start",
-        gap: space[2],
     },
-    row: {
-        display: "flex",
-        alignItems: "center",
-        gap: space[2],
+    // start the add button at the row's text, in the accent
+    add: {
+        alignSelf: "flex-start",
+        marginInlineStart: `calc(-1 * ${space[2]})`,
+        color: swatch.accentText,
     },
 });
 
@@ -68,7 +68,7 @@ export function ListInput(properties: ListInputProperties): JSX.Element {
     );
 }
 
-/** Render a row per item with a remove button, and an add button. */
+/** Render a card row per item with a remove button, and a row that adds one. */
 function RowsInput(
     properties: ListInputProperties & {
         /** The items it has. */
@@ -103,39 +103,54 @@ function RowsInput(
     );
 
     return (
-        <div {...style.attrs(styles.rows)}>
+        <>
             {/* Each item, with the button that takes it out */}
             <For each={properties.items.map((value, index) => ({ value, index }))}>
                 {(entry) => (
-                    <div {...style.attrs(styles.row)}>
-                        {item(entry.value, (value) => replace(entry.index, value))}
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            isIconOnly
-                            aria-label={locale().render(t.context("action")`Remove`)}
-                            disabled={properties.disabled === true}
-                            onClick={() => replace(entry.index, undefined)}
-                        >
-                            <Icon icon="x" />
-                        </Button>
-                    </div>
+                    <Item size="sm">
+                        <ItemContent xstyle={styles.input}>
+                            {item(entry.value, (value) => replace(entry.index, value))}
+                        </ItemContent>
+                        <ItemActions>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                isIconOnly
+                                aria-label={locale().render(t.context("action")`Remove`)}
+                                disabled={properties.disabled === true}
+                                onClick={() => replace(entry.index, undefined)}
+                            >
+                                <Icon icon="x" />
+                            </Button>
+                        </ItemActions>
+                    </Item>
                 )}
             </For>
 
-            {/* The item being added, then the button that adds one */}
-            <Show when={isAdding()}>
-                <div {...style.attrs(styles.row)}>{item(undefined, add)}</div>
-            </Show>
-            <Button
-                variant="outline"
-                size="sm"
-                disabled={properties.disabled === true || isAdding()}
-                onClick={() => setAdding(true)}
+            {/* The item being added, else the row that adds one */}
+            <Show
+                when={isAdding()}
+                fallback={
+                    <Item size="sm">
+                        <ItemContent>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                xstyle={styles.add}
+                                disabled={properties.disabled === true}
+                                onClick={() => setAdding(true)}
+                            >
+                                <Icon icon="plus" />
+                                {locale().render(t.context("action")`Add`)}
+                            </Button>
+                        </ItemContent>
+                    </Item>
+                }
             >
-                <Icon icon="plus" />
-                {locale().render(t.context("action")`Add`)}
-            </Button>
-        </div>
+                <Item size="sm">
+                    <ItemContent xstyle={styles.input}>{item(undefined, add)}</ItemContent>
+                </Item>
+            </Show>
+        </>
     );
 }
