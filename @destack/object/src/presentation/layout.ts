@@ -55,6 +55,8 @@ const layoutShape = schema.object({
     facets: schema.array(schema.string().min(1)).readonly().exactOptional(),
     /** Which objects in a final state show, all of them when absent. */
     completed: ObjectCompleted.exactOptional(),
+    /** Whether a person's start page lists the objects. */
+    isStart: schema.literal(true).exactOptional(),
 });
 
 /** One way of looking at a type's objects, a board grouping them by a field. */
