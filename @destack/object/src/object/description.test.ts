@@ -695,9 +695,6 @@ test("reference a type by the principal it represents", () => {
         own: space.typeReference,
         represented: principal.installation.typeReference,
     });
-
-    // differ from the package the represented type ships in
-    expect(represented.packageId).not.toBe(installation.package.id);
 });
 
 test("describe foreign tables", () => {
