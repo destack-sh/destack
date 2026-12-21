@@ -59,7 +59,7 @@ export const density = defineSetting({
     name: "density",
     group: displayGroup,
     title: t.context("title")`Density`,
-    description: t`How much fits on the screen.`,
+    description: t`Compact fits more on the screen.`,
     schema: Density.nullable(),
     choices: {
         compact: { title: t.context("option")`Compact` },
@@ -92,7 +92,7 @@ export const motion = defineSetting({
     name: "motion",
     group: accessibilityGroup,
     title: t.context("title")`Motion`,
-    description: t`How much moves on the screen.`,
+    description: t`Reduced stops animations.`,
     schema: Motion,
     choices: {
         system: { title: t.context("option")`System` },

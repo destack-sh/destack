@@ -8,7 +8,7 @@ export const start = defineSetting({
     name: "start",
     group: generalGroup,
     title: t.context("title")`Start page`,
-    description: t`What a new window opens.`,
+    description: t`New windows open on this page.`,
     schema: Address.nullable(),
     default: null,
     scope: "user",

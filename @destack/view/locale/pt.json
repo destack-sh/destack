@@ -13,11 +13,6 @@
             "locations": ["src/form/form.ts"],
             "translation": "Introduza {$p0} ou mais"
         },
-        "10zg66twwvlv5": {
-            "source": "The sizes and folds of the regions around a page.",
-            "locations": ["src/setting/layout.ts"],
-            "translation": "Os tamanhos e recolhimentos das regiões à volta de uma página."
-        },
         "11s28eql38ehg": {
             "source": "Newsreader",
             "context": "option",
@@ -51,6 +46,11 @@
             "source": "Check this to go on",
             "locations": ["src/form/form.ts"],
             "translation": "Assinale isto para continuar"
+        },
+        "14fpaasfucfwp": {
+            "source": "Sidebars open at the sizes you set.",
+            "locations": ["src/setting/layout.ts"],
+            "translation": "As barras laterais abrem no tamanho que você definiu."
         },
         "18sz0n3ogbc40": {
             "source": "Regular",
@@ -126,6 +126,11 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Reduzido"
         },
+        "1q4cu76jphbxr": {
+            "source": "Compact fits more on the screen.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Compacto mostra mais na tela."
+        },
         "1sc1ly2ehc2s6": {
             "source": "Try again in a moment.",
             "locations": ["src/declare/state.ts"],
@@ -152,11 +157,6 @@
             "source": "The app opens in a moment.",
             "locations": ["src/declare/state.ts"],
             "translation": "A app abre daqui a pouco."
-        },
-        "207vrtn1zkt4f": {
-            "source": "The widths you dragged panels and side panels to.",
-            "locations": ["src/setting/layout.ts"],
-            "translation": "As larguras para que arrastaste os painéis e painéis laterais."
         },
         "234g2p5d7nvp3": {
             "source": "Starting",
@@ -212,10 +212,10 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Compacto"
         },
-        "2fdk23lmkxdzu": {
-            "source": "What the command palette searches.",
+        "2gt8jvvqrxj9n": {
+            "source": "The command palette searches these.",
             "locations": ["src/palette/setting.ts"],
-            "translation": "O que a paleta de comandos pesquisa."
+            "translation": "A paleta de comandos pesquisa nestes."
         },
         "2hyzzixdbd54j": {
             "source": "Medium",
@@ -233,16 +233,6 @@
             "context": "title",
             "locations": ["src/palette/setting.ts"],
             "translation": "Atalho da paleta de comandos"
-        },
-        "2l9jvapyl1pia": {
-            "source": "How much moves on the screen.",
-            "locations": ["src/setting/display.ts"],
-            "translation": "Quanto se move na tela."
-        },
-        "2mm9kd00p3ifn": {
-            "source": "The sections you folded in inspectors and property panels.",
-            "locations": ["src/setting/layout.ts"],
-            "translation": "As secções que recolheste nos inspetores e painéis de propriedades."
         },
         "2mrupd410pjq9": {
             "source": "Enter a number",
@@ -298,6 +288,11 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Não encontrado"
         },
+        "31oipoblimnv9": {
+            "source": "Sections open as you left them.",
+            "locations": ["src/setting/layout.ts"],
+            "translation": "As seções abrem como você as deixou."
+        },
         "31pp9mmchggm8": {
             "source": "Light",
             "context": "option",
@@ -316,6 +311,11 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Indisponível"
         },
+        "3buvqbckmz6q1": {
+            "source": "Reduced stops animations.",
+            "locations": ["src/setting/display.ts"],
+            "translation": "Reduzido para as animações."
+        },
         "3ch9gihenslde": {
             "source": "Keyboard",
             "context": "title",
@@ -328,10 +328,15 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Erro"
         },
-        "3jeckbgj8zj0": {
-            "source": "How much fits on the screen.",
-            "locations": ["src/setting/display.ts"],
-            "translation": "Quanto cabe na tela."
+        "3ikyqhdzppje6": {
+            "source": "Panels open at the widths you set.",
+            "locations": ["src/setting/layout.ts"],
+            "translation": "Os painéis abrem na largura que você definiu."
+        },
+        "3j8x8vbr7wgby": {
+            "source": "New windows open on this page.",
+            "locations": ["src/setting/window.ts"],
+            "translation": "Novas janelas abrem nesta página."
         },
         "3kfk0m93p3hm0": {
             "source": "Add at most {$p0}",
@@ -378,6 +383,11 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Amplo"
         },
+        "3rvgro1u3878k": {
+            "source": "Works even with Destack in the background.",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Funciona mesmo com o Destack em segundo plano."
+        },
         "3t3cw7iypayf7": {
             "source": "Small",
             "context": "option",
@@ -416,16 +426,6 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Conforme o tema"
         },
-        "59k2womtp2uf": {
-            "source": "Opens the palette even when Destack is in the background.",
-            "locations": ["src/palette/setting.ts"],
-            "translation": "Abre a paleta mesmo com o Destack em segundo plano."
-        },
-        "5itpbnbl3vmc": {
-            "source": "The commands you ran in each palette, which rank first.",
-            "locations": ["src/palette/setting.ts"],
-            "translation": "Os comandos que executaste em cada paleta, que aparecem primeiro."
-        },
         "7ac0wt0fmxrb": {
             "source": "Sign in to continue.",
             "locations": ["src/declare/state.ts"],
@@ -461,16 +461,16 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Regiões"
         },
+        "f6w6ikog9rry": {
+            "source": "Commands you ran recently show first.",
+            "locations": ["src/palette/setting.ts"],
+            "translation": "Os comandos recentes aparecem primeiro."
+        },
         "f9lcl5shfom8": {
             "source": "Start page",
             "context": "title",
             "locations": ["src/setting/window.ts"],
             "translation": "Página inicial"
-        },
-        "f9otw7ccgie1": {
-            "source": "What a new window opens.",
-            "locations": ["src/setting/window.ts"],
-            "translation": "O que uma nova janela abre."
         },
         "h7bkqtw0nf4k": {
             "source": "Reload",
