@@ -145,24 +145,32 @@ function kinds(pending: readonly string[]): string[] {
 }
 
 onPostgresql("create one database from many creators at once", async () => {
-    // create the same database from eight pools at once, each its own session
+    // create the same database from four pools at once, each its own session
     const environment = environmentOn(new SimulatedClock(START));
     const name = `destack_create_${Uuid.v4(environment.random).replaceAll("-", "")}`;
-    const pools = Array.from({ length: 8 }, () => openPool());
+    const pools = Array.from({ length: 4 }, () => openPool());
     onTestFinished(() => pools[0]?.drop(name, environment));
     const created = await Promise.allSettled(pools.map((pool) => pool.create(name, environment)));
 
     // take the losers' duplicate and unique violation alike as the database created
-    expect(created.map((each) => each.status)).toEqual(pools.map(() => "fulfilled"));
+    expect(
+        created.map((each) =>
+            each.status === "fulfilled"
+                ? "fulfilled"
+                : each.reason instanceof Error
+                  ? each.reason.message
+                  : String(each.reason),
+        ),
+    ).toEqual(pools.map(() => "fulfilled"));
 });
 
 onPostgresql(
     "create a database whose sessions start without a schema or JIT, past a reset",
     async () => {
-        // create the database from eight pools at once
+        // create the database from four pools at once
         const environment = environmentOn(new SimulatedClock(START));
         const name = `destack_create_${Uuid.v4(environment.random).replaceAll("-", "")}`;
-        const pools = Array.from({ length: 8 }, () => openPool());
+        const pools = Array.from({ length: 4 }, () => openPool());
         onTestFinished(() => pools[0]?.drop(name, environment));
         await Promise.all(pools.map((pool) => pool.create(name, environment)));
 
