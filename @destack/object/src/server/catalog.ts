@@ -20,6 +20,7 @@ import { Package } from "../declare/package.ts";
 import type { RowShape, Shape } from "../replica/shape.ts";
 import { branchType, type BranchType } from "../branch/index.ts";
 import { ObjectType } from "../object/object.ts";
+import { SYSTEM_TABLES } from "../stack/db.ts";
 import { ObjectTypePool, ObjectDescription, type KnownDeclaration } from "../object/description.ts";
 import type { UniverseDirectory } from "./directory.ts";
 import type { EphemeralStorage } from "./ephemeral.ts";
@@ -390,6 +391,7 @@ export class Catalog {
         const events = objects.filter((object) => object.storage === "events");
         const tables = [
             ...new Set([
+                ...(decided.length === 0 ? [] : SYSTEM_TABLES),
                 ...decided.flatMap((object) => object.tables),
                 ...local.flatMap((object) => object.tables),
                 ...events.flatMap((object) => object.tables),

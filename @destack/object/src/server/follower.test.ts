@@ -1,3 +1,4 @@
+import { SYSTEM_TABLES } from "../stack/db.ts";
 import { EVERY_SCOPE } from "../method/kind.ts";
 import { testSimulation, testEvents, serversOf, followReplicas } from "../test/index.ts";
 import { testCallKey } from "../test/context.ts";
@@ -898,7 +899,7 @@ test("replicate people's profiles", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
-    const tables = [...person.tables, ...profile.tables, ...call.tables];
+    const tables = [...SYSTEM_TABLES, ...person.tables, ...profile.tables, ...call.tables];
     const home = await TestDatabase.create(tables, { environment: world, isMigrated: true });
     const declared = defineDatabase({
         name: "space",

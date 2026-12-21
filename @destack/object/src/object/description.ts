@@ -31,6 +31,7 @@ import { PackageDescription, SERVER_EXPORT } from "../declare/description.ts";
 import { InstallationKind } from "../declare/binding.ts";
 import { MethodDescription, ObjectType, type ObjectDefinition } from "./object.ts";
 import { TEXT_READ } from "../text/policy.ts";
+import { SYSTEM_TABLES } from "../stack/db.ts";
 import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
 
 /** The key with a described object's keys in written order, which sorted keys alone would lose. */
@@ -318,11 +319,16 @@ export const ObjectDescription = Object.assign(objectDescription, {
     ): DatabaseState {
         // declare the types against each other and the known ones, and take the durable and events tables
         const declared = ObjectTypePool.of(known).declare(descriptions);
-        const tables = Table.affected(
-            declared
-                .filter((type) => type.storage === "durable" || type.storage === "events")
-                .flatMap((type) => type.tables),
+        const stored = declared.filter(
+            (type) => type.storage === "durable" || type.storage === "events",
         );
+
+        // add the system tables a store of durable objects keeps
+        const isDurable = stored.some((type) => type.storage === "durable");
+        const tables = Table.affected([
+            ...(isDurable ? SYSTEM_TABLES : []),
+            ...stored.flatMap((type) => type.tables),
+        ]);
 
         // describe them beside the known types' tables that cascade from theirs
         return DatabaseState.of([...tables], { packages });

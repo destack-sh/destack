@@ -277,7 +277,6 @@ import {
     type Trait,
     type TraitOptionsOf,
 } from "../trait/trait.ts";
-import { SYSTEM_TABLES } from "../stack/db.ts";
 import { eventTables } from "@destack/event/stack";
 import type { ObjectController } from "./controller.ts";
 import { type CursorRead, ObjectCursor, type CursorOptions } from "./cursor.ts";
@@ -857,7 +856,7 @@ type ObjectDerived<Configuration extends ObjectConfiguration> = {
     readonly idSchema: () => schema.Schema<string>;
     /** The schema of a value addressing one object: its identifier, or its key. */
     readonly addressSchema: () => schema.Schema<string>;
-    /** The tables a database with the objects needs. */
+    /** The tables of the objects' rows: their own and their text's, or the event log's. */
     readonly tables: () => readonly Table[];
     /** The action setting each input people set one value of, by the input. */
     readonly setters: () => ReadonlyMap<string, Action>;
@@ -1183,7 +1182,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.derived.idSchema();
     }
 
-    /** The tables a database with the object needs, access tables included. */
+    /** The tables of the object's rows: its own and its text's, or the event log's. */
     get tables(): readonly Table[] {
         return this.derived.tables();
     }
@@ -5331,7 +5330,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return scopes.filter((type) => type instanceof ObjectType);
     }
 
-    /** List the tables the objects need: the store's or the event log's, and the type's. */
+    /** List the tables of the objects: the event log's, else the type's and its text's. */
     static #databaseTables(type: ObjectType): readonly Table[] {
         // store events in the event log's tables, and ephemeral and external rows only in their table
         const { events } = type.definition;
@@ -5341,11 +5340,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return [type.table];
         }
 
-        return [
-            type.table,
-            ...SYSTEM_TABLES,
-            ...(type.text.length === 0 ? [] : [textChunkTable, textNodeTable]),
-        ];
+        return [type.table, ...(type.text.length === 0 ? [] : [textChunkTable, textNodeTable])];
     }
 
     /** Derive a type's members, each once on first use, the given ones as they are. */

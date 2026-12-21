@@ -1,3 +1,4 @@
+import { SYSTEM_TABLES } from "../stack/db.ts";
 import { none, principal, relation, through } from "@destack/access";
 import { defineIcon } from "@destack/icon/declare";
 import { argument, plural, t } from "@destack/locale";
@@ -321,12 +322,12 @@ test("roundtrip fields and methods", () => {
     // read the routes, schemas and tables a manifest and a migration read
     expect([
         readProcedures(declared),
-        declareState(declared.tables, "sqlite"),
-        declareState(declared.tables, "postgresql"),
+        declareState([...SYSTEM_TABLES, ...declared.tables], "sqlite"),
+        declareState([...SYSTEM_TABLES, ...declared.tables], "postgresql"),
     ]).toEqual([
         readProcedures(sample),
-        declareState(sample.tables, "sqlite"),
-        declareState(sample.tables, "postgresql"),
+        declareState([...SYSTEM_TABLES, ...sample.tables], "sqlite"),
+        declareState([...SYSTEM_TABLES, ...sample.tables], "postgresql"),
     ]);
 });
 
@@ -576,24 +577,12 @@ test("roundtrip test types", () => {
     // read the routes, schemas and tables a manifest and a migration read
     expect([
         declared.map((type) => readProcedures(type)),
-        declareState(
-            declared.flatMap((type) => type.tables),
-            "sqlite",
-        ),
-        declareState(
-            declared.flatMap((type) => type.tables),
-            "postgresql",
-        ),
+        declareState([...SYSTEM_TABLES, ...declared.flatMap((type) => type.tables)], "sqlite"),
+        declareState([...SYSTEM_TABLES, ...declared.flatMap((type) => type.tables)], "postgresql"),
     ]).toEqual([
         TYPES.map((type) => readProcedures(type)),
-        declareState(
-            TYPES.flatMap((type) => type.tables),
-            "sqlite",
-        ),
-        declareState(
-            TYPES.flatMap((type) => type.tables),
-            "postgresql",
-        ),
+        declareState([...SYSTEM_TABLES, ...TYPES.flatMap((type) => type.tables)], "sqlite"),
+        declareState([...SYSTEM_TABLES, ...TYPES.flatMap((type) => type.tables)], "postgresql"),
     ]);
 });
 
@@ -619,11 +608,8 @@ test("declare against each other", () => {
 
     // read one complete table state from the declared types alone, the host's mark dependents among them
     expect(
-        declareState(
-            declared.flatMap((type) => type.tables),
-            "sqlite",
-        ),
-    ).toEqual(declareState([...host.tables, ...mark.tables], "sqlite"));
+        declareState([...SYSTEM_TABLES, ...declared.flatMap((type) => type.tables)], "sqlite"),
+    ).toEqual(declareState([...SYSTEM_TABLES, ...host.tables, ...mark.tables], "sqlite"));
 });
 
 test("refuse code declarations", async () => {

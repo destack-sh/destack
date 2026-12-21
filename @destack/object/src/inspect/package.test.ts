@@ -1,3 +1,4 @@
+import { SYSTEM_TABLES } from "../stack/db.ts";
 import {
     testIdentity,
     testCallKey,
@@ -544,7 +545,7 @@ test("serve two packages from one store", async () => {
     const types = store.objects.filter((type) =>
         [notebooks.id, tasks.id].some((id) => id === type.package.id),
     );
-    const tables = types.flatMap((type) => type.tables);
+    const tables = [...SYSTEM_TABLES, ...types.flatMap((type) => type.tables)];
     await storage.database.migrate(tables, {
         scope: "test",
         manager: MAIN_DATABASE,
