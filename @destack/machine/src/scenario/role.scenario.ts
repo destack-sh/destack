@@ -25,7 +25,7 @@ export const create = defineScenario({
             times: "{roles}",
         },
     ],
-    // expect the owner role, the universe's operator, machine, space and signed-in roles,
+    // expect the owner and share roles, the universe's operator, machine, space and signed-in roles,
     //  the role of what Notifications requests in the space, and the created ones
-    then: [{ count: "role", is: "{6 + roles}" }],
+    then: [{ count: "role", is: "{9 + roles}" }],
 });

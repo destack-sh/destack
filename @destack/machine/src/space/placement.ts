@@ -36,7 +36,6 @@ import {
     type ObjectReconciliation,
     relationship,
     Report,
-    Shareable,
     SYNCED,
 } from "@destack/object";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -628,14 +627,12 @@ export class SpaceProjector {
             return;
         }
 
-        // read the people with a share
+        // read the people with a role on something in the space
         const user = principal.user.name;
         const related = await reader
             .read(relationship.table)
             .findMany({ where: { object: { scope: row.id }, subject: { type: user } } });
-        const shared = related.filter(
-            (each) => each.relation !== null && Shareable.isRole(each.relation),
-        );
+        const shared = related.filter((each) => each.roleId !== null);
         const wanted = new Set(shared.map((each) => each.subject.id));
 
         // read the space's collaborators

@@ -401,7 +401,7 @@ test("act as an agent as its editor", async () => {
     await accounts.agent.grant({
         scope: ids.account,
         id: created.id,
-        relation: "editor",
+        role: Role.EDITOR,
         subject: notes,
     });
     const after = await store.impersonate(notes, writer, now);
@@ -546,7 +546,7 @@ test("project mentions across computers", async () => {
     await client.card.grant({
         spaceId,
         id: created.id,
-        relation: "viewer",
+        role: Role.VIEWER,
         subject: recipient,
     });
     await client.remark.create({
@@ -625,7 +625,7 @@ test("match a space's collaborators to its shares", async () => {
     const granted = await client.card.grant({
         spaceId,
         id: created.id,
-        relation: "viewer",
+        role: Role.VIEWER,
         subject: principal.user.reference(Scope.universe.id, stranger.id),
     });
     await source.computer.waitUntil(database, async () => (await collaborators()).length === 1);

@@ -1,6 +1,6 @@
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
-import { accessGrant, anyone } from "@destack/access";
+import { accessGrant, anyone, Role } from "@destack/access";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     PackageMount,
@@ -172,7 +172,7 @@ test("share articles by link and with anyone", async () => {
     const granted = schema.looseObject({ id: schema.string() }).parse(
         await owner.run(article, "grant", {
             id: created.id,
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: anyone.reference("*", "*"),
             isLink: true,
         }),
@@ -216,7 +216,7 @@ test("share articles by link and with anyone", async () => {
     const draft = Identified.parse(await owner.run(article, "create", { title: "Draft" }));
     await owner.run(article, "grant", {
         id: draft.id,
-        relation: "editor",
+        role: Role.EDITOR,
         subject: anyone.reference("*", "*"),
     });
 

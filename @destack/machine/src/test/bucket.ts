@@ -232,7 +232,7 @@ export class TestBucket implements AsyncDisposable {
     member(): Authentication {
         return this.authenticate(principal.user.reference("universe", this.userId), [
             principal.user.reference("universe", this.userId),
-            { ...account.reference(Scope.universe.id, this.accountId), relation: "editor" },
+            { ...account.reference(Scope.universe.id, this.accountId), relation: "member" },
         ]);
     }
 
@@ -483,7 +483,7 @@ export class TestBucket implements AsyncDisposable {
         );
         await this.bind({
             ...account.reference(Scope.universe.id, this.accountId),
-            relation: "editor",
+            relation: "member",
         });
         for (const name of Object.keys(bucket.policy.definition.permissions)) {
             await this.grant(name);
