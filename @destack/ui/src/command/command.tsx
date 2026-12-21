@@ -112,6 +112,11 @@ const styles = style.create({
     small: {
         width: `min(100% - 2 * ${space[4]}, ${DIALOG_SMALL_WIDTH})`,
     },
+    // keep a dialog clear until its content shows, still taking the focus and the keys
+    clear: {
+        opacity: 0,
+        "::backdrop": { opacity: 0 },
+    },
     command: {
         display: "flex",
         flexDirection: "column",
@@ -851,6 +856,8 @@ export function CommandDialogContent(properties: {
     readonly title?: string | undefined;
     /** The description assistive technology announces, a generic one by default. */
     readonly description?: string | undefined;
+    /** Whether its content still loads, which keeps it clear, by default not. */
+    readonly isLoading?: boolean | undefined;
     /** The command, or a frame showing one. */
     readonly children: JSX.Element;
 }): JSX.Element {
@@ -860,7 +867,12 @@ export function CommandDialogContent(properties: {
         <DialogContent
             data-slot="command-dialog"
             showCloseButton={false}
-            xstyle={[styles.dialog, properties.size === "sm" && styles.small, transition.instant]}
+            xstyle={[
+                styles.dialog,
+                properties.size === "sm" && styles.small,
+                transition.instant,
+                properties.isLoading === true && styles.clear,
+            ]}
         >
             <DialogTitle xstyle={visuallyHiddenStyle()}>
                 {properties.title ?? locale().render(t.context("title")`Command palette`)}

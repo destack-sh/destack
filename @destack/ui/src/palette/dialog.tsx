@@ -2,6 +2,8 @@ import { t } from "@destack/locale";
 import { MemoryNavigation } from "@destack/environment/browser";
 import { present } from "@destack/schema";
 import {
+    createEffect,
+    createSignal,
     type JSX,
     LocationState,
     onCleanup,
@@ -18,8 +20,10 @@ import {
 import { Frame } from "@destack/view/frame";
 import { FramePane } from "../frame/index.ts";
 import { type PaletteOpening, usePalette } from "@destack/view/palette";
+import { Timeout } from "@destack/view/primitives/timer";
 import { CommandDialogContent, commandFrame } from "../command/index.ts";
 import { Dialog } from "../dialog/index.ts";
+import { LOADING_DELAY } from "../loader/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { useToast } from "../toast/index.ts";
 
@@ -33,14 +37,23 @@ export function PaletteDialog(): JSX.Element {
     const locale = useLocale();
     const title = () => locale().render(t.context("title")`Command palette`);
 
+    // wait for the frame's first render, a slow one with its own indicator
+    const [isLoading, setLoading] = createSignal(true, { ownedWrite: true });
+
     return (
         <Dialog
             open={palette.opening() !== null}
             onOpenChange={(isOpen) => void (isOpen || palette.close())}
         >
-            <CommandDialogContent title={title()}>
+            <CommandDialogContent title={title()} isLoading={isLoading()}>
                 <Show when={palette.opening()} keyed>
-                    {(opening) => <PaletteWindow opening={opening} title={title()} />}
+                    {(opening) => (
+                        <PaletteWindow
+                            opening={opening}
+                            title={title()}
+                            onLoadingChange={setLoading}
+                        />
+                    )}
                 </Show>
             </CommandDialogContent>
         </Dialog>
@@ -53,6 +66,8 @@ function PaletteWindow(properties: {
     readonly opening: PaletteOpening;
     /** The palette's title. */
     readonly title: string;
+    /** Handle the palette starting to load, and showing, failing or taking long. */
+    readonly onLoadingChange: (isLoading: boolean) => void;
 }): JSX.Element {
     // address the palette view once, over where it opened and at the asked action
     const palette = usePalette();
@@ -124,6 +139,18 @@ function PaletteWindow(properties: {
         close: () => palette.close(),
         type: (text) => palette.type(text),
     });
+
+    // report it loading until it shows or fails, or until a person would miss an answer
+    const timeout = new Timeout();
+    const [isSlow, setSlow] = createSignal(false, { ownedWrite: true });
+    timeout.set(() => setSlow(true), LOADING_DELAY);
+    createEffect(
+        () => !frame.isShown() && frame.failure() === null && !isSlow(),
+        (isLoading) => {
+            properties.onLoadingChange(isLoading);
+        },
+    );
+    onCleanup(() => properties.onLoadingChange(true));
 
     // take the focus into the palette as it opens, to its search
     onSettled(() => frame.focus("first"));
