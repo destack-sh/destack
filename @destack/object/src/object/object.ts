@@ -2090,7 +2090,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             (each) =>
                 each.rows.length > 0 ||
                 (each.value !== null &&
-                    Layout.showsEmptyGroups(layout) &&
+                    Layout.showsEmptyGroups(layout, level) &&
                     !field.isArchived(each.value)),
         );
 

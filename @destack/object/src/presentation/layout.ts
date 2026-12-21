@@ -236,9 +236,9 @@ export const Layout = Object.assign(layoutSchema, {
         return present(layout.groupBy?.[0], `the field layout '${layout.name}' groups by`);
     },
 
-    /** Report whether a layout shows the groups without objects, as a board does by default. */
-    showsEmptyGroups(layout: Layout): boolean {
-        return layout.hasEmptyGroups ?? layout.display.kind === "board";
+    /** Report whether a layout shows a level's groups without objects, as a board's columns do. */
+    showsEmptyGroups(layout: Layout, level = 0): boolean {
+        return layout.hasEmptyGroups ?? (layout.display.kind === "board" && level === 0);
     },
 
     /** Refuse a layout whose board groups its objects by no field. */
