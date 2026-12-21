@@ -7,6 +7,36 @@ import { broadcastChannel } from "@destack/db/browser";
 import { CHANNEL_FORMAT, ChannelEnvelope, ChannelFrame, ObjectChannel } from "./channel.ts";
 import { Observable } from "../client/observable.ts";
 import { ObjectSync } from "./remote.ts";
+import { defineObject, field } from "../index.ts";
+import { space } from "../test/space.ts";
+import { argument, plural, t } from "@destack/locale";
+
+/** A note in an inbox. */
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+        scope: space,
+        fields: { title: field.string() },
+        access: { permissions: ["write"] },
+    },
+    (method) => ({ update: method.update() }),
+);
+
+/** A person's cursor in an inbox. */
+const cursor = defineObject(
+    {
+        name: "cursor",
+        plural: "cursors",
+        title: t`${plural(argument("count"), { one: "cursor", other: "cursors" })}`,
+        scope: space,
+        storage: "ephemeral",
+        fields: { position: field.number() },
+        access: { permissions: ["write"] },
+    },
+    (method) => ({ update: method.update() }),
+);
 
 /** A send a node hears from a party. */
 const SentFrame = schema
@@ -164,4 +194,22 @@ test("fail a send the node refuses", async () => {
         "FRAME_INVALID",
         'frame is invalid: ✖ Unrecognized keys: "scope", "id"\n  → at send.types[0]',
     ]);
+});
+
+test("tell undo listeners of stored changes only", async () => {
+    // open a party whose node never serves
+    const environment = new BrowserSimulation(testSimulation()).environment("browser");
+    const party = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        "tab",
+        environment,
+    );
+    onTestFinished(() => party.close());
+    const told: string[] = [];
+    party.undoStack("inbox").listen((mutation) => told.push(mutation));
+
+    // change a note and a cursor
+    party.mutate("inbox", note, "update", {}, "request-note");
+    party.mutate("inbox", cursor, "update", {}, "request-cursor");
+    expect(told).toEqual(["request-note"]);
 });

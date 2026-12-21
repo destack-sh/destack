@@ -790,8 +790,10 @@ export class ObjectChannel implements ObjectRemote {
         input: JsonObject,
         mutation = sync.RequestId.create(this.#environment),
     ): Submission<unknown> {
-        // tell the scope's undo listeners of the mutation at once
-        this.#queue(scope, mutation);
+        // tell the scope's undo listeners of a mutation the node queues
+        if (object.storage !== "ephemeral" && object.storage !== "local") {
+            this.#queue(scope, mutation);
+        }
 
         // take the node's prediction, then the home's answer
         const predicted = Promise.withResolvers<unknown>();
