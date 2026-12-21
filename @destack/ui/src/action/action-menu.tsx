@@ -35,6 +35,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropd
 import { focusableAround } from "../focus/index.ts";
 import { Icon } from "../icon/index.ts";
 import { OpenChange } from "../layer/index.ts";
+import { OverflowHiddenContext, OverflowMenuItem } from "../overflow/index.ts";
 import type { Point } from "../position/index.ts";
 import {
     Menu,
@@ -288,10 +289,30 @@ export function ActionMenuButton(properties: ButtonProperties): JSX.Element {
                     <Icon icon="ellipsis" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                    <ActionMenuHidden />
                     <MenuActionList />
                 </DropdownMenuContent>
             </DropdownMenu>
         </Autocomplete>
+    );
+}
+
+/** Render what does not fit beside an action menu's button, above the actions it lists. */
+function ActionMenuHidden(): JSX.Element {
+    // leave out what only shows something, and the buttons of actions the menu lists
+    const beside = useContext(OverflowHiddenContext);
+    const hidden = () =>
+        (beside?.() ?? []).filter((entry) => {
+            const target = entry.target();
+
+            return target !== undefined && !target.matches("[data-slot=action-button]");
+        });
+
+    return (
+        <Show when={hidden().length > 0}>
+            <For each={hidden()}>{(entry) => <OverflowMenuItem entry={entry} />}</For>
+            <MenuSeparator />
+        </Show>
     );
 }
 

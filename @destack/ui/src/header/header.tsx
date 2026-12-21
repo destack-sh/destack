@@ -2,14 +2,32 @@ import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { icon, space, weight } from "@destack/theme/tokens.stylex";
 import { bar } from "../shell/bands.stylex.ts";
-import { children, For, isServer, type JSX, omit } from "@destack/view";
-import { Overflow, OverflowMenu, useOverflow } from "../overflow/index.ts";
+import {
+    children,
+    createEffect,
+    createSignal,
+    For,
+    isServer,
+    type JSX,
+    omit,
+    Show,
+} from "@destack/view";
+import {
+    Overflow,
+    type OverflowEntry,
+    OverflowHiddenContext,
+    OverflowMenu,
+    useOverflow,
+} from "../overflow/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { headerMarker, iconMarker } from "./marker.stylex.ts";
 
 /** The shrink weight of a header's actions: above its title's 1, below its views' overflow. */
 const ACTIONS_SHRINK = 10;
+
+/** The button of the menu of every action on what a header shows. */
+const MENU = "[data-slot=action-menu-button]";
 
 /** The styles of a header and its parts. */
 const styles = style.create({
@@ -78,31 +96,77 @@ export function HeaderTitle(properties: HeaderElementProperties<HTMLHeadingEleme
     return renderElement("h2", "header-title", properties, styles.title);
 }
 
-/** Render the actions at a header's end, those that do not fit in a menu before them. */
+/** Render the actions at a header's end, those that do not fit in its menu. */
 export function HeaderActions(properties: HeaderElementProperties<HTMLDivElement>): JSX.Element {
-    const actions = children(() => properties.children);
+    // tell the actions' own menu what hides
+    const [hidden, setHidden] = createSignal<readonly OverflowEntry[]>([], { ownedWrite: true });
 
-    return renderElement("div", "header-actions", omit(properties, "children"), styles.actions, {
-        get children() {
-            return (
-                <Overflow xstyle={styles.overflow}>
-                    <OverflowMenu />
-                    <For each={actions.toArray()}>
-                        {(action) =>
-                            // take each element as an action, popovers and server markup as is
-                            !isServer &&
-                            action instanceof HTMLElement &&
-                            !action.matches("[popover]") ? (
-                                <HeaderAction action={action} />
-                            ) : (
-                                action
-                            )
-                        }
-                    </For>
-                </Overflow>
-            );
+    return (
+        <OverflowHiddenContext value={hidden}>
+            <HeaderActionList {...properties} onHide={setHidden} />
+        </OverflowHiddenContext>
+    );
+}
+
+/** Render a header's actions in an overflow, after a menu unless they have their own. */
+function HeaderActionList(
+    properties: HeaderElementProperties<HTMLDivElement> & {
+        /** Take the actions that do not fit. */
+        readonly onHide: (hidden: readonly OverflowEntry[]) => void;
+    },
+): JSX.Element {
+    const actions = children(() => properties.children);
+    const hasMenu = () =>
+        actions
+            .toArray()
+            .some((action) => !isServer && action instanceof HTMLElement && action.matches(MENU));
+
+    return renderElement(
+        "div",
+        "header-actions",
+        omit(properties, "children", "onHide"),
+        styles.actions,
+        {
+            get children() {
+                return (
+                    <Overflow xstyle={styles.overflow}>
+                        <Show when={!hasMenu()}>
+                            <OverflowMenu />
+                        </Show>
+                        <For each={actions.toArray()}>
+                            {(action) =>
+                                // take each element as an action, popovers and server markup as is
+                                !isServer &&
+                                action instanceof HTMLElement &&
+                                !action.matches("[popover]") ? (
+                                    <HeaderAction action={action} />
+                                ) : (
+                                    action
+                                )
+                            }
+                        </For>
+                        <HeaderHidden onHide={properties.onHide} />
+                    </Overflow>
+                );
+            },
         },
-    });
+    );
+}
+
+/** Hand on what the overflow around it hides. */
+function HeaderHidden(properties: {
+    /** Take the entries that do not fit. */
+    readonly onHide: (hidden: readonly OverflowEntry[]) => void;
+}): JSX.Element {
+    const overflow = useOverflow();
+    createEffect(
+        () => overflow.hidden(),
+        (hidden) => {
+            properties.onHide(hidden);
+        },
+    );
+
+    return null;
 }
 
 /** Render one of a header's actions, which hides in the menu where it does not fit. */
@@ -110,7 +174,19 @@ function HeaderAction(properties: {
     /** The action's element. */
     readonly action: HTMLElement;
 }): JSX.Element {
-    useOverflow().add({ kind: "item", element: () => properties.action });
+    // hide what only shows something first, and never the menu
+    const priority = () => {
+        if (properties.action.matches(MENU)) {
+            return Infinity;
+        }
+
+        return entry.target() === undefined ? -1 : 0;
+    };
+    const entry = useOverflow().add({
+        kind: "item",
+        element: () => properties.action,
+        priority,
+    });
 
     return <>{properties.action}</>;
 }

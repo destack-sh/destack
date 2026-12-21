@@ -134,6 +134,9 @@ export class OverflowEntry {
 /** The overflow around an element, none outside one. */
 export const OverflowContext = createContext<OverflowState | null>(null);
 
+/** What the overflow beside an element hides, for a menu listing it, none without one. */
+export const OverflowHiddenContext = createContext<Accessor<readonly OverflowEntry[]> | null>(null);
+
 /** The entry around an element, whose own parts then join no more. */
 export const OverflowEntryContext = createContext<OverflowEntry | null>(null);
 
