@@ -4,7 +4,7 @@ import { pick } from "@destack/schema";
 /** A glyph of the icon set, as an icon names it. */
 type Glyph = Extract<Icon, { readonly icon: unknown }>;
 
-/** The animals people start with, each a face or shape that reads from one feature. */
+/** The animals people start with. */
 const ANIMALS = [
     "ant",
     "axolotl",
@@ -100,7 +100,7 @@ const ANIMALS = [
 
 /** An animal a person starts with as their picture. */
 export const Animal = {
-    /** Pick the animal of a person by their id, the same one each time it is asked. */
+    /** Pick the animal of a person by their id. */
     of(userId: string): (typeof ANIMALS)[number] {
         return pick(ANIMALS, userId);
     },

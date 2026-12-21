@@ -8,7 +8,7 @@ export function implementAgent(): typeof agent {
         methods: {
             create: {
                 handle: (call, next) => {
-                    // store a robot in the hue its id picks when the caller picks neither
+                    // default to a robot in the hue of its id
                     const icon = call.input.icon ?? { icon: "bot" };
                     const color = call.input.color ?? Hue.of(call.id);
 

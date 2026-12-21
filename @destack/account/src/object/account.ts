@@ -212,7 +212,7 @@ export const Account = {
         personal: { readonly handle: AccountHandle; readonly region: RegionCode },
         now: number,
     ): Promise<Row> {
-        // complete the row with its picture, its times and its personal account's home
+        // complete the row
         const userId = schema.identifier("user").parse(person["id"]);
         const accountId = Account.personal(userId);
         const stamped = {
