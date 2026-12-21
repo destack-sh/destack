@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-    <path d="M12 2.25C15.25 3.25 18.75 5.5 19 9L19.5 13C19.5 17.5 16.5 20.75 12 20.75C7.5 20.75 4.5 17.5 4.5 13L5 9C5.25 5.5 8.75 3.25 12 2.25Z" data-fill="body"/>
-    <path d="M6.5 10.75C8 8.5 10.75 8.5 12 10C13.25 8.5 16 8.5 17.5 10.75C17.75 14.5 16.25 19 12 19C7.75 19 6.25 14.5 6.5 10.75Z" data-fill="cut"/>
-    <path d="M10 15.25C10 13.75 10.9 13 12 13C13.1 13 14 13.75 14 15.25M10.5 17.25H13.5" data-fill="cut"/>
-    <path d="M10.25 11.75a0.75 0.75 0 1 1 -1.5 0a0.75 0.75 0 1 1 1.5 0Z" fill="currentColor" stroke="none" data-fill="cut"/>
-    <path d="M15.25 11.75a0.75 0.75 0 1 1 -1.5 0a0.75 0.75 0 1 1 1.5 0Z" fill="currentColor" stroke="none" data-fill="cut"/>
-    <path d="M11.55 14.6a0.45 0.45 0 1 1 -0.9 0a0.45 0.45 0 1 1 0.9 0Z" fill="currentColor" stroke="none" data-fill="cut"/>
-    <path d="M13.35 14.6a0.45 0.45 0 1 1 -0.9 0a0.45 0.45 0 1 1 0.9 0Z" fill="currentColor" stroke="none" data-fill="cut"/>
+    <path d="M12 2.34C15.39 3.38 19.05 5.73 19.31 9.39L19.83 13.57C19.83 18.27 16.7 21.66 12 21.66C7.3 21.66 4.17 18.27 4.17 13.57L4.69 9.39C4.95 5.73 8.61 3.38 12 2.34Z" data-fill="body"/>
+    <path d="M6.26 11.22C7.82 8.87 10.69 8.87 12 10.43C13.31 8.87 16.18 8.87 17.74 11.22C18.01 15.13 16.44 19.83 12 19.83C7.56 19.83 5.99 15.13 6.26 11.22Z" data-fill="cut"/>
+    <path d="M9.91 15.92C9.91 14.35 10.85 13.57 12 13.57C13.15 13.57 14.09 14.35 14.09 15.92M10.43 18.01H13.57" data-fill="cut"/>
+    <path d="M10.17 12.26a0.78 0.78 0 1 1 -1.57 0a0.78 0.78 0 1 1 1.57 0Z" fill="currentColor" stroke="none" data-fill="cut"/>
+    <path d="M15.39 12.26a0.78 0.78 0 1 1 -1.57 0a0.78 0.78 0 1 1 1.57 0Z" fill="currentColor" stroke="none" data-fill="cut"/>
+    <path d="M11.53 15.24a0.47 0.47 0 1 1 -0.94 0a0.47 0.47 0 1 1 0.94 0Z" fill="currentColor" stroke="none" data-fill="cut"/>
+    <path d="M13.41 15.24a0.47 0.47 0 1 1 -0.94 0a0.47 0.47 0 1 1 0.94 0Z" fill="currentColor" stroke="none" data-fill="cut"/>
 </svg>

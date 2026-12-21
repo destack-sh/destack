@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-    <path d="M4.5 14A6 4.25 0 1 1 16.5 14A6 4.25 0 1 1 4.5 14Z" data-fill="body"/>
-    <path d="M16.09 12.71A2.25 2.25 0 1 1 20.59 12.71A2.25 2.25 0 1 1 16.09 12.71Z" data-fill="body"/>
-    <path d="M8.25 10.06Q7.5 14 8.25 17.94M11.5 9.81Q10.75 14 11.5 18.19" data-fill="cut"/>
-    <path d="M9.25 9.84C6.5 8.5 5.25 4.5 7.5 3.75C9.75 3 11.25 6.75 11 9.76" data-fill="body"/>
-    <path d="M12 9.88C12.5 6.25 14.25 3.5 16 4.5C17.5 5.5 15.5 8.25 13.75 10.43" data-fill="body"/>
-    <path d="M4.5 14H2.25M17.57 10.6C17 9 17.25 7.75 18.5 7.25"/>
-    <path d="M19.4931 12.4595a0.55 0.55 0 1 1 -1.1 0a0.55 0.55 0 1 1 1.1 0Z" fill="currentColor" stroke="none" data-fill="cut"/>
+    <path d="M4.6 15.25A6.39 4.52 0 1 1 17.38 15.25A6.39 4.52 0 1 1 4.6 15.25Z" data-fill="body"/>
+    <path d="M16.94 13.87A2.4 2.4 0 1 1 21.73 13.87A2.4 2.4 0 1 1 16.94 13.87Z" data-fill="body"/>
+    <path d="M8.59 11.05Q7.8 15.25 8.59 19.44M12.05 10.79Q11.25 15.25 12.05 19.71" data-fill="cut"/>
+    <path d="M9.66 10.82C6.73 9.39 5.4 5.13 7.8 4.34C10.19 3.54 11.79 7.53 11.52 10.73" data-fill="body"/>
+    <path d="M12.59 10.86C13.12 7 14.98 4.07 16.84 5.13C18.44 6.2 16.31 9.13 14.45 11.45" data-fill="body"/>
+    <path d="M4.6 15.25H2.21M18.51 11.63C17.91 9.92 18.17 8.59 19.5 8.06"/>
+    <path d="M20.56 13.61a0.59 0.59 0 1 1 -1.17 0a0.59 0.59 0 1 1 1.17 0Z" fill="currentColor" stroke="none" data-fill="cut"/>
 </svg>
