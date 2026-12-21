@@ -167,7 +167,7 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                                             />
                                         }
                                     >
-                                        <ViewBoundary view={properties.view}>
+                                        <ViewBoundary>
                                             {Inspector === null ? (
                                                 <InspectorPanel view={properties.view} />
                                             ) : (
