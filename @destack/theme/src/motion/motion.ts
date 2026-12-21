@@ -136,8 +136,19 @@ export const transition = style.create({
         transitionDuration: `${DRAWER_FADE}, ${motion.durationLong}, ${motion.durationLong}, ${DRAWER_FADE}, ${DRAWER_FADE}`,
         transitionTimingFunction: DRAWER_EASING,
     },
-    /** A panel opening beside the content, such as a peek, fading as it slides in from its edge. */
-    panel: {
+    /** A panel opening at the start, such as a sidebar, fading as it slides in from its edge. */
+    panelStart: {
+        opacity: { default: 1, "@starting-style": 0 },
+        translate: {
+            default: "0",
+            "@starting-style": { default: `-${PANEL_OFFSET} 0`, ":dir(rtl)": `${PANEL_OFFSET} 0` },
+        },
+        transitionProperty: "opacity, translate",
+        transitionDuration: `${MEDIUM_FADE}, ${motion.durationMedium}`,
+        transitionTimingFunction: motion.easingEmphasised,
+    },
+    /** A panel opening at the end, such as a peek, fading as it slides in from its edge. */
+    panelEnd: {
         opacity: { default: 1, "@starting-style": 0 },
         translate: {
             default: "0",
@@ -155,6 +166,13 @@ export const transition = style.create({
     },
     /** A control showing as its row or header is pointed at, such as a row's actions. */
     reveal: {
+        transitionProperty: "opacity",
+        transitionDuration: motion.durationShort,
+        transitionTimingFunction: motion.easingStandard,
+    },
+    /** A part fading in as it appears, such as the tab row of a second tab. */
+    appear: {
+        opacity: { default: 1, "@starting-style": 0 },
         transitionProperty: "opacity",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
