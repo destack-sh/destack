@@ -1,7 +1,7 @@
 import { type Localization, plural, t } from "@destack/locale";
 import { type ObjectFileLimits, isAccepted } from "@destack/object";
 
-import { FileSize } from "./size.ts";
+import { FileSize } from "@destack/object";
 
 /** What a place takes: the media types and sizes of a file field, and how many files. */
 export interface FileLimits extends ObjectFileLimits {
