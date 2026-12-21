@@ -10,6 +10,7 @@ import {
     Invitation,
     LinkSecret,
     Relationship,
+    accessRelationship,
 } from "@destack/access";
 import type { ObjectReference } from "@destack/sync";
 import type * as sync from "@destack/sync";
@@ -53,6 +54,11 @@ import {
 import { type TraitPermission, type Erasure, type TraitBehavior, callableTrait } from "./trait.ts";
 /** The roles, lowest first: viewer, commenter, editor and owner. */
 const ROLES = ["viewer", "commenter", "editor", "owner"] as const;
+
+/** Report whether a relation is one of the sharing roles. */
+function isRole(name: string | null): boolean {
+    return ROLES.some((role) => role === name);
+}
 
 /** The title of each role. */
 const ROLE_TITLES: { readonly [Name in (typeof ROLES)[number]]: Message } = {
@@ -532,10 +538,20 @@ export const Shareable = {
                             : {};
                     const request = { ...given, ...link, object: call.reference() };
 
-                    // change the relationship it replaces, else grant anew
-                    return replaces === undefined
+                    // find the role the subject holds, as each subject holds one
+                    const rows = await call.authorization.transaction
+                        .read(accessRelationship)
+                        .findMany({ where: { object: request.object, subject: request.subject } });
+                    const held = rows.find(
+                        (row) => row.link === null && (row.roleId !== null || isRole(row.relation)),
+                    );
+
+                    // change the relationship it replaces or the role held, else grant anew
+                    const changed = replaces ?? (isLink === true ? undefined : held?.id);
+
+                    return changed === undefined
                         ? Relationship.grant(request, call.authorization)
-                        : Relationship.change(replaces, request, call.authorization);
+                        : Relationship.change(changed, request, call.authorization);
                 },
             ),
             invite: Shareable.sharingMethod(

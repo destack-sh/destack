@@ -392,6 +392,35 @@ test("share a page with an email", async () => {
     });
 });
 
+test("change a role on sharing again", async () => {
+    // serve alice's pages, and share a page with dana's email as a viewer
+    const world = testSimulation().environment("test");
+    const { as } = await servePages(world);
+    const alice = as(users.alice).client(pagesPackage);
+    const dana = Contact.subject(Contact.email("dana@example.test"));
+    const plan = await alice.page.create({ spaceId, title: "Plan" });
+    await alice.page.grant({
+        spaceId,
+        id: plan.id,
+        relation: "viewer",
+        subject: dana,
+    });
+
+    // share it again as an editor, which changes the role in place
+    await alice.page.grant({
+        spaceId,
+        id: plan.id,
+        relation: "editor",
+        subject: dana,
+    });
+    const { items } = await alice.page.relationships({ spaceId, id: plan.id });
+    expect(
+        items
+            .filter((item) => item.subject.id === dana.id)
+            .map((item) => ("relation" in item ? item.relation : item.role)),
+    ).toEqual(["editor"]);
+});
+
 test("call verbs taken off a collection", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
