@@ -223,6 +223,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly icon?: IconName;
     /** The question before it runs over `objects`, its kind's by default. */
     readonly question?: Message;
+    /** The text below its question, "You cannot undo this." by default. */
+    readonly description?: Message;
     /** What it did to `objects`, which a toast shows, its kind's by default. */
     readonly success?: Message;
     /** What it failed to do to `objects`, its kind's by default. */
