@@ -1,8 +1,8 @@
 import { TaskGroup } from "@destack/environment";
 import type { Action } from "@destack/object";
-import type { ObjectReplica, UndoSelection } from "@destack/object/client";
+import type { ObjectReplica, UndoEntry, UndoSelection } from "@destack/object/client";
 import { present } from "@destack/schema";
-import { type Accessor, createSignal, type Setter } from "solid-js";
+import { type Accessor, createSignal, type Setter, untrack } from "solid-js";
 
 /** The undo and redo of one scope's node. */
 type UndoStack = ObjectReplica["$undoStack"];
@@ -136,6 +136,30 @@ export class PageUndo {
         return isToggled ? run : undefined;
     }
 
+    /** Mark the run of a stack's newest group once a run's change settles on it. */
+    #settle(
+        position: number,
+        run: ActionRun | null,
+        latest: UndoEntry | undefined,
+        origins: ReadonlyMap<string, UndoOrigin>,
+    ): void {
+        // keep a newer change
+        if (untrack(this.newest) !== run) {
+            return;
+        }
+
+        // mark the run of the stack's newest group, undoing only with one
+        this.#setNewest(latest === undefined ? null : (origins.get(latest.group)?.run ?? null));
+        this.#setStates((states) => {
+            const before = states[position];
+            const canUndo = latest !== undefined;
+
+            return before?.canUndo === canUndo
+                ? states
+                : states.with(position, { canUndo, canRedo: before?.canRedo ?? false });
+        });
+    }
+
     /** Follow what each stack can undo and redo, and close groups at gestures, until aborted. */
     listen(signal: AbortSignal): void {
         // follow each stack's undo and redo, and note the run acting as each mutation is queued
@@ -169,6 +193,12 @@ export class PageUndo {
                         ? states
                         : states.with(position, { canUndo: true, canRedo: false });
                 });
+
+                // take the newest change from the stack once the mutation joined it, or left it out
+                stack
+                    .latest("done")
+                    .then((latest) => this.#settle(position, run, latest, origins))
+                    .catch((error: unknown) => globalThis.reportError(error));
             });
             signal.addEventListener("abort", stop, { once: true });
         }
