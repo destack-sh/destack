@@ -1,4 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-    <g transform="matrix(.7 0 0 .7 -.2 6)"><path d="M12 21.5L12 13"/><path d="M8 17.5A4.5 4.5 0 0 1 5.5 9.25A4 4 0 0 1 9.25 3.75A4.25 4.25 0 0 1 14.75 3.75A4 4 0 0 1 18.5 9.25A4.5 4.5 0 0 1 16 17.5L8 17.5Z" data-fill="body"/></g>
-    <g transform="matrix(.7 0 0 .7 7.6 1.75)"><path d="M12 2.5L5 11L9 11L4 17.5L20 17.5L15 11L19 11L12 2.5Z" data-fill="body"/><path d="M12 17.5L12 27.5"/></g>
+    <g transform="translate(1.25 1.35) scale(0.9)">
+    <path d="M6.5 21.5L6.5 16.5"/>
+    <path d="M4.25 16.5A3 3 0 0 1 2.75 11A2.75 2.75 0 0 1 5.25 7.25A2.9 2.9 0 0 1 7.75 7.25A2.75 2.75 0 0 1 10.25 11A3 3 0 0 1 8.75 16.5L4.25 16.5Z" data-fill="body"/>
+    </g>
+    <path d="M17 2.5L19.75 7.5Q19 8.25 18.25 7.25L21 12.75Q20 13.5 19 12.5L21.75 17.5Q17 19 12.25 17.5L15 12.5Q14 13.5 13 12.75L15.75 7.25Q15 8.25 14.25 7.5Z" data-fill="body"/>
+    <path d="M17 18.25V21.5"/>
 </svg>

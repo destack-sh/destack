@@ -3,6 +3,6 @@
     <path d="M3.5 9L20.5 9" data-fill="cut"/>
     <path d="M9.17 3.5L9.17 14.5" data-fill="cut"/>
     <path d="M14.83 3.5L14.83 14.5" data-fill="cut"/>
-    <path d="M12 14.5L12 18.5"/>
+    <path d="M12 14.5L12 21"/>
     <path d="M8 21L16 21"/>
 </svg>
