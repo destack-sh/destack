@@ -11,7 +11,7 @@ import { PackageVersion } from "@destack/package";
 import { present, schema, type Identifier } from "@destack/schema";
 import { ObjectCollection, type ClientOptions } from "@destack/object/client";
 import { RequestId, Scope } from "@destack/sync";
-import { anyone, principal, LinkSecret, type ExplanationStep } from "@destack/access";
+import { anyone, Contact, principal, type ExplanationStep } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -222,15 +222,19 @@ test("share page trees", async () => {
     ]);
 
     // publish the tree through a link anyone presenting its secret may read, signed in or not
-    const link = await LinkSecret.create(world);
-    await alice.page.grant({
+    const granted = await alice.page.grant({
         spaceId,
         id: handbook.id,
         relation: "viewer",
         subject: anyone.reference("*", "*"),
-        linkSecret: link.digest,
+        isLink: true,
     });
-    const visitor = connect({ "Destack-Link-Secret": link.secret });
+    const { secret } = await alice.page.link({
+        spaceId,
+        id: handbook.id,
+        relationshipId: granted.id,
+    });
+    const visitor = connect({ "Destack-Link-Secret": secret });
     expect((await visitor.page.get({ scope: spaceId, id: tools.id })).title).toBe("Tools");
     expect(
         (await visitor.page.findMany({ scope: spaceId })).map((item) => item.title).toSorted(),
@@ -254,6 +258,38 @@ test("share page trees", async () => {
         "CREDENTIAL_UNAUTHENTICATED",
         "authentication required: caller credential is missing",
     ]);
+
+    // change the link's role
+    const everyone = anyone.reference("*", "*");
+    const changed = await alice.page.grant({
+        spaceId,
+        id: handbook.id,
+        relation: "commenter",
+        subject: everyone,
+    });
+    expect((await visitor.page.get({ scope: spaceId, id: tools.id })).title).toBe("Tools");
+
+    // reset the link
+    const reset = await alice.page.grant({
+        spaceId,
+        id: handbook.id,
+        relation: "commenter",
+        subject: everyone,
+        isLink: true,
+    });
+    const fresh = await alice.page.link({ spaceId, id: handbook.id, relationshipId: reset.id });
+    const reader = connect({ "Destack-Link-Secret": fresh.secret });
+
+    // keep the link's identifier
+    expect([changed.id, reset.id, fresh.secret === secret]).toEqual([
+        granted.id,
+        granted.id,
+        false,
+    ]);
+    expect([
+        await refusal(visitor.page.get({ scope: spaceId, id: tools.id })),
+        (await reader.page.get({ scope: spaceId, id: tools.id })).title,
+    ]).toEqual([["NOT_FOUND", "OBJECT_NOT_FOUND", `page '${tools.id}' not found`], "Tools"]);
 
     // explain why a reader may not write: nothing for her, and the paths that grant it to others
     const why = await check("write");
@@ -328,6 +364,66 @@ test("share page trees", async () => {
         false,
         "grant",
     ]);
+});
+
+test("share a page with an email", async () => {
+    // serve alice's pages
+    const world = testSimulation().environment("test");
+    const { as, store } = await servePages(world);
+    const alice = as(users.alice).client(pagesPackage);
+    const dana = Contact.subject(Contact.email("dana@example.test"));
+    const plan = await alice.page.create({ spaceId, title: "Plan" });
+
+    // check the email's access to the page
+    const check = (permission: string) =>
+        store.check(userContext(users.alice, spaceId, { environment: world }).access(), {
+            scope: spaceId,
+            object: page.reference(spaceId, plan.id),
+            permission,
+            subject: dana,
+        });
+    const before = (await check("read")).isAllowed;
+
+    // grant the email edit access before it signs up
+    await alice.page.grant({ spaceId, id: plan.id, relation: "editor", subject: dana });
+
+    // expect the email to read and write the page once granted
+    const read = (await check("read")).isAllowed;
+    const write = (await check("write")).isAllowed;
+    expect({ before, read, write }).toEqual({
+        before: false,
+        read: true,
+        write: true,
+    });
+});
+
+test("change a role on sharing again", async () => {
+    // share a page with dana's email
+    const world = testSimulation().environment("test");
+    const { as } = await servePages(world);
+    const alice = as(users.alice).client(pagesPackage);
+    const dana = Contact.subject(Contact.email("dana@example.test"));
+    const plan = await alice.page.create({ spaceId, title: "Plan" });
+    const granted = await alice.page.grant({
+        spaceId,
+        id: plan.id,
+        relation: "viewer",
+        subject: dana,
+    });
+
+    // share it again as an editor
+    await alice.page.grant({
+        spaceId,
+        id: plan.id,
+        relation: "editor",
+        subject: dana,
+    });
+    const { items } = await alice.page.relationships({ spaceId, id: plan.id });
+    expect(
+        items
+            .filter((item) => item.subject.id === dana.id)
+            .map((item) => [item.id, "relation" in item ? item.relation : item.role]),
+    ).toEqual([[granted.id, "editor"]]);
 });
 
 test("call verbs taken off a collection", async () => {

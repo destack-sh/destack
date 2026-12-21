@@ -131,6 +131,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "revogou o acesso a {$objects}"
         },
+        "1a0icpkrm7cpo": {
+            "source": "Show link",
+            "context": "action",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Ver link"
+        },
         "1a8dw9r5eoypi": {
             "source": "{$action}?",
             "locations": ["src/method/message.ts"],
@@ -1958,6 +1964,11 @@
             "source": "Access to {$objects} revoked",
             "locations": ["src/method/message.ts"],
             "translation": "Acesso revogado: {$objects}"
+        },
+        "z4889t5fw4uz": {
+            "source": "changed {$subject} from {$before} to {$after}",
+            "locations": ["src/history/line.ts"],
+            "translation": "alterou a função de {$subject} de {$before} para {$after}"
         },
         "zn7nga2bwwen": {
             "source": "{$repeat} from {$first} to {$last}",

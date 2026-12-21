@@ -1,5 +1,5 @@
 import { AccessName, Subject } from "@destack/sync";
-import { Digest, Instant, schema } from "@destack/schema";
+import { Instant, schema } from "@destack/schema";
 
 /** The fields relating a subject to an object, apart from its relation or role. */
 export const SubjectFields = {
@@ -7,8 +7,12 @@ export const SubjectFields = {
     subject: Subject,
     /** Optional expiry in UTC epoch milliseconds. */
     expiresAt: Instant.exactOptional(),
-    /** The digest of the link secret a request must present, for a share link. */
-    linkSecret: Digest.exactOptional(),
+};
+
+/** The field a share adds to a grant. */
+export const ShareFields = {
+    /** Whether the grant creates a new link secret. */
+    isLink: schema.boolean().exactOptional(),
 };
 
 /** The fields relating a subject to an object through one relation or role, as sent. */
@@ -22,8 +26,8 @@ export const GrantFields = {
 
 /** A relationship sharing methods grant: through exactly one declared relation or role. */
 export const GrantInput = schema.union([
-    schema.object({ ...SubjectFields, relation: AccessName }),
-    schema.object({ ...SubjectFields, role: schema.identifier("role") }),
+    schema.object({ ...SubjectFields, ...ShareFields, relation: AccessName }),
+    schema.object({ ...SubjectFields, ...ShareFields, role: schema.identifier("role") }),
 ]);
 
 /** The relationship an invitation offers: a relation or role, and its subject. */
@@ -52,7 +56,19 @@ export const InviteFields = {
 };
 
 /** A relationship sharing methods invite: through exactly one declared relation or role. */
-export const InviteInput = schema.object({ ...InviteFields, relationship: GrantInput });
+export const InviteInput = schema.object({
+    ...InviteFields,
+    relationship: schema.union([
+        schema.object({ ...SubjectFields, relation: AccessName }),
+        schema.object({ ...SubjectFields, role: schema.identifier("role") }),
+    ]),
+});
+
+/** A share link's secret. */
+export const ShareLink = schema.object({
+    /** The secret. */
+    secret: schema.sensitive(schema.string()),
+});
 
 /** The field selecting one relationship. */
 export const RelationshipFields = {

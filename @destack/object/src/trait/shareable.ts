@@ -8,9 +8,10 @@ import {
     through,
     union,
     Invitation,
+    LinkSecret,
     Relationship,
 } from "@destack/access";
-import { type ObjectReference } from "@destack/sync";
+import type { ObjectReference } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import { schema } from "@destack/schema";
 import { type Message, t } from "@destack/locale";
@@ -22,6 +23,8 @@ import {
     InviteInput,
     InviteRelationship,
     RelationshipFields,
+    ShareFields,
+    ShareLink,
 } from "../access/input.ts";
 import { field } from "../field/field.ts";
 import type { MethodCall } from "../method/call.ts";
@@ -44,6 +47,7 @@ import { ObjectAppearance } from "../presentation/appearance.ts";
 import {
     ObjectPermissions,
     type ObjectDefinition,
+    type ObjectConfiguration,
     type ObjectRelationInput,
     type ObjectType,
 } from "../object/object.ts";
@@ -87,10 +91,16 @@ export type ShareableMethodMap<Grant> = [Grant] extends [string]
               permission: string;
               mutates: false;
           }>;
+          readonly link: Method<{ kind: "link"; permission: string; mutates: false }>;
           readonly grant: Method<{ kind: "grant"; permission: string; mutates: true }>;
           readonly revoke: Method<{ kind: "revoke"; permission: string; mutates: true }>;
       }
     : {};
+
+/** An object type that shares its objects. */
+export type ShareableType = ObjectType<
+    Omit<ObjectConfiguration, "methods"> & { readonly methods: ShareableMethodMap<string> }
+>;
 
 /** A permission the roles grant: membership, read, comment, edit or manage. */
 export type RolePermission = (typeof ROLE_PERMISSIONS)[number];
@@ -202,8 +212,9 @@ export const Roles = {
             principal.group.members("member"),
         ];
 
-        // add anyone below owner on a public type
-        const shared = roles.isPublic === true ? [...subjects, anyone.all()] : subjects;
+        // allow contacts and anyone
+        const contacted = [...subjects, principal.contact];
+        const shared = roles.isPublic === true ? [...contacted, anyone.all()] : contacted;
         const relations: Record<string, ObjectRelationInput> = {
             ...(definition.isScope === true ? { owner: { subjects } } : {}),
             editor: { subjects: shared },
@@ -337,10 +348,10 @@ const shareableTrait: TraitBehavior<ShareableOptions> = {
     columns: () => ({}),
     constraints: () => [],
     methods: (gate) => {
-        // offer a partition only invitations, as its access lives in its partition
-        const methods = Shareable.methods(gate);
+        // invite to partitions only
+        const { invite, ...methods } = Shareable.methods(gate);
 
-        return gate.isPartition ? { invite: methods.invite } : methods;
+        return gate.isPartition ? { invite } : methods;
     },
 };
 
@@ -353,8 +364,14 @@ export type ShareableProcedures<Object extends ObjectType> = {
         schema.Object<TargetFields<Object> & typeof PageFields>,
         ReturnType<typeof ListPage.schema<typeof Relationship.schema>>
     >;
+    link: Procedure<
+        schema.Object<TargetFields<Object> & typeof RelationshipFields>,
+        typeof ShareLink
+    >;
     grant: Procedure<
-        schema.Object<TargetFields<Object> & ReplayFields<Object> & typeof GrantFields>,
+        schema.Object<
+            TargetFields<Object> & ReplayFields<Object> & typeof GrantFields & typeof ShareFields
+        >,
         typeof Relationship.schema
     >;
     invite: Procedure<
@@ -385,7 +402,7 @@ type SharingContext = MethodCall<SharingConfiguration>;
 /** The shareable methods' handlers: sharing an object and paging its relationships. */
 export const Shareable = {
     /** Report whether a type shares its objects through relationships and invitations. */
-    is(object: ObjectType): boolean {
+    is(object: ObjectType): object is ShareableType {
         return object.has(shareable);
     },
 
@@ -474,12 +491,38 @@ export const Shareable = {
                     return listing.result(relationships, (relationship) => relationship.id);
                 },
             ),
+            link: Shareable.sharingMethod(
+                "link",
+                t.context("action")`Show link`,
+                { permission: grant, mutates: false },
+                { method: "GET", path: "/{id}/relationships/{relationshipId}/link" },
+                (schemas) => schemas.target.extend(RelationshipFields),
+                ShareLink,
+                async (call) => {
+                    // read the link's secret
+                    const { relationshipId } = schema.object(RelationshipFields).parse(call.input);
+                    const link = await Relationship.link(
+                        call.reference(),
+                        relationshipId,
+                        call.authorization,
+                    );
+                    if (link === undefined) {
+                        throw ObjectError.of(
+                            "CALL_INVALID",
+                            "relationship is invalid: has no link",
+                        );
+                    }
+
+                    return { secret: link.secret };
+                },
+            ),
             grant: Shareable.sharingMethod(
                 "grant",
                 t.context("action")`Share`,
                 { permission: grant, mutates: true },
                 { method: "POST", path: "/{id}/relationships" },
-                (schemas) => schemas.target.extend({ ...schemas.replay, ...GrantFields }),
+                (schemas) =>
+                    schemas.target.extend({ ...schemas.replay, ...GrantFields, ...ShareFields }),
                 Relationship.schema,
                 async (call) => {
                     // grant only on an object outside the trash
@@ -487,26 +530,29 @@ export const Shareable = {
                         deleted: "exclude",
                     });
 
-                    return Relationship.grant(
-                        {
-                            ...Shareable.readGrant(call.input),
-                            object: call.reference(),
-                        },
-                        call.authorization,
-                    );
-                },
-                (step) => {
-                    // revoke the granted relationship
-                    const granted = Method.resultId(step.result);
-                    const call =
-                        granted === undefined
-                            ? undefined
-                            : Step.call(step, "revoke", {
-                                  ...Step.target(step),
-                                  relationshipId: granted,
-                              });
+                    // create a new link secret when asked
+                    const { isLink, ...given } = Shareable.readGrant(call.input);
+                    const link =
+                        isLink === true
+                            ? { link: await LinkSecret.create(call.execution.store.environment) }
+                            : {};
+                    const request = { ...given, ...link, object: call.reference() };
 
-                    return call === undefined ? undefined : [call];
+                    // find the subject's role
+                    const rows = await Relationship.read(
+                        call.authorization.transaction.view(),
+                        request.object,
+                        { subject: request.subject },
+                    );
+                    const role = rows.find(
+                        (row) =>
+                            row.roleId !== null ||
+                            (row.relation !== null && Shareable.isRole(row.relation)),
+                    );
+
+                    return role === undefined
+                        ? Relationship.grant(request, call.authorization)
+                        : Relationship.change(role.id, request, call.authorization);
                 },
             ),
             invite: Shareable.sharingMethod(

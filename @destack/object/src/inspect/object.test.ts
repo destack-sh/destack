@@ -115,7 +115,7 @@ test("list a task's stored terms", () => {
         detach: "custom",
         get: "get",
         grant: "grant",
-        invite: "invite",
+        link: "link",
         list: "list",
         purge: "purge",
         relationships: "relationships",
