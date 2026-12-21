@@ -263,10 +263,13 @@ function ObjectShare(properties: {
 
     // grant a chosen principal the default role at once
     const [anchor, setAnchor] = createSignal<HTMLElement | null>(null, { ownedWrite: true });
-    const values = (given: Readonly<Record<string, unknown>>) =>
-        JsonValue.object({ target: reference(), ...given });
     const start = (method: string, given: Readonly<Record<string, unknown>>) => {
-        actions.start(properties.object.action(method), anchor(), values(given));
+        const action = properties.object.action(method);
+        actions.start(
+            action,
+            anchor(),
+            JsonValue.object({ ...action.on([reference()]), ...given }),
+        );
     };
     const [chosenKey, setChosenKey] = createSignal<string | undefined>(undefined, {
         ownedWrite: true,

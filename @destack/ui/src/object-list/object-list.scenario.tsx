@@ -235,7 +235,7 @@ function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
                 const ids = new Set(
                     schema
                         .array(ObjectReference)
-                        .parse(values["target"])
+                        .parse(values["id"])
                         .map(({ id }) => id),
                 );
                 const after = schema.string().nullable().parse(values["after"]);

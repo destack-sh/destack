@@ -202,7 +202,7 @@ function Tree(): JSX.Element {
         actions.handle(page.action("move"), {
             run: ({ values }) => {
                 // read the page, its parent and the sibling it goes after
-                const [target] = schema.array(ObjectReference).parse(values["target"]);
+                const [target] = schema.array(ObjectReference).parse(values["id"]);
                 const parent = ObjectReference.nullable().parse(values["parent"]);
                 const after = schema.string().nullable().parse(values["after"]);
                 const moved = rows().find((each) => each.id === target?.id);
