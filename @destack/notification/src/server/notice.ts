@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { Contact, principal } from "@destack/access";
 import { Table, TABLE } from "@destack/db";
 import { argument, type Localization, SOURCE_LOCALIZATION, t } from "@destack/locale";
 import {
@@ -10,6 +10,7 @@ import {
     Property,
     type ResultOf,
     revision,
+    Shareable,
     textChunk,
 } from "@destack/object";
 import { Mention } from "@destack/object/markdown";
@@ -46,13 +47,27 @@ export function implementNotice(server: NotificationServer): typeof notice {
                 by: ["revisionId"],
                 for: { table: revision.table, column: "id" },
                 reconcile: async (reconciliation) => {
-                    // skip a missing revision
+                    // skip a key without a revision
                     const key = schema.identifier("revision").safeParse(reconciliation.key);
+                    if (!key.success) {
+                        return;
+                    }
+
+                    // withdraw the notices of a removed revision
                     const view = reconciliation.database.snapshot();
-                    const session = key.success
-                        ? await view.read(revision.table).findFirst({ where: { id: key.data } })
-                        : undefined;
-                    if (!key.success || session === undefined) {
+                    const session = await view
+                        .read(revision.table)
+                        .findFirst({ where: { id: key.data } });
+                    if (session === undefined) {
+                        const left = await view
+                            .read(notice.table)
+                            .findMany({ where: { revisionId: key.data } });
+                        if (left.length > 0) {
+                            await reconciliation.mutate(
+                                left.map((each) => notice.call("withdraw", notice.target(each))),
+                            );
+                        }
+
                         return;
                     }
 
@@ -175,6 +190,13 @@ async function notify(
     const titled = (subject: Subject) =>
         present(titles.get(Subject.key(subject)), `the title of '${subject.id}'`);
 
+    // read the role a share grants
+    const granted = session.share?.after;
+    const role =
+        granted !== null && granted !== undefined && Shareable.isRole(granted)
+            ? granted
+            : undefined;
+
     // subscribe the author, and read their title
     const author = Subject.object(session.caller);
     const actorTitle = await readTitle(call, author);
@@ -192,14 +214,14 @@ async function notify(
 
     // notify each rule from the position on
     for (const rule of rules.slice(start)) {
-        // withdraw notices of a rule that no longer holds
+        // withdraw a stale field rule's notices
         const notified = current.filter((each) => rule.is(each));
         const { audience } = rule.description.on;
         if (!rule.holds(session, fields)) {
             for (const each of notified) {
                 told.delete(Subject.key(each.recipient));
             }
-            if (notified.length > 0) {
+            if (rule.isField && notified.length > 0) {
                 await call.mutate(
                     call.caller,
                     notified.map((each) => notice.call("withdraw", notice.target(each))),
@@ -232,10 +254,22 @@ async function notify(
         const isQuoted = session.kind === "create" || audience.kind === "mentioned";
         const text = isQuoted ? passage : "";
         const change = (locale: Localization) => ({ title: title(locale), text });
-        const body = (locale: Localization) =>
-            text === ""
-                ? lines.map((line) => type.render(line, properties, locale, titled)).join(", ")
-                : text;
+        const body = (locale: Localization) => {
+            // quote the passage
+            if (text !== "") {
+                return text;
+            }
+            // tell a share's recipient their role
+            else if (audience.kind === "shared" && role !== undefined) {
+                return locale.render(Shareable.titles[role]);
+            }
+            // list the change's lines
+            else {
+                return lines
+                    .map((line) => type.render(line, properties, locale, titled))
+                    .join(", ");
+            }
+        };
         const groups = Map.groupBy(recipients, (entry) => `${entry.reason}:${entry.thread}`);
         for (const entries of groups.values()) {
             const { reason, thread } = present(entries[0], "a group's first person");
@@ -279,7 +313,7 @@ async function notify(
                         reason: "participating",
                     }),
                 ),
-            ...(rule.isNamed
+            ...(rule.isSubscribing
                 ? recipients.map(({ owner, reason }) =>
                       subscription.call("findOrCreate", {
                           ...subscription.in(call.scope),
@@ -289,7 +323,7 @@ async function notify(
                       }),
                   )
                 : []),
-            ...(position === undefined && batch.after === undefined
+            ...(rule.isField && position === undefined && batch.after === undefined
                 ? dropped.map((each) => notice.call("withdraw", notice.target(each)))
                 : []),
         ];
@@ -335,6 +369,10 @@ async function readTitle(
     // name every caller of a kind as anyone
     else if (Subject.isWildcard(subject)) {
         return SOURCE_LOCALIZATION.render(t.context("label")`anyone`);
+    }
+    // name a contact by its address
+    else if (principal.contact.is(subject)) {
+        return Contact.read(subject.id).address;
     }
 
     // read its row, retried until it arrives
