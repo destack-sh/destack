@@ -430,7 +430,7 @@ export class ResourceController {
         const states = all.filter((state) => state.status !== "failed");
         const isFailed = states.length < all.length;
         const isPending = states.some((state) => state.status === "pending");
-        const active = states.filter((state) => state.phase === "active");
+        const active = states.filter((state) => state.phase !== "draining");
         const draining = states.filter((state) => state.phase === "draining");
         const desired = [...active, ...draining].map((state) => state.state);
 
