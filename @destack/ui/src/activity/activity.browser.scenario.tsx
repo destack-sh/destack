@@ -123,21 +123,27 @@ function sessions(now: number): { readonly by: string; readonly revision: Sessio
 
     return [
         session("Grace", 1, "update", { status: { before: "doing", after: "done" } }),
-        session("Ada", 2, "grant", {}, { subject: PEOPLE.Ada, before: null, after: Role.EDITOR }),
-        session("Grace", 2, "grant", {}, { subject: dana, before: null, after: Role.COMMENTER }),
+        session(
+            "Ada",
+            2,
+            "grant",
+            {},
+            { subject: PEOPLE.Ada, before: null, after: Role.EDITOR.id },
+        ),
+        session("Grace", 2, "grant", {}, { subject: dana, before: null, after: Role.COMMENTER.id }),
         session(
             "Grace",
             3,
             "grant",
             {},
-            { subject: anyone.reference("*", "*"), before: null, after: Role.VIEWER },
+            { subject: anyone.reference("*", "*"), before: null, after: Role.VIEWER.id },
         ),
         session(
             "Grace",
             4,
             "grant",
             {},
-            { subject: dana, before: Role.COMMENTER, after: Role.EDITOR },
+            { subject: dana, before: Role.COMMENTER.id, after: Role.EDITOR.id },
         ),
         session("Ada", 5, "update", {
             title: { before: "Price the plans", after: "Price the annual plan" },

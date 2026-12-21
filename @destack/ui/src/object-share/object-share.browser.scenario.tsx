@@ -25,9 +25,13 @@ export const objectShareRoles = defineScenario({
     when: [
         { call: "article.create", as: "owner", input: { title: "Roadmap" }, bind: "roadmap" },
         {
-            call: "article.grant",
+            call: "relationship.create",
             as: "owner",
-            input: { id: "$roadmap", role: Role.EDITOR, subject: "@ada" },
+            input: {
+                object: "$roadmap.reference",
+                role: Role.EDITOR,
+                subject: "@ada",
+            },
         },
         {
             click: { role: "button", name: "Share" },
@@ -57,10 +61,10 @@ export const objectShareLink = defineScenario({
     when: [
         { call: "article.create", as: "owner", input: { title: "Roadmap" }, bind: "roadmap" },
         {
-            call: "article.grant",
+            call: "relationship.create",
             as: "owner",
             input: {
-                id: "$roadmap",
+                object: "$roadmap.reference",
                 role: Role.VIEWER,
                 subject: {
                     packageId: "package-01a0c80b-614e-739e-a21a-66fd749e17ca",
@@ -72,10 +76,10 @@ export const objectShareLink = defineScenario({
             },
         },
         {
-            call: "article.grant",
+            call: "relationship.create",
             as: "owner",
             input: {
-                id: "$roadmap",
+                object: "$roadmap.reference",
                 role: Role.EDITOR,
                 subject: {
                     packageId: "package-01a0c80b-614e-739e-a21a-66fd749e17ca",
@@ -126,6 +130,38 @@ export const objectShareChange = defineScenario({
         {
             click: { role: "menuitemradio", name: "Can view" },
             then: [{ count: { role: "button", name: "Can view" }, is: 1 }],
+        },
+    ],
+});
+
+/** Limit the article to the people listed on it. */
+export const objectShareLimit = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "limit",
+    from: objectShareRoles,
+    parameters: {},
+    when: [
+        {
+            click: {
+                role: "button",
+                name: "Everyone with access above",
+                within: { role: "dialog" },
+            },
+            then: [{ count: { role: "menuitemradio" }, is: 2 }],
+        },
+        {
+            click: { role: "menuitemradio", name: "Only people listed here" },
+            then: [
+                {
+                    count: {
+                        role: "button",
+                        name: "Only people listed here",
+                        within: { role: "dialog" },
+                    },
+                    is: 1,
+                },
+            ],
         },
     ],
 });

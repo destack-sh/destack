@@ -8055,6 +8055,12 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "Ganz nach hinten"
         },
+        "nb427zsmn3du": {
+            "source": "Members",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Mitglieder"
+        },
         "ncrbebhnl1e0": {
             "source": "Top left",
             "context": "option",

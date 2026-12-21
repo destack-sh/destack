@@ -61,9 +61,13 @@ export const objectPresenceOne = defineScenario({
     parameters: {},
     when: [
         {
-            call: "draft.grant",
+            call: "relationship.create",
             as: "owner",
-            input: { id: "$roadmap", role: Role.EDITOR, subject: "@ada" },
+            input: {
+                object: "$roadmap.reference",
+                role: Role.EDITOR,
+                subject: "@ada",
+            },
         },
         {
             call: "presence.set",
@@ -90,9 +94,13 @@ export const objectPresenceSeveral = defineScenario({
     when: [
         ...(["ada", "grace", "alan", "edsger", "barbara"] as const).flatMap((name, index) => [
             {
-                call: "draft.grant",
+                call: "relationship.create",
                 as: "owner",
-                input: { id: "$roadmap", role: Role.EDITOR, subject: `@${name}` },
+                input: {
+                    object: "$roadmap.reference",
+                    role: Role.EDITOR,
+                    subject: `@${name}`,
+                },
             },
             {
                 call: "presence.set",

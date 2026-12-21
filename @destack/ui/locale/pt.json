@@ -8055,6 +8055,12 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "Para trás de tudo"
         },
+        "nb427zsmn3du": {
+            "source": "Members",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Membros"
+        },
         "ncrbebhnl1e0": {
             "source": "Top left",
             "context": "option",

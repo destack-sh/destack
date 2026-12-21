@@ -140,13 +140,14 @@ function ObjectMentionChoices(properties: {
             name: choice.title,
         });
 
-        // grant the viewer role
-        const target = properties.object.reference(properties.scope, properties.id);
+        // grant the viewer role on the object
+        const object = properties.object.reference(properties.scope, properties.id);
+        const role = Role.VIEWER;
         const share = () =>
             actions.start(
-                properties.object.action("grant"),
+                relationship.action("create"),
                 null,
-                JsonValue.object({ target, role: Role.VIEWER, subject }),
+                JsonValue.object({ object, role, subject }),
             );
         const isShared = properties.object.roles !== undefined && isSharer();
         toaster.info(

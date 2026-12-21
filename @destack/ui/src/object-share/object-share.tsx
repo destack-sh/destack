@@ -9,8 +9,8 @@ import {
     type ObjectRow,
     type ObjectType,
     relationship,
+    role,
     Shareable,
-    type ShareableType,
 } from "@destack/object";
 import { JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
@@ -109,14 +109,17 @@ const styles = style.create({
     },
 });
 
-/** The roles in the list of people, owners first. */
-const RANKED = [Role.OWNER, Role.EDITOR, Role.COMMENTER, Role.VIEWER] as const;
+/** The predefined roles in the list of people, owners first. */
+const PREDEFINED = [Role.OWNER, Role.EDITOR, Role.COMMENTER, Role.VIEWER];
 
-/** A predefined role, by identifier. */
-type RoleId = (typeof RANKED)[number];
+/** The identifiers of the predefined roles, owners first. */
+const RANKED: readonly RoleId[] = PREDEFINED.map((each) => each.id);
 
-/** The roles a share menu offers, highest first, without owner. */
-const ROLES = [Role.EDITOR, Role.COMMENTER, Role.VIEWER] as const;
+/** The identifier of a role. */
+const RoleId = schema.identifier("role");
+
+/** The identifier of a role. */
+type RoleId = schema.Infer<typeof RoleId>;
 
 /** The title of each predefined role. */
 const ROLE_TITLES: { readonly [Name in PredefinedRole["name"]]: Message } = {
@@ -131,12 +134,18 @@ const KINDS: Readonly<Record<string, Message>> = {
     agent: t.context("label")`Agent`,
 };
 
+/** What the members of each principal type with members are called in a list of people. */
+const MEMBER_KINDS: Readonly<Record<string, Message>> = {
+    group: t.context("label")`Group`,
+    account: t.context("label")`Members`,
+};
+
 /** The role each permission reaches for a principal without a relationship, highest first. */
 const PERMISSION_ROLES = [
-    ["manage", Role.OWNER],
-    ["write", Role.EDITOR],
-    ["comment", Role.COMMENTER],
-    ["read", Role.VIEWER],
+    ["manage", Role.OWNER.id],
+    ["write", Role.EDITOR.id],
+    ["comment", Role.COMMENTER.id],
+    ["read", Role.VIEWER.id],
 ] as const;
 
 /** The principal type of an app. */
@@ -146,10 +155,12 @@ const APP_TYPE = "installation";
 const Share = schema.object({
     /** The relationship. */
     id: schema.string().min(1),
+    /** The scope the relationship lives in. */
+    scope: schema.string().min(1),
     /** The subject, subject set or wildcard. */
     subject: Subject,
-    /** The predefined role, owner included. */
-    role: schema.enum(RANKED),
+    /** The role, owner included. */
+    role: RoleId,
 });
 
 /** A role a subject has on the object. */
@@ -168,8 +179,8 @@ export function ObjectShareButton(properties: ObjectShareProperties): JSX.Elemen
     const locale = useLocale();
 
     return (
-        <Show when={Shareable.is(properties.object) ? properties.object : undefined} keyed>
-            {(object) => (
+        <Show when={Shareable.is(properties.object)}>
+            {
                 <Popover>
                     <PopoverTrigger
                         render={(attributes) => (
@@ -179,69 +190,120 @@ export function ObjectShareButton(properties: ObjectShareProperties): JSX.Elemen
                         <Icon icon="user-plus" />
                         {locale().render(t.context("action")`Share`)}
                     </PopoverTrigger>
-                    <ObjectShare object={object} row={properties.row} />
+                    <PopoverContent align="end" width="wide">
+                        <PopoverHeader>
+                            <PopoverTitle>
+                                {locale().render(t.context("title")`Share`)}
+                            </PopoverTitle>
+                        </PopoverHeader>
+                        <ObjectAccess object={properties.object} row={properties.row} />
+                    </PopoverContent>
                 </Popover>
-            )}
+            }
         </Show>
     );
 }
 
-/** Render an object's share menu. */
-function ObjectShare(properties: {
+/** Render who has access to a shareable object, with ways to share it for a manager. */
+export function ObjectAccess(properties: {
     /** The object's type. */
-    readonly object: ShareableType;
+    readonly object: ObjectType;
     /** The object. */
     readonly row: ObjectRow;
 }): JSX.Element {
     // follow the object's relationships through roles
     const locale = useLocale();
     const actions = useActions();
-    const client = useClient({ relationship, shared: properties.object });
     const reference = () => properties.object.reference(properties.row.scope, properties.row.id);
-    const rows = useQuery(() =>
-        client.relationship.findMany({ where: { objectKey: ObjectReference.key(reference()) } }),
-    );
+    const defining = () =>
+        properties.object.isPartition ? properties.row.id : properties.row.scope;
+    const client = useClient({ relationship }, { scope: () => properties.row.scope });
+    const inner = useClient({ relationship, role }, { scope: defining });
+
+    // read the relationships in its scope and inside it
+    const where = () => ({ objectKey: ObjectReference.key(reference()) });
+    const isScope = () => properties.object.isPartition;
+    const outside = useQuery(() => client.relationship.findMany({ where: where() }));
+    const inside = useQuery(() => inner.relationship.findMany({ where: where() }));
+    const rows = () => [...outside(), ...(isScope() ? inside() : [])];
+
+    // check what the person may do
+    const check = (permission: string) =>
+        client.relationship.check({ object: reference(), permission });
     const isEditable = useQuery(() =>
-        client.relationship.check({
-            object: reference(),
-            permission: present(
+        check(
+            present(
                 properties.object.policy.definition.grantedBy,
                 `the sharing permission of ${properties.object.name}`,
             ),
-        }),
+        ),
     );
-    const isManager = useQuery(() =>
-        client.relationship.check({ object: reference(), permission: "manage" }),
-    );
+    const isManager = useQuery(() => check("manage"));
 
-    // offer the roles up to the person's own, highest first
-    const isWriter = useQuery(() =>
-        client.relationship.check({ object: reference(), permission: "write" }),
-    );
-    const isCommenter = useQuery(() =>
-        client.relationship.check({ object: reference(), permission: "comment" }),
-    );
-    const offered = () =>
-        ROLES.filter((role) =>
-            role === Role.EDITOR ? isWriter() : role === Role.COMMENTER ? isCommenter() : true,
-        );
+    // read the roles it can bind
+    const defined = useQuery(() => inner.role.findMany({ orderBy: { name: "asc" } }));
+    const roleOf = (id: RoleId) => {
+        const predefined = PREDEFINED.find((each) => each.id === id);
+        const found = defined().find((each) => each.id === id);
+
+        return predefined ?? role.reference(present(found, `the role '${id}'`).scope, id);
+    };
+    const titleOf = (id: RoleId) => {
+        const predefined = Role.predefined(id);
+
+        return predefined === undefined
+            ? present(
+                  defined().find((each) => each.id === id),
+                  `the role '${id}'`,
+              ).name
+            : locale().render(ROLE_TITLES[predefined.name]);
+    };
+    const custom = () =>
+        defined()
+            .map((each) => RoleId.parse(each.id))
+            .filter((id) => Role.predefined(id) === undefined);
+
+    // offer the predefined roles up to the person's own, and the scopes' roles to a manager
+    const isWriter = useQuery(() => check("write"));
+    const isCommenter = useQuery(() => check("comment"));
+    const offered = () => [
+        ...(isManager() ? custom() : []),
+        ...RANKED.filter((each) =>
+            each === Role.OWNER.id
+                ? false
+                : each === Role.EDITOR.id
+                  ? isWriter()
+                  : each === Role.COMMENTER.id
+                    ? isCommenter()
+                    : true,
+        ),
+    ];
     const highest = () => present(offered()[0], "the highest role the person may give");
     const shares = createMemo(() =>
-        rows().flatMap(({ id, subject, roleId, relation }) => {
-            // read a share role, or the owner relation of the object's owner field
-            const role = relation === "owner" ? Role.OWNER : Role.predefined(roleId)?.id;
-
-            return role === undefined ? [] : [Share.parse({ id, subject, role })];
+        rows().flatMap(({ id, scope, subject, roleId, relation }) => {
+            // read the owner relation of the object's owner field
+            if (relation === "owner") {
+                return [Share.parse({ id, scope, subject, role: Role.OWNER.id })];
+            }
+            // read a role
+            else if (roleId !== null) {
+                return [Share.parse({ id, scope, subject, role: roleId })];
+            }
+            // skip another relation
+            else {
+                return [];
+            }
         }),
     );
+    const isSelf = (subject: Subject) => subject.id === properties.row.id;
     const people = () =>
         shares()
-            .filter((each) => !Subject.isWildcard(each.subject))
-            .toSorted((one, other) => RANKED.indexOf(one.role) - RANKED.indexOf(other.role));
+            .filter((each) => !Subject.isWildcard(each.subject) && !isSelf(each.subject))
+            .toSorted((one, other) => rank(one.role) - rank(other.role));
     const link = () => shares().find((each) => Subject.isWildcard(each.subject));
 
     // follow who holds each permission, through the object or the scopes around it
-    const holders = Object.fromEntries(
+    const subjects = Object.fromEntries(
         PERMISSION_ROLES.map(([permission]) => [
             permission,
             useSubjects(reference, () => permission),
@@ -254,12 +316,13 @@ function ObjectShare(properties: {
         const entries: { subject: ObjectReference; role: RoleId }[] = [];
 
         // give each principal the highest role its permissions reach
-        for (const [permission, role] of PERMISSION_ROLES) {
-            for (const subject of holders[permission]?.() ?? []) {
+        for (const [permission, roleId] of PERMISSION_ROLES) {
+            for (const subject of subjects[permission]?.() ?? []) {
                 const key = Subject.key(subject);
-                if (!listed.has(key) && !seen.has(key) && !Subject.isWildcard(subject)) {
+                const isShown = !Subject.isWildcard(subject) && !isSelf(subject);
+                if (isShown && !listed.has(key) && !seen.has(key)) {
                     seen.add(key);
-                    entries.push({ subject, role });
+                    entries.push({ subject, role: roleId });
                 }
             }
         }
@@ -283,26 +346,33 @@ function ObjectShare(properties: {
         return principals().filter((choice) => !keys.has(Subject.key(Subject.parse(choice.value))));
     };
 
-    // grant a chosen principal the default role at once
+    // start a relationship action
     const [anchor, setAnchor] = createSignal<HTMLElement | null>(null, { ownedWrite: true });
     const start = (method: string, given: Readonly<Record<string, unknown>>) => {
-        const action = properties.object.action(method);
-        actions.start(
-            action,
-            anchor(),
-            JsonValue.object({ ...action.on([reference()]), ...given }),
-        );
+        actions.start(relationship.action(method), anchor(), JsonValue.object(given));
     };
+
+    // grant a role, or act on a share
+    const grant = (roleId: RoleId, given: Readonly<Record<string, unknown>>) =>
+        start("create", { object: reference(), role: roleOf(roleId), ...given });
+    const startOn = (
+        method: string,
+        current: Share,
+        given: Readonly<Record<string, unknown>> = {},
+    ) => {
+        const action = relationship.action(method);
+        const target = action.on([relationship.reference(current.scope, current.id)]);
+        start(method, { ...target, ...given });
+    };
+
+    // grant a chosen principal the default role at once
     const [chosenKey, setChosenKey] = createSignal<string | undefined>(undefined, {
         ownedWrite: true,
     });
     const add = (key: string | null | undefined) => {
         const chosen = choices().find((choice) => choiceKey(choice) === key);
         if (chosen !== undefined) {
-            start("grant", {
-                role: highest(),
-                subject: Subject.parse(chosen.value),
-            });
+            grant(highest(), { subject: Subject.parse(chosen.value) });
         }
         setChosenKey(undefined);
     };
@@ -317,11 +387,8 @@ function ObjectShare(properties: {
     // copy the address with the link's secret
     const copySecret = async (current: Share) => {
         // read the secret
-        const shared = await client.shared.link({
-            scope: properties.row.scope,
-            id: properties.row.id,
-            relationshipId: current.id,
-        });
+        const home = current.scope === properties.row.scope ? client : inner;
+        const shared = await home.relationship.link({ id: current.id });
 
         // copy the address with it
         const url = address();
@@ -340,12 +407,17 @@ function ObjectShare(properties: {
     };
 
     // share by a link with a new secret
-    const share = (role: RoleId) => {
-        start("grant", {
-            role,
-            subject: anyone.reference("*", "*"),
-            isLink: true,
-        });
+    const share = (chosen: RoleId) => {
+        const current = link();
+
+        // create the link
+        if (current === undefined) {
+            grant(chosen, { subject: anyone.reference("*", "*"), isLink: true });
+        }
+        // give the current link the role and a new secret
+        else {
+            startOn("update", current, { role: roleOf(chosen), isLink: true });
+        }
     };
 
     // grant a typed email
@@ -359,7 +431,7 @@ function ObjectShare(properties: {
 
         // grant the default role
         const subject = Contact.subject(Contact.email(email.data));
-        start("grant", { role: highest(), subject });
+        grant(highest(), { subject });
     };
 
     // read who the person is, to mark their own row
@@ -372,28 +444,25 @@ function ObjectShare(properties: {
 
     // change a role
     const change = (current: Share, next: RoleId) => {
-        start("grant", { role: next, subject: current.subject });
+        startOn("update", current, { role: roleOf(next) });
     };
 
-    // limit access to the people listed here, or take it from above again
-    const inheritance = () => properties.object.fields?.["inheritance"];
+    // limit access to the people listed here, or take it from above again, where updates take it
+    const isLimitable = () =>
+        Object.hasOwn(properties.object.methods, "update") &&
+        properties.object.inputs("update").some((input) => input.name === "inheritance");
+    const inheritance = () =>
+        isLimitable() ? properties.object.fields?.["inheritance"] : undefined;
     const inherit = (value: string) => {
-        start("update", { revision: properties.row["revision"], inheritance: value });
+        // update the object's inheritance at its revision
+        const action = properties.object.action("update");
+        const target = action.on([reference()]);
+        const given = { ...target, revision: properties.row["revision"], inheritance: value };
+        actions.start(action, anchor(), JsonValue.object(given));
     };
 
     return (
-        <PopoverContent align="end" width="wide" ref={setAnchor}>
-            {/* Title and link */}
-            <PopoverHeader>
-                <Cluster justify="between" align="center">
-                    <PopoverTitle>{locale().render(t.context("title")`Share`)}</PopoverTitle>
-                    <Button variant="ghost" size="sm" onClick={copyLink}>
-                        <Icon icon="link" />
-                        {locale().render(t.context("action")`Copy link`)}
-                    </Button>
-                </Cluster>
-            </PopoverHeader>
-
+        <div ref={setAnchor}>
             <Stack space="4">
                 {/* Invite, for a manager */}
                 <Show when={isEditable()}>
@@ -443,6 +512,7 @@ function ObjectShare(properties: {
                                     <ObjectShareSubject
                                         subject={each.subject}
                                         role={each.role}
+                                        titleOf={titleOf}
                                         isYou={isYou(each.subject)}
                                     />
                                 )}
@@ -452,13 +522,12 @@ function ObjectShare(properties: {
                                     <ObjectShareSubject
                                         subject={each.subject}
                                         role={each.role}
+                                        titleOf={titleOf}
                                         isYou={isYou(each.subject)}
-                                        isEditable={isEditable() && each.role !== Role.OWNER}
+                                        isEditable={isEditable() && each.role !== Role.OWNER.id}
                                         roles={offered()}
                                         onRoleChange={(next) => change(each, next)}
-                                        onRemove={() =>
-                                            start("revoke", { relationshipId: each.id })
-                                        }
+                                        onRemove={() => startOn("delete", each)}
                                     />
                                 )}
                             </For>
@@ -501,6 +570,7 @@ function ObjectShare(properties: {
                                 link={link()}
                                 isEditable={isEditable()}
                                 roles={offered()}
+                                titleOf={titleOf}
                                 onShare={share}
                                 onRoleChange={(next) => {
                                     const current = link();
@@ -511,7 +581,7 @@ function ObjectShare(properties: {
                                 onRemove={() => {
                                     const current = link();
                                     if (current !== undefined) {
-                                        start("revoke", { relationshipId: current.id });
+                                        startOn("delete", current);
                                     }
                                 }}
                                 onReset={() => {
@@ -524,8 +594,16 @@ function ObjectShare(properties: {
                         </div>
                     </Stack>
                 </Show>
+
+                {/* Link to the object */}
+                <Cluster justify="end">
+                    <Button variant="outline" size="sm" onClick={copyLink}>
+                        <Icon icon="link" />
+                        {locale().render(t.context("action")`Copy link`)}
+                    </Button>
+                </Cluster>
             </Stack>
-        </PopoverContent>
+        </div>
     );
 }
 
@@ -608,6 +686,8 @@ function ObjectShareLink(properties: {
     readonly isEditable: boolean;
     /** The roles the person may give, highest first. */
     readonly roles: readonly RoleId[];
+    /** Read a role's title. */
+    readonly titleOf: (role: RoleId) => string;
     /** Share through a link with a role. */
     readonly onShare: (role: RoleId) => void;
     /** Change the link's role. */
@@ -654,7 +734,7 @@ function ObjectShareLink(properties: {
                                     onValueChange={(value) => {
                                         // share through a link, as a viewer first
                                         if (value === "link" && !isOn()) {
-                                            properties.onShare(Role.VIEWER);
+                                            properties.onShare(Role.VIEWER.id);
                                         }
                                         // keep the object to people with access
                                         else if (value === "people" && isOn()) {
@@ -685,6 +765,7 @@ function ObjectShareLink(properties: {
                     <ItemActions>
                         <RoleMenu
                             role={current().role}
+                            titleOf={properties.titleOf}
                             isEditable={properties.isEditable}
                             roles={properties.roles}
                             onRoleChange={properties.onRoleChange}
@@ -704,6 +785,8 @@ function ObjectShareSubject(properties: {
     readonly subject: Subject;
     /** The role it holds. */
     readonly role: RoleId;
+    /** Read a role's title. */
+    readonly titleOf: (role: RoleId) => string;
     /** Whether the subject is the person reading the menu. */
     readonly isYou: boolean;
     /** Whether the person may change and remove this access. */
@@ -729,9 +812,9 @@ function ObjectShareSubject(properties: {
     const kind = () => {
         const { type, relation } = properties.subject;
         const label = KINDS[type];
-        // name a group's members
+        // name the members of a group or an account
         if (relation !== undefined) {
-            return locale().render(t.context("label")`Group`);
+            return locale().render(present(MEMBER_KINDS[type], `the members of a ${type}`));
         }
         // name an agent
         else if (label !== undefined) {
@@ -761,6 +844,7 @@ function ObjectShareSubject(properties: {
             <ItemActions>
                 <RoleMenu
                     role={properties.role}
+                    titleOf={properties.titleOf}
                     isEditable={properties.isEditable === true}
                     roles={properties.roles ?? []}
                     onRoleChange={(next) => properties.onRoleChange?.(next)}
@@ -775,6 +859,8 @@ function ObjectShareSubject(properties: {
 function RoleMenu(properties: {
     /** The role held. */
     readonly role: RoleId;
+    /** Read a role's title. */
+    readonly titleOf: (role: RoleId) => string;
     /** Whether the person may change it. */
     readonly isEditable: boolean;
     /** The roles the person may give, highest first. */
@@ -793,7 +879,7 @@ function RoleMenu(properties: {
             when={properties.isEditable}
             fallback={
                 <span {...style.attrs(text.sm, styles.role)}>
-                    {locale().render(titleOf(properties.role))}
+                    {properties.titleOf(properties.role)}
                 </span>
             }
         >
@@ -808,7 +894,7 @@ function RoleMenu(properties: {
                         />
                     )}
                 >
-                    {locale().render(titleOf(properties.role))}
+                    {properties.titleOf(properties.role)}
                     <Icon icon="chevron-down" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
@@ -816,14 +902,12 @@ function RoleMenu(properties: {
                     <DropdownMenuRadioGroup
                         aria-label={locale().render(t.context("label")`Role`)}
                         value={properties.role}
-                        onValueChange={(value) =>
-                            properties.onRoleChange(schema.enum(ROLES).parse(value))
-                        }
+                        onValueChange={(value) => properties.onRoleChange(RoleId.parse(value))}
                     >
                         <For each={properties.roles}>
                             {(each) => (
                                 <DropdownMenuRadioItem value={each}>
-                                    {locale().render(titleOf(each))}
+                                    {properties.titleOf(each)}
                                 </DropdownMenuRadioItem>
                             )}
                         </For>
@@ -868,7 +952,9 @@ function isAppSubject(subject: Subject): boolean {
     return subject.type === APP_TYPE;
 }
 
-/** Read a predefined role's title, such as "Can edit". */
-function titleOf(id: RoleId): Message {
-    return ROLE_TITLES[present(Role.predefined(id), `the predefined role '${id}'`).name];
+/** Rank a role in the list of people: owner, then the scopes' own roles, then the share roles. */
+function rank(id: RoleId): number {
+    const index = RANKED.indexOf(id);
+
+    return index === -1 ? 0.5 : index;
 }
