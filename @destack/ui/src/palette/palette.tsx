@@ -201,11 +201,11 @@ export function Palette(properties: PaletteProperties): JSX.Element {
         ...results().recent,
         ...results().groups.flatMap((result) => result.items),
     ]);
-    const highlighted = (): PaletteItem | undefined => {
+    const highlighted = createMemo((): PaletteItem | undefined => {
         const value = list.activeValue();
 
         return entries().find((item) => item.id === value);
-    };
+    });
 
     // open the actions on Command or Control with K, run the second action with Enter, drill with Tab
     const keys = (event: KeyboardEvent) => {

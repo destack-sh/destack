@@ -25,6 +25,7 @@ import {
     createSignal,
     For,
     type JSX,
+    Loading,
     merge,
     omit,
     onCleanup,
@@ -1011,7 +1012,10 @@ export function CommandDetail(properties: CommandDetailProperties): JSX.Element 
             data-slot="command-detail"
             {...style.attrs(styles.detail, isDialog && dialogStyles.detail, properties.xstyle)}
         >
-            {properties.children(list.activeValue())}
+            {/* Load each value's detail in a boundary of its own, so the highlight moves at once */}
+            <Show when={{ value: list.activeValue() }} keyed>
+                {({ value }) => <Loading>{properties.children(value)}</Loading>}
+            </Show>
         </div>
     );
 }

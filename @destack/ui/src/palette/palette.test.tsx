@@ -1,5 +1,5 @@
 import { expect, test, vi } from "@destack/test";
-import { flush } from "@destack/view";
+import { createMemo, flush } from "@destack/view";
 import { ScopeProfiler, render, stubPopovers } from "@destack/view/test";
 import { CommandPalette } from "./palette.tsx";
 import type { PalettePage } from "./state.ts";
@@ -85,4 +85,51 @@ test("show an excerpt with its inline nodes", async () => {
             formulas: option?.querySelectorAll(".katex, math").length,
         }).toEqual({ text: "LaunchFormula x in the plan", formulas: 1 });
     });
+});
+
+/** The detail of an entry whose data never arrives. */
+function PendingDetail() {
+    const { promise } = Promise.withResolvers<string>();
+    const data = createMemo(async () => await promise);
+
+    return <p>{data()}</p>;
+}
+
+test("move the highlight while a detail loads", () => {
+    // list a command, then an object whose detail loads
+    const root: PalettePage = {
+        id: "root",
+        title: "Commands",
+        icon: "command",
+        groups: [
+            {
+                id: "found",
+                title: "Found",
+                items: () => [
+                    { id: "command", title: "Reload", actions: [] },
+                    { id: "object", title: "Launch", actions: [], detail: () => <PendingDetail /> },
+                ],
+            },
+        ],
+    };
+    stubPopovers();
+    const { container } = render(() => (
+        <CommandPalette
+            uses={[]}
+            onUsesChange={() => undefined}
+            root={root}
+            open
+            onOpenChange={() => undefined}
+        />
+    ));
+    flush();
+    const { ownerDocument: page } = container;
+    const highlighted = () => page.querySelector("[role=option][aria-selected=true]")?.textContent;
+    const before = highlighted();
+    page.querySelector("[data-slot=command-input]")?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    flush();
+
+    expect([before, highlighted()]).toEqual(["Reload", "Launch"]);
 });
