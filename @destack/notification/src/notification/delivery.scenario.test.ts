@@ -397,6 +397,7 @@ test("translate emails and summaries", async () => {
     ]).toEqual([
         3,
         [
+            // NOTE #Broken: lines stay English, test builds lack engine catalogs (NOTICE-LINE-CATALOGS)
             ["alice hat Launch plan mit dir geteilt", "shared with erin as viewer"],
             ["Dokument geändert", "edited document"],
             ["Geplante Zusammenfassung", "1 Änderung"],

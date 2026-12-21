@@ -6482,6 +6482,7 @@ export class ObjectStore {
     static #share(reference: ObjectReference, change: RowChange): RevisionShare[] {
         // read each side's direct role on this object
         const role = (row: Row | null) => {
+            // skip a missing side
             if (row === null) {
                 return undefined;
             }

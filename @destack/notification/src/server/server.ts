@@ -132,7 +132,7 @@ export class NotificationServer {
         await rule.notify(localize, context, input, at);
     }
 
-    /** Localize stored text for a person in the catalogs of the space's releases of packages. */
+    /** Localize text for a person in the catalogs of packages' releases, earlier ones first. */
     async localization(
         context: Pick<MethodCall, "catalogs">,
         packageIds: readonly PackageId[],
