@@ -331,8 +331,8 @@ test("call cards from the command line", async () => {
             "  build          new  add  remove  upgrade  dev  check  fix  test  build",
             "                 publish  git",
             "  settings       setting",
-            "  notification   notices",
             "  forge          repositories  packages",
+            "  notification   notices",
             "  observability  issues  alerts  logs  spans  metrics  visits  actions",
         ],
         card: `Get, create and change cards (work)

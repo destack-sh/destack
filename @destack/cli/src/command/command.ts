@@ -555,17 +555,20 @@ export class CommandTree {
                 const names = new Set(children.map(([name]) => name));
                 const taken = new Set(command.journeys.flatMap((journey) => journey.commands));
 
-                // group the other words, such as by app
+                // group the other words by app
                 const others = children.filter(([name]) => !taken.has(name));
-                const groups = Map.groupBy(
+                const grouped = Map.groupBy(
                     others.flatMap(([name, child]) =>
                         child.group === undefined ? [] : [{ name, group: child.group }],
                     ),
                     ({ group }) => group,
                 );
+
+                // sort the groups by title
+                const groups = [...grouped].toSorted(([one], [other]) => one.localeCompare(other));
                 const journeys = [
                     ...command.journeys,
-                    ...[...groups].map(([title, members]) => ({
+                    ...groups.map(([title, members]) => ({
                         title,
                         commands: members.map(({ name }) => name),
                     })),
