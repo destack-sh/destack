@@ -115,6 +115,13 @@ export class ObjectSink {
         const started = this.store.clock.now();
         const waiting = new sync.ReplicaSet(database).waitAt(replicas, watermark, signal);
         await waiting.catch(async (error: unknown) => {
+            // rethrow a caller's abort
+            const reason: unknown = signal.reason;
+            const isTimeout = reason instanceof DOMException && reason.name === "TimeoutError";
+            if (signal.aborted && !isTimeout) {
+                throw error;
+            }
+
             // read the replica positions at the failure
             const waited = this.store.clock.now() - started;
             const { log: telemetry } = TelemetryScope.of(

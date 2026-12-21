@@ -976,8 +976,33 @@ test("reach outside watermarks at once", async () => {
     expect(world.clock.now() - start < HEARTBEAT_MILLISECONDS).toBe(true);
 });
 
+test("log nothing for an aborted wait", async () => {
+    // follow the documents until synced
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { homeDatabase, store } = await followDocuments(world);
+
+    // abort a wait for an unreached position
+    const head = await homeDatabase.database.log.position();
+    const ahead = { scope: otherSpaceId, ...head, sequence: head.sequence + 1000 };
+    const controller = new AbortController();
+    const reason = new DOMException("the caller left", "AbortError");
+    const waiting = store.wait(ahead, controller.signal).catch((error: unknown) => error);
+    controller.abort(reason);
+    const failure = await waiting;
+
+    // log nothing
+    const waited = worldTelemetry(world)
+        .records()
+        .filter((record) => record.event === "destack.replica.waited");
+    expect({ failure, waited }).toEqual({
+        failure: reason,
+        waited: [],
+    });
+});
+
 test("record abandoned waits", async () => {
-    // run in a world of its own, following the documents until their replica is synced
+    // follow the documents until synced
     const simulation = testSimulation();
     const world = simulation.environment("test");
     const { homeDatabase, machine, store, documents } = await followDocuments(world);
