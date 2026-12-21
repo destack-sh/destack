@@ -58,7 +58,13 @@ export const document = defineObject(
         access: {
             relations: {
                 editor: { subjects: [principal.user] },
-                viewer: { subjects: [principal.user, principal.group.members("member")] },
+                viewer: {
+                    subjects: [
+                        principal.user,
+                        principal.group.members("member"),
+                        principal.contact,
+                    ],
+                },
             },
             permissions: {
                 read: union(relation("owner"), relation("editor"), relation("viewer")),

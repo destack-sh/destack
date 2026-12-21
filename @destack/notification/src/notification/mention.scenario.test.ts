@@ -1,3 +1,4 @@
+import { Contact } from "@destack/access";
 import { nth, present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { notice } from "../object/index.ts";
@@ -176,6 +177,34 @@ test("notify the person a document is shared with", async () => {
         entry.notice.reason,
     ]);
     expect(told).toEqual([["alice shared Launch plan with you", "shared"]]);
+});
+
+test("notify a share with an email contact", async () => {
+    await using fixture = await TestNotification.open();
+
+    // share a document with bob, then with dana's email
+    const plan = await fixture.call(
+        "alice",
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
+    );
+    for (const subject of [
+        fixture.subject("bob"),
+        Contact.subject(Contact.email("dana@example.test")),
+    ]) {
+        await fixture.call(
+            "alice",
+            document.call("grant", { ...fixture.scope, id: plan.id, relation: "viewer", subject }),
+        );
+    }
+    await fixture.simulation.idle();
+
+    // read what alice and bob are told
+    const told = async (person: Person) =>
+        (await fixture.inbox(person)).entries.map((entry) => entry.notice.title);
+    expect({ alice: await told("alice"), bob: await told("bob") }).toEqual({
+        alice: [],
+        bob: ["alice shared Launch plan with you"],
+    });
 });
 
 /** How long a relayed page may take on the world's clock before the read gives up. */
