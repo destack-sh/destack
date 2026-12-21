@@ -3,6 +3,7 @@ import {
     accessGrant,
     type Authentication,
     Caller,
+    type Contact,
     Credential,
     Grant,
     principal,
@@ -24,7 +25,7 @@ import { agent } from "../object/agent.ts";
 import { session } from "../object/session.ts";
 import { type Client, client } from "../object/client.ts";
 import { Revocation } from "../credential/revocation.ts";
-import { user } from "../object/user.ts";
+import { User, user } from "../object/user.ts";
 import { Placement } from "../object/placement.ts";
 import { machine } from "../object/machine.ts";
 import { space } from "../object/space.ts";
@@ -244,11 +245,25 @@ async function describe(
                   ]
                 : [];
         const ending = [...boundEnds, ...issuedEnds];
+
+        // read the person's verified contacts
+        const delegator = granted[0]?.delegator;
+        const isSelf =
+            delegator !== undefined &&
+            Subject.key(verified.caller.subject) === Subject.key(delegator);
+        const contacts =
+            delegator === undefined
+                ? []
+                : isSelf
+                  ? verified.caller.contacts
+                  : asked.credential === undefined
+                    ? []
+                    : await User.contacts(transaction, delegator.id);
         const lapse = Math.min(...lapses, ...expiries, ...ending);
         const lapsing = Number.isFinite(lapse) ? { lapse } : {};
         if (granted.length > 0 && asked.partition === undefined) {
             return {
-                authentication: describeDelegation(verified, granted, audience, now),
+                authentication: describeDelegation(verified, granted, contacts, audience, now),
                 ...lapsing,
             };
         }
@@ -281,7 +296,7 @@ async function describe(
         );
         if (granted.length > 0) {
             return {
-                authentication: await verification.delegation(verified, granted),
+                authentication: await verification.delegation(verified, granted, contacts),
                 ...lapsing,
             };
         } else if (subject !== undefined) {
@@ -525,7 +540,11 @@ class PartitionVerification {
     }
 
     /** Describe a person acting through a chain of delegates under their grants in the space. */
-    async delegation(verified: Authentication, chain: readonly Grant[]): Promise<Authentication> {
+    async delegation(
+        verified: Authentication,
+        chain: readonly Grant[],
+        contacts: readonly Contact[],
+    ): Promise<Authentication> {
         // describe the first delegator in the space's account
         const represented = await this.authentication(verified, nth(chain, 0).delegator);
 
@@ -534,8 +553,15 @@ class PartitionVerification {
         const lapse = Math.min(...chain.map((each) => each.expiresAt ?? credential.expiresAt));
         const actors = chain.map((each) => each.delegate);
 
+        // act with the person's contacts under the grants
+        const caller = Grant.caller(
+            { subject: represented.caller.subject, actors },
+            chain,
+            this.now,
+        );
+
         return {
-            caller: Grant.caller({ subject: represented.caller.subject, actors }, chain, this.now),
+            caller: { ...caller, contacts: [...contacts] },
             credential: { ...credential, expiresAt: Math.min(credential.expiresAt, lapse) },
         };
     }
@@ -644,6 +670,7 @@ class PartitionVerification {
 function describeDelegation(
     verified: Authentication,
     chain: readonly Grant[],
+    contacts: readonly Contact[],
     audience: PackageId,
     now: number,
 ): Authentication {
@@ -658,8 +685,11 @@ function describeDelegation(
     const delegator = nth(chain, 0).delegator;
     const actors = chain.map((each) => each.delegate);
 
+    // act with the person's contacts under the grants
+    const caller = Grant.caller({ subject: delegator, actors }, chain, now);
+
     return {
-        caller: Grant.caller({ subject: delegator, actors }, chain, now),
+        caller: { ...caller, contacts: [...contacts] },
         credential: {
             kind: credential.kind,
             id: credential.id,
