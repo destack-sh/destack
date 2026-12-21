@@ -344,12 +344,18 @@ export function ObjectLayoutOptionsGrouping(): JSX.Element {
             <Select
                 size="sm"
                 xstyle={styles.choice}
-                value={options.layout.groupBy?.[0] ?? ""}
+                value={options.layout.groupBy?.[0] ?? NONE}
                 onValueChange={(by) => {
+                    // clear the grouping
+                    if (by === NONE) {
+                        return options.arrange({ groupBy: undefined, collapsed: [] });
+                    }
+
                     // group by the field first, keeping a sub-grouping by another
                     const inner = (options.layout.groupBy ?? [])
                         .slice(1)
                         .filter((each) => each !== by);
+
                     return options.arrange({ groupBy: [by, ...inner], collapsed: [] });
                 }}
             >
@@ -357,6 +363,11 @@ export function ObjectLayoutOptionsGrouping(): JSX.Element {
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                    <Show when={options.layout.display.kind !== "board"}>
+                        <SelectItem value={NONE}>
+                            {locale().render(t.context("option")`No grouping`)}
+                        </SelectItem>
+                    </Show>
                     <For each={options.object.groupings({}, relations())}>
                         {(grouping) => (
                             <SelectItem value={grouping.name}>
