@@ -1,4 +1,4 @@
-import { nth, Digest, Identifier, type UuidEnvironment, Instant, schema } from "@destack/schema";
+import { Digest, Identifier, type UuidEnvironment, Instant, schema } from "@destack/schema";
 import {
     Table,
     sql,
@@ -414,7 +414,7 @@ export const Relationship = {
                 // require permission to revoke what it grants, and leave a required relationship
                 const relationship = Relationship.decode(row);
                 await authorization.authorizeRevoke(relationship, row);
-                await requireRemaining(authorization, row);
+                await requireReplaced(authorization, [{ row }], []);
                 await authorization.transaction.write({
                     table: accessRelationship,
                     before: row,
@@ -445,6 +445,50 @@ export const Relationship = {
             return row.link === null || row.linkSecret === null
                 ? undefined
                 : new LinkSecret(row.link, Digest.parse(row.linkSecret));
+        });
+    },
+
+    /** Replace one relationship of an object with another, keeping its link for anyone. */
+    change(
+        id: string,
+        request: RelationshipRequest,
+        authorization: Authorization,
+    ): Promise<Relationship> {
+        return authorization.trace("relationship.change", async () => {
+            return authorization.transaction.savepoint(async () => {
+                // read the object's relationship
+                const key = schema.identifier("relationship").parse(id);
+                const row = await authorization.transaction
+                    .read(accessRelationship)
+                    .findFirst({ where: { object: request.object, id: key } });
+                if (!row) {
+                    throw AccessError.of("RELATIONSHIP_NOT_FOUND", "relationship not found");
+                }
+
+                // keep its link for anyone, unless the request brings a new one
+                const kept =
+                    request.link === undefined &&
+                    row.link !== null &&
+                    row.linkSecret !== null &&
+                    Subject.isWildcard(request.subject)
+                        ? new LinkSecret(row.link, Digest.parse(row.linkSecret))
+                        : undefined;
+                const changed = kept === undefined ? request : { ...request, link: kept };
+
+                // authorize both before the change, and require the final set
+                await authorization.authorizeRevoke(Relationship.decode(row), row);
+                const scope = await authorization.authorizeGrant(changed);
+                await requireReplaced(authorization, [{ row }], [changed]);
+
+                // revoke it and grant the change
+                await authorization.transaction.write({
+                    table: accessRelationship,
+                    before: row,
+                    after: null,
+                });
+
+                return Relationship.create(changed, scope, authorization);
+            });
         });
     },
 
@@ -596,34 +640,6 @@ async function requireReplaced(
                 `cannot remove '${name}' of ${relationship.object.type} '${relationship.object.id}': the last one`,
             );
         }
-    }
-}
-
-/** Refuse removing an object's last owner binding or last relationship of a required relation. */
-async function requireRemaining(
-    authorization: Authorization,
-    row: RecordImage<typeof accessRelationship>,
-): Promise<void> {
-    // skip the bindings of other roles and the relationships of optional relations
-    const relationship = Relationship.decode(row);
-    if (!authorization.authorizer.isRequired(relationship)) {
-        return;
-    }
-
-    // read the object's relationships of the same relation or role, which never expire
-    const same = await Relationship.read(
-        authorization.transaction.view(),
-        relationship.object,
-        row.relation === null ? { role: OWNER_ROLE.id } : { relation: row.relation },
-    );
-
-    // refuse removing the only one
-    if (same.length === 1 && nth(same, 0).id === row.id) {
-        const name = row.relation ?? "owner";
-        throw AccessError.of(
-            "RELATIONSHIP_BLOCKED",
-            `cannot remove '${name}' of ${relationship.object.type} '${relationship.object.id}': the last one`,
-        );
     }
 }
 

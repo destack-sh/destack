@@ -55,6 +55,7 @@ export type AccessVerb =
     | "relationship.touch"
     | "relationship.revoke"
     | "relationship.link"
+    | "relationship.change"
     | "relationship.replace"
     | "role.create"
     | "role.update"
