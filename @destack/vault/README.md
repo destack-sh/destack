@@ -1,6 +1,6 @@
 # @destack/vault
 
-Keep secrets as encrypted versions and rotate them without redeploying.
+Store secrets as encrypted versions and rotate them without redeploying.
 
 ## Overview
 

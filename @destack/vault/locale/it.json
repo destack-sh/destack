@@ -81,6 +81,11 @@
             "locations": ["src/object/secret.ts"],
             "translation": "Distruggi"
         },
+        "3jf3grmotpm6a": {
+            "source": "Store secrets as encrypted versions and rotate them without redeploying.",
+            "locations": ["src/package.ts"],
+            "translation": "Conserva i segreti come versioni cifrate e ruotali senza ridistribuire."
+        },
         "48wsqp75hbye": {
             "source": "Put",
             "context": "action",
@@ -91,11 +96,6 @@
             "source": "Set up vaults for this space",
             "locations": ["src/package.ts"],
             "translation": "Configurare i vault per questo spazio"
-        },
-        "89hfjr92vi18": {
-            "source": "Keep secrets as encrypted versions and rotate them without redeploying.",
-            "locations": ["src/package.ts"],
-            "translation": "Conserva i segreti come versioni cifrate e ruotali senza ridistribuire."
         },
         "kzfdtdzqe26a": {
             "source": "Rotate",

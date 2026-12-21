@@ -3,7 +3,7 @@
     "license": "Apache-2.0",
     "type": "module",
     "sideEffects": false,
-    "description": "Keep secrets as encrypted versions and rotate them without redeploying.",
+    "description": "Store secrets as encrypted versions and rotate them without redeploying.",
     "exports": {
         ".": "./src/index.ts",
         "./declare": "./src/declare/index.ts",
