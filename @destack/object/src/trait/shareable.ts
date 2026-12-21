@@ -487,7 +487,7 @@ export const Shareable = {
             ),
             link: Shareable.sharingMethod(
                 "link",
-                t.context("action")`Copy link`,
+                t.context("action")`Show link`,
                 { permission: grant, mutates: false },
                 { method: "GET", path: "/{id}/relationships/{relationshipId}/link" },
                 (schemas) => schemas.target.extend(RelationshipFields),
