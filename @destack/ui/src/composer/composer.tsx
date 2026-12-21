@@ -1,4 +1,4 @@
-import { field } from "@destack/object";
+import { field, type TextBuffer } from "@destack/object";
 import { type Direction, type Keyboard, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -21,6 +21,12 @@ import {
     mergeProperties,
     renderElement,
 } from "../render/index.ts";
+import {
+    TEXT_EDITOR_MARKS,
+    TextEditor,
+    TextEditorContent,
+    TextEditorGroupContext,
+} from "../text-editor/index.ts";
 import { Textarea, type TextareaProperties } from "../textarea/index.ts";
 import type { ComposerMentionState } from "./mention.tsx";
 import {
@@ -81,6 +87,11 @@ const styles = style.create({
         // write in the frame's size where it is smaller
         fontSize: { default: null, ":is([data-size=sm] > *)": "inherit" },
         overflowY: "auto",
+    },
+    // drop the page's line margin
+    editor: {
+        marginInline: 0,
+        paddingInline: 0,
     },
     header: {
         gridArea: "header",
@@ -454,6 +465,48 @@ export function ComposerInput(properties: TextareaProperties): JSX.Element {
             )}
             xstyle={[text.base, styles.input, properties.xstyle]}
         />
+    );
+}
+
+/** The properties of a composer's rich text. */
+export interface ComposerTextProperties {
+    /** The text it edits. */
+    readonly text: TextBuffer;
+    /** The label of the text. */
+    readonly "aria-label": string;
+    /** The placeholder of an empty text. */
+    readonly placeholder: string;
+    /** Whether it takes the focus once shown. */
+    readonly autofocus?: boolean;
+    /** The menus of the text. */
+    readonly children?: JSX.Element;
+}
+
+/** Render the rich text of a composer. */
+export function ComposerText(properties: ComposerTextProperties): JSX.Element {
+    // send on Enter
+    const composer = useComposer();
+
+    return (
+        <div {...style.attrs(text.base, styles.input)} onKeyDown={(event) => composer.press(event)}>
+            {/* Apart from the page's editors */}
+            <TextEditorGroupContext value={null}>
+                <TextEditor text={properties.text} kinds={[]} marks={TEXT_EDITOR_MARKS}>
+                    {/* Text */}
+                    <TextEditorContent
+                        data-slot="composer-input"
+                        aria-label={properties["aria-label"]}
+                        placeholder={properties.placeholder}
+                        autofocus={properties.autofocus === true}
+                        readonly={composer.isDisabled()}
+                        xstyle={styles.editor}
+                    />
+
+                    {/* Menus */}
+                    {properties.children}
+                </TextEditor>
+            </TextEditorGroupContext>
+        </div>
     );
 }
 
