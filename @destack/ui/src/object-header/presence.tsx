@@ -1,5 +1,4 @@
 import { definePlaceKey, Place, TextSelection } from "@destack/object";
-import { Hue } from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
 import {
     createEffect,
@@ -58,24 +57,24 @@ function ObjectTextCarets(properties: ObjectTextPresenceProperties): JSX.Element
         { keyed: (person: PersonPresence) => person.principal.id },
     );
 
-    // draw each caret in this field, in the person's hue
+    // draw each caret in this field, in the person's color
     const ranges = createMemo(() =>
         named().flatMap(({ person, appearance }): TextEditorRange[] => {
-            // take the person's selection in this field's text, once their name reads
+            // take the person's selection in this field's text, once their appearance reads
             const { principal, place } = person();
             const selection = caret.read([place]);
-            const shown = appearance();
+            const { title, color } = appearance() ?? {};
             const isHere = selection?.field === properties.field && selection.kind === "text";
 
-            return selection === undefined || shown === undefined || !isHere
+            return selection === undefined || title === undefined || color === undefined || !isHere
                 ? []
                 : [
                       {
                           key: principal.id,
                           anchor: selection.anchor,
                           head: selection.head,
-                          color: Hue.of(principal.id),
-                          title: shown.title,
+                          color,
+                          title,
                       },
                   ];
         }),

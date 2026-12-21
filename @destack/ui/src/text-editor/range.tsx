@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { type TextAnchor, type TextMark, TextType } from "@destack/object";
-import type { Hue } from "@destack/style";
+import type { SwatchName } from "@destack/style";
 import * as style from "@destack/style";
 import { transitionProperty } from "@destack/theme/motion.stylex";
 import { surface } from "@destack/theme/surface";
@@ -37,7 +37,7 @@ export interface TextEditorRange {
     /** The end anchor, at a person's caret. */
     readonly head: TextAnchor;
     /** The hue. */
-    readonly color: Hue;
+    readonly color: SwatchName;
     /** The label, such as a person's name. */
     readonly title: string;
 }

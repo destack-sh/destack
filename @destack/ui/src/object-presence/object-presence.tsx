@@ -1,6 +1,5 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { Hue } from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
 import { space, stroke } from "@destack/theme/tokens.stylex";
 import type { ObjectReference } from "@destack/sync";
@@ -9,9 +8,11 @@ import {
     type JSX,
     Loading,
     omit,
+    type PersonPresence,
     type PresenceStatus,
     Show,
     useLocale,
+    useObjectAppearance,
     usePresences,
 } from "@destack/view";
 import { AvatarGroup, AvatarGroupCount } from "../avatar/index.ts";
@@ -23,7 +24,7 @@ const SHOWN = 4;
 
 /** The styles of the people on an object. */
 const styles = style.create({
-    // ring a person in their hue, as their pointer and caret show it
+    // ring a person in their color, as their pointer and caret show it
     ring: (hue: string) => ({
         outlineWidth: stroke.ring,
         outlineStyle: "solid",
@@ -92,18 +93,7 @@ function People(properties: ObjectPresenceProperties): JSX.Element {
                                 each={people().slice(0, SHOWN)}
                                 keyed={(person) => person.principal.id}
                             >
-                                {(person) => (
-                                    <ObjectAvatar
-                                        reference={person().principal}
-                                        size="sm"
-                                        xstyle={[
-                                            styles.ring(
-                                                swatches[Hue.of(person().principal.id)].solid,
-                                            ),
-                                            person().status === "idle" && styles.idle,
-                                        ]}
-                                    />
-                                )}
+                                {(person) => <Face person={person()} />}
                             </For>
                             <Show when={rest() > 0}>
                                 <AvatarGroupCount>{`+${String(rest())}`}</AvatarGroupCount>
@@ -129,5 +119,24 @@ function People(properties: ObjectPresenceProperties): JSX.Element {
                 </TooltipContent>
             </Tooltip>
         </Show>
+    );
+}
+
+/** Render a person's avatar ringed in their color, dimmed while they are away. */
+function Face(properties: { readonly person: PersonPresence }): JSX.Element {
+    // ring it once its color reads
+    const appearance = useObjectAppearance(() => properties.person.principal);
+    const ring = () => {
+        const color = appearance()?.color;
+
+        return color !== undefined && styles.ring(swatches[color].solid);
+    };
+
+    return (
+        <ObjectAvatar
+            reference={properties.person.principal}
+            size="sm"
+            xstyle={[ring(), properties.person.status === "idle" && styles.idle]}
+        />
     );
 }

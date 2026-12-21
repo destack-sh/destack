@@ -33,6 +33,7 @@ import {
     useActions,
     useEnvironment,
     useLocale,
+    useObjectAppearance,
     usePresences,
 } from "@destack/view";
 import { Preview } from "@destack/view/media";
@@ -40,7 +41,6 @@ import { FileDialog } from "@destack/view/primitives/dialog";
 import type { Network } from "@destack/environment";
 import { Place } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
-import { Hue } from "@destack/style";
 import { ObjectTitle } from "../avatar/index.ts";
 import { SwatchName, SWATCHES } from "@destack/style";
 import { present } from "@destack/schema";
@@ -765,11 +765,16 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
     return (
         <For each={people()} keyed={(person) => person.principal.id}>
             {(person) => {
-                // place the pointer on the screen, in the person's hue
-                const at = () => pointer.read([person().place]);
-                const tint = () => swatches[Hue.of(person().principal.id)];
+                // read the person's color, which their pointer and frames show in
+                const appearance = useObjectAppearance(() => person().principal);
+                const own = () => {
+                    const shown = appearance()?.color;
 
-                // frame the shapes the person selects, in the same hue
+                    return shown === undefined ? undefined : swatches[shown];
+                };
+
+                // place the pointer, and frame the shapes the person selects
+                const at = () => pointer.read([person().place]);
                 const boxes = () =>
                     Place.selection([person().place]).flatMap((reference) => {
                         const shape = canvas.byId().get(reference.id);
@@ -778,69 +783,76 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
                     });
 
                 return (
-                    <>
-                        {/* Selected shapes */}
-                        <For each={boxes()}>
-                            {(box) => (
-                                <div
-                                    data-slot="canvas-presence-selection"
-                                    {...style.attrs(
-                                        styles.presenceSelection(
-                                            `${String(box.x)}px`,
-                                            `${String(box.y)}px`,
-                                            `${String(box.width)}px`,
-                                            `${String(box.height)}px`,
-                                            tint().mark,
-                                        ),
-                                    )}
-                                />
-                            )}
-                        </For>
-
-                        {/* Pointer */}
-                        <Show when={at()}>
-                            {(point) => {
-                                const screen = () =>
-                                    canvas.toScreen({ ...point(), width: 0, height: 0 });
-
-                                return (
-                                    <div
-                                        data-slot="canvas-pointer"
-                                        {...style.attrs(
-                                            styles.pointerAt(
-                                                `${String(screen().x)}px`,
-                                                `${String(screen().y)}px`,
-                                            ),
-                                        )}
-                                    >
-                                        {/* Arrow */}
-                                        <svg
-                                            viewBox="0 0 20 20"
-                                            {...style.attrs(styles.pointerArrow)}
-                                        >
-                                            <path
-                                                d="M4 2.5v14.5l4-4 2.8 6 2.6-1.2-2.8-5.8H16z"
-                                                fill={tint().solid}
-                                                stroke={color.background}
-                                                stroke-width="1.5"
-                                                stroke-linejoin="round"
-                                            />
-                                        </svg>
-
-                                        {/* Name */}
-                                        <span
+                    <Show when={own()}>
+                        {(tint) => (
+                            <>
+                                {/* Selected shapes */}
+                                <For each={boxes()}>
+                                    {(box) => (
+                                        <div
+                                            data-slot="canvas-presence-selection"
                                             {...style.attrs(
-                                                text.xs,
-                                                styles.pointerName(tint().solid, tint().label),
+                                                styles.presenceSelection(
+                                                    `${String(box.x)}px`,
+                                                    `${String(box.y)}px`,
+                                                    `${String(box.width)}px`,
+                                                    `${String(box.height)}px`,
+                                                    tint().mark,
+                                                ),
                                             )}
-                                        >
-                                            <ObjectTitle reference={person().principal} />
-                                        </span>
-                                    </div>
-                                );
-                            }}
-                        </Show>
-                    </>
+                                        />
+                                    )}
+                                </For>
+
+                                {/* Pointer */}
+                                <Show when={at()}>
+                                    {(point) => {
+                                        const screen = () =>
+                                            canvas.toScreen({ ...point(), width: 0, height: 0 });
+
+                                        return (
+                                            <div
+                                                data-slot="canvas-pointer"
+                                                {...style.attrs(
+                                                    styles.pointerAt(
+                                                        `${String(screen().x)}px`,
+                                                        `${String(screen().y)}px`,
+                                                    ),
+                                                )}
+                                            >
+                                                {/* Arrow */}
+                                                <svg
+                                                    viewBox="0 0 20 20"
+                                                    {...style.attrs(styles.pointerArrow)}
+                                                >
+                                                    <path
+                                                        d="M4 2.5v14.5l4-4 2.8 6 2.6-1.2-2.8-5.8H16z"
+                                                        fill={tint().solid}
+                                                        stroke={color.background}
+                                                        stroke-width="1.5"
+                                                        stroke-linejoin="round"
+                                                    />
+                                                </svg>
+
+                                                {/* Name */}
+                                                <span
+                                                    {...style.attrs(
+                                                        text.xs,
+                                                        styles.pointerName(
+                                                            tint().solid,
+                                                            tint().label,
+                                                        ),
+                                                    )}
+                                                >
+                                                    <ObjectTitle reference={person().principal} />
+                                                </span>
+                                            </div>
+                                        );
+                                    }}
+                                </Show>
+                            </>
+                        )}
+                    </Show>
                 );
             }}
         </For>
