@@ -270,10 +270,10 @@ export class ActionHost {
     async space(): Promise<ObjectReference> {
         const opening = new AbortController();
         try {
-            // read the space's row in the universe
-            const universe = await this.#universe(opening.signal);
-            await universe.$declare([space.typeReference]);
-            const [row] = await universe.$collection(space).findMany({
+            // read the space's row in its own scope
+            const own = await this.#client(this.scope, opening.signal);
+            await own.$declare([space.typeReference]);
+            const [row] = await own.$collection(space).findMany({
                 scope: EVERY_SCOPE,
                 where: { id: schema.identifier("space").parse(this.scope) },
             });
