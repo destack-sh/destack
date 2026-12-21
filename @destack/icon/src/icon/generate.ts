@@ -15,10 +15,22 @@ async function generate(files: FileSystem): Promise<void> {
     const core = await IconTier.read("core", files);
     const app = await IconTier.read("app", files);
 
-    // write the outlines, fills and app icons as one sheet each
-    await files.mkdir(join(SOURCE, "sheet"), { recursive: true });
-    for (const [sheet, drawings] of Object.entries(IconTier.sheets(core, app))) {
-        await files.writeTextFile(join(SOURCE, "sheet", `${sheet}.ts`), IconTier.sheet(drawings));
+    // write the sheets' files
+    const sheets = IconTier.files(core, app);
+    for (const [file, drawings] of sheets) {
+        const path = join(SOURCE, "sheet", `${file}.ts`);
+        await files.mkdir(dirname(path), { recursive: true });
+        await files.writeTextFile(path, IconTier.sheet(drawings));
+    }
+
+    // write their imports and the names without a fill
+    const modules = {
+        files: IconTier.imports([...sheets.keys()]),
+        unfilled: IconTier.unfilled(core, app),
+    };
+    for (const [module, source] of Object.entries(modules)) {
+        const path = join(SOURCE, "sheet", `${module}.ts`);
+        await files.writeTextFile(path, await formatSource(path, source, Toolchain.workspace()));
     }
 
     // list each tier's names

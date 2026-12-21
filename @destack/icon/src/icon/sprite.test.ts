@@ -1,5 +1,4 @@
 import { expect, test } from "@destack/test";
-import { IconSheetName } from "./icon.ts";
 import { IconLibrary } from "../library/library.ts";
 import { IconSprite } from "./sprite.ts";
 
@@ -14,9 +13,9 @@ function ids(markup: readonly string[]): { readonly symbols: string[]; readonly 
 }
 
 test("append each drawn icon's symbol once, its ids prefixed by sheet", async () => {
-    // load every sheet, and hold a page that already has the app icon's symbol
+    // load every icon, and hold a page that already has the app icon's symbol
     const library = new IconLibrary([]);
-    await Promise.all(IconSheetName.options.map(async (sheet) => await library.load(sheet)));
+    await library.preload();
     const appended: string[] = [];
     const sprite = new IconSprite(library, {
         has: (id) => id === "icon-app-tasks",
@@ -37,8 +36,8 @@ test("append each drawn icon's symbol once, its ids prefixed by sheet", async ()
     });
 });
 
-test("append a symbol once its sheet loads", async () => {
-    // draw an icon of a sheet not loaded yet, then wait for its sheet
+test("append a symbol once it loads", async () => {
+    // draw an icon not loaded yet, then wait for it
     const library = new IconLibrary([]);
     const appended: string[] = [];
     const sprite = new IconSprite(library, {
@@ -47,7 +46,7 @@ test("append a symbol once its sheet loads", async () => {
     });
     sprite.use("bell");
     const before = appended.length;
-    await library.load("core");
+    await library.load("bell");
 
     expect({ before, after: ids(appended).symbols }).toEqual({ before: 0, after: ["icon-bell"] });
 });

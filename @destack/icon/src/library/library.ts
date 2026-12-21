@@ -1,14 +1,20 @@
-import { present } from "@destack/schema";
+import { pick, present } from "@destack/schema";
 import type { IconDescription } from "../declare/icon.ts";
 import { IconDrawing, type IconSheetName } from "../icon/icon.ts";
+import { COMMON } from "../sheet/common.ts";
+import { FILES, type IconSheetFile } from "../sheet/files.ts";
 import type { IconName, IconReference } from "../name/name.ts";
 
-/** The modules of the named icons' sheets, each imported once on first use. */
-const SHEETS: Record<IconSheetName, () => Promise<{ readonly SYMBOLS: string }>> = {
-    core: async () => await import("../sheet/core.ts"),
-    fill: async () => await import("../sheet/fill.ts"),
-    app: async () => await import("../sheet/app.ts"),
-};
+/** The groups of a sheet's other icons: 5,000 outlines of 85 compressed bytes make 7 KB each. */
+const GROUP_COUNT = 64;
+
+/** The names of a sheet's groups, `00` to `63`. */
+const GROUPS: readonly string[] = Array.from({ length: GROUP_COUNT }, (_, index) =>
+    String(index).padStart(2, "0"),
+);
+
+/** The icons the engine and its apps draw. */
+const COMMON_NAMES: ReadonlySet<string> = new Set(COMMON);
 
 /** The id of a sheet's symbol, at the start of its line: `<symbol id="bell"`. */
 const SYMBOL_ID = /^<symbol id="([^"]+)"/u;
@@ -17,10 +23,10 @@ const SYMBOL_ID = /^<symbol id="([^"]+)"/u;
 export class IconLibrary {
     /** The declared drawings by package id, then by name. */
     readonly #drawings = new Map<string, Map<string, IconDrawing>>();
-    /** The sheet loads started, by sheet. */
-    readonly #loads = new Map<IconSheetName, Promise<void>>();
-    /** The symbols of the loaded sheets, by sheet, then by id in the sheet. */
-    readonly #symbols = new Map<IconSheetName, ReadonlyMap<string, string>>();
+    /** The loads started, by sheet file. */
+    readonly #loads = new Map<IconSheetFile, Promise<void>>();
+    /** The symbols of the loaded files, by file, then by id. */
+    readonly #symbols = new Map<IconSheetFile, ReadonlyMap<string, string>>();
 
     /** Collect the icons packages declare. */
     constructor(icons: readonly IconDescription[]) {
@@ -47,22 +53,49 @@ export class IconLibrary {
         return drawing;
     }
 
-    /** Report whether a sheet's symbols are loaded. */
-    isLoaded(sheet: IconSheetName): boolean {
-        return this.#symbols.has(sheet);
+    /** Read the sheet file of a symbol: the common one, or the group its id picks. */
+    static file(sheet: IconSheetName, id: string): IconSheetFile {
+        // keep the few app icons together
+        if (sheet === "app") {
+            return "app";
+        }
+
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the generator writes a file for each group
+        return `${sheet}/${COMMON_NAMES.has(id) ? "common" : pick(GROUPS, id)}` as IconSheetFile;
     }
 
-    /** Load a sheet's symbols, once. */
-    async load(sheet: IconSheetName): Promise<void> {
+    /** Report whether a named icon's symbol is loaded. */
+    isLoaded(icon: Exclude<IconName, IconReference>): boolean {
+        const { sheet, id } = IconDrawing.locate(icon);
+
+        return this.#symbols.has(IconLibrary.file(sheet, id));
+    }
+
+    /** Load a named icon's symbol, with those in its file. */
+    async load(icon: Exclude<IconName, IconReference>): Promise<void> {
+        const { sheet, id } = IconDrawing.locate(icon);
+
+        return await this.#load(IconLibrary.file(sheet, id));
+    }
+
+    /** Load every symbol, so a server draws each page in one pass. */
+    async preload(): Promise<void> {
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the keys are the files
+        const files = Object.keys(FILES) as IconSheetFile[];
+        await Promise.all(files.map(async (file) => await this.#load(file)));
+    }
+
+    /** Load a file's symbols, once. */
+    async #load(file: IconSheetFile): Promise<void> {
         // take a load started before
-        const started = this.#loads.get(sheet);
+        const started = this.#loads.get(file);
         if (started !== undefined) {
             return await started;
         }
 
-        // import the sheet and split it into its symbols, one per line
+        // import the file and split it into its symbols, one per line
         const loading = (async () => {
-            const { SYMBOLS } = await SHEETS[sheet]();
+            const { SYMBOLS } = await FILES[file]();
             const symbols = SYMBOLS.trim()
                 .split("\n")
                 .map((symbol) => {
@@ -70,20 +103,21 @@ export class IconLibrary {
 
                     return [id, symbol] as const;
                 });
-            this.#symbols.set(sheet, new Map(symbols));
+            this.#symbols.set(file, new Map(symbols));
         })();
-        this.#loads.set(sheet, loading);
+        this.#loads.set(file, loading);
 
         return await loading;
     }
 
-    /** Read a named icon's symbol from its loaded sheet. */
+    /** Read a named icon's symbol from its loaded file. */
     symbol(icon: Exclude<IconName, IconReference>): string {
-        // read the symbol, failing for an unloaded sheet or a missing icon
+        // read the symbol, failing for an unloaded file or a missing icon
         const { sheet, id } = IconDrawing.locate(icon);
-        const symbol = this.#symbols.get(sheet)?.get(id);
+        const file = IconLibrary.file(sheet, id);
+        const symbol = this.#symbols.get(file)?.get(id);
         if (symbol === undefined) {
-            throw new TypeError(`icon '${icon}' is not in loaded sheet '${sheet}'`);
+            throw new TypeError(`icon '${icon}' is not in loaded sheet '${file}'`);
         }
 
         return symbol;

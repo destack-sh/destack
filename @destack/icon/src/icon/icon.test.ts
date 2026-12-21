@@ -7,6 +7,7 @@ import { RULES } from "../core/rule/rule.ts";
 import { Figure } from "../path/path.ts";
 import { IconDrawing } from "./icon.ts";
 import { IconLibrary } from "../library/library.ts";
+import { FILES } from "../sheet/files.ts";
 import { IconTier, type IconTierName } from "./tier.ts";
 
 /** The package's source directory, holding one directory per icon tier. */
@@ -118,16 +119,17 @@ test("draw an icon for each source and each rule", async () => {
     }
 });
 
-test("write each sheet as its tier draws it", async () => {
-    // draw both tiers and read the committed sheets
+test("write each sheet's files as its tier draws them", async () => {
+    // draw both tiers and read the committed files
     const { files } = testHost();
     const core = await IconTier.read("core", files);
     const app = await IconTier.read("app", files);
-    const sheets = IconTier.sheets(core, app);
+    const sheets = IconTier.files(core, app);
     const read = async (sheet: string) => files.readTextFile(join(SOURCE, "sheet", `${sheet}.ts`));
 
-    // find each sheet as the generator writes it
-    for (const [sheet, drawings] of Object.entries(sheets)) {
+    // find each file as the generator writes it
+    expect([...sheets.keys()]).toEqual(Object.keys(FILES));
+    for (const [sheet, drawings] of sheets) {
         expect(await read(sheet)).toEqual(IconTier.sheet(drawings));
     }
 });
@@ -138,7 +140,7 @@ test("locate each icon's symbol in its sheet by its name", async () => {
     const located = await Promise.all(
         (["nut", "fill/nut", "app/tasks", "fill/app/tasks"] as const).map(async (each) => {
             const { sheet, id } = IconDrawing.locate(each);
-            await library.load(sheet);
+            await library.load(each);
 
             return [sheet, id, library.symbol(each).split(">")[0]];
         }),

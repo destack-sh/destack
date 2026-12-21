@@ -1,8 +1,9 @@
 import { DeclarationName, PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
-import { ALIASES } from "../core/catalog/alias.ts";
-import { FILL_ICON_NAMES, ICON_NAMES } from "../core/catalog/name.ts";
-import { APP_ICON_NAMES, FILL_APP_ICON_NAMES } from "../app/catalog/name.ts";
+import type { ALIASES } from "../core/catalog/alias.ts";
+import type { FILL_ICON_NAMES, ICON_NAMES } from "../core/catalog/name.ts";
+import type { APP_ICON_NAMES, FILL_APP_ICON_NAMES } from "../app/catalog/name.ts";
+import { UNFILLED } from "../sheet/unfilled.ts";
 
 /** The shape of a catalog icon's name: a core or app name, filled after a `fill/` prefix. */
 const NAME_PATTERN = /^(?:fill\/)?(?:app\/)?[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -50,13 +51,8 @@ const SHAPE = schema
     .union([schema.string().regex(NAME_PATTERN), IconReference])
     .meta({ id: "icon.name", title: "Icon" });
 
-/** The drawn icon's name by each other name, such as `house` by `home`. */
-const DRAWN: ReadonlyMap<string, string> = new Map(Object.entries(ALIASES));
-
-/** The catalog's filled icons by name, such as `fill/bell`. */
-const FILLED: ReadonlyMap<string, CatalogIconName> = new Map(
-    [...FILL_ICON_NAMES, ...FILL_APP_ICON_NAMES].map((name) => [name, name]),
-);
+/** The catalog icons without a filled version. */
+const OUTLINED: ReadonlySet<string> = new Set(UNFILLED);
 
 /** An icon, checked by its name's shape so its schema stays small as the catalog grows. */
 export const IconName = Object.assign(
@@ -65,33 +61,20 @@ export const IconName = Object.assign(
     {
         /** Report whether two names are of one icon, a package's own by its package and name. */
         isSame(one: IconName, other: IconName): boolean {
-            // compare a package's own icons by package and name
-            if (typeof one !== "string" && typeof other !== "string") {
-                return one.package === other.package && one.name === other.name;
-            }
-
-            return (
-                typeof one === "string" &&
-                typeof other === "string" &&
-                IconName.drawn(one) === IconName.drawn(other)
-            );
-        },
-
-        /** Return the name of the icon a catalog name draws: `house` for `home`. */
-        drawn(name: string): string {
-            // keep the prefix of a filled icon
-            const [prefix, id] = name.startsWith(FILL_PREFIX)
-                ? [FILL_PREFIX, name.slice(FILL_PREFIX.length)]
-                : ["", name];
-
-            return `${prefix}${DRAWN.get(id) ?? id}`;
+            return typeof one === "string" || typeof other === "string"
+                ? one === other
+                : one.package === other.package && one.name === other.name;
         },
 
         /** Return a catalog icon's filled version, or undefined when the catalog draws none. */
         filled(name: IconName): CatalogIconName | undefined {
-            return typeof name === "string"
-                ? FILLED.get(`fill/${IconName.drawn(name)}`)
-                : undefined;
+            // draw none for a package's own icon, a filled one or one without a fill
+            if (typeof name !== "string" || name.startsWith(FILL_PREFIX) || OUTLINED.has(name)) {
+                return undefined;
+            }
+
+            // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the generator lists every icon without a fill
+            return `${FILL_PREFIX}${name}` as CatalogIconName;
         },
     },
 );

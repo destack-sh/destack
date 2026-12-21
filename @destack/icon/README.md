@@ -26,14 +26,14 @@ export const icon = (isOn: boolean): IconName => (isOn ? "fill/bell" : "bell");
 ### Names
 
 `IconName` names a core, filled or app icon, or a reference to a declared icon.
-A name's prefix picks its sheet, one generated module of SVG symbols.
+A name's prefix picks its sheet, whose files hold the common icons and 64 groups of the others.
 
-| Name              | What it draws         | Sheet           |
-| ----------------- | --------------------- | --------------- |
-| `<name>`          | an icon               | `sheet/core.ts` |
-| `fill/<name>`     | the icon, filled      | `sheet/fill.ts` |
-| `app/<name>`      | an app's icon         | `sheet/app.ts`  |
-| `fill/app/<name>` | an app's icon, filled | `sheet/fill.ts` |
+| Name              | What it draws         | Sheet          |
+| ----------------- | --------------------- | -------------- |
+| `<name>`          | an icon               | `sheet/core/`  |
+| `fill/<name>`     | the icon, filled      | `sheet/fill/`  |
+| `app/<name>`      | an app's icon         | `sheet/app.ts` |
+| `fill/app/<name>` | an app's icon, filled | `sheet/fill/`  |
 
 #### IconName
 
@@ -77,7 +77,7 @@ A page draws each named icon as `<use href="#icon-<name>">`, the same on the ser
 ```ts
 import { IconLibrary, IconSprite } from "@destack/icon";
 
-// draw a bell, appending its symbol once the core sheet loads
+// draw a bell, appending its symbol once it loads
 const library = new IconLibrary([]);
 const symbols: string[] = [];
 const sprite = new IconSprite(library, {
@@ -85,7 +85,7 @@ const sprite = new IconSprite(library, {
     append: (symbol) => symbols.push(symbol),
 });
 export const href = `#${sprite.use("bell")}`;
-await library.load("core");
+await library.load("bell");
 ```
 
 ### Brand icons

@@ -1,7 +1,10 @@
 import type { FileSystem } from "@destack/environment";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { IconDrawing, type IconSheetName } from "./icon.ts";
+import { IconDrawing, IconSheetName } from "./icon.ts";
+import { ALIASES } from "../core/catalog/alias.ts";
+import type { IconSheetFile } from "../sheet/files.ts";
+import { IconLibrary } from "../library/library.ts";
 import { RULES, type Rule } from "../core/rule/rule.ts";
 import { Figure } from "../path/path.ts";
 
@@ -152,21 +155,86 @@ export class IconTier {
               ].join("\n");
     }
 
-    /** Group the core and app tiers' drawings by sheet, app fills by their app name. */
-    static sheets(
-        core: IconTier,
-        app: IconTier,
-    ): Record<IconSheetName, ReadonlyMap<string, IconDrawing>> {
-        // file each app fill beside the core fills, under its app name
-        const fills = new Map([
-            ...core.fills,
-            ...[...app.fills].map(([name, drawing]) => [`app/${name}`, drawing] as const),
-        ]);
+    /** Name each drawing, a core one by its other names too. */
+    #named(drawings: ReadonlyMap<string, IconDrawing>): ReadonlyMap<string, IconDrawing> {
+        // draw an icon again under each other name
+        const others = Object.entries(this.name === "core" ? ALIASES : {}).flatMap(
+            ([alias, name]) => {
+                const drawing = drawings.get(name);
 
-        return { core: core.outlines, fill: fills, app: app.outlines };
+                return drawing === undefined ? [] : [[alias, drawing] as const];
+            },
+        );
+
+        return new Map([...drawings, ...others]);
     }
 
-    /** Write the module of a sheet: its drawings as SVG symbols by name, one per line. */
+    /** Split the core and app tiers' drawings by sheet file, app fills by their app name. */
+    static files(
+        core: IconTier,
+        app: IconTier,
+    ): ReadonlyMap<IconSheetFile, ReadonlyMap<string, IconDrawing>> {
+        // file each app fill beside the core fills, under its app name
+        const sheets: Record<IconSheetName, readonly (readonly [string, IconDrawing])[]> = {
+            core: [...core.#named(core.outlines)],
+            fill: [
+                ...core.#named(core.fills),
+                ...[...app.fills].map(([name, drawing]) => [`app/${name}`, drawing] as const),
+            ],
+            app: [...app.outlines],
+        };
+
+        // collect each file's drawings in name order
+        const files = new Map<IconSheetFile, Map<string, IconDrawing>>();
+        for (const sheet of IconSheetName.options) {
+            for (const [name, drawing] of sheets[sheet].toSorted(byName)) {
+                const file = IconLibrary.file(sheet, name);
+                const drawings = files.get(file) ?? new Map<string, IconDrawing>();
+                drawings.set(name, drawing);
+                files.set(file, drawings);
+            }
+        }
+
+        return new Map([...files].toSorted(byName));
+    }
+
+    /** Write the module importing each sheet file. */
+    static imports(files: readonly IconSheetFile[]): string {
+        const imports = files.map(
+            (file) => `    "${file}": async () => await import("./${file}.ts"),\n`,
+        );
+
+        return [
+            "/** The modules of the sheets' files, each imported once on first use. */",
+            "export const FILES = {",
+            `${imports.join("")}} as const;`,
+            "",
+            "/** A file of a sheet, such as `core/common`. */",
+            "export type IconSheetFile = keyof typeof FILES;",
+            "",
+        ].join("\n");
+    }
+
+    /** Write the module listing the names without a filled version. */
+    static unfilled(core: IconTier, app: IconTier): string {
+        // list the outlines of each tier its fills lack
+        const outlined = [
+            ...[...core.#named(core.outlines).keys()].filter(
+                (name) => !core.#named(core.fills).has(name),
+            ),
+            ...[...app.outlines.keys()]
+                .filter((name) => !app.fills.has(name))
+                .map((name) => `app/${name}`),
+        ];
+
+        return nameList(
+            "UNFILLED",
+            "Every icon's name without a filled version",
+            outlined.toSorted(),
+        );
+    }
+
+    /** Write the module of a sheet file: its drawings as SVG symbols by name, one per line. */
     static sheet(drawings: ReadonlyMap<string, IconDrawing>): string {
         // draw each symbol on its own line
         const symbols = [...drawings].map(([name, { body }]) => {
@@ -186,6 +254,11 @@ export class IconTier {
 
         return `/** The sheet's SVG symbols, one per line. */\nexport const SYMBOLS = \`\n${symbols.join("\n")}\n\`;\n`;
     }
+}
+
+/** Order named entries by name. */
+function byName(one: readonly [string, unknown], other: readonly [string, unknown]): number {
+    return one[0] < other[0] ? -1 : 1;
 }
 
 /** Write a documented constant listing names. */

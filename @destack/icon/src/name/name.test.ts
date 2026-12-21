@@ -4,7 +4,8 @@ import { ICON_NAMES } from "../core/catalog/name.ts";
 import { IconDrawing } from "../icon/icon.ts";
 import { PackageVersion } from "@destack/package";
 import { toJsonSchema } from "@destack/schema";
-import { IconName } from "./name.ts";
+import { IconLibrary } from "../library/library.ts";
+import { type CatalogIconName, IconName } from "./name.ts";
 
 /** A package declaring its own icons. */
 const TASKS = PackageVersion.parse({
@@ -112,21 +113,37 @@ test("find the filled version of catalog icons", () => {
     ]);
 });
 
-test("draw an icon by its other names", () => {
-    // locate and compare other names
+test("draw an icon by its other names", async () => {
+    // read the bodies a plain name, a filled one and an older one draw
+    const library = new IconLibrary([]);
+    const body = async (icon: CatalogIconName) => {
+        await library.load(icon);
+
+        // drop the symbol's name and its masks' ids, which start with it
+        return library.symbol(icon).replaceAll(/(?<=id="|url\(#)[^")]*/gu, "");
+    };
+
     expect({
-        home: IconDrawing.locate("home"),
-        filled: IconDrawing.locate("fill/home"),
-        trash: IconDrawing.locate("trash-2"),
+        home: await body("home"),
+        filled: await body("fill/home"),
+        trash: await body("trash-2"),
         fill: IconName.filled("home"),
-        isSame: IconName.isSame("home", "house"),
     }).toEqual({
-        home: { sheet: "core", id: "house" },
-        filled: { sheet: "fill", id: "house" },
-        trash: { sheet: "core", id: "trash" },
-        fill: "fill/house",
-        isSame: true,
+        home: await body("house"),
+        filled: await body("fill/house"),
+        trash: await body("trash"),
+        fill: "fill/home",
     });
+});
+
+test("load the common icons together", async () => {
+    // load one common icon, and find another one loaded and a rare one not
+    const library = new IconLibrary([]);
+    await library.load("plus");
+
+    expect(
+        (["search", "x", "chevron-down", "axolotl"] as const).map((icon) => library.isLoaded(icon)),
+    ).toEqual([true, true, true, false]);
 });
 
 test("give no icon's own name to another icon", () => {

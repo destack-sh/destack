@@ -34,13 +34,12 @@ export class IconSprite {
         }
         this.#used.add(id);
 
-        // append it now from a loaded sheet, else once the sheet loads
-        const { sheet } = IconDrawing.locate(icon);
-        if (this.library.isLoaded(sheet)) {
+        // append it now, else once it loads
+        if (this.library.isLoaded(icon)) {
             this.#append(id, icon);
         } else {
             this.library
-                .load(sheet)
+                .load(icon)
                 .then(() => this.#append(id, icon))
                 .catch(reportError);
         }
