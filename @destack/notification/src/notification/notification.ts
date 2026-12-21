@@ -98,6 +98,18 @@ export const Audience = schema.discriminatedUnion("kind", [
 /** The people a rule notifies. */
 export type Audience = schema.Infer<typeof Audience>;
 
+/** How each audience treats its people: named before others, and subscribed to the source. */
+const AUDIENCES: Record<
+    Audience["kind"],
+    { readonly isNamed: boolean; readonly isSubscribing: boolean }
+> = {
+    subscribers: { isNamed: false, isSubscribing: false },
+    readers: { isNamed: false, isSubscribing: false },
+    field: { isNamed: true, isSubscribing: true },
+    mentioned: { isNamed: true, isSubscribing: true },
+    shared: { isNamed: true, isSubscribing: false },
+};
+
 /** A rule as a notification declares it. */
 export interface NotificationRuleDefinition<Object extends ObjectType = ObjectType> {
     /** The object type, or any tracked type. */
@@ -294,11 +306,9 @@ export class NotificationType {
         );
     }
 
-    /** Check whether the rule names its people. */
+    /** Check whether the rule names its people, which go before other rules' people. */
     get isNamed(): boolean {
-        const { kind } = this.description.on.audience;
-
-        return kind === "field" || kind === "mentioned" || kind === "shared";
+        return AUDIENCES[this.description.on.audience.kind].isNamed;
     }
 
     /** Check whether the rule follows a field's value. */
@@ -308,9 +318,7 @@ export class NotificationType {
 
     /** Check whether the rule subscribes the people it names. */
     get isSubscribing(): boolean {
-        const { kind } = this.description.on.audience;
-
-        return kind === "field" || kind === "mentioned";
+        return AUDIENCES[this.description.on.audience.kind].isSubscribing;
     }
 
     /** Read a page of the people the rule notifies. */
@@ -343,12 +351,14 @@ export class NotificationType {
 
             return this.#named(context, source, mentioned, "mention");
         }
+        // read the person a new share grants
+        else {
+            const share = revision.share;
+            const isNew = share !== null && share !== undefined && share.before === null;
+            const people = isNew && principal.user.is(share.subject) ? [share.subject] : [];
 
-        // read the person the share grants
-        const shared = revision.share?.subject;
-        const people = shared !== undefined && principal.user.is(shared) ? [shared] : [];
-
-        return this.#named(context, source, people, "shared");
+            return this.#named(context, source, people, "shared");
+        }
     }
 
     /** Render a notice's fields in its recipient's locale, counting its occurrences. */

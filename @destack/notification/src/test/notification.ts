@@ -2,7 +2,7 @@ import type { Crypto, Environment } from "@destack/environment";
 import * as account from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import type { TestPerson } from "@destack/account/test";
-import { and, asc, eq, Table } from "@destack/db";
+import { and, asc, eq, type SQL, Table } from "@destack/db";
 import type { Simulation, SimulatedClock } from "@destack/environment/simulation";
 import { CatalogSource, type LocaleTag } from "@destack/locale";
 import { type TestMailAnswer, TestMailTransport } from "@destack/mail/test";
@@ -540,17 +540,26 @@ export class TestNotification implements AsyncDisposable {
         return rows.map((row) => Table.record(table, row));
     }
 
-    /** Read the space's notices, or one person's, by recipient and creation order. */
-    async notices(person?: Person) {
-        // read the notice table
+    /** Read the space's notices, by recipient and creation order. */
+    async notices() {
+        return await this.#notices(eq(notice.table.scope, this.scope.spaceId));
+    }
+
+    /** Read a person's notices in the space, by creation order. */
+    async noticesOf(person: Person) {
         const { table } = notice;
 
-        // read every notice, or the person's
-        const scoped = eq(table.scope, this.scope.spaceId);
-        const where =
-            person === undefined
-                ? scoped
-                : and(scoped, eq(table.recipientId, this.subject(person).id));
+        return await this.#notices(
+            and(
+                eq(table.scope, this.scope.spaceId),
+                eq(table.recipientId, this.subject(person).id),
+            ),
+        );
+    }
+
+    /** Read the notices a condition selects, by recipient and creation order. */
+    async #notices(where: SQL) {
+        const { table } = notice;
         const rows = await this.space.database
             .select()
             .from(table)

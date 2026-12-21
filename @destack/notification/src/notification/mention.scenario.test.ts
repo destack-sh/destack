@@ -145,13 +145,27 @@ test("notify the person a document is shared with", async () => {
         "alice",
         document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
     );
-    await fixture.call(
+    const viewer = await fixture.call(
         "alice",
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
             relation: "viewer",
             subject: fixture.subject("carol"),
+        }),
+    );
+    await fixture.simulation.idle();
+
+    // make carol an editor, which changes her role without a new share
+    await fixture.wait(20);
+    await fixture.call(
+        "alice",
+        document.call("grant", {
+            ...fixture.scope,
+            id: plan.id,
+            relation: "editor",
+            subject: fixture.subject("carol"),
+            replaces: viewer.id,
         }),
     );
     await fixture.simulation.idle();
