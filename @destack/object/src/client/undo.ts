@@ -191,7 +191,7 @@ export class UndoStack {
         const isOpen = latest !== undefined && latest.id === this.#open;
         this.#open = undefined;
 
-        // require a changed row, an inverse for every call, and stored changes
+        // require a changed row and an undoable call
         const isUndoable =
             steps.some(
                 (step) =>
@@ -205,7 +205,11 @@ export class UndoStack {
                     method: step.name,
                 });
 
-                return object.storage !== "ephemeral" && method.inverse !== undefined;
+                return (
+                    object.storage !== "ephemeral" &&
+                    method.inverse !== undefined &&
+                    !object.isDestructive(step.name)
+                );
             });
         if (!isUndoable) {
             return undefined;
