@@ -96,6 +96,21 @@ export const Filter = {
 
         return (row) => Predicate.matches(match, row);
     },
+
+    /** Report whether a word is a restriction on one of the fields, such as `status:backlog`. */
+    isRestriction(word: string, fields: ReadonlySet<string>): boolean {
+        // find the first comparator
+        const indexes = COMPARATORS.map((comparator) => word.indexOf(comparator));
+        const at = Math.min(...indexes.filter((index) => index > 0));
+        if (at === Infinity) {
+            return false;
+        }
+
+        // read the field before it
+        const name = word.slice(0, at).split(".")[0] ?? "";
+
+        return name === EMPTY || name === PRESENT || fields.has(name);
+    },
 };
 
 /** A reader of one filter's tokens, binding NOT, then AND, then OR. */
