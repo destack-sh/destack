@@ -707,13 +707,19 @@ export class DeviceReplica<
             return;
         }
 
-        // ask the scope's home to describe them with the types it declares beside them
+        // ask the scope's home to describe the types the pool lacks
         const base = this.#base ?? this;
         const pool = base.#pool;
-        const described = await this.#remote.types(this.$scope, lacking, this.#closing.signal);
+        const missing = lacking.filter(
+            (reference) => !pool.objects.has(sync.ObjectTypeReference.key(reference)),
+        );
+        const described =
+            missing.length === 0
+                ? []
+                : await this.#remote.types(this.$scope, missing, this.#closing.signal);
         pool.declare(described.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
 
-        // serve the asked and described types the client lacks
+        // serve the asked types and the described ones the client lacks
         const keys = new Set([
             ...lacking.map((reference) => sync.ObjectTypeReference.key(reference)),
             ...described.map((each) => ObjectDescription.key(each)),
