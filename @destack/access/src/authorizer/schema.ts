@@ -1,4 +1,5 @@
 import { Scope, ObjectReference, ObjectTypeReference, type Subject } from "@destack/sync";
+import { SHARE_PERMISSIONS } from "../role/table.ts";
 import {
     Condition,
     type JsonCondition,
@@ -27,6 +28,8 @@ import { installedPackage, INTRINSIC_POLICIES, principal, universe } from "../de
 import { ACCESS_MAPPINGS, accessTables, decisionTables } from "../replica/replica.ts";
 import { type Elevation } from "../context/elevation.ts";
 import { accessGrant } from "../grant/table.ts";
+import { RolePermission } from "../role/role.ts";
+import type { RoleGrant } from "../role/grant.ts";
 import { TableMapping, type FieldRelation } from "./mapping.ts";
 
 /** The policies whose scopes their principal owns: the universe and every kind of principal. */
@@ -141,8 +144,14 @@ export class AccessSchema {
     /** The permissions accepted as subject sets, by the type and relation of each relationship. */
     readonly #implied: Map<string, string[]>;
 
+    /** The permissions accepted as subject sets, by type. */
+    readonly #sets: Map<string, PermissionReference[]>;
+
     /** The permissions accepted as sets on enclosed scopes, by enclosing type and permission. */
     readonly #enclosed: Map<string, PermissionReference[]>;
+
+    /** The role limit checks built so far, by type. */
+    readonly #limits = new Map<string, (row: Row) => boolean>();
 
     /** The scope types that take subject sets from the scopes enclosing them. */
     readonly #enclosedTypes: Set<string>;
@@ -294,6 +303,10 @@ export class AccessSchema {
 
         // expand the subject sets roles may bind to, and measure how deep universe sets nest
         const sets = this.#subjectSets();
+        this.#sets = Map.groupBy(
+            [...sets.values()].filter((set) => this.#isPermission(set)),
+            (set) => ObjectTypeReference.key(set),
+        );
         this.setDepth = this.#setDepth();
         this.#expandMemberships(sets);
         this.#registerFieldSets(sets);
@@ -803,6 +816,83 @@ export class AccessSchema {
         const policy = this.find(reference);
 
         return policy !== undefined && Object.hasOwn(policy.definition.permissions, reference.name);
+    }
+
+    /** Report whether wildcard role permissions match a permission, as every unreserved one. */
+    takesWildcards(permission: PermissionReference): boolean {
+        return !this.reserved.has(PermissionReference.key(permission));
+    }
+
+    /** Resolve a role permission to the permissions it gives on an object. */
+    gives(
+        permission: Pick<RolePermission, "packageId" | "type" | "name">,
+        object: Pick<ObjectReference, "packageId" | "type">,
+    ): PermissionReference[] {
+        // take a named permission as it is
+        const { packageId, type, name } = permission;
+        if (packageId !== null && type !== null) {
+            return [{ packageId, type, name }];
+        }
+
+        // list the unreserved permissions of the name the wildcard matches
+        const matches = (reference: PermissionReference) =>
+            (packageId === null || reference.packageId === packageId) &&
+            this.takesWildcards(reference);
+        const own = { packageId: object.packageId, type: object.type, name };
+
+        return Object.hasOwn(this.policy(own).definition.permissions, name) && matches(own)
+            ? [own]
+            : this.policies()
+                  .filter((policy) => Object.hasOwn(policy.definition.permissions, name))
+                  .map((policy) => policy.permission(name))
+                  .filter((reference) => matches(reference));
+    }
+
+    /** Decide whether a row takes only the roles on itself, building one check per type. */
+    isLimited(mapping: TableMapping, row: Row): boolean {
+        // reuse the check built before
+        const { packageId, name } = mapping.policy.definition;
+        const key = ObjectTypeReference.key({ packageId, type: name });
+        const check = this.#limits.get(key) ?? AccessSchema.#limit(mapping);
+        this.#limits.set(key, check);
+
+        return check(row);
+    }
+
+    /** Build whether a row takes only the roles bound on itself, by its type's `limit`. */
+    static #limit(mapping: TableMapping): (row: Row) => boolean {
+        // limit nothing without a condition
+        const limit = mapping.policy.definition.limit;
+        if (limit === undefined) {
+            return () => false;
+        }
+
+        // match the condition on the row's columns
+        const predicate = mapping.policy.resolve({ kind: "resource", condition: limit });
+        const columns = Predicate.rename(predicate, (name) =>
+            TableMapping.attribute(mapping, name),
+        );
+        const match = Predicate.compile(columns, mapping.table);
+
+        return (row) =>
+            match({
+                field: (name) => row[name],
+                placeholder: (name) => {
+                    throw AccessError.of(
+                        "DECLARATION_BROKEN",
+                        `role limits cannot read request attributes: '${name}'`,
+                    );
+                },
+                exists: (via) => {
+                    throw AccessError.of(
+                        "DECLARATION_BROKEN",
+                        `role limits cannot follow relations: '${via}'`,
+                    );
+                },
+                search: () => {
+                    throw AccessError.of("DECLARATION_BROKEN", "role limits cannot search");
+                },
+            }) === true;
     }
 
     /** Find a registered type's policy, absent for a type the authorizer does not know. */
@@ -1347,8 +1437,9 @@ export class AccessSchema {
             return [];
         }
 
-        // list each permission a role would grant by name, though it names one actor on the row
+        // list each permission of one actor a role would grant, but the share verbs of a shared type
         return Object.entries(type.definition.permissions).flatMap(([name, expression]) => {
+            // find the actor and the permission's key
             const relation = this.#actorRelation(type, mapping, expression, new Set([name]));
             const key = PermissionReference.key({
                 packageId: type.definition.packageId,
@@ -1356,7 +1447,12 @@ export class AccessSchema {
                 name,
             });
 
-            return relation === undefined || this.reserved.has(key)
+            // leave out the share verbs, which share roles give by design
+            const isShared =
+                type.definition.roles !== undefined &&
+                SHARE_PERMISSIONS.some((share) => share === name);
+
+            return relation === undefined || isShared || this.reserved.has(key)
                 ? []
                 : [`${type.name}.${name} through ${relation}`];
         });
@@ -1594,6 +1690,34 @@ export class AccessSchema {
     /** Report whether scopes of a type take subject sets from the scopes enclosing them. */
     isEnclosed(reference: Pick<PermissionReference, "packageId" | "type">): boolean {
         return this.#enclosedTypes.has(ObjectTypeReference.key(reference));
+    }
+
+    /** List the permissions accepted as subject sets on a type that a role grant gives. */
+    sets(grant: RoleGrant, type: Pick<PermissionReference, "packageId" | "type">): string[] {
+        const sets = this.#sets.get(ObjectTypeReference.key(type)) ?? [];
+
+        return sets
+            .filter((set) => {
+                // give an owner every unreserved set, and others their named or wildcard ones
+                const key = PermissionReference.key(set);
+                const keys = this.takesWildcards(set) ? RolePermission.references(set) : [key];
+
+                return grant.isOwner && !this.reserved.has(key)
+                    ? true
+                    : grant.permissions.some(
+                          (permission) =>
+                              (permission.mode ?? "allowed") === "allowed" &&
+                              keys.includes(RolePermission.reference(permission)),
+                      );
+            })
+            .map((set) => set.name);
+    }
+
+    /** Report whether a subject set names a permission of a known type. */
+    #isPermission(set: PermissionReference): boolean {
+        const policy = this.#policies.get(ObjectTypeReference.key(set));
+
+        return policy !== undefined && Object.hasOwn(policy.definition.permissions, set.name);
     }
 
     /** List the permissions accepted as sets that a relationship makes its subject a member of. */

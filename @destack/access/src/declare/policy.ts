@@ -336,6 +336,8 @@ export class Policy<
                 ? {}
                 : { relationships: { read: input.relationships.read } }),
             ...(input.reserved === undefined ? {} : { reserved: [...input.reserved] }),
+            ...(input.roles === undefined ? {} : { roles: { isPublic: input.roles.isPublic } }),
+            ...(input.limit === undefined ? {} : { limit: Condition.json(input.limit) }),
             ...(input.elevated === undefined
                 ? {}
                 : {
@@ -502,6 +504,13 @@ interface PolicyFields<Name extends string, Kind extends string> {
     readonly relationships?: { readonly read: NoInfer<Name> };
     /** Permissions owner roles leave out, granted only by their expressions and listing roles. */
     readonly reserved?: readonly NoInfer<Name>[];
+    /** The share roles the type takes, absent where it shares otherwise. */
+    readonly roles?: {
+        /** Whether anyone and links may hold the roles below owner. */
+        readonly isPublic: boolean;
+    };
+    /** The objects that take only the roles bound on themselves, not their containers'. */
+    readonly limit?: Condition;
     /** Sensitive permissions that apply only after their required authentication. */
     readonly elevated?: Readonly<Partial<Record<NoInfer<Name>, Elevation>>>;
     /** Permissions available while the scope is suspended, such as reading and resuming it. */

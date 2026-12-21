@@ -1,4 +1,4 @@
-import { type ObjectReference, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import {
     alias,
     from,
@@ -12,7 +12,6 @@ import {
     type Table,
 } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { PermissionReference } from "../declare/permission.ts";
@@ -24,7 +23,6 @@ import {
 import { AccessContext } from "../context/context.ts";
 import { accessRelationship } from "../relationship/table.ts";
 import type { Access } from "./access.ts";
-import type { Authority } from "./authority.ts";
 import type { Authorizer } from "./authorizer.ts";
 import { TableMapping } from "./mapping.ts";
 
@@ -45,8 +43,6 @@ export class Lookup {
     readonly #snapshot: Snapshot;
     /** The resolved caller. */
     readonly #access: Access;
-    /** The objects a role binding to the caller's authority sits on, read once per lookup. */
-    #bindings: Promise<"all" | readonly ObjectReference[]> | undefined;
     /** The identifiers each hop reached, by type and permission, read once per lookup. */
     readonly #hops = new Map<string, Promise<"all" | readonly string[]>>();
 
@@ -75,14 +71,15 @@ export class Lookup {
 
     /** Match exactly the rows a caller has a permission on, when SQL alone decides it. */
     exact(permission: PermissionReference, table: Table): SQL | undefined {
-        // require the permission everywhere on the chain
+        // require the permission everywhere on the chain, on a type without limited rows
         const access = this.#access;
-        if (!access.hasEverywhere(permission)) {
+        const mapping = this.#authorizer.schema.requireMapping(permission);
+        const isLimited = mapping.policy.definition.limit !== undefined && !access.owns(permission);
+        if (!access.hasEverywhere(permission) || isLimited) {
             return undefined;
         }
 
         // match every scope of a published type, else the chain
-        const mapping = this.#authorizer.schema.requireMapping(permission);
         const typed = Lookup.#typed(mapping, table);
         if (mapping.policy.publishesTo(access)) {
             return typed;
@@ -99,13 +96,15 @@ export class Lookup {
         row: Table,
         seen: ReadonlySet<string>,
     ): Promise<Reach> {
-        // reach no row a gate refuses, and every row a role on the scope chain covers
+        // reach no row a gate refuses, all an owner has, and the unlimited rows a chain role covers
         const access = this.#access;
+        const limit = this.#limit(mapping, row);
         if (access.blocked(permission) !== undefined) {
             return sql`false`;
-        } else if (access.has(permission)) {
+        } else if (access.has(permission) && (limit === undefined || access.owns(permission))) {
             return "all";
         }
+        const chained = access.has(permission) ? sql`NOT ${limit}` : sql`false`;
 
         // reach every row of a permission met again, as a cycle widens to all
         const key = PermissionReference.key(permission);
@@ -114,12 +113,24 @@ export class Lookup {
         }
         const within = new Set([...seen, key]);
 
-        // reach the expression's rows and the rows a role binding covers
+        // reach the expression's rows and the rows a grant reaches
         const expression = this.#authorizer.schema.expression(permission);
         const reached = await this.#expression(expression, mapping, row, within);
-        const covered = await this.#covered(permission, mapping, row, within);
+        const grants = await this.#grants(permission, mapping, row, within);
 
-        return Lookup.#union([reached, covered]);
+        return Lookup.#union([reached, grants, chained]);
+    }
+
+    /** Match the rows that take only the roles on themselves, absent for a type without a limit. */
+    #limit(mapping: TableMapping, row: Table): SQL | undefined {
+        // match the type's limit, every row where the table lacks its attributes
+        const condition = mapping.policy.definition.limit;
+        if (condition === undefined) {
+            return undefined;
+        }
+        const reach = this.#resource({ kind: "resource", condition }, mapping, row);
+
+        return reach === "all" ? sql`true` : reach;
     }
 
     /** Reach the rows one expression allows, widening to all where it cannot follow back. */
@@ -321,7 +332,7 @@ export class Lookup {
                     target.policy.permission(permission),
                     target,
                     seen,
-                    "permitted",
+                    "permission",
                     column,
                 );
                 if (ids === "all") {
@@ -333,7 +344,9 @@ export class Lookup {
                 if (field === undefined) {
                     return this.#related(relation, subject, mapping, row, values);
                 } else if (expression.transitive) {
-                    return this.#descending(relation, mapping, row, values);
+                    return this.#descending(relation, mapping, row, (_scope, id) =>
+                        listed(id, values),
+                    );
                 } else if (field.subject !== undefined) {
                     return sql`(${TableMapping.column(row, field.subject.packageId)} = ${subject.packageId}
                         AND ${TableMapping.column(row, field.subject.type)} = ${subject.type}
@@ -403,82 +416,131 @@ export class Lookup {
         )`;
     }
 
-    /** Reach the rows below one of the hop's identifiers, walking the relation's column down. */
-    #descending(relation: string, mapping: TableMapping, row: Table, values: SQL): SQL {
-        // walk down from the hop's identifiers through the relation's column, a cycle ending the walk
+    /** Reach the rows below the rows a start matches, walking the relation's column down. */
+    #descending(
+        relation: string,
+        mapping: TableMapping,
+        row: Table,
+        start: (scope: SQLWrapper, id: SQLWrapper) => SQL,
+    ): SQL {
+        // walk down from the start's rows through the relation's column, a cycle ending the walk
         const { column } = TableMapping.field(mapping, relation);
         this.#record(mapping.table);
         const step = alias(mapping.table, "access_candidate_step");
         const below = sql.identifier("access_candidate_below");
         const reached = sql`SELECT ${TableMapping.scopeColumn(step, mapping)} AS scope, ${TableMapping.column(step, mapping.id)} AS id FROM ${from(step)}`;
+        const parent = TableMapping.column(step, column);
+
+        // stop the walk at limited rows
+        const limit = this.#limit(mapping, step);
+        const open = limit === undefined ? sql`true` : sql`NOT ${limit}`;
 
         // match the row among the rows the walk reached, one walk for all rows
         return sql`(${TableMapping.scopeColumn(row, mapping)}, ${TableMapping.column(row, mapping.id)}) IN (
             WITH RECURSIVE ${below}(scope, id) AS (
-                ${reached} WHERE ${listed(TableMapping.column(step, column), values)}
-                UNION ${reached} INNER JOIN ${below} ON ${TableMapping.column(step, column)} = ${below}.id
+                ${reached} WHERE ${start(TableMapping.scopeColumn(step, mapping), parent)} AND ${open}
+                UNION ${reached} INNER JOIN ${below} ON ${parent} = ${below}.id
                     AND ${TableMapping.scopeColumn(step, mapping)} = ${below}.scope
+                    WHERE ${open}
             )
             SELECT ${below}.scope, ${below}.id FROM ${below}
         )`;
     }
 
-    /** Reach the rows a binding covers: on the row, its scopes, or an owner above it. */
-    async #covered(
+    /** Reach the rows a grant of the permission sits on, or above them. */
+    async #grants(
         permission: PermissionReference,
         mapping: TableMapping,
         row: Table,
         seen: ReadonlySet<string>,
     ): Promise<Reach> {
-        // reach every row once the caller's bindings pass the bound, else the rows with one on them or their tree ancestors
-        this.#bindings ??= this.#readBindings();
-        const bindings = await this.#bindings;
-        if (bindings === "all") {
-            return "all";
-        }
-        const id = TableMapping.column(row, mapping.id);
-        const definition = mapping.policy.definition;
-        const bound = bindings
-            .filter(
-                (object) =>
-                    object.packageId === definition.packageId && object.type === definition.name,
-            )
-            .map((object) => object.id);
-        const arrows: Reach[] = [];
-        if (bound.length > 0) {
-            const values = sql`${JSON.stringify(bound)}`;
-            arrows.push(listed(id, values));
-            for (const relation of TableMapping.selfRelations(mapping)) {
-                arrows.push(this.#descending(relation, mapping, row, values));
-            }
-        }
+        // match a grant on the row, or on a tree ancestor of an unlimited row
+        const grant = (scope: SQLWrapper, id: SQLWrapper) =>
+            this.#grant(permission, mapping, scope, id);
+        const own = grant(
+            TableMapping.scopeColumn(row, mapping),
+            TableMapping.column(row, mapping.id),
+        );
+        const arrows: Reach[] = TableMapping.selfRelations(mapping).map((relation) =>
+            this.#descending(relation, mapping, row, grant),
+        );
 
-        // reach the rows of a scope a binding sits on, or below one, the caller's chain aside
-        const scopes = bindings
-            .filter(
-                (object) =>
-                    this.#authorizer.schema.find({ packageId: object.packageId, type: object.type })
-                        ?.definition.scope === true,
-            )
-            .map((object) => object.id);
+        // reach the rows of a scope with a grant, or below one
+        const scopes = this.#scopes(permission);
         if (mapping.scope !== undefined && scopes.length > 0) {
             arrows.push(this.#within(TableMapping.scopeColumn(row, mapping), scopes));
         }
 
-        // reach the rows whose owner parent or owner a binding covers
+        // reach the rows whose owner parent or owner a grant reaches
         for (const relation of [mapping.parent, mapping.owner]) {
             if (relation !== undefined) {
                 arrows.push(
-                    await this.#ownerCovered(permission, mapping, row, relation, scopes, seen),
+                    await this.#ownerGrants(permission, mapping, row, relation, scopes, seen),
                 );
             }
         }
 
-        return arrows.length === 0 ? sql`false` : Lookup.#union(arrows);
+        // keep the inherited grants off limited rows
+        const limit = this.#limit(mapping, row);
+        const inherited = Lookup.#union(arrows);
+        const kept =
+            limit === undefined
+                ? inherited
+                : inherited === "all"
+                  ? sql`NOT ${limit}`
+                  : sql`(NOT ${limit} AND ${inherited})`;
+
+        return Lookup.#union([own, kept]);
     }
 
-    /** Reach the rows whose owner a binding covers: a scope's chain, else the owner's hop. */
-    async #ownerCovered(
+    /** Match the objects of a type the caller has a grant of the permission on. */
+    #grant(
+        permission: PermissionReference,
+        mapping: TableMapping,
+        scope: SQLWrapper,
+        id: SQLWrapper,
+    ): SQL {
+        // list the objects of the type the resolved bindings give the permission on
+        const definition = mapping.policy.definition;
+        const resolved = this.#access.bindings
+            .filter(
+                (binding) =>
+                    binding.object.packageId === definition.packageId &&
+                    binding.object.type === definition.name &&
+                    this.#access.binds({ id: binding.roleId, binding: binding.id, permission }),
+            )
+            .map((binding) => binding.object.id);
+
+        // select this database's grants of the roles giving the permission
+        this.#record(accessRelationship);
+        const relationship = alias(accessRelationship, "access_candidate_grant");
+        const roles = JSON.stringify(this.#access.roles(permission));
+        const stored = sql`(${scope}, ${id}) IN (
+            SELECT ${relationship.objectScope}, ${relationship.objectId} FROM ${from(relationship)}
+            WHERE ${relationship.objectPackageId} = ${definition.packageId}
+                AND ${relationship.objectType} = ${definition.name}
+                AND ${listed(relationship.roleId, sql`${roles}`)}
+                AND ${this.#access.authority.member(relationship)}
+        )`;
+
+        return resolved.length === 0
+            ? stored
+            : sql`(${stored} OR ${listed(id, sql`${JSON.stringify(resolved)}`)})`;
+    }
+
+    /** List the scopes the caller has a grant of the permission on. */
+    #scopes(permission: PermissionReference): string[] {
+        return this.#access.bindings
+            .filter(
+                (binding) =>
+                    this.#authorizer.schema.find(binding.object)?.definition.scope === true &&
+                    this.#access.binds({ id: binding.roleId, binding: binding.id, permission }),
+            )
+            .map((binding) => binding.object.id);
+    }
+
+    /** Reach the rows whose owner a grant reaches: a scope's chain, else the owner's hop. */
+    async #ownerGrants(
         permission: PermissionReference,
         mapping: TableMapping,
         row: Table,
@@ -486,7 +548,7 @@ export class Lookup {
         scopes: readonly string[],
         seen: ReadonlySet<string>,
     ): Promise<Reach> {
-        // reach an owner scope by the bindings on it or the scopes enclosing it, stored here or not
+        // reach an owner scope by the grants on it or the scopes enclosing it
         const subject = this.#authorizer.schema.onlySubject(mapping.policy, relation);
         const field = TableMapping.field(mapping, relation);
         const owner = TableMapping.column(row, field.column);
@@ -503,7 +565,7 @@ export class Lookup {
             { packageId: subject.packageId, type: subject.type, name: permission.name },
             target,
             seen,
-            "covered",
+            "grant",
             field.key ?? target.id,
         );
 
@@ -514,56 +576,12 @@ export class Lookup {
               : listed(owner, sql`${JSON.stringify(ids)}`);
     }
 
-    /** Read the objects the caller's bindings sit on: resolved ones, and this database's. */
-    async #readBindings(): Promise<"all" | readonly ObjectReference[]> {
-        // take the bindings the caller's resolution read
-        const resolved = this.#access.bindings.map((binding) => binding.object);
-
-        // add this database's, which the authorizer caches per authority
-        const stored = await this.#authorizer
-            .cache(this.#snapshot.database)
-            .bindings(this.#snapshot, this.#access.authority);
-
-        return stored === "all" ? "all" : [...resolved, ...stored];
-    }
-
-    /** Read the objects this database's bindings to an authority sit on, all past the bound. */
-    static async bindings(
-        snapshot: Snapshot,
-        authority: Authority,
-    ): Promise<"all" | readonly ObjectReference[]> {
-        // read the bindings to the authority, its wildcards, anyone and link secrets among them
-        snapshot.reads?.rows(accessRelationship, {});
-        const relationship = alias(accessRelationship, "access_candidate_binding");
-        const rows = await snapshot.database.execute(
-            sql`SELECT ${relationship.objectPackageId} AS package_id, ${relationship.objectType} AS type, ${relationship.objectScope} AS scope, ${relationship.objectId} AS id
-                FROM ${from(relationship)}
-                WHERE ${relationship.roleId} IS NOT NULL AND ${authority.member(relationship)}
-                LIMIT ${MAX_HOP_IDS + 1}`,
-            schema.object({
-                package_id: PackageId,
-                type: schema.string(),
-                scope: schema.string(),
-                id: schema.string(),
-            }),
-        );
-
-        return rows.length > MAX_HOP_IDS
-            ? "all"
-            : rows.map((each) => ({
-                  packageId: each.package_id,
-                  type: each.type,
-                  scope: each.scope,
-                  id: each.id,
-              }));
-    }
-
     /** Read the identifiers one hop reaches, once per type and permission, all past the bound. */
     #hop(
         permission: PermissionReference,
         target: TableMapping,
         seen: ReadonlySet<string>,
-        reach: "permitted" | "covered",
+        reach: "permission" | "grant",
         column: string,
     ): Promise<"all" | readonly string[]> {
         // reach every row of a hop met again on the walk, as a cycle widens to all
@@ -588,16 +606,16 @@ export class Lookup {
         permission: PermissionReference,
         target: TableMapping,
         seen: ReadonlySet<string>,
-        reach: "permitted" | "covered",
+        reach: "permission" | "grant",
         column: string,
     ): Promise<"all" | readonly string[]> {
-        // reach the target's rows, by its permission or by the bindings covering them
+        // reach the target's rows by its permission or its grants
         this.#record(target.table);
         const row = alias(target.table, "access_candidate_hop");
         const reached =
-            reach === "permitted"
+            reach === "permission"
                 ? await this.#permission(permission, target, row, seen)
-                : await this.#covered(permission, target, row, seen);
+                : await this.#grants(permission, target, row, seen);
         if (reached === "all") {
             return "all";
         }

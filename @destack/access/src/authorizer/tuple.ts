@@ -1130,13 +1130,16 @@ export class Reader {
         row: Row,
         trail: Trail,
     ): Promise<Tuple[]> {
-        // collect the covering bindings in parallel, leaving out inside bindings on the row itself
+        // collect the covering bindings in parallel, only the row's own on a limited row
         const id = Reader.object(mapping, row).id;
+        const isLimited = this.#authorizer.schema.isLimited(mapping, row);
         const [covering, scoped] = await Promise.all([
-            this.#covering(mapping, row),
-            this.#rowChain(mapping, TableMapping.scope(mapping, row)).then((chain) =>
-                this.#scopeBindings(chain),
-            ),
+            isLimited ? this.#direct(mapping, row) : this.#covering(mapping, row),
+            isLimited
+                ? []
+                : this.#rowChain(mapping, TableMapping.scope(mapping, row)).then((chain) =>
+                      this.#scopeBindings(chain),
+                  ),
         ]);
         const bindings = [...covering, ...scoped].filter(
             (entry) => !Relationship.isInside(entry) || entry.object.id !== id,
@@ -1222,9 +1225,7 @@ export class Reader {
     async #placed(mapping: TableMapping, row: Row): Promise<RoleBinding[]> {
         // read the bindings on the row
         const definition = mapping.policy.definition;
-        const direct = (await this.#rowRelationships(mapping, row)).filter((relationship) =>
-            Relationship.isBinding(relationship),
-        );
+        const direct = await this.#direct(mapping, row);
         const parent = mapping.parent;
 
         // read the bindings on tree ancestors
@@ -1268,6 +1269,13 @@ export class Reader {
         else {
             return direct;
         }
+    }
+
+    /** Read the role bindings on the row itself. */
+    async #direct(mapping: TableMapping, row: Row): Promise<RoleBinding[]> {
+        return (await this.#rowRelationships(mapping, row)).filter((relationship) =>
+            Relationship.isBinding(relationship),
+        );
     }
 
     /** Read the role bindings on a scope chain. */
@@ -1426,7 +1434,7 @@ export class Reader {
         scope: string,
         ids: readonly string[],
     ): Promise<{ readonly descendant: string; readonly ancestor: string }[]> {
-        // step every walk to the parent its row names, ending at a root or a cycle
+        // step every walk to the parent its row names, ending at a root, a cycle or a limited row
         const { column } = TableMapping.field(mapping, relation);
         const entries: { descendant: string; ancestor: string }[] = [];
         const seen = new Map(ids.map((id) => [id, new Set([id])]));
@@ -1439,7 +1447,10 @@ export class Reader {
                 frontier.map(({ at }) => at),
             );
             const parents = new Map(
-                rows.map((row) => [TableMapping.text(row, mapping.id), row[column]]),
+                rows.map((row) => [
+                    TableMapping.text(row, mapping.id),
+                    this.#authorizer.schema.isLimited(mapping, row) ? undefined : row[column],
+                ]),
             );
             frontier = frontier.flatMap(({ descendant, at }) => {
                 // step to an unseen parent, else end the walk

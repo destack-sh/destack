@@ -71,6 +71,7 @@ import {
 import { openFixture, sessionCredential, userSubject } from "../test/database.ts";
 import { TestAccess } from "../test/access.ts";
 import { listRows, isListed } from "../test/listing.ts";
+import { Lookup } from "./lookup.ts";
 import { accessTables } from "../replica/replica.ts";
 import type { Environment } from "@destack/environment";
 
@@ -1587,6 +1588,64 @@ databaseTest("update inherited permissions when notes move or disappear", async 
         async (transaction) => await transaction.delete(item).where(eq(item.id, "c")),
     );
     await expectEditable(database, authorizer, node, bob, ["a", "b"]);
+});
+
+databaseTest("list the rows a role gives a permission on", async ({ fixture }) => {
+    const { database, authorizer, environment } = fixture;
+    const carol = userSubject("carol");
+
+    // define a role reading notes in the personal space
+    const scopes = new TestAccess(database, environment);
+    const role = await scopes.replicateRole(
+        space.reference("account-1", "personal"),
+        { name: "reader", description: "Reads notes", permissions: [node.permission("read")] },
+        userSubject("nobody"),
+    );
+
+    // give it to carol on the root note
+    const row = Relationship.encode({
+        id: Identifier.create("relationship", environment),
+        object: node.reference("personal", "a"),
+        role,
+        subject: carol,
+        createdAt: 0,
+        expiresAt: null,
+    });
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .insert(accessRelationship)
+                .values(
+                    Table.completeRow(accessRelationship, Table.values(accessRelationship, row)),
+                ),
+    );
+
+    // read the rows each permission's lookup reaches, before deciding each row
+    const snapshot = database.snapshot();
+    const access = await authorizer.resolve(
+        snapshot,
+        "personal",
+        AccessContext.of(Caller.of(carol), TEST_START),
+    );
+    const reached = async (name: "read" | "write") => {
+        const where = await new Lookup(authorizer, snapshot, access).where(
+            node.permission(name),
+            item,
+        );
+        const candidates = await database
+            .select({ id: item.id })
+            .from(item)
+            .where(where)
+            .orderBy(asc(item.id));
+
+        return candidates.map((each) => each.id);
+    };
+
+    // reach the root and its descendants for reading, and nothing for writing
+    expect({ read: await reached("read"), write: await reached("write") }).toEqual({
+        read: ["a", "b", "c"],
+        write: [],
+    });
 });
 
 databaseTest(

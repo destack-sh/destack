@@ -40,7 +40,7 @@ import { accessRelationship } from "../relationship/table.ts";
 import { Relationship } from "../relationship/relationship.ts";
 import type { LinkSecret } from "../relationship/link.ts";
 import type { Creation } from "./authorization.ts";
-import { accessRole, OWNER_ROLE } from "../role/table.ts";
+import { accessRole, OWNER_ROLE, SHARE_ROLES } from "../role/table.ts";
 import { earliest, Access, type Related } from "./access.ts";
 import { TupleCondition } from "./condition.ts";
 import type { Decision, Explanation } from "./decision.ts";
@@ -269,7 +269,12 @@ export class Authorizer {
         now: number,
         environment: UuidEnvironment,
     ): RecordImage<typeof accessRelationship>[] {
-        return (creation.relationships ?? []).map((request) => {
+        return (creation.relationships ?? []).flatMap((request) => {
+            // leave role bindings to their scope's placement
+            if ("role" in request) {
+                return [];
+            }
+
             // validate each relation before encoding it
             this.validate({ object, ...request }, now);
             const relationship = {
@@ -281,11 +286,13 @@ export class Authorizer {
                 expiresAt: null,
             };
 
-            return {
-                ...Relationship.encode(relationship),
-                revision: 1,
-                ...Manager.values(null),
-            };
+            return [
+                {
+                    ...Relationship.encode(relationship),
+                    revision: 1,
+                    ...Manager.values(null),
+                },
+            ];
         });
     }
 
@@ -326,11 +333,19 @@ export class Authorizer {
                 `subject is invalid: wrong type for relation '${request.relation}'`,
             );
         }
-        // refuse a wildcard as a role's subject
-        else if (isRole && subject !== undefined && Subject.isWildcard(subject)) {
+        // refuse a wildcard as a role's subject, but a share role below owner on a public type
+        else if (
+            isRole &&
+            subject !== undefined &&
+            Subject.isWildcard(subject) &&
+            !(
+                policy.definition.roles?.isPublic === true &&
+                SHARE_ROLES.some((role) => role.id === request.role)
+            )
+        ) {
             throw AccessError.of(
                 "WILDCARD_ROLE_INVALID",
-                "role binding is invalid: a role cannot bind to a wildcard",
+                "role binding is invalid: only a share role on a public type binds to a wildcard",
             );
         }
         // refuse a link for a named subject
@@ -902,8 +917,12 @@ export class Authorizer {
             return false;
         }
 
-        // allow a caller whose scope chain grants the permission on the row's scope
-        if (access.has(permission) && TableMapping.scope(mapping, row) === access.scope) {
+        // allow a caller whose scope chain grants the permission on the row's scope, unless limited
+        if (
+            access.has(permission) &&
+            TableMapping.scope(mapping, row) === access.scope &&
+            (access.owns(permission) || !this.schema.isLimited(mapping, row))
+        ) {
             return true;
         }
 
@@ -1444,12 +1463,14 @@ export class Authorizer {
         const blocked = await this.#gate(snapshot, permission, mapping, found, access);
         const tree = await reader.tree(permission, found);
 
-        // read the names of the roles the tree binds
-        const ids = new Set(
-            Tree.flatten(tree).flatMap((tuple) =>
+        // read the names of the roles the tree binds and the roles giving the permission
+        const giving = access.roles(permission).toSorted();
+        const ids = new Set([
+            ...Tree.flatten(tree).flatMap((tuple) =>
                 tuple.path.filter((step) => step.kind === "role").map((step) => step.name),
             ),
-        );
+            ...giving,
+        ]);
         const rows = await snapshot.select(
             accessRole,
             ["id"],
@@ -1467,6 +1488,7 @@ export class Authorizer {
             ...(blocked === undefined ? {} : { gate: blocked }),
             tree: Tree.explain(tree, access, roles),
             paths: Tree.paths(tree, access, roles),
+            roles: giving.map((id) => present(roles.get(id), `the name of role '${id}'`)),
         };
     }
 

@@ -1,5 +1,4 @@
-import { PermissionReference } from "../declare/permission.ts";
-import { Role, type RolePermission } from "./role.ts";
+import { Role, RolePermission } from "./role.ts";
 
 /** What a role grants: all but reserved permissions, or those of it and its included roles. */
 export interface RoleGrant {
@@ -43,7 +42,7 @@ export const RoleGrant = {
                 // take its permissions, at once over on approval, and follow its inclusions
                 isOwner ||= next.id === Role.OWNER;
                 for (const permission of next.permissions) {
-                    const key = PermissionReference.key(permission);
+                    const key = RolePermission.reference(permission);
                     const known = permissions.get(key);
                     if (known === undefined || known.mode === "approval") {
                         permissions.set(key, permission);

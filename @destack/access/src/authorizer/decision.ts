@@ -137,6 +137,8 @@ export const Explanation = schema.object({
     tree: ExplanationNode,
     /** The paths that grant the permission to other subjects, without naming them. */
     paths: schema.array(schema.array(ExplanationStep)),
+    /** The names of the roles that give the permission on the object. */
+    roles: schema.array(schema.string()),
 });
 /** Whether and why a caller has a permission on one object. */
 export type Explanation = schema.Infer<typeof Explanation>;

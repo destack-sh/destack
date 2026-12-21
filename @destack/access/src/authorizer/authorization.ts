@@ -1,3 +1,4 @@
+import type { Identifier } from "@destack/schema";
 import {
     type Row,
     type RowImage,
@@ -38,10 +39,10 @@ type RelationshipFields = {
 /** The first relationships of a new object and the owners of a new scope. */
 export interface Creation {
     /** The relationships the object starts with. */
-    readonly relationships?: readonly {
-        readonly relation: string;
-        readonly subject: Subject;
-    }[];
+    readonly relationships?: readonly ({ readonly subject: Subject } & (
+        | { readonly relation: string }
+        | { readonly role: Identifier<"role"> }
+    ))[];
     /** The subject of a new scope's owner role, absent if its containing scopes' owners suffice. */
     readonly owner?: Subject;
 }
@@ -339,12 +340,16 @@ export class Authorization {
         }
         const context = this.context();
 
-        // require a local object, and place the owner's binding meanwhile
+        // require a local object, and place the owner's and the first roles' bindings meanwhile
+        const bound = [
+            ...(creation.owner === undefined
+                ? []
+                : [{ role: Role.OWNER, subject: creation.owner }]),
+            ...(creation.relationships ?? []).flatMap((each) => ("role" in each ? [each] : [])),
+        ];
         const [, owning] = await Promise.all([
             this.authorizer.chain.requireLocal(this.transaction, object),
-            creation.owner === undefined
-                ? []
-                : Role.binding(object, Role.OWNER, creation.owner, this).then((row) => [row]),
+            Promise.all(bound.map((each) => Role.binding(object, each.role, each.subject, this))),
         ]);
 
         // refuse a first subject set outside the object's scope chain, as a grant refuses it
@@ -466,7 +471,10 @@ export class Authorization {
                 isApproved: mode === "approval",
                 within: this.within,
             });
-            await this.authorizer.require(this.snapshot, held, object, access);
+            const concrete = held.flatMap((permission) =>
+                this.authorizer.schema.gives(permission, object),
+            );
+            await this.authorizer.require(this.snapshot, concrete, object, access);
         }
     }
 

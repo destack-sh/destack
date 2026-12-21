@@ -117,6 +117,15 @@ export const PolicyDescription = schema.object({
     grantedBy: AccessName.exactOptional(),
     /** Permissions owner roles leave out, granted only by expressions and listing roles. */
     reserved: schema.array(AccessName).exactOptional(),
+    /** The share roles the type takes, absent where it shares otherwise. */
+    roles: schema
+        .object({
+            /** Whether anyone and links may hold the roles below owner. */
+            isPublic: schema.boolean(),
+        })
+        .exactOptional(),
+    /** The objects that take only the roles bound on themselves, not their containers'. */
+    limit: Condition.schema.exactOptional(),
     /** The permissions that apply only after the authentication each requires. */
     elevated: schema.record(AccessName, Elevation.schema).exactOptional(),
     /** Permissions that stay available while the scope is suspended. */

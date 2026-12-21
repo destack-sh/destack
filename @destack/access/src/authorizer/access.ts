@@ -24,7 +24,7 @@ import { Grant } from "../grant/grant.ts";
 import { Relationship } from "../relationship/relationship.ts";
 import type { RoleBinding, accessRelationship } from "../relationship/table.ts";
 import { accessRole, accessRolePermission } from "../role/table.ts";
-import { Role } from "../role/role.ts";
+import { Role, RolePermission } from "../role/role.ts";
 import { RoleGrant } from "../role/grant.ts";
 import { Authority } from "./authority.ts";
 import { TupleCondition, type ConditionContext } from "./condition.ts";
@@ -32,6 +32,9 @@ import type { Gate } from "./decision.ts";
 import { Authorizer, type ResolveOptions } from "./authorizer.ts";
 import type { AuthorizerCache } from "./cache.ts";
 import { type FieldRelation, TableMapping } from "./mapping.ts";
+
+/** No roles, for reading bound roles outside any chain. */
+const NO_ROLES: RoleRows = { rows: [], permissions: [], relationships: [] };
 
 /** The permission key that lists the owner roles, granting every unreserved permission. */
 export const OWNING = "*";
@@ -137,7 +140,7 @@ export class Access {
             // index any other role under each permission it gives now
             else {
                 for (const permission of grant.permissions) {
-                    const key = PermissionReference.key(permission);
+                    const key = RolePermission.reference(permission);
                     // grant at once, or on approval when the decision assumes one
                     if (permission.mode !== "approval" || resolved.isApproved) {
                         roles.set(key, [...(roles.get(key) ?? []), role]);
@@ -453,7 +456,7 @@ export class Access {
         snapshot: Snapshot,
         subjects: readonly Subject[],
         context: ConditionContext,
-        authorizer: Pick<AccessSchema, "fields" | "memberships" | "implied" | "enclosed">,
+        authorizer: Pick<AccessSchema, "fields" | "memberships" | "implied" | "enclosed" | "sets">,
         chain: readonly ObjectReference[],
     ): Promise<{
         readonly subjects: Subject[];
@@ -487,8 +490,24 @@ export class Access {
                 bindings.set(binding.id, binding);
             }
 
+            // read the bound roles, each confined to its bindings as checks confine it
+            const roles =
+                bound.length === 0
+                    ? undefined
+                    : await Access.#readRoles(snapshot, NO_ROLES, bound, context);
+            const given = bound.flatMap((binding) => {
+                const grant = roles?.grants.get(binding.roleId);
+                const isConfined = roles?.confined.get(binding.roleId)?.has(binding.id) === true;
+
+                return grant === undefined || !isConfined
+                    ? []
+                    : authorizer
+                          .sets(grant, binding.object)
+                          .map((relation) => ({ ...binding.object, relation }));
+            });
+
             // note when each relationship of the frontier subjects next starts or stops applying
-            moments.push(...held.map((row) => TupleCondition.until(row, context)));
+            moments.push(...held.map((row) => TupleCondition.until(row, context)), roles?.until);
 
             // continue from each relationship's set and the permission sets it decides
             const next = [
@@ -505,6 +524,7 @@ export class Access {
                     );
                 }),
                 ...fielded.flat(),
+                ...given,
             ];
             frontier = Access.#expand(next, expanded, authorizer, chain);
         }
@@ -636,12 +656,23 @@ export class Access {
         return isGranting && (confined === undefined || confined.has(role.binding));
     }
 
+    /** List the roles giving a permission, through its name, a wildcard or ownership. */
+    roles(permission: PermissionReference): readonly string[] {
+        const listed = this.#keys(permission).flatMap((key) => this.#roles.get(key) ?? []);
+
+        return this.isReserved(permission) ? listed : [...listed, ...this.#owning];
+    }
+
+    /** List the keys roles give a permission under, with wildcards for an unreserved one. */
+    #keys(permission: PermissionReference): readonly string[] {
+        return this.#authorizer.schema.takesWildcards(permission)
+            ? RolePermission.references(permission)
+            : [PermissionReference.key(permission)];
+    }
+
     /** Report whether a role grants a permission, or is an owner role with every unreserved one. */
     #grants(permission: PermissionReference, roleId: string): boolean {
-        const listed = this.#roles.get(PermissionReference.key(permission)) ?? [];
-        const isOwning = !this.isReserved(permission) && this.#owning.includes(roleId);
-
-        return listed.includes(roleId) || isOwning;
+        return this.roles(permission).includes(roleId);
     }
 
     /** Read the gate a request fails on a row before grants: credential, elevation, suspension. */
@@ -854,7 +885,7 @@ export class Access {
 
     /** Report whether the scope's roles give a permission only on approval. */
     isWaiting(permission: PermissionReference): boolean {
-        return this.#waiting.has(PermissionReference.key(permission));
+        return this.#keys(permission).some((key) => this.#waiting.has(key));
     }
 
     /** Report whether the caller has a permission on every object in the chain. */
@@ -870,8 +901,28 @@ export class Access {
 
     /** Report whether the caller has a permission on the chain, by a role or as an owner. */
     has(permission: PermissionReference): boolean {
-        // check role bindings
-        const isBound = this.bindings.some(
+        return this.owns(permission) || this.#chained(permission);
+    }
+
+    /** Report whether the caller owns the chain for a permission, by an owner role or relation. */
+    owns(permission: PermissionReference): boolean {
+        // check owner role bindings, which give every unreserved permission
+        const isOwning = !this.isReserved(permission) && this.#chained(null);
+
+        // else check the scopes' owners
+        return (
+            isOwning ||
+            this.scopes.some((scope) => {
+                const owner = this.#authorizer.schema.owner(scope, permission);
+
+                return owner !== undefined && this.authority.isMember(owner);
+            })
+        );
+    }
+
+    /** Report whether a binding on a scope of the chain gives a permission, or owns it for null. */
+    #chained(permission: PermissionReference | null): boolean {
+        return this.bindings.some(
             (binding) =>
                 this.scopes.some(
                     (scope) =>
@@ -879,16 +930,6 @@ export class Access {
                         scope.type === binding.object.type &&
                         scope.packageId === binding.object.packageId,
                 ) && this.binds({ id: binding.roleId, binding: binding.id, permission }),
-        );
-
-        // else check ownership
-        return (
-            isBound ||
-            this.scopes.some((scope) => {
-                const owner = this.#authorizer.schema.owner(scope, permission);
-
-                return owner !== undefined && this.authority.isMember(owner);
-            })
         );
     }
 

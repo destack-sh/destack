@@ -765,8 +765,22 @@ test("explain grants", async () => {
         await explain(visitor),
         await explain({ ...visitor, linkSecrets: [linkDigest] }),
     ]).toEqual([
-        { permission: node.permission("read"), object, isAllowed: false, tree: tree(false), paths },
-        { permission: node.permission("read"), object, isAllowed: true, tree: tree(true), paths },
+        {
+            permission: node.permission("read"),
+            object,
+            isAllowed: false,
+            tree: tree(false),
+            paths,
+            roles: ["owner", "viewer", "commenter", "editor"],
+        },
+        {
+            permission: node.permission("read"),
+            object,
+            isAllowed: true,
+            tree: tree(true),
+            paths,
+            roles: ["owner", "viewer", "commenter", "editor"],
+        },
     ]);
 });
 

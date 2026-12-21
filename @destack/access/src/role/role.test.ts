@@ -19,6 +19,7 @@ import {
     type RelationshipRequest,
     Role,
     type RoleDeclaration,
+    RolePermission,
 } from "../index.ts";
 import { Authorizer } from "../authorizer.ts";
 import {
@@ -964,7 +965,7 @@ test("manage declared roles", async () => {
             await transaction
                 .update(accessRole)
                 .set({ detachedAt: 1 })
-                .where(eq(accessRole.name, "editor")),
+                .where(and(eq(accessRole.scope, place.id), eq(accessRole.name, "editor"))),
     );
     const changed = await direct("Edit nodes");
     const retaken = await declaring("Read nodes");
@@ -979,6 +980,24 @@ test("manage declared roles", async () => {
         changed: "done",
         retaken: ["CONFLICT", "ROLE_NAME_EXISTS", "role name already exists"],
     });
+});
+
+test("refuse a role giving a permission in every package", async () => {
+    // allow every type of one package, and refuse every package
+    const read = { packageId: node.definition.packageId, type: null, name: "read" };
+    const everywhere = { ...read, packageId: null };
+
+    expect([
+        await refusal(() => RolePermission.requireDistinct([read])),
+        await refusal(() => RolePermission.requireDistinct([everywhere])),
+    ]).toEqual([
+        "done",
+        [
+            "BAD_REQUEST",
+            "PERMISSION_INVALID",
+            "role permission '*.read' is invalid: name the package it gives it in",
+        ],
+    ]);
 });
 
 test("replace declared permissions", async () => {

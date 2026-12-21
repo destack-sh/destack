@@ -9,10 +9,23 @@ import { Manager } from "../manager/manager.ts";
 import { PERMISSION_MODES, PermissionReference } from "../declare/permission.ts";
 import { Relationship } from "../relationship/relationship.ts";
 import { accessRelationship } from "../relationship/table.ts";
-import { accessRole, accessRolePermission, OWNER_ROLE } from "./table.ts";
+import {
+    accessRole,
+    accessRolePermission,
+    COMMENTER_ROLE,
+    EDITOR_ROLE,
+    OWNER_ROLE,
+    PREDEFINED_ROLES,
+    type PredefinedRole,
+    VIEWER_ROLE,
+} from "./table.ts";
 
-/** The schema of a role permission: a permission, and how its uses run. */
+/** The schema of a role permission: a permission or a wildcard of one, and how its uses run. */
 const rolePermissionSchema = PermissionReference.extend({
+    /** The package declaring the permission, every package when null. */
+    packageId: PermissionReference.shape.packageId.nullable(),
+    /** The object type, every type of the package when null. */
+    type: PermissionReference.shape.type.nullable(),
     /** How each use runs: at once by default, or once the scope's managers approve it. */
     mode: schema.enum(PERMISSION_MODES).exactOptional(),
 });
@@ -21,23 +34,47 @@ export type RolePermission = schema.Infer<typeof rolePermissionSchema>;
 
 /** A permission a role grants, at once or on approval. */
 export const RolePermission = Object.assign(rolePermissionSchema, {
-    /** Refuse a list granting a permission twice, at once and on approval. */
+    /** Refuse a list granting a permission twice, or in every package. */
     requireDistinct(permissions: readonly RolePermission[]): void {
-        const keys = permissions.map((each) => PermissionReference.key(each));
+        // refuse a wildcard of every package
+        const wildcard = permissions.find((each) => each.packageId === null);
+        if (wildcard !== undefined) {
+            throw AccessError.of(
+                "PERMISSION_INVALID",
+                `role permission '*.${wildcard.name}' is invalid: name the package it gives it in`,
+            );
+        }
+
+        // refuse a permission given twice
+        const keys = permissions.map((each) => RolePermission.reference(each));
         const repeated = permissions.find(
             (each, index) => keys.indexOf(keys[index] ?? "") !== index,
         );
         if (repeated !== undefined) {
             throw AccessError.of(
                 "PERMISSION_INVALID",
-                `role permission '${repeated.type}.${repeated.name}' is invalid: a role grants it once`,
+                `role permission '${repeated.type ?? "*"}.${repeated.name}' is invalid: a role grants it once`,
             );
         }
     },
 
     /** Key a role permission by its permission and how its uses run. */
     key(permission: RolePermission): string {
-        return `${PermissionReference.key(permission)}@${permission.mode ?? "allowed"}`;
+        return `${RolePermission.reference(permission)}@${permission.mode ?? "allowed"}`;
+    },
+
+    /** Key the permission a role permission gives, a wildcard part as `*`. */
+    reference(permission: Pick<RolePermission, "packageId" | "type" | "name">): string {
+        return `${permission.packageId ?? "*"}:${permission.type ?? "*"}:${permission.name}`;
+    },
+
+    /** List the keys a permission matches: itself, its package's wildcard and every package's. */
+    references(permission: PermissionReference): readonly string[] {
+        return [
+            PermissionReference.key(permission),
+            RolePermission.reference({ ...permission, type: null }),
+            RolePermission.reference({ packageId: null, type: null, name: permission.name }),
+        ];
     },
 });
 
@@ -88,6 +125,17 @@ export const Role = {
 
     /** The owner role's identifier, the same in every scope and database. */
     OWNER: OWNER_ROLE.id,
+    /** The viewer role's identifier, the same in every database. */
+    VIEWER: VIEWER_ROLE.id,
+    /** The commenter role's identifier, the same in every database. */
+    COMMENTER: COMMENTER_ROLE.id,
+    /** The editor role's identifier, the same in every database. */
+    EDITOR: EDITOR_ROLE.id,
+
+    /** Find a predefined role by identifier, absent for a role a scope defines. */
+    predefined(id: string | null): PredefinedRole | undefined {
+        return PREDEFINED_ROLES.find((role) => role.id === id);
+    },
 
     /** Read one role of a scope as a transaction sees it. */
     async read(

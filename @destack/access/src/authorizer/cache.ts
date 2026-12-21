@@ -1,13 +1,10 @@
-import type { ObjectReference } from "@destack/sync";
 import { type LogPosition, type Select, type RecordImage, TABLE, type Table } from "@destack/db";
 import { type DatabaseConnection, ReadSet, type Snapshot } from "@destack/db/database";
 import { nth, zip } from "@destack/schema";
-import { accessRelationship } from "../relationship/table.ts";
+import type { accessRelationship } from "../relationship/table.ts";
 import type { accessRole, accessRolePermission } from "../role/table.ts";
 import type { Access } from "./access.ts";
-import type { Authority } from "./authority.ts";
 import type { Decision } from "./decision.ts";
-import { Lookup } from "./lookup.ts";
 
 /** The accesses cached per database: a few per active caller and scope, about 1 KB each. */
 const CACHED_ACCESSES = 4096;
@@ -17,9 +14,6 @@ const CACHED_DECISIONS = 8192;
 
 /** The scope role sets cached per database: one per active scope. */
 const CACHED_ROLES = 1024;
-
-/** The SQL name of the relationship table, whose version the cached bindings follow. */
-const RELATIONSHIPS = accessRelationship[TABLE].sqlName;
 
 /** A cached value with what its read touched, current while no change touches those reads. */
 interface CacheEntry<Value extends { readonly until?: number | undefined }> {
@@ -51,19 +45,7 @@ export type CacheAnswer = { readonly access: Access } | { readonly miss: CacheMi
 /** A decision cache's answer: a current decision, else why it has none. */
 export type DecisionCacheAnswer = { readonly decision: Decision } | { readonly miss: CacheMiss };
 
-/** The objects an authority's role bindings sit on, current while the relationship table stays. */
-interface BindingsEntry {
-    /** The objects, all past the bound, which calls reuse while the read runs. */
-    readonly objects: Promise<"all" | readonly ObjectReference[]>;
-    /** The relationship table's commit version before the read. */
-    readonly version: number;
-    /** The log position the read dates from, absent while the watch knew none. */
-    readonly position: LogPosition | undefined;
-    /** The rows the read scanned, added to each later call's reads. */
-    readonly reads: ReadSet;
-}
-
-/** The accesses, decisions and bindings resolved in one database, reused while current. */
+/** The accesses and decisions resolved in one database, reused while current. */
 export class AuthorizerCache {
     /** The resolved accesses by caller, scope and links, oldest first. */
     readonly #accesses = new Map<string, CacheEntry<Access>>();
@@ -79,8 +61,6 @@ export class AuthorizerCache {
             readonly until?: undefined;
         }>
     >();
-    /** The objects each authority's role bindings sit on, by authority. */
-    readonly #bindings = new WeakMap<Authority, BindingsEntry>();
 
     /** Read a cached access current at the snapshot, before its expiry, adding its reads. */
     async get(key: string, snapshot: Snapshot, now: number): Promise<CacheAnswer> {
@@ -338,65 +318,5 @@ export class AuthorizerCache {
         );
 
         return !changes.some((change) => reads.touches(change));
-    }
-
-    /** Read the objects this database's bindings to an authority sit on, cached until a commit. */
-    async bindings(
-        snapshot: Snapshot,
-        authority: Authority,
-    ): Promise<"all" | readonly ObjectReference[]> {
-        // read while the watch misses commits every time
-        const { commits } = snapshot.database.state;
-        commits.listen();
-        if (!commits.isComplete || !commits.isVersioned(RELATIONSHIPS)) {
-            return await Lookup.bindings(snapshot, authority);
-        }
-
-        // read every time in a snapshot that wrote relationships
-        const reads = new ReadSet();
-        reads.rows(accessRelationship, {});
-        if ((await snapshot.touched(reads)) !== undefined) {
-            return await Lookup.bindings(snapshot, authority);
-        }
-
-        // take a cached read no commit changed since, at the head or any later position in the same epoch
-        const known = this.#bindings.get(authority);
-        const version = nth(commits.versions([RELATIONSHIPS]), 0);
-        const isCurrent =
-            known?.version === version &&
-            (snapshot.position === undefined ||
-                (known.position !== undefined &&
-                    snapshot.position.log === known.position.log &&
-                    snapshot.position.epoch === known.position.epoch &&
-                    snapshot.position.sequence >= known.position.sequence));
-        if (known !== undefined && isCurrent) {
-            snapshot.reads?.add(known.reads);
-
-            return await known.objects;
-        }
-
-        // read past positions without overwriting the head cache unless the position is at the head
-        const head = commits.position;
-        const isAtHead =
-            snapshot.position === undefined ||
-            (head !== undefined &&
-                snapshot.position.log === head.log &&
-                snapshot.position.epoch === head.epoch &&
-                snapshot.position.sequence === head.sequence);
-        if (!isAtHead) {
-            return await Lookup.bindings(snapshot, authority);
-        }
-
-        // read it, which calls meanwhile reuse, and drop it from the cache when it fails
-        const objects = Lookup.bindings(snapshot, authority);
-        const entry = { objects, version, position: snapshot.position ?? head, reads };
-        this.#bindings.set(authority, entry);
-        objects.catch(() => {
-            if (this.#bindings.get(authority) === entry) {
-                this.#bindings.delete(authority);
-            }
-        });
-
-        return await objects;
     }
 }
