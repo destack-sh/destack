@@ -47,7 +47,7 @@ import {
     GridLayout,
 } from "../gallery/index.ts";
 import { useObjectNavigation } from "../object-chip/index.ts";
-import { ObjectGroupIcon } from "../object-group/index.ts";
+import { ObjectGroupIcon, ObjectGroupTitle } from "../object-group/index.ts";
 import {
     ObjectList,
     ObjectListGroupCheck,
@@ -712,7 +712,11 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                                         layout={query.layout()}
                                         group={group()}
                                     />
-                                    {label(group())}
+                                    <ObjectGroupTitle
+                                        object={object}
+                                        layout={query.layout()}
+                                        group={group()}
+                                    />
                                     <board.BoardColumnCount />
                                     <board.BoardColumnAdd />
                                 </board.BoardColumnHeader>
@@ -741,7 +745,11 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                                     layout={query.layout()}
                                     group={lane()}
                                 />
-                                {label(lane())}
+                                <ObjectGroupTitle
+                                    object={object}
+                                    layout={query.layout()}
+                                    group={lane()}
+                                />
                                 <board.BoardLaneCount />
                             </board.BoardLaneHeader>
                             <board.BoardLaneRow>

@@ -53,6 +53,7 @@ import {
 } from "../grid-list/index.ts";
 import { Icon } from "../icon/index.ts";
 import type { Scroll } from "../scroll-area/scroller.ts";
+import { ObjectGroupTitle } from "../object-group/index.ts";
 import { ObjectFieldValue, type ObjectFieldValueProperties, Value } from "../value-field/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { bandMarker } from "./marker.stylex.ts";
@@ -1019,7 +1020,15 @@ export function ObjectListGroupCheck(): JSX.Element {
 export function ObjectListGroupTitle(): JSX.Element {
     const heading = useHeading();
 
-    return <span role="columnheader">{heading.label}</span>;
+    return (
+        <span role="columnheader">
+            <ObjectGroupTitle
+                object={heading.state.object}
+                layout={heading.state.layout}
+                group={heading.group}
+            />
+        </span>
+    );
 }
 
 /** Render how many objects a group has. */

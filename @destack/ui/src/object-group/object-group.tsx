@@ -1,11 +1,12 @@
 import { Choice, type ObjectGroup, type ObjectType, type Layout } from "@destack/object";
 import { schema } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 import { type JSX, Show, useActionContext, useLocale } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
-import { ObjectAvatar } from "../avatar/index.ts";
+import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
 
-/** The properties of a group's icon. */
-export interface ObjectGroupIconProperties {
+/** The properties of a group's icon or title. */
+export interface ObjectGroupProperties {
     /** The type of the objects. */
     readonly object: ObjectType;
     /** The layout. */
@@ -14,31 +15,53 @@ export interface ObjectGroupIconProperties {
     readonly group: ObjectGroup;
 }
 
-/** Render the icon of a group's value: a referenced object's avatar, or the value's icon. */
-export function ObjectGroupIcon(properties: ObjectGroupIconProperties): JSX.Element {
-    // read the group's referenced object, none for a value of the field
+/** Render the icon of a group's value: its object's avatar, or the value's icon. */
+export function ObjectGroupIcon(properties: ObjectGroupProperties): JSX.Element {
+    // read the value as the layout shows it
     const locale = useLocale();
     const context = useActionContext();
     const choice = () =>
         Choice.group(properties.object, properties.layout, properties.group, context(), locale());
-    const referenced = () => {
-        const { object: row, by } = properties.group;
-        const target =
-            by === null
-                ? undefined
-                : properties.object.grouping(properties.layout, by).field.target?.();
-
-        return row === undefined || target === undefined
-            ? null
-            : target.reference(
-                  schema.string().parse(row["scope"]),
-                  schema.string().parse(row["id"]),
-              );
-    };
 
     return (
-        <Show when={referenced()} fallback={<ChoiceIcon choice={choice()} />}>
+        <Show when={referenceOf(properties)} fallback={<ChoiceIcon choice={choice()} />}>
             {(reference) => <ObjectAvatar reference={reference()} size="sm" />}
         </Show>
     );
+}
+
+/** Render the title of a group's value: its object's title, or the value's. */
+export function ObjectGroupTitle(properties: ObjectGroupProperties): JSX.Element {
+    // read the value as the layout shows it
+    const locale = useLocale();
+    const context = useActionContext();
+    const choice = () =>
+        Choice.group(properties.object, properties.layout, properties.group, context(), locale());
+
+    return (
+        <Show when={referenceOf(properties)} fallback={<>{choice().title}</>}>
+            {(reference) => <ObjectTitle reference={reference()} />}
+        </Show>
+    );
+}
+
+/** Read the object or person a group's value refers to, null for a value of the field. */
+function referenceOf(properties: ObjectGroupProperties): ObjectReference | null {
+    // read no reference without a value
+    const { object: row, by, value, rows } = properties.group;
+    if (by === null || value === null) {
+        return null;
+    }
+
+    // read the listed object, else the person its first row refers to
+    const { field } = properties.object.grouping(properties.layout, by);
+    const target = field.target?.();
+    if (row !== undefined && target !== undefined) {
+        return target.reference(
+            schema.string().parse(row["scope"]),
+            schema.string().parse(row["id"]),
+        );
+    }
+
+    return ObjectReference.safeParse(rows[0]?.[by]).data ?? null;
 }
