@@ -1,7 +1,8 @@
 import type { ObjectAppearance } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
-import { type Accessor, createEffect, createMemo, useContext } from "solid-js";
+import { type Accessor, createMemo, useContext } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import { ShellContext } from "../frame/shell.tsx";
 import { useEnvironment, useMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";

@@ -7,7 +7,8 @@ import {
 } from "@destack/object";
 import { JsonValue, mapValues } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { type Accessor, createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { type Accessor, createMemo, createSignal, untrack } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import { useActions } from "./action.ts";
 import { useLocale } from "./locale.ts";
 

@@ -18,7 +18,6 @@ import {
     type Accessor,
     type Component,
     createComponent,
-    createEffect,
     createMemo,
     onCleanup,
     onSettled,
@@ -26,6 +25,7 @@ import {
     createContext,
     useContext,
 } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import type { View } from "../declare/view.ts";
 import { ViewBoundary } from "../page/mount.ts";
 import { onBrowser } from "../solid/browser.ts";

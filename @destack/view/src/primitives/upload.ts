@@ -1,5 +1,6 @@
 import { isServer } from "@solidjs/web";
-import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js";
+import { type Accessor, createSignal, onCleanup } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import { TRANSPARENT } from "./utils.ts";
 
 /** The most files read of dropped folders, more than a project and fewer than a disk. */

@@ -1,6 +1,7 @@
 import { testWorld } from "../test/browser.ts";
 import { expect, test } from "@destack/test";
-import { createEffect, createRoot, createSignal, flush } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import {
     createScheduled,
     debounce,

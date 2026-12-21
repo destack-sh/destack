@@ -1,5 +1,6 @@
 import { expect, test } from "@destack/test";
-import { createRoot, createSignal, createEffect, flush } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import {
     createDerivedStaticStore,
     createHydratableStaticStore,

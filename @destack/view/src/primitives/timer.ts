@@ -2,13 +2,13 @@ import type { Clock } from "@destack/environment";
 import { isServer } from "@solidjs/web";
 import {
     type Accessor,
-    createEffect,
     createMemo,
     createSignal,
     type MemoOptions,
     onCleanup,
     untrack,
 } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import { useEnvironment } from "../page/context.ts";
 import { TRANSPARENT } from "./utils.ts";
 

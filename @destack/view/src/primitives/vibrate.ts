@@ -1,5 +1,6 @@
 import type { Clock } from "@destack/environment";
-import { type Accessor, createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import { type Accessor, createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import { useEnvironment } from "../page/context.ts";
 import { access, type MaybeAccessor } from "./utils.ts";
 

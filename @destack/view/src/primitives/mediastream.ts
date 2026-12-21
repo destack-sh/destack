@@ -1,13 +1,7 @@
 import { isServer } from "@solidjs/web";
 import { createRAF } from "./raf.ts";
-import {
-    type Accessor,
-    createEffect,
-    createMemo,
-    createSignal,
-    onCleanup,
-    untrack,
-} from "solid-js";
+import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import { access, type FalsyValue, type MaybeAccessor, TRANSPARENT } from "./utils.ts";
 
 /** Where a stream comes from: a device, constraints, an accessor of either, or nothing. */

@@ -1,5 +1,6 @@
 import { isServer } from "@solidjs/web";
-import { type Accessor, createEffect, getOwner, onCleanup, isHydrating } from "solid-js";
+import { type Accessor, getOwner, onCleanup, isHydrating } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import {
     access,
     asArray,

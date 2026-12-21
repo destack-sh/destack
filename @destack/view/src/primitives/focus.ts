@@ -1,5 +1,6 @@
 import { isServer } from "@solidjs/web";
-import { type Accessor, createEffect, onSettled } from "solid-js";
+import { type Accessor, onSettled } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import { createEventListener, makeEventListener } from "./event-listener.ts";
 import { isEditableTarget } from "./keyboard.ts";
 import { access, createHydratableSignal, type FalsyValue, type MaybeAccessor } from "./utils.ts";

@@ -1,5 +1,6 @@
 import { isServer } from "@solidjs/web";
-import { createEffect, onCleanup } from "solid-js";
+import { onCleanup } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import { type MaybeAccessor, TRANSPARENT } from "../primitives/utils.ts";
 
 /** Ask the person to confirm before leaving the page, until the returned function is called. */
