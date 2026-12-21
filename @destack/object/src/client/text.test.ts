@@ -1393,6 +1393,55 @@ test("replace an emoji whole, refusing a run the text has", async () => {
     ]);
 });
 
+test("splice passages of a body", async () => {
+    // splice a bold word, then append a line
+    const world = testSimulation().environment("test");
+    const { connect } = await serveDocuments(world);
+    const alice = connect(users.alice);
+    const created = await alice.document.create({
+        spaceId,
+        title: "Plan",
+        body: [{ text: "plan the trip, then the trip back" }],
+    });
+    await alice.document.splice({
+        spaceId,
+        id: created.id,
+        field: "body",
+        find: "trip back",
+        text: [{ text: "long", marks: { bold: true } }, { text: " walk back" }],
+        run: "s",
+    });
+    await alice.document.splice({
+        spaceId,
+        id: created.id,
+        field: "body",
+        text: [{ text: "!" }],
+        run: "t",
+    });
+    const spliced = (await alice.document.get({ scope: spaceId, id: created.id })).body;
+
+    // splice a passage the body reads twice
+    const twice = await refusal(
+        alice.document.splice({
+            spaceId,
+            id: created.id,
+            field: "body",
+            find: "the",
+            text: [{ text: "a" }],
+            run: "u",
+        }),
+    );
+
+    expect([spliced, twice]).toEqual([
+        [
+            { text: "plan the trip, then the " },
+            { text: "long", marks: { bold: true } },
+            { text: " walk back!" },
+        ],
+        ["BAD_REQUEST", "TEXT_EDIT_INVALID", "passage is invalid: found more than once"],
+    ]);
+});
+
 test("stamp the revision of a changed text alone", async () => {
     // create a body, replace it, then replace it with the same text
     const world = testSimulation().environment("test");

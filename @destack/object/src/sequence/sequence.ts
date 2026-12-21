@@ -749,6 +749,47 @@ export class TextSequence {
         return [...content, ...marks];
     }
 
+    /** Replace the passage reading `find` by spans, else append them. */
+    splice(
+        find: string | undefined,
+        spans: readonly TextSpan[],
+        schema: TextSchema,
+        run: string,
+    ): TextEdit[] {
+        // read the text with a line break for each block
+        const current = elementsOf(this.spans(schema));
+        const read = current
+            .map(({ value }) => (typeof value === "string" ? value : TextNode.line(value)))
+            .join("");
+
+        // find the one passage, else append
+        const from = find === undefined ? current.length : read.indexOf(find);
+        const to = find === undefined ? current.length : from + find.length;
+
+        // refuse a passage the text lacks
+        if (find !== undefined && (find.length === 0 || from === -1)) {
+            throw ObjectError.of("TEXT_EDIT_INVALID", "passage is invalid: not found");
+        }
+        // refuse a passage the text has more than once
+        else if (find !== undefined && read.includes(find, from + 1)) {
+            throw ObjectError.of("TEXT_EDIT_INVALID", "passage is invalid: found more than once");
+        }
+
+        // drop a leading block inside a passage
+        const inserted = elementsOf(spans);
+        const [first] = inserted;
+        const start = current[from]?.value;
+        const isInside =
+            find !== undefined && !(typeof start === "object" && TextNode.isBlock(start));
+        const isOpening = typeof first?.value === "object" && TextNode.isBlock(first.value);
+        const written = isInside && isOpening ? inserted.slice(1) : inserted;
+
+        // replace the whole text by the spliced one
+        const target = [...current.slice(0, from), ...written, ...current.slice(to)];
+
+        return this.replace(spansOf(target), schema, run);
+    }
+
     /** Decide whether an insertion names elements its run already has here. */
     isRepeating(insert: Extract<TextEdit, { readonly insert: unknown }>): boolean {
         const end = insert.start + TextChange.inserted(insert);
@@ -1685,6 +1726,34 @@ function elementsOf(spans: readonly TextSpan[]): SpanElement[] {
             ? span.text.split("").map((value) => ({ value, marks: span.marks ?? {} }))
             : [{ value: span.node, marks: {} }],
     );
+}
+
+/** Join elements into spans of equal marks. */
+function spansOf(elements: readonly SpanElement[]): TextSpan[] {
+    const spans: TextSpan[] = [];
+    for (const { value, marks } of elements) {
+        const last = spans.at(-1);
+
+        // extend a stretch with the same marks
+        if (
+            typeof value === "string" &&
+            last !== undefined &&
+            "text" in last &&
+            JsonValue.equals(last.marks ?? {}, marks)
+        ) {
+            spans[spans.length - 1] = { ...last, text: last.text + value };
+        }
+        // start a stretch
+        else if (typeof value === "string") {
+            spans.push(Object.keys(marks).length === 0 ? { text: value } : { text: value, marks });
+        }
+        // write a node
+        else {
+            spans.push({ node: value });
+        }
+    }
+
+    return spans;
 }
 
 /** Tell whether two elements are the same character or node, whatever their marks. */

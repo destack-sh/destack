@@ -786,6 +786,88 @@ test("replace a text by its new spans with the fewest edits", () => {
     ]);
 });
 
+/** Splice spans into a text. */
+function spliced(
+    from: TextSequence,
+    find: string | undefined,
+    spans: TextSpan[],
+    run: string,
+): TextSequence {
+    return from.splice(find, spans, SCHEMA, run).reduce((text, change) => text.apply(change), from);
+}
+
+test("splice spans in place of one passage, else at the end", () => {
+    // splice inside, across and after two paragraphs
+    const paragraph = { node: { type: "paragraph", value: null, depth: 0 } };
+    const start = spliced(
+        new TextSequence(),
+        undefined,
+        [paragraph, { text: "plan the trip" }, paragraph, { text: "pack light" }],
+        "a",
+    );
+    const inside = spliced(
+        start,
+        "the trip",
+        [paragraph, { text: "a ", marks: { bold: true } }, { text: "walk" }],
+        "b",
+    );
+    const across = spliced(inside, "walk\npack", [paragraph, { text: "walk and pack" }], "c");
+    const appended = spliced(across, undefined, [paragraph, { text: "rest" }], "d");
+
+    expect([inside, across, appended].map((text) => text.spans(SCHEMA))).toEqual([
+        [
+            paragraph,
+            { text: "plan " },
+            { text: "a ", marks: { bold: true } },
+            { text: "walk" },
+            paragraph,
+            { text: "pack light" },
+        ],
+        [
+            paragraph,
+            { text: "plan " },
+            { text: "a ", marks: { bold: true } },
+            { text: "walk and pack light" },
+        ],
+        [
+            paragraph,
+            { text: "plan " },
+            { text: "a ", marks: { bold: true } },
+            { text: "walk and pack light" },
+            paragraph,
+            { text: "rest" },
+        ],
+    ]);
+});
+
+test("splice a passage over a mention, removing it", () => {
+    // splice over a mention
+    const mention = { node: { type: "mention", value: "ada" } };
+    const text = spliced(
+        new TextSequence(),
+        undefined,
+        [{ text: "ask " }, mention, { text: " now" }],
+        "a",
+    );
+    const later = spliced(text, "ask \uFFFC now", [{ text: "ask later" }], "b");
+
+    expect(later.spans(SCHEMA)).toEqual([{ text: "ask later" }]);
+});
+
+test("refuse a passage found nowhere or more than once", () => {
+    // splice into a text that reads "go" twice
+    const text = new TextSequence()
+        .replace([{ text: "go, go" }], SCHEMA, "a")
+        .reduce((sequence, change) => sequence.apply(change), new TextSequence());
+
+    expect(() => text.splice("stop", [{ text: "x" }], SCHEMA, "b")).toThrow(
+        "passage is invalid: not found",
+    );
+    expect(() => text.splice("go", [{ text: "x" }], SCHEMA, "b")).toThrow(
+        "passage is invalid: found more than once",
+    );
+});
+
 test("refuse a mark the schema disallows", () => {
     // replace a text with a mark type no schema declares
     expect(() =>

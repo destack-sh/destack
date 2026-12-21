@@ -29,6 +29,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "Es kann sich gerade nicht ändern."
         },
+        "12a74935syoqo": {
+            "source": "Splice text",
+            "context": "action",
+            "locations": ["src/trait/text.ts"],
+            "translation": "Textstelle ersetzen"
+        },
         "12uv65jbnzmgm": {
             "source": [".input {$count :number}", ".match $count", "one {{proof}}", "* {{proofs}}"],
             "locations": ["src/access/proof.ts"],

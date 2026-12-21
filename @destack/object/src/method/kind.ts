@@ -30,6 +30,7 @@ export const METHOD_KINDS = [
     "undo",
     "edit",
     "replace",
+    "splice",
     "contains",
     "copy",
     "series",
@@ -54,6 +55,7 @@ export type TargetKind =
     | "transition"
     | "edit"
     | "replace"
+    | "splice"
     | "contains"
     | "series"
     | "copy"
@@ -87,6 +89,7 @@ export const KIND_ICONS: Readonly<Record<MethodKind, IconName>> = {
     undo: "undo-2",
     edit: "pencil",
     replace: "replace",
+    splice: "text-cursor-input",
     contains: "search",
     copy: "copy",
     series: "chart-line",
