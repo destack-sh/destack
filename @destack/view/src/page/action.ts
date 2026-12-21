@@ -2650,6 +2650,13 @@ export class ActionRegistry {
         run: ActionRun,
         next: ObjectReference | null,
     ): Promise<void> {
+        // log the success with the object it enters
+        this.#telemetry?.log.info("destack.action.succeeded", {
+            "destack.action.key": DeclarationReference.key(run.action.reference),
+            "destack.action.next": next === null ? "" : ObjectReference.key(next),
+            "destack.action.reports": this.#reports.length,
+        });
+
         // tell it at once off a page
         const report = () => this.#reports.at(-1)?.({ ...change, kind: "succeeded", run, next });
         const environment = this.#environment;
