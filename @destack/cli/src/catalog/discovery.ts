@@ -30,6 +30,7 @@ import { type ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import { principal } from "@destack/access";
 import type { DeviceClient } from "@destack/object/device";
 import installationPackage from "@destack/installation/package";
+import { KERNEL_TYPES } from "@destack/installation/stack";
 import { Setting, SETTING_KIND } from "@destack/setting";
 
 import type { CommandContext } from "../command/context.ts";
@@ -50,10 +51,11 @@ const BUILT_IN_PACKAGES: readonly Package[] = [
     objectPackage,
 ];
 
-/** The types of the built-in packages, declared without asking a store. */
-const BUILT_IN_TYPES: readonly ObjectType[] = BUILT_IN_PACKAGES.flatMap((handle) =>
-    Object.values(handle.objects),
-).filter((type): type is ObjectType => type instanceof ObjectType);
+/** The types of the built-in packages and the kernel, declared without asking a store. */
+const BUILT_IN_TYPES: readonly ObjectType[] = [
+    ...BUILT_IN_PACKAGES.flatMap((handle) => Object.values(handle.objects)),
+    ...KERNEL_TYPES,
+].filter((type): type is ObjectType => type instanceof ObjectType);
 
 /** The package each store read over the network describes itself at: one of its scope's own. */
 const DESCRIBING = {
