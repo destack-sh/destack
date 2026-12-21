@@ -73,6 +73,28 @@ test("describe failures", () => {
     ]);
 });
 
+test("describe a failure's attributes with its server's trace", () => {
+    const failure = Failure.http("INTERNAL_SERVER_ERROR", "internal server error");
+
+    // expect the trace only where a failure has one
+    expect([
+        Failure.attributes({ ...failure, data: { traceId: "01a2963e7fc4299aac5b363e7b168a15" } }),
+        Failure.attributes(failure),
+    ]).toEqual([
+        {
+            "error.type": "INTERNAL_SERVER_ERROR",
+            "destack.error.reason": "INTERNAL_SERVER_ERROR",
+            "error.message": "internal server error",
+            "destack.error.trace": "01a2963e7fc4299aac5b363e7b168a15",
+        },
+        {
+            "error.type": "INTERNAL_SERVER_ERROR",
+            "destack.error.reason": "INTERNAL_SERVER_ERROR",
+            "error.message": "internal server error",
+        },
+    ]);
+});
+
 test("roundtrip failures", () => {
     const failure: Failure = {
         code: "CONFLICT",
