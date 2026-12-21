@@ -448,6 +448,29 @@ export const Relationship = {
         });
     },
 
+    /** Find a subject's relationship on an object through a role or one of the relations. */
+    async held(
+        request: {
+            readonly object: ObjectReference;
+            readonly subject: Subject;
+            readonly relations: readonly string[];
+        },
+        authorization: Authorization,
+    ): Promise<Relationship | undefined> {
+        // read the subject's rows on the object, a link apart
+        const rows = await authorization.transaction.read(accessRelationship).findMany({
+            where: { object: request.object, subject: request.subject },
+        });
+        const row = rows.find(
+            (each) =>
+                each.link === null &&
+                (each.roleId !== null ||
+                    (each.relation !== null && request.relations.includes(each.relation))),
+        );
+
+        return row === undefined ? undefined : Relationship.decode(row);
+    },
+
     /** Replace an object's relationship, keeping its link while it shares with anyone. */
     change(
         id: string,
