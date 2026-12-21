@@ -190,7 +190,7 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
     // follow the object's relationships through roles
     const locale = useLocale();
     const actions = useActions();
-    const client = useClient({ relationship });
+    const client = useClient({ relationship, shared: properties.object });
     const reference = () => properties.object.reference(properties.row.scope, properties.row.id);
     const rows = useQuery(() =>
         client.relationship.findMany({ where: { objectKey: ObjectReference.key(reference()) } }),
