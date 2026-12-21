@@ -19,7 +19,11 @@ const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js$/u;
 export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 4, oldest: 4 });
 
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
-export const LINK_CACHE_KEY = 19;
+export const LINK_CACHE_KEY = 20;
+
+/** A pure re-export facade chunk with no top-level state, safe to inline into a host module. */
+const REEXPORT_FACADE =
+    /^(?:export\s*(?:\*|\{[^}]*\})\s*from\s*["']\.\/[0-9a-f]{64}\.js["'];?\s*)+$/u;
 
 /** The runtimes whose code links into bundles. */
 export const BUNDLE_RUNTIMES = ["browser", "workerd"] as const;
@@ -562,7 +566,7 @@ export class BuildBundle {
     has(path: string): boolean {
         // answer a host module
         if (BuildBundle.isHostModule(path)) {
-            return this.#hostModule(path) !== undefined;
+            return this.#hostSpecifier(path) !== undefined;
         }
 
         // answer an asset by its path
@@ -579,11 +583,13 @@ export class BuildBundle {
     file(path: string): Promise<Uint8Array<ArrayBuffer>> | undefined {
         // write a host module
         if (BuildBundle.isHostModule(path)) {
-            const module = this.#hostModule(path);
+            const specifier = this.#hostSpecifier(path);
 
-            return module === undefined
+            return specifier === undefined
                 ? undefined
-                : Promise.resolve(new TextEncoder().encode(module));
+                : this.#hostModule(path, specifier).then((module) =>
+                      new TextEncoder().encode(module),
+                  );
         }
 
         // find the file's blob: an asset's, or a chunk's code
@@ -595,19 +601,22 @@ export class BuildBundle {
         return blob === undefined ? undefined : this.#blob(blob);
     }
 
-    /** Write the module that re-exports an export at its host path, absent for none. */
-    #hostModule(path: string): string | undefined {
-        // find the export whose host path this is
-        const specifier = [...this.exports.keys()].find(
-            (each) => BuildBundle.hostModule(each) === path,
-        );
-        if (specifier === undefined) {
-            return undefined;
-        }
+    /** Find the export specifier whose host path matches a bundle path, absent for none. */
+    #hostSpecifier(path: string): string | undefined {
+        return [...this.exports.keys()].find((each) => BuildBundle.hostModule(each) === path);
+    }
 
-        // re-export its chunk's names from the bundle's root, where the chunks lie
+    /** Write the module re-exporting an export at its host path, inlining pure facades. */
+    async #hostModule(path: string, specifier: string): Promise<string> {
+        // inline a pure re-export facade so browsers skip the second-hop chunk request
         const exported = present(this.exports.get(specifier), `export '${specifier}'`);
         const root = "../".repeat(path.split("/").length - 1);
+        const code = await this.code(exported.chunk);
+        if (REEXPORT_FACADE.test(code)) {
+            return code.replaceAll(/(from\s*["'])\.\//gu, `$1${root}`);
+        }
+
+        // otherwise re-export its chunk's names from the bundle's root, where the chunks lie
         const from = JSON.stringify(`${root}${exported.chunk}.js`);
         const isDefault = exported.names.includes("default");
 
@@ -760,7 +769,7 @@ export class BuildBundle {
         // write each host module beside them
         for (const specifier of reachedHost) {
             const path = BuildBundle.hostModule(specifier);
-            modules.set(path, present(this.#host().#hostModule(path), `host module '${path}'`));
+            modules.set(path, await this.#host().#hostModule(path, specifier));
         }
 
         return modules;
