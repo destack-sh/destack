@@ -24,6 +24,7 @@ import { isFocusFree } from "@destack/view/primitives/focus";
 import { debounce } from "@destack/view/primitives/scheduled";
 import { color } from "@destack/theme/tokens.stylex";
 import { TextEditor, TextEditorContent, useTextEditor } from "../text-editor/index.ts";
+import { headerMarker } from "../header/marker.stylex.ts";
 
 /** How long typing pauses before a title writes, past the ~200 ms between keys of steady typing. */
 const TITLE_PAUSE = 500;
@@ -35,8 +36,16 @@ const styles = style.create({
         color: color.mutedForeground,
     },
 
-    // write the title in its heading's type
+    // write the title in its heading's type, on one clipped line within a header
     content: {
+        whiteSpace: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "pre",
+        },
+        overflow: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "hidden",
+        },
         fontFamily: "inherit",
         fontSize: "inherit",
         fontWeight: "inherit",
