@@ -137,6 +137,8 @@ export interface DeviceOptions {
     readonly universe: string;
     /** The migrated SQLite templates by migration stamp, reused across open memory replicas. */
     readonly templates?: Map<string, Promise<Uint8Array>>;
+    /** This computer's record when already fetched by the caller. */
+    readonly computer?: Awaited<ReturnType<Loopback["computer"]>>;
 }
 
 /** This computer's device: its identity, local objects, people's credentials and client verbs. */
@@ -185,6 +187,8 @@ export class ComputerDevice<
         this.#fetch = (request) => options.environment.network.fetch(request);
         this.environment = options.environment;
         this.#templates = options.templates;
+        this.#computer =
+            options.computer === undefined ? undefined : Promise.resolve(options.computer);
         this.issuer = new Issuer(
             UniverseOrigin.issuer(options.universe),
             this.#fetch,
@@ -199,10 +203,16 @@ export class ComputerDevice<
     /** Open this release channel's device in an environment, as a client of its machine. */
     static current(
         environment: Environment<"files" | "process" | "host" | "server">,
+        recorded?: Awaited<ReturnType<Loopback["computer"]>>,
     ): Promise<ComputerDevice<LoopbackCredential>> {
         const home = MachineHome.current(environment);
 
-        return ComputerDevice.open({ home: home.directory, environment, universe: home.universe });
+        return ComputerDevice.open({
+            home: home.directory,
+            environment,
+            universe: home.universe,
+            ...(recorded === undefined ? {} : { computer: recorded }),
+        });
     }
 
     /** Create the device and its local objects at the machine's first start, with the keychain. */

@@ -118,13 +118,13 @@ export class MachineProcess {
         }
     }
 
-    /** Start a program as a detached machine, waiting until it serves or the signal aborts. */
+    /** Start a detached machine, returning its computer record when already running. */
     start(
         signal: AbortSignal,
         program = this.environment.process.script,
         executable = this.environment.process.executable,
         isStandalone = this.environment.process.runtime.isStandalone,
-    ): Promise<void> {
+    ): Promise<Awaited<ReturnType<Loopback["computer"]>> | undefined> {
         return this.#scope.span("destack.machine.launch", {}, () =>
             this.#start(program, executable, isStandalone, signal),
         );
@@ -136,19 +136,20 @@ export class MachineProcess {
         executable: string,
         isStandalone: boolean,
         signal: AbortSignal,
-    ): Promise<void> {
+    ): Promise<Awaited<ReturnType<Loopback["computer"]>> | undefined> {
         // reuse an authenticated machine of this version that is already running
-        if ((await this.#version(signal)) === VERSION) {
-            return;
+        const current = await this.#running(signal);
+        if (current?.version === VERSION) {
+            return current;
         }
 
         // recheck once the startup lock is ours
         await using _startup = await this.#startup(signal);
-        const running = await this.#version(signal);
+        const running = await this.#running(signal);
 
         // reuse a machine of this version
-        if (running === VERSION) {
-            return;
+        if (running?.version === VERSION) {
+            return running;
         }
         // stop a machine of another version
         else if (running !== undefined) {
@@ -168,6 +169,8 @@ export class MachineProcess {
         else {
             await this.#launch(isStandalone ? undefined : program, executable, signal);
         }
+
+        return undefined;
     }
 
     /** Stop a running machine and start one in its place, one launch at a time. */
@@ -178,7 +181,7 @@ export class MachineProcess {
     ): Promise<void> {
         // stop the running machine once the startup lock is ours
         await using _startup = await this.#startup(signal);
-        if ((await this.#version(signal)) !== undefined) {
+        if ((await this.#running(signal)) !== undefined) {
             await this.stop();
         }
 
@@ -406,10 +409,12 @@ export class MachineProcess {
         );
     }
 
-    /** Read the version of the machine that answers, absent for a stopped machine. */
-    async #version(signal: AbortSignal): Promise<string | undefined> {
+    /** Read the record of the machine that answers, absent for a stopped machine. */
+    async #running(
+        signal: AbortSignal,
+    ): Promise<Awaited<ReturnType<Loopback["computer"]>> | undefined> {
         try {
-            return (await this.loopback.computer(signal)).version;
+            return await this.loopback.computer(signal);
         } catch (error) {
             if (!MachineProcess.isUnavailable(error)) {
                 throw error;
