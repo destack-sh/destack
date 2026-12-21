@@ -2,10 +2,10 @@
     "package": "package-01a0c80b-614f-73ef-ba8b-b65e3579f3d0",
     "locale": "es",
     "messages": {
-        "24x5e6y5npjzp": {
-            "source": "Bytes kept in databases, averaged over the month.",
+        "22z7dpckaaef0": {
+            "source": "Bytes in buckets, averaged over the month.",
             "locations": ["src/meter/resource.ts"],
-            "translation": "Bytes guardados en bases de datos, promediados en el mes."
+            "translation": "Bytes en buckets, promediados durante el mes."
         },
         "25enm5llw6b4r": {
             "source": "CPU time spent, in milliseconds.",
@@ -22,15 +22,10 @@
             "locations": ["src/meter/resource.ts"],
             "translation": "Segundos que una máquina dedicada permanece activa."
         },
-        "30hrywghe3ijw": {
-            "source": "Bytes kept in buckets, averaged over the month.",
+        "31pf2v7r8q4n7": {
+            "source": "Memory used while apps run, in GB-seconds.",
             "locations": ["src/meter/resource.ts"],
-            "translation": "Bytes guardados en buckets, promediados en el mes."
-        },
-        "3byfawmefbp1k": {
-            "source": "Memory held while installations are awake, in GB-seconds.",
-            "locations": ["src/meter/resource.ts"],
-            "translation": "Memoria ocupada mientras las instalaciones están activas, en GB-segundos."
+            "translation": "Memoria usada mientras se ejecutan las apps, en GB-segundos."
         },
         "6s54cg1z21mp": {
             "source": "Bytes received into and sent out of the machine's network.",
@@ -51,6 +46,11 @@
             "source": "Bucket reads and writes, lists counting as writes.",
             "locations": ["src/meter/resource.ts"],
             "translation": "Lecturas y escrituras en buckets; los listados cuentan como escrituras."
+        },
+        "wfevj33ox8at": {
+            "source": "Bytes in databases, averaged over the month.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Bytes en bases de datos, promediados durante el mes."
         }
     }
 }

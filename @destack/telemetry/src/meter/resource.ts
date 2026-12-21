@@ -20,7 +20,7 @@ export const computeTime = defineMeter({
 /** The memory a space's installations hold while awake, in GB-seconds. */
 export const computeUsage = defineMeter({
     name: "compute.usage",
-    description: t`Memory held while installations are awake, in GB-seconds.`,
+    description: t`Memory used while apps run, in GB-seconds.`,
     aggregation: "sum",
     unit: "GB-second",
     attributes: {},
@@ -38,7 +38,7 @@ export const computeOperation = defineMeter({
 /** The bytes a space keeps in its databases, averaged over the month. */
 export const databaseUsage = defineMeter({
     name: "database.usage",
-    description: t`Bytes kept in databases, averaged over the month.`,
+    description: t`Bytes in databases, averaged over the month.`,
     aggregation: "average",
     unit: "byte",
     attributes: {},
@@ -56,7 +56,7 @@ export const databaseOperation = defineMeter({
 /** The bytes a space keeps in its buckets, telemetry segments included, averaged over the month. */
 export const bucketUsage = defineMeter({
     name: "bucket.usage",
-    description: t`Bytes kept in buckets, averaged over the month.`,
+    description: t`Bytes in buckets, averaged over the month.`,
     aggregation: "average",
     unit: "byte",
     attributes: {},

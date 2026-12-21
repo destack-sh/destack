@@ -2,10 +2,10 @@
     "package": "package-01a0c80b-614f-73ef-ba8b-b65e3579f3d0",
     "locale": "pt",
     "messages": {
-        "24x5e6y5npjzp": {
-            "source": "Bytes kept in databases, averaged over the month.",
+        "22z7dpckaaef0": {
+            "source": "Bytes in buckets, averaged over the month.",
             "locations": ["src/meter/resource.ts"],
-            "translation": "Bytes guardados em bancos de dados, em média no mês."
+            "translation": "Bytes em buckets, na média do mês."
         },
         "25enm5llw6b4r": {
             "source": "CPU time spent, in milliseconds.",
@@ -22,15 +22,10 @@
             "locations": ["src/meter/resource.ts"],
             "translation": "Segundos em que uma máquina dedicada fica ativa."
         },
-        "30hrywghe3ijw": {
-            "source": "Bytes kept in buckets, averaged over the month.",
+        "31pf2v7r8q4n7": {
+            "source": "Memory used while apps run, in GB-seconds.",
             "locations": ["src/meter/resource.ts"],
-            "translation": "Bytes guardados em buckets, em média no mês."
-        },
-        "3byfawmefbp1k": {
-            "source": "Memory held while installations are awake, in GB-seconds.",
-            "locations": ["src/meter/resource.ts"],
-            "translation": "Memória ocupada enquanto as instalações estão ativas, em GB-segundos."
+            "translation": "Memória usada enquanto os apps rodam, em GB-segundos."
         },
         "6s54cg1z21mp": {
             "source": "Bytes received into and sent out of the machine's network.",
@@ -51,6 +46,11 @@
             "source": "Bucket reads and writes, lists counting as writes.",
             "locations": ["src/meter/resource.ts"],
             "translation": "Leituras e gravações em buckets, listagens contam como gravações."
+        },
+        "wfevj33ox8at": {
+            "source": "Bytes in databases, averaged over the month.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Bytes em bancos de dados, na média do mês."
         }
     }
 }

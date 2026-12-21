@@ -2,10 +2,10 @@
     "package": "package-01a0c80b-614f-73ef-ba8b-b65e3579f3d0",
     "locale": "de",
     "messages": {
-        "24x5e6y5npjzp": {
-            "source": "Bytes kept in databases, averaged over the month.",
+        "22z7dpckaaef0": {
+            "source": "Bytes in buckets, averaged over the month.",
             "locations": ["src/meter/resource.ts"],
-            "translation": "In Datenbanken gespeicherte Bytes, gemittelt über den Monat."
+            "translation": "Bytes in Buckets, gemittelt über den Monat."
         },
         "25enm5llw6b4r": {
             "source": "CPU time spent, in milliseconds.",
@@ -22,15 +22,10 @@
             "locations": ["src/meter/resource.ts"],
             "translation": "Sekunden, die eine dedizierte Maschine aktiv bleibt."
         },
-        "30hrywghe3ijw": {
-            "source": "Bytes kept in buckets, averaged over the month.",
+        "31pf2v7r8q4n7": {
+            "source": "Memory used while apps run, in GB-seconds.",
             "locations": ["src/meter/resource.ts"],
-            "translation": "In Buckets gespeicherte Bytes, gemittelt über den Monat."
-        },
-        "3byfawmefbp1k": {
-            "source": "Memory held while installations are awake, in GB-seconds.",
-            "locations": ["src/meter/resource.ts"],
-            "translation": "Belegter Speicher, während Installationen aktiv sind, in GB-Sekunden."
+            "translation": "Speicher, den Apps während der Ausführung nutzen, in GB-Sekunden."
         },
         "6s54cg1z21mp": {
             "source": "Bytes received into and sent out of the machine's network.",
@@ -51,6 +46,11 @@
             "source": "Bucket reads and writes, lists counting as writes.",
             "locations": ["src/meter/resource.ts"],
             "translation": "Lese- und Schreibvorgänge in Buckets, Auflistungen zählen als Schreibvorgänge."
+        },
+        "wfevj33ox8at": {
+            "source": "Bytes in databases, averaged over the month.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Bytes in Datenbanken, gemittelt über den Monat."
         }
     }
 }

@@ -2,10 +2,10 @@
     "package": "package-01a0c80b-614f-73ef-ba8b-b65e3579f3d0",
     "locale": "it",
     "messages": {
-        "24x5e6y5npjzp": {
-            "source": "Bytes kept in databases, averaged over the month.",
+        "22z7dpckaaef0": {
+            "source": "Bytes in buckets, averaged over the month.",
             "locations": ["src/meter/resource.ts"],
-            "translation": "Byte conservati nei database, in media sul mese."
+            "translation": "Byte nei bucket, in media sul mese."
         },
         "25enm5llw6b4r": {
             "source": "CPU time spent, in milliseconds.",
@@ -22,15 +22,10 @@
             "locations": ["src/meter/resource.ts"],
             "translation": "Secondi in cui una macchina dedicata resta attiva."
         },
-        "30hrywghe3ijw": {
-            "source": "Bytes kept in buckets, averaged over the month.",
+        "31pf2v7r8q4n7": {
+            "source": "Memory used while apps run, in GB-seconds.",
             "locations": ["src/meter/resource.ts"],
-            "translation": "Byte conservati nei bucket, in media sul mese."
-        },
-        "3byfawmefbp1k": {
-            "source": "Memory held while installations are awake, in GB-seconds.",
-            "locations": ["src/meter/resource.ts"],
-            "translation": "Memoria occupata mentre le installazioni sono attive, in GB-secondi."
+            "translation": "Memoria usata mentre le app sono in esecuzione, in GB-secondi."
         },
         "6s54cg1z21mp": {
             "source": "Bytes received into and sent out of the machine's network.",
@@ -51,6 +46,11 @@
             "source": "Bucket reads and writes, lists counting as writes.",
             "locations": ["src/meter/resource.ts"],
             "translation": "Letture e scritture nei bucket, gli elenchi contano come scritture."
+        },
+        "wfevj33ox8at": {
+            "source": "Bytes in databases, averaged over the month.",
+            "locations": ["src/meter/resource.ts"],
+            "translation": "Byte nei database, in media sul mese."
         }
     }
 }
