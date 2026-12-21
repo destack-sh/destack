@@ -96,7 +96,7 @@ function CaptureCanvas(): JSX.Element {
         <div>
             {/* Canvas */}
             <div ref={box} style={{ display: "grid", width: "480px", height: "320px" }}>
-                <Canvas shapes={PLAN} newId={() => "shape"}>
+                <Canvas shapes={PLAN} name="Plan" newId={() => "shape"}>
                     <CanvasViewport>
                         <CanvasShapes />
                     </CanvasViewport>

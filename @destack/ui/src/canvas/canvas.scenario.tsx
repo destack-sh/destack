@@ -7,6 +7,7 @@ import {
     CanvasSelection,
     CanvasShapes,
     CanvasStylePanel,
+    CanvasMenu,
     CanvasToolbar,
     CanvasViewport,
     CanvasZoom,
@@ -212,6 +213,7 @@ function Plan(properties: { readonly children?: JSX.Element }): JSX.Element {
     return (
         <Canvas
             shapes={shapes()}
+            name="Plan"
             newId={() => {
                 // number the shape
                 count += 1;
@@ -256,6 +258,7 @@ function Plan(properties: { readonly children?: JSX.Element }): JSX.Element {
                 <CanvasShapes />
                 <CanvasSelection />
             </CanvasViewport>
+            <CanvasMenu />
             <CanvasToolbar />
             <CanvasStylePanel />
             <CanvasZoom />

@@ -109,6 +109,9 @@ const SIZED_KINDS: ReadonlySet<CanvasForm["kind"]> = new Set([
     "text",
 ]);
 
+/** The spaces a canvas's exported JSON indents by, so people read and edit it. */
+const JSON_INDENT = 2;
+
 /** The clipboard type of copied shapes, with the shapes inside them. */
 const CLIP_TYPE = "application/x-destack-canvas";
 
@@ -300,10 +303,12 @@ export const CanvasShape = schema
 export type CanvasShape = schema.Infer<typeof CanvasShape>;
 
 /** Shapes on the clipboard: the copied ones at the top, and the shapes inside them. */
-const CanvasClip = schema.object({
+export const CanvasClip = schema.object({
     /** The shapes, parents before the shapes inside them. */
     shapes: schema.array(CanvasShape).readonly(),
 });
+/** Shapes on the clipboard, or in a canvas's exported file. */
+export type CanvasClip = schema.Infer<typeof CanvasClip>;
 
 /** A shape a person draws, before it has an identifier. */
 export type CanvasDraft = Omit<CanvasShape, "id">;
@@ -383,6 +388,8 @@ export type CanvasHandle =
 export interface CanvasOptions {
     /** The shapes, back to front. */
     readonly shapes: readonly CanvasShape[];
+    /** The name its exported files take, such as its title. */
+    readonly name: string;
     /** Create the identifier of a new shape. */
     readonly newId: () => string;
     /** Apply one gesture's change as one write, the canvas read only without it. */
@@ -1490,34 +1497,70 @@ export class CanvasState {
         if (roots.length === 0) {
             return false;
         }
-        const shapes = this.#gather(roots);
-        const copied = new Set(shapes.map((shape) => shape.id));
-        const isRoot = new Set(roots.map((shape) => shape.id));
-
-        // put the copied ones at the top at their places, freeing arrow ends bound outside them
-        const clip = shapes.map((shape) => {
-            const freed = untrack(() => this.#free(shape, (id) => !copied.has(id)));
-            const origin = untrack(() => this.origin(shape));
-
-            return isRoot.has(shape.id) ? { ...freed, parent: null, ...origin } : freed;
-        });
+        const shapes = this.#clip(roots);
 
         // write the shapes, and their text as plain lines
         const text = shapes.map((shape) => shape.label).filter((label) => label !== "");
-        transfer.setData(CLIP_TYPE, JSON.stringify({ shapes: clip }));
+        transfer.setData(CLIP_TYPE, JSON.stringify({ shapes }));
         transfer.setData("text/plain", text.join("\n"));
 
         return true;
     }
 
+    /** Write every shape as the JSON a copy writes, which an import and a paste read back. */
+    exported(): string {
+        const roots = untrack(this.children).get(null) ?? [];
+
+        return JSON.stringify({ shapes: this.#clip(roots) }, null, JSON_INDENT);
+    }
+
+    /** Draw the shapes of a canvas's JSON where they stood, selecting them. */
+    import(json: string): readonly string[] {
+        const clip = CanvasState.clipOf(json);
+        if (clip === undefined) {
+            throw new TypeError("file is invalid: not the JSON of a canvas");
+        }
+
+        return this.#place(clip.shapes, 0);
+    }
+
+    /** Read a canvas's JSON, absent for other text. */
+    static clipOf(text: string): CanvasClip | undefined {
+        // read it as JSON, else as other text
+        let json: unknown;
+        try {
+            json = JSON.parse(text);
+        } catch {
+            return undefined;
+        }
+        const read = CanvasClip.safeParse(json);
+
+        return read.success ? read.data : undefined;
+    }
+
+    /** Copy some shapes and those inside them, the given ones at the top at their places. */
+    #clip(roots: readonly CanvasShape[]): CanvasShape[] {
+        // gather them with the shapes inside them
+        const shapes = this.#gather(roots);
+        const copied = new Set(shapes.map((shape) => shape.id));
+        const isRoot = new Set(roots.map((shape) => shape.id));
+
+        // free arrow ends bound outside them
+        return shapes.map((shape) => {
+            const freed = untrack(() => this.#free(shape, (id) => !copied.has(id)));
+            const origin = untrack(() => this.origin(shape));
+
+            return isRoot.has(shape.id) ? { ...freed, parent: null, ...origin } : freed;
+        });
+    }
+
     /** Draw copied shapes a step on, or text in the middle, answering whether it drew any. */
     paste(transfer: Pick<DataTransfer, "getData">): boolean {
-        // place copied shapes, binding their arrows to the copies
-        const copied = transfer.getData(CLIP_TYPE);
+        // place copied shapes, or a canvas's JSON as text, binding their arrows to the copies
         const text = transfer.getData("text/plain").trim();
-        if (copied !== "") {
-            const { shapes } = CanvasClip.parse(JSON.parse(copied));
-            this.#place(shapes, COPY_OFFSET);
+        const clip = CanvasState.clipOf(transfer.getData(CLIP_TYPE)) ?? CanvasState.clipOf(text);
+        if (clip !== undefined) {
+            this.#place(clip.shapes, COPY_OFFSET);
 
             return true;
         }

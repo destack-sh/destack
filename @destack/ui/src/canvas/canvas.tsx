@@ -14,7 +14,7 @@ import {
     swatch,
 } from "@destack/theme/tokens.stylex";
 import { autofocus } from "@destack/view/primitives/focus";
-import { pointer, TOOLS, useTool } from "./action.ts";
+import { exportShapes, importShapes, pointer, TOOLS, useTool } from "./action.ts";
 import { Ink } from "./ink.ts";
 import {
     type Accessor,
@@ -31,9 +31,13 @@ import {
     Switch,
     untrack,
     useActions,
+    useEnvironment,
     useLocale,
     usePresences,
 } from "@destack/view";
+import { Preview } from "@destack/view/media";
+import { LocalFiles } from "@destack/view/primitives/file";
+import type { Network } from "@destack/environment";
 import { Place } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import { Hue } from "@destack/style";
@@ -131,6 +135,12 @@ const FILLS = {
     semi: t.context("option")`Semi`,
     solid: t.context("option")`Solid`,
 } as const;
+
+/** The files an import takes: a canvas's JSON, and images to embed. */
+const IMPORT_TYPES = "application/json,.json,image/*";
+
+/** The overlays a canvas's picture leaves out: its selection and others' pointers. */
+const OVERLAYS = "[data-slot=canvas-selection], [data-slot=canvas-presence]";
 
 /** The styles of a canvas and its parts. */
 const styles = style.create({
@@ -428,6 +438,11 @@ const styles = style.create({
         insetBlockEnd: space[4],
         insetInlineStart: space[4],
     },
+    // sit at the top start corner
+    start: {
+        insetBlockStart: space[4],
+        insetInlineStart: space[4],
+    },
     side: {
         insetBlockStart: space[4],
         insetInlineEnd: space[4],
@@ -478,7 +493,7 @@ export type CanvasProperties = CanvasElementProperties & CanvasOptions;
 /** Share a canvas's shapes, camera, tool and selection with its parts. */
 export function Canvas(properties: CanvasProperties): JSX.Element {
     const canvas = new CanvasState(properties);
-    const rest = omit(properties, "shapes", "newId", "onShapesChange", "onShapeSelect");
+    const rest = omit(properties, "shapes", "name", "newId", "onShapesChange", "onShapeSelect");
 
     return (
         <CanvasContext value={canvas}>
@@ -504,6 +519,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
     // follow the size of the view
     const canvas = useCanvas();
     const locale = useLocale();
+    const environment = useEnvironment();
     let element: HTMLElement | undefined;
     let isSpaceHeld = false;
 
@@ -559,10 +575,27 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             { passive: false, signal: listening.signal },
         );
 
+        // export from anywhere on the page, and import while the canvas is editable
+        const local = new LocalFiles(view.ownerDocument, environment.clock);
+        const unexport = actions.handle(exportShapes, {
+            run: ({ values }) =>
+                exportCanvas(canvas, values.format, view, local, environment.network),
+        });
+        const unimport = actions.handle(importShapes, {
+            isEnabled: () => canvas.isEditable(),
+            run: async () => {
+                const files = await local.pick({ accept: IMPORT_TYPES, isMultiple: true });
+                await importFiles(canvas, files, properties.onFiles);
+            },
+        });
+
         return () => {
+            // stop following the view and handling its actions
             resizes.disconnect();
             listening.abort();
             unplace();
+            unexport();
+            unimport();
         };
     });
 
@@ -715,7 +748,7 @@ export interface CanvasPresenceProperties {
 /** Render the pointers of the other people on a canvas's object, each named in their hue. */
 export function CanvasPresence(properties: CanvasPresenceProperties): JSX.Element {
     return (
-        <div {...style.attrs(styles.overlay)}>
+        <div data-slot="canvas-presence" {...style.attrs(styles.overlay)}>
             <Loading>
                 <CanvasPointers reference={properties.reference} />
             </Loading>
@@ -1212,7 +1245,7 @@ export function CanvasSelection(): JSX.Element {
     };
 
     return (
-        <div {...style.attrs(styles.overlay)}>
+        <div data-slot="canvas-selection" {...style.attrs(styles.overlay)}>
             {/* Selection box */}
             <Show when={!isArrow() && canvas.editing() === undefined ? box() : undefined}>
                 {(at) => (
@@ -1597,6 +1630,37 @@ export function CanvasZoom(properties: CanvasElementProperties): JSX.Element {
                             <Icon icon="plus" />
                         </Button>
                     </>
+                );
+            },
+        },
+    );
+}
+
+/** Render the canvas's menu at its top corner: import, and export as each format. */
+export function CanvasMenu(properties: CanvasElementProperties): JSX.Element {
+    const locale = useLocale();
+
+    return renderElement(
+        "div",
+        "canvas-menu",
+        properties,
+        [[surface.popover, styles.dock], styles.start],
+        {
+            get children() {
+                return (
+                    <DropdownMenu>
+                        <DropdownMenuTrigger
+                            render={(trigger) => <Button variant="ghost" isIconOnly {...trigger} />}
+                            aria-label={locale().render(t.context("label")`Canvas menu`)}
+                        >
+                            <Icon icon="menu" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" side="bottom">
+                            <MenuAction action={importShapes} />
+                            <MenuAction action={exportShapes} given={{ format: "json" }} />
+                            <MenuAction action={exportShapes} given={{ format: "png" }} />
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 );
             },
         },
@@ -2283,4 +2347,61 @@ function pixels(value: number): string {
 /** Write a point of an SVG path. */
 function pathPoint(x: number, y: number): string {
     return `${String(x)} ${String(y)}`;
+}
+
+/** Save a canvas as a file: its shapes as JSON, else a picture of its view without overlays. */
+async function exportCanvas(
+    canvas: CanvasState,
+    format: "json" | "png",
+    view: HTMLElement,
+    local: LocalFiles,
+    network: Network,
+): Promise<void> {
+    // write the shapes
+    const { name } = canvas.options;
+    if (format === "json") {
+        const json = new Blob([canvas.exported()], { type: "application/json" });
+        local.save(json, `${name}.json`);
+    }
+    // NOTE #Incomplete: draw the view bare, where people expect every shape fitted
+    else {
+        const scheme = Preview.schemeOf(view);
+        const png = await Preview.png(view, scheme, network, bare);
+        local.save(png, `${name}.png`);
+    }
+}
+
+/** Leave the grid, the selection and others' pointers out of a copy of a canvas's view. */
+function bare(copy: HTMLElement): void {
+    // remove the overlays, then the grid
+    for (const overlay of copy.querySelectorAll(OVERLAYS)) {
+        overlay.remove();
+    }
+    copy.style.backgroundImage = "none";
+}
+
+/** Report whether a file is JSON, by its type or else its name. */
+function isJson(file: File): boolean {
+    return file.type === "application/json" || file.name.endsWith(".json");
+}
+
+/** Draw the shapes of each JSON file, and embed the other files in the middle of the view. */
+async function importFiles(
+    canvas: CanvasState,
+    files: readonly File[],
+    onFiles: CanvasViewportProperties["onFiles"],
+): Promise<void> {
+    // draw each canvas's JSON
+    const json = files.filter((file) => isJson(file));
+    const others = files.filter((file) => !isJson(file));
+    for (const file of json) {
+        canvas.import(await file.text());
+    }
+
+    // embed the others in the middle of the view
+    if (others.length > 0 && onFiles !== undefined) {
+        const view = canvas.view();
+        const at = canvas.toCanvas({ x: view.width / 2, y: view.height / 2 });
+        onFiles(others, (embeds) => canvas.embed(embeds, at));
+    }
 }

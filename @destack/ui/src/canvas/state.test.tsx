@@ -82,6 +82,7 @@ function canvasOf(shapes: readonly CanvasShape[]) {
         () =>
             new CanvasState({
                 shapes,
+                name: "Plan",
                 newId: () => present(identifiers.shift(), "a new shape identifier"),
                 onShapesChange: (change) => {
                     // record the change, and each of its parts
@@ -595,6 +596,46 @@ test("copy shapes to a clipboard and paste them a step on, or text in the middle
         ],
         written: [{ x: -120, y: -12, label: "Ship it", form: { kind: "text", width: 240 } }],
     });
+});
+
+test("export every shape as JSON, and import or paste it where it stood", () => {
+    // export a frame with a box inside and a box on its own
+    const frame: CanvasForm = { kind: "frame", width: 100, height: 100 };
+    const { canvas } = canvasOf([
+        shapeOf("f", null, frame, 50),
+        shapeOf("in", "f", BOX, 10),
+        shapeOf("out", null, BOX, 300),
+    ]);
+    const json = canvas.exported();
+
+    // import it into one canvas, paste it as text into another, and refuse other text
+    const imported = canvasOf([]);
+    const selected = imported.canvas.import(json);
+    const pasted = canvasOf([]);
+    const isPasted = pasted.canvas.paste({
+        getData: (type) => (type === "text/plain" ? json : ""),
+    });
+    const refused = canvasOf([]);
+
+    // the frame and the box land where they stood, the inner box in the frame's copy
+    expect({
+        selected,
+        imported: imported.drafts.map(({ parent, x, form }) => ({ parent, x, kind: form.kind })),
+        isPasted,
+        pasted: pasted.drafts.length,
+    }).toEqual({
+        selected: ["copy-1", "copy-3"],
+        imported: [
+            { parent: null, x: 50, kind: "frame" },
+            { parent: "copy-1", x: 10, kind: "box" },
+            { parent: null, x: 300, kind: "box" },
+        ],
+        isPasted: true,
+        pasted: 3,
+    });
+    expect(() => refused.canvas.import('{"shapes": 1}')).toThrow(
+        "file is invalid: not the JSON of a canvas",
+    );
 });
 
 test("measure each outline's extent from the middle of a box", () => {
