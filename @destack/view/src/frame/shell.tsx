@@ -1,5 +1,5 @@
 import { Keyboard, t } from "@destack/locale";
-import { type Choice, defineAction, type ObjectAppearance } from "@destack/object";
+import { type Choice, currentObject, defineAction, type ObjectAppearance } from "@destack/object";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, type JsonValue, present } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -75,6 +75,7 @@ export const copyLink = defineAction({
     title: t.context("action")`Copy link`,
     icon: "link",
     keybinding: "mod+l",
+    input: { object: currentObject },
 });
 
 /** The shell around an app as the app sees it: what the app tells it and asks of it. */
@@ -829,11 +830,9 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
 
     // copy the address of the one object the person is on, at the shell's origin
     const stop = actions.handle(copyLink, {
-        isEnabled: (element) => actions.object(element) !== undefined,
-        run: async ({ element }) => {
+        run: async ({ values: { object } }) => {
             // write the address
-            const object = actions.object(element);
-            const path = ObjectPath.of(present(object, "the object the person is on"));
+            const path = ObjectPath.of(object);
             await writeClipboard(new URL(path, shell.origin).href);
 
             // tell the person, in the place of the last such toast

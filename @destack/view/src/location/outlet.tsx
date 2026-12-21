@@ -260,11 +260,10 @@ function useFavoriteToggle(view: View): void {
                 return object !== undefined && starrable.has(ObjectTypeReference.key(object));
             },
             isOn: (element) => starOf(element) !== undefined,
-            run: async ({ element }) => {
+            run: async ({ element, values: { object } }) => {
                 const starred = starOf(element);
                 // star it
                 if (starred === undefined) {
-                    const object = present(actions.object(element), "the object");
                     await client.favorite.create({ object });
                 }
                 // take its star away

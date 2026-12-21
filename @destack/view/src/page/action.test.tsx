@@ -7,6 +7,7 @@ import {
     type Action,
     Keybinding,
     defineAction,
+    currentObject,
     definePlaceKey,
     ObjectError,
     Place,
@@ -767,6 +768,49 @@ test("list nearest actions", async () => {
             ["search", "next", "archive"],
             ["search", "next"],
         ],
+    });
+});
+
+test("run an action on any object", async () => {
+    // handle an action on any object, on a page of one note and on lists of selected notes
+    const note = {
+        packageId: PackageId.parse("package-019f7480-0000-7000-8000-000000000001"),
+        type: "note",
+        scope: "space-019f7480-0000-7000-8000-000000000002",
+    };
+    const shown = { ...note, id: "note-019f7480-0000-7000-8000-000000000003" };
+    const one = { ...note, id: "note-019f7480-0000-7000-8000-000000000004" };
+    const other = { ...note, id: "note-019f7480-0000-7000-8000-000000000005" };
+    const copy = defineAction({
+        name: "copy",
+        title: t`Copy`,
+        icon: "link",
+        input: { object: currentObject },
+    });
+    const page = document.createElement("article");
+    const single = document.createElement("div");
+    const several = document.createElement("div");
+    page.append(single, several);
+    document.body.append(page);
+    onTestFinished(() => page.remove());
+    const actions = new ActionRegistry();
+    const ran: string[] = [];
+    actions.handle(copy, { run: ({ values }) => void ran.push(values.object.id) });
+    actions.place(() => Place.current(shown), page);
+    actions.place(() => Place.selected([one]), single);
+    actions.place(() => Place.selected([one, other]), several);
+
+    // list it on each, then run it on those it lists on
+    const elements = [page, single, several, null];
+    const listed = await Promise.all(
+        elements.map(async (element) => (await actions.on(element)).map(({ name }) => name)),
+    );
+    await actions.run(copy, page, {});
+    await actions.run(copy, single, {});
+
+    expect({ listed, ran }).toEqual({
+        listed: [["copy"], ["copy"], [], []],
+        ran: [shown.id, one.id],
     });
 });
 

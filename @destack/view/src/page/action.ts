@@ -2888,19 +2888,7 @@ export class ActionRegistry {
 
     /** Read the object an element acts on. */
     object(element: Element | null): ObjectReference | undefined {
-        const selection = this.selection(element);
-        // the one selected object
-        if (selection.length === 1) {
-            return selection[0];
-        }
-        // none among several selected
-        else if (selection.length > 1) {
-            return undefined;
-        }
-        // the nearest current object
-        else {
-            return Place.currents(this.places(element)).at(0);
-        }
+        return Place.one(this.places(element));
     }
 
     /** Tell readers of the actions that the handlers or places changed. */
