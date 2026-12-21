@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { Contact, principal } from "@destack/access";
 import { Table, TABLE } from "@destack/db";
 import { argument, type Localization, SOURCE_LOCALIZATION, t } from "@destack/locale";
 import {
@@ -369,6 +369,10 @@ async function readTitle(
     // name every caller of a kind as anyone
     else if (Subject.isWildcard(subject)) {
         return SOURCE_LOCALIZATION.render(t.context("label")`anyone`);
+    }
+    // name a contact by its address
+    else if (principal.contact.is(subject)) {
+        return Contact.read(subject.id).address;
     }
 
     // read its row, retried until it arrives
