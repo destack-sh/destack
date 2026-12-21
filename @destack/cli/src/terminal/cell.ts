@@ -2,7 +2,7 @@ import { ObjectFile, type StateStage, TextSpan, ValueType } from "@destack/objec
 import { Markdown, type MentionForm } from "@destack/object/markdown";
 import type { Localization } from "@destack/locale";
 import { type JsonValue, PlainDate, schema, TimeZone } from "@destack/schema";
-import { ObjectReference, type Subject } from "@destack/sync";
+import { ObjectReference, Subject } from "@destack/sync";
 import type { Terminal } from "./index.ts";
 
 /** The nearest a time lies to now and still reads relative, a week in milliseconds. */
@@ -107,9 +107,13 @@ export const Cell = {
         else if (type.kind === "choice") {
             return choice(type, value, surface);
         }
-        // write another object or a principal by its id
-        else if (type.kind === "object" || type.kind === "person") {
+        // write another object by its id
+        else if (type.kind === "object") {
             return Cell.plain(ObjectReference.parse(value).id);
+        }
+        // write a principal or a principal set by its id
+        else if (type.kind === "person") {
+            return Cell.plain(Subject.parse(value).id);
         }
         // write a language, a time zone or a web address as text
         else if (type.kind === "language" || type.kind === "zone" || type.kind === "url") {
@@ -176,8 +180,10 @@ function program(
         return ABSENT_PROGRAM;
     } else if (type.kind === "time") {
         return new Date(ValueType.milliseconds(type, value)).toISOString();
-    } else if (type.kind === "object" || type.kind === "person") {
+    } else if (type.kind === "object") {
         return ObjectReference.parse(value).id;
+    } else if (type.kind === "person") {
+        return Subject.parse(value).id;
     } else if (type.kind === "text" || type.kind === "message") {
         return textOf(type, value, localization);
     }

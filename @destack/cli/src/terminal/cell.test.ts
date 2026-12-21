@@ -52,6 +52,14 @@ test("write a reference by its object's id", () => {
     expect([written(true), written(false)]).toEqual([TASK.id, TASK.id]);
 });
 
+test("write a principal set by its principal's id", () => {
+    // write the space whose managers approve, as an approval's approver reads
+    const managers = { ...TASK, relation: "manage" };
+    const text = Cell.of({ kind: "person" }, managers, surfaceOf(true), 0).text;
+
+    expect(text).toEqual(TASK.id);
+});
+
 test("write a variant's kind before its members", () => {
     // write a box with its point, and a group by its kind alone, then a box whole for a program
     const box = { kind: "box", geo: "ellipse", at: { x: 0, y: 2.5 } };

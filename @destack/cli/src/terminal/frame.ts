@@ -181,15 +181,17 @@ export class Frame {
 
     /** Read the identifier a reference or person field's value refers to, none for no value. */
     #identifier(type: ObjectType, field: string, value: JsonValue | undefined): string | undefined {
+        // tell a person field from a reference field
         const declared = type.fields[field];
-        const isReferring =
-            declared !== undefined &&
-            (declared.reference !== "none" ||
-                this.relations.valueType(type, field).kind === "person");
+        const isPerson = this.relations.valueType(type, field).kind === "person";
+        const isReferring = declared !== undefined && (declared.reference !== "none" || isPerson);
 
-        return !isReferring || value === null || value === undefined
-            ? undefined
-            : ObjectReference.parse(value).id;
+        // read a person's id, else the reference's
+        if (!isReferring || value === null || value === undefined) {
+            return undefined;
+        }
+
+        return isPerson ? Subject.parse(value).id : ObjectReference.parse(value).id;
     }
 
     /** Read the field titling a type's objects, the identifier for a type titling none. */
