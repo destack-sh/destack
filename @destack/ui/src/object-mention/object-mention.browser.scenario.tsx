@@ -29,7 +29,7 @@ const note = defineObject(
     (method) => ({ create: method.create() }),
 );
 
-/** A view of notes, whose scenarios mention in one note's comments. */
+/** A view of notes to mention people in their comments. */
 const notes = defineView({
     name: "notes",
     title: t.context("title")`Notes`,
