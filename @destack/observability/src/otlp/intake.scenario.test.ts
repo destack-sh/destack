@@ -365,6 +365,14 @@ test("group failures into issues", async () => {
         .person(fixture.space.owner)
         .client(installationPackage)
         .installation.get({ scope: ids.space, id: fixture.notes });
+
+    // read the served revision
+    const revision = Installation.revision({
+        desired: present(notes.desired, "the installation's desired revision"),
+        current: present(notes.current, "the installation's current revision"),
+        conditions: present(notes.conditions, "the installation's conditions"),
+        generation: present(notes.generation, "the installation's generation"),
+    });
     expect({
         opened: {
             title: opened.title,
@@ -390,7 +398,7 @@ test("group failures into issues", async () => {
             level: "error",
             count: 4,
             people: 2,
-            firstRevision: Installation.revision(notes)?.id,
+            firstRevision: revision?.id,
         },
         people: ["dana", "erin"],
         before: { logs: [opened.id, opened.id, opened.id, null], spans: [opened.id, null] },
