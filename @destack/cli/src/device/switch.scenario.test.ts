@@ -87,7 +87,9 @@ test("switch and create spaces", async () => {
     // sign the owner out, then ask who is signed in and list spaces
     const { device, login } = terminal;
     const discovered = async () => {
-        const rows = await device.local.discovery.findMany({ where: { key: login.subject.id } });
+        const rows = await (
+            await device.local()
+        ).discovery.findMany({ where: { key: login.subject.id } });
 
         return new Set(rows.map((row) => row.store));
     };

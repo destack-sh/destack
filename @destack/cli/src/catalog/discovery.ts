@@ -293,11 +293,12 @@ export class DiscoveryEntry {
         implementation: Pick<PackageImplementationDescription, "packageId" | "installation">,
         scope?: string,
     ): Promise<ObjectConnection> {
-        // close the connection once the command line ran
-        const connection = await DiscoveryEntry.#open(context, store, implementation, scope);
-        context.defer(() => connection.close("the command finished"));
+        // reuse one connection per store, package, installation and scope for the command
+        const key = `${store}:${implementation.packageId}:${implementation.installation?.name ?? ""}:${scope ?? ""}`;
 
-        return connection;
+        return await context.connection(key, () =>
+            DiscoveryEntry.#open(context, store, implementation, scope),
+        );
     }
 
     /** Open a connection to a package implementation's store, as the person or the owner. */
@@ -426,7 +427,7 @@ export class Discovery {
         const described = stores.map((store) => present(rows.get(store), `the row of ${store}`));
 
         // list the changed descriptions for the next command
-        const { local } = await context.device();
+        const local = await (await context.device()).local();
         const changed = described.filter(
             ({ store, description }) =>
                 !listed.has(store) || listed.get(store)?.digest !== description?.digest,
@@ -472,8 +473,8 @@ export class Discovery {
         context: CommandContext,
         keys: ReadonlyMap<DiscoveryStore, string>,
     ): Promise<DiscoveryRow[]> {
-        const { local } = await context.device();
-        const rows = await local.discovery.findMany({ where: { key: { in: [...keys.values()] } } });
+        const device = await context.device();
+        const rows = await device.discoveries([...keys.values()]);
 
         return rows.filter(({ store, key }) => keys.get(store) === key);
     }

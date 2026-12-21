@@ -41,7 +41,7 @@ test("read nouns as the last command listed them", async () => {
     const listed = await terminal.wait(Discovery.read(terminal.context("home")));
 
     // read the descriptions the device stores
-    const rows = await terminal.device.local.discovery.findMany({});
+    const rows = await (await terminal.device.local()).discovery.findMany({});
 
     expect({
         source: [described.source, listed.source],

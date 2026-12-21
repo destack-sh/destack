@@ -1,37 +1,26 @@
 import type { Resolver } from "@destack/package/resolver";
-import { SpaceAddress, UniverseOrigin } from "@destack/account/address";
+import type { SpaceAddress } from "@destack/account/address";
 import type { WorkspaceRegistry } from "@destack/build";
-import {
-    Address,
-    CallError,
-    Claim,
-    type ClaimLookup,
-    EVERY_SCOPE,
-    Location,
-} from "@destack/object";
+import type { Address, ClaimLookup, Location, ObjectType, Package } from "@destack/object";
 import { resolve } from "node:path";
 import type { Project } from "@destack/check/project";
 import type { Login } from "@destack/account/native";
 import type { Environment } from "@destack/environment";
-import { type ObjectType, type Package } from "@destack/object";
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type { ObjectClient, ObjectConnection, ObjectsOf } from "@destack/object/client";
 import type { DeviceClient } from "@destack/object/device";
 import type registryPackage from "@destack/registry/package";
-import { packageObject } from "@destack/registry/object";
-import { DeclarationName, PackageName } from "@destack/package";
 import type { Setting } from "@destack/setting";
-import { Account, PlacementEndpoint, AccountReference } from "@destack/account/object";
+import type { AccountReference, PlacementEndpoint } from "@destack/account/object";
 import type { ComputerDevice, DeviceLocation } from "@destack/machine/device";
 import type { Session, SessionConsent, UserIdentity } from "@destack/account/client";
-import { Contact, InstallationId, principal, type StepUp } from "@destack/access";
+import type { StepUp } from "@destack/access";
 import { type Identifier, schema, Version } from "@destack/schema";
 
 import type { Discovery } from "../catalog/discovery.ts";
 import { Terminal, TERMINAL_SOURCE } from "../terminal/index.ts";
 import type { ConsentDecision, GrantDetail } from "@destack/account/authentication";
-import { type ObjectReference, Scope, type Subject } from "@destack/sync";
+import type { ObjectReference, Subject } from "@destack/sync";
 import { CliError } from "../error/index.ts";
-import accountPackage from "@destack/account/package";
 
 /** The origin of a client before the machine it calls, never resolving (RFC 2606). */
 const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
@@ -72,6 +61,8 @@ export class CommandContext implements AsyncDisposable {
     #discovery: Promise<Discovery> | undefined;
     /** The discovery described in this command. */
     #described: Promise<Discovery> | undefined;
+    /** The open store connections cached for this command, by store, package and scope. */
+    readonly #connections = new Map<string, Promise<ObjectConnection>>();
     /** What closes once the command line ran, such as its connections. */
     readonly #closing = new AsyncDisposableStack();
 
@@ -93,6 +84,29 @@ export class CommandContext implements AsyncDisposable {
     /** Close something after the command line ran. */
     defer(close: () => void | Promise<void>): void {
         this.#closing.defer(close);
+    }
+
+    /** Reuse an open store connection for this command, closing it once the command ends. */
+    connection(key: string, open: () => Promise<ObjectConnection>): Promise<ObjectConnection> {
+        let pending = this.#connections.get(key);
+        if (pending === undefined) {
+            pending = open().then(
+                (opened) => {
+                    this.defer(() => opened.close("the command finished"));
+
+                    return opened;
+                },
+                (error: unknown) => {
+                    if (this.#connections.get(key) === pending) {
+                        this.#connections.delete(key);
+                    }
+                    throw error;
+                },
+            );
+            this.#connections.set(key, pending);
+        }
+
+        return pending;
     }
 
     /** Close what the command line opened. */
@@ -207,6 +221,10 @@ export class CommandContext implements AsyncDisposable {
     async find(name: string): Promise<Identifier<"space">> {
         // resolve an address to its space, an account to its home
         if (name.startsWith(HANDLE_PREFIX)) {
+            const [{ Address }, { Account }] = await Promise.all([
+                this.module(() => import("@destack/object")),
+                this.module(() => import("@destack/account/object")),
+            ]);
             const { object } = await this.resolve(Address.parse(name));
             if (object.type === "space") {
                 return schema.identifier("space").parse(object.id);
@@ -228,6 +246,11 @@ export class CommandContext implements AsyncDisposable {
 
     /** Resolve the account claiming a handle, in the scope holding it. */
     async claimant(handle: string): Promise<AccountReference> {
+        // parse the handle and resolve its claiming account
+        const [{ Address }, { AccountReference }] = await Promise.all([
+            this.module(() => import("@destack/object")),
+            this.module(() => import("@destack/account/object")),
+        ]);
         const address = Address.parse(`${HANDLE_PREFIX}${handle}`);
         const { object } = await this.resolve(address);
 
@@ -275,6 +298,13 @@ export class CommandContext implements AsyncDisposable {
 
     /** Read a subject from a handle, an email or an identifier. */
     async subject(named: string): Promise<Subject> {
+        // load access, sync and object helpers on demand
+        const [{ Contact, principal }, { Scope }, { Address, EVERY_SCOPE }] = await Promise.all([
+            this.module(() => import("@destack/access")),
+            this.module(() => import("@destack/sync")),
+            this.module(() => import("@destack/object")),
+        ]);
+
         // parse each kind of identifier
         const email = schema.email().safeParse(named);
         const user = schema.identifier("user").safeParse(named);
@@ -337,6 +367,10 @@ export class CommandContext implements AsyncDisposable {
 
     /** Read the person's account objects at the universe. */
     async #objects() {
+        const { default: accountPackage } = await this.module(
+            () => import("@destack/account/package"),
+        );
+
         return (await this.session()).client(accountPackage);
     }
 
@@ -351,7 +385,11 @@ export class CommandContext implements AsyncDisposable {
 
     /** Reference an installation of the command line's space by its name. */
     async installation(name: string): Promise<ObjectReference> {
-        const space = await this.requireSpace();
+        const [{ InstallationId, principal }, { DeclarationName }, space] = await Promise.all([
+            this.module(() => import("@destack/access")),
+            this.module(() => import("@destack/package")),
+            this.requireSpace(),
+        ]);
         const id = await InstallationId.of(
             { id: space },
             DeclarationName.parse(name),
@@ -371,15 +409,18 @@ export class CommandContext implements AsyncDisposable {
         readonly account: AccountReference;
     }> {
         // find the account of the name's handle and its home with the forge of its packages
+        const [{ PackageName }, { Account }, { ObjectCollection }, { default: registryPackage }] =
+            await Promise.all([
+                this.module(() => import("@destack/package")),
+                this.module(() => import("@destack/account/object")),
+                this.module(() => import("@destack/object/client")),
+                this.module(() => import("@destack/registry/package")),
+            ]);
         const device = await this.device();
         const account = await this.claimant(PackageName.split(name).handle);
         const home = Account.home(account.id);
 
         // call the registry the home serves
-        const { ObjectCollection } = await this.module(() => import("@destack/object/client"));
-        const { default: registryPackage } = await this.module(
-            () => import("@destack/registry/package"),
-        );
         const session = await this.session();
         const endpoint = session.endpoint(registryPackage.id, await device.host({ space: home }));
 
@@ -392,7 +433,7 @@ export class CommandContext implements AsyncDisposable {
 
     /** Look names up in the universe's claims as the person. */
     async claims(): Promise<ClaimLookup> {
-        const claims = (await this.session()).client(accountPackage).claim;
+        const claims = (await this.#objects()).claim;
 
         return {
             resolve: async ({ index, keys }) => {
@@ -410,10 +451,17 @@ export class CommandContext implements AsyncDisposable {
     /** Read the package published under a name as the person, none before its first release. */
     async published(name: string) {
         // find the package claiming the name within its account
-        const forge = await this.registry(name);
+        const [{ PackageName }, { CallError, Claim }, { packageObject }, forge] = await Promise.all(
+            [
+                this.module(() => import("@destack/package")),
+                this.module(() => import("@destack/object")),
+                this.module(() => import("@destack/registry/object")),
+                this.registry(name),
+            ],
+        );
         const { local } = PackageName.split(name);
         const key = Claim.key(packageObject, "name", [forge.account.id, local]);
-        const claimed = await (await this.session()).client(accountPackage).claim.owner(key);
+        const claimed = await (await this.#objects()).claim.owner(key);
 
         // read it as the person, a hidden one as none
         const found =
@@ -446,7 +494,10 @@ export class CommandContext implements AsyncDisposable {
         consent: "ask" | "approve" = "ask",
     ) {
         // send as the person, answering at the terminal what a call asks of them
-        const { ObjectCollection } = await this.module(() => import("@destack/object/client"));
+        const [{ ObjectCollection }, { PlacementEndpoint }] = await Promise.all([
+            this.module(() => import("@destack/object/client")),
+            this.module(() => import("@destack/account/object")),
+        ]);
         const client = await this.device();
         const session = await this.session();
         const answered = this.consent(consent);
@@ -546,7 +597,10 @@ export class CommandContext implements AsyncDisposable {
 
     /** Open the npm registry of the universe the person signed in at. */
     async npm(): Promise<WorkspaceRegistry> {
-        const { WorkspaceRegistry } = await this.module(() => import("@destack/build"));
+        const [{ WorkspaceRegistry }, { UniverseOrigin }] = await Promise.all([
+            this.module(() => import("@destack/build")),
+            this.module(() => import("@destack/account/address")),
+        ]);
 
         return new WorkspaceRegistry(
             async () => {

@@ -162,10 +162,16 @@ export const root: Command = {
     description: `Destack ${import.meta.destack.package.version}: destack <nouns> to list, destack <noun> <id> [method] to get and call`,
     commands: COMMANDS,
     journeys: JOURNEYS,
-    // find a noun in the listing, else in the stores, and list the stores' nouns
+    // find a noun in the listing, else in the stores, and list cached nouns before describing stores
     resolve: async (word, context) =>
         (await context.discovery()).command(word) ?? (await context.discover()).command(word),
-    names: async (context) => (await context.discover()).plurals(Object.keys(COMMANDS)),
+    names: async (context) => {
+        const listed = (await context.discovery()).plurals(Object.keys(COMMANDS));
+
+        return listed.length > 0
+            ? listed
+            : (await context.discover()).plurals(Object.keys(COMMANDS));
+    },
     unavailable: (context) => unavailable(context),
 };
 

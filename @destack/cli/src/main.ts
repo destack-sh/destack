@@ -71,9 +71,9 @@ else {
                 import("@destack/machine/process"),
             ]);
         const deadline = environment.clock.timeout(START_TIMEOUT_MILLISECONDS);
-        await MachineProcess.current(environment).start(deadline);
+        const computer = await MachineProcess.current(environment).start(deadline);
 
-        return await ComputerDevice.current(environment);
+        return await ComputerDevice.current(environment, computer);
     };
     const home = async () => {
         // read the device's home without opening the device

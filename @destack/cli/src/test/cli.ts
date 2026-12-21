@@ -91,7 +91,9 @@ export class TestCli {
         onTestFinished(() => device[Symbol.asyncDispose]());
 
         // read the person's login as the command lines read it
-        const login = await device.local.login.findFirst({ where: { subject: { id: person.id } } });
+        const login = await (
+            await device.local()
+        ).login.findFirst({ where: { subject: { id: person.id } } });
         if (login === undefined) {
             throw new TypeError(`the computer's device has no login of '${person.email}'`);
         }
