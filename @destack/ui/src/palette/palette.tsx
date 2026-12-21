@@ -295,7 +295,7 @@ export function PaletteList(): JSX.Element {
                 <CommandEmpty>
                     {content.state.isPending()
                         ? locale().render(t.context("option")`Searching…`)
-                        : locale().render(t.context("title")`No results.`)}
+                        : locale().render(t.context("title")`No results`)}
                 </CommandEmpty>
                 <Show when={content.results().recent.length > 0}>
                     <CommandGroup>
@@ -522,7 +522,7 @@ function ActionsPanel(properties: {
                     }}
                 />
                 <CommandList>
-                    <CommandEmpty>{locale().render(t.context("title")`No results.`)}</CommandEmpty>
+                    <CommandEmpty>{locale().render(t.context("title")`No results`)}</CommandEmpty>
                     <CommandGroup>
                         <CommandGroupLabel>{properties.item.title}</CommandGroupLabel>
                         <For each={properties.item.actions}>

@@ -132,7 +132,7 @@ export function MenuEntryList(properties: {
             <Show when={state.search}>
                 <MenuSearch
                     aria-label={locale().render(t.context("label")`Search actions`)}
-                    placeholder={locale().render(t.context("label")`Search actions…`)}
+                    placeholder={locale().render(t.context("label")`Search actions`)}
                 />
                 <MenuSeparator />
             </Show>

@@ -171,12 +171,12 @@ export function FontPicker(properties: {
                 <PopoverContent align="start" xstyle={styles.menu}>
                     <Command aria-label={locale().render(t.context("title")`Fonts`)}>
                         <CommandInput
-                            placeholder={locale().render(t.context("label")`Search fonts…`)}
+                            placeholder={locale().render(t.context("label")`Search fonts`)}
                             onValueChange={setTyped}
                         />
                         <CommandList>
                             <CommandEmpty>
-                                {locale().render(t.context("title")`No fonts.`)}
+                                {locale().render(t.context("title")`No fonts`)}
                             </CommandEmpty>
                             <For each={groups()}>
                                 {(group) => (

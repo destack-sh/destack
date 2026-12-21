@@ -38,12 +38,12 @@ export function FoundInput(properties: ValueInputProperties): JSX.Element {
                 aria-describedby={properties["aria-describedby"]}
                 required={properties.required}
                 disabled={properties.disabled}
-                placeholder={locale().render(t.context("label")`Choose…`)}
+                placeholder={locale().render(t.context("label")`Choose`)}
             >
                 <ComboboxTrigger disabled={properties.disabled === true} />
             </ComboboxInput>
             <ComboboxContent>
-                <ComboboxEmpty>{locale().render(t.context("title")`No results.`)}</ComboboxEmpty>
+                <ComboboxEmpty>{locale().render(t.context("title")`No results`)}</ComboboxEmpty>
                 <For each={properties.choices ?? []}>
                     {(choice) => (
                         <ComboboxItem value={keyOf(choice.value)} textValue={choice.title}>

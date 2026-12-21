@@ -2356,7 +2356,7 @@ export function BoardComposer(properties: BoardComposerProperties): JSX.Element 
             <textarea
                 data-slot="board-composer"
                 aria-label={locale().render(t`New card in ${board.labelOf(cell)}`)}
-                placeholder={locale().render(t`Type a title…`)}
+                placeholder={locale().render(t.context("label")`Title`)}
                 rows={1}
                 ref={(created: HTMLTextAreaElement) => queueMicrotask(() => created.focus())}
                 onKeyDown={onKeyDown}

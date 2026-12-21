@@ -107,7 +107,7 @@ export function ShortcutDialog(): JSX.Element {
                         each={groups()}
                         fallback={
                             <span {...style.attrs(styles.note)}>
-                                {locale().render(t.context("title")`No results.`)}
+                                {locale().render(t.context("title")`No results`)}
                             </span>
                         }
                     >

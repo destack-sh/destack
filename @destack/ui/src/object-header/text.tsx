@@ -71,7 +71,7 @@ export interface ObjectTextProperties {
     readonly id: string;
     /** The text field it shows and writes. */
     readonly field: string;
-    /** What shows while the text is empty, such as Add a description…. */
+    /** What shows while the text is empty, such as "Add a description". */
     readonly placeholder: string;
     /** The log position to show the text at, read-only, the live text when absent. */
     readonly at?: LogPosition | undefined;

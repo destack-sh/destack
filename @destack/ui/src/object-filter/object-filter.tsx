@@ -723,7 +723,7 @@ export function ObjectFilterEditor(properties: {
                     onValueChange={(typed) => state.search(name(), typed)}
                 />
                 <CommandList>
-                    <CommandEmpty>{locale().render(t.context("title")`No results.`)}</CommandEmpty>
+                    <CommandEmpty>{locale().render(t.context("title")`No results`)}</CommandEmpty>
                     <CommandGroup>
                         <For each={choices()}>
                             {(choice) => (
@@ -878,14 +878,14 @@ export function ObjectFilterAdd(properties: ObjectFilterAddProperties): JSX.Elem
                     <CommandInput
                         placeholder={locale().render(
                             state.textFilter() === undefined
-                                ? t.context("label")`Filter by…`
-                                : t.context("label")`Search or filter…`,
+                                ? t.context("label")`Filter by`
+                                : t.context("label")`Search or filter`,
                         )}
                         onValueChange={(next) => void setTyped(next)}
                     />
                     <CommandList>
                         <CommandEmpty>
-                            {locale().render(t.context("title")`No results.`)}
+                            {locale().render(t.context("title")`No results`)}
                         </CommandEmpty>
                         <CommandGroup>
                             <For each={matches()}>
@@ -1237,7 +1237,7 @@ function wordsOf(
         .filter((value) => value !== null)
         .map((each) => wordOf(each, choices, held, arity, locale));
     if (words.length === 0) {
-        return locale.render(t.context("label")`Choose…`);
+        return locale.render(t.context("label")`Choose`);
     } else if (arity === "range") {
         return words.join(" – ");
     }

@@ -119,7 +119,7 @@ export function ObjectPickerInput(properties: Parameters<typeof CommandInput>[0]
     const locale = useLocale();
 
     return (
-        <CommandInput placeholder={locale().render(t.context("label")`Search…`)} {...properties} />
+        <CommandInput placeholder={locale().render(t.context("label")`Search`)} {...properties} />
     );
 }
 
@@ -141,7 +141,7 @@ export function ObjectPickerList(properties: {
                 <CommandEmpty>
                     {found.isPending()
                         ? locale().render(t.context("option")`Searching…`)
-                        : locale().render(t.context("title")`No results.`)}
+                        : locale().render(t.context("title")`No results`)}
                 </CommandEmpty>
                 {properties.children}
             </Loading>

@@ -596,7 +596,7 @@ function ActionValues(properties: ActionChoicesProperties): JSX.Element {
                 onKeyDown={digits.pick}
             />
             <CommandList>
-                <CommandEmpty>{locale().render(t.context("title")`No results.`)}</CommandEmpty>
+                <CommandEmpty>{locale().render(t.context("title")`No results`)}</CommandEmpty>
                 <CommandGroup>
                     <For each={listed}>
                         {(choice, index) => (

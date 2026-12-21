@@ -148,13 +148,13 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     const { subtitle, icon: glyph, cover } = object.presentation;
     const locale = useLocale();
 
-    // ask for the description by its field's label, such as Goal…
+    // ask for the description by its field's label, such as Goal
     const placeholder = () => {
         const label = subtitle === undefined ? undefined : object.fields[subtitle]?.label;
 
         return label === undefined
-            ? locale().render(t.context("label")`Add a description…`)
-            : `${locale().capitalize(locale().render(label))}…`;
+            ? locale().render(t.context("label")`Add a description`)
+            : locale().capitalize(locale().render(label));
     };
 
     // set each field through its setter

@@ -290,7 +290,7 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
                 when={groups().length > 0}
                 fallback={
                     <span {...style.attrs(styles.note)}>
-                        {locale().render(t.context("title")`No results.`)}
+                        {locale().render(t.context("title")`No results`)}
                     </span>
                 }
             >

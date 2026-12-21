@@ -151,7 +151,7 @@ export function ShortcutRecorder(properties: ShortcutRecorderProperties): JSX.El
                 {(recorded) => (
                     <Show
                         when={recorded().length > 0}
-                        fallback={locale().render(t.context("label")`Press keys…`)}
+                        fallback={locale().render(t.context("label")`Press keys`)}
                     >
                         <KbdShortcut keys={recorded().join(" ")} />…
                     </Show>

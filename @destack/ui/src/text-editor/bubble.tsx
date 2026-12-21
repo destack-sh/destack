@@ -234,7 +234,7 @@ function TextEditorBubbleAddress(): JSX.Element {
                 type="url"
                 autofocus
                 value={href ?? ""}
-                placeholder={locale().render(t`Paste or type a link…`)}
+                placeholder={locale().render(t.context("label")`Paste or type a link`)}
                 aria-label={locale().render(t.context("label")`Address`)}
                 xstyle={styles.address}
                 ref={(element: HTMLInputElement) => queueMicrotask(() => element.focus())}

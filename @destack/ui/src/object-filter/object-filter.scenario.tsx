@@ -383,8 +383,8 @@ export const objectFilterAddAndRemoveByKeyboard = defineScenario({
     from: objectFilterTasks,
     parameters: {},
     when: [
-        { press: "f", then: [{ focused: {}, is: "Filter by…" }] },
-        { fill: { role: "combobox", name: "Filter by…" }, value: "grace" },
+        { press: "f", then: [{ focused: {}, is: "Filter by" }] },
+        { fill: { role: "combobox", name: "Filter by" }, value: "grace" },
         {
             press: "Enter",
             then: [
@@ -394,7 +394,7 @@ export const objectFilterAddAndRemoveByKeyboard = defineScenario({
             ],
         },
         { press: "f" },
-        { fill: { role: "combobox", name: "Filter by…" }, value: "title" },
+        { fill: { role: "combobox", name: "Filter by" }, value: "title" },
         { press: "Enter", then: [{ focused: {}, is: "Title" }] },
         { fill: { role: "textbox", name: "Title" }, value: "pa" },
         { press: "Enter", then: [{ focused: {}, is: "pa" }] },
@@ -418,9 +418,9 @@ export const objectFilterSearchText = defineScenario({
     from: objectFilterSearch,
     parameters: {},
     when: [
-        { press: "f", then: [{ focused: {}, is: "Search or filter…" }] },
+        { press: "f", then: [{ focused: {}, is: "Search or filter" }] },
         {
-            fill: { role: "combobox", name: "Search or filter…" },
+            fill: { role: "combobox", name: "Search or filter" },
             value: "book",
             then: [{ visible: { role: "option", name: "Search “book”" }, is: true }],
         },

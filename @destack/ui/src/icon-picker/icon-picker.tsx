@@ -359,7 +359,7 @@ function ActiveIcon(properties: {
             when={properties.icon}
             fallback={
                 <span {...style.attrs(styles.words, styles.placeholder)}>
-                    {locale().render(t`Pick an icon…`)}
+                    {locale().render(t.context("label")`Pick an icon`)}
                 </span>
             }
         >
