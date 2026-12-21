@@ -36,7 +36,7 @@ import { ObjectPath } from "../declare/address.ts";
 import { writeClipboard } from "../primitives/clipboard.ts";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameNavigation } from "./navigation.ts";
-import type { FrameResult } from "./method.ts";
+import type { FrameLocation, FrameResult } from "./method.ts";
 import { type SettingPreview, useSettingPreview } from "../setting/preview.ts";
 import type {
     FrameAction,
@@ -89,6 +89,8 @@ export class Shell {
     readonly app: Accessor<FrameApp | null>;
     /** How present the shell shows the app. */
     readonly lifecycle: Accessor<FrameLifecycle>;
+    /** The start of the app's header the shell draws its controls over, in CSS pixels. */
+    readonly headerInset: Accessor<number>;
     /** The app's session history, whose entries the shell keeps. */
     readonly navigation: FrameNavigation;
     /** The channel to the shell. */
@@ -132,6 +134,10 @@ export class Shell {
             ownedWrite: true,
             name: "shell lifecycle",
         });
+        const [headerInset, setHeaderInset] = createSignal(0, {
+            ownedWrite: true,
+            name: "shell header inset",
+        });
         const [app, setApp] = createSignal<FrameApp | null>(null, {
             ownedWrite: true,
             name: "shell app",
@@ -143,6 +149,7 @@ export class Shell {
         this.#setAppearances = (change) => void setAppearances(change);
         this.keybindings = keybindings;
         this.lifecycle = lifecycle;
+        this.headerInset = headerInset;
         this.app = app;
 
         // answer the shell's calls: move, run actions, take focus, follow its keybindings, lifecycle and previews
@@ -188,6 +195,7 @@ export class Shell {
             "menu.command": async ({ action, value }) =>
                 await present(this.#menu, "the app's open menu").command(action, value),
             "lifecycle.set": ({ state }) => void setLifecycle(state),
+            "header.set": ({ inset }) => void setHeaderInset(inset),
             "setting.preview": ({ values }) => preview.replace(values),
             "sync.dismiss": async ({ id }) => {
                 // dismiss through the app's sync, once it follows
@@ -288,6 +296,11 @@ export class Shell {
     /** Ask the shell to open an object the app does not show, in its own app. */
     open(object: ObjectReference, placement: FramePlacement): void {
         this.#channel.notify("object.open", { object, placement });
+    }
+
+    /** Ask the shell to show a location of an app, such as another app's list. */
+    show(location: FrameLocation, placement: FramePlacement): void {
+        this.#channel.notify("location.show", { location, placement });
     }
 
     /** Tell the shell the actions the app runs where the person is. */
@@ -450,12 +463,12 @@ export class Shell {
     }
 
     /** Show a status of the app on its place in the shell. */
-    show(entry: StatusEntry): void {
+    showStatus(entry: StatusEntry): void {
         this.#channel.notify("status.show", entry);
     }
 
     /** Stop showing a status of the app. */
-    hide(status: DeclarationReference): void {
+    hideStatus(status: DeclarationReference): void {
         this.#channel.notify("status.hide", { status });
     }
 
@@ -698,6 +711,13 @@ export function useApp(): Accessor<FrameApp | null> {
     return useContext(AppContext);
 }
 
+/** Read the start of the view's header under its shell's controls, in CSS pixels. */
+export function useHeaderInset(): Accessor<number> {
+    const shell = useShell();
+
+    return () => shell?.headerInset() ?? 0;
+}
+
 /** Read the page hosting the view, the same on the server and in the browser, null for none. */
 export function useHost(): ViewHost | null {
     return untrack(useMount()).host;
@@ -770,14 +790,14 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
             );
             for (const [key, entry] of next) {
                 if (shown.get(key) !== entry) {
-                    shell.show(entry);
+                    shell.showStatus(entry);
                 }
             }
 
             // hide the gone ones
             for (const [key, entry] of shown) {
                 if (!next.has(key)) {
-                    shell.hide(entry.status);
+                    shell.hideStatus(entry.status);
                 }
             }
             shown = next;

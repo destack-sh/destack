@@ -2,6 +2,7 @@ import { present, type schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { ObjectPath } from "../declare/address.ts";
 import type { RouteParameters, View } from "../declare/view.ts";
+import type { FrameLocation } from "../frame/method.ts";
 import { FramePlacement } from "../frame/placement.ts";
 import { useShell } from "../frame/shell.tsx";
 import { useMount } from "../page/context.ts";
@@ -26,6 +27,8 @@ export interface ViewLink<State extends schema.Object> {
     readonly open: (object: ObjectReference, placement: FramePlacement) => void;
     /** Open an object here and move the focus into it, through the shell that frames the view. */
     readonly enter: (object: ObjectReference) => void;
+    /** Show a location of an app, such as another app's list, through the view's shell. */
+    readonly show: (location: FrameLocation, placement: FramePlacement) => void;
 }
 
 /** Link anchors to locations of a view and to objects: real addresses, moved within the page. */
@@ -111,7 +114,11 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
         }
     };
 
-    return Object.assign(link, { open, enter });
+    // show an app's location through the shell
+    const show = (location: FrameLocation, placement: FramePlacement): void =>
+        present(shell, "the shell").show(location, placement);
+
+    return Object.assign(link, { open, enter, show });
 }
 
 /** Report whether a click is a plain primary click the page moves for. */

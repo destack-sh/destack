@@ -144,6 +144,7 @@ async function frameShell(path: string) {
             "navigation.leave": ignore,
             "document.set": (described) => void documents.push(described),
             "object.open": ignore,
+            "location.show": ignore,
             "actions.set": ignore,
             "action.run": () => null,
             "focus.leave": ignore,

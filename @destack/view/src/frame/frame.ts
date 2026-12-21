@@ -38,6 +38,7 @@ import type {
     FrameSync,
     FramePlacement,
     FrameQuestion,
+    FrameLocation,
     FrameRect,
     FrameToast,
 } from "./method.ts";
@@ -63,6 +64,8 @@ export interface FrameShell {
     readonly leave: (url: string, history: "push" | "replace") => void;
     /** Open an object the app does not show, in its own app. */
     readonly open: (object: ObjectReference, placement: FramePlacement) => void;
+    /** Show a location of an app, such as another app's list. */
+    readonly show: (location: FrameLocation, placement: FramePlacement) => void;
     /** Start an action of the shell with some input where the person is, as the app asks. */
     readonly run: (action: DeclarationReference, input: JsonObject) => void;
     /** Take focus as it leaves the app. */
@@ -124,6 +127,8 @@ export class Frame {
     #app: FrameApp | null = null;
     /** How present the shell shows the app, sent to each new channel. */
     #lifecycle: FrameLifecycle = "active";
+    /** The start of the app's header under the shell's controls, sent to each new channel. */
+    #headerInset = 0;
     /** The shell's keybindings, sent to each new channel. */
     #keybindings: readonly Keybinding[] = [];
     /** The setting values the shell previews, which the app shows once it opens a channel. */
@@ -215,6 +220,7 @@ export class Frame {
                 readonly object: ObjectReference;
                 readonly placement: FramePlacement;
             }) => this.#shell.open(opened.object, opened.placement),
+            "location.show": ({ location, placement }) => this.#shell.show(location, placement),
             "action.run": ({
                 action,
                 input,
@@ -385,6 +391,7 @@ export class Frame {
         channel.notify("keybindings.forward", { keybindings: [...this.#keybindings] });
         channel.notify("setting.preview", { values: this.#preview });
         channel.notify("lifecycle.set", { state: this.#lifecycle });
+        channel.notify("header.set", { inset: this.#headerInset });
         if (this.#app !== null) {
             channel.notify("app.set", this.#app);
         }
@@ -550,6 +557,18 @@ export class Frame {
         if (!isSame && this.#isOpen) {
             this.#channel.promise
                 .then((channel) => channel.notify("app.set", app))
+                .catch(reportError);
+        }
+    }
+
+    /** Set the start of the app's header under the shell's controls, telling it once open. */
+    setHeaderInset(inset: number): void {
+        // tell the open channel a changed inset
+        const isSame = inset === this.#headerInset;
+        this.#headerInset = inset;
+        if (!isSame && this.#isOpen) {
+            this.#channel.promise
+                .then((channel) => channel.notify("header.set", { inset }))
                 .catch(reportError);
         }
     }

@@ -32,6 +32,7 @@ import {
     type FrameApp,
     type FrameLifecycle,
     type FramePlacement,
+    type FrameLocation,
     type FrameQuestion,
 } from "./method.ts";
 
@@ -45,6 +46,9 @@ const OFFLINE = ObjectConnectionState.offline(new Error("connection is unavailab
 
 /** Where the test opens an object: in the pane beside, taking focus. */
 const BESIDE: FramePlacement = "beside";
+
+/** The list of tasks the framed app shows of another app. */
+const TASKS: FrameLocation = { installation: "tasks", path: "/tasks" };
 
 /** The status the framed app shows. */
 const cursor = defineStatus({ name: "cursor", title: t`Cursor` });
@@ -98,16 +102,18 @@ function frameApp() {
         [];
     const traversed: number[] = [];
     const opened: { object: ObjectReference; placement: FramePlacement }[] = [];
+    const shown: { location: FrameLocation; placement: FramePlacement }[] = [];
     const ran: { action: DeclarationReference; input: JsonObject }[] = [];
     const blurred: FrameDirection[] = [];
     const prompted: FrameQuestion[] = [];
     const typed: string[] = [];
-    const shell = { navigated, traversed, opened, ran, blurred, prompted, typed };
+    const shell = { navigated, traversed, opened, shown, ran, blurred, prompted, typed };
     const frame = new Frame({
         navigate: (path, history, state) => void shell.navigated.push({ path, history, state }),
         traverse: (delta) => void shell.traversed.push(delta),
         leave: () => {},
         open: (object, placement) => void shell.opened.push({ object, placement }),
+        show: (location, placement) => void shell.shown.push({ location, placement }),
         run: (action, input) => void shell.ran.push({ action, input }),
         blur: (direction) => void shell.blurred.push(direction),
         prompt: async (question) => {
@@ -156,6 +162,7 @@ function connect(
     window.dispatchEvent(new MessageEvent("message", { data, source, origin, ports: [port2] }));
     const keys: string[][] = [];
     const lifecycles: FrameLifecycle[] = [];
+    const insets: number[] = [];
     const entries: { path: string; index: number }[] = [];
     const navigated: ObjectReference[] = [];
     const dismissed: string[] = [];
@@ -166,6 +173,7 @@ function connect(
     const called = {
         keys,
         lifecycles,
+        insets,
         entries,
         navigated,
         dismissed,
@@ -194,6 +202,7 @@ function connect(
             "menu.preview": () => undefined,
             "menu.command": () => "",
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
+            "header.set": ({ inset }) => void called.insets.push(inset),
             "app.set": (shown) => void called.apps.push(shown),
             "appearance.set": () => undefined,
             "appearance.fail": () => undefined,
@@ -248,6 +257,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     });
     app.channel.notify("size.set", { height: 480 });
     app.channel.notify("object.open", { object: TASK, placement: BESIDE });
+    app.channel.notify("location.show", { location: TASKS, placement: BESIDE });
     await app.channel.request("action.run", OPENING);
     app.channel.notify("focus.leave", { direction: "forward" });
     other.channel.notify("sync.set", {
@@ -292,6 +302,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 ],
                 traversed: [-1],
                 opened: [{ object: TASK, placement: BESIDE }],
+                shown: [{ location: TASKS, placement: BESIDE }],
                 ran: [OPENING],
                 blurred: ["forward"],
                 prompted: [],
@@ -300,6 +311,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             called: {
                 keys: [["mod+k"]],
                 lifecycles: ["active"],
+                insets: [0],
                 entries: [],
                 navigated: [],
                 dismissed: [REFUSED],
@@ -533,15 +545,20 @@ test("fail a loaded page that never speaks to its shell, but not its blank one o
     });
 });
 
-test("move the app and set its lifecycle and presentation once it opens a channel", async () => {
+test("move the app and set its lifecycle, header inset and presentation once it opens a channel", async () => {
     // ask before the app connects, then connect it
     const { element, frame, closing } = frameApp();
     const navigated = frame.navigate(TASK);
     frame.setLifecycle("hidden");
+    frame.setHeaderInset(96);
     frame.setApp({ title: "Tasks", icon: { icon: "app/tasks" } });
     const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
     await navigated;
     frame.setLifecycle("active");
+
+    // tell a changed inset once, the same inset again not at all
+    frame.setHeaderInset(0);
+    frame.setHeaderInset(0);
 
     // tell a renamed app once, the same app again not at all
     frame.setApp({ title: "Launch", icon: { emoji: "🚀" } });
@@ -552,6 +569,7 @@ test("move the app and set its lifecycle and presentation once it opens a channe
         .toEqual({
             keys: [["mod+k"]],
             lifecycles: ["hidden", "active"],
+            insets: [96, 0],
             entries: [],
             navigated: [TASK],
             dismissed: [],

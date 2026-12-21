@@ -38,6 +38,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "navigation.leave": ignore,
             "document.set": ignore,
             "object.open": ignore,
+            "location.show": ignore,
             "actions.set": ignore,
             "action.run": () => null,
             "focus.leave": ignore,
@@ -86,6 +87,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "menu.preview": ignore,
             "menu.command": () => "",
             "lifecycle.set": ignore,
+            "header.set": ignore,
             "sync.dismiss": ({ id }) => {
                 dismissed.push(id);
 

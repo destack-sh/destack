@@ -100,6 +100,7 @@ function showBoard(options: {
         traverse: () => {},
         leave: () => {},
         open: () => {},
+        show: () => {},
         run: () => {},
         blur: () => {},
         prompt: async () => null,
