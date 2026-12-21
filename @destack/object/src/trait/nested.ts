@@ -178,7 +178,7 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
         const subject =
             options.in === "self"
                 ? { packageId: object.packageId, type: object.name }
-                : options.in.policy;
+                : options.in.typeReference;
 
         return { relations: { parent: { grantedBy: null, subjects: [subject] } } };
     },

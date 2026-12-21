@@ -2842,7 +2842,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The package-qualified type of the objects, as access refers to it. */
     get typeReference(): ObjectTypeReference {
-        return this.policy.typeReference;
+        // read the represented policy's package, else the type's own
+        const { represents } = this.declared;
+
+        return { packageId: represents?.package.id ?? this.package.id, type: this.name };
     }
 
     /** The title of one object of the type, as inputs of its objects read. */
