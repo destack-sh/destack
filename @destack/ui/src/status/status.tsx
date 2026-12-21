@@ -17,6 +17,7 @@ import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
     Item,
+    ItemActions,
     ItemContent,
     ItemDescription,
     ItemGroup,
@@ -32,7 +33,6 @@ import {
     ProgressRange,
     ProgressTrack,
 } from "../progress/index.ts";
-import type { RenderAttributes } from "../render/index.ts";
 
 /** The stroke of a ring with a share, in its 20 unit view box: about 3px at the mark's size. */
 const RING_WIDTH = 4;
@@ -72,21 +72,9 @@ const styles = style.create({
         paddingInline: space[2],
         marginBlockEnd: space[1],
     },
-    muted: {
-        color: color.mutedForeground,
-    },
     open: {
         marginInlineStart: "auto",
         color: color.mutedForeground,
-    },
-    row: {
-        textAlign: "start",
-    },
-    rowAction: {
-        inlineSize: "100%",
-        borderWidth: 0,
-        backgroundColor: "transparent",
-        cursor: "default",
     },
     rowMark: {
         alignSelf: "start",
@@ -148,16 +136,15 @@ export interface StatusMarkProperties {
     readonly progress: StatusProgress | undefined;
 }
 
-/** Render a status's panel: its title and text, its action, and a row for each piece of work. */
+/** Render a status's panel: what it shows, its action, and a row for each piece of work. */
 export function StatusPanel(properties: StatusPanelProperties): JSX.Element {
     const locale = useLocale();
 
     return (
         <>
-            {/* Title and text, then the status's own action */}
+            {/* What it shows, then the status's own action */}
             <PopoverHeader xstyle={styles.header}>
-                <PopoverTitle>{properties.entry.title}</PopoverTitle>
-                <span {...style.attrs(styles.muted)}>{properties.entry.content.text}</span>
+                <PopoverTitle>{properties.entry.content.text}</PopoverTitle>
                 <Show when={properties.entry.content.action}>
                     {(action) => (
                         <Button
@@ -203,31 +190,18 @@ export function StatusPanelRow(properties: StatusPanelRowProperties): JSX.Elemen
         );
     };
 
-    // render as a button where the row has an action
-    const render = (attributes: RenderAttributes) => {
-        const { action, input = {} } = properties.row;
-
-        return action === undefined ? (
-            <div {...attributes} />
-        ) : (
-            <button {...attributes} type="button" onClick={() => properties.onRun(action, input)} />
-        );
-    };
-
     return (
-        <Item
-            size="sm"
-            render={render}
-            xstyle={[styles.row, properties.row.action !== undefined && styles.rowAction]}
-        >
+        <Item size="sm">
             {/* Its mark: its icon, ring or spinner */}
-            <ItemMedia xstyle={styles.rowMark}>
-                <StatusMark
-                    icon={properties.row.icon}
-                    tone={properties.row.tone}
-                    progress={properties.row.progress}
-                />
-            </ItemMedia>
+            <Show when={properties.row.icon !== undefined || properties.row.progress !== undefined}>
+                <ItemMedia xstyle={styles.rowMark}>
+                    <StatusMark
+                        icon={properties.row.icon}
+                        tone={properties.row.tone}
+                        progress={properties.row.progress}
+                    />
+                </ItemMedia>
+            </Show>
 
             {/* Its text and value, its bar while it has a share, and its detail */}
             <ItemContent>
@@ -256,6 +230,23 @@ export function StatusPanelRow(properties: StatusPanelRowProperties): JSX.Elemen
                     {(detail) => <ItemDescription>{detail()}</ItemDescription>}
                 </Show>
             </ItemContent>
+
+            {/* The button that dismisses it */}
+            <Show when={properties.row.dismiss}>
+                {(dismiss) => (
+                    <ItemActions>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            isIconOnly
+                            aria-label={locale().render(t.context("action")`Dismiss`)}
+                            onClick={() => properties.onRun(dismiss(), properties.row.input ?? {})}
+                        >
+                            <Icon icon="x" />
+                        </Button>
+                    </ItemActions>
+                )}
+            </Show>
         </Item>
     );
 }

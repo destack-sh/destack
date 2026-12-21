@@ -45,7 +45,7 @@ export const syncRefuseRename = defineScenario({
     from: syncEditOffline,
     parameters: {},
     when: [{ call: "note.delete", as: "owner", input: { id: "$deploys" } }, { rejoin: "device" }],
-    then: [{ count: { role: "button", name: "1 failed" }, is: 1 }],
+    then: [{ count: { role: "button", name: "1 change not saved" }, is: 1 }],
 });
 
 /** Dismiss a refused change from the sync status's panel on the tile. */
@@ -56,11 +56,11 @@ export const syncDismissRefusal = defineScenario({
     from: syncRefuseRename,
     parameters: {},
     when: [
-        { click: { role: "button", name: "1 failed" } },
-        { click: { text: "Could not edit note" } },
+        { click: { role: "button", name: "1 change not saved" } },
+        { click: { role: "button", name: "Dismiss" } },
     ],
     then: [
-        { count: { role: "button", name: "1 failed" }, is: 0 },
+        { count: { role: "button", name: "1 change not saved" }, is: 0 },
         { count: { css: "[data-slot=rail-status]" }, is: 0 },
     ],
 });

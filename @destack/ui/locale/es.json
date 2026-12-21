@@ -4845,6 +4845,16 @@
             "locations": ["src/color-picker/name.ts"],
             "translation": "grisáceo"
         },
+        "32jvik5sgvs2y": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} change not saved}}",
+                "* {{{$p0} changes not saved}}"
+            ],
+            "locations": ["src/status/sync.tsx"],
+            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} cambio sin guardar}} * {{{$p0} cambios sin guardar}}"
+        },
         "32p05dhrjxazt": {
             "source": "Remove quote",
             "context": "action",
@@ -7064,7 +7074,7 @@
         "7rcz2p7nq1cr": {
             "source": "Dismiss",
             "context": "action",
-            "locations": ["src/alert/alert.tsx", "src/status/sync.tsx"],
+            "locations": ["src/alert/alert.tsx", "src/status/status.tsx", "src/status/sync.tsx"],
             "translation": "Cerrar"
         },
         "7rth0ridshmh": {
@@ -7794,16 +7804,6 @@
             "source": "Something to look at before it goes wrong.",
             "locations": ["src/alert/alert.tsx"],
             "translation": "Algo que revisar antes de que salga mal."
-        },
-        "ik3zcauzof23": {
-            "source": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{{$p0} failed}}",
-                "* {{{$p0} failed}}"
-            ],
-            "locations": ["src/status/sync.tsx"],
-            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} fallido}} * {{{$p0} fallidos}}"
         },
         "ik7z184k8y7l": {
             "source": "An action that adds to a list, such as a new row.",

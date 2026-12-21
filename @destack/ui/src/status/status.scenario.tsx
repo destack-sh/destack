@@ -1,6 +1,9 @@
+import { DeclarationReference } from "@destack/package/declare";
 import { defineScenario } from "@destack/scenario";
 import { Cluster } from "../cluster/index.ts";
-import { StatusMark } from "./status.tsx";
+import { Popover, PopoverContent } from "../popover/index.ts";
+import { StatusMark, StatusPanel } from "./status.tsx";
+import { dismissRefusal, sync } from "./sync.tsx";
 
 /** A status's marks side by side: work under way, a share done, a warning and a failure. */
 export const statusMarks = defineScenario({
@@ -13,5 +16,40 @@ export const statusMarks = defineScenario({
             <StatusMark icon="cloud-off" tone="warning" progress={undefined} />
             <StatusMark icon="triangle-exclamation-point" tone="danger" progress={undefined} />
         </Cluster>
+    ),
+});
+
+/** The panel of a sync whose home refused two changes. */
+export const statusPanel = defineScenario({
+    of: StatusPanel,
+    name: "panel",
+    render: () => (
+        <Popover open>
+            <PopoverContent>
+                <StatusPanel
+                    entry={{
+                        status: DeclarationReference.of(sync),
+                        title: "Sync",
+                        content: {
+                            text: "2 changes not saved",
+                            tone: "danger",
+                            rows: [
+                                {
+                                    text: "Could not rename page",
+                                    detail: "Not found",
+                                    dismiss: dismissRefusal.reference,
+                                },
+                                {
+                                    text: "Could not create setting",
+                                    detail: "Not found",
+                                    dismiss: dismissRefusal.reference,
+                                },
+                            ],
+                        },
+                    }}
+                    onRun={() => {}}
+                />
+            </PopoverContent>
+        </Popover>
     ),
 });

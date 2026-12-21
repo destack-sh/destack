@@ -45,9 +45,7 @@ export function SyncStatus(): JSX.Element {
     const rowOf = (change: FrameRefusal): StatusRow => ({
         text: change.title,
         detail: locale().render(ViewState.describe(ViewState.of(change.error)).title),
-        icon: "triangle-exclamation-point",
-        tone: "danger",
-        action: dismissRefusal.reference,
+        dismiss: dismissRefusal.reference,
         input: { id: change.id },
     });
 
@@ -63,7 +61,7 @@ export function SyncStatus(): JSX.Element {
         if (refusals.length > 0) {
             return {
                 text: locale().render(
-                    t`${plural(refusals.length, { one: "# failed", other: "# failed" })}`,
+                    t`${plural(refusals.length, { one: "# change not saved", other: "# changes not saved" })}`,
                 ),
                 icon: "triangle-exclamation-point",
                 tone: "danger",
