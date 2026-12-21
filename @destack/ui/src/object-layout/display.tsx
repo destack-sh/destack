@@ -627,10 +627,6 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
 
         return inner === undefined ? outer : outer.cell(inner);
     };
-    const hidden = () =>
-        groups()
-            .filter((group) => group.rows.length === 0)
-            .map((group) => group.key);
     const { rowOf, reference } = display;
 
     // label a column by its group's value now, and read a card's text as typeahead reads it
@@ -700,7 +696,6 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                     value: display.selected(),
                     onValueChange: display.select,
                 }}
-                hiddenColumns={hidden()}
                 reference={reference}
                 onAction={(id) => navigation.open(object.page(rowOf(id)), "here")}
                 {...(move === undefined ? {} : { onItemMove: onMove(move), isAllowed })}
@@ -733,9 +728,6 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                             </board.BoardColumn>
                         )}
                     </For>
-
-                    {/* Empty columns */}
-                    <board.BoardHiddenList />
                 </board.BoardColumnList>
 
                 {/* Lanes, one per value of the groups inside the columns */}

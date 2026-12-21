@@ -517,7 +517,7 @@ export function ObjectLayoutOptionsEmptyGroups(): JSX.Element {
             </FieldLabel>
             <Switch
                 size="sm"
-                checked={options.layout.hasEmptyGroups === true}
+                checked={Layout.showsEmptyGroups(options.layout)}
                 onCheckedChange={(hasEmptyGroups) => options.arrange({ hasEmptyGroups })}
             />
         </Field>
