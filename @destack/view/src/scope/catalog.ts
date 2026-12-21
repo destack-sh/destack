@@ -467,7 +467,7 @@ export class LayoutQuery<Row extends ObjectRow> {
     isEmpty(): boolean {
         // count the empty groups a grouped layout keeps as shown, such as a board's columns
         const shown = this.layout();
-        const isKept = (shown.groupBy ?? []).length > 0 && shown.hasEmptyGroups === true;
+        const isKept = (shown.groupBy ?? []).length > 0 && Layout.showsEmptyGroups(shown);
 
         return this.count() === 0 && !(isKept && this.groups().length > 0);
     }
