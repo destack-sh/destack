@@ -42,7 +42,7 @@ const styles = style.create({
         borderRadius: radius[6],
         backgroundColor: color.muted,
         color: color.foreground,
-        fontSize: ICON_SIZE,
+        [icons.size]: ICON_SIZE,
     },
     // fill the plate with its hue
     filled: (background: string, foreground: string) => ({
