@@ -35,9 +35,9 @@ export const DeviceRole = Object.assign(schema.enum(DEVICE_ROLES), {
             // the device's own settings
             case "device":
                 return [deviceSetting];
-            // the types living in an account
+            // the types living in an account, with its relationships
             case "account":
-                return objects.filter((object) => object.livesInType(account));
+                return [...objects.filter((object) => object.livesInType(account)), relationship];
             // the types living in a space, with its relationships and settings
             case "space":
                 return [
