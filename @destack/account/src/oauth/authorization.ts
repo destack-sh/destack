@@ -905,6 +905,26 @@ export class AuthorizationRequestEndpoint {
     }
 }
 
+/** The headers of an answer to a page load: never cached, never framed, so no page can probe it. */
+export const PAGE_LOAD_HEADERS = {
+    "cache-control": "no-store",
+    "content-security-policy": "frame-ancestors 'none'",
+} as const;
+
+/** Require a top-level page load, a GET navigation into a document its starter cannot read. */
+export function requireNavigation(request: Request): void {
+    // read the fetch metadata a browser sends with a page load
+    const mode = request.headers.get("sec-fetch-mode");
+    const destination = request.headers.get("sec-fetch-dest");
+    const isPageLoad =
+        request.method === "GET" && mode === "navigate" && destination === "document";
+
+    // refuse a call, a framed load, or a load without fetch metadata
+    if (!isPageLoad) {
+        throw AccountError.of("ORIGIN_DENIED", "request is forbidden: came as no page load");
+    }
+}
+
 /** Require a request from a trusted origin or the same origin, refusing other sites. */
 export async function requireOrigin(
     request: Request,

@@ -110,6 +110,7 @@ export class TestBrowser {
             headers: {
                 accept: "text/html",
                 "sec-fetch-mode": "navigate",
+                "sec-fetch-dest": "document",
                 "accept-language": this.language,
                 cookie: [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; "),
             },
