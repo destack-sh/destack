@@ -2,6 +2,7 @@ import { Failure } from "@destack/error";
 import { Reference } from "@destack/scenario";
 import { type Environment, TaskGroup } from "@destack/environment";
 import { MemoryMachine } from "./machine.ts";
+import { SCENARIO_LOCALE, SCENARIO_TIME_ZONE } from "./page.ts";
 import { MemoryPort } from "./port.ts";
 import {
     type BrowserEnvironment,
@@ -285,10 +286,6 @@ export class MemorySpace {
     static readonly #name = "Example";
     /** The step name of the signed-in person. */
     static readonly #owner = "owner";
-    /** The person's time zone, the fixtures' people's. */
-    static readonly #timeZone = "Europe/Zurich";
-    /** The person's locale, English as written in Switzerland, where their time zone is. */
-    static readonly #locale: LocaleTag = "en-CH";
     /** The installation serving the view. */
     static readonly installation = schema
         .identifier("installation")
@@ -1212,8 +1209,8 @@ export class MemorySpace {
             id,
             name: `${handle.charAt(0).toUpperCase()}${handle.slice(1)}`,
             email: `${handle}@example.test`,
-            timeZone: MemorySpace.#timeZone,
-            locale: MemorySpace.#locale,
+            timeZone: SCENARIO_TIME_ZONE,
+            locale: SCENARIO_LOCALE,
         };
         const personal = { handle, region: MemorySpace.#region.code };
         const now = universe.environment.clock.now();
@@ -1341,7 +1338,7 @@ export class MemorySpace {
     /** Mount a view part in the space, with no clients. */
     static mount(signal: AbortSignal): ViewMount {
         // read the space's person and locale
-        const profile = { locale: MemorySpace.#locale, timeZone: MemorySpace.#timeZone };
+        const profile = { locale: SCENARIO_LOCALE, timeZone: SCENARIO_TIME_ZONE };
         const person = principal.user.reference(Scope.universe.id, MemorySpace.user);
 
         return ViewMount.of({

@@ -85,7 +85,7 @@ test("render in the frame's globals", () => {
         ]),
     ).toEqual([
         ["ar-EG rtl: ADA", "ar-EG", "rtl", "320px", "dark"],
-        ["en ltr: Ada", "en", "ltr", "", "light dark"],
+        ["en-CH ltr: Ada", "en-CH", "ltr", "", "light dark"],
         ["en rtl: ADA", "en", "rtl", "", "light dark"],
     ]);
 });

@@ -24,7 +24,13 @@ import {
 import { TEST_GLOBAL } from "../scenario/page/screen.ts";
 import { ScenarioAddress } from "../scenario/page/address.ts";
 import { MachineRequest, MachineResponse } from "../scenario/page/machine.ts";
-import { type ActionMode, type ScreenTime, TIME_PARAMETER } from "../scenario/page/page.ts";
+import {
+    type ActionMode,
+    SCENARIO_LOCALE,
+    SCENARIO_TIME_ZONE,
+    type ScreenTime,
+    TIME_PARAMETER,
+} from "../scenario/page/page.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { TelemetryScope } from "@destack/telemetry";
@@ -740,6 +746,8 @@ class ScenarioTab {
         const browser = await chromium.connect(host.endpoint);
         const context = await browser.newContext({
             viewport: VIEWPORT,
+            locale: SCENARIO_LOCALE,
+            timezoneId: SCENARIO_TIME_ZONE,
             hasTouch: kind === "touch",
             permissions: ["clipboard-read", "clipboard-write"],
             ...(videoDirectory === undefined

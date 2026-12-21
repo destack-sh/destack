@@ -1,3 +1,4 @@
+import type { LocaleTag } from "@destack/locale";
 import type { ObjectType } from "@destack/object";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { Clock, Environment, type Scheduler } from "@destack/environment";
@@ -41,6 +42,12 @@ import { LOG_PARAMETER } from "../../declare/context.ts";
 
 /** The parameter of a page's address with how its time passes, paused when absent. */
 export const TIME_PARAMETER = "time";
+
+/** The time zone of a scenario's people and browser, the fixtures' people's. */
+export const SCENARIO_TIME_ZONE = "Europe/Zurich";
+
+/** The locale of a scenario's people and browser, English as written where their time zone is. */
+export const SCENARIO_LOCALE = "en-CH" satisfies LocaleTag;
 
 /** How a page's time passes: paused for a world's clock to drive it, or as it does for a person. */
 export const ScreenTime = schema.enum(["paused", "real"]);
