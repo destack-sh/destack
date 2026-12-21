@@ -3,6 +3,7 @@ import { Command } from "./distribution/output.ts";
 import { provisionAppleCredential } from "./signing/credential.ts";
 import { archiveBackup } from "./key/archive.ts";
 import { buildDistribution } from "./distribution/build.ts";
+import { buildCliExecutable } from "./distribution/cli.ts";
 import { developDistribution } from "./distribution/develop.ts";
 import { buildIcons } from "./distribution/icon.ts";
 import { verifyInstallation } from "./distribution/install.ts";
@@ -27,6 +28,7 @@ import { verifyAttestations } from "./key/attestation.ts";
 /** The distribution commands by their noun and verb, each checking its own arguments. */
 const COMMANDS: Readonly<Record<string, Command>> = {
     "distribution build": buildDistribution,
+    "distribution cli": buildCliExecutable,
     "distribution pack": packDistribution,
     "distribution icon": buildIcons,
     "distribution develop": (environment) => developDistribution(environment),
