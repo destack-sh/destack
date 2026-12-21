@@ -56,6 +56,60 @@ const STYLESHEET_SUFFIX = ".css";
  */
 const WORKER_LIMIT = 67_108_864;
 
+/** Paths excluded from shared browser chunks: test, server, postgres and optional parser code. */
+const EXCLUDED_SHARED_MODULE =
+    /(?:scheduler\/simulated|worker\/context|(?:^|\/)(?:server|oauth|scenario|postgres|markdown|archive)\/)/u;
+
+/** App paths kept out of the views' shared chunk so device workers never pull in UI code. */
+const APP_DEVICE_MODULE = /(?:^|\/)(?:object\/|objects\.js$|device\.js$)/u;
+
+/** Paths in `@destack/object` running the local SQLite replica in the device stratum. */
+const OBJECT_DEVICE_MODULE = /(?:^|\/)(?:device|replica)\//u;
+
+/** Paths in `@destack/view` shared between the main page and the device worker (headless). */
+const VIEW_SHARED_MODULE =
+    /(?:^|\/)(?:browser\/(?:request|authorization)\.js$|declare\/state\.js$)/u;
+
+/** Paths in `@destack/view` that run only inside the device worker. */
+const VIEW_DEVICE_MODULE = /(?:^|\/)device\//u;
+
+/** Object-schema paths of domain packages shared between device workers and views. */
+const OBJECT_SCHEMA_MODULE = /(?:^|\/)(?:object\/|objects\.js$|address\/)/u;
+
+/** Domain packages whose object schemas belong in `core` so `ui` never steals them from workers. */
+const OBJECT_SCHEMA_PACKAGES = new Set([
+    "@destack/account",
+    "@destack/setting",
+    "@destack/installation",
+    "@destack/notification",
+    "@destack/registry",
+]);
+
+/** Packages whose browser code belongs to the view-only UI stratum, never loaded by workers. */
+const UI_PACKAGES = new Set(["solid-js", "@solidjs/web", "@destack/theme", "@destack/view"]);
+
+/** Headless platform packages shared cleanly between views and device workers. */
+const CORE_PACKAGES = new Set([
+    "@destack/schema",
+    "@destack/error",
+    "@destack/environment",
+    "@destack/telemetry",
+    "@destack/sync",
+    "@destack/access",
+    "@destack/object",
+    "@destack/locale",
+    "@destack/package",
+    "@destack/style",
+    "zod",
+    "@orpc/client",
+    "@orpc/contract",
+    "@orpc/shared",
+    "@opentelemetry/api",
+    "@opentelemetry/core",
+    "@opentelemetry/resources",
+    "@opentelemetry/sdk-trace-base",
+]);
+
 /** The linker of code into bundles. */
 export class BuildLinker {
     /** The store. */
@@ -615,20 +669,8 @@ class BuildLink {
                     // leave a development bundle readable and unminified
                     minify: this.mode === "release",
                     sourcemap: false,
-                    // fold shared browser modules into one shared chunk, keeping test and worker-only modules out
-                    ...(this.runtime === "browser"
-                        ? {
-                              codeSplitting: {
-                                  groups: [
-                                      {
-                                          name: "shared",
-                                          minShareCount: 2,
-                                          test: /^(?!.*(?:scheduler\/simulated|worker\/context)).*/u,
-                                      },
-                                  ],
-                              },
-                          }
-                        : {}),
+                    // split browser chunks by runtime stratum, keeping device and view worlds disjoint
+                    ...this.#codeSplitting(resolution),
                     entryFileNames: (chunk) =>
                         (chunk.facadeModuleId === null
                             ? undefined
@@ -1075,6 +1117,119 @@ class BuildLink {
                 };
 
                 return await relocated(code, BuildLink.#url(loaded), emit);
+            },
+        };
+    }
+
+    /** Split shared browser modules by runtime stratum, keeping device and view worlds disjoint. */
+    #codeSplitting(resolution: ModuleResolution) {
+        // skip splitting outside the browser runtime
+        if (this.runtime !== "browser") {
+            return {};
+        }
+
+        // resolve a bundler module id to its package name and path within its build
+        const locate = (id: string) => {
+            // map the bundler id back to its build and path
+            const located = resolution.locate(BuildLink.#url(id));
+            if (located === undefined) {
+                return undefined;
+            }
+            const reader = this.#readers.get(located.build);
+
+            return reader === undefined
+                ? undefined
+                : { name: reader.manifest.package.name, path: located.path };
+        };
+
+        // keep app object schemas out of the views' shared chunk so device workers never import UI
+        if (this.linkage === "dynamic") {
+            return {
+                codeSplitting: {
+                    groups: [
+                        {
+                            name: "shared",
+                            minShareCount: 2,
+                            test: (id: string) => {
+                                const module = locate(id);
+
+                                return (
+                                    module !== undefined &&
+                                    !EXCLUDED_SHARED_MODULE.test(module.path) &&
+                                    !APP_DEVICE_MODULE.test(module.path)
+                                );
+                            },
+                        },
+                    ],
+                },
+            };
+        }
+
+        // split the platform bundle into headless core, worker-only device, and view-only ui strata
+        return {
+            codeSplitting: {
+                groups: [
+                    {
+                        name: "core",
+                        priority: 30,
+                        minShareCount: 2,
+                        test: (id: string) => {
+                            const module = locate(id);
+
+                            return (
+                                module !== undefined &&
+                                !EXCLUDED_SHARED_MODULE.test(module.path) &&
+                                !(
+                                    module.name === "@destack/object" &&
+                                    OBJECT_DEVICE_MODULE.test(module.path)
+                                ) &&
+                                (CORE_PACKAGES.has(module.name) ||
+                                    (module.name === "@destack/view" &&
+                                        VIEW_SHARED_MODULE.test(module.path)) ||
+                                    (OBJECT_SCHEMA_PACKAGES.has(module.name) &&
+                                        OBJECT_SCHEMA_MODULE.test(module.path)))
+                            );
+                        },
+                    },
+                    {
+                        name: "device",
+                        priority: 20,
+                        minShareCount: 1,
+                        test: (id: string) => {
+                            const module = locate(id);
+
+                            return (
+                                module !== undefined &&
+                                !EXCLUDED_SHARED_MODULE.test(module.path) &&
+                                (module.name === "@sqlite.org/sqlite-wasm" ||
+                                    module.name === "@destack/db" ||
+                                    (module.name === "@destack/view" &&
+                                        VIEW_DEVICE_MODULE.test(module.path)) ||
+                                    (module.name === "@destack/object" &&
+                                        OBJECT_DEVICE_MODULE.test(module.path)))
+                            );
+                        },
+                    },
+                    {
+                        name: "ui",
+                        priority: 10,
+                        minShareCount: 2,
+                        test: (id: string) => {
+                            const module = locate(id);
+
+                            return (
+                                module !== undefined &&
+                                !EXCLUDED_SHARED_MODULE.test(module.path) &&
+                                UI_PACKAGES.has(module.name) &&
+                                !(
+                                    module.name === "@destack/view" &&
+                                    (VIEW_DEVICE_MODULE.test(module.path) ||
+                                        VIEW_SHARED_MODULE.test(module.path))
+                                )
+                            );
+                        },
+                    },
+                ],
             },
         };
     }

@@ -1147,3 +1147,46 @@ test("link a worker and refuse one over the limit", async () => {
             "workload '@example/worker' is invalid: its code of '67108893' bytes exceeds '67108864'",
     });
 });
+
+test("keep app device workers out of the views shared chunk", async () => {
+    // link an app with a device worker and two views sharing an object schema and a view helper
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const build = await stored(
+        store,
+        {
+            name: "@example/app",
+            version: "2026.12.0",
+            modules: {
+                "browser/object/item.js": 'export const item = "item";\n',
+                "browser/view/shared.js": 'export const uiOnly = "UI_ONLY_MARKER";\n',
+                "browser/device.js": 'import { item } from "./object/item.js";\nexport { item };\n',
+                "browser/view-a.js":
+                    'import { item } from "./object/item.js";\nimport { uiOnly } from "./view/shared.js";\nexport const a = item + uiOnly;\n',
+                "browser/view-b.js":
+                    'import { item } from "./object/item.js";\nimport { uiOnly } from "./view/shared.js";\nexport const b = item + uiOnly;\n',
+            },
+            exports: {
+                "./device": "browser/device.js",
+                "./view/a": "browser/view-a.js",
+                "./view/b": "browser/view-b.js",
+            },
+            imports: [],
+            stylesheets: [],
+        },
+        "app",
+        crypto,
+    );
+    const image = await store.putImage(BuildImage.of(build, { [build]: {} }));
+    const linked = await new BuildLinker(store, "release").link("browser", [image], "dynamic");
+
+    // confirm the device worker never reaches the views' shared UI helper
+    const deviceModules = await linked.modules("@example/app/device");
+    const deviceCode = [...deviceModules.values()].join("\n");
+    const viewCode = [...(await linked.modules("@example/app/view/a")).values()].join("\n");
+    expect({
+        hasUiInDevice: deviceCode.includes("UI_ONLY_MARKER"),
+        hasUiInView: viewCode.includes("UI_ONLY_MARKER"),
+    }).toEqual({ hasUiInDevice: false, hasUiInView: true });
+});
