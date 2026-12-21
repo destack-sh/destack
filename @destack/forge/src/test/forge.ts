@@ -1,3 +1,4 @@
+import { Role } from "@destack/access";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import {
     Account,
@@ -465,7 +466,7 @@ export class TestForge {
         await owner.client(objectPackage).relationship.create({
             scope: owner.subject.id,
             object: account.reference(owner.subject.id, created.id),
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: reader.subject,
         });
 

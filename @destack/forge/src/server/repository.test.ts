@@ -1,3 +1,4 @@
+import { accessTables } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { testSimulation } from "@destack/object/test";
 import { classifyError, DatabaseError, type Insert } from "@destack/db";
@@ -11,7 +12,7 @@ test("refuse mixed origin columns", async () => {
     const simulation = testSimulation({ start: 0 });
     const { clock } = simulation;
     const world = simulation.environment("test");
-    const storage = await TestDatabase.create(repository.tables, {
+    const storage = await TestDatabase.create([...accessTables, ...repository.tables], {
         isMigrated: true,
         environment: world,
     });
