@@ -554,7 +554,7 @@ test("protect the last owner", async () => {
     expect(await readable(carol)).toEqual(["a", "b", "c"]);
 
     // let an owner make another owner, and refuse anyone else
-    const owner = { id: Role.OWNER };
+    const owner = { id: Role.OWNER.id };
     expect(
         await refusal(
             Authorization.run(
@@ -1172,13 +1172,13 @@ test("bind owners at the scope's home", async () => {
             database,
             () => carol,
             environment,
-            (authorization) => Role.bind(place, Role.OWNER, dave, authorization),
+            (authorization) => Role.bind(place, Role.OWNER.id, dave, authorization),
         );
 
     // bind dave as an owner where the universe homes the binding, and refuse it in the space's database
     expect([
         await refusal(
-            owner(0, (authorization) => Role.bind(place, Role.OWNER, dave, authorization)),
+            owner(0, (authorization) => Role.bind(place, Role.OWNER.id, dave, authorization)),
         ),
         await bind(universe),
     ]).toEqual([

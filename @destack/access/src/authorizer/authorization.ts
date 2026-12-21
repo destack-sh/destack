@@ -344,7 +344,7 @@ export class Authorization {
         const bound = [
             ...(creation.owner === undefined
                 ? []
-                : [{ role: Role.OWNER, subject: creation.owner }]),
+                : [{ role: Role.OWNER.id, subject: creation.owner }]),
             ...(creation.relationships ?? []).flatMap((each) => ("role" in each ? [each] : [])),
         ];
         const [, owning] = await Promise.all([

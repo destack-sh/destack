@@ -101,7 +101,7 @@ export class TestAccess {
             this.database,
             context,
             this.environment,
-            (authorization) => Role.bind(scope, Role.OWNER, owner, authorization),
+            (authorization) => Role.bind(scope, Role.OWNER.id, owner, authorization),
         );
     }
 
@@ -124,7 +124,7 @@ export class TestAccess {
                             Relationship.encode({
                                 id,
                                 object: scope,
-                                role: Role.OWNER,
+                                role: Role.OWNER.id,
                                 subject: owner,
                                 createdAt: now,
                                 expiresAt: null,

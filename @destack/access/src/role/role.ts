@@ -123,14 +123,14 @@ export const Role = {
     /** The schema of a role. */
     schema: roleSchema,
 
-    /** The owner role's identifier, the same in every scope and database. */
-    OWNER: OWNER_ROLE.id,
-    /** The viewer role's identifier, the same in every database. */
-    VIEWER: VIEWER_ROLE.id,
-    /** The commenter role's identifier, the same in every database. */
-    COMMENTER: COMMENTER_ROLE.id,
-    /** The editor role's identifier, the same in every database. */
-    EDITOR: EDITOR_ROLE.id,
+    /** The owner role, the same in every scope and database. */
+    OWNER: policies.role.reference(OWNER_ROLE.scope, OWNER_ROLE.id),
+    /** The viewer role, the same in every database. */
+    VIEWER: policies.role.reference(VIEWER_ROLE.scope, VIEWER_ROLE.id),
+    /** The commenter role, the same in every database. */
+    COMMENTER: policies.role.reference(COMMENTER_ROLE.scope, COMMENTER_ROLE.id),
+    /** The editor role, the same in every database. */
+    EDITOR: policies.role.reference(EDITOR_ROLE.scope, EDITOR_ROLE.id),
 
     /** Find a predefined role by identifier, absent for a role a scope defines. */
     predefined(id: string | null): PredefinedRole | undefined {

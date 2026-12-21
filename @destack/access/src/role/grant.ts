@@ -40,7 +40,7 @@ export const RoleGrant = {
                 visited.add(next.id);
 
                 // take its permissions, at once over on approval, and follow its inclusions
-                isOwner ||= next.id === Role.OWNER;
+                isOwner ||= next.id === Role.OWNER.id;
                 for (const permission of next.permissions) {
                     const key = RolePermission.reference(permission);
                     const known = permissions.get(key);

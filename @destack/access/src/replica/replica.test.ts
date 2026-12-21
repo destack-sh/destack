@@ -283,8 +283,8 @@ test("store and replicate space access", async () => {
         universe: await bound(global.database),
         isHome: await spaces.chain.isHome(home.database.snapshot(), "personal"),
     }).toEqual({
-        home: [[Role.OWNER, "alice"]],
-        universe: [[Role.OWNER, "alice"]],
+        home: [[Role.OWNER.id, "alice"]],
+        universe: [[Role.OWNER.id, "alice"]],
         isHome: true,
     });
 
@@ -299,7 +299,7 @@ test("store and replicate space access", async () => {
                 Relationship.grant(
                     {
                         object: personal,
-                        role: Role.OWNER,
+                        role: Role.OWNER.id,
                         subject: principal.user.reference("universe", "dave"),
                     },
                     authorization,

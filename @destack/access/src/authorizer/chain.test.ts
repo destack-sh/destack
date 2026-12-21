@@ -896,7 +896,7 @@ test("store space access at home", async () => {
     await home((authorization) => authorization.receive(personal, ["account-1"]));
 
     // make bob an owner beside the space's row, and refuse the same at its home
-    const ownBob = { object: personal, role: Role.OWNER, subject: userSubject("bob") };
+    const ownBob = { object: personal, role: Role.OWNER.id, subject: userSubject("bob") };
     const granted = await owner((authorization) => Relationship.grant(ownBob, authorization));
     const refused = await refusal(
         home((authorization) => Relationship.grant(ownBob, authorization)),
@@ -977,7 +977,7 @@ test("forget removed scopes", async () => {
     expect({ removed, recreated: await stored(universe.database) }).toEqual({
         removed: { relationships: [], roles: [], invitations: [], scopes: [] },
         recreated: {
-            relationships: [[Role.OWNER, "alice"]],
+            relationships: [[Role.OWNER.id, "alice"]],
             roles: [],
             invitations: [],
             scopes: ["account-1"],
@@ -1020,7 +1020,7 @@ async function owners(database: DatabaseConnection): Promise<string[]> {
         .where(
             and(
                 eq(accessRelationship.objectId, "personal"),
-                eq(accessRelationship.roleId, Role.OWNER),
+                eq(accessRelationship.roleId, Role.OWNER.id),
             ),
         )
         .orderBy(asc(accessRelationship.subjectId));
