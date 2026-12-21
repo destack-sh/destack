@@ -8,7 +8,6 @@ import { accessRelationship, Role } from "@destack/access";
 import { and, eq } from "@destack/db";
 import { EVERY_SCOPE, Claim, type ClaimLookup, type ClaimOwner } from "@destack/object";
 import { type Identifier, present } from "@destack/schema";
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 
 test("decide space membership", async () => {
     // create the owner's space and share it
@@ -19,25 +18,16 @@ test("decide space membership", async () => {
         await accounts.signIn("partner@example.com"),
         await accounts.signIn(STRANGER_EMAIL),
     ];
-    const { accountId, spaceId, machine } = await accounts.createSpace(owner);
-    await accounts.startIdentity(spaceId, machine);
-    const relate = (
-        objects: ObjectClient<ObjectsOf<typeof objectPackage>>,
-        relation: "viewer" | "guest",
-        subject: Subject,
-    ) =>
-        objects.relationship.create({
+    const { accountId, spaceId } = await accounts.createSpace(owner);
+    const grant = (relation: "viewer" | "guest", subject: Subject) =>
+        owner.client(objectPackage).relationship.create({
             scope: accountId,
             object: space.reference(accountId, spaceId),
             relation,
             subject,
         });
-    const grant = (relation: "viewer", subject: Subject) =>
-        relate(owner.client(objectPackage), relation, subject);
     await grant("viewer", member.subject);
-
-    // add a guest as the space
-    await relate(accounts.as(spaceId).client(objectPackage), "guest", partner.subject);
+    await grant("guest", partner.subject);
 
     // read and list the space as each person
     const reads = (person: TestPerson) =>

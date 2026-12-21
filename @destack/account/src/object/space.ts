@@ -133,14 +133,20 @@ export const space = defineObject(
             represents: principal.space,
             contributes: [{ object: () => approval, relation: "approver", members: "manage" }],
             relations: {
-                guest: { subjects: [principal.user, anyone.all()], grantedBy: "control" },
+                guest: { subjects: [principal.user, anyone.all()], grantedBy: "manage" },
+                collaborator: { subjects: [principal.user], grantedBy: "control" },
                 receiver: { subjects: [principal.machine], grantedBy: "receive" },
                 machine: { subjects: [principal.machine], grantedBy: "receive" },
                 home: { subjects: [principal.space], grantedBy: "receive" },
             },
             permissions: {
                 read: union(permission("manage"), permission("serve"), contained(principal.space)),
-                list: union(permission("read"), relation("guest"), contained()),
+                list: union(
+                    permission("read"),
+                    relation("guest"),
+                    relation("collaborator"),
+                    contained(),
+                ),
                 locate: union(permission("read"), through("account", "publish")),
                 create: permission("write"),
                 manage: through("account", "manage"),
