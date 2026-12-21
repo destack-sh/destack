@@ -304,9 +304,10 @@ export function notesBuild(
                 stylesheets: [],
                 sandbox: { camera: {} },
                 routes: [
-                    { path: "/", objects: {}, priority: "default" },
+                    { path: "/", search: "view", objects: {}, priority: "default" },
                     {
                         path: "/:note",
+                        search: "view",
                         objects: { note: { packageId: notes.id, type: "note" } },
                         priority: "option",
                     },
@@ -326,6 +327,7 @@ export function notesBuild(
                 routes: [
                     {
                         path: "/:note",
+                        search: "view",
                         objects: { note: { packageId: notes.id, type: "note" } },
                         priority: "default",
                     },
@@ -356,6 +358,7 @@ export function draftsBuild(crypto: Crypto): Promise<BuildReader> {
                 routes: [
                     {
                         path: "/:note",
+                        search: "view",
                         objects: { note: { packageId: notes.id, type: "note" } },
                         priority: "default",
                     },
