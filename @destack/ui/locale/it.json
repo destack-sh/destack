@@ -937,6 +937,12 @@
             "locations": ["src/tree/drop.ts"],
             "translation": "Alla fine"
         },
+        "1fkt9cvb2mz2r": {
+            "source": "Could not copy the link",
+            "context": "title",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Impossibile copiare il link"
+        },
         "1fp63b4dyntlt": {
             "source": "Pinned",
             "context": "label",
@@ -1148,12 +1154,6 @@
             "source": "The most elements in one row, above which they always stack.",
             "locations": ["src/switcher/switcher.tsx"],
             "translation": "Il massimo di elementi in una riga, oltre il quale si impilano sempre."
-        },
-        "1k1dh1wwjosxm": {
-            "source": "Invite '{$email}'",
-            "context": "action",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Invita '{$email}'"
         },
         "1k48s53dwfowd": {
             "source": "Estimate",
@@ -1501,6 +1501,12 @@
             "context": "option",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Normale"
+        },
+        "1oeigdqz243c8": {
+            "source": "Share with {$email}",
+            "context": "action",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Condividi con {$email}"
         },
         "1og13fecdajxp": {
             "source": "How tall the button is, and how much room its label gets.",
@@ -1999,12 +2005,6 @@
             ],
             "translation": "Cancella"
         },
-        "1vrepi06wola7": {
-            "source": "Withdraw",
-            "context": "action",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Ritira"
-        },
         "1w290cvg9186g": {
             "source": "Use {$tool}",
             "context": "action",
@@ -2201,11 +2201,6 @@
             "source": "Show every line",
             "locations": ["src/diff/diff.tsx"],
             "translation": "Mostra tutte le righe"
-        },
-        "1ze6yof1etyhn": {
-            "source": "Only the people above can open it.",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Solo le persone sopra possono aprirlo."
         },
         "1zebvedternzj": {
             "source": "The end of the edge they stand at.",
@@ -2840,12 +2835,6 @@
             "locations": ["src/object-layout-options/object-layout-options.scenario.tsx"],
             "translation": "priorità"
         },
-        "28ojf86mrwvjy": {
-            "source": "Copy new link",
-            "context": "action",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Copia nuovo link"
-        },
         "28pjqjnroo787": {
             "source": "Notes by priority",
             "context": "title",
@@ -2947,6 +2936,12 @@
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Mostra giorno"
         },
+        "2aaxk0bsnr0hn": {
+            "source": "No people to add",
+            "context": "title",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Nessuna persona da aggiungere"
+        },
         "2ag7v2qhjk1wg": {
             "source": "Reopen",
             "context": "action",
@@ -2967,11 +2962,6 @@
             "context": "label",
             "locations": ["src/motion-field/track.tsx"],
             "translation": "Scostamento"
-        },
-        "2aixo3jdd3f0n": {
-            "source": "Anyone with the link can open it.",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Chiunque abbia il link può aprirlo."
         },
         "2ajepv72h5l47": {
             "source": "Minute",
@@ -4688,12 +4678,6 @@
             "locations": ["src/list-box/list-box.tsx"],
             "translation": "Uno dopo l'altro."
         },
-        "30va5sbp2fl2r": {
-            "source": "Invited · {$role}",
-            "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Invitato · {$role}"
-        },
         "311shrzquzx3q": {
             "source": "How much the button stands out among its neighbours.",
             "locations": ["src/button/button.tsx"],
@@ -4899,12 +4883,6 @@
             "locations": ["src/item/item.tsx"],
             "translation": "Se l'elemento sta senza cornice, bordato o su un fondo attenuato."
         },
-        "349ro90xspy9b": {
-            "source": "No people to add.",
-            "context": "title",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Nessuna persona da aggiungere."
-        },
         "34l19jm9wy458": {
             "source": "Top center",
             "context": "option",
@@ -5013,6 +4991,12 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "molto scuro"
+        },
+        "3602z0stwurbz": {
+            "source": "Add people, agents or an email",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Aggiungi persone, agenti o un'e-mail"
         },
         "367diyd1bud5d": {
             "source": "week numbers",
@@ -5520,6 +5504,12 @@
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Gruppi vuoti"
         },
+        "3ddwod9s7l9pd": {
+            "source": "Who has access",
+            "context": "title",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Chi ha accesso"
+        },
         "3diunsxm2tnlw": {
             "source": "Whether the fields lie in a row or a column.",
             "locations": ["src/sort/sort.tsx"],
@@ -5698,12 +5688,6 @@
             "context": "option",
             "locations": ["src/board/board.tsx"],
             "translation": "Nascosto"
-        },
-        "3gmbhmrcbdlon": {
-            "source": "Apps",
-            "context": "title",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "App"
         },
         "3gr5j0q9tpjik": {
             "source": "align",
@@ -5907,6 +5891,12 @@
             "context": "option",
             "locations": ["src/sort/state.ts"],
             "translation": "Prima il più basso"
+        },
+        "3j0rhvsh2gnug": {
+            "source": "Reset link",
+            "context": "action",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Reimposta link"
         },
         "3j1mg625p225l": {
             "source": "Calendar",
@@ -6657,12 +6647,6 @@
             "locations": ["src/composer/composer.tsx"],
             "translation": "Rialzato"
         },
-        "3u3im8sz2rg76": {
-            "source": "Invited",
-            "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Invitato"
-        },
         "3u72ika9c3kbj": {
             "source": "Even out the panes",
             "locations": ["src/pane/actions.ts"],
@@ -6944,12 +6928,6 @@
             "context": "action",
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Mostra giorni"
-        },
-        "7i1uxn0duj7d": {
-            "source": "Add people, agents or an email…",
-            "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Aggiungi persone, agenti o un'e-mail…"
         },
         "7ifpwrtcdmgh": {
             "source": "Agents",
@@ -7839,12 +7817,6 @@
             "source": "No icon found",
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Nessuna icona trovata"
-        },
-        "kuhtfngrjs1m": {
-            "source": "People with access",
-            "context": "title",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Persone con accesso"
         },
         "kw80l0yyi94c": {
             "source": "These files do not fit",

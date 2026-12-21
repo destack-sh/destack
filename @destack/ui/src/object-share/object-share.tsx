@@ -1,20 +1,19 @@
-import { anyone, Contact, LinkSecret } from "@destack/access";
+import { anyone, Contact } from "@destack/access";
 import { argument, type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     type Choice,
-    invitation,
     type ObjectRow,
     type ObjectType,
     relationship,
     Shareable,
+    type ShareableType,
 } from "@destack/object";
-import { Digest, JsonValue, schema } from "@destack/schema";
+import { JsonValue, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import {
-    ActionRegistry,
     createMemo,
     createSignal,
     For,
@@ -23,7 +22,6 @@ import {
     useActionContext,
     useActions,
     useClient,
-    useEnvironment,
     useLocale,
     useMount,
     useObjectAppearance,
@@ -33,7 +31,7 @@ import {
 } from "@destack/view";
 import { LINK_PARAMETER, ObjectPath } from "@destack/view/declare";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
-import { Avatar, AvatarFallback, ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
+import { Avatar, AvatarFallback, ObjectAvatar } from "../avatar/index.ts";
 import { Button } from "../button/index.ts";
 import { Cluster } from "../cluster/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -45,15 +43,7 @@ import {
     ComboboxInput,
     ComboboxItem,
 } from "../combobox/index.ts";
-import {
-    Item,
-    ItemActions,
-    ItemContent,
-    ItemDescription,
-    ItemGroup,
-    ItemMedia,
-    ItemTitle,
-} from "../item/index.ts";
+import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "../item/index.ts";
 import {
     Popover,
     PopoverContent,
@@ -144,10 +134,7 @@ const PERMISSION_ROLES = [
     ["read", "viewer"],
 ] as const;
 
-/** The principal type of a contact, such as an email address. */
-const CONTACT_TYPE = "contact";
-
-/** The principal type of an app, listed apart from people. */
+/** The principal type of an app. */
 const APP_TYPE = "installation";
 
 /** The order of each role in the list of people, owners first. */
@@ -158,24 +145,22 @@ const RANKS: { readonly [Name in (typeof Shareable.roles)[number]]: number } = {
     viewer: 3,
 };
 
-/** A relationship through a role. */
-const RoleRelationship = schema.object({
+/** A role a subject has on the object. */
+const Share = schema.object({
     /** The relationship. */
     id: schema.string().min(1),
     /** The subject, subject set or wildcard. */
     subject: Subject,
     /** The role relation, owner included. */
     relation: schema.enum(Shareable.roles),
-    /** The digest of the secret a link presents, null for a subject. */
-    linkSecret: Digest.nullable(),
 });
 
-/** A relationship through a role. */
-type RoleRelationship = schema.Infer<typeof RoleRelationship>;
+/** A role a subject has on the object. */
+type Share = schema.Infer<typeof Share>;
 
 /** The properties of an object's share menu. */
 export interface ObjectShareProperties {
-    /** The object's type, shareable through roles. */
+    /** The object's type. */
     readonly object: ObjectType;
     /** The object. */
     readonly row: ObjectRow;
@@ -186,26 +171,35 @@ export function ObjectShareButton(properties: ObjectShareProperties): JSX.Elemen
     const locale = useLocale();
 
     return (
-        <Show when={properties.object.roles !== undefined}>
-            <Popover>
-                <PopoverTrigger
-                    render={(attributes) => <Button {...attributes} variant="ghost" size="sm" />}
-                >
-                    <Icon icon="user-plus" />
-                    {locale().render(t.context("action")`Share`)}
-                </PopoverTrigger>
-                <ObjectShare object={properties.object} row={properties.row} />
-            </Popover>
+        <Show when={Shareable.is(properties.object) ? properties.object : undefined} keyed>
+            {(object) => (
+                <Popover>
+                    <PopoverTrigger
+                        render={(attributes) => (
+                            <Button {...attributes} variant="ghost" size="sm" />
+                        )}
+                    >
+                        <Icon icon="user-plus" />
+                        {locale().render(t.context("action")`Share`)}
+                    </PopoverTrigger>
+                    <ObjectShare object={object} row={properties.row} />
+                </Popover>
+            )}
         </Show>
     );
 }
 
 /** Render an object's share menu. */
-export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
+function ObjectShare(properties: {
+    /** The object's type. */
+    readonly object: ShareableType;
+    /** The object. */
+    readonly row: ObjectRow;
+}): JSX.Element {
     // follow the object's relationships through roles
     const locale = useLocale();
     const actions = useActions();
-    const client = useClient({ relationship, invitation });
+    const client = useClient({ relationship, shared: properties.object });
     const reference = () => properties.object.reference(properties.row.scope, properties.row.id);
     const rows = useQuery(() =>
         client.relationship.findMany({ where: { objectKey: ObjectReference.key(reference()) } }),
@@ -213,18 +207,16 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
     const isManaged = useQuery(() =>
         client.relationship.check({ object: reference(), permission: "manage" }),
     );
-    const roleRows = createMemo(() =>
+    const shares = createMemo(() =>
         rows()
             .filter((row) => row.relation !== null && Shareable.isRole(row.relation))
-            .map(({ id, subject, relation, linkSecret }) =>
-                RoleRelationship.parse({ id, subject, relation, linkSecret }),
-            ),
+            .map(({ id, subject, relation }) => Share.parse({ id, subject, relation })),
     );
-    const relationships = () =>
-        roleRows()
+    const people = () =>
+        shares()
             .filter((each) => !Subject.isWildcard(each.subject))
             .toSorted((one, other) => RANKS[one.relation] - RANKS[other.relation]);
-    const link = () => roleRows().find((each) => Subject.isWildcard(each.subject));
+    const link = () => shares().find((each) => Subject.isWildcard(each.subject));
 
     // follow who holds each permission, through the object or the scopes around it
     const holders = Object.fromEntries(
@@ -235,7 +227,7 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
     );
     const access = createMemo(() => {
         // skip the principals a relationship lists
-        const listed = new Set(relationships().map((each) => Subject.key(each.subject)));
+        const listed = new Set(people().map((each) => Subject.key(each.subject)));
         const seen = new Set<string>();
         const entries: { subject: ObjectReference; role: (typeof Shareable.roles)[number] }[] = [];
 
@@ -252,16 +244,6 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
 
         return entries;
     });
-    const apps = () => access().filter((each) => isAppSubject(each.subject));
-
-    // follow the object's pending invitations
-    const invitations = useQuery(() => {
-        const { packageId, type, scope, id } = reference();
-
-        return client.invitation.findMany({
-            where: { status: "pending", object: { packageId, type, scope, id } },
-        });
-    });
 
     // address the object at the shell's origin, else the page's
     const mount = useMount();
@@ -274,7 +256,7 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
     // offer the principals without access
     const principals = createMemo(usePrincipals());
     const choices = () => {
-        const keys = new Set(relationships().map((each) => Subject.key(each.subject)));
+        const keys = new Set(people().map((each) => Subject.key(each.subject)));
 
         return principals().filter((choice) => !keys.has(Subject.key(Subject.parse(choice.value))));
     };
@@ -304,49 +286,38 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
         toaster.info(locale().render(t.context("title")`Link copied`), {});
     };
 
-    // share through a new link secret, copying its address
-    const environment = useEnvironment();
-    const [secret, setSecret] = createSignal<string | undefined>(undefined, { ownedWrite: true });
-    const share = async (relation: (typeof Shareable.roles)[number]) => {
-        // grant anyone holding the secret the role
-        const created = await LinkSecret.create(environment);
-        const subject = anyone.reference("*", "*");
-        const given = values({ relation, subject, linkSecret: created.digest });
-        await actions.run(properties.object.action("grant"), anchor(), given);
+    // copy the address with the link's secret
+    const copySecret = async (current: Share) => {
+        // read the secret
+        const shared = await client.shared.link({
+            scope: properties.row.scope,
+            id: properties.row.id,
+            relationshipId: current.id,
+        });
 
-        // revoke the link it replaces, then copy the new one
-        const replaced = link();
-        if (replaced !== undefined) {
-            start("revoke", { relationshipId: replaced.id });
-        }
-        setSecret(created.secret);
+        // copy the address with it
         const url = address();
-        url.searchParams.set(LINK_PARAMETER, created.secret);
+        url.searchParams.set(LINK_PARAMETER, shared.secret);
         await copy(url);
     };
 
-    // copy the link with its secret, else a new link where the secret is gone
+    // copy the link
     const copyLink = () => {
-        const current = link();
-        const known = secret();
-        // copy the plain address without a link
-        if (current === undefined) {
-            copy(address()).catch(reportError);
-        }
-        // copy the link this menu made
-        else if (known !== undefined) {
-            const url = address();
-            url.searchParams.set(LINK_PARAMETER, known);
-            copy(url).catch(reportError);
-        }
-        // replace a link whose secret only its digest keeps
-        else {
-            share(current.relation).catch(reportError);
-        }
+        const current = isManaged() ? link() : undefined;
+        const copied = current === undefined ? copy(address()) : copySecret(current);
+        copied.catch((error: unknown) => {
+            toaster.error(locale().render(t.context("title")`Could not copy the link`), {});
+            reportError(error);
+        });
     };
 
-    // invite someone by email, who joins on accepting
-    const inviteEmail = (typed: string) => {
+    // share by a link with a new secret
+    const share = (relation: (typeof Shareable.roles)[number]) => {
+        start("grant", { relation, subject: anyone.reference("*", "*"), isLink: true });
+    };
+
+    // grant a typed email
+    const addEmail = (typed: string) => {
         // refuse text that is no email
         const email = schema.email().safeParse(typed.trim());
         if (!email.success) {
@@ -354,15 +325,9 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
             return;
         }
 
-        // offer the default role
+        // grant the default role
         const subject = Contact.subject(Contact.email(email.data));
-        start("invite", { relation: DEFAULT_ROLE, subject });
-    };
-
-    // withdraw a pending invitation
-    const withdraw = (pending: { readonly scope: string; readonly id: string }) => {
-        const target = invitation.reference(pending.scope, pending.id);
-        actions.start(invitation.action("delete"), anchor(), JsonValue.object({ target }));
+        start("grant", { relation: DEFAULT_ROLE, subject });
     };
 
     // read who the person is, to mark their own row
@@ -373,18 +338,9 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
         return person !== undefined && Subject.key(subject) === Subject.key(person);
     };
 
-    // grant the new role with the same link secret, then revoke the old
-    const change = (current: RoleRelationship, next: Role) => {
-        // grant the new role to the same subject, through the same link
-        const grant = properties.object.action("grant");
-        const sameLink = current.linkSecret === null ? {} : { linkSecret: current.linkSecret };
-        const given = values({ relation: next, subject: current.subject, ...sameLink });
-        void actions
-            .run(grant, anchor(), given)
-            .then(() => start("revoke", { relationshipId: current.id }))
-            .catch((error: unknown) =>
-                actions.fail(ActionRegistry.change(grant, given, null), error),
-            );
+    // change a role
+    const change = (current: Share, next: Role) => {
+        start("grant", { relation: next, subject: current.subject });
     };
 
     return (
@@ -395,9 +351,7 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                     <PopoverTitle>{locale().render(t.context("title")`Share`)}</PopoverTitle>
                     <Button variant="ghost" size="sm" onClick={copyLink}>
                         <Icon icon="link" />
-                        {link() !== undefined && secret() === undefined
-                            ? locale().render(t.context("action")`Copy new link`)
-                            : locale().render(t.context("action")`Copy link`)}
+                        {locale().render(t.context("action")`Copy link`)}
                     </Button>
                 </Cluster>
             </PopoverHeader>
@@ -405,21 +359,21 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
             <Stack space="4">
                 {/* Invite, for a manager */}
                 <Show when={isManaged()}>
-                    <Combobox value={chosenKey()} onValueChange={add} onCreate={inviteEmail}>
+                    <Combobox value={chosenKey()} onValueChange={add} onCreate={addEmail}>
                         <ComboboxInput
                             aria-label={locale().render(t.context("label")`Person`)}
                             placeholder={locale().render(
-                                t.context("label")`Add people, agents or an email…`,
+                                t.context("label")`Add people, agents or an email`,
                             )}
                         />
                         <ComboboxContent>
                             <ComboboxEmpty>
-                                {locale().render(t.context("title")`No people to add.`)}
+                                {locale().render(t.context("title")`No people to add`)}
                             </ComboboxEmpty>
                             <ComboboxCreate>
                                 {(typed) =>
                                     locale().render(
-                                        t.context("action")`Invite '${argument("email")}'`,
+                                        t.context("action")`Share with ${argument("email")}`,
                                         { email: typed },
                                     )
                                 }
@@ -439,10 +393,10 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                     </Combobox>
                 </Show>
 
-                {/* People with access */}
+                {/* Who has access */}
                 <Stack space="1">
                     <h3 {...style.attrs(text.sm, styles.heading)}>
-                        {locale().render(t.context("title")`People with access`)}
+                        {locale().render(t.context("title")`Who has access`)}
                     </h3>
                     <div {...style.attrs(styles.rows)}>
                         <ItemGroup>
@@ -455,9 +409,7 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                                     />
                                 )}
                             </For>
-                            <For
-                                each={relationships().filter((each) => !isAppSubject(each.subject))}
-                            >
+                            <For each={people().filter((each) => !isAppSubject(each.subject))}>
                                 {(each) => (
                                     <ObjectShareSubject
                                         subject={each.subject}
@@ -471,40 +423,9 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                                     />
                                 )}
                             </For>
-                            <For each={invitations()}>
-                                {(each) => (
-                                    <ObjectShareInvitation
-                                        subject={each.subject}
-                                        relation={each.relation}
-                                        onWithdraw={isManaged() ? () => withdraw(each) : undefined}
-                                    />
-                                )}
-                            </For>
                         </ItemGroup>
                     </div>
                 </Stack>
-
-                {/* Apps with access */}
-                <Show when={apps().length > 0}>
-                    <Stack space="1">
-                        <h3 {...style.attrs(text.sm, styles.heading)}>
-                            {locale().render(t.context("title")`Apps`)}
-                        </h3>
-                        <div {...style.attrs(styles.rows)}>
-                            <ItemGroup>
-                                <For each={apps()}>
-                                    {(each) => (
-                                        <ObjectShareSubject
-                                            subject={each.subject}
-                                            role={each.role}
-                                            isYou={false}
-                                        />
-                                    )}
-                                </For>
-                            </ItemGroup>
-                        </div>
-                    </Stack>
-                </Show>
 
                 {/* General access, where the type lets anyone in */}
                 <Show when={properties.object.roles?.isPublic === true}>
@@ -516,7 +437,7 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                             <ObjectShareLink
                                 link={link()}
                                 isManaged={isManaged()}
-                                onShare={(relation) => void share(relation).catch(reportError)}
+                                onShare={share}
                                 onRoleChange={(next) => {
                                     const current = link();
                                     if (current !== undefined) {
@@ -527,7 +448,12 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                                     const current = link();
                                     if (current !== undefined) {
                                         start("revoke", { relationshipId: current.id });
-                                        setSecret(undefined);
+                                    }
+                                }}
+                                onReset={() => {
+                                    const current = link();
+                                    if (current !== undefined) {
+                                        share(current.relation);
                                     }
                                 }}
                             />
@@ -542,7 +468,7 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
 /** Render who may open an object without being listed: only people with access, or anyone. */
 function ObjectShareLink(properties: {
     /** The relationship granting anyone with the link, if any. */
-    readonly link: RoleRelationship | undefined;
+    readonly link: Share | undefined;
     /** Whether the person may change access. */
     readonly isManaged: boolean;
     /** Share through a link with a role. */
@@ -551,18 +477,16 @@ function ObjectShareLink(properties: {
     readonly onRoleChange: (role: Role) => void;
     /** Stop sharing through the link. */
     readonly onRemove: () => void;
+    /** Reset the link. */
+    readonly onReset: () => void;
 }): JSX.Element {
-    // title who may open the object, and what they may do
+    // title who may open the object
     const locale = useLocale();
     const isOn = () => properties.link !== undefined;
     const title = () =>
         isOn()
             ? locale().render(t.context("option")`Anyone with the link`)
             : locale().render(t.context("option")`Only people with access`);
-    const description = () =>
-        isOn()
-            ? locale().render(t`Anyone with the link can open it.`)
-            : locale().render(t`Only the people above can open it.`);
 
     return (
         <Item size="xs">
@@ -614,7 +538,6 @@ function ObjectShareLink(properties: {
                         </DropdownMenu>
                     </ItemTitle>
                 </Show>
-                <ItemDescription>{description()}</ItemDescription>
             </ItemContent>
 
             {/* Role */}
@@ -626,6 +549,7 @@ function ObjectShareLink(properties: {
                             isManaged={properties.isManaged}
                             onRoleChange={properties.onRoleChange}
                             onRemove={undefined}
+                            onReset={properties.onReset}
                         />
                     </ItemActions>
                 )}
@@ -704,79 +628,6 @@ function ObjectShareSubject(properties: {
     );
 }
 
-/** Render a pending invitation: the invitee, its role, and a way to withdraw it. */
-function ObjectShareInvitation(properties: {
-    /** The invited principal or contact. */
-    readonly subject: Subject;
-    /** The relation the invitation offers, absent for a bound role. */
-    readonly relation: string | null | undefined;
-    /** Withdraw the invitation, absent for a person who cannot. */
-    readonly onWithdraw: (() => void) | undefined;
-}): JSX.Element {
-    // read the invitee as an address, else as the principal it is
-    const locale = useLocale();
-    const isContact = () => properties.subject.type === CONTACT_TYPE;
-    const role = () => {
-        const { relation } = properties;
-
-        return relation !== null && relation !== undefined && Shareable.isRole(relation)
-            ? locale().render(Shareable.titles[relation])
-            : undefined;
-    };
-
-    return (
-        <Item size="xs">
-            <ItemMedia>
-                <Show
-                    when={!isContact()}
-                    fallback={
-                        <Avatar size="sm">
-                            <AvatarFallback>
-                                <Icon icon="mail" />
-                            </AvatarFallback>
-                        </Avatar>
-                    }
-                >
-                    <ObjectAvatar reference={Subject.object(properties.subject)} size="sm" />
-                </Show>
-            </ItemMedia>
-            <ItemContent>
-                <ItemTitle>
-                    <Show
-                        when={!isContact()}
-                        fallback={Contact.read(properties.subject.id).address}
-                    >
-                        <ObjectTitle reference={Subject.object(properties.subject)} />
-                    </Show>
-                </ItemTitle>
-                <ItemDescription>
-                    {role() === undefined
-                        ? locale().render(t.context("label")`Invited`)
-                        : locale().render(t.context("label")`Invited · ${argument("role")}`, {
-                              role: role() ?? "",
-                          })}
-                </ItemDescription>
-            </ItemContent>
-
-            {/* Withdraw */}
-            <Show when={properties.onWithdraw}>
-                {(withdraw) => (
-                    <ItemActions>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            xstyle={[text.sm, styles.quiet]}
-                            onClick={() => withdraw()()}
-                        >
-                            {locale().render(t.context("action")`Withdraw`)}
-                        </Button>
-                    </ItemActions>
-                )}
-            </Show>
-        </Item>
-    );
-}
-
 /** Render a role, as a menu of the roles below owner for a manager. */
 function RoleMenu(properties: {
     /** The role held. */
@@ -787,6 +638,8 @@ function RoleMenu(properties: {
     readonly onRoleChange: (role: Role) => void;
     /** Remove the access, none where it is removed elsewhere. */
     readonly onRemove: (() => void) | undefined;
+    /** Reset the link. */
+    readonly onReset?: () => void;
 }): JSX.Element {
     const locale = useLocale();
 
@@ -831,6 +684,18 @@ function RoleMenu(properties: {
                         </For>
                     </DropdownMenuRadioGroup>
 
+                    {/* Reset */}
+                    <Show when={properties.onReset}>
+                        {(reset) => (
+                            <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onSelect={reset()}>
+                                    {locale().render(t.context("action")`Reset link`)}
+                                </DropdownMenuItem>
+                            </>
+                        )}
+                    </Show>
+
                     {/* Removal */}
                     <Show when={properties.onRemove}>
                         {(remove) => (
@@ -853,7 +718,7 @@ function choiceKey(choice: Choice): string {
     return Subject.key(Subject.parse(choice.value));
 }
 
-/** Report whether a subject is an app, listed apart from people. */
+/** Report whether a subject is an app. */
 function isAppSubject(subject: Subject): boolean {
     return subject.type === APP_TYPE;
 }
