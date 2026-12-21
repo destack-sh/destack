@@ -66,12 +66,16 @@ export async function openTypes(
     // take the open replica of the scope, else open it
     const replica = mount.clients().get(scope) ?? (await mount.open(scope, signal));
 
-    // declare the types, then their extensions
-    await replica.$declare(references);
+    // declare the types, then their extensions when any exist
+    if (references.length > 0) {
+        await replica.$declare(references);
+    }
     const extensions = references.flatMap((reference) =>
         replica.$type(reference).extensions.map((extension) => extension.typeReference),
     );
-    await replica.$declare(extensions);
+    if (extensions.length > 0) {
+        await replica.$declare(extensions);
+    }
 
     return replica;
 }
