@@ -1,6 +1,6 @@
 import { Failure } from "@destack/error";
 import { IconName } from "@destack/icon";
-import { Shortcut } from "@destack/locale";
+import { Message, Shortcut } from "@destack/locale";
 import { Glyph, Icon, Keybinding, ObjectAppearance, ObjectSync } from "@destack/object";
 import { ObjectReference, Refusal } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
@@ -15,7 +15,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 27, oldest: 27 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 28, oldest: 28 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -86,6 +86,8 @@ export const FrameQuestion = schema.object({
     action: DeclarationReference,
     /** The values so far. */
     values: schema.jsonObject(),
+    /** The title of its one target, null for several or none. */
+    title: schema.union([schema.string(), Message]).nullable(),
     /** The names of the inputs the person still gives. */
     asked: schema.array(schema.string().min(1)),
     /** The box of the control the person pressed, in the asking frame's viewport, null for none. */

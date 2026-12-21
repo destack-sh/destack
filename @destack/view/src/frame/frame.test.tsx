@@ -76,6 +76,7 @@ const TASK = ObjectReference.parse({
 const QUESTION: FrameQuestion = {
     action: { packageId: TASK.packageId, name: "write" },
     values: {},
+    title: null,
     asked: ["title"],
     anchor: null,
     isAgain: false,

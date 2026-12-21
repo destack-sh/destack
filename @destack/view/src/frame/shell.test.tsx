@@ -448,7 +448,14 @@ test("prompt in the shell from a framed panel, running the action with the answe
 
     expect({ prompted, written }).toEqual({
         prompted: [
-            { action: write.reference, values: {}, asked: ["title"], anchor: null, isAgain: false },
+            {
+                action: write.reference,
+                values: {},
+                title: null,
+                asked: ["title"],
+                anchor: null,
+                isAgain: false,
+            },
         ],
         written: [{ title: "Plan" }],
     });
@@ -468,6 +475,7 @@ test("answer the shell's prompt through the page's own, beside its trigger", asy
     const answer = await channel.request("action.prompt", {
         action: write.reference,
         values: { title: "Draft" },
+        title: null,
         asked: ["title"],
         anchor: { x: 10, y: 20, width: 30, height: 8 },
         isAgain: true,
@@ -479,6 +487,7 @@ test("answer the shell's prompt through the page's own, beside its trigger", asy
             {
                 action: write,
                 values: { title: "Draft" },
+                title: null,
                 asked: write.inputs,
                 element: null,
                 anchor: { x: 10, y: 20, width: 30, height: 8 },
