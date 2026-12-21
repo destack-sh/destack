@@ -1,9 +1,20 @@
-import { testSimulation, testEvents, serversOf, testBlobs, testIdentity } from "../test/index.ts";
+import {
+    testSimulation,
+    testEvents,
+    serversOf,
+    testBlobs,
+    testIdentity,
+    TestObjectStore,
+} from "../test/index.ts";
+import { DeviceReplica } from "../device/index.ts";
+import { PackageVersion } from "@destack/package";
+import { TaskGroup } from "@destack/environment";
 import { definePackage } from "../declare/package.ts";
-import { Scope, Subject } from "@destack/sync";
+import { RequestId, Scope, Subject } from "@destack/sync";
+import { ObjectRemote } from "../client/index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { anyone, principal, relation, through, union } from "@destack/access";
-import { defineDatabase, Expression, type LogPosition } from "@destack/db";
+import { asc, defineDatabase, Expression, type LogPosition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { present, schema, type Identifier } from "@destack/schema";
 import {
@@ -532,6 +543,120 @@ test("record trash, restore, archive and unarchive as revisions", async () => {
         [`archived ${isolate("ticket")}`],
         [`unarchived ${isolate("ticket")}`],
     ]);
+});
+
+test("drop a session whose changes undo each other", async () => {
+    // retitle a ticket and retitle it back in one session
+    const { call } = await servePages();
+    const created = await call(ticket, "create", { title: "Plan" });
+    await call(ticket, "update", { id: created.id, title: "Trip" });
+    await call(ticket, "update", { id: created.id, title: "Plan" });
+
+    // trash, restore, archive and unarchive it in one session
+    for (const verb of ["delete", "restore", "archive", "unarchive"] as const) {
+        await call(ticket, verb, { id: created.id });
+    }
+
+    // keep only its creation
+    const listed = await call(revision, "list", {});
+    expect(listed.items.map((each) => each.kind)).toEqual(["create"]);
+});
+
+test("open a device after a session undid its changes", async () => {
+    // serve tracked memos and their revisions
+    const world = testSimulation().environment("test");
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: space,
+            fields: {
+                owner: field.reference(principal.user).caller().hidden(),
+                title: field.string().labeled(t.context("label")`title`),
+            },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            traits: [tracked({ by: "write" })],
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+    );
+    const memos = definePackage({ ...testIdentity, objects: [memo] });
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "main",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { memo }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const served = TestObjectStore.serve(
+        await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+            servers: serversOf([revision, memo]),
+            chain: async () => undefined,
+            environment: world,
+            origin: { package: PackageVersion.of(memos) },
+            principal: spacePrincipal(spaceId),
+            callKey: testCallKey,
+            events: await testEvents(storage.database, world),
+        }),
+    );
+    onTestFinished(() => served[Symbol.asyncDispose]());
+
+    // retitle a memo and back in one mutation
+    const alice = served.as(users.alice).client(memos);
+    const created = await alice.memo.create({ spaceId, title: "Plan" });
+    const retitle = (title: string) => {
+        const built = memo.callFrom("update", { spaceId, id: created.id, title }, spaceId, world);
+
+        return built.kind === "mutation" ? built.mutation.calls : [];
+    };
+    const mutation = {
+        id: RequestId.create(world),
+        calls: [...retitle("Trip"), ...retitle("Plan")],
+    };
+    await ObjectRemote.mutate(served.as(users.alice).connect(memos), spaceId, mutation);
+
+    // open a device following the memo's revisions
+    const objects = { memo, revision };
+    const local = await TestDatabase.create(DeviceReplica.tables(objects), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    await DeviceReplica.migrate(local.database, spaceId, objects);
+    const device = await DeviceReplica.open({
+        environment: world,
+        database: local.database,
+        objects,
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: served.as(users.alice).connect(memos),
+    });
+    const parent = { packageId: memo.package.id, type: memo.name, id: created.id };
+    const followed = device.revision.findMany({ where: { parent } }).subscribe();
+    const tasks = new TaskGroup();
+    tasks.run((signal) => device.$run(signal));
+    onTestFinished(async () => {
+        await followed.close();
+        await tasks.close();
+        await device.$close();
+        await local.close();
+    });
+
+    // expect only the creation
+    const stored = async () =>
+        (
+            await device.$database
+                .select({ kind: revision.table.kind })
+                .from(revision.table)
+                .orderBy(asc(revision.table.startedAt))
+        ).map((row) => row.kind);
+    await expect.poll(stored).toEqual(["create"]);
 });
 
 test("read an earlier edition's revision in the type's edition", () => {
