@@ -9,6 +9,7 @@ import { ViewAddress } from "../declare/address.ts";
 import { ViewContext } from "../declare/context.ts";
 import { ViewMount } from "../page/context.ts";
 import { MountRoot } from "../page/mount.ts";
+import { createSignal } from "../solid/reactive.ts";
 import { changed, render } from "../test/dom.ts";
 import { FrameElement } from "./element.tsx";
 import { Frame } from "./frame.ts";
@@ -92,7 +93,8 @@ function showBoard(options: {
         attach: null,
     };
 
-    // show the board under the page's mount
+    // show the board at a movable address
+    const [address, move] = createSignal(options.address ?? BOARD);
     const frame = new Frame({
         navigate: () => {},
         traverse: () => {},
@@ -112,7 +114,7 @@ function showBoard(options: {
     const { container } = render(() => (
         <MountRoot mount={mount}>
             <FrameElement
-                address={options.address ?? BOARD}
+                address={address()}
                 category="main"
                 title="Tasks"
                 installation={{ trust: options.trust ?? "trusted", revision: undefined }}
@@ -122,7 +124,7 @@ function showBoard(options: {
         </MountRoot>
     ));
 
-    return { container, calls, consented, frame };
+    return { container, calls, consented, frame, move };
 }
 
 /** Wait until a container shows a frame, and read its source. */
@@ -167,4 +169,27 @@ test("fail the frame on a refused exchange, drawing nothing", async () => {
 
     // leave the drawing to the kit
     expect([calls, container.innerHTML]).toEqual([[`${ORIGIN}${OriginPath.token}`], ""]);
+});
+
+test("open a failed frame again at a new address", async () => {
+    // refuse the board and the list
+    const MISSING = Failure.http("NOT_FOUND", "view at '/list' of 'tasks' not found");
+    const { calls, frame, move } = showBoard({
+        answers: [
+            Response.json(FORBIDDEN, { status: 403 }),
+            Response.json(MISSING, { status: 404 }),
+        ],
+    });
+    await expect.poll(() => frame.failure()?.code).toBe("FORBIDDEN");
+    move(
+        ViewAddress.of({
+            space: SpaceAddress.parse("@example"),
+            installation: "tasks",
+            path: "/list",
+        }),
+    );
+
+    // exchange again at the new address
+    await expect.poll(() => frame.failure()?.code).toBe("NOT_FOUND");
+    expect(calls).toEqual([`${ORIGIN}${OriginPath.token}`, `${ORIGIN}${OriginPath.token}`]);
 });

@@ -63,8 +63,8 @@ type Shown =
           readonly head: PageHead;
       };
 
-/** Why an element opens its view: first, at a new revision or trust, or on retry. */
-type FrameLoad = "start" | "revision" | "trust" | "retry";
+/** Why an element opens its view. */
+type FrameLoad = "start" | "revision" | "trust" | "retry" | "address";
 
 /** An installation's view as an element opens it. */
 export interface FrameElementProperties {
@@ -334,6 +334,14 @@ function useView(
             }
         },
     );
+
+    // reopen a failed frame at a new address
+    createEffect(address, (next, previous) => {
+        const isMoved = previous !== undefined && String(next) !== String(previous);
+        if (isMoved && untrack(frame.failure) !== null) {
+            load("address");
+        }
+    });
 
     // open it again on each retry
     //  NOTE #Cleanup: retries pass an event as state; reload through the element instead
