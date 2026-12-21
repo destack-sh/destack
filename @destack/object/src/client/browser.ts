@@ -278,13 +278,9 @@ export class ChannelReplica<
         const held = new Set(
             this.$objects.value.map((object) => ObjectTypeReference.key(object.typeReference)),
         );
-        const describedReferences = described.map((each) => ({
-            packageId: each.package.id,
-            type: each.name,
-        }));
         const lacking = [
             ...new Map(
-                [...references, ...describedReferences].map(
+                [...references, ...described.map((each) => ObjectDescription.reference(each))].map(
                     (each) => [ObjectTypeReference.key(each), each] as const,
                 ),
             ).values(),

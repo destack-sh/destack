@@ -241,13 +241,16 @@ export const ObjectDescription = Object.assign(objectDescription, {
 
     /** Key a description's type by its policy: the type's, or the principal kind it represents. */
     key(description: ObjectDescription): string {
-        const { represents } = description.definition;
-        const reference =
-            represents === undefined
-                ? { packageId: description.package.id, type: description.name }
-                : schema.object({ $policy: ObjectTypeReference }).parse(represents).$policy;
+        return ObjectTypeReference.key(ObjectDescription.reference(description));
+    },
 
-        return ObjectTypeReference.key(reference);
+    /** Read a description's type reference: the principal kind it represents, else its own. */
+    reference(description: ObjectDescription): ObjectTypeReference {
+        const { represents } = description.definition;
+
+        return represents === undefined
+            ? { packageId: description.package.id, type: description.name }
+            : schema.object({ $policy: ObjectTypeReference }).parse(represents).$policy;
     },
 
     /** Read the name of the resource kind a description's type provisions, absent for none. */

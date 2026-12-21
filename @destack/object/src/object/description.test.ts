@@ -21,6 +21,7 @@ import { claim } from "../../tests/fixture/claim.ts";
 import { TABLE, declareState } from "@destack/db";
 import { textChunk } from "../text/index.ts";
 import { space } from "../test/space.ts";
+import { installation } from "../test/installed.ts";
 import objectPackage from "../package.ts";
 import {
     remark,
@@ -682,6 +683,21 @@ test("refuse a description this engine's types reject", async () => {
         "DECLARATION_INVALID",
         `object type '${key}' is invalid: object 'branch' nests, so its nesting declares move, not its ordering`,
     ]);
+});
+
+test("reference a type by the principal it represents", () => {
+    // describe a type of this package and one that represents the installation principal
+    const own = ObjectDescription.reference(ObjectDescription.of(space));
+    const represented = ObjectDescription.reference(ObjectDescription.of(installation));
+
+    // read the own type's reference, and the principal's for the represented one
+    expect({ own, represented }).toEqual({
+        own: space.typeReference,
+        represented: principal.installation.typeReference,
+    });
+
+    // differ from the package the represented type ships in
+    expect(represented.packageId).not.toBe(installation.package.id);
 });
 
 test("describe foreign tables", () => {
