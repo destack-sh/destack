@@ -1,4 +1,5 @@
-import type { ObjectAppearance } from "@destack/object";
+import { Contact, principal } from "@destack/access";
+import { ObjectAppearance } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import { type Accessor, createEffect, createMemo, useContext } from "solid-js";
@@ -27,12 +28,13 @@ export function useObjectAppearance(
     // read it in the view's own scopes on a page of its own or for a type the view opens
     const shell = useContext(ShellContext);
     const mount = useMount();
+    const isContact = () => principal.contact.is(reference());
     const isOwn = () =>
         shell === null ||
         mount().relations.objects.some(
             (type) => type.package.id === reference().packageId && type.name === reference().type,
         );
-    const found = useObject(() => (isOwn() ? reference() : undefined));
+    const found = useObject(() => (isOwn() && !isContact() ? reference() : undefined));
 
     // follow the object that titles it, such as a tagging's tag
     const titling = useObject(() => {
@@ -46,7 +48,7 @@ export function useObjectAppearance(
 
     // follow it through the shell otherwise
     const followed = createMemo(() =>
-        shell === null || isOwn() ? undefined : shell.appearance(reference()),
+        shell === null || isOwn() || isContact() ? undefined : shell.appearance(reference()),
     );
 
     // read how it appears as its type presents it, as the object titling it does, or as the shell does
@@ -56,8 +58,12 @@ export function useObjectAppearance(
         const titled = titling();
         const shown = followed();
 
+        // an email contact
+        if (isContact()) {
+            return ObjectAppearance.contact(Contact.read(reference().id));
+        }
         // the shell's
-        if (shown !== undefined) {
+        else if (shown !== undefined) {
             return shown();
         }
         // none the person can read
