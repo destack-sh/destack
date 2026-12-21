@@ -201,7 +201,7 @@ export const HoverCardContent = defineComponent({
         });
 
         return (
-            <Overlay>
+            <Overlay state={card.state}>
                 <PositionAnchor
                     anchor={properties.anchor}
                     onAnchor={(element) => card.setAnchor(element)}

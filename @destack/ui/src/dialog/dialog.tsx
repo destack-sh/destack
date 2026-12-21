@@ -369,7 +369,7 @@ export const DialogContent = defineComponent({
         );
 
         return (
-            <Overlay>
+            <Overlay state={dialog.state}>
                 {renderElement(
                     "dialog",
                     "dialog-content",

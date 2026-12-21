@@ -2,7 +2,8 @@ import type { Scheduler } from "@destack/environment";
 import { present } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { stubPopovers } from "@destack/view/test";
-import { Dismissal, TopLayer } from "./index.ts";
+import { createRoot, createSignal, flush } from "@destack/view";
+import { Dismissal, OpenState, TopLayer } from "./index.ts";
 
 test("follow the topmost modal", () => {
     // open two modals, close the lower one first, then the top one
@@ -131,4 +132,67 @@ test("dismiss a popover as focus moves into a frame outside it", () => {
     expect([popover.matches(":popover-open"), dismissal.change(popover, undefined).reason]).toEqual(
         [false, "focus-out"],
     );
+});
+
+test("dismiss a popover as focus leaves its frame", () => {
+    // open a popover with a frame inside it
+    stubPopovers();
+    const popover = document.createElement("div");
+    popover.popover = "auto";
+    const inside = document.createElement("iframe");
+    popover.append(inside);
+    document.body.append(popover);
+    onTestFinished(() => popover.remove());
+    popover.showPopover();
+    const dismissal = new Dismissal();
+    dismissal.start(popover);
+    onTestFinished(() => dismissal.stop());
+
+    // move focus into the frame inside it, then out to the page around the document
+    inside.focus();
+    window.dispatchEvent(new FocusEvent("blur"));
+    const isKept = popover.matches(":popover-open");
+    inside.blur();
+    window.dispatchEvent(new FocusEvent("blur"));
+
+    // expect it kept for the frame inside, then hidden as focus left
+    expect([isKept, popover.matches(":popover-open")]).toEqual([true, false]);
+});
+
+test("show an overlay once its content is ready", () => {
+    // open two overlays whose content waits, on a clock that fires on demand
+    const timers: (() => void)[] = [];
+    const clock = {
+        setTimeout: (handler: () => void) => timers.push(handler),
+        clearTimeout: () => undefined,
+    };
+    const [isReady, setReady] = createSignal(false);
+    const [isReadyShown, isLateShown, dispose] = createRoot((disposeRoot) => {
+        const ready = new OpenState({ open: true }, "ready");
+        const late = new OpenState({ open: true }, "late");
+        ready.wait(isReady);
+        late.wait(() => false);
+
+        return [ready.visibility(clock), late.visibility(clock), disposeRoot] as const;
+    });
+    onTestFinished(dispose);
+    flush();
+    const before = [isReadyShown(), isLateShown()];
+
+    // ready the first, then let the delay pass for the second
+    setReady(true);
+    flush();
+    const afterReady = [isReadyShown(), isLateShown()];
+    for (const fire of timers) {
+        fire();
+    }
+    flush();
+    const seen = [before, afterReady, [isReadyShown(), isLateShown()]];
+
+    // expect each hidden until ready or late, the ready one first
+    expect(seen).toEqual([
+        [false, false],
+        [true, false],
+        [true, true],
+    ]);
 });

@@ -1,13 +1,17 @@
+import type { Clock } from "@destack/environment";
 import { present } from "@destack/schema";
 import {
     type Accessor,
     createContext,
+    createEffect,
     createMemo,
     createSignal,
     flush,
     type JSX,
     untrack,
 } from "@destack/view";
+import { CollectionBuilder } from "../collection/collection.ts";
+import { LOADING_DELAY } from "../loader/loader.tsx";
 
 /** Why an overlay opens or closes. */
 export type OpenReason =
@@ -139,6 +143,8 @@ export class OpenState<Payload = unknown> {
     #last: OpenTrigger<Payload> | undefined;
     /** The element of a root's own trigger. */
     #root: HTMLElement | undefined;
+    /** The checks of the content's readiness the overlay waits for. */
+    readonly #waits: CollectionBuilder<Accessor<boolean>>;
 
     /** Create the state of a root, open when its properties ask for it. */
     constructor(properties: OpenProperties, id: string) {
@@ -151,6 +157,7 @@ export class OpenState<Payload = unknown> {
         this.#turn = () => setTurns((count) => count + 1);
         this.#last = undefined;
         this.#root = undefined;
+        this.#waits = new CollectionBuilder();
         this.trigger = () => {
             // follow the triggers it opens from
             turns();
@@ -185,6 +192,27 @@ export class OpenState<Payload = unknown> {
                 }
             })
             .catch(reportError);
+    }
+
+    /** Hide the overlay until the content is ready. */
+    wait(isReady: Accessor<boolean>): void {
+        this.#waits.add(isReady);
+    }
+
+    /** Follow whether the overlay shows: open, and its content ready or the loading delay over. */
+    visibility(clock: Pick<Clock, "setTimeout" | "clearTimeout">): Accessor<boolean> {
+        // mark each opening late at the loading delay
+        const [late, setLate] = createSignal(0, { ownedWrite: true });
+        createEffect(this.#opens, (opens) => {
+            const timer = clock.setTimeout(() => setLate(opens), LOADING_DELAY);
+
+            return () => clock.clearTimeout(timer);
+        });
+
+        // show it once its content is ready or the opening is late
+        const isReady = () => this.#waits.items().every((each) => each());
+
+        return () => this.isOpen() && (isReady() || late() === this.#opens());
     }
 
     /** What the overlay shows for the trigger it last opened from. */
@@ -320,12 +348,14 @@ export class Dismissal {
         ownerDocument.addEventListener("pointerdown", listen, true);
         ownerDocument.addEventListener("keydown", listen, true);
 
-        // close on a press in a frame, which the platform misses
+        // close as focus leaves the document for another frame, which the platform misses
         const view = present(ownerDocument.defaultView, "the window of an open overlay");
         const leave = (event: FocusEvent) => {
+            // hide it unless focus moved into a frame inside it
             const focused = ownerDocument.activeElement;
             const isAuto = content instanceof HTMLElement && content.popover === "auto";
-            if (isAuto && focused instanceof HTMLIFrameElement && !content.contains(focused)) {
+            const isInside = focused instanceof HTMLIFrameElement && content.contains(focused);
+            if (isAuto && !isInside) {
                 this.#last = event;
                 content.hidePopover();
             }

@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { FieldContext, FieldState, useFieldState } from "../field/state.ts";
 import { JoinContext, useJoin } from "../join/index.ts";
-import { OpenChange, Overlay } from "./index.ts";
+import { OpenChange, OpenState, Overlay } from "./index.ts";
 
 test("render apart from the trigger's group", () => {
     // read the field and the joining styles beside the trigger and inside the top layer
@@ -23,7 +23,7 @@ test("render apart from the trigger's group", () => {
         >
             <JoinContext value={() => "horizontal"}>
                 <Probe name="trigger" />
-                <Overlay>
+                <Overlay state={new OpenState({}, "overlay")}>
                     <Probe name="content" />
                 </Overlay>
             </JoinContext>

@@ -269,7 +269,7 @@ export const PopoverContent = defineComponent({
     ): JSX.Element {
         // read the popover and its placement
         const popover = usePopover();
-        const { scheduler } = useEnvironment();
+        const { clock, scheduler } = useEnvironment();
         const rest = omit(
             properties,
             "anchor",
@@ -302,11 +302,13 @@ export const PopoverContent = defineComponent({
                     : popover.state.labelId()
                 : undefined;
 
-        // show and hide the popover as it opens and closes
-        createEffect(popover.isOpen, (isOpen) => untrack(() => popover.sync(isOpen)));
+        // show the popover once open and its content ready, and hide it as it closes
+        createEffect(popover.state.visibility(clock), (isOpen) =>
+            untrack(() => popover.sync(isOpen)),
+        );
 
         return (
-            <Overlay>
+            <Overlay state={popover.state}>
                 <PositionAnchor
                     anchor={properties.anchor}
                     onAnchor={(element) => popover.setAnchor(element)}

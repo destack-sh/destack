@@ -245,9 +245,10 @@ const styles = style.create({
         flexGrow: 1,
         fontWeight: weight.regular,
     },
-    // a search field lined up with the items' text
+    // set the search one row high, its text on the rows' text
     search: {
-        minHeight: size.row,
+        height: size.row,
+        paddingBlock: 0,
         paddingInline: space.rowInset,
         paddingInlineStart: INSET,
     },
@@ -440,6 +441,8 @@ export class MenuState<Payload = unknown> {
     #held: (() => void) | undefined;
     /** Whether the trigger takes the focus back once the menu hides. */
     #isReturningFocus: boolean;
+    /** Whether the menu element shows for the current opening. */
+    #isShown: boolean;
     /** How the menu opens and closes. */
     readonly #options: MenuOptions;
     /** Stop placing the shown menu beside its trigger. */
@@ -490,6 +493,7 @@ export class MenuState<Payload = unknown> {
         this.#isPointerStill = false;
         this.#held = undefined;
         this.#isReturningFocus = false;
+        this.#isShown = false;
         this.#options = options;
         this.#unplace = () => undefined;
         this.#children = new Set();
@@ -539,6 +543,7 @@ export class MenuState<Payload = unknown> {
         }
 
         // show it beside its trigger, or at its point, and focus the item asked for
+        this.#isShown = isOpen;
         this.state.mark(content);
         if (isOpen) {
             TopLayer.of(content).showPopover(
@@ -616,7 +621,8 @@ export class MenuState<Payload = unknown> {
 
     /** Show an open menu again, as the platform dismisses one that opened during a press. */
     keep(): void {
-        if (untrack(this.isOpen) && this.#content?.matches(":popover-open") === false) {
+        const isDismissed = this.#content?.matches(":popover-open") === false;
+        if (this.#isShown && untrack(this.isOpen) && isDismissed) {
             this.#unplace();
             this.sync(true);
         }
@@ -992,11 +998,11 @@ export const MenuContent = defineComponent({
         // read the menu, its placement and the text direction
         const menu = useMenu();
         const locale = useLocale();
-        const { scheduler } = useEnvironment();
+        const { clock, scheduler } = useEnvironment();
         const rest = omit(properties, "anchor", "side", "align", "sideOffset", "children");
 
-        // show and hide the menu as it opens and closes
-        createEffect(menu.isOpen, (isOpen) => untrack(() => menu.sync(isOpen)));
+        // show the menu once open and its content ready, and hide it as it closes
+        createEffect(menu.state.visibility(clock), (isOpen) => untrack(() => menu.sync(isOpen)));
 
         // place a context menu at its point
         const position = (): style.Styles => {
@@ -1006,7 +1012,7 @@ export const MenuContent = defineComponent({
         };
 
         return (
-            <Overlay>
+            <Overlay state={menu.state}>
                 <PositionAnchor
                     anchor={properties.anchor}
                     onAnchor={(element) => menu.setAnchor(element)}

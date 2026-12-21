@@ -378,7 +378,7 @@ function TooltipBody(
     });
 
     return (
-        <Overlay>
+        <Overlay state={tooltip.state}>
             <PositionAnchor
                 anchor={properties.anchor}
                 onAnchor={(element) => tooltip.setAnchor(element)}

@@ -1,8 +1,12 @@
 import * as style from "@destack/style";
 import { motion, space } from "@destack/theme/tokens.stylex";
-import type { JSX } from "@destack/view";
+import { type JSX, useContext } from "@destack/view";
+import { OverlayContext } from "../layer/overlay.tsx";
 import { Spinner } from "../spinner/index.ts";
 import { loading } from "./loader.stylex.ts";
+
+/** The wait before a loading state shows in milliseconds, as the styles' `loading.delay`. */
+export const LOADING_DELAY = 300;
 
 /** The loading indicator as it appears, from nothing. */
 const appear = style.keyframes({
@@ -33,6 +37,9 @@ export interface LoaderProperties {
 
 /** Render the one loading indicator, once loading takes longer than reads as instant. */
 export function Loader(properties: LoaderProperties): JSX.Element {
+    // hide the overlay around until the loading delay
+    useContext(OverlayContext)?.wait(() => false);
+
     return (
         <div data-slot="loader" {...style.attrs(styles.loader, properties.xstyle)}>
             <Spinner />

@@ -126,7 +126,7 @@ export class ComboboxState {
     /** Replace what a person types. */
     readonly #setTyped: Setter<string | undefined>;
     /** The open state. */
-    readonly #state: OpenState;
+    readonly state: OpenState;
     /** The input. */
     #input: HTMLInputElement | undefined;
     /** The frame around the input, which anchors the list. */
@@ -140,9 +140,9 @@ export class ComboboxState {
     constructor(properties: ComboboxProperties) {
         // follow the chosen values, the open state and the typed text
         this.properties = properties;
-        this.#state = new OpenState(properties, createUniqueId());
+        this.state = new OpenState(properties, createUniqueId());
         this.selection = new Selection(properties);
-        this.isOpen = this.#state.isOpen;
+        this.isOpen = this.state.isOpen;
         this.items = new CollectionBuilder();
         this.#labels = new Map();
         this.#sources = new CollectionBuilder();
@@ -263,7 +263,7 @@ export class ComboboxState {
     /** Open or close the list, unless its handler cancels it. */
     open(isOpen: boolean, change = new OpenChange()): void {
         if (isOpen !== this.isOpen()) {
-            this.#state.set(isOpen, change);
+            this.state.set(isOpen, change);
         }
     }
 
@@ -283,7 +283,7 @@ export class ComboboxState {
             return;
         }
         // attach the list to its frame before showing, and place by script once it has a size
-        this.#state.mark(this.#content);
+        this.state.mark(this.#content);
         if (isOpen) {
             const content = this.#content;
             const input = this.#input;
@@ -511,7 +511,7 @@ export function ComboboxContent(properties: ComboboxContentProperties): JSX.Elem
     const rest = omit(properties, "children");
 
     return (
-        <Overlay>
+        <Overlay state={combobox.state}>
             <ListBox
                 state={combobox.list}
                 popover="manual"
