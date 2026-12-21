@@ -70,11 +70,6 @@
             "locations": ["src/paint-picker/paint-picker.tsx"],
             "translation": "OKLCH, teinte la plus longue"
         },
-        "11a0ohtgsnkaq": {
-            "source": "Type a title…",
-            "locations": ["src/board/board.tsx"],
-            "translation": "Saisir un titre…"
-        },
         "11d2vue4mt0fs": {
             "source": "{$p0}, up to {$p1}",
             "locations": ["src/file-item/limits.ts"],
@@ -115,6 +110,12 @@
                 "src/panel/sortable.browser.scenario.tsx"
             ],
             "translation": "Notes"
+        },
+        "11vqu2iwjm2b0": {
+            "source": "Import",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Importer"
         },
         "11yxjruvgpxut": {
             "source": "Advanced",
@@ -606,12 +607,6 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Pistes"
         },
-        "1atqpkxdgk5zx": {
-            "source": "Add a description…",
-            "context": "label",
-            "locations": ["src/object-header/object-header.tsx"],
-            "translation": "Ajouter une description…"
-        },
         "1atz3khqvfevk": {
             "source": "Frame",
             "context": "title",
@@ -641,6 +636,12 @@
             "context": "title",
             "locations": ["src/value-field/font.tsx"],
             "translation": "Polices"
+        },
+        "1b33zyrewmbz": {
+            "source": "Pick an emoji",
+            "context": "label",
+            "locations": ["src/emoji-picker/emoji-picker.tsx"],
+            "translation": "Choisir un emoji"
         },
         "1b4mmk4ecc86b": {
             "source": "Move to…",
@@ -792,12 +793,6 @@
             "source": "Z to A",
             "locations": ["src/sort/state.ts"],
             "translation": "De Z à A"
-        },
-        "1dd22iqudnfr6": {
-            "source": "Choose…",
-            "context": "label",
-            "locations": ["src/object-filter/object-filter.tsx", "src/value-field/found.tsx"],
-            "translation": "Choisir…"
         },
         "1dfg4o5lqif5x": {
             "source": "Percent",
@@ -1065,7 +1060,11 @@
         "1hkp2apqjz44l": {
             "source": "File",
             "context": "title",
-            "locations": ["src/action/action.ts", "src/object-header/text.tsx"],
+            "locations": [
+                "src/action/action.ts",
+                "src/canvas/action.ts",
+                "src/object-header/text.tsx"
+            ],
             "translation": "Fichier"
         },
         "1hpav2hijijbl": {
@@ -1255,6 +1254,16 @@
             "locations": ["src/radio-group/radio-group.tsx"],
             "translation": "Demande un bouton radio coché avant l'envoi du formulaire."
         },
+        "1l7hw6t5st7aq": {
+            "source": "Choose",
+            "context": "label",
+            "locations": [
+                "src/object-filter/object-filter.tsx",
+                "src/value-field/found.tsx",
+                "src/value-field/input.tsx"
+            ],
+            "translation": "Choisir"
+        },
         "1l8cppx8wx0e0": {
             "source": "Bottom",
             "context": "label",
@@ -1286,6 +1295,7 @@
             "source": "Title",
             "context": "label",
             "locations": [
+                "src/board/board.tsx",
                 "src/object-filter/object-filter.scenario.tsx",
                 "src/object-properties/object-properties.tsx",
                 "src/sort/sort.scenario.tsx"
@@ -1436,6 +1446,12 @@
             "locations": ["src/paint-picker/paint-picker.tsx", "src/value-field/filter.tsx"],
             "translation": "Angle"
         },
+        "1ncmds2e0zzpm": {
+            "source": "Write",
+            "context": "label",
+            "locations": ["src/value-field/rich.tsx"],
+            "translation": "Écrire"
+        },
         "1neahrhidwhae": {
             "source": "Asks for a value before its form submits.",
             "locations": ["src/input/input.tsx"],
@@ -1494,12 +1510,6 @@
             ],
             "translation": "étape"
         },
-        "1odlyxu5lll5f": {
-            "source": "Choose…",
-            "context": "option",
-            "locations": ["src/value-field/input.tsx"],
-            "translation": "Choisir…"
-        },
         "1odsh6r13c8fz": {
             "source": "Normal",
             "context": "option",
@@ -1546,23 +1556,6 @@
             "locations": ["src/color-swatch-picker/color-swatch-picker.tsx"],
             "translation": "Les nuances de chaque ligne, que les flèches haut et bas parcourent."
         },
-        "1owuzdn5o99j4": {
-            "source": "No results.",
-            "context": "title",
-            "locations": [
-                "src/action/action-dialog.tsx",
-                "src/action/shortcut-dialog.tsx",
-                "src/list-box/typeahead.tsx",
-                "src/object-filter/object-filter.tsx",
-                "src/object-picker/object-picker.tsx",
-                "src/palette/palette.tsx",
-                "src/sort/sort.tsx",
-                "src/value-field/found.tsx",
-                "src/value-field/keybindings.tsx",
-                "src/value-field/money.tsx"
-            ],
-            "translation": "Aucun résultat."
-        },
         "1oxgxsqjbvmxe": {
             "source": [
                 ".input {$p0 :number}",
@@ -1606,6 +1599,12 @@
             "context": "label",
             "locations": ["src/action/shortcut-dialog.tsx", "src/value-field/keybindings.tsx"],
             "translation": "Rechercher des raccourcis"
+        },
+        "1pyak4cmhl0i6": {
+            "source": "Filter by",
+            "context": "label",
+            "locations": ["src/object-filter/object-filter.tsx"],
+            "translation": "Filtrer par"
         },
         "1q1h0z5b0ddz2": {
             "source": "Travel and places",
@@ -2086,6 +2085,12 @@
             "locations": ["src/calendar/calendar.tsx"],
             "translation": "Numérote chaque semaine dans une colonne, selon ISO 8601."
         },
+        "1x03rauujczsq": {
+            "source": "Pick an icon",
+            "context": "label",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Choisir une icône"
+        },
         "1x44gs3o6kfti": {
             "source": "Reset {$p0}",
             "context": "action",
@@ -2096,12 +2101,6 @@
             "source": "Cannot play this.",
             "locations": ["src/player/player.tsx"],
             "translation": "Impossible de lire ceci."
-        },
-        "1xdrej6vqh6ng": {
-            "source": "No fonts.",
-            "context": "title",
-            "locations": ["src/value-field/font.tsx"],
-            "translation": "Aucune police."
         },
         "1xeuk9osoysrm": {
             "source": "Skin tone",
@@ -2321,6 +2320,12 @@
             "locations": ["src/cluster/cluster.tsx"],
             "translation": "justifier"
         },
+        "21aez18cf5m49": {
+            "source": "Search fonts",
+            "context": "label",
+            "locations": ["src/value-field/font.tsx"],
+            "translation": "Rechercher des polices"
+        },
         "21e227u7st40k": {
             "source": "Horizontal",
             "context": "option",
@@ -2341,12 +2346,6 @@
             "source": "Shows the number, which a person cannot change.",
             "locations": ["src/number-field/number-field.tsx"],
             "translation": "Affiche le nombre, qu'on ne peut pas modifier."
-        },
-        "21plrsdze4425": {
-            "source": "Search tokens…",
-            "context": "label",
-            "locations": ["src/value-field/bindable.tsx"],
-            "translation": "Rechercher des jetons…"
         },
         "21uc1khhwt22r": {
             "source": "Whether the hours count to 12 beside a day period or to 23, the language's by default.",
@@ -2535,6 +2534,12 @@
             "locations": ["src/button/button.tsx"],
             "translation": "Affiche un indicateur de chargement à la place du libellé pendant que l'action s'exécute."
         },
+        "24hdpzgmivkl2": {
+            "source": "Press keys",
+            "context": "label",
+            "locations": ["src/value-field/shortcut.tsx"],
+            "translation": "Appuyez sur les touches"
+        },
         "24jzugj39mqt": {
             "source": "Next slide",
             "context": "action",
@@ -2568,12 +2573,6 @@
             "source": "How each month's caption reads.",
             "locations": ["src/calendar/calendar.tsx"],
             "translation": "Comment se lit la légende de chaque mois."
-        },
-        "250neue5x5c29": {
-            "source": "Search…",
-            "context": "label",
-            "locations": ["src/object-filter/input.tsx", "src/object-picker/object-picker.tsx"],
-            "translation": "Rechercher…"
         },
         "25255rhd3ci7o": {
             "source": "Verify for good",
@@ -2805,12 +2804,6 @@
             ],
             "translation": "Précédent"
         },
-        "285idds9cvgym": {
-            "source": "Search or filter…",
-            "context": "label",
-            "locations": ["src/object-filter/object-filter.tsx"],
-            "translation": "Rechercher ou filtrer…"
-        },
         "289jmfw9fpgco": {
             "source": "First control point",
             "context": "label",
@@ -3028,11 +3021,6 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "foncé"
-        },
-        "2aulprzc8o6cy": {
-            "source": "Paste or type a link…",
-            "locations": ["src/text-editor/bubble.tsx"],
-            "translation": "Collez ou saisissez un lien…"
         },
         "2aypf0pi8xcm4": {
             "source": "Block end",
@@ -3440,6 +3428,12 @@
             "locations": ["src/drag/drag.ts"],
             "translation": "{$p0} déposé en position {$p1} sur {$p2} dans {$p3}."
         },
+        "2gwyvpfgu4rss": {
+            "source": "Sort by",
+            "context": "label",
+            "locations": ["src/sort/sort.tsx"],
+            "translation": "Trier par"
+        },
         "2h28anq1jsp83": {
             "source": "Indent",
             "context": "action",
@@ -3520,12 +3514,6 @@
             "context": "option",
             "locations": ["src/diff/diff.tsx"],
             "translation": "Unifié"
-        },
-        "2hznltjx97of2": {
-            "source": "Filter by…",
-            "context": "label",
-            "locations": ["src/object-filter/object-filter.tsx"],
-            "translation": "Filtrer par…"
         },
         "2i0tviouidp9r": {
             "source": "title",
@@ -3644,12 +3632,6 @@
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Dupliquer la colonne"
         },
-        "2jsz5afppgcu0": {
-            "source": "Sort by…",
-            "context": "label",
-            "locations": ["src/sort/sort.tsx"],
-            "translation": "Trier par…"
-        },
         "2jyc1zyeuflue": {
             "source": "placement",
             "context": "label",
@@ -3759,6 +3741,23 @@
             "locations": ["src/value-field/size.tsx"],
             "translation": "Hauteur min."
         },
+        "2lif5jvtcuyem": {
+            "source": "No results",
+            "context": "title",
+            "locations": [
+                "src/action/action-dialog.tsx",
+                "src/action/shortcut-dialog.tsx",
+                "src/list-box/typeahead.tsx",
+                "src/object-filter/object-filter.tsx",
+                "src/object-picker/object-picker.tsx",
+                "src/palette/palette.tsx",
+                "src/sort/sort.tsx",
+                "src/value-field/found.tsx",
+                "src/value-field/keybindings.tsx",
+                "src/value-field/money.tsx"
+            ],
+            "translation": "Aucun résultat"
+        },
         "2ltvcx3pe6dqr": {
             "source": "Choose {$p0} or later.",
             "locations": ["src/date-segment/date-segment.tsx"],
@@ -3801,6 +3800,12 @@
             "context": "action",
             "locations": ["src/tabs/actions.ts"],
             "translation": "Onglet suivant"
+        },
+        "2mbmmgkedfp3k": {
+            "source": "format",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "format"
         },
         "2mbpki7mdc0xx": {
             "source": "No events this week",
@@ -3922,6 +3927,7 @@
             "locations": [
                 "src/command/command.tsx",
                 "src/object-filter/input.tsx",
+                "src/object-picker/object-picker.tsx",
                 "src/search-field/search-field.tsx"
             ],
             "translation": "Rechercher"
@@ -3938,16 +3944,16 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Ajouter une animation"
         },
-        "2o08pwv6fvpsa": {
-            "source": "Write…",
-            "context": "label",
-            "locations": ["src/value-field/rich.tsx"],
-            "translation": "Écrire…"
-        },
         "2ofrohgytrx9c": {
             "source": "Refuses the thumbs where the value cannot change now, as its field does when absent.",
             "locations": ["src/slider/slider.tsx"],
             "translation": "Refuse les curseurs lorsque la valeur ne peut pas changer pour l'instant, comme son champ s'il n'est pas indiqué."
+        },
+        "2oi7b6y6mtcgv": {
+            "source": "Add a caption",
+            "context": "label",
+            "locations": ["src/text/media.tsx"],
+            "translation": "Ajouter une légende"
         },
         "2oljnjq5ll6i1": {
             "source": "Refuses presses on every radio of the group.",
@@ -3959,11 +3965,6 @@
             "context": "label",
             "locations": ["src/value-field/position.tsx"],
             "translation": "Décalage horizontal"
-        },
-        "2oo0miojerr8x": {
-            "source": "Pick an emoji…",
-            "locations": ["src/emoji-picker/emoji-picker.tsx"],
-            "translation": "Choisir un emoji…"
         },
         "2oudnuhdxmq3f": {
             "source": "Add track",
@@ -4061,6 +4062,12 @@
             "locations": ["src/popover/popover.tsx"],
             "translation": "Prend le focus, et se ferme avec Échap ou un clic à l’extérieur."
         },
+        "2pp81nbxo6om": {
+            "source": "PNG image",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Image PNG"
+        },
         "2pu1ypeqs6c3n": {
             "source": "Fit",
             "context": "option",
@@ -4100,6 +4107,12 @@
             "context": "action",
             "locations": ["src/shell/actions.ts"],
             "translation": "Afficher ou masquer l’inspecteur"
+        },
+        "2qbcdw7t31pji": {
+            "source": "Canvas menu",
+            "context": "label",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Menu du canevas"
         },
         "2qhqei3e168g9": {
             "source": "Resize",
@@ -4394,6 +4407,12 @@
             ],
             "translation": "Destructif"
         },
+        "2vdtqlz6men5q": {
+            "source": "JSON",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "JSON"
+        },
         "2vip52dpu8w0n": {
             "source": "Not last",
             "context": "option",
@@ -4481,7 +4500,8 @@
             "locations": [
                 "src/canvas/canvas.tsx",
                 "src/motion-field/animation.tsx",
-                "src/object-layout-options/object-layout-options.tsx"
+                "src/object-layout-options/object-layout-options.tsx",
+                "src/value-field/input.tsx"
             ],
             "translation": "Aucun"
         },
@@ -4590,6 +4610,12 @@
             "context": "label",
             "locations": ["src/value-field/typography.tsx"],
             "translation": "Hauteur de ligne"
+        },
+        "2z6wspk74jclm": {
+            "source": "Paste or type a link",
+            "context": "label",
+            "locations": ["src/text-editor/bubble.tsx"],
+            "translation": "Collez ou saisissez un lien"
         },
         "2z72wgfvup7ai": {
             "source": "Person",
@@ -5129,12 +5155,6 @@
             "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "{$p0} choisis"
         },
-        "37ovlfdlqz0uo": {
-            "source": "Search actions…",
-            "context": "label",
-            "locations": ["src/action/action-menu.tsx"],
-            "translation": "Rechercher une action…"
-        },
         "37sml3xkxrl86": {
             "source": "Everywhere",
             "context": "option",
@@ -5291,6 +5311,12 @@
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Aucun regroupement"
         },
+        "3aa4brbbc1z2a": {
+            "source": "No tokens",
+            "context": "title",
+            "locations": ["src/value-field/bindable.tsx"],
+            "translation": "Aucun jeton"
+        },
         "3ab4jhwt9r85y": {
             "source": "More pages",
             "context": "title",
@@ -5370,6 +5396,12 @@
             "context": "title",
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Effets"
+        },
+        "3bdx1rggzl6vn": {
+            "source": "Search tokens",
+            "context": "label",
+            "locations": ["src/value-field/bindable.tsx"],
+            "translation": "Rechercher des jetons"
         },
         "3bii52j4bbak": {
             "source": "Refuses the option where it cannot be chosen now.",
@@ -5701,6 +5733,12 @@
             ],
             "translation": "alignement"
         },
+        "3gtitn79jvlg6": {
+            "source": "Export as {$format}",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Exporter en {$format}"
+        },
         "3gtyo733dq4zi": {
             "source": "Middle center",
             "context": "option",
@@ -6026,11 +6064,6 @@
             "context": "label",
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Animations"
-        },
-        "3kiygb8ygjdj6": {
-            "source": "Pick an icon…",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Choisir une icône…"
         },
         "3klla6qjgelwf": {
             "source": "Stop",
@@ -6383,6 +6416,12 @@
             "locations": ["src/sortable/sortable.tsx"],
             "translation": "Si ses éléments sont en colonne ou en ligne."
         },
+        "3pwsva0jwjw96": {
+            "source": "No results",
+            "context": "label",
+            "locations": ["src/menu/menu.tsx"],
+            "translation": "Aucun résultat"
+        },
         "3pz3uvtb6l8kq": {
             "source": "Whether each label sits beside its value or above it.",
             "locations": ["src/data-list/data-list.tsx"],
@@ -6698,6 +6737,12 @@
             "source": "How much space counts as a change.",
             "locations": ["src/diff/diff.tsx"],
             "translation": "La part des espaces qui compte comme un changement."
+        },
+        "3uxt1gje96nvf": {
+            "source": "Export",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Exporter"
         },
         "3v51am294uu1j": {
             "source": "Refuses presses where the action cannot run now.",
@@ -7281,6 +7326,18 @@
             "locations": ["src/object-verification/object-verification.tsx"],
             "translation": "Vérifié"
         },
+        "d2dtgw7a3nur": {
+            "source": "Add a description",
+            "context": "label",
+            "locations": ["src/object-header/object-header.tsx"],
+            "translation": "Ajouter une description"
+        },
+        "d5fauesuk2mi": {
+            "source": "No fonts",
+            "context": "title",
+            "locations": ["src/value-field/font.tsx"],
+            "translation": "Aucune police"
+        },
         "dazx0c779zi7": {
             "source": "Days",
             "context": "option",
@@ -7439,12 +7496,6 @@
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Santé, science et sport"
         },
-        "euc8rmgg9gxw": {
-            "source": "No tokens.",
-            "context": "title",
-            "locations": ["src/value-field/bindable.tsx"],
-            "translation": "Aucun jeton."
-        },
         "evavxs8vrmsw": {
             "source": "Insert",
             "context": "action",
@@ -7529,12 +7580,6 @@
             "source": "Whether the select shows its frame at rest.",
             "locations": ["src/select/select.tsx"],
             "translation": "Si la liste déroulante affiche son cadre au repos."
-        },
-        "fueous69u6uk": {
-            "source": "No results.",
-            "context": "label",
-            "locations": ["src/menu/menu.tsx"],
-            "translation": "Aucun résultat."
         },
         "fuwajezfxjby": {
             "source": "Properties",
@@ -7911,12 +7956,6 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Sortie"
         },
-        "mls58ewjytue": {
-            "source": "Press keys…",
-            "context": "label",
-            "locations": ["src/value-field/shortcut.tsx"],
-            "translation": "Appuyez sur les touches…"
-        },
         "mm9yk3y1nn1n": {
             "source": "Accept suggestion",
             "context": "action",
@@ -8212,12 +8251,6 @@
             "context": "title",
             "locations": ["src/command/command.tsx", "src/palette/dialog.tsx"],
             "translation": "Palette de commandes"
-        },
-        "qi9a3h081rtb": {
-            "source": "Search fonts…",
-            "context": "label",
-            "locations": ["src/value-field/font.tsx"],
-            "translation": "Rechercher des polices…"
         },
         "qimmhspbdnaq": {
             "source": "At the start",
@@ -8631,6 +8664,12 @@
             ],
             "translation": ".input {$count :number} .match $count one {{projet}} * {{projets}}"
         },
+        "weush984x05q": {
+            "source": "Search or filter",
+            "context": "label",
+            "locations": ["src/object-filter/object-filter.tsx"],
+            "translation": "Rechercher ou filtrer"
+        },
         "wfh9zz27g9dq": {
             "source": "Typography",
             "context": "title",
@@ -8736,12 +8775,6 @@
             "context": "action",
             "locations": ["src/constraint-field/constraint-field.tsx"],
             "translation": "Épingler en bas"
-        },
-        "ygnmcqjwzpkp": {
-            "source": "Add a caption…",
-            "context": "label",
-            "locations": ["src/text/media.tsx"],
-            "translation": "Ajouter une légende…"
         },
         "ylg7466e4z9k": {
             "source": "Back 10 seconds",
