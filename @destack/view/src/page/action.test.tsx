@@ -22,7 +22,7 @@ import {
 } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { schema, type JsonValue, present } from "@destack/schema";
+import { schema, JsonValue, present } from "@destack/schema";
 import {
     type ActionHandler,
     ActionHost,
@@ -1834,6 +1834,23 @@ test("confirm permanent removal", async () => {
         titles: ["Apples"],
         state: [["Bread open"], ["Cheese open"]],
     });
+});
+
+test("confirm removing a given object by its title", async () => {
+    // remove a card given by reference, with no place around
+    const { actions, cards } = await openPage();
+    const [apples] = cards;
+    const remove = card.action("delete");
+    const titles: (string | Message | null)[] = [];
+    actions.prompt(async (question) => {
+        titles.push(question.title);
+
+        return { values: {}, again: null };
+    });
+    await actions.run(remove, null, JsonValue.object(remove.on([present(apples, "apples")])));
+
+    // expect the confirm to name the card
+    expect(titles).toEqual(["Apples"]);
 });
 
 test("follow shared target values", async () => {
