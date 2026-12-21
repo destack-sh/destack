@@ -81,6 +81,8 @@ export type DatePickerProperties = {
     readonly "aria-label"?: string | undefined;
     /** Whether it takes no input, as its field does when absent. */
     readonly disabled?: boolean | undefined;
+    /** Whether it needs a day, as its field does when absent. */
+    readonly required?: boolean | undefined;
     /** The choices offered beside the calendar, such as today or the next seven days. */
     readonly presets?: readonly DatePickerPreset[];
     /** The day the calendar counts as today, the page clock's by default. */
@@ -240,6 +242,7 @@ function DatePickerFields(properties: {
                         <DateField
                             value={singleOf(properties.value)}
                             onValueChange={(day) => properties.onValueChange(day)}
+                            required={picker.required}
                             disabled={isDisabled()}
                             xstyle={bareDateSegmentStyle()}
                         />
