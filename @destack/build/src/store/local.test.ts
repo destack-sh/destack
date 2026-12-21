@@ -964,14 +964,39 @@ test("open a realized tree from its record alone", async () => {
     await using reopened = await LocalBuildStore.open(directory, environment);
     const opened = await reopened.tree(image, "bun");
 
-    // read the record and no package file, and open the same packages
+    // read the record and check the tree exists, reading no package file
     const spans = (await Recording.read(simulation.telemetry)).spans.filter(
         (span) => span.name === "destack.build.tree",
     );
     expect({
         reads: spans.at(-1)?.attributes["destack.file.read.count"],
         packages: opened.packages,
-    }).toEqual({ reads: 1, packages: realized.packages });
+    }).toEqual({ reads: 2, packages: realized.packages });
+});
+
+test("realize a tree again when its directory is gone", async () => {
+    // realize an app's tree, then remove its placed directories while keeping its record
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.realPath(await files.makeTemporaryDirectory("test-store-"));
+    await using store = await LocalBuildStore.open(directory, environment);
+    const root = await store.put(await written("export const app = 1;", crypto, ANSWER));
+    const image = BuildImage.of(root, { [root]: {} });
+    const realized = await store.tree(image, "bun");
+    for (const placed of await realized.roots(files)) {
+        await files.remove(placed, { recursive: true, force: true });
+    }
+
+    // reopen the store and request the tree again, which places it anew
+    await using reopened = await LocalBuildStore.open(directory, environment);
+    const rebuilt = await reopened.tree(image, "bun");
+    const answer = present(rebuilt.directories["@example/answer"], "the app's directory");
+
+    expect({
+        isPresent: await files.exists(join(answer, "src/answer.ts")),
+        packages: rebuilt.packages,
+    }).toEqual({ isPresent: true, packages: realized.packages });
 });
 
 test("keep realized trees across a prune", async () => {

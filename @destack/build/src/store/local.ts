@@ -922,8 +922,10 @@ export class LocalBuildStore
                 ]),
             );
             const roots = recorded.roots.map((root) => resolve(this.directory, root));
-
-            return BuildTree.of(packages, [], roots);
+            const tree = BuildTree.of(packages, [], roots);
+            if (await tree.isPlaced(files)) {
+                return tree;
+            }
         }
 
         // link host builtins and realize the tree, then record its packages and roots relative inside the store
