@@ -7,6 +7,7 @@ import type { Hue } from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { bar } from "../shell/bands.stylex.ts";
 import { text } from "@destack/theme/text";
 import {
     Boundary,
@@ -104,7 +105,7 @@ const styles = style.create({
         padding: space[2],
         paddingBlockStart: {
             default: space[2],
-            ":first-child": `calc((${size[3]} - ${size.row}) / 2)`,
+            ":first-child": `calc((${bar.height} - ${size.row}) / 2)`,
         },
     },
     groupLabel: {

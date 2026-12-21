@@ -4,7 +4,7 @@ import type { PanelRegion } from "@destack/package/manifest";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, shadow, size, space, stroke, width } from "@destack/theme/tokens.stylex";
+import { color, shadow, space, stroke, width } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
@@ -25,7 +25,7 @@ import { Move } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
-import { bands } from "./bands.stylex.ts";
+import { bands, bar } from "./bands.stylex.ts";
 import { Timeout } from "@destack/view/primitives/timer";
 import { toggleEnd, toggleStart } from "./actions.ts";
 import { ViewStateRoot } from "../view-state/index.ts";
@@ -77,7 +77,7 @@ const styles = style.create({
         containerType: "inline-size",
         blockSize: VIEWPORT_HEIGHT,
         // set the tab row's height while it shows
-        [bands.tabs]: { default: "0px", ":has([data-slot=pane-header])": size[3] },
+        [bands.tabs]: { default: "0px", ":has([data-slot=pane-header])": bar.height },
     },
     // stand as the size container a panel in it measures, its handle on the edge by the content
     region: {

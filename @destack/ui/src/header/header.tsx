@@ -1,6 +1,7 @@
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { icon, size, space, weight } from "@destack/theme/tokens.stylex";
+import { icon, space, weight } from "@destack/theme/tokens.stylex";
+import { bar } from "../shell/bands.stylex.ts";
 import { children, For, isServer, type JSX, omit } from "@destack/view";
 import { Overflow, OverflowMenu, useOverflow } from "../overflow/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -18,8 +19,8 @@ const styles = style.create({
         gap: space.rowGap,
         flexShrink: 0,
         minWidth: 0,
-        // stand as high as a large control, its first glyph at the pane's inset as every bar's
-        blockSize: size[3],
+        // set its first glyph at the pane's inset as every bar's
+        blockSize: bar.height,
         paddingInlineStart: `calc(${space[2]} + ${space.rowInset})`,
         paddingInlineEnd: space[2],
     },

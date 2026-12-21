@@ -3,6 +3,7 @@ import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, motion, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
+import { bar } from "../shell/bands.stylex.ts";
 import { transitionProperty } from "@destack/theme/motion.stylex";
 import {
     createEffect,
@@ -78,7 +79,8 @@ const styles = style.create({
     header: {
         boxSizing: "border-box",
         flexShrink: 0,
-        blockSize: size[3],
+        blockSize: bar.height,
+        backgroundColor: color.sidebar,
     },
     // overlay the start of a tab's header, aligned with the tab bar
     controls: {
@@ -89,7 +91,7 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         boxSizing: "border-box",
-        blockSize: size[3],
+        blockSize: bar.height,
         paddingInlineStart: `calc(${space[2]} + ${space.rowInset} - (${size[1]} - ${icon.base}) / 2)`,
     },
     group: {
@@ -180,7 +182,7 @@ const handles = style.create({
         cursor: "col-resize",
         // start the line below the panes' headers, so their bars run on as one
         "::before": {
-            insetBlockStart: size[3],
+            insetBlockStart: bar.height,
             insetBlockEnd: 0,
             insetInlineStart: 0,
             width: stroke.border,
@@ -530,7 +532,9 @@ export function PaneTabs(properties: PaneTabsProperties): JSX.Element {
 
     return (
         <Tabs state={tabs} xstyle={[styles.tabs, transition.appear]}>
-            <PaneHeader render={(bar) => <TabsHeader {...bar} />}>{properties.children}</PaneHeader>
+            <PaneHeader render={(attributes) => <TabsHeader {...attributes} />}>
+                {properties.children}
+            </PaneHeader>
         </Tabs>
     );
 }

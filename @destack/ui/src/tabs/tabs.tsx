@@ -16,6 +16,7 @@ import {
     stroke,
     weight,
 } from "@destack/theme/tokens.stylex";
+import { bar } from "../shell/bands.stylex.ts";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
@@ -107,7 +108,7 @@ const styles = style.create({
     header: {
         boxSizing: "border-box",
         flexShrink: 0,
-        blockSize: size[3],
+        blockSize: bar.height,
         // set its first button's glyph at the pane's inset, past the row's outdent
         paddingInlineStart: `calc(${space[1]} + ${space[2]} + ${space.rowInset} - (${size[1]} - ${icon.base}) / 2)`,
         paddingInlineEnd: space[2],
