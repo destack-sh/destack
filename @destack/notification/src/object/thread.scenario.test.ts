@@ -65,9 +65,15 @@ test("notify mentions and replies", async () => {
         await notices("dave"),
     ]).toEqual([
         [["thread", "comment", "author"]],
-        [],
-        [["mentioned", "comment", "mention"]],
-        [["thread", "comment", "subscribed"]],
+        [["share", "article", "share"]],
+        [
+            ["share", "article", "share"],
+            ["mention", "comment", "mention"],
+        ],
+        [
+            ["share", "article", "share"],
+            ["thread", "comment", "subscribed"],
+        ],
     ]);
 
     // list no one's notices to the space's owner
@@ -78,7 +84,10 @@ test("notify mentions and replies", async () => {
     expect(listed.items).toEqual([]);
 
     // carry who mentioned carol and the start of the comment's text
-    const mentioned = nth(await fixture.list("carol", notice), 0);
+    const mentioned = present(
+        (await fixture.list("carol", notice)).find((row) => row.name === "mention"),
+        "carol's mention notice",
+    );
     expect([mentioned.change, mentioned.thread]).toEqual([
         { title: "Comment on Launch plan", text: "@carol@example.test, tighten the intro" },
         first.id,
@@ -107,14 +116,19 @@ test("notify mentions and replies", async () => {
     ]).toEqual([
         [["thread", "comment", "author"]],
         [
+            ["share", "article", "share"],
             ["reply", "comment", "author"],
-            ["mentioned", "comment", "mention"],
+            ["mention", "comment", "mention"],
         ],
         [
-            ["mentioned", "comment", "mention"],
+            ["share", "article", "share"],
+            ["mention", "comment", "mention"],
             ["reply", "comment", "mention"],
         ],
-        [["thread", "comment", "subscribed"]],
+        [
+            ["share", "article", "share"],
+            ["thread", "comment", "subscribed"],
+        ],
     ]);
 
     // answer the reply from bob's notice, replying in its thread
@@ -177,7 +191,7 @@ test("notify duplicate mentions once", async () => {
     );
     await fixture.simulation.idle();
 
-    // give bob one mention notice
+    // expect a mention and a share notice
     const notices = (await fixture.list("bob", notice)).map((row) => [
         row.name,
         row.parent.type,
@@ -185,8 +199,9 @@ test("notify duplicate mentions once", async () => {
         row.change,
     ]);
     expect(notices).toEqual([
+        ["share", "article", "share", { title: "Launch plan", text: "" }],
         [
-            "mentioned",
+            "mention",
             "comment",
             "mention",
             {
@@ -331,7 +346,7 @@ test("subscribe thread participants", async () => {
         [],
     ]);
 
-    // subscribe a principal to each new reply that mentions it
+    // subscribe each mentioned principal
     await fixture.call(
         "bob",
         comment.call("reply", {
@@ -342,7 +357,6 @@ test("subscribe thread participants", async () => {
     );
     await fixture.simulation.idle();
     expect(await subscriptions("carol")).toEqual([
-        ["comment", "mention"],
         ["comment", "mention"],
         ["comment", "mention"],
     ]);

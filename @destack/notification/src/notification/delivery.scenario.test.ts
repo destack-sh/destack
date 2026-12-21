@@ -1,7 +1,7 @@
-import { nth, present, schema, found } from "@destack/schema";
+import { present, schema, found } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
 import { notification, subscription, notice } from "../object/index.ts";
-import { document, documentParent, remark, review, change } from "../test/notes.ts";
+import { document, documentParent, remark, review, edit } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
 import { message } from "@destack/message/object";
 import { delivery, quietUntil } from "../setting/index.ts";
@@ -14,12 +14,7 @@ const SESSION_GAP = 11 * 60_000;
 test("push to phones", async () => {
     await using fixture = await TestNotification.open();
 
-    // give bob two phones, the old one forgotten by its push service
-    const old = await fixture.browser("bob", "/bob-old");
-    const phone = await fixture.browser("bob", "/bob-new");
-    fixture.pushes.gone.add(old.url);
-
-    // mention bob on a document he views
+    // share a document with bob
     const plan = await fixture.call(
         "alice",
         document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
@@ -33,6 +28,14 @@ test("push to phones", async () => {
             subject: fixture.subject("bob"),
         }),
     );
+    await fixture.simulation.idle();
+
+    // give bob an old and a new phone
+    const old = await fixture.browser("bob", "/bob-old");
+    const phone = await fixture.browser("bob", "/bob-new");
+    fixture.pushes.gone.add(old.url);
+
+    // mention bob on the document
     await fixture.call(
         "alice",
         remark(fixture.scope, plan.id, ", a question", [fixture.subject("bob")]),
@@ -40,7 +43,10 @@ test("push to phones", async () => {
     await fixture.simulation.idle();
 
     // send one push to each phone, failing the old phone's as gone
-    const mentioned = nth((await fixture.inbox("bob")).entries, 0);
+    const mentioned = present(
+        (await fixture.inbox("bob")).entries.find((entry) => entry.notice.name === "mention"),
+        "bob's mention",
+    );
     const messages = await fixture.messages("bob", mentioned.notification.id);
     expect({
         pushed: fixture.pushes.requests.map((request) => request.url).toSorted(),
@@ -61,10 +67,7 @@ test("push to phones", async () => {
 test("push review requests", async () => {
     await using fixture = await TestNotification.open();
 
-    // give bob a phone and quiet hours for the next two hours, and let him subscribe to a document he edits
-    await fixture.browser("bob", "/bob");
-    const end = fixture.clock.now() + 120 * 60_000;
-    await fixture.set("bob", quietUntil, end);
+    // share a document with bob
     const plan = await fixture.call(
         "alice",
         document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
@@ -78,6 +81,20 @@ test("push review requests", async () => {
             subject: fixture.subject("bob"),
         }),
     );
+    await fixture.simulation.idle();
+    await fixture.call(
+        "bob",
+        receipt.call("create", {
+            scope: fixture.homeScope("bob").spaceId,
+            object: document.reference(fixture.scope.spaceId, plan.id),
+        }),
+    );
+    await fixture.wait(1);
+
+    // give bob a phone and quiet hours
+    await fixture.browser("bob", "/bob");
+    const end = fixture.clock.now() + 120 * 60_000;
+    await fixture.set("bob", quietUntil, end);
     await fixture.call(
         "bob",
         subscription.call("create", { ...fixture.scope, ...documentParent(plan.id) }),
@@ -101,7 +118,7 @@ test("push review requests", async () => {
     const inbox = await fixture.inbox("bob");
     const { entries } = inbox;
     const request = entries.find((entry) => review.is(entry.notice));
-    const changeEntry = entries.find((entry) => !review.is(entry.notice));
+    const changeEntry = entries.find((entry) => entry.notice.name === "edit");
     if (request === undefined || changeEntry === undefined) {
         throw new TypeError("bob lacks the review request or the change");
     }
@@ -216,7 +233,9 @@ test("encrypt emailed content", async () => {
     );
     expect({
         leaking,
-        sent: fixture.mails.sent.map((mail) => [mail.to, schema.string().parse(mail.text)]),
+        sent: fixture.mails.sent
+            .filter((mail) => mail.to === "alice@example.test")
+            .map((mail) => [mail.to, schema.string().parse(mail.text)]),
     }).toEqual({ leaking: [], sent: [["alice@example.test", `@alice${text}`]] });
 });
 
@@ -225,7 +244,7 @@ test("collect summaries", async () => {
 
     // send erin's notes notifications in an email summary at 08:00 and 18:00 Zurich time
     await fixture.contact("erin", { timeZone: "Europe/Zurich" });
-    await fixture.set("erin", delivery, "summary", { package: change.reference.packageId });
+    await fixture.set("erin", delivery, "summary", { package: edit.reference.packageId });
 
     // subscribe erin to two documents bob edits
     const plan = await fixture.call(
@@ -276,7 +295,8 @@ test("collect summaries", async () => {
     );
     await fixture.simulation.idle();
     const { entries } = await fixture.inbox("erin");
-    const threads = new Map(entries.map((entry) => [entry.notice.thread, entry.notification.id]));
+    const changes = entries.filter((entry) => entry.notice.name === "edit");
+    const threads = new Map(changes.map((entry) => [entry.notice.thread, entry.notification.id]));
     const planned = found(threads, plan.id);
     const drafted = found(threads, draft.id);
     const evening = Date.UTC(2026, 8, 28, 16, 0);
@@ -290,7 +310,7 @@ test("collect summaries", async () => {
         receipt.call("create", {
             scope: fixture.homeScope("erin").spaceId,
             object: present(
-                entries.find((entry) => entry.notice.thread === draft.id),
+                changes.find((entry) => entry.notice.thread === draft.id),
                 "the draft's notification",
             ).notice.parent,
         }),
@@ -306,7 +326,10 @@ test("collect summaries", async () => {
         await settled(planned),
         await settled(drafted),
     ]).toEqual([
-        [["erin@example.test", "Scheduled summary", "1 change"]],
+        [
+            ["erin@example.test", "alice shared Launch plan with you", "Can view"],
+            ["erin@example.test", "Scheduled summary", "1 change"],
+        ],
         [["sent", "Synced"]],
         [],
     ]);
@@ -354,7 +377,7 @@ test("translate emails and summaries", async () => {
     await fixture.wait(16);
 
     // take the notes' later notifications in the summary, and change the plan again for 18:00 UTC
-    await fixture.set("erin", delivery, "summary", { package: change.reference.packageId });
+    await fixture.set("erin", delivery, "summary", { package: edit.reference.packageId });
     await fixture.call(
         "bob",
         document.call("update", { ...fixture.scope, id: plan.id, title: "Added a timeline" }),
@@ -368,8 +391,10 @@ test("translate emails and summaries", async () => {
             .filter((mail) => mail.to === "erin@example.test")
             .map((mail) => [mail.subject, mail.text]),
     ]).toEqual([
-        2,
+        3,
         [
+            // NOTE #Broken: lines stay English, test builds lack engine catalogs (NOTICE-LINE-CATALOGS)
+            ["alice hat Launch plan mit dir geteilt", "Can view"],
             ["Dokument geändert", "edited document"],
             ["Geplante Zusammenfassung", "1 Änderung"],
         ],

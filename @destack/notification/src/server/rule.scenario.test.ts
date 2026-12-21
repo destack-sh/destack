@@ -59,13 +59,15 @@ test("notify from rules over revisions", async () => {
     // bob opens it again in the same session: the done notice leaves
     await change("bob", { status: "open" });
     const reopened = await notices();
+    // expect bob's and carol's share notices
+    const shared = [
+        [bob, "share", "share"],
+        [carol, "share", "share"],
+    ];
     expect([assigned, done, reopened]).toEqual([
-        [[bob, "draftAssigned", "assigned"]],
-        [
-            [alice, "draftDone", "author"],
-            [bob, "draftAssigned", "assigned"],
-        ],
-        [[bob, "draftAssigned", "assigned"]],
+        [[bob, "draftAssigned", "assigned"], ...shared],
+        [[alice, "draftDone", "author"], [bob, "draftAssigned", "assigned"], ...shared],
+        [[bob, "draftAssigned", "assigned"], ...shared],
     ]);
 
     // notify carol of new drafts in a folder she follows
@@ -102,9 +104,11 @@ test("notify from rules over revisions", async () => {
     await fixture.wait(2);
     await change("bob", { status: "done" });
     const ignored = (await notices()).filter(([recipient]) => recipient === carol);
-    expect([memo.title, created, ignored]).toEqual([
-        "Memo",
-        [[carol, "draftCreated", "subscribed"]],
-        [[carol, "draftCreated", "subscribed"]],
-    ]);
+    // expect carol's two share notices
+    const told = [
+        [carol, "draftCreated", "subscribed"],
+        [carol, "share", "share"],
+        [carol, "share", "share"],
+    ];
+    expect([memo.title, created, ignored]).toEqual(["Memo", told, told]);
 });

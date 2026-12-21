@@ -1,3 +1,4 @@
+import { Contact } from "@destack/access";
 import { nth, present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { notice } from "../object/index.ts";
@@ -49,7 +50,10 @@ test("follow access changes", async () => {
         remark(fixture.scope, plan.id, ", a question", [fixture.subject("carol")]),
     );
     await fixture.simulation.idle();
-    const mentioned = nth((await fixture.inbox("carol")).entries, 0);
+    const mentioned = present(
+        (await fixture.inbox("carol")).entries.find((entry) => entry.notice.name === "mention"),
+        "carol's mention",
+    );
     const end = Date.UTC(2026, 8, 28, 12, 0);
     const read = async () =>
         (await fixture.messages("carol", mentioned.notification.id)).map((row) => [
@@ -80,7 +84,7 @@ test("follow access changes", async () => {
         await read(),
     ]).toEqual([[], end, 0, 0, []]);
 
-    // replicate the kept notice back once carol regains her share, unread, alerting nothing again
+    // expect the kept notices and one new share notice
     await fixture.call(
         "alice",
         document.call("grant", {
@@ -93,10 +97,22 @@ test("follow access changes", async () => {
     await fixture.simulation.idle();
     const regained = (await fixture.inbox("carol")).entries;
     expect([
-        regained.map((entry) => [entry.notification.id, entry.isUnread]),
+        regained
+            .map((entry) => [entry.notice.name, entry.isUnread] as const)
+            .toSorted(([left], [right]) => left.localeCompare(right)),
+        regained.some((entry) => entry.notification.id === mentioned.notification.id),
         fixture.pushes.requests.length,
         fixture.mails.sent.map((mail) => mail.to),
-    ]).toEqual([[[mentioned.notification.id, true]], 0, []]);
+    ]).toEqual([
+        [
+            ["mention", true],
+            ["share", true],
+            ["share", true],
+        ],
+        true,
+        1,
+        [],
+    ]);
 });
 
 test("hide a mention from a person without access", async () => {
@@ -118,6 +134,76 @@ test("hide a mention from a person without access", async () => {
     // show and alert nothing, the notice telling her of a document she cannot read
     const hidden = (await fixture.inbox("carol")).entries;
     expect([hidden, fixture.pushes.requests.length, fixture.mails.sent.length]).toEqual([[], 0, 0]);
+});
+
+test("notify the person a document is shared with", async () => {
+    await using fixture = await TestNotification.open();
+    await fixture.contact("carol", { timeZone: "Europe/Zurich" });
+    await fixture.browser("carol", "/carol");
+
+    // share a document with carol
+    const plan = await fixture.call(
+        "alice",
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
+    );
+    await fixture.call(
+        "alice",
+        document.call("grant", {
+            ...fixture.scope,
+            id: plan.id,
+            relation: "viewer",
+            subject: fixture.subject("carol"),
+        }),
+    );
+    await fixture.simulation.idle();
+
+    // make carol an editor
+    await fixture.wait(20);
+    await fixture.call(
+        "alice",
+        document.call("grant", {
+            ...fixture.scope,
+            id: plan.id,
+            relation: "editor",
+            subject: fixture.subject("carol"),
+        }),
+    );
+    await fixture.simulation.idle();
+
+    // expect one notice
+    const told = (await fixture.inbox("carol")).entries.map((entry) => [
+        entry.notice.title,
+        entry.notice.reason,
+    ]);
+    expect(told).toEqual([["alice shared Launch plan with you", "share"]]);
+});
+
+test("notify a share with an email contact", async () => {
+    await using fixture = await TestNotification.open();
+
+    // share a document with bob and dana's email
+    const plan = await fixture.call(
+        "alice",
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
+    );
+    for (const subject of [
+        fixture.subject("bob"),
+        Contact.subject(Contact.email("dana@example.test")),
+    ]) {
+        await fixture.call(
+            "alice",
+            document.call("grant", { ...fixture.scope, id: plan.id, relation: "viewer", subject }),
+        );
+    }
+    await fixture.simulation.idle();
+
+    // read alice's and bob's notices
+    const told = async (person: Person) =>
+        (await fixture.inbox(person)).entries.map((entry) => entry.notice.title);
+    expect({ alice: await told("alice"), bob: await told("bob") }).toEqual({
+        alice: [],
+        bob: ["alice shared Launch plan with you"],
+    });
 });
 
 /** How long a relayed page may take on the world's clock before the read gives up. */
@@ -200,7 +286,7 @@ test("record and replicate mentions", async () => {
             [
                 fixture.subject("alice"),
                 fixture.subject("bob"),
-                "mentioned",
+                "mention",
                 "mention",
                 { title: "Launch plan", text: "@alice @bob @dave a second question" },
                 1,
@@ -208,7 +294,15 @@ test("record and replicate mentions", async () => {
             [
                 fixture.subject("bob"),
                 fixture.subject("alice"),
-                "mentioned",
+                "share",
+                "share",
+                { title: "Launch plan", text: "" },
+                1,
+            ],
+            [
+                fixture.subject("bob"),
+                fixture.subject("alice"),
+                "mention",
                 "mention",
                 { title: "Launch plan", text: "@alice @bob @dave a second question" },
                 1,
@@ -302,9 +396,7 @@ function sorted(follows: readonly unknown[]): unknown[] {
 test("deliver mentions", async () => {
     await using fixture = await TestNotification.open();
 
-    // give bob a laptop, a phone and an email address, and share two documents with him
-    const phone = await fixture.browser("bob", "/bob");
-    const laptop = fixture.client("bob");
+    // share two documents with bob
     const plan = await fixture.call(
         "alice",
         document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
@@ -331,6 +423,21 @@ test("deliver mentions", async () => {
             subject: fixture.subject("bob"),
         }),
     );
+    await fixture.simulation.idle();
+
+    // give bob a laptop, a phone and an email
+    for (const shared of [plan, draft]) {
+        await fixture.call(
+            "bob",
+            receipt.call("create", {
+                scope: fixture.homeScope("bob").spaceId,
+                object: document.reference(fixture.scope.spaceId, shared.id),
+            }),
+        );
+    }
+    await fixture.wait(1);
+    const phone = await fixture.browser("bob", "/bob");
+    const laptop = fixture.client("bob");
 
     // mention bob while he is away, badging his inbox and alerting his laptop and phone, the email waiting in its run
     await fixture.call(
@@ -379,7 +486,8 @@ test("deliver mentions", async () => {
     await fixture.simulation.idle();
     const second = present(
         (await fixture.inbox("bob")).entries.find(
-            (entry) => entry.notification.id !== first.notification.id,
+            (entry) =>
+                entry.notice.name === "mention" && entry.notification.id !== first.notification.id,
         ),
         "the second notification",
     );

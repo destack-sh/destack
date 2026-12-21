@@ -53,7 +53,7 @@ export const NotificationMetadata = schema.object({
 
 /** The change a rule reacts to. */
 export const NotificationChange = schema.union([
-    schema.enum(["create", "update", "change"]),
+    schema.enum(["create", "update", "grant", "change"]),
     schema.object({
         /** The field. */
         field: schema.string().min(1),
@@ -90,9 +90,25 @@ export const Audience = schema.discriminatedUnion("kind", [
         /** The people the revision's texts start to mention. */
         kind: schema.literal("mentioned"),
     }),
+    schema.object({
+        /** The person the revision's share grants. */
+        kind: schema.literal("shared"),
+    }),
 ]);
 /** The people a rule notifies. */
 export type Audience = schema.Infer<typeof Audience>;
+
+/** How each audience treats its people. */
+const AUDIENCES: Record<
+    Audience["kind"],
+    { readonly isNamed: boolean; readonly isSubscribing: boolean }
+> = {
+    subscribers: { isNamed: false, isSubscribing: false },
+    readers: { isNamed: false, isSubscribing: false },
+    field: { isNamed: true, isSubscribing: true },
+    mentioned: { isNamed: true, isSubscribing: true },
+    shared: { isNamed: true, isSubscribing: false },
+};
 
 /** A rule as a notification declares it. */
 export interface NotificationRuleDefinition<Object extends ObjectType = ObjectType> {
@@ -102,6 +118,7 @@ export interface NotificationRuleDefinition<Object extends ObjectType = ObjectTy
     readonly when:
         | "create"
         | "update"
+        | "grant"
         | "change"
         | { readonly field: keyof InstanceOf<Object> & string; readonly is?: JsonValue };
     /** Who it notifies. */
@@ -117,7 +134,8 @@ export interface NotificationRuleDefinition<Object extends ObjectType = ObjectTy
               readonly reason: Reason;
           }
         | { readonly kind: "readers" }
-        | { readonly kind: "mentioned" };
+        | { readonly kind: "mentioned" }
+        | { readonly kind: "shared" };
 }
 
 /** A rule sending a notification from revisions. */
@@ -290,9 +308,17 @@ export class NotificationType {
 
     /** Check whether the rule names its people. */
     get isNamed(): boolean {
-        const { kind } = this.description.on.audience;
+        return AUDIENCES[this.description.on.audience.kind].isNamed;
+    }
 
-        return kind === "field" || kind === "mentioned";
+    /** Check whether the rule follows a field's value. */
+    get isField(): boolean {
+        return typeof this.description.on.when !== "string";
+    }
+
+    /** Check whether the rule subscribes the people it names. */
+    get isSubscribing(): boolean {
+        return AUDIENCES[this.description.on.audience.kind].isSubscribing;
     }
 
     /** Read a page of the people the rule notifies. */
@@ -320,10 +346,18 @@ export class NotificationType {
             return this.#named(context, source, owners, audience.reason);
         }
         // read the mentioned people
-        else {
+        else if (audience.kind === "mentioned") {
             const mentioned = await this.#mentioned(context, source, revision);
 
             return this.#named(context, source, mentioned, "mention");
+        }
+        // read the person a new share grants
+        else {
+            const share = revision.share;
+            const isNew = share !== null && share !== undefined && share.before === null;
+            const people = isNew && principal.user.is(share.subject) ? [share.subject] : [];
+
+            return this.#named(context, source, people, "share");
         }
     }
 
@@ -539,6 +573,11 @@ export class NotificationType {
         source: ObjectReference,
         revision: Revision,
     ): Promise<Subject[]> {
+        // skip a revision without text changes
+        if (revision.kind !== "create" && revision.texts.length === 0) {
+            return [];
+        }
+
         // read the principals the texts mention
         const { packageId, type, id } = source;
         const nodes = await context.read(textNode).findMany({
@@ -558,12 +597,7 @@ export class NotificationType {
 
         // leave out people notified before
         const earlier = await context.read(notice).findMany({
-            where: {
-                parent: source,
-                packageId: this.reference.packageId,
-                name: this.name,
-                revisionId: { ne: revision.id },
-            },
+            where: { parent: source, packageId: this.reference.packageId, name: this.name },
         });
         const known = new Set(earlier.map((each) => Subject.key(each.recipient)));
         const unique = new Map(found.map((subject) => [Subject.key(subject), subject]));
