@@ -595,7 +595,7 @@ test("emit custom properties", () => {
         "--destack-color-selected": "light-dark(#1f1f220f, #ededf20f)",
         "--destack-color-highlight": "#3e63dd4d",
         "--destack-color-border":
-            "light-dark(color-mix(in oklab, #1f1f222e, #1f1f2241 calc(var(--destack-contrast, 0) * 100%)), color-mix(in oklab, #ededf22e, #ededf276 calc(var(--destack-contrast, 0) * 100%)))",
+            "light-dark(color-mix(in oklab, #1f1f221a, #1f1f2241 calc(var(--destack-contrast, 0) * 100%)), color-mix(in oklab, #ededf226, #ededf276 calc(var(--destack-contrast, 0) * 100%)))",
         "--destack-color-input":
             "light-dark(color-mix(in oklab, #1f1f2233, #1f1f2241 calc(var(--destack-contrast, 0) * 100%)), color-mix(in oklab, #ededf240, #ededf276 calc(var(--destack-contrast, 0) * 100%)))",
         "--destack-color-ring":
