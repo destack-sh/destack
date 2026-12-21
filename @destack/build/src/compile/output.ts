@@ -49,7 +49,7 @@ import { type PackageOutput, type PackageChunk, PUBLIC_DIRECTORY } from "@destac
 import { baselinePlugin, contextPlugin, modulePlugin } from "@destack/package/vite";
 import type { ModuleTransformer } from "@destack/package/transform";
 import { type Runtime } from "@destack/package/runtime";
-import { Project } from "../source/index.ts";
+import { Checkout, Project } from "../source/index.ts";
 import { relativePath } from "../source/dependency.ts";
 import type { DeclarationExport } from "../declaration/index.ts";
 import type { BuildDirectory } from "../build/directory.ts";
@@ -597,6 +597,25 @@ export class ModuleOutput implements Compilation {
         compiled: OutputBuild,
         chunks: ReadonlyMap<string, ChunkFiles>,
     ): OutputBuild {
+        // refuse package modules excluded from the build cache key
+        for (const item of generated) {
+            if (item.type !== "chunk") {
+                continue;
+            }
+            for (const id of item.moduleIds) {
+                if (id.startsWith("\0")) {
+                    continue;
+                }
+                const path = relativePath(this.directory, modulePath(id));
+                if (Checkout.isUnread(path)) {
+                    throw BuildError.of(
+                        "BUNDLE_INVALID",
+                        `module '${path}' is invalid: builds cannot import unread test files`,
+                    );
+                }
+            }
+        }
+
         // map authored and emitted entries to generated files
         this.#collect(generated, compiled);
         this.#exportEntries(generated, compiled.exported, compiled.facades);

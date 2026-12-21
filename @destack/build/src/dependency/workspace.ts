@@ -33,6 +33,7 @@ import {
     Project,
     readPackageJson,
     type SourceOptions,
+    UNREAD_FILES,
 } from "../source/index.ts";
 import type { BuildCacheOutcome } from "../cache/index.ts";
 import type { LocalBuildStore } from "../store/local.ts";
@@ -52,9 +53,6 @@ const LOCAL_SPECIFIER = /^(?:workspace|file|link):/u;
 
 /** The lockfile Bun writes at a workspace's root. */
 const LOCKFILE = "bun.lock";
-
-/** The files no build reads: test modules, the tests folder and recipes. */
-const UNREAD_FILES = [/(?:^|\/)[^/]*\.test\.[^/]+$/u, /^tests\//u, /(?:^|\/)justfile$/u];
 
 /** The test runner package, excluded as an optional peer since ./test is stripped. */
 const TEST_PACKAGE = "@destack/test";

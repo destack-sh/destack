@@ -15,6 +15,13 @@ const OBJECT_ALGORITHMS = { sha1: "SHA-1", sha256: "SHA-256" } as const;
 /** The most bytes a checkout's listing may print, 64 MiB: a million paths of 64 bytes. */
 const LISTING_BYTES = 64 * 1024 * 1024;
 
+/** The package paths no build reads or hashes: test modules, the tests directory and recipes. */
+export const UNREAD_FILES: readonly RegExp[] = [
+    /(?:^|\/)[^/]*\.test\.[^/]+$/u,
+    /^tests\//u,
+    /(?:^|\/)justfile$/u,
+];
+
 /** A file's size and modification time, absent when the path is missing. */
 export interface FileStamp {
     /** The file's byte length. */
@@ -58,6 +65,11 @@ export class Checkout {
         this.files = files;
         this.#format = format;
         this.#environment = environment;
+    }
+
+    /** Report whether a package-relative path is excluded from build caching and compilation. */
+    static isUnread(path: string): boolean {
+        return !path.startsWith("../") && UNREAD_FILES.some((pattern) => pattern.test(path));
     }
 
     /** List the files of the git checkout enclosing a directory: all of them, or those below it. */

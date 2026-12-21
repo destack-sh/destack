@@ -1332,6 +1332,44 @@ test("run the browser baseline", async () => {
     }
 });
 
+test("refuse a module importing from tests/", async () => {
+    const environment = testHost();
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("destack-unread-import-");
+    const source = join(directory, "source");
+    try {
+        // import a fixture from tests/ inside a compiled source module
+        await files.copy(
+            fileURLToPath(new URL("../../tests/fixture/library/source/", import.meta.url)),
+            source,
+        );
+        await files.mkdir(join(source, "tests/fixture"), { recursive: true });
+        await files.writeTextFile(
+            join(source, "tests/fixture/helper.ts"),
+            'export const helper = "hidden";\n',
+        );
+        const notePath = join(source, "src/note.ts");
+        await files.writeTextFile(
+            notePath,
+            `import { helper } from "../tests/fixture/helper.ts";\n${await files.readTextFile(notePath)}\nexport const fromTest = helper;\n`,
+        );
+        await using store = await LocalBuildStore.temporary(environment);
+        await using builder = await Compiler.start(source, {
+            store,
+            toolchain: async () => Toolchain.workspace(),
+        });
+
+        // refuse the build loudly instead of caching an unhashed test module
+        await expect(builder.build({ ...request, directory: source })).rejects.toMatchObject({
+            reason: "BUNDLE_INVALID",
+            message:
+                "module 'tests/fixture/helper.ts' is invalid: builds cannot import unread test files",
+        });
+    } finally {
+        await files.remove(directory, { recursive: true });
+    }
+});
+
 /** Decide whether a built script runs the baseline before its own code. */
 function runsBaselineFirst(texts: ReadonlyMap<string, string>, path: string, own: string): boolean {
     // follow the script's first import or re-export to the module that runs first
