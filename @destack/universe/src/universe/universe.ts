@@ -50,6 +50,7 @@ import {
     CallError,
     type CallKey,
     type Fetch,
+    LATEST_CHANNEL,
     PackageMount,
     ReleaseSource,
     Shape,
@@ -370,12 +371,12 @@ export class Universe implements AsyncDisposable {
             }),
         );
         const store: ObjectStore = new ObjectStore({
-            // open the version a value names, else the release the universe runs: the distribution's
+            // open the version a value names, else the distribution's release or the latest published
             release: async (_view, _scope, packageId, version) => {
-                const runs = PackageRelease.newest(releases.distribution, packageId);
-                const named = version ?? runs?.package.version;
+                const shipped = PackageRelease.newest(releases.distribution, packageId);
+                const named = version ?? shipped?.package.version ?? LATEST_CHANNEL;
 
-                return named === undefined ? undefined : await releases.open(packageId, named);
+                return await releases.open(packageId, named);
             },
             servers: builtins,
             // follow no chain at the universe, the root of every chain
