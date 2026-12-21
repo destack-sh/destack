@@ -116,11 +116,13 @@ const styles = style.create({
         paddingInline: `max(${space[3]}, ${bleed.inset})`,
         scrollPaddingInline: `max(${space[3]}, ${bleed.inset})`,
     },
+    // stand as wide as the columns, so the board's inset follows the last one
     columns: {
         display: "flex",
         flexGrow: 1,
         alignItems: "stretch",
         gap: space[3],
+        minWidth: "max-content",
     },
     column: {
         display: "flex",
