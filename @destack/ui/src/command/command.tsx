@@ -330,9 +330,9 @@ const dialogStyles = style.create({
 
 /** The styles of a command filling a window. */
 const windowStyles = style.create({
-    // fill the window's height, so the list takes the room above the footer
+    // fill the frame around it, a page's or a mounted view's, the list above the footer
     command: {
-        height: "100dvh",
+        height: "100cqh",
         borderRadius: 0,
     },
     list: {
