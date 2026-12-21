@@ -78,11 +78,27 @@ export class InstallationFollow {
         let latest: InstallationFollowState | undefined;
         try {
             for await (const state of this.states(signal)) {
-                // end once current and served
+                // read the latest state and its progress
                 latest = state;
                 const { installation: installed, plan } = state;
                 const progress = installation.progress(installed);
-                if (progress === "current" && Installation.isServed(installed)) {
+
+                // require the state the follower reads
+                const { desired, current, conditions, generation } = installed;
+                if (
+                    desired === undefined ||
+                    current === undefined ||
+                    conditions === undefined ||
+                    generation === undefined
+                ) {
+                    throw new TypeError(
+                        "the installation's state is missing: its follower cannot read it",
+                    );
+                }
+                const served = { desired, current, conditions, generation };
+
+                // end once current and served
+                if (progress === "current" && Installation.isServed(served)) {
                     return installed;
                 }
                 // refuse a failure
