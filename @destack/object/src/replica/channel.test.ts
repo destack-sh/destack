@@ -15,9 +15,9 @@ test("digest the channel beside its format", async () => {
 
     // compare the digest beside the tag: a changed channel takes a raised number and a new digest
     expect(await CHANNEL_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.channel/7",
-        oldest: 7,
-        digest: "9cf334d13f08f1cec961a82635c36784963f54c221c2f61668741b4eec202fe4",
+        format: "destack.object.channel/8",
+        oldest: 8,
+        digest: "547a9ee0c00fa95f1783da436c0fa434eea3aebcf5363419dcaedb5178c0fe18",
     });
 });
 
@@ -40,7 +40,7 @@ test("skip an older build's frames and refuse a newer build's", async () => {
     const described = refusal(party.describe("inbox"));
     const other = broadcastChannel("destack:notes", environment);
     onTestFinished(() => other.close());
-    for (const format of ["destack.object.channel/6", "destack.object.channel/8"]) {
+    for (const format of ["destack.object.channel/7", "destack.object.channel/9"]) {
         other.notify({ format, to: "tab", trace: {}, isTraced: false, frame: { kind: "probe" } });
     }
 
@@ -48,12 +48,48 @@ test("skip an older build's frames and refuse a newer build's", async () => {
     const failure = [
         "CONFLICT",
         "BUILD_CONFLICT",
-        "cannot read the channel: a later page runs format 'destack.object.channel/8'",
+        "cannot read the channel: a later page runs format 'destack.object.channel/9'",
     ];
     expect({ described: await described, reported: reported.length }).toEqual({
         described: failure,
         reported: 1,
     });
+});
+
+test("fail the sends of a node another node replaced", async () => {
+    // join a tab's party to the device channel
+    const environment = new BrowserSimulation(testSimulation()).environment("browser");
+    const party = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        "tab",
+        environment,
+    );
+    const other = broadcastChannel("destack:notes", environment);
+    onTestFinished(async () => {
+        await other.close();
+        await party.close();
+    });
+    const serve = (node: string) =>
+        other.notify({
+            format: CHANNEL_FORMAT.tag,
+            to: "parties",
+            trace: {},
+            isTraced: false,
+            frame: { kind: "serving", node, sync: ObjectSync.connecting },
+        });
+
+    // send to a node that never answers, then hear another node serve without the first stopping
+    serve("node-1");
+    const described = refusal(party.describe("inbox"));
+    await environment.clock.sleep(0);
+    serve("node-2");
+
+    // fail the send, which the first node no longer answers
+    expect(await described).toEqual([
+        "SERVICE_UNAVAILABLE",
+        "SERVER_UNAVAILABLE",
+        "the channel's replica is unavailable: stopped",
+    ]);
 });
 
 test("fail a send the node refuses", async () => {
