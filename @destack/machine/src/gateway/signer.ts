@@ -50,19 +50,28 @@ export class OriginSigner {
         shape: Claims,
         cookie: string,
     ): Promise<schema.Infer<Claims> | undefined> {
-        // verify the cookie signature and expiration, mapping unauthorized tokens to undefined
-        const { clock, crypto } = this.#space.machine.environment;
-        const options = { algorithms: ["HS256"] as const, now: clock.now() };
+        // map an unauthorized cookie to undefined
         try {
-            const verified = await Jwt.verify(cookie, await this.#key(), options, crypto);
-
-            return shape.parse(verified.claims);
+            return await this.verify(shape, cookie);
         } catch (error) {
             if (IdentityError.is(error) && error.code === "UNAUTHORIZED") {
                 return undefined;
             }
             throw error;
         }
+    }
+
+    /** Verify a cookie's signature and expiry, refusing one this space did not sign with why. */
+    async verify<Claims extends schema.Schema>(
+        shape: Claims,
+        cookie: string,
+    ): Promise<schema.Infer<Claims>> {
+        // verify it with the space's session key at the clock's time
+        const { clock, crypto } = this.#space.machine.environment;
+        const options = { algorithms: ["HS256"] as const, now: clock.now() };
+        const verified = await Jwt.verify(cookie, await this.#key(), options, crypto);
+
+        return shape.parse(verified.claims);
     }
 
     /** Key an anonymous visitor by the HMAC of their first proxy's client network. */

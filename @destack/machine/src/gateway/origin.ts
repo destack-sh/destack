@@ -36,7 +36,7 @@ import {
     StepUp,
     LinkSecret,
 } from "@destack/access";
-import { Proof, PROOF_HEADER } from "@destack/identity";
+import { IdentityError, Proof, PROOF_HEADER } from "@destack/identity";
 import { BearerProtocol, copyRequest, Deadline, WebSocketUpgrade } from "@destack/environment";
 import installationPackage from "@destack/installation/package";
 import { Scope, Subject } from "@destack/sync";
@@ -1297,8 +1297,17 @@ export class Origin {
             return ANONYMOUS_VISITOR;
         }
 
-        // read the session the space signed for this installation
-        const session = await this.#sessions.read(OriginSession, token);
+        // read the session the space signed for this installation, else why it is refused
+        const verified = await this.#sessions.verify(OriginSession, token).then(
+            (claims) => ({ claims, refusal: undefined }),
+            (error: unknown) => {
+                if (IdentityError.is(error) && error.code === "UNAUTHORIZED") {
+                    return { claims: undefined, refusal: error };
+                }
+                throw error;
+            },
+        );
+        const session = verified.claims;
         const isForeign = session === undefined || session.installation !== found.id;
         const revision = found.current?.id ?? null;
         const isOutdated =
@@ -1316,7 +1325,10 @@ export class Origin {
         else if (session === undefined || session.installation !== found.id) {
             throw MachineError.of(
                 "SESSION_UNAUTHENTICATED",
-                "authentication required: the origin's session is invalid or expired",
+                session === undefined
+                    ? "authentication required: the origin's session is invalid or expired"
+                    : "authentication required: the origin's session is another installation's",
+                verified.refusal === undefined ? undefined : { cause: verified.refusal },
             );
         }
 
