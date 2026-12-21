@@ -352,6 +352,21 @@
             "locations": ["src/object/build.ts"],
             "translation": ".input {$count :number} .match $count one {{build}} * {{builds}}"
         },
+        "3sfnyhfr8xwzy": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{database state}}",
+                "* {{database states}}"
+            ],
+            "locations": ["src/object/database.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{estado da base de dados}}",
+                "* {{estados da base de dados}}"
+            ]
+        },
         "3u7llg40vupbx": {
             "source": "Stop",
             "context": "action",

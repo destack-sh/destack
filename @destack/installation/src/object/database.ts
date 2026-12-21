@@ -1,7 +1,14 @@
 import { DatabaseKind, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { MAIN_DATABASE } from "../declare/definition.ts";
-import { defineObject, type ObjectType, provisioned } from "@destack/object";
+import { through } from "@destack/access";
+import {
+    defineObject,
+    type ObjectOf,
+    type ObjectType,
+    provisioned,
+    ResourceState,
+} from "@destack/object";
 import { space } from "@destack/account/object";
 import { sudo } from "@destack/account/authentication";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -23,20 +30,43 @@ export const database = defineObject(
             suspended: ["read", "manage"],
             elevated: { manage: sudo },
         },
-        traits: [provisioned({ kind: DatabaseKind })],
+        traits: [provisioned({ kind: DatabaseKind, states: (): ObjectType => databaseState })],
     },
     (method) => ({
-        /** Drop the tables the database keeps of a package no installation declares any more. */
+        /** Drop a package's old columns and tables. */
         purge: method.mutation({
             title: t.context("action")`Delete data`,
             permission: "manage",
             input: schema.object({
-                /** The package whose kept tables drop. */
+                /** The package to purge. */
                 packageId: PackageId,
             }),
             isPredicted: false,
         }),
     }),
+);
+
+/** The declared state of the database. */
+const declared = ResourceState.declare((): ObjectOf<{ identity: "database" }> => database);
+
+/** One desired state of a database, such as one release's tables. */
+export const databaseState = defineObject(
+    {
+        name: "database-state",
+        plural: "databaseStates",
+        title: t`${plural(argument("count"), { one: "database state", other: "database states" })}`,
+        scope: space,
+        fields: declared.fields,
+        constraints: declared.constraints,
+        access: {
+            permissions: {
+                read: through("resource", "read"),
+                list: through("resource", "read"),
+                declare: through("resource", "declare"),
+            },
+        },
+    },
+    () => declared.methods,
 );
 
 /** A persisted database resource. */
@@ -65,5 +95,13 @@ export const Database = {
         return snapshot
             .read(database.table)
             .findFirst({ where: { scope: spaceId, name: MAIN_DATABASE } });
+    },
+
+    /** Read a database's desired states in creation order. */
+    async states(
+        snapshot: Pick<Snapshot, "read">,
+        row: Pick<Database, "scope" | "id">,
+    ): Promise<ResourceState[]> {
+        return await ResourceState.read(snapshot, database, row);
     },
 };
