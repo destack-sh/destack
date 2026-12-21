@@ -7,6 +7,7 @@ import {
     type ObjectType,
     type TextRope,
     type TextSelection,
+    type TextSpan,
 } from "@destack/object";
 import { comment } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
@@ -37,6 +38,7 @@ import {
     ActivityComposer,
     type ActivityCommentRow,
     ActivityEntry,
+    ActivityMentionMenuContext,
     ActivitySession,
     type ActivitySessionRow,
     ActivityThread,
@@ -45,6 +47,7 @@ import {
     ActivityThreadsContext,
     ActivityTimeline,
 } from "../activity/index.ts";
+import { ObjectMentionMenu } from "../object-mention/index.ts";
 
 /** The change a new comment makes, as a refusal reports it. */
 export const COMMENT_CHANGE: ActionChange = {
@@ -78,7 +81,7 @@ export interface ObjectActivityState {
     /** The threads, answered through the comment type's methods. */
     readonly threads: ObjectActivityThreads;
     /** Comment on the object. */
-    readonly send: (words: string) => void;
+    readonly send: (body: readonly TextSpan[]) => Promise<void>;
 }
 
 /** Follow one object's comments and sessions of changes, and comment on it. */
@@ -146,10 +149,13 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
     );
 
     // comment, reporting a refusal through the person's failed actions
-    const send = (words: string): void => {
-        void client.comment
-            .create({ parent: parent(), body: [{ text: words }] })
-            .then(undefined, (error: unknown) => actions.fail(COMMENT_CHANGE, error));
+    const send = async (body: readonly TextSpan[]): Promise<void> => {
+        try {
+            await client.comment.create({ parent: parent(), body });
+        } catch (error) {
+            actions.fail(COMMENT_CHANGE, error);
+            throw error;
+        }
     };
 
     return {
@@ -164,11 +170,21 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
 
 /** Render one object's comments and changes, then a field to comment while it takes changes. */
 export function ObjectActivity(properties: ObjectActivityProperties): JSX.Element {
+    // follow the object's activity
     const locale = useLocale();
     const activity = useObjectActivity(properties);
 
+    // offer mentions in every comment field
+    const mentions = () => (
+        <ObjectMentionMenu
+            object={properties.object}
+            scope={properties.row.scope}
+            id={properties.row.id}
+        />
+    );
+
     return (
-        <>
+        <ActivityMentionMenuContext value={mentions}>
             {/* Comments and changes */}
             <Activity aria-label={locale().render(t.context("title")`Activity`)}>
                 <ObjectActivityProvider
@@ -194,7 +210,7 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
             <Show when={activity.isCommentable()}>
                 <ActivityComposer onComment={activity.send} />
             </Show>
-        </>
+        </ActivityMentionMenuContext>
     );
 }
 
@@ -380,40 +396,38 @@ export class ObjectActivityThreads implements ActivityThreads {
         return this.#isCommentable();
     }
 
-    /** Reply in a thread. */
-    reply(first: ActivityCommentRow, words: string): void {
-        this.#report(
-            "reply",
-            this.#client.comment.reply({
+    /** Reply in a thread, failing on a refusal. */
+    async reply(first: ActivityCommentRow, body: readonly TextSpan[]): Promise<void> {
+        try {
+            await this.#client.comment.reply({
                 ...comment.in(first.scope),
                 id: first.id,
-                body: [{ text: words }],
-            }),
-        );
+                body: [...body],
+            });
+        } catch (error) {
+            this.#report("reply", error);
+            throw error;
+        }
     }
 
     /** Resolve an open thread. */
     resolve(first: ActivityCommentRow): void {
-        this.#report(
-            "resolve",
-            this.#client.comment.resolve({ ...comment.in(first.scope), id: first.id }),
-        );
+        const call = this.#client.comment.resolve({ ...comment.in(first.scope), id: first.id });
+        void call.then(undefined, (error: unknown) => this.#report("resolve", error));
     }
 
     /** Reopen a resolved thread. */
     reopen(first: ActivityCommentRow): void {
-        this.#report(
-            "reopen",
-            this.#client.comment.reopen({ ...comment.in(first.scope), id: first.id }),
-        );
+        const call = this.#client.comment.reopen({ ...comment.in(first.scope), id: first.id });
+        void call.then(undefined, (error: unknown) => this.#report("reopen", error));
     }
 
     /** Report a refused call through the person's failed actions. */
-    #report(method: "reply" | "resolve" | "reopen", call: PromiseLike<unknown>): void {
+    #report(method: "reply" | "resolve" | "reopen", error: unknown): void {
         const change: ActionChange = {
             key: `comment-${method}`,
             message: (which) => comment.message(method, which, comment.amount(1)),
         };
-        void call.then(undefined, (error: unknown) => this.#actions.fail(change, error));
+        this.#actions.fail(change, error);
     }
 }

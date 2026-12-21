@@ -83,7 +83,10 @@
         "11h9p8en4q9a8": {
             "source": "People",
             "context": "title",
-            "locations": ["src/icon-picker/icon-picker.tsx", "src/object-header/text.tsx"],
+            "locations": [
+                "src/icon-picker/icon-picker.tsx",
+                "src/object-mention/object-mention.tsx"
+            ],
             "translation": "Persone"
         },
         "11jdtyeqbeq4j": {
@@ -108,6 +111,7 @@
             "locations": [
                 "src/frame/frame.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
+                "src/object-mention/object-mention.browser.scenario.tsx",
                 "src/panel/sortable.browser.scenario.tsx"
             ],
             "translation": "Note"
@@ -1900,6 +1904,7 @@
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
+                "src/object-mention/object-mention.browser.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx"
             ],
@@ -2274,7 +2279,7 @@
         "20helcmhtz7zy": {
             "source": "No access",
             "context": "label",
-            "locations": ["src/object-header/text.tsx"],
+            "locations": ["src/object-mention/object-mention.tsx"],
             "translation": "Nessun accesso"
         },
         "20jrw3285vb8q": {
@@ -3534,6 +3539,7 @@
                 "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-layout/actions.ts",
                 "src/object-list/object-list.scenario.tsx",
+                "src/object-mention/object-mention.browser.scenario.tsx",
                 "src/object-presence/object-presence.browser.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx",
@@ -3550,7 +3556,10 @@
         "2igy7zzrm6hb4": {
             "source": "Share",
             "context": "action",
-            "locations": ["src/object-header/text.tsx", "src/object-share/object-share.tsx"],
+            "locations": [
+                "src/object-mention/object-mention.tsx",
+                "src/object-share/object-share.tsx"
+            ],
             "translation": "Condividi"
         },
         "2ii5w705ch6pp": {
@@ -4176,12 +4185,6 @@
             "context": "label",
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Carattere"
-        },
-        "2recg52v1whd0": {
-            "source": "Leave a comment…",
-            "context": "label",
-            "locations": ["src/activity/entry.tsx", "src/object-header/comment.tsx"],
-            "translation": "Scrivi un commento…"
         },
         "2rj9qkl802yay": {
             "source": "Color",
@@ -5781,6 +5784,12 @@
             "locations": ["src/object-layout/phase.tsx"],
             "translation": "Cestino"
         },
+        "3hz125lhkr21k": {
+            "source": "Add a comment",
+            "context": "label",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Aggiungi un commento"
+        },
         "3i1zsqzmkc0ob": {
             "source": "Find by keys",
             "context": "label",
@@ -6101,7 +6110,7 @@
         "3lsy316z0b8ow": {
             "source": "{$name} can't see this",
             "context": "title",
-            "locations": ["src/object-header/text.tsx"],
+            "locations": ["src/object-mention/object-mention.tsx"],
             "translation": "{$name} non può vedere questo"
         },
         "3lw15h3dk2abk": {
@@ -6850,12 +6859,6 @@
             "locations": ["src/page/page.tsx"],
             "translation": "Modulo"
         },
-        "5w44jjypf7p3": {
-            "source": "Reply…",
-            "context": "label",
-            "locations": ["src/activity/entry.tsx"],
-            "translation": "Rispondi…"
-        },
         "5y1o8ehjxcpy": {
             "source": "Layer {$p0}",
             "context": "label",
@@ -6932,7 +6935,7 @@
         "7ifpwrtcdmgh": {
             "source": "Agents",
             "context": "title",
-            "locations": ["src/object-header/text.tsx"],
+            "locations": ["src/object-mention/object-mention.tsx"],
             "translation": "Agenti"
         },
         "7osrdixak28j": {
@@ -8022,7 +8025,7 @@
         "oc5ffhr543k8": {
             "source": "Mentions",
             "context": "title",
-            "locations": ["src/object-header/text.tsx"],
+            "locations": ["src/object-mention/object-mention.tsx"],
             "translation": "Menzioni"
         },
         "oe9d1wdd9cwy": {
@@ -8708,7 +8711,7 @@
         "xtex7csykaar": {
             "source": "Groups",
             "context": "title",
-            "locations": ["src/object-header/text.tsx"],
+            "locations": ["src/object-mention/object-mention.tsx"],
             "translation": "Gruppi"
         },
         "y0og7ppbw9ji": {

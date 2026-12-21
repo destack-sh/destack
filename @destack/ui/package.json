@@ -177,6 +177,7 @@
         "./object-picker": "./src/object-picker/index.ts",
         "./object-layout-options": "./src/object-layout-options/index.ts",
         "./object-header": "./src/object-header/index.ts",
+        "./object-mention": "./src/object-mention/index.ts",
         "./object-tags": "./src/object-tags/index.ts",
         "./object-chip": "./src/object-chip/index.ts",
         "./object-verification": "./src/object-verification/index.ts",
