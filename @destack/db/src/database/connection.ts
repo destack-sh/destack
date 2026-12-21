@@ -709,13 +709,21 @@ export class DatabaseConnection<
 
     /** Declare those of some tables the database has, as a resource migrated them before. */
     async declareApplied(tables: readonly Table[]): Promise<void> {
+        // skip re-reading applied tables when this connection already migrated and declared them
+        const { namespace } = this.state;
+        if (
+            this.state.isAppliedRead &&
+            tables.every((table) => this.state.declared.has(table[TABLE].sqlName))
+        ) {
+            return;
+        }
+
         // refuse a database in an older format
         const names = await readTables(this);
         await requireFormat(this, names);
 
         // declare the given tables among the ones it has
         const existing = new Set(names);
-        const { namespace } = this.state;
         this.state.declare(
             tables.filter((table) => existing.has(relation(table[TABLE].sqlName, namespace))),
         );
@@ -1163,6 +1171,8 @@ export class DatabaseConnectionState {
     #closing?: Promise<void>;
     /** The tracker of the database's live instances and owners, opened on first use. */
     #tracker?: Tracker;
+    /** Whether applied replica states have been read from the database on this connection. */
+    #isAppliedRead = false;
 
     /** The clock the log stamps changes at, the environment's. */
     get clock(): Clock {
@@ -1264,6 +1274,11 @@ export class DatabaseConnectionState {
         return this.#replicated;
     }
 
+    /** Whether applied replica states have been read from the database on this connection. */
+    get isAppliedRead(): boolean {
+        return this.#isAppliedRead;
+    }
+
     /** Read which tables the applied states replicate. */
     readApplied(states: readonly AppliedTable[]): void {
         // take the declared and applied replicas but the tables applied as their package declares them
@@ -1276,6 +1291,7 @@ export class DatabaseConnectionState {
             replicated.delete(state.table);
         }
         this.#replicated = replicated;
+        this.#isAppliedRead = true;
     }
 
     /** Declare more tables the database stores, such as those an installation migrated. */
