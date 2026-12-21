@@ -1,4 +1,4 @@
-import { Localization, t, argument, plural } from "@destack/locale";
+import { Localization, type Message, t, argument, plural } from "@destack/locale";
 import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
 import type { Failure } from "@destack/error";
 import {
@@ -1324,6 +1324,7 @@ test("go on to a creation of the person's own, never to one made inside a questi
         action: titled.action("create").reference,
         asked: ["title"],
         values: {},
+        title: null,
         anchor: null,
         isAgain: false,
     });
@@ -1734,11 +1735,18 @@ test("confirm permanent removal", async () => {
         throw new TypeError("the page offers no delete");
     }
     const refused = await actions.run(remove, null).catch((error: unknown) => String(error));
-    actions.prompt(async () => ({ values: {}, again: null }));
+    const titles: (string | Message | null)[] = [];
+    actions.prompt(async (question) => {
+        titles.push(question.title);
+
+        return { values: {}, again: null };
+    });
     await actions.run(remove, null);
 
-    expect({ refused, state: await state() }).toEqual({
+    // expect the confirm to name the one card it removes
+    expect({ refused, titles, state: await state() }).toEqual({
         refused: `TypeError: action '${card.package.id}/card.delete' removes for good, and no part of the page asks to confirm it`,
+        titles: ["Apples"],
         state: [["Bread open"], ["Cheese open"]],
     });
 });

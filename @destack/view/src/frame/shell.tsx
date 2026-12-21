@@ -230,6 +230,7 @@ export class Shell {
                 const answer = await this.#channel.request("action.prompt", {
                     action: question.action.reference,
                     values: question.values,
+                    title: question.title,
                     asked: question.asked.map((input) => input.name),
                     anchor: question.anchor,
                     isAgain: question.isAgain,

@@ -385,6 +385,8 @@ export interface ActionQuestion {
     readonly action: Action;
     /** The values so far. */
     readonly values: JsonObject;
+    /** The title of its one target, null for several or none. */
+    readonly title: string | Message | null;
     /** The inputs the person still gives. */
     readonly asked: readonly ActionInput[];
     /** Where the person was. */
@@ -1801,6 +1803,7 @@ export class ActionRegistry {
         const answer = await this.answer({
             action,
             values: question.values,
+            title: question.title,
             asked,
             element: this.last(),
             anchor: question.anchor,
@@ -2331,6 +2334,7 @@ export class ActionRegistry {
             ? await this.answer({
                   action,
                   values,
+                  title: call === undefined ? null : await this.#title(call, values),
                   asked,
                   element,
                   anchor: trigger === null ? null : ActionRegistry.#box(trigger),
