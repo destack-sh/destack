@@ -51,7 +51,7 @@ test("read the state and the request of a failure", () => {
         ["ungranted", { installation: "tasks" }],
         ["unauthorized", { assurance: "2" }],
         ["forbidden", undefined],
-        ["unauthorized", undefined],
+        ["unauthorized", { assurance: "1" }],
     ]);
 });
 

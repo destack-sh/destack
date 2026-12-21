@@ -61,6 +61,7 @@ import {
 } from "@destack/object";
 import { type Observable, type ObjectReplica, Subscription } from "@destack/object/client";
 import { FamilyError, Failure } from "@destack/error";
+import { ViewState } from "../declare/state.ts";
 import {
     canonicalize,
     type JsonObject,
@@ -2686,6 +2687,11 @@ export class ActionRegistry {
             return;
         }
 
+        // leave a page-wide failure to the page
+        if (ViewState.isPageWide(ViewState.of(Failure.of(error)))) {
+            return;
+        }
+
         // report it through the latest part
         const report = this.#reports.at(-1);
         const described = this.describe(Failure.of(error), []);
@@ -2711,6 +2717,11 @@ export class ActionRegistry {
 
     /** Tell the person of a predicted change its home refused, without leaving the page. */
     refuse(change: ActionChange, error: unknown): void {
+        // leave a page-wide refusal to the page
+        if (ViewState.isPageWide(ViewState.of(Failure.of(error)))) {
+            return;
+        }
+
         // tell a refusal through the latest part
         if (Failure.isRefusal(error)) {
             const described = this.describe(Failure.of(error), []);

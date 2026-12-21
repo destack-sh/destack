@@ -6,6 +6,9 @@ import { schema } from "@destack/schema";
 import type { TelemetryScope } from "@destack/telemetry";
 import { isServer } from "../solid/component.ts";
 
+/** The lowest assurance: one factor. */
+const LOWEST_ASSURANCE = 1;
+
 /** The states a page shows when its view cannot draw. */
 export type ViewState =
     | "starting"
@@ -132,10 +135,19 @@ export const ViewState = {
         else if (refusal.reason === "VIEW_GRANT_DENIED" && view.success) {
             return { installation: view.data.installation };
         }
+        // ask a revoked session for a fresh sign-in
+        else if (refusal.reason === "SESSION_UNAUTHENTICATED") {
+            return { assurance: String(LOWEST_ASSURANCE) };
+        }
         // leave any other failure
         else {
             return undefined;
         }
+    },
+
+    /** Tell whether a state covers the whole page rather than one view. */
+    isPageWide(state: ViewState): boolean {
+        return state === "unauthorized";
     },
 
     /** Read the state a failure leaves a page in. */

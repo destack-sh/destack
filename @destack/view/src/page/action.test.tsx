@@ -1,6 +1,6 @@
 import { Localization, t, argument, plural } from "@destack/locale";
 import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
-import type { Failure } from "@destack/error";
+import { Failure } from "@destack/error";
 import {
     createEffect,
     createMemo,
@@ -948,6 +948,21 @@ test("tell a background refusal without leaving the page", () => {
             },
         ],
     });
+});
+
+test("leave a revoked session's failed changes to the page", () => {
+    // fail two changes with a revoked session
+    const told: Omit<ActionResult, "message">[] = [];
+    const actions = new ActionRegistry();
+    actions.report(({ message: _message, ...result }) => void told.push(result));
+    const revoked = Failure.error(
+        Failure.http("UNAUTHORIZED", "authentication required: the person's session revoked"),
+    );
+    actions.fail({ key: "call-presence.create", message: () => t`Create presence` }, revoked);
+    actions.refuse({ key: "call-receipt.create", message: () => t`Create receipt` }, revoked);
+
+    // expect no part told
+    expect(told).toEqual([]);
 });
 
 test("span a run to the frame painting its result", async () => {

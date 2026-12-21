@@ -15,7 +15,11 @@ import { FrameChannel } from "./channel.ts";
 import { Frame } from "./frame.ts";
 import type { FramePlacement, FrameQuestion, FrameToast } from "./method.ts";
 import { MemoryNavigation } from "@destack/environment/browser";
-import { peek, Shell } from "./shell.tsx";
+import { peek, Shell, ShellContext } from "./shell.tsx";
+import { ViewBoundary } from "../page/mount.ts";
+import { ViewErroredContext } from "../page/context.ts";
+import { Errored } from "../solid/flow.ts";
+import { render } from "../test/index.ts";
 import { SettingPreview } from "../setting/preview.ts";
 import { createMemo, createRoot } from "../solid/reactive.ts";
 
@@ -227,6 +231,48 @@ test("show the app's failure at the shell", async () => {
     );
     shell.fail(failure);
     await vi.waitFor(() => expect(failed).toEqual([failure]));
+});
+
+test("pass an app's revoked session up to its shell", async () => {
+    const { shell } = await connect(new ActionRegistry());
+
+    // fail with a revoked session and a missing object
+    const revoked = Failure.http(
+        "UNAUTHORIZED",
+        "authentication required: the person's session revoked",
+    );
+    const missing = Failure.http("NOT_FOUND", "cannot read page 'page-1': not found");
+    const shown = [revoked, missing].map((failure) => {
+        const passed: string[] = [];
+        const Failing = () => {
+            throw Failure.error(failure);
+        };
+        const { container } = render(() => (
+            <ShellContext value={shell}>
+                <Errored
+                    fallback={(thrown) => {
+                        passed.push(Failure.of(thrown()).code);
+
+                        return null;
+                    }}
+                >
+                    <ViewErroredContext value={(properties) => <p>{properties.failure.code}</p>}>
+                        <ViewBoundary>
+                            <Failing />
+                        </ViewBoundary>
+                    </ViewErroredContext>
+                </Errored>
+            </ShellContext>
+        ));
+
+        return [passed, container.textContent];
+    });
+
+    // expect each at its owner
+    expect(shown).toEqual([
+        [["UNAUTHORIZED"], ""],
+        [[], "NOT_FOUND"],
+    ]);
 });
 
 test("show and dismiss the app's toasts at the shell", async () => {
