@@ -1,5 +1,5 @@
 import type { IconName } from "@destack/icon";
-import { BRAND_COLORS } from "@destack/icon/icons";
+import { LOGO_COLORS } from "@destack/icon/icons";
 import * as style from "@destack/style";
 import { Icon } from "@destack/ui/icon";
 import { type Accessor, createContext, useContext } from "@destack/view";
@@ -25,14 +25,14 @@ export type Assistant = ChatApp | Terminal;
 /** Each assistant's app icon: its mark, the mark's colour and its ground. */
 const ICONS: Readonly<Record<Assistant, readonly [icon: IconName, tint: string, ground: string]>> =
     {
-        Claude: ["fill/brand-claude", "#ffffff", "#d97757"],
-        ChatGPT: ["fill/brand-openai", "#ffffff", "#0d0d0d"],
-        Gemini: ["fill/brand-googlegemini", BRAND_COLORS["brand-googlegemini"], "#ffffff"],
-        Grok: ["fill/brand-grok", "#ffffff", "#0d0d0d"],
-        Muse: ["fill/brand-muse", BRAND_COLORS["brand-muse"], "#ffffff"],
-        "Claude Code": ["fill/brand-claude", "#d97757", "#1f1e1d"],
-        Codex: ["fill/brand-codex", "#ffffff", "#4b53e8"],
-        opencode: ["fill/brand-opencode", "#ffffff", "#0d0d0d"],
+        Claude: ["logo/claude", "#ffffff", "#d97757"],
+        ChatGPT: ["logo/openai", "#ffffff", "#0d0d0d"],
+        Gemini: ["logo/googlegemini", LOGO_COLORS["logo/googlegemini"], "#ffffff"],
+        Grok: ["logo/grok", "#ffffff", "#0d0d0d"],
+        Muse: ["logo/muse", LOGO_COLORS["logo/muse"], "#ffffff"],
+        "Claude Code": ["logo/claude", "#d97757", "#1f1e1d"],
+        Codex: ["logo/codex", "#ffffff", "#4b53e8"],
+        opencode: ["logo/opencode", "#ffffff", "#0d0d0d"],
     };
 
 /** The assistant your agent is in a section, which its chat, dock and apps all show. */

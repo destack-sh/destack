@@ -1,4 +1,4 @@
-import { BRAND_COLORS } from "@destack/icon/icons";
+import { LOGO_COLORS } from "@destack/icon/icons";
 import { media } from "@destack/style/media.stylex";
 import { color, font, motion } from "@destack/theme/tokens.stylex";
 import { present } from "@destack/schema";
@@ -249,14 +249,10 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                         <Layer isShown={isShown("Claude")}>
                             {properties.moment.isWorking ? (
                                 <span {...style.attrs(styles.spinning)}>
-                                    <Favicon
-                                        icon="fill/brand-claude"
-                                        tint={assistant.clay}
-                                        size={18}
-                                    />
+                                    <Favicon icon="logo/claude" tint={assistant.clay} size={18} />
                                 </span>
                             ) : isReplied() ? (
-                                <Favicon icon="fill/brand-claude" tint={assistant.clay} size={18} />
+                                <Favicon icon="logo/claude" tint={assistant.clay} size={18} />
                             ) : undefined}
                         </Layer>
                         <Layer isShown={isShown("ChatGPT")}>
@@ -277,7 +273,7 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                             {properties.moment.isWorking ? (
                                 <span {...style.attrs(styles.spinning)}>
                                     <Favicon
-                                        icon="fill/brand-googlegemini"
+                                        icon="logo/googlegemini"
                                         tint={gemini.spark}
                                         size={18}
                                     />
@@ -295,8 +291,8 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                             {properties.moment.isWorking ? (
                                 <span {...style.attrs(styles.spinning)}>
                                     <Favicon
-                                        icon="fill/brand-muse"
-                                        tint={BRAND_COLORS["brand-muse"]}
+                                        icon="logo/muse"
+                                        tint={LOGO_COLORS["logo/muse"]}
                                         size={18}
                                     />
                                 </span>

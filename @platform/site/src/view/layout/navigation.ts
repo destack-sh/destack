@@ -28,7 +28,7 @@ export const github: Destination = {
     href: "https://github.com/destack-sh/destack",
     label: "GitHub",
     keybinding: "alt+g",
-    icon: "fill/brand-github",
+    icon: "logo/github",
 };
 
 /** The Destack community on Discord. */
@@ -36,17 +36,17 @@ export const discord: Destination = {
     href: "https://discord.gg/xUFQ45TWYd",
     label: "Discord",
     keybinding: "alt+c",
-    icon: "fill/brand-discord",
+    icon: "logo/discord",
 };
 
 /** Destack's places off the site: X, LinkedIn, the repository and the community. */
 export const socialDestinations: readonly Destination[] = [
-    { href: "https://x.com/destack_sh", label: "X", keybinding: "alt+x", icon: "fill/brand-x" },
+    { href: "https://x.com/destack_sh", label: "X", keybinding: "alt+x", icon: "logo/x" },
     {
         href: "https://www.linkedin.com/company/76992016",
         label: "LinkedIn",
         keybinding: "alt+l",
-        icon: "fill/brand-linkedin",
+        icon: "logo/linkedin",
     },
     github,
     discord,
