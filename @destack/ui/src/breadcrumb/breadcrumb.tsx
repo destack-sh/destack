@@ -12,12 +12,12 @@ import { OverflowContext, OverflowEntryContext, useOverflowEntry } from "../over
 import { contentOr, type Render, renderElement } from "../render/index.ts";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 
-/** The shrink weight of a trail within a header: above the header's actions' 10. */
-const TRAIL_SHRINK = 100;
+/** The shrink weight of a trail within a header: far below the header's actions' 10. */
+const TRAIL_SHRINK = 0.01;
 
 /** The styles of a breadcrumb and its elements. */
 const styles = style.create({
-    // shrink within a header before its actions hide
+    // shrink within a header once its actions hide
     breadcrumb: {
         flexShrink: {
             default: null,
@@ -67,11 +67,15 @@ const styles = style.create({
         [icons.size]: `calc(0.75 * ${icon.base})`,
         opacity: 0.6,
     },
-    // center an icon beside a crumb's words
+    // center an icon beside a crumb's words, on one line within a header
     crumb: {
         display: "inline-flex",
         alignItems: "center",
         gap: space[1],
+        whiteSpace: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "nowrap",
+        },
     },
     link: {
         color: { default: "inherit", ":hover": { default: null, [media.hover]: color.foreground } },
