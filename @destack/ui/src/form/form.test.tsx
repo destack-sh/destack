@@ -174,7 +174,7 @@ test("offer what someone else set meanwhile", () => {
     flush();
 
     expect([offered, title.value, container.querySelector("[data-slot=field-conflict]")]).toEqual([
-        "Changed meanwhile: RiverUse thisKeep mine",
+        "Changed meanwhile: RiverUse thisUse mine",
         "River",
         null,
     ]);
