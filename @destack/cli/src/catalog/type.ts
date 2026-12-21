@@ -69,7 +69,7 @@ import { FeedPage } from "../terminal/display/feed.ts";
 import { Pager } from "../terminal/pager.ts";
 import { type Environment, FileSystemError, Pipe } from "@destack/environment";
 import { MediaType } from "@destack/package/file";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { CliError } from "../error/index.ts";
 
 /** The lines a terminal is taken to have when it reports none: 24, the VT100's. */
@@ -900,7 +900,7 @@ function downloadCommand(noun: DiscoveryType, id: string): Command {
         options: {
             output: {
                 type: "string",
-                description: "The path to save it to, its own name here by default",
+                description: "The path or directory to save it to, its own name here by default",
                 argument: "path",
             },
         },
@@ -926,14 +926,21 @@ function downloadCommand(noun: DiscoveryType, id: string): Command {
             // save it under the given path, else its own name
             const { file } = found;
             const output = CommandOption.string(options["output"], "output");
-            const path = output ?? file.name;
+            const isDirectory =
+                output !== undefined &&
+                (await context.environment.files.exists(output)) &&
+                (await context.environment.files.stat(output)).kind === "directory";
+
+            // save into a given directory
+            const path =
+                output === undefined ? file.name : isDirectory ? join(output, file.name) : output;
             const client = await remote.files();
             const reference = noun.type.reference(
                 schema.string().parse(row["scope"]),
                 schema.string().parse(row["id"]),
             );
             const body = await client.open(reference, field);
-            await saveFile(context, path, body, output === undefined);
+            await saveFile(context, path, body, output === undefined || isDirectory);
             await context.terminal.print(
                 json
                     ? JSON.stringify({ path, size: file.size, type: file.type })
