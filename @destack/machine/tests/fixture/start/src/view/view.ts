@@ -13,6 +13,7 @@ export const start = defineView({
     routes: [
         defineRoute("/:app/*path", {
             title: t`App`,
+            rest: "location",
             parameters: { app: schema.string(), path: schema.string() },
             component: () => import("./start.tsx"),
         }),

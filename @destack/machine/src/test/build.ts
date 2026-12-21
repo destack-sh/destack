@@ -150,6 +150,7 @@ export async function fixtureBuild(
                             routes: [
                                 {
                                     path: "/:note",
+                                    rest: "path",
                                     objects: { note: { packageId, type: "note" } },
                                     priority: "option",
                                 },
@@ -169,6 +170,7 @@ export async function fixtureBuild(
                             routes: [
                                 {
                                     path: "/:note",
+                                    rest: "path",
                                     objects: { note: { packageId, type: "note" } },
                                     priority: "default",
                                 },
