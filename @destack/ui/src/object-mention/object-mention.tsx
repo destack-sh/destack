@@ -6,11 +6,13 @@ import { JsonValue } from "@destack/schema";
 import { Mention } from "@destack/object/markdown";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import {
+    type Accessor,
     createMemo,
     createSignal,
     For,
     type JSX,
     mapArray,
+    Show,
     useActions,
     useLocale,
     useObjectAppearance,
@@ -41,9 +43,38 @@ export function ObjectMentionMenu(properties: {
     /** The identifier of the text's object, never offered. */
     readonly id: string;
 }): JSX.Element {
-    // list the people of the person's spaces
+    // read whom to offer only while the menu is open
     const locale = useLocale();
     const [search, setSearch] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+
+    return (
+        <TextEditorMenu
+            trigger="@"
+            aria-label={locale().render(t.context("title")`Mentions`)}
+            onSearch={setSearch}
+        >
+            {/* Choices, once a search opens */}
+            <Show when={search() !== undefined}>
+                <ObjectMentionChoices {...properties} search={search} />
+            </Show>
+        </TextEditorMenu>
+    );
+}
+
+/** Render the people, agents, groups and objects a mention's search finds. */
+function ObjectMentionChoices(properties: {
+    /** The text's object type. */
+    readonly object: ObjectType;
+    /** The text's object scope. */
+    readonly scope: string;
+    /** The identifier of the text's object, never offered. */
+    readonly id: string;
+    /** The search text. */
+    readonly search: Accessor<string | undefined>;
+}): JSX.Element {
+    // list the people of the person's spaces
+    const locale = useLocale();
+    const { search } = properties;
     const principals = usePrincipals();
     const members = createMemo(principals);
 
@@ -163,11 +194,7 @@ export function ObjectMentionMenu(properties: {
         );
 
     return (
-        <TextEditorMenu
-            trigger="@"
-            aria-label={locale().render(t.context("title")`Mentions`)}
-            onSearch={setSearch}
-        >
+        <>
             {/* People, agents and groups */}
             <For each={sections().filter((section) => section.choices.length > 0)}>
                 {(section) => (
@@ -202,7 +229,7 @@ export function ObjectMentionMenu(properties: {
                     </ListBoxGroup>
                 )}
             </For>
-        </TextEditorMenu>
+        </>
     );
 }
 
