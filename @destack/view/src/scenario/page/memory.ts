@@ -285,10 +285,10 @@ export class MemorySpace {
     static readonly #name = "Example";
     /** The step name of the signed-in person. */
     static readonly #owner = "owner";
-    /** The person's time zone, the fixtures' people's. */
-    static readonly #timeZone = "Europe/Zurich";
-    /** The person's locale, English as written in Switzerland, where their time zone is. */
-    static readonly #locale: LocaleTag = "en-CH";
+    /** The time zone of the people and browser, the fixtures' people's. */
+    static readonly timeZone = "Europe/Zurich";
+    /** The locale of the people and browser, English as written in Switzerland. */
+    static readonly locale: LocaleTag = "en-CH";
     /** The installation serving the view. */
     static readonly installation = schema
         .identifier("installation")
@@ -744,6 +744,12 @@ export class MemorySpace {
     rejoin(node: string): void {
         MemorySpace.#require(node);
         this.machine.rejoin();
+    }
+
+    /** End the sign-in of the device's person. */
+    signOut(node: string): void {
+        MemorySpace.#require(node);
+        this.machine.signOut();
     }
 
     /** Make scenario calls at their scopes' homes, batching consecutive independent mutations. */
@@ -1206,8 +1212,8 @@ export class MemorySpace {
             id,
             name: `${handle.charAt(0).toUpperCase()}${handle.slice(1)}`,
             email: `${handle}@example.test`,
-            timeZone: MemorySpace.#timeZone,
-            locale: MemorySpace.#locale,
+            timeZone: MemorySpace.timeZone,
+            locale: MemorySpace.locale,
         };
         const personal = { handle, region: MemorySpace.#region.code };
         const now = universe.environment.clock.now();
@@ -1335,7 +1341,7 @@ export class MemorySpace {
     /** Mount a view part in the space, with no clients. */
     static mount(signal: AbortSignal): ViewMount {
         // read the space's person and locale
-        const profile = { locale: MemorySpace.#locale, timeZone: MemorySpace.#timeZone };
+        const profile = { locale: MemorySpace.locale, timeZone: MemorySpace.timeZone };
         const person = principal.user.reference(Scope.universe.id, MemorySpace.user);
 
         return ViewMount.of({

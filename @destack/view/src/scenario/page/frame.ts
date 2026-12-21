@@ -8,7 +8,7 @@ import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
 import { type Accessor, createComponent } from "solid-js";
 import { PaletteContext, Palette } from "../../palette/palette.ts";
-import { type Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
+import { type Catalog, Localization, LocaleTag } from "@destack/locale";
 import { ActionHost, ActionRegistry } from "../../page/action.ts";
 import { ViewRoot } from "../../page/mount.ts";
 import { ViewMountContext } from "../../page/context.ts";
@@ -198,9 +198,9 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     frame: ScenarioFrame<Of, Step, Observation, Scope, Instance>,
     environment: BrowserEnvironment,
 ): Frame {
-    // read the locale and theme settings the scenario is given
+    // read the scenario's locale and theme settings
     const given = frame.globals ?? {};
-    const locale = LocaleTag.parse(given.locale ?? SOURCE_LOCALE);
+    const locale = LocaleTag.parse(given.locale ?? MemorySpace.locale);
 
     // frame the declaration in the locale and the direction components read, styled with the theme's variables and the width
     const direction = given.direction === undefined ? {} : { direction: given.direction };
