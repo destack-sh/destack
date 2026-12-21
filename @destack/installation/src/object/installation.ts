@@ -138,7 +138,7 @@ export const InstallationView = Object.assign(installationView, {
             readonly installation: string;
         },
     ): Promise<Pick<Installation, "id" | "packageId">> {
-        // refuse a name the person finds no installation under
+        // refuse a name without an installation the person can find
         const [found] = await stack.installation.findMany({
             scope,
             where: { name: view.installation },

@@ -91,9 +91,7 @@ export class InstallationFollow {
                     conditions === undefined ||
                     generation === undefined
                 ) {
-                    throw new TypeError(
-                        "the installation's state is missing: its follower cannot read it",
-                    );
+                    throw new TypeError("the follower cannot read the installation's state");
                 }
                 const served = { desired, current, conditions, generation };
 
