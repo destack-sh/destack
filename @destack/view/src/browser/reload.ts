@@ -52,7 +52,16 @@ export class ReloadStream {
         while (!signal.aborted) {
             // open the stream, or read a lost or unavailable origin as an ended stream
             const response = await network.fetch(new Request(this.url, { signal })).then(
-                (opened) => (opened.status === UNAVAILABLE_STATUS ? undefined : opened),
+                async (opened) => {
+                    // free an unavailable answer's body before reading it as lost
+                    if (opened.status === UNAVAILABLE_STATUS) {
+                        await opened.body?.cancel();
+
+                        return undefined;
+                    }
+
+                    return opened;
+                },
                 () => undefined,
             );
 
