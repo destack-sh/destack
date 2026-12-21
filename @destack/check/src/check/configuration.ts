@@ -43,6 +43,13 @@ const SIGNALS_IMPORT = {
     message: "import from solid-js, which resolves the build for the server and the browser",
 };
 
+/** The restricted import of Solid's effect, which logs a failing compute instead of throwing it. */
+const EFFECT_IMPORT = {
+    name: "solid-js",
+    importNames: ["createEffect"],
+    message: "import createEffect from @destack/view, which hands failures to the boundary",
+};
+
 /** The dependency specifier protocol linking a package from a path, as Bun and Yarn read it. */
 const LINK_PROTOCOL = "link:";
 
@@ -189,8 +196,18 @@ export function lintConfiguration(
                 rules: { "typescript/no-floating-promises": ["error", { ignoreVoid: true }] },
             },
             {
-                // read signals through solid-js, whose build each target resolves
+                // read signals through solid-js, and effects through @destack/view
                 files: ["**/*.ts", "**/*.tsx"],
+                rules: {
+                    "eslint/no-restricted-imports": [
+                        "error",
+                        { paths: [SIGNALS_IMPORT, EFFECT_IMPORT] },
+                    ],
+                },
+            },
+            {
+                // wrap Solid's own primitives in the view's solid module
+                files: ["**/view/src/solid/*.ts"],
                 rules: { "eslint/no-restricted-imports": ["error", { paths: [SIGNALS_IMPORT] }] },
             },
             {
@@ -206,7 +223,7 @@ export function lintConfiguration(
                     "eslint/no-restricted-imports": [
                         "error",
                         {
-                            paths: [SIGNALS_IMPORT],
+                            paths: [SIGNALS_IMPORT, EFFECT_IMPORT],
                             patterns: ["**/server", "**/server/**", "*/server"],
                         },
                     ],
