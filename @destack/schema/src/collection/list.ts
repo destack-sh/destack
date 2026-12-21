@@ -37,7 +37,7 @@ export function nth<Item>(list: readonly Item[], index: number): Item {
     return item;
 }
 
-/** Pick an item for a key such as an object's id, the same one each time it is asked. */
+/** Pick the item of a key by its hash. */
 export function pick<Item>(list: readonly Item[], key: string): Item {
     // hash the key's code units with 32-bit FNV-1a
     let hash = FNV_OFFSET;
