@@ -1207,7 +1207,7 @@ export class ObjectSource {
                     relationships: {
                         table: accessRelationship,
                         scopes: chain,
-                        where: Relationship.heldBy(subjects),
+                        where: Relationship.to(subjects),
                     },
                 };
                 const options = this.#feedOptions(subscription, dataflow.EVERYONE, [], lifetime, {
