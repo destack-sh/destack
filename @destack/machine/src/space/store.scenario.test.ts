@@ -555,11 +555,16 @@ test("project mentions across computers", async () => {
         body: [{ node: { type: "mention", value: recipient } }, { text: " a question for you" }],
     });
 
-    // read the owner's notifications from the board's space once one arrives in the home's inbox
+    // read the owner's mention from the board's space once it arrives in the home's inbox
     const notifications = (await home.machine.space(world.owner.home)).database;
     const read = async () =>
         (await notifications.select().from(notice.table))
-            .filter((row) => row.recipientId === recipient.id && row.scope === spaceId)
+            .filter(
+                (row) =>
+                    row.recipientId === recipient.id &&
+                    row.scope === spaceId &&
+                    row.name === "mentioned",
+            )
             .map((row) => [row.body, row.title, row.summary]);
     await home.waitUntil(notifications, async () => (await read()).length === 1);
     expect(await read()).toEqual([
@@ -584,8 +589,9 @@ test("project mentions across computers", async () => {
         home.device.environment,
     );
     const listed = await inbox.notice.findMany({ scope: world.owner.home });
-    expect(listed.map((row) => row.title)).toEqual([
+    expect(listed.map((row) => row.title).toSorted()).toEqual([
         "stranger@example.test mentioned you in Remark on Launch",
+        "stranger@example.test shared Launch with you",
     ]);
 });
 
