@@ -5,8 +5,14 @@ import { color } from "@destack/theme/tokens.stylex";
 /** The longest side of a preview in pixels: a 320 pixel wide card at twice the density. */
 const PREVIEW_SIDE = 640;
 
+/** The scale of an exported picture: two image pixels per CSS pixel. */
+const EXPORT_SCALE = 2;
+
 /** The quality a preview encodes at, the browsers' default for WebP and JPEG. */
 const PREVIEW_QUALITY = 0.8;
+
+/** Change an element's copy before it draws. */
+export type PreviewAdapt = (copy: HTMLElement) => void;
 
 /** The namespace of the SVG image a preview draws. */
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
@@ -36,22 +42,59 @@ export type PreviewScheme = "light" | "dark";
 export const Preview = {
     /** Draw an element as an opaque WebP or JPEG image, its longest side `PREVIEW_SIDE` pixels. */
     async capture(element: HTMLElement, scheme: PreviewScheme, network: Network): Promise<Blob> {
-        // size the image to the element, its longest side the preview's
+        // paint it with its longest side the preview's
+        const { width, height } = element.getBoundingClientRect();
+        const canvas = await Preview.paint(
+            element,
+            scheme,
+            PREVIEW_SIDE / Math.max(width, height),
+            network,
+        );
+
+        // encode it as WebP, else as JPEG on Safari
+        const [webp, jpeg] = PREVIEW_TYPES;
+        const blob = await canvas.convertToBlob({ type: webp, quality: PREVIEW_QUALITY });
+
+        return blob.type === webp
+            ? blob
+            : await canvas.convertToBlob({ type: jpeg, quality: PREVIEW_QUALITY });
+    },
+
+    /** Draw an element as a PNG at twice its size. */
+    async png(
+        element: HTMLElement,
+        scheme: PreviewScheme,
+        network: Network,
+        adapt: PreviewAdapt = keep,
+    ): Promise<Blob> {
+        const canvas = await Preview.paint(element, scheme, EXPORT_SCALE, network, adapt);
+
+        return await canvas.convertToBlob({ type: "image/png" });
+    },
+
+    /** Paint an element onto a canvas at a scale. */
+    async paint(
+        element: HTMLElement,
+        scheme: PreviewScheme,
+        scale: number,
+        network: Network,
+        adapt: PreviewAdapt = keep,
+    ): Promise<OffscreenCanvas> {
+        // refuse an element without a size
         const { width, height } = element.getBoundingClientRect();
         if (width === 0 || height === 0) {
             throw new TypeError("cannot capture an element without a size");
         }
-        const scale = PREVIEW_SIDE / Math.max(width, height);
 
         // draw the element as an SVG image, with the page's styles and its own variables
-        const svg = await Preview.svg(element, scheme, width, height, network);
+        const svg = await Preview.svg(element, scheme, width, height, network, adapt);
 
         // read the SVG from a data address, which leaves the canvas readable
         const image = new Image();
         image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
         await image.decode();
 
-        // paint it onto a canvas at the preview's size, and encode it
+        // paint it onto a canvas at the scale
         const canvas = new OffscreenCanvas(Math.round(width * scale), Math.round(height * scale));
         const context = canvas.getContext("2d");
         if (context === null) {
@@ -59,13 +102,7 @@ export const Preview = {
         }
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
 
-        // encode it as WebP, else as JPEG where the browser writes WebP as PNG, as Safari does
-        const [webp, jpeg] = PREVIEW_TYPES;
-        const blob = await canvas.convertToBlob({ type: webp, quality: PREVIEW_QUALITY });
-
-        return blob.type === webp
-            ? blob
-            : await canvas.convertToBlob({ type: jpeg, quality: PREVIEW_QUALITY });
+        return canvas;
     },
 
     /** Read the scheme an element draws in, by its color-scheme, the device's for both. */
@@ -88,12 +125,14 @@ export const Preview = {
         width: number,
         height: number,
         network: Network,
+        adapt: PreviewAdapt = keep,
     ): Promise<string> {
-        // copy the element, its images as data, under the variables it reads
+        // copy and adapt the element, its images as data
         const copy = element.cloneNode(true);
         if (!(copy instanceof HTMLElement)) {
             throw new TypeError("cannot capture an element: its copy is no element");
         }
+        adapt(copy);
         await Promise.all(
             [...copy.querySelectorAll("img")].map(async (image) => {
                 image.src = await dataOf(image.src, network);
@@ -225,3 +264,6 @@ async function dataOf(address: string, network: Network): Promise<string> {
 
     return `data:${blob.type};base64,${bytes.toBase64()}`;
 }
+
+/** Leave the copy of an element as it is. */
+function keep(): void {}
