@@ -21,7 +21,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
-import { DateField } from "../date-field/index.ts";
+import { DatePicker } from "../date-picker/index.ts";
 import { NumberField } from "../number-field/index.ts";
 import { Select, SelectItem } from "../select/index.ts";
 import { TimeField } from "../time-field/index.ts";
@@ -382,12 +382,12 @@ export function TimingInput(properties: ValueInputProperties): JSX.Element {
                             </span>
                         </Show>
                         <Show when={ending() === "until"}>
-                            <DateField
+                            <DatePicker
                                 aria-label={locale().render(t.context("label")`Last date`)}
                                 disabled={properties.disabled}
-                                value={calendar().rule.until}
-                                onValueChange={(until) => {
-                                    // keep the date until a whole one is given
+                                selected={calendar().rule.until}
+                                onSelect={(until) => {
+                                    // end the rule only on a whole date
                                     if (until !== undefined) {
                                         end({ until });
                                     }
