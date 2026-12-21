@@ -25,6 +25,7 @@ export const notificationsGroup = defineSettingGroup({
     name: "notifications",
     title: t.context("title")`Notifications`,
     icon: "bell",
+    color: "red",
 });
 
 /** The scope of a per-package setting: the person, with package overrides. */
