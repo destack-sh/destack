@@ -106,7 +106,7 @@ export const Placement = Object.assign(PlacementSchema, {
         // read the machines relating the account or every account as a tenant
         const tenancies = await reader.read(accessRelationship).findMany({
             where: {
-                ...Relationship.heldBy([account.reference(tenant.scope, tenant.id)]),
+                ...Relationship.to([account.reference(tenant.scope, tenant.id)]),
                 object: {
                     packageId: machine.typeReference.packageId,
                     type: machine.typeReference.type,
