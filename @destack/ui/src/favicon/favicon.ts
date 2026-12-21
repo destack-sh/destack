@@ -1,4 +1,4 @@
-import { IconDrawing, type IconLibrary, type IconName } from "@destack/icon";
+import type { IconLibrary, IconName } from "@destack/icon";
 import type { SwatchName } from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
 import { radius, size, swatch } from "@destack/theme/tokens.stylex";
@@ -83,7 +83,7 @@ async function glyphOf(name: IconName, side: number, library: IconLibrary): Prom
     }
     // read a catalog icon from its sheet, its symbol turned into the frame
     else {
-        await library.load(IconDrawing.locate(name).sheet);
+        await library.load(name);
 
         return library
             .symbol(name)
