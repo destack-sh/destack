@@ -1937,7 +1937,11 @@ const EDITOR_MODULE = "browser/editor-module.js";
 async function editorApp(
     name: string,
     installation: string,
-    route: { readonly path: string; readonly priority: "default" | "option" },
+    route: {
+        readonly path: string;
+        readonly search: "view";
+        readonly priority: "default" | "option";
+    },
     categories: readonly "main"[],
     environment: Environment,
 ): Promise<Isolate> {
@@ -2010,14 +2014,14 @@ test("resolve, page and address a space's paths", async () => {
             await editorApp(
                 "writer",
                 writerId,
-                { path: "/:memo", priority: "default" },
+                { path: "/:memo", search: "view", priority: "default" },
                 ["main"],
                 world,
             ),
             await editorApp(
                 "sketch",
                 sketchId,
-                { path: "/memos/:memo", priority: "option" },
+                { path: "/memos/:memo", search: "view", priority: "option" },
                 [],
                 world,
             ),
