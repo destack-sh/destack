@@ -58,6 +58,21 @@ export const objectActivityNote = defineScenario({
     ],
 });
 
+/** A note retitled and retitled back in one session: its activity shows only its creation. */
+export const objectActivityUndone = defineScenario({
+    of: notes,
+    interaction: viewInteraction,
+    name: "undone",
+    parameters: {},
+    render: () => <FirstNote />,
+    when: [
+        { call: "note.create", as: "owner", input: { title: "Offsite" }, bind: "offsite" },
+        { call: "note.update", as: "owner", input: { id: "$offsite.id", title: "Trip" } },
+        { call: "note.update", as: "owner", input: { id: "$offsite.id", title: "Offsite" } },
+    ],
+    then: [{ count: { role: "listitem" }, is: 1 }],
+});
+
 /** Render the first note's activity, once it exists. */
 function FirstNote(): JSX.Element {
     // read the notes
