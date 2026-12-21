@@ -13,6 +13,7 @@ import {
 } from "@destack/theme/tokens.stylex";
 import { transitionProperty } from "@destack/theme/motion.stylex";
 import { icons, weights } from "../icon/icons.stylex.ts";
+import { tile } from "./rail.stylex.ts";
 import { media } from "@destack/style/media.stylex";
 import {
     type Accessor,
@@ -80,7 +81,7 @@ const GAP = space[2];
 const FACE_SHARE = 0.55;
 
 /** The ring around a tile, a hairline in its ring colour. */
-const TILE_RING = `inset 0 0 0 ${stroke.border} var(--destack-rail-ring)`;
+const TILE_RING = `inset 0 0 0 ${stroke.border} ${tile.ring}`;
 
 /** The clear layer over a resting tile, which fades to the selected fill. */
 const TILE_CLEAR = `inset 0 0 0 ${size[3]} transparent`;
@@ -168,8 +169,8 @@ const styles = style.create({
         height: size[3],
         // stand a tile as a squircle on a card above the rail, its glyph in the text's colour
         borderRadius: radius[5],
-        backgroundColor: color.card,
-        "--destack-rail-ring": color.border,
+        backgroundColor: tile.ground,
+        color: tile.glyph,
         // fade the selected fill in under the pointer
         boxShadow: {
             default: `${TILE_RING}, ${TILE_CLEAR}`,
@@ -208,11 +209,17 @@ const styles = style.create({
             },
         },
     },
-    // fill the tile while shown, its pill its whole height
-    shown: {
+    // fill a card while shown
+    selected: {
         boxShadow: `${TILE_RING}, ${TILE_FILL}`,
-        backgroundColor: { default: null, [media.forcedColors]: "Highlight" },
-        color: { default: null, [media.forcedColors]: "HighlightText" },
+    },
+    // grow the pill to the tile's whole height while shown
+    shown: {
+        backgroundColor: {
+            default: tile.ground,
+            [media.forcedColors]: "Highlight",
+        },
+        color: { default: tile.glyph, [media.forcedColors]: "HighlightText" },
         forcedColorAdjust: { default: null, [media.forcedColors]: "none" },
         "::before": {
             blockSize: {
@@ -223,9 +230,9 @@ const styles = style.create({
     },
     // fill the tile with its app's color, its glyph in the color's label, edged as a picture
     hue: (solid: string, label: string) => ({
-        backgroundColor: { default: solid, [media.forcedColors]: null },
-        color: { default: label, [media.forcedColors]: null },
-        "--destack-rail-ring": TILE_EDGE_COLOR,
+        [tile.ground]: solid,
+        [tile.glyph]: label,
+        [tile.ring]: TILE_EDGE_COLOR,
     }),
     // stand a tile and what sits on its corners, such as its status
     tile: {
@@ -513,6 +520,9 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                                 ),
                             (isCounted() || (properties.unread ?? 0) > 0) && styles.waiting,
                             properties.active === true && styles.shown,
+                            properties.active === true &&
+                                properties.color === undefined &&
+                                styles.selected,
                             properties.xstyle,
                         ]}
                     >
