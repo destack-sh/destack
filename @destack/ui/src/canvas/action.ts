@@ -193,3 +193,29 @@ export const flipShapes = defineAction({
     ],
     input: { axis: AXES },
 });
+
+/** The formats a canvas exports to. */
+export const FORMATS = field
+    .enum({
+        json: { title: t.context("option")`JSON`, icon: "braces" },
+        png: { title: t.context("option")`PNG image`, icon: "image" },
+    })
+    .labeled(t.context("label")`format`);
+
+/** Save the canvas as a file. */
+export const exportShapes = defineAction({
+    name: "canvas.export",
+    title: t.context("action")`Export`,
+    summary: t.context("action")`Export as ${argument("format")}`,
+    icon: "download",
+    category: t.context("title")`File`,
+    input: { format: FORMATS },
+});
+
+/** Import a canvas's JSON or images into the canvas. */
+export const importShapes = defineAction({
+    name: "canvas.import",
+    title: t.context("action")`Import`,
+    icon: "upload",
+    category: t.context("title")`File`,
+});

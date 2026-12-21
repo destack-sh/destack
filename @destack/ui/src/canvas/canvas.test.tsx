@@ -1,7 +1,9 @@
 import { present } from "@destack/schema";
-import { expect, test } from "@destack/test";
-import { flush, For } from "@destack/view";
+import { expect, onTestFinished, test, vi } from "@destack/test";
+import { ActionRegistry, flush, For } from "@destack/view";
 import { render } from "@destack/view/test";
+import { importShapes } from "./action.ts";
+import { Canvas, CanvasViewport } from "./canvas.tsx";
 import { type CanvasChange, type CanvasShape, CanvasState } from "./state.ts";
 
 /** A box at the top of the canvas, at a left edge. */
@@ -27,6 +29,7 @@ test("show a shape written again over its removal while the owner settles both",
     const { container } = render(() => {
         canvas = new CanvasState({
             shapes: [boxAt(0)],
+            name: "Plan",
             newId: () => "copy",
             onShapesChange: (change) => {
                 const { promise, resolve } = Promise.withResolvers<void>();
@@ -73,4 +76,44 @@ test("show a shape written again over its removal while the owner settles both",
             [[10], []],
         ],
     ]);
+});
+
+test("refuse an import of other JSON", async () => {
+    // choose another JSON file
+    const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function choose(
+        this: HTMLInputElement,
+    ) {
+        const files = [new File(['{"shapes": 1}'], "notes.json", { type: "application/json" })];
+        Object.defineProperty(this, "files", { configurable: true, value: files });
+        this.dispatchEvent(new Event("change"));
+    });
+    onTestFinished(() => click.mockRestore());
+
+    // import it
+    const actions = new ActionRegistry();
+    const writes: CanvasChange[] = [];
+    const { container } = render(
+        () => (
+            <Canvas
+                shapes={[]}
+                name="Plan"
+                newId={() => "shape"}
+                onShapesChange={(change) => {
+                    writes.push(change);
+
+                    return Promise.resolve();
+                }}
+            >
+                <CanvasViewport />
+            </Canvas>
+        ),
+        { actions },
+    );
+    const viewport = container.querySelector("[data-slot=canvas-viewport]");
+    const failure = await actions.run(importShapes, viewport).catch(String);
+
+    expect({ failure, writes }).toEqual({
+        failure: "TypeError: file is invalid: not the JSON of a canvas",
+        writes: [],
+    });
 });

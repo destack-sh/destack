@@ -111,6 +111,12 @@
             ],
             "translation": "Notities"
         },
+        "11vqu2iwjm2b0": {
+            "source": "Import",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Importeren"
+        },
         "11yxjruvgpxut": {
             "source": "Advanced",
             "context": "title",
@@ -1042,7 +1048,11 @@
         "1hkp2apqjz44l": {
             "source": "File",
             "context": "title",
-            "locations": ["src/action/action.ts", "src/object-header/text.tsx"],
+            "locations": [
+                "src/action/action.ts",
+                "src/canvas/action.ts",
+                "src/object-header/text.tsx"
+            ],
             "translation": "Bestand"
         },
         "1hpav2hijijbl": {
@@ -3786,6 +3796,12 @@
             "locations": ["src/tabs/actions.ts"],
             "translation": "Volgend tabblad"
         },
+        "2mbmmgkedfp3k": {
+            "source": "format",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "formaat"
+        },
         "2mbpki7mdc0xx": {
             "source": "No events this week",
             "locations": ["src/event-calendar/agenda.tsx"],
@@ -4041,6 +4057,12 @@
             "locations": ["src/popover/popover.tsx"],
             "translation": "Neemt de focus, en sluit met Escape of een klik erbuiten."
         },
+        "2pp81nbxo6om": {
+            "source": "PNG image",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "PNG-afbeelding"
+        },
         "2pu1ypeqs6c3n": {
             "source": "Fit",
             "context": "option",
@@ -4080,6 +4102,12 @@
             "context": "action",
             "locations": ["src/shell/actions.ts"],
             "translation": "Inspector tonen of verbergen"
+        },
+        "2qbcdw7t31pji": {
+            "source": "Canvas menu",
+            "context": "label",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Canvasmenu"
         },
         "2qhqei3e168g9": {
             "source": "Resize",
@@ -4373,6 +4401,12 @@
                 "src/menu/menu.tsx"
             ],
             "translation": "Destructief"
+        },
+        "2vdtqlz6men5q": {
+            "source": "JSON",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "JSON"
         },
         "2vip52dpu8w0n": {
             "source": "Not last",
@@ -5706,6 +5740,12 @@
             ],
             "translation": "uitlijning"
         },
+        "3gtitn79jvlg6": {
+            "source": "Export as {$format}",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Exporteren als {$format}"
+        },
         "3gtyo733dq4zi": {
             "source": "Middle center",
             "context": "option",
@@ -6708,6 +6748,12 @@
             "source": "How much space counts as a change.",
             "locations": ["src/diff/diff.tsx"],
             "translation": "Hoeveel witruimte als wijziging telt."
+        },
+        "3uxt1gje96nvf": {
+            "source": "Export",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Exporteren"
         },
         "3v51am294uu1j": {
             "source": "Refuses presses where the action cannot run now.",
