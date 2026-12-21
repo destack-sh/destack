@@ -53,7 +53,7 @@ export const NotificationMetadata = schema.object({
 
 /** The change a rule reacts to. */
 export const NotificationChange = schema.union([
-    schema.enum(["create", "update", "change"]),
+    schema.enum(["create", "update", "grant", "change"]),
     schema.object({
         /** The field. */
         field: schema.string().min(1),
@@ -90,6 +90,10 @@ export const Audience = schema.discriminatedUnion("kind", [
         /** The people the revision's texts start to mention. */
         kind: schema.literal("mentioned"),
     }),
+    schema.object({
+        /** The person the revision's share grants. */
+        kind: schema.literal("shared"),
+    }),
 ]);
 /** The people a rule notifies. */
 export type Audience = schema.Infer<typeof Audience>;
@@ -102,6 +106,7 @@ export interface NotificationRuleDefinition<Object extends ObjectType = ObjectTy
     readonly when:
         | "create"
         | "update"
+        | "grant"
         | "change"
         | { readonly field: keyof InstanceOf<Object> & string; readonly is?: JsonValue };
     /** Who it notifies. */
@@ -117,7 +122,8 @@ export interface NotificationRuleDefinition<Object extends ObjectType = ObjectTy
               readonly reason: Reason;
           }
         | { readonly kind: "readers" }
-        | { readonly kind: "mentioned" };
+        | { readonly kind: "mentioned" }
+        | { readonly kind: "shared" };
 }
 
 /** A rule sending a notification from revisions. */
@@ -292,6 +298,18 @@ export class NotificationType {
     get isNamed(): boolean {
         const { kind } = this.description.on.audience;
 
+        return kind === "field" || kind === "mentioned" || kind === "shared";
+    }
+
+    /** Check whether the rule follows a field's value. */
+    get isField(): boolean {
+        return typeof this.description.on.when !== "string";
+    }
+
+    /** Check whether the rule subscribes the people it names. */
+    get isSubscribing(): boolean {
+        const { kind } = this.description.on.audience;
+
         return kind === "field" || kind === "mentioned";
     }
 
@@ -320,11 +338,17 @@ export class NotificationType {
             return this.#named(context, source, owners, audience.reason);
         }
         // read the mentioned people
-        else {
+        else if (audience.kind === "mentioned") {
             const mentioned = await this.#mentioned(context, source, revision);
 
             return this.#named(context, source, mentioned, "mention");
         }
+
+        // read the person the share grants
+        const shared = revision.share?.subject;
+        const people = shared !== undefined && principal.user.is(shared) ? [shared] : [];
+
+        return this.#named(context, source, people, "shared");
     }
 
     /** Render a notice's fields in its recipient's locale, counting its occurrences. */
@@ -539,6 +563,11 @@ export class NotificationType {
         source: ObjectReference,
         revision: Revision,
     ): Promise<Subject[]> {
+        // skip a revision that neither creates nor edits a text
+        if (revision.kind !== "create" && revision.texts.length === 0) {
+            return [];
+        }
+
         // read the principals the texts mention
         const { packageId, type, id } = source;
         const nodes = await context.read(textNode).findMany({

@@ -98,6 +98,7 @@ export interface NotificationRuleDefinition<Object extends ObjectType = ObjectTy
     readonly when:
         | "create"
         | "update"
+        | "grant"
         | "change"
         | { readonly field: keyof InstanceOf<Object> & string; readonly is?: JsonValue };
     /** Who it notifies. */
@@ -113,7 +114,8 @@ export interface NotificationRuleDefinition<Object extends ObjectType = ObjectTy
               readonly reason: Reason;
           }
         | { readonly kind: "readers" }
-        | { readonly kind: "mentioned" };
+        | { readonly kind: "mentioned" }
+        | { readonly kind: "shared" };
 }
 ```
 
@@ -125,6 +127,7 @@ A field rule holds when the field changes to a value, or to the value `is` names
 | `field`       | the person a subject field names, subscribed for `reason`                          |
 | `readers`     | every user who reads the source                                                    |
 | `mentioned`   | the people and agents the source's texts start to mention, subscribed as `mention` |
+| `shared`      | the person a grant shares the source with, subscribed as `shared`                  |
 
 #### Actions
 
@@ -220,6 +223,7 @@ Every package also takes the engine's rules, after the rules that name people.
 | ----------- | ------------------------------------------------------------------------ |
 | `changed`   | the subscribers at the `all` level, of each update                       |
 | `mentioned` | the people and agents a change of a text starts to mention, with a quote |
+| `shared`    | the person a grant shares an object with                                 |
 | `thread`    | the participants of a `comment`'s object, of a new thread                |
 | `reply`     | the participants of a thread, of each reply in it                        |
 

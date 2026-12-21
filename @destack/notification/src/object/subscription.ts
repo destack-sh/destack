@@ -8,7 +8,14 @@ import { nested } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
 /** Why a principal hears about an object, as code forges' notification reasons. */
-export const REASONS = ["author", "mention", "assigned", "participating", "subscribed"] as const;
+export const REASONS = [
+    "author",
+    "mention",
+    "shared",
+    "assigned",
+    "participating",
+    "subscribed",
+] as const;
 
 /** Why a principal hears about an object. */
 export type Reason = (typeof REASONS)[number];

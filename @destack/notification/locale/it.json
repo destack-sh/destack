@@ -109,6 +109,12 @@
             "locations": ["src/object/notice.ts"],
             "translation": "Agisci"
         },
+        "1twt8z12k6woz": {
+            "source": "Shares",
+            "context": "title",
+            "locations": ["src/object/share.ts"],
+            "translation": "Condivisioni"
+        },
         "1v24vxdbr6vz0": {
             "source": "interruption",
             "context": "label",
@@ -269,6 +275,21 @@
             "locations": ["src/object/mention.ts"],
             "translation": "Qualcuno ti menziona."
         },
+        "3gesk58ims7ru": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} share}}",
+                "* {{{$count} shares}}"
+            ],
+            "locations": ["src/object/share.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} condivisione}}",
+                "* {{{$count} condivisioni}}"
+            ]
+        },
         "3i2cqstda37w3": {
             "source": "reason",
             "context": "label",
@@ -311,10 +332,20 @@
             "locations": ["src/object/notification.ts"],
             "translation": "Consegna"
         },
+        "3vcs0mfvico4k": {
+            "source": "Someone shares something with you.",
+            "locations": ["src/object/share.ts"],
+            "translation": "Qualcuno condivide qualcosa con te."
+        },
         "6lcknf86lbqt": {
             "source": "Someone starts a comment thread on something you take part in.",
             "locations": ["src/object/thread.ts"],
             "translation": "Qualcuno avvia una discussione su qualcosa a cui partecipi."
+        },
+        "6u583ub8gokk": {
+            "source": "{$actor} shared {$title} with you",
+            "locations": ["src/object/share.ts"],
+            "translation": "{$actor} ha condiviso {$title} con te"
         },
         "7gzit9hh5fvm": {
             "source": "Immediately",

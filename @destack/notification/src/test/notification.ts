@@ -2,7 +2,7 @@ import type { Crypto, Environment } from "@destack/environment";
 import * as account from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import type { TestPerson } from "@destack/account/test";
-import { asc, eq, Table } from "@destack/db";
+import { and, asc, eq, Table } from "@destack/db";
 import type { Simulation, SimulatedClock } from "@destack/environment/simulation";
 import { CatalogSource, type LocaleTag } from "@destack/locale";
 import { type TestMailAnswer, TestMailTransport } from "@destack/mail/test";
@@ -540,14 +540,21 @@ export class TestNotification implements AsyncDisposable {
         return rows.map((row) => Table.record(table, row));
     }
 
-    /** Read the space's notices, by recipient and creation order. */
-    async notices() {
+    /** Read the space's notices, or one person's, by recipient and creation order. */
+    async notices(person?: Person) {
+        // read the notice table
         const { table } = notice;
 
+        // read every notice, or the person's
+        const scoped = eq(table.scope, this.scope.spaceId);
+        const where =
+            person === undefined
+                ? scoped
+                : and(scoped, eq(table.recipientId, this.subject(person).id));
         const rows = await this.space.database
             .select()
             .from(table)
-            .where(eq(table.scope, this.scope.spaceId))
+            .where(where)
             .orderBy(asc(table.recipientId), asc(table.createdAt), asc(table.id));
 
         return rows.map((row) => Table.record(table, row));

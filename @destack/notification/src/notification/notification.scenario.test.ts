@@ -103,6 +103,13 @@ test("coalesce notifications", async () => {
         document.call("update", { ...fixture.scope, id: plan.id, title: "Fourth" }),
     );
     await fixture.simulation.idle();
+    const shared = [
+        "shared",
+        { title: "Launch plan", text: "" },
+        1,
+        "shared",
+        fixture.subject("alice").id,
+    ];
     expect([
         (await fixture.inbox("alice")).unread(),
         (await fixture.notices()).map((row) => [
@@ -118,7 +125,8 @@ test("coalesce notifications", async () => {
             // notify alice of each editor's change
             ["status", { title: "Second", text: "" }, 1, "author", fixture.subject("bob").id],
             ["change", { title: "Fourth", text: "" }, 2, "author", fixture.subject("bob").id],
-            // notify bob and carol of each other's edits
+            // notify bob and carol of their shares and each other's edits
+            shared,
             [
                 "change",
                 { title: "Fourth", text: "" },
@@ -126,6 +134,7 @@ test("coalesce notifications", async () => {
                 "participating",
                 fixture.subject("carol").id,
             ],
+            shared,
             [
                 "change",
                 { title: "Fourth", text: "" },
@@ -156,13 +165,19 @@ test("plan notifications", async () => {
     );
     await fixture.call("alice", remark(fixture.scope, plan.id, ", look", [fixture.subject("bob")]));
     await fixture.simulation.idle();
-    const [mentioned] = await home.database.select().from(notice.table);
-    const { id, occurredAt } = present(mentioned, "bob's notice");
+    const [mentioned] = await home.database
+        .select()
+        .from(notice.table)
+        .where(eq(notice.table.name, "mentioned"));
+    const { id, occurredAt } = present(mentioned, "bob's mention notice");
     const table = notification.table;
     const planned = async () =>
-        (await home.database.select({ plannedAt: table.plannedAt }).from(table)).map(
-            (row) => row.plannedAt,
-        );
+        (
+            await home.database
+                .select({ plannedAt: table.plannedAt })
+                .from(table)
+                .where(eq(table.noticeId, id))
+        ).map((row) => row.plannedAt);
     const occur = async (at: number) => {
         await home.database.transaction(
             async (transaction) =>
@@ -177,11 +192,17 @@ test("plan notifications", async () => {
 
     // plan it again once it was planned before a later occurrence, then once it is missing
     await home.database.transaction(
-        async (transaction) => await transaction.update(table).set({ plannedAt: occurredAt - 1 }),
+        async (transaction) =>
+            await transaction
+                .update(table)
+                .set({ plannedAt: occurredAt - 1 })
+                .where(eq(table.noticeId, id)),
     );
     await occur(occurredAt + 1);
     const stale = await planned();
-    await home.database.transaction(async (transaction) => await transaction.delete(table));
+    await home.database.transaction(
+        async (transaction) => await transaction.delete(table).where(eq(table.noticeId, id)),
+    );
     await occur(occurredAt + 2);
     const missing = await planned();
     expect({ first, stale, missing }).toEqual({
@@ -318,11 +339,13 @@ test("leave out notifications turned off", async () => {
     );
     await fixture.simulation.idle();
 
-    // expect only dave's inbox to hold the change
-    const counts = await Promise.all(
-        people.map(async (person) => (await fixture.inbox(person)).entries.length),
+    // expect only dave's inbox to hold the change, each inbox the engine's share
+    const names = await Promise.all(
+        people.map(async (person) =>
+            (await fixture.inbox(person)).entries.map((entry) => entry.notice.name).toSorted(),
+        ),
     );
-    expect(counts).toEqual([0, 0, 1]);
+    expect(names).toEqual([["shared"], ["shared"], ["change", "shared"]]);
 });
 
 test("defer through quiet hours", async () => {

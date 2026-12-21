@@ -109,6 +109,12 @@
             "locations": ["src/object/notice.ts"],
             "translation": "Agir"
         },
+        "1twt8z12k6woz": {
+            "source": "Shares",
+            "context": "title",
+            "locations": ["src/object/share.ts"],
+            "translation": "Partages"
+        },
         "1v24vxdbr6vz0": {
             "source": "interruption",
             "context": "label",
@@ -269,6 +275,21 @@
             "locations": ["src/object/mention.ts"],
             "translation": "Quelqu’un te mentionne."
         },
+        "3gesk58ims7ru": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} share}}",
+                "* {{{$count} shares}}"
+            ],
+            "locations": ["src/object/share.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} partage}}",
+                "* {{{$count} partages}}"
+            ]
+        },
         "3i2cqstda37w3": {
             "source": "reason",
             "context": "label",
@@ -311,10 +332,20 @@
             "locations": ["src/object/notification.ts"],
             "translation": "Livrer"
         },
+        "3vcs0mfvico4k": {
+            "source": "Someone shares something with you.",
+            "locations": ["src/object/share.ts"],
+            "translation": "Quelqu’un partage quelque chose avec toi."
+        },
         "6lcknf86lbqt": {
             "source": "Someone starts a comment thread on something you take part in.",
             "locations": ["src/object/thread.ts"],
             "translation": "Quelqu’un lance un fil de commentaires sur un élément auquel tu participes."
+        },
+        "6u583ub8gokk": {
+            "source": "{$actor} shared {$title} with you",
+            "locations": ["src/object/share.ts"],
+            "translation": "{$actor} a partagé {$title} avec toi"
         },
         "7gzit9hh5fvm": {
             "source": "Immediately",

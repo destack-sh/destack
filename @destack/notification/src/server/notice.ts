@@ -192,14 +192,14 @@ async function notify(
 
     // notify each rule from the position on
     for (const rule of rules.slice(start)) {
-        // withdraw notices of a rule that no longer holds
+        // withdraw a field rule's notices once it no longer holds
         const notified = current.filter((each) => rule.is(each));
         const { audience } = rule.description.on;
         if (!rule.holds(session, fields)) {
             for (const each of notified) {
                 told.delete(Subject.key(each.recipient));
             }
-            if (notified.length > 0) {
+            if (rule.isField && notified.length > 0) {
                 await call.mutate(
                     call.caller,
                     notified.map((each) => notice.call("withdraw", notice.target(each))),
@@ -279,7 +279,7 @@ async function notify(
                         reason: "participating",
                     }),
                 ),
-            ...(rule.isNamed
+            ...(rule.isSubscribing
                 ? recipients.map(({ owner, reason }) =>
                       subscription.call("findOrCreate", {
                           ...subscription.in(call.scope),
@@ -289,7 +289,7 @@ async function notify(
                       }),
                   )
                 : []),
-            ...(position === undefined && batch.after === undefined
+            ...(rule.isField && position === undefined && batch.after === undefined
                 ? dropped.map((each) => notice.call("withdraw", notice.target(each)))
                 : []),
         ];
