@@ -32,6 +32,17 @@ const FAILURE_STATUS = 400;
 /** The telemetry attribute with a failure's reason, beside its code in error.type. */
 export const REASON_ATTRIBUTE = "destack.error.reason";
 
+/** The telemetry attribute with the trace a failure's server recorded it in. */
+export const TRACE_ATTRIBUTE = "destack.error.trace";
+
+/** The details of an unexpected failure: the trace its server recorded it in, for operators. */
+export const FailureTrace = schema.object({
+    /** The trace's identifier. */
+    traceId: schema.string(),
+});
+/** The details of an unexpected failure: the trace its server recorded it in, for operators. */
+export type FailureTrace = schema.Infer<typeof FailureTrace>;
+
 /** The domain of failures without a package's reason: HTTP, whose status code is their reason. */
 export const HTTP_DOMAIN = "http";
 
@@ -153,12 +164,15 @@ export const Failure = Object.assign(failureSchema, {
         }
     },
 
-    /** Describe a failure as OpenTelemetry error attributes: its code, reason and message. */
+    /** Describe a failure as OpenTelemetry error attributes, with its trace when it has one. */
     attributes(failure: Failure): Record<string, string> {
+        const trace = FailureTrace.safeParse(failure.data);
+
         return {
             "error.type": failure.code,
             [REASON_ATTRIBUTE]: failure.reason,
             "error.message": failure.message,
+            ...(trace.success ? { [TRACE_ATTRIBUTE]: trace.data.traceId } : {}),
         };
     },
 

@@ -19,6 +19,7 @@ import {
     type CallErrorCode,
     type FamilyError,
     FailureReason,
+    type FailureTrace,
     HTTP_DOMAIN,
 } from "@destack/error";
 import { PartitionRoute, ScopeMove } from "./detail.ts";
@@ -334,7 +335,7 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
         return CallError.http("INTERNAL_SERVER_ERROR", {
             message: "internal server error",
             cause: error,
-            ...(traceId === undefined ? {} : { data: { traceId } }),
+            ...(traceId === undefined ? {} : { data: { traceId } satisfies FailureTrace }),
         });
     }
 
