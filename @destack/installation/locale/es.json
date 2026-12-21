@@ -299,6 +299,11 @@
             "locations": ["src/object/bucket.ts"],
             "translation": ".input {$count :number} .match $count one {{bucket}} * {{buckets}}"
         },
+        "3aywlaxr5omfa": {
+            "source": "Its data stays in this space.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Sus datos se quedan en este espacio."
+        },
         "3cu0h82nrh9gi": {
             "source": "Create upload",
             "context": "action",

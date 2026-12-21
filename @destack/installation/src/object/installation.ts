@@ -504,6 +504,7 @@ export const installation = defineObject(
         delete: method.delete({
             title: t.context("action")`Remove`,
             question: t`Remove ${argument("objects")} from this space?`,
+            description: t`Its data stays in this space.`,
             success: t`${argument("objects")} removed`,
             failure: t`Could not remove ${argument("objects")}`,
             event: t`removed ${argument("objects")}`,
