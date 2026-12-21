@@ -49,19 +49,19 @@ export const railApps = defineScenario({
                 <RailItem aria-label="Home">
                     <Mark variant="tile" />
                 </RailItem>
-                <RailItem aria-label="Tasks" active>
+                <RailItem aria-label="Tasks" active color="blue">
                     <Icon icon="app/tasks" />
                 </RailItem>
-                <RailItem aria-label="Pages">
+                <RailItem aria-label="Pages" color="orange">
                     <Icon icon="app/pages" />
                 </RailItem>
-                <RailItem aria-label="Canvas">
+                <RailItem aria-label="Canvas" color="purple">
                     <Icon icon="app/canvas" />
                 </RailItem>
-                <RailItem aria-label="Calendar">
+                <RailItem aria-label="Calendar" color="red">
                     <Icon icon="app/calendar" />
                 </RailItem>
-                <RailItem aria-label="Money">
+                <RailItem aria-label="Money" color="green">
                     <Icon icon="app/finance" />
                 </RailItem>
             </RailContent>

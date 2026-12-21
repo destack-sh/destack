@@ -30,7 +30,7 @@ import {
 import { present } from "@destack/schema";
 import { swatches } from "@destack/theme/swatch";
 import type { SwatchName } from "@destack/style";
-import { Icon, IconFillContext } from "../icon/index.ts";
+import { Icon } from "../icon/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
 import { BoundaryFailure } from "../boundary/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -79,14 +79,20 @@ const GAP = space[2];
 /** The share of a tile its drawing spans: 22 of a 40 pixel tile, room for the glyph to breathe. */
 const FACE_SHARE = 0.55;
 
-/** The layer over a tile under the pointer, the selected fill over its card. */
-const TILE_HOVER = `linear-gradient(${color.selected}, ${color.selected})`;
+/** The ring around a tile, a hairline in its ring colour. */
+const TILE_RING = `inset 0 0 0 ${stroke.border} var(--destack-rail-ring)`;
 
-/** The ring around a resting tile, a hairline of the border's colour. */
-const TILE_RING = `inset 0 0 0 ${stroke.border} ${color.border}`;
+/** The clear layer over a resting tile, which fades to the selected fill. */
+const TILE_CLEAR = `inset 0 0 0 ${size[3]} transparent`;
+
+/** The layer over a tile under the pointer or shown, the selected fill over its card. */
+const TILE_FILL = `inset 0 0 0 ${size[3]} ${color.selected}`;
+
+/** The colour of the edge around a picture or a filled tile: a dark hairline. */
+const TILE_EDGE_COLOR = "color-mix(in oklab, black 12%, transparent)";
 
 /** The edge of a picture on a tile: a dark hairline around it. */
-const TILE_EDGE = `inset 0 0 0 ${stroke.border} color-mix(in oklab, black 12%, transparent)`;
+const TILE_EDGE = `inset 0 0 0 ${stroke.border} ${TILE_EDGE_COLOR}`;
 
 /** The style of a picture filling a rail tile, such as a space's: its shape and edge. */
 export const railTile = style.create({
@@ -160,19 +166,16 @@ const styles = style.create({
         flexShrink: 0,
         width: size[3],
         height: size[3],
-        // round a resting tile, squaring it under the pointer
-        borderRadius: {
-            default: radius.full,
-            ":hover": { default: null, [media.hover]: radius[5] },
-        },
-        // stand a resting tile on a card above the rail, its glyph in the text's colour
+        // stand a tile as a squircle on a card above the rail, its glyph in the text's colour
+        borderRadius: radius[5],
         backgroundColor: color.card,
-        backgroundImage: {
-            default: null,
-            ":hover": { default: null, [media.hover]: TILE_HOVER },
+        "--destack-rail-ring": color.border,
+        // fade the selected fill in under the pointer
+        boxShadow: {
+            default: `${TILE_RING}, ${TILE_CLEAR}`,
+            ":hover": { default: null, [media.hover]: `${TILE_RING}, ${TILE_FILL}` },
         },
-        boxShadow: TILE_RING,
-        transitionProperty: "background-color, border-radius, color",
+        transitionProperty: "background-color, box-shadow, color",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
         [icons.size]: `calc(${size[3]} * ${FACE_SHARE})`,
@@ -207,10 +210,9 @@ const styles = style.create({
     },
     // fill the tile while shown, its pill its whole height
     shown: {
-        borderRadius: radius[5],
-        backgroundImage: TILE_HOVER,
-        backgroundColor: { default: color.card, [media.forcedColors]: "Highlight" },
-        color: { default: color.foreground, [media.forcedColors]: "HighlightText" },
+        boxShadow: `${TILE_RING}, ${TILE_FILL}`,
+        backgroundColor: { default: null, [media.forcedColors]: "Highlight" },
+        color: { default: null, [media.forcedColors]: "HighlightText" },
         forcedColorAdjust: { default: null, [media.forcedColors]: "none" },
         "::before": {
             blockSize: {
@@ -219,6 +221,12 @@ const styles = style.create({
             },
         },
     },
+    // fill the tile with its app's color, its glyph in the color's label, edged as a picture
+    hue: (solid: string, label: string) => ({
+        backgroundColor: { default: solid, [media.forcedColors]: null },
+        color: { default: label, [media.forcedColors]: null },
+        "--destack-rail-ring": TILE_EDGE_COLOR,
+    }),
     // stand a tile and what sits on its corners, such as its status
     tile: {
         position: "relative",
@@ -450,6 +458,8 @@ export type RailItemProperties = Omit<ButtonProperties, "isIconOnly" | "variant"
     readonly href?: string | undefined;
     /** Whether the place is shown. */
     readonly active?: boolean | undefined;
+    /** The color of the place's app, which fills its tile. */
+    readonly color?: SwatchName | undefined;
     /** How many things there need the person, such as mentions. */
     readonly count?: number | undefined;
     /** How many things there are unread, which the short pill shows. */
@@ -459,7 +469,16 @@ export type RailItemProperties = Omit<ButtonProperties, "isIconOnly" | "variant"
 /** Render a place of a rail as its mark, named in a hint beside the rail and marked while shown. */
 export function RailItem(properties: RailItemProperties): JSX.Element {
     // render a link for an address, else a button
-    const rest = omit(properties, "active", "xstyle", "href", "count", "unread", "children");
+    const rest = omit(
+        properties,
+        "active",
+        "color",
+        "xstyle",
+        "href",
+        "count",
+        "unread",
+        "children",
+    );
     const countId = createUniqueId();
     const isCounted = () => (properties.count ?? 0) > 0;
     const link =
@@ -487,15 +506,18 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                         data-drag-face=""
                         xstyle={[
                             styles.item,
+                            properties.color !== undefined &&
+                                styles.hue(
+                                    swatches[properties.color].solid,
+                                    swatches[properties.color].label,
+                                ),
                             (isCounted() || (properties.unread ?? 0) > 0) && styles.waiting,
                             properties.active === true && styles.shown,
                             properties.xstyle,
                         ]}
                     >
-                        {/* Mark, filled while its item is shown */}
-                        <IconFillContext value={() => properties.active === true}>
-                            {properties.children}
-                        </IconFillContext>
+                        {/* Mark */}
+                        {properties.children}
 
                         {/* Count */}
                         <Show when={isCounted()}>
