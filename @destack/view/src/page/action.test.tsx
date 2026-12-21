@@ -486,8 +486,8 @@ test("offer and find the choices and keys a handler accepts", async () => {
     const [input] = actions.asked(step, day);
     const localization = Localization.of("en", [], { timeZone: "UTC" });
     const direction = present(input, "the direction");
-    const listed = await actions.choices(step, direction, day, "", localization);
-    const found = await actions.choices(step, direction, day, "do", localization);
+    const listed = await actions.choices(step, direction, day, {}, "", localization);
+    const found = await actions.choices(step, direction, day, {}, "do", localization);
     const pressed = [pressOn(day, "u"), pressOn(day, "l")];
     await Promise.resolve();
 
@@ -1715,6 +1715,7 @@ test("offer the next states", async () => {
         setter,
         input,
         part,
+        {},
         "",
         Localization.of("en", [], { timeZone: "UTC" }),
     );

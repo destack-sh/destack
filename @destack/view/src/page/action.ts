@@ -991,16 +991,17 @@ export class ActionRegistry {
         );
     }
 
-    /** List the values a person picks an input from, as a task of the page. */
+    /** List the values a person picks an input from, narrowed by the values given. */
     choices(
         action: Action,
         input: ActionInput,
         element: Element | null,
+        given: JsonObject,
         text: string,
         localization: Localization,
     ): Promise<readonly Choice[]> {
         // list them at once off a page, else as a task the page waits on
-        const list = () => this.#choices(action, input, element, text, localization);
+        const list = () => this.#choices(action, input, element, given, text, localization);
         const environment = this.#environment;
 
         return environment === undefined ? list() : environment.scheduler.task(list);
@@ -1011,6 +1012,7 @@ export class ActionRegistry {
         action: Action,
         input: ActionInput,
         element: Element | null,
+        given: JsonObject,
         text: string,
         localization: Localization,
     ): Promise<readonly Choice[]> {
@@ -1019,10 +1021,10 @@ export class ActionRegistry {
         const handled = handling?.handler.choices?.(input.name, element) ?? [];
         const taken = input.type;
 
-        // search the objects in the scope of the one the action is on, such as a task's assignee
+        // search the objects in the action's scope by the given values
         if (handled.length === 0 && taken.kind === "object" && taken.under === undefined) {
-            const where = await this.where(action, input, element, {});
             const scope = this.#scopeAt(action, element);
+            const where = await this.where(action, input, element, given);
 
             return this.search({ ...taken, where }, text, scope, localization);
         }
@@ -1350,6 +1352,9 @@ export class ActionRegistry {
         if (client === undefined) {
             return [];
         }
+
+        // read the page's context before the search waits
+        const context = client.$context();
         await client.$declare(types === "any" ? [] : types);
         const live = client.$search(text, {
             ...(types === "any" ? {} : { types: types.map((type) => client.$type(type)) }),
@@ -1357,7 +1362,6 @@ export class ActionRegistry {
             limit: CHOICES,
         });
         const { hits } = await this.#read(live, client.$source.connection);
-        const context = client.$context();
 
         return hits.map((hit) =>
             Choice.hit(client.$type(hit.reference), hit, context, localization),

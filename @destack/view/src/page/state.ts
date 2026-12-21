@@ -113,7 +113,10 @@ export function useAction<Inputs extends ActionInputs>(
                 return [];
             }
 
-            return actions.choices(own.action, own.input, own.element, text, locale());
+            // narrow them by the values given
+            const given = JsonValue.object(own.given ?? {});
+
+            return actions.choices(own.action, own.input, own.element, given, text, locale());
         },
         { equals: (one, other) => Choice.reuse(one, other) === one },
     );
