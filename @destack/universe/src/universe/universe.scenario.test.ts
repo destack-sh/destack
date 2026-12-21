@@ -411,7 +411,6 @@ test("redirect an object permalink for a person who may list its space", async (
         machine: machine.id,
     });
     await florian.client(objectPackage).relationship.create({
-        scope: florian.account,
         object: space.reference(florian.account, spaceId),
         relation: "guest",
         subject: ada.subject,
