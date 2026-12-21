@@ -80,7 +80,7 @@ test("list live sockets and their sessions", async () => {
     // let a viewer read the space's sockets through a role
     const person = await fixture.universe.signIn("viewer@example.com");
     const viewer = person.subject;
-    await fixture.role("viewer", [socket.permission("read")], [viewer]);
+    await fixture.role("socket reader", [socket.permission("read")], [viewer]);
 
     // open a tab of the owner and one of the viewer
     const visitor = schema
