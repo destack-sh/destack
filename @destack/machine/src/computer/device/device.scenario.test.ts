@@ -163,7 +163,7 @@ test("read the owner's home through the device", async () => {
         addressed: (await locate(world.owner.home)).address,
         unplaced: await refusal(locate(NOWHERE_SPACE)),
     }).toEqual({
-        // the installation type first, then the types it refers to
+        // the installation type first, then the types it refers to with their packages' types
         described: [
             "installation",
             "installation-revision",
@@ -173,6 +173,11 @@ test("read the owner's home through the device", async () => {
             "region",
             "organization",
             "user",
+            "agent",
+            "group",
+            "machine",
+            "key",
+            "client",
         ],
         forwarded: ["installation", "installation-revision"],
         nowhere: [
