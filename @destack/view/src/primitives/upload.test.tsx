@@ -1,12 +1,29 @@
 import { afterEach, expect, test, vi } from "@destack/test";
 import { createRoot, flush } from "solid-js";
-import { createDropzone, createFilePicker, dropzone, fileUploader } from "./upload.ts";
-import { wait } from "../test/dom.ts";
+import {
+    createDropzone,
+    createFilePicker,
+    dropzone,
+    fileUploader,
+    type FilePickerOptions,
+} from "./upload.ts";
+import { createPageRoot, wait } from "../test/dom.ts";
+import { testWorld } from "../test/browser.ts";
 
 afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
 });
+
+/** Make a file picker in a page's root. */
+function pickerOf(options: FilePickerOptions): ReturnType<typeof createFilePicker> & {
+    dispose: () => void;
+} {
+    return createPageRoot(
+        (disposeRoot) => ({ ...createFilePicker(options), dispose: disposeRoot }),
+        testWorld().tab,
+    );
+}
 
 /** Make a file. */
 function file(name = "picture.png"): File {
@@ -89,10 +106,7 @@ test("open a file picker", async () => {
     // open the picker and catch the input it clicks
     const clicked = catchClicks();
     const received: string[][] = [];
-    const picker = createRoot((disposeRoot) => ({
-        ...createFilePicker({ multiple: true, accept: "image/*" }),
-        dispose: disposeRoot,
-    }));
+    const picker = pickerOf({ multiple: true, accept: "image/*" });
     picker.selectFiles(async (files) => {
         received.push(files.map((item) => item.name));
     });
@@ -134,7 +148,7 @@ test("open a file picker", async () => {
 test("record picker progress", async () => {
     const clicked = catchClicks();
     let finish: (() => void) | undefined;
-    const picker = createRoot((disposeRoot) => ({ ...createFilePicker(), dispose: disposeRoot }));
+    const picker = pickerOf({});
     picker.selectFiles(
         () =>
             new Promise<void>((_resolve, reject) => {
@@ -144,6 +158,7 @@ test("record picker progress", async () => {
     if (clicked.input !== undefined) {
         choose(clicked.input, fileList(file()));
     }
+    await Promise.resolve();
     flush();
     const during = picker.isLoading();
     finish?.();
@@ -163,10 +178,7 @@ test("revoke object URLs", async () => {
     vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => {
         revoked.push(url);
     });
-    const picker = createRoot((disposeRoot) => ({
-        ...createFilePicker({ multiple: true }),
-        dispose: disposeRoot,
-    }));
+    const picker = pickerOf({ multiple: true });
     picker.selectFiles();
     if (clicked.input !== undefined) {
         choose(clicked.input, fileList(file("first.png"), file("second.png")));
