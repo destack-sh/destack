@@ -3,7 +3,7 @@ import { ObjectError } from "@destack/object";
 import { expect, test } from "@destack/test";
 import { ViewMountContext } from "@destack/view";
 import { framedMount, render, testBrowser } from "@destack/view/test";
-import { ViewErrored, ViewLoading } from "./index.ts";
+import { ViewErrored, ViewLoading, ViewStateRoot } from "./index.ts";
 
 /** Draw a failure's state with a retry that counts its calls. */
 function draw(failure: Failure): { readonly container: HTMLElement; readonly retries: number[] } {
@@ -138,4 +138,20 @@ test("hold the place while loading", () => {
     const { container } = render(() => <ViewLoading />);
 
     expect(container.firstElementChild?.getAttribute("aria-busy")).toBe("true");
+});
+
+test("draw a page-wide failure that reaches the root", () => {
+    // end the session below the kit's root
+    const ended = Failure.http("UNAUTHORIZED", "authentication required: the session ended");
+    const Failing = () => {
+        throw Failure.error(ended);
+    };
+    const shown = render(() => (
+        <ViewStateRoot>
+            <Failing />
+        </ViewStateRoot>
+    )).container.textContent;
+
+    // expect the same text as the state drawn alone
+    expect(shown).toEqual(draw(ended).container.textContent);
 });

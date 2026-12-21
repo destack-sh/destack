@@ -11,6 +11,7 @@ import {
     useEnvironment,
     useLocale,
     useMount,
+    ViewBoundary,
     ViewErroredContext,
     ViewLoadingContext,
 } from "@destack/view";
@@ -158,11 +159,13 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
     );
 }
 
-/** Draw the kit's wait and failure parts for every view below. */
+/** Draw the kit's wait and failure parts for every view below, and a failure that reaches it. */
 export function ViewStateRoot(properties: { readonly children: JSX.Element }): JSX.Element {
     return (
         <ViewLoadingContext value={ViewLoading}>
-            <ViewErroredContext value={ViewErrored}>{properties.children}</ViewErroredContext>
+            <ViewErroredContext value={ViewErrored}>
+                <ViewBoundary>{properties.children}</ViewBoundary>
+            </ViewErroredContext>
         </ViewLoadingContext>
     );
 }
