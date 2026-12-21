@@ -97,7 +97,7 @@ export const space = defineObject(
             /** The least risk a resource plan waits for approval at. */
             approval: field
                 .enum(RISKS)
-                .default("backward-incompatible")
+                .default("destructive")
                 .labeled(t.context("label")`approval`),
             /** The packages the space installs at its creation, Home among them. */
             installations: field.json(Installations),
