@@ -188,9 +188,11 @@ export const Localization = {
             (options?: Intl.NumberFormatOptions) => new Intl.NumberFormat(tag, options),
         );
         const parsers = cached((options?: NumberFormat) => new NumberParser(tag, options));
+        // format dates by the time zone's region, unless the tag has one
+        const regional = Locale.regional(tag, timeZone);
         const dates = cached(
             (options?: Intl.DateTimeFormatOptions) =>
-                new Intl.DateTimeFormat(tag, { timeZone, ...options }),
+                new Intl.DateTimeFormat(regional, { timeZone, ...options }),
         );
         const lists = cached(
             (options?: Intl.ListFormatOptions) => new Intl.ListFormat(tag, options),
@@ -264,7 +266,7 @@ export const Localization = {
         return {
             tag,
             direction: runs,
-            week: Locale.week(tag),
+            week: Locale.week(regional),
             timeZone,
             render: (message, ...[supplied]) =>
                 // show a person's text as written, and capitalize a phrase that starts a message

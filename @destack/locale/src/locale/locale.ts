@@ -1,4 +1,4 @@
-import { schema, type Weekday, type Week } from "@destack/schema";
+import { schema, TimeZone, type Weekday, type Week } from "@destack/schema";
 import {
     FIRST_DAYS,
     MINIMAL_DAYS,
@@ -106,6 +106,16 @@ export const Locale = {
             weekend: of(WEEKENDS) ?? WORLD_WEEKEND,
             minimalDays: of(MINIMAL_DAYS) ?? WORLD_MINIMAL_DAYS,
         };
+    },
+
+    /** Give a tag without a region the region of a time zone, for its dates and week. */
+    regional(tag: LocaleTag, zone: TimeZone): LocaleTag {
+        const locale = new Intl.Locale(tag);
+        const region = TimeZone.country(zone);
+
+        return locale.region !== undefined || region === undefined
+            ? tag
+            : new Intl.Locale(tag, { region }).toString();
     },
 
     /** Read the direction a locale writes in from the script it most likely uses. */

@@ -72,3 +72,28 @@ test("read the locale's week", () => {
         "en-US-u-fw-mon": { firstDay: 1, weekend: [6, 7], minimalDays: 1 },
     });
 });
+
+test("give a tag the region of its time zone", () => {
+    // give tags without a region the zone's region
+    expect([
+        Locale.regional("en", "Europe/Zurich"),
+        Locale.regional("de", "America/New_York"),
+        Locale.regional("en-GB", "Europe/Zurich"),
+        Locale.regional("en", "UTC"),
+    ]).toEqual(["en-CH", "de-US", "en-GB", "en"]);
+});
+
+test("format dates by the time zone's region", () => {
+    // read a morning time in Zurich and New York, both in English
+    const at = Date.UTC(2026, 11, 21, 8, 38);
+    const time = (zone: string) =>
+        Localization.of("en", [], { timeZone: zone }).date(at, { timeStyle: "short" });
+
+    // read New York's twelve hours as the runtime writes en-US, its space included
+    const american = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/New_York",
+        timeStyle: "short",
+    }).format(at);
+
+    expect([time("Europe/Zurich"), time("America/New_York")]).toEqual(["09:38", american]);
+});
