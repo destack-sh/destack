@@ -517,7 +517,7 @@ function ActiveEmoji(properties: {
             when={properties.entry}
             fallback={
                 <span {...style.attrs(styles.words, styles.placeholder)}>
-                    {locale().render(t`Pick an emoji…`)}
+                    {locale().render(t.context("label")`Pick an emoji`)}
                 </span>
             }
         >

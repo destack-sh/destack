@@ -120,7 +120,7 @@ export const closePane = defineAction({
 /** Keep panes open once their last tab leaves, or close them. */
 export const keepEmptyPanes = defineAction({
     name: "pane.keepEmpty",
-    title: t`Keep empty panes`,
+    title: t`Show empty panes`,
     icon: "square-dashed",
     category: t.context("title")`Panes`,
     input: { pane: currentPane.exactOptional() },

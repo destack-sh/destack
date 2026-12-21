@@ -445,7 +445,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         // show the block hint on the caret's empty paragraph
         else if (block.type === "paragraph" && isFocused() && caret() === block.key) {
             return editor.kinds.length > 0
-                ? locale().render(t.context("label")`Type / for blocks`)
+                ? locale().render(t.context("label")`Write, or type / for blocks`)
                 : undefined;
         }
 

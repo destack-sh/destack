@@ -134,7 +134,7 @@ const TOGGLE_PROPERTIES = {
     isIconOnly: field
         .boolean()
         .labeled(t.context("label")`icon only`)
-        .described(t`Shows only the icon, square, named by its label for assistive technology.`)
+        .described(t`Shows only the icon, and screen readers read its label.`)
         .default(false),
 };
 

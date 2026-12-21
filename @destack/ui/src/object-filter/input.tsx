@@ -177,7 +177,7 @@ export function ObjectFilterInput(properties: ObjectFilterInputProperties): JSX.
                         {/* Field */}
                         <AutocompleteInput
                             aria-label={label()}
-                            placeholder={locale().render(t.context("label")`Search…`)}
+                            placeholder={locale().render(t.context("label")`Search`)}
                             {...omit(properties, "xstyle")}
                             type="text"
                             variant="plain"

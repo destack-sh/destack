@@ -386,9 +386,9 @@ test("show placeholders on empty lines", () => {
     input(content, "insertParagraph");
 
     expect([empty, heading, placeholders(content)]).toEqual([
-        ["Write, or type / for blocks…"],
+        ["Write, or type / for blocks"],
         ["Heading \u20681\u2069"],
-        ["Type / for blocks"],
+        ["Write, or type / for blocks"],
     ]);
 });
 

@@ -145,7 +145,7 @@ export function ChoiceInput(
                         placeholder={
                             mixedOf(properties.mixed, locale) ??
                             (properties.required === true
-                                ? locale().render(t.context("option")`Choose…`)
+                                ? locale().render(t.context("label")`Choose`)
                                 : undefined)
                         }
                         onValueChange={choose}
@@ -157,7 +157,7 @@ export function ChoiceInput(
                             {/* None, where a form takes an empty value */}
                             <Show when={properties.required !== true}>
                                 <SelectItem value="">
-                                    {locale().render(t.context("option")`Choose…`)}
+                                    {locale().render(t.context("option")`None`)}
                                 </SelectItem>
                             </Show>
                             <For each={properties.choices}>

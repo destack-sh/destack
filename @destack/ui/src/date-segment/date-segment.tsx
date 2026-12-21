@@ -62,7 +62,7 @@ export const SEGMENT_FIELD_PROPERTIES = {
     readOnly: field
         .boolean()
         .labeled(t.context("label")`read only`)
-        .described(t`Shows the value, its segments in reach of the keys but unchanged.`)
+        .described(t`Shows the value, its segments reachable by keyboard but read-only.`)
         .default(false),
 };
 
@@ -210,7 +210,7 @@ export interface DateSegmentFieldProperties<Value>
     readonly max?: Value | undefined;
     /** Whether the field takes no input. */
     readonly disabled?: boolean | undefined;
-    /** Whether the value is shown alone, its segments in reach of the keys. */
+    /** Whether the value is read-only, its segments reachable by keyboard. */
     readonly readOnly?: boolean | undefined;
     /** The StyleX styles applied after the field's styles. */
     readonly xstyle?: style.Styles;

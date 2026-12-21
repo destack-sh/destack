@@ -115,7 +115,7 @@ export function SizeInput(properties: InputProperties<Size>): JSX.Element {
                 <Toggle
                     size="sm"
                     isIconOnly
-                    aria-label={locale().render(t.context("label")`Keep ratio`)}
+                    aria-label={locale().render(t.context("label")`Lock ratio`)}
                     disabled={properties.disabled}
                     pressed={isLocked()}
                     onPressedChange={setLocked}

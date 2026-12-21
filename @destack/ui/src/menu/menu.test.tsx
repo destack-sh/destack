@@ -183,7 +183,7 @@ test("filter items by a search and run the highlighted one", () => {
         second: "Paste",
         all: ["Copy", "Paste", "Move to", "Delete", ""],
         searched: ["Paste"],
-        empty: ["No results."],
+        empty: ["No results"],
         chosen: ["Paste"],
     });
 });

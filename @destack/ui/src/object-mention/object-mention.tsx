@@ -102,7 +102,7 @@ export function ObjectMentionMenu(properties: {
     const offer = (choice: Choice) => {
         // name the person without access
         const subject = Subject.parse(choice.value);
-        const title = locale().render(t.context("title")`${argument("name")} can't see this`, {
+        const title = locale().render(t.context("title")`${argument("name")} cannot see this`, {
             name: choice.title,
         });
 

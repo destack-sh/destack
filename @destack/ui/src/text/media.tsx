@@ -592,7 +592,7 @@ function TextEmbedCaption(properties: {
             }}
             {...style.attrs(styles.captionInput)}
             value={stored()}
-            placeholder={locale().render(t.context("label")`Add a caption…`)}
+            placeholder={locale().render(t.context("label")`Add a caption`)}
             aria-label={locale().render(t.context("label")`Caption`)}
             onBlur={(event) => {
                 commit(event.currentTarget);

@@ -52,11 +52,11 @@ const POPOVER_CONTENT_PROPERTIES = {
         .enum({
             fixed: {
                 title: t.context("option")`Fixed`,
-                description: t`As wide as a form, whatever it holds.`,
+                description: t`As wide as a form.`,
             },
             fit: {
                 title: t.context("option")`Fit`,
-                description: t`As wide as what it holds, such as a few controls.`,
+                description: t`As wide as its content.`,
             },
             wide: {
                 title: t.context("option")`Wide`,
@@ -64,7 +64,7 @@ const POPOVER_CONTENT_PROPERTIES = {
             },
         })
         .labeled(t.context("label")`width`)
-        .described(t`Whether the popover keeps a form's width or fits what it holds.`)
+        .described(t`Whether the popover takes a form's width or fits its content.`)
         .default("fixed"),
     popover: field
         .enum({

@@ -581,7 +581,7 @@ export function FieldConflict(properties: FieldConflictProperties): JSX.Element 
                                     {locale().render(t.context("action")`Use this`)}
                                 </Button>
                                 <Button size="sm" variant="ghost" onClick={() => value?.keep()}>
-                                    {locale().render(t.context("action")`Keep mine`)}
+                                    {locale().render(t.context("action")`Use mine`)}
                                 </Button>
                             </>
                         );

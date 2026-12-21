@@ -62,7 +62,7 @@ export function RichTextInput(properties: ValueInputProperties): JSX.Element {
             <TextEditorContent
                 aria-label={properties["aria-label"]}
                 placeholder={
-                    mixedOf(properties.mixed, locale) ?? locale().render(t.context("label")`Write…`)
+                    mixedOf(properties.mixed, locale) ?? locale().render(t.context("label")`Write`)
                 }
                 xstyle={styles.text}
             />

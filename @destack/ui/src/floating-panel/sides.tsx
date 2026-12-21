@@ -70,7 +70,7 @@ export function FrameSides(properties: {
     return <For each={FRAME_SIDES}>{(side) => <Side frame={properties.frame} side={side} />}</For>;
 }
 
-/** Render a side or a corner of a frame, the last corner in reach of the keys. */
+/** Render a side or a corner of a frame, the last corner reachable by keyboard. */
 function Side(properties: {
     /** The frame. */
     readonly frame: Frame;

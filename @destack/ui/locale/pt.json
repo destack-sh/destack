@@ -70,11 +70,6 @@
             "locations": ["src/paint-picker/paint-picker.tsx"],
             "translation": "OKLCH, matiz mais longo"
         },
-        "11a0ohtgsnkaq": {
-            "source": "Type a title…",
-            "locations": ["src/board/board.tsx"],
-            "translation": "Digite um título…"
-        },
         "11d2vue4mt0fs": {
             "source": "{$p0}, up to {$p1}",
             "locations": ["src/file-item/limits.ts"],
@@ -132,12 +127,6 @@
             "source": "The shape of the frame, a circle as of a profile picture.",
             "locations": ["src/cropper/cropper.tsx"],
             "translation": "A forma da moldura, um círculo como numa foto de perfil."
-        },
-        "128ul8i7k2ood": {
-            "source": "Type / for blocks",
-            "context": "label",
-            "locations": ["src/text-editor/text-editor.tsx"],
-            "translation": "Digite / para blocos"
         },
         "12bbieaiqma8t": {
             "source": "Repeat forever",
@@ -606,12 +595,6 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Faixas"
         },
-        "1atqpkxdgk5zx": {
-            "source": "Add a description…",
-            "context": "label",
-            "locations": ["src/object-header/object-header.tsx"],
-            "translation": "Adicionar uma descrição…"
-        },
         "1atz3khqvfevk": {
             "source": "Frame",
             "context": "title",
@@ -630,17 +613,17 @@
             "locations": ["src/value-field/filter.tsx"],
             "translation": "Adicionar filtro"
         },
-        "1ayg5gz3ug2ox": {
-            "source": "Keep ratio",
-            "context": "label",
-            "locations": ["src/value-field/size.tsx"],
-            "translation": "Manter proporção"
-        },
         "1b0s446xpoqj7": {
             "source": "Fonts",
             "context": "title",
             "locations": ["src/value-field/font.tsx"],
             "translation": "Tipos de letra"
+        },
+        "1b33zyrewmbz": {
+            "source": "Pick an emoji",
+            "context": "label",
+            "locations": ["src/emoji-picker/emoji-picker.tsx"],
+            "translation": "Escolher um emoji"
         },
         "1b4mmk4ecc86b": {
             "source": "Move to…",
@@ -792,12 +775,6 @@
             "source": "Z to A",
             "locations": ["src/sort/state.ts"],
             "translation": "De Z a A"
-        },
-        "1dd22iqudnfr6": {
-            "source": "Choose…",
-            "context": "label",
-            "locations": ["src/object-filter/object-filter.tsx", "src/value-field/found.tsx"],
-            "translation": "Escolher…"
         },
         "1dfg4o5lqif5x": {
             "source": "Percent",
@@ -1255,6 +1232,16 @@
             "locations": ["src/radio-group/radio-group.tsx"],
             "translation": "Pede um botão de opção marcado antes de o formulário ser enviado."
         },
+        "1l7hw6t5st7aq": {
+            "source": "Choose",
+            "context": "label",
+            "locations": [
+                "src/object-filter/object-filter.tsx",
+                "src/value-field/found.tsx",
+                "src/value-field/input.tsx"
+            ],
+            "translation": "Escolher"
+        },
         "1l8cppx8wx0e0": {
             "source": "Bottom",
             "context": "label",
@@ -1286,6 +1273,7 @@
             "source": "Title",
             "context": "label",
             "locations": [
+                "src/board/board.tsx",
                 "src/object-filter/object-filter.scenario.tsx",
                 "src/object-properties/object-properties.tsx",
                 "src/sort/sort.scenario.tsx"
@@ -1301,11 +1289,6 @@
             "source": "Shows the text, which a person cannot change.",
             "locations": ["src/editable/editable.tsx"],
             "translation": "Mostra o texto, que ninguém pode mudar."
-        },
-        "1lv76gfsepjuw": {
-            "source": "Shows only the icon, square, named by its label for assistive technology.",
-            "locations": ["src/button/button.tsx", "src/toggle/toggle.tsx"],
-            "translation": "Mostra só o ícone, quadrado, nomeado pelo seu rótulo para tecnologias de apoio."
         },
         "1lxrq2z13tvp7": {
             "source": "A pane above this one",
@@ -1390,6 +1373,16 @@
             ],
             "translation": "Centro"
         },
+        "1mzp5ujhyzrio": {
+            "source": "Shows the value, its segments reachable by keyboard but read-only.",
+            "locations": ["src/date-segment/date-segment.tsx"],
+            "translation": "Mostra o valor, com os segmentos acessíveis pelo teclado, mas só para leitura."
+        },
+        "1n08de8mte8yt": {
+            "source": "As wide as its content.",
+            "locations": ["src/popover/popover.tsx"],
+            "translation": "Tão largo quanto o conteúdo."
+        },
         "1n4g0x1s24ha2": {
             "source": "Nothing matches the filter.",
             "locations": ["src/object-layout/status.tsx"],
@@ -1436,6 +1429,12 @@
             "locations": ["src/paint-picker/paint-picker.tsx", "src/value-field/filter.tsx"],
             "translation": "Ângulo"
         },
+        "1ncmds2e0zzpm": {
+            "source": "Write",
+            "context": "label",
+            "locations": ["src/value-field/rich.tsx"],
+            "translation": "Escrever"
+        },
         "1neahrhidwhae": {
             "source": "Asks for a value before its form submits.",
             "locations": ["src/input/input.tsx"],
@@ -1463,11 +1462,6 @@
             "locations": ["src/value-field/size.tsx"],
             "translation": "Dimensionamento"
         },
-        "1nxpq9hlo91r3": {
-            "source": "Shows the value, its segments in reach of the keys but unchanged.",
-            "locations": ["src/date-segment/date-segment.tsx"],
-            "translation": "Mostra o valor, com os segmentos ao alcance das teclas mas inalterados."
-        },
         "1o5ph3cr1xhi5": {
             "source": "Go to the previous page",
             "locations": ["src/pagination/pagination.tsx"],
@@ -1493,12 +1487,6 @@
                 "src/object-table/object-table.scenario.tsx"
             ],
             "translation": "etapa"
-        },
-        "1odlyxu5lll5f": {
-            "source": "Choose…",
-            "context": "option",
-            "locations": ["src/value-field/input.tsx"],
-            "translation": "Escolher…"
         },
         "1odsh6r13c8fz": {
             "source": "Normal",
@@ -1546,23 +1534,6 @@
             "locations": ["src/color-swatch-picker/color-swatch-picker.tsx"],
             "translation": "As amostras de cada linha, que as setas para cima e para baixo percorrem."
         },
-        "1owuzdn5o99j4": {
-            "source": "No results.",
-            "context": "title",
-            "locations": [
-                "src/action/action-dialog.tsx",
-                "src/action/shortcut-dialog.tsx",
-                "src/list-box/typeahead.tsx",
-                "src/object-filter/object-filter.tsx",
-                "src/object-picker/object-picker.tsx",
-                "src/palette/palette.tsx",
-                "src/sort/sort.tsx",
-                "src/value-field/found.tsx",
-                "src/value-field/keybindings.tsx",
-                "src/value-field/money.tsx"
-            ],
-            "translation": "Nenhum resultado."
-        },
         "1oxgxsqjbvmxe": {
             "source": [
                 ".input {$p0 :number}",
@@ -1607,6 +1578,12 @@
             "locations": ["src/action/shortcut-dialog.tsx", "src/value-field/keybindings.tsx"],
             "translation": "Buscar atalhos"
         },
+        "1pyak4cmhl0i6": {
+            "source": "Filter by",
+            "context": "label",
+            "locations": ["src/object-filter/object-filter.tsx"],
+            "translation": "Filtrar por"
+        },
         "1q1h0z5b0ddz2": {
             "source": "Travel and places",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
@@ -1623,6 +1600,11 @@
             "context": "label",
             "locations": ["src/value-field/tags.tsx"],
             "translation": "Nova etiqueta"
+        },
+        "1q7y91mha5ixw": {
+            "source": "A quieter action on a busy screen.",
+            "locations": ["src/button/button.tsx"],
+            "translation": "Uma ação mais discreta em uma tela cheia."
         },
         "1q88r6sa0gv5z": {
             "source": "Columns",
@@ -2086,6 +2068,12 @@
             "locations": ["src/calendar/calendar.tsx"],
             "translation": "Numera cada semana numa coluna, segundo a ISO 8601."
         },
+        "1x03rauujczsq": {
+            "source": "Pick an icon",
+            "context": "label",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Escolher um ícone"
+        },
         "1x44gs3o6kfti": {
             "source": "Reset {$p0}",
             "context": "action",
@@ -2096,12 +2084,6 @@
             "source": "Cannot play this.",
             "locations": ["src/player/player.tsx"],
             "translation": "Não é possível reproduzir isto."
-        },
-        "1xdrej6vqh6ng": {
-            "source": "No fonts.",
-            "context": "title",
-            "locations": ["src/value-field/font.tsx"],
-            "translation": "Nenhum tipo de letra."
         },
         "1xeuk9osoysrm": {
             "source": "Skin tone",
@@ -2164,11 +2146,6 @@
             "source": "Times in {$p0}",
             "locations": ["src/event-calendar/availability.ts"],
             "translation": "Horários em {$p0}"
-        },
-        "1yrfbmrkqfx49": {
-            "source": "A quieter action on a busy surface.",
-            "locations": ["src/button/button.tsx"],
-            "translation": "Uma ação mais discreta numa superfície cheia."
         },
         "1yrhagg32cb5q": {
             "source": "Upload",
@@ -2305,11 +2282,6 @@
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "dimensionamento"
         },
-        "20yvs55362ard": {
-            "source": "As wide as what it holds, such as a few controls.",
-            "locations": ["src/popover/popover.tsx"],
-            "translation": "Tão largo como o seu conteúdo, como alguns controlos."
-        },
         "210bk4hmrhv7u": {
             "source": "Refuses changes where the timing cannot change now.",
             "locations": ["src/timing-field/timing-field.tsx"],
@@ -2320,6 +2292,12 @@
             "context": "label",
             "locations": ["src/cluster/cluster.tsx"],
             "translation": "justificar"
+        },
+        "21aez18cf5m49": {
+            "source": "Search fonts",
+            "context": "label",
+            "locations": ["src/value-field/font.tsx"],
+            "translation": "Pesquisar fontes"
         },
         "21e227u7st40k": {
             "source": "Horizontal",
@@ -2341,12 +2319,6 @@
             "source": "Shows the number, which a person cannot change.",
             "locations": ["src/number-field/number-field.tsx"],
             "translation": "Mostra o número, que ninguém pode mudar."
-        },
-        "21plrsdze4425": {
-            "source": "Search tokens…",
-            "context": "label",
-            "locations": ["src/value-field/bindable.tsx"],
-            "translation": "Pesquisar tokens…"
         },
         "21uc1khhwt22r": {
             "source": "Whether the hours count to 12 beside a day period or to 23, the language's by default.",
@@ -2508,6 +2480,12 @@
             "locations": ["src/toggle/toggle.tsx"],
             "translation": "Segmentado"
         },
+        "23jyqblqj2jwv": {
+            "source": "Write, or type / for blocks",
+            "context": "label",
+            "locations": ["src/text-editor/text-editor.tsx"],
+            "translation": "Escreva, ou digite / para blocos"
+        },
         "23mkk5h0cr7w9": {
             "source": "Work that went well.",
             "locations": ["src/alert/alert.tsx"],
@@ -2534,6 +2512,12 @@
             "source": "Shows a spinner in place of the label while its action runs.",
             "locations": ["src/button/button.tsx"],
             "translation": "Mostra um indicador de carregamento no lugar do rótulo enquanto a ação decorre."
+        },
+        "24hdpzgmivkl2": {
+            "source": "Press keys",
+            "context": "label",
+            "locations": ["src/value-field/shortcut.tsx"],
+            "translation": "Pressione as teclas"
         },
         "24jzugj39mqt": {
             "source": "Next slide",
@@ -2569,12 +2553,6 @@
             "locations": ["src/calendar/calendar.tsx"],
             "translation": "Como se lê a legenda de cada mês."
         },
-        "250neue5x5c29": {
-            "source": "Search…",
-            "context": "label",
-            "locations": ["src/object-filter/input.tsx", "src/object-picker/object-picker.tsx"],
-            "translation": "Pesquisar…"
-        },
         "25255rhd3ci7o": {
             "source": "Verify for good",
             "context": "action",
@@ -2596,6 +2574,11 @@
             "source": "The space between the stacked elements.",
             "locations": ["src/stack/stack.tsx"],
             "translation": "O espaço entre os elementos empilhados."
+        },
+        "25gm1i5jk4sr3": {
+            "source": "Whether the popover takes a form's width or fits its content.",
+            "locations": ["src/popover/popover.tsx"],
+            "translation": "Se o popover usa a largura de um formulário ou se ajusta ao conteúdo."
         },
         "25q6jgv50f9cp": {
             "source": "precision",
@@ -2805,12 +2788,6 @@
             ],
             "translation": "Anterior"
         },
-        "285idds9cvgym": {
-            "source": "Search or filter…",
-            "context": "label",
-            "locations": ["src/object-filter/object-filter.tsx"],
-            "translation": "Pesquisar ou filtrar…"
-        },
         "289jmfw9fpgco": {
             "source": "First control point",
             "context": "label",
@@ -2991,6 +2968,12 @@
             "locations": ["src/object-layout/status.tsx"],
             "translation": "Sem resultados"
         },
+        "2anyv3o9jg7pf": {
+            "source": "Lock ratio",
+            "context": "label",
+            "locations": ["src/value-field/size.tsx"],
+            "translation": "Travar proporção"
+        },
         "2ao18ezrv47q9": {
             "source": "The hint the field shows while it is empty.",
             "locations": ["src/input/input.tsx"],
@@ -3028,11 +3011,6 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "escuro"
-        },
-        "2aulprzc8o6cy": {
-            "source": "Paste or type a link…",
-            "locations": ["src/text-editor/bubble.tsx"],
-            "translation": "Cole ou digite um link…"
         },
         "2aypf0pi8xcm4": {
             "source": "Block end",
@@ -3255,11 +3233,6 @@
             "locations": ["src/timeline/bar.tsx"],
             "translation": "O lado da barra em que fica."
         },
-        "2dxonqbpjvrhh": {
-            "source": "The hint the select shows until a choice is made.",
-            "locations": ["src/select/select.tsx"],
-            "translation": "A dica que o seletor mostra até se escolher algo."
-        },
         "2e0orxuly9x7y": {
             "source": "invalid",
             "context": "label",
@@ -3276,11 +3249,6 @@
             "context": "label",
             "locations": ["src/code-block/code-block.tsx"],
             "translation": "excesso"
-        },
-        "2ef5fbq72aiyb": {
-            "source": "Whether the popover keeps a form's width or fits what it holds.",
-            "locations": ["src/popover/popover.tsx"],
-            "translation": "Se o popover mantém a largura de um formulário ou se ajusta ao conteúdo."
         },
         "2eg6cs81p78qs": {
             "source": "Forward 10 seconds",
@@ -3314,6 +3282,11 @@
                 "src/input/input.tsx"
             ],
             "translation": "Simples"
+        },
+        "2f2urw24sqeq4": {
+            "source": "Shows only the icon, and screen readers read its label.",
+            "locations": ["src/button/button.tsx", "src/toggle/toggle.tsx"],
+            "translation": "Mostra só o ícone, e os leitores de tela leem o rótulo."
         },
         "2f4223vgugthf": {
             "source": "Saturation",
@@ -3440,6 +3413,12 @@
             "locations": ["src/drag/drag.ts"],
             "translation": "{$p0} solto na posição {$p1} de {$p2} em {$p3}."
         },
+        "2gwyvpfgu4rss": {
+            "source": "Sort by",
+            "context": "label",
+            "locations": ["src/sort/sort.tsx"],
+            "translation": "Ordenar por"
+        },
         "2h28anq1jsp83": {
             "source": "Indent",
             "context": "action",
@@ -3520,12 +3499,6 @@
             "context": "option",
             "locations": ["src/diff/diff.tsx"],
             "translation": "Unificado"
-        },
-        "2hznltjx97of2": {
-            "source": "Filter by…",
-            "context": "label",
-            "locations": ["src/object-filter/object-filter.tsx"],
-            "translation": "Filtrar por…"
         },
         "2i0tviouidp9r": {
             "source": "title",
@@ -3644,12 +3617,6 @@
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Duplicar coluna"
         },
-        "2jsz5afppgcu0": {
-            "source": "Sort by…",
-            "context": "label",
-            "locations": ["src/sort/sort.tsx"],
-            "translation": "Ordenar por…"
-        },
         "2jyc1zyeuflue": {
             "source": "placement",
             "context": "label",
@@ -3758,6 +3725,23 @@
             "context": "label",
             "locations": ["src/value-field/size.tsx"],
             "translation": "Altura mín."
+        },
+        "2lif5jvtcuyem": {
+            "source": "No results",
+            "context": "title",
+            "locations": [
+                "src/action/action-dialog.tsx",
+                "src/action/shortcut-dialog.tsx",
+                "src/list-box/typeahead.tsx",
+                "src/object-filter/object-filter.tsx",
+                "src/object-picker/object-picker.tsx",
+                "src/palette/palette.tsx",
+                "src/sort/sort.tsx",
+                "src/value-field/found.tsx",
+                "src/value-field/keybindings.tsx",
+                "src/value-field/money.tsx"
+            ],
+            "translation": "Sem resultados"
         },
         "2ltvcx3pe6dqr": {
             "source": "Choose {$p0} or later.",
@@ -3922,6 +3906,7 @@
             "locations": [
                 "src/command/command.tsx",
                 "src/object-filter/input.tsx",
+                "src/object-picker/object-picker.tsx",
                 "src/search-field/search-field.tsx"
             ],
             "translation": "Pesquisar"
@@ -3938,16 +3923,16 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Adicionar animação"
         },
-        "2o08pwv6fvpsa": {
-            "source": "Write…",
-            "context": "label",
-            "locations": ["src/value-field/rich.tsx"],
-            "translation": "Escreva…"
-        },
         "2ofrohgytrx9c": {
             "source": "Refuses the thumbs where the value cannot change now, as its field does when absent.",
             "locations": ["src/slider/slider.tsx"],
             "translation": "Recusa os cursores quando o valor não pode mudar agora; se ausente, como o seu campo."
+        },
+        "2oi7b6y6mtcgv": {
+            "source": "Add a caption",
+            "context": "label",
+            "locations": ["src/text/media.tsx"],
+            "translation": "Adicionar uma legenda"
         },
         "2oljnjq5ll6i1": {
             "source": "Refuses presses on every radio of the group.",
@@ -3959,11 +3944,6 @@
             "context": "label",
             "locations": ["src/value-field/position.tsx"],
             "translation": "Deslocamento horizontal"
-        },
-        "2oo0miojerr8x": {
-            "source": "Pick an emoji…",
-            "locations": ["src/emoji-picker/emoji-picker.tsx"],
-            "translation": "Escolher um emoji…"
         },
         "2oudnuhdxmq3f": {
             "source": "Add track",
@@ -4481,7 +4461,8 @@
             "locations": [
                 "src/canvas/canvas.tsx",
                 "src/motion-field/animation.tsx",
-                "src/object-layout-options/object-layout-options.tsx"
+                "src/object-layout-options/object-layout-options.tsx",
+                "src/value-field/input.tsx"
             ],
             "translation": "Nenhum"
         },
@@ -4590,6 +4571,12 @@
             "context": "label",
             "locations": ["src/value-field/typography.tsx"],
             "translation": "Altura da linha"
+        },
+        "2z6wspk74jclm": {
+            "source": "Paste or type a link",
+            "context": "label",
+            "locations": ["src/text-editor/bubble.tsx"],
+            "translation": "Cole ou digite um link"
         },
         "2z72wgfvup7ai": {
             "source": "Person",
@@ -5129,12 +5116,6 @@
             "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "{$p0} escolhidos"
         },
-        "37ovlfdlqz0uo": {
-            "source": "Search actions…",
-            "context": "label",
-            "locations": ["src/action/action-menu.tsx"],
-            "translation": "Pesquisar ações…"
-        },
         "37sml3xkxrl86": {
             "source": "Everywhere",
             "context": "option",
@@ -5291,6 +5272,12 @@
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Sem agrupamento"
         },
+        "3aa4brbbc1z2a": {
+            "source": "No tokens",
+            "context": "title",
+            "locations": ["src/value-field/bindable.tsx"],
+            "translation": "Sem tokens"
+        },
         "3ab4jhwt9r85y": {
             "source": "More pages",
             "context": "title",
@@ -5371,6 +5358,12 @@
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Efeitos"
         },
+        "3bdx1rggzl6vn": {
+            "source": "Search tokens",
+            "context": "label",
+            "locations": ["src/value-field/bindable.tsx"],
+            "translation": "Pesquisar tokens"
+        },
         "3bii52j4bbak": {
             "source": "Refuses the option where it cannot be chosen now.",
             "locations": ["src/list-box/list-box.tsx"],
@@ -5413,6 +5406,12 @@
             ],
             "locations": ["src/event-calendar/state.ts"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} dia}} * {{{$p0} dias}}"
+        },
+        "3cdsfti3wj8tm": {
+            "source": "{$name} cannot see this",
+            "context": "title",
+            "locations": ["src/object-mention/object-mention.tsx"],
+            "translation": "{$name} não pode ver isto"
         },
         "3cguokvzxr1sv": {
             "source": [
@@ -5874,6 +5873,11 @@
             "locations": ["src/alignment-field/alignment-field.tsx", "src/toast/toast.tsx"],
             "translation": "Em baixo ao centro"
         },
+        "3irw32rmfjl2t": {
+            "source": "As wide as a form.",
+            "locations": ["src/popover/popover.tsx"],
+            "translation": "Tão largo quanto um formulário."
+        },
         "3iseoa0scosqq": {
             "source": "Properties",
             "context": "title",
@@ -6033,11 +6037,6 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Animações"
         },
-        "3kiygb8ygjdj6": {
-            "source": "Pick an icon…",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Escolher um ícone…"
-        },
         "3klla6qjgelwf": {
             "source": "Stop",
             "context": "label",
@@ -6106,12 +6105,6 @@
             "context": "title",
             "locations": ["src/color-picker/color-picker.tsx"],
             "translation": "controlo deslizante 2D"
-        },
-        "3lsy316z0b8ow": {
-            "source": "{$name} can't see this",
-            "context": "title",
-            "locations": ["src/object-mention/object-mention.tsx"],
-            "translation": "{$name} não pode ver isto"
         },
         "3lw15h3dk2abk": {
             "source": "New card in {$p0}",
@@ -6388,6 +6381,12 @@
             "source": "Whether its items lie in a column or a row.",
             "locations": ["src/sortable/sortable.tsx"],
             "translation": "Se os seus itens ficam numa coluna ou numa linha."
+        },
+        "3pwsva0jwjw96": {
+            "source": "No results",
+            "context": "label",
+            "locations": ["src/menu/menu.tsx"],
+            "translation": "Sem resultados"
         },
         "3pz3uvtb6l8kq": {
             "source": "Whether each label sits beside its value or above it.",
@@ -6667,6 +6666,11 @@
             "locations": ["src/composer/composer.tsx"],
             "translation": "Parar"
         },
+        "3u8e8vgy4sx0c": {
+            "source": "Show empty panes",
+            "locations": ["src/pane/actions.ts"],
+            "translation": "Mostrar painéis vazios"
+        },
         "3u94qszl03fyx": {
             "source": "Star",
             "context": "action",
@@ -6782,6 +6786,11 @@
             "context": "label",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Linha temporal"
+        },
+        "4b135hcgiynl": {
+            "source": "The hint the select shows before a choice.",
+            "locations": ["src/select/select.tsx"],
+            "translation": "A dica que o seletor mostra antes de uma escolha."
         },
         "4dbndu178pyc": {
             "source": "The work it reports, which its words say too.",
@@ -7083,11 +7092,6 @@
             "locations": ["src/value-field/text.tsx"],
             "translation": "Definições de texto"
         },
-        "9lia1ls6qtr4": {
-            "source": "Keep empty panes",
-            "locations": ["src/pane/actions.ts"],
-            "translation": "Manter os painéis vazios"
-        },
         "9lnrrpsl46h4": {
             "source": "Next change",
             "context": "action",
@@ -7287,6 +7291,18 @@
             "locations": ["src/object-verification/object-verification.tsx"],
             "translation": "Verificado"
         },
+        "d2dtgw7a3nur": {
+            "source": "Add a description",
+            "context": "label",
+            "locations": ["src/object-header/object-header.tsx"],
+            "translation": "Adicionar uma descrição"
+        },
+        "d5fauesuk2mi": {
+            "source": "No fonts",
+            "context": "title",
+            "locations": ["src/value-field/font.tsx"],
+            "translation": "Sem fontes"
+        },
         "dazx0c779zi7": {
             "source": "Days",
             "context": "option",
@@ -7445,12 +7461,6 @@
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Saúde, ciência e desporto"
         },
-        "euc8rmgg9gxw": {
-            "source": "No tokens.",
-            "context": "title",
-            "locations": ["src/value-field/bindable.tsx"],
-            "translation": "Nenhum token."
-        },
         "evavxs8vrmsw": {
             "source": "Insert",
             "context": "action",
@@ -7525,22 +7535,10 @@
             "locations": ["src/paint-picker/paint-picker.tsx"],
             "translation": "A cor, gradiente ou imagem que mostra."
         },
-        "fm6q3229o5cr": {
-            "source": "Keep mine",
-            "context": "action",
-            "locations": ["src/field/field.tsx"],
-            "translation": "Manter o meu"
-        },
         "fsm91nfdh6cl": {
             "source": "Whether the select shows its frame at rest.",
             "locations": ["src/select/select.tsx"],
             "translation": "Se o seletor mostra a sua moldura em repouso."
-        },
-        "fueous69u6uk": {
-            "source": "No results.",
-            "context": "label",
-            "locations": ["src/menu/menu.tsx"],
-            "translation": "Sem resultados."
         },
         "fuwajezfxjby": {
             "source": "Properties",
@@ -7673,11 +7671,6 @@
             "source": "Something to look at before it goes wrong.",
             "locations": ["src/alert/alert.tsx"],
             "translation": "Algo a ver antes que corra mal."
-        },
-        "ijxuvhncyvcs": {
-            "source": "As wide as a form, whatever it holds.",
-            "locations": ["src/popover/popover.tsx"],
-            "translation": "Tão largo como um formulário, contenha o que contiver."
         },
         "ik3zcauzof23": {
             "source": [
@@ -7911,12 +7904,6 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Saída"
         },
-        "mls58ewjytue": {
-            "source": "Press keys…",
-            "context": "label",
-            "locations": ["src/value-field/shortcut.tsx"],
-            "translation": "Pressione as teclas…"
-        },
         "mm9yk3y1nn1n": {
             "source": "Accept suggestion",
             "context": "action",
@@ -7968,6 +7955,12 @@
             "context": "option",
             "locations": ["src/copy-button/copy-button.tsx"],
             "translation": "Copiado"
+        },
+        "nvoookb9nmlj": {
+            "source": "Use mine",
+            "context": "action",
+            "locations": ["src/field/field.tsx"],
+            "translation": "Usar a minha"
         },
         "o18haqgmlu2h": {
             "source": "Minimum",
@@ -8212,12 +8205,6 @@
             "context": "title",
             "locations": ["src/command/command.tsx", "src/palette/dialog.tsx"],
             "translation": "Paleta de comandos"
-        },
-        "qi9a3h081rtb": {
-            "source": "Search fonts…",
-            "context": "label",
-            "locations": ["src/value-field/font.tsx"],
-            "translation": "Pesquisar tipos de letra…"
         },
         "qimmhspbdnaq": {
             "source": "At the start",
@@ -8631,6 +8618,12 @@
             ],
             "translation": ".input {$count :number} .match $count one {{projeto}} * {{projetos}}"
         },
+        "weush984x05q": {
+            "source": "Search or filter",
+            "context": "label",
+            "locations": ["src/object-filter/object-filter.tsx"],
+            "translation": "Pesquisar ou filtrar"
+        },
         "wfh9zz27g9dq": {
             "source": "Typography",
             "context": "title",
@@ -8736,12 +8729,6 @@
             "context": "action",
             "locations": ["src/constraint-field/constraint-field.tsx"],
             "translation": "Fixar em baixo"
-        },
-        "ygnmcqjwzpkp": {
-            "source": "Add a caption…",
-            "context": "label",
-            "locations": ["src/text/media.tsx"],
-            "translation": "Adicionar uma legenda…"
         },
         "ylg7466e4z9k": {
             "source": "Back 10 seconds",

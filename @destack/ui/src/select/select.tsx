@@ -165,7 +165,7 @@ const SELECT_PROPERTIES = {
     placeholder: field
         .string(schema.string())
         .labeled(t.context("label")`placeholder`)
-        .described(t`The hint the select shows until a choice is made.`)
+        .described(t`The hint the select shows before a choice.`)
         .optional(),
     disabled: field
         .boolean()

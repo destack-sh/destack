@@ -1441,7 +1441,7 @@ export function MenuEmpty(properties: MenuElementProperties<HTMLDivElement>): JS
             {renderElement("div", "menu-empty", properties, styles.empty, {
                 role: "presentation",
                 get children() {
-                    return properties.children ?? locale().render(t.context("label")`No results.`);
+                    return properties.children ?? locale().render(t.context("label")`No results`);
                 },
             })}
         </Show>

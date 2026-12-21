@@ -505,7 +505,7 @@ export const textEditorEmpty = defineScenario({
         >
             <TextEditorContent
                 aria-label="Notes"
-                placeholder="Write, or type / for blocks…"
+                placeholder="Write, or type / for blocks"
                 xstyle={styles.page}
             />
             <TextEditorMenu trigger="/" aria-label="Blocks">

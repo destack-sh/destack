@@ -173,7 +173,7 @@ export function Typeahead(properties: TypeaheadProperties): JSX.Element {
                     <ListBox state={properties.state.list} aria-label={properties["aria-label"]}>
                         {properties.children}
                         <ListBoxEmpty>
-                            {locale().render(t.context("title")`No results.`)}
+                            {locale().render(t.context("title")`No results`)}
                         </ListBoxEmpty>
                     </ListBox>
                 </AutocompleteContext>
