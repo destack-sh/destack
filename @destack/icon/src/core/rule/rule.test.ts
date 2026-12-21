@@ -23,8 +23,8 @@ function body(name: string): string {
 
 test("cross a base out with the slash", () => {
     // clear the band around the slash, then draw it
-    expect(new Rule({ kind: "off", base: "line" }).draw(body)).toBe(
-        '<path d="M4 12L8.46 12M15.54 12L20 12"/><path d="M3 3l18 18"/>',
+    expect(new Rule({ kind: "off", base: "line", slash: "falling" }).draw(body)).toBe(
+        '<path d="M4 12L8.46 12M15.54 12L20 12"/><path d="M3 3L21 21"/>',
     );
 });
 

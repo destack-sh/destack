@@ -12,6 +12,9 @@ const CORNER: { readonly center: Point; readonly clear: number } = {
     clear: 5,
 };
 
+/** The shortest piece a cut around a mark leaves: shorter ones read as stray stubs. */
+const ISLAND = 4;
+
 /** The dot of a `-dot` icon: its center, its radius and the radius it clears. */
 const DOT: { readonly center: Point; readonly radius: number; readonly clear: number } = {
     center: [18, 6],
@@ -19,15 +22,17 @@ const DOT: { readonly center: Point; readonly radius: number; readonly clear: nu
     clear: 4.75,
 };
 
-/** The slash of an `-off` icon, and the half width of the band it clears. */
-const SLASH: { readonly from: Point; readonly to: Point; readonly clear: number } = {
-    from: [3, 3],
-    to: [21, 21],
-    clear: 2.5,
+/** The direction of an `-off` icon's slash. */
+type Slash = "falling" | "rising";
+
+/** The ends of each `-off` slash. */
+const SLASHES: Readonly<Record<Slash, { readonly from: Point; readonly to: Point }>> = {
+    falling: { from: [3, 3], to: [21, 21] },
+    rising: { from: [21, 3], to: [3, 21] },
 };
 
-/** The slash of an `-off` icon as path data. */
-const SLASH_PATH = "M3 3l18 18";
+/** The half width of the band an `-off` slash clears. */
+const SLASH_CLEAR = 2.5;
 
 /** The widest solid that stays a point inside a frame, such as a divide sign's dots. */
 const POINT_EXTENT = 3;
@@ -37,7 +42,7 @@ const POINT_RADIUS = 1.1;
 
 /** The marks drawn for small placements, read before any icon of the same name. */
 const MARKS: Readonly<Record<string, string>> = {
-    cog: '<path d="M17.5 12a5.5 5.5 0 1 1 -11 0a5.5 5.5 0 1 1 11 0ZM12 6.5L12 3.5M16.76 9.25L19.36 7.75M16.76 14.75L19.36 16.25M12 17.5L12 20.5M7.24 14.75L4.64 16.25M7.24 9.25L4.64 7.75"/>',
+    cog: '<path d="M10.70 7.69L10.70 5.40L13.30 5.40L13.30 7.69A4.5 4.5 0 0 1 15.08 8.72L17.07 7.57L18.37 9.83L16.38 10.97A4.5 4.5 0 0 1 16.38 13.03L18.37 14.17L17.07 16.43L15.08 15.28A4.5 4.5 0 0 1 13.30 16.31L13.30 18.60L10.70 18.60L10.70 16.31A4.5 4.5 0 0 1 8.92 15.28L6.93 16.43L5.63 14.17L7.62 13.03A4.5 4.5 0 0 1 7.62 10.97L5.63 9.83L6.93 7.57L8.92 8.72A4.5 4.5 0 0 1 10.70 7.69Z"/><path d="M13.9 12a1.9 1.9 0 1 1 -3.8 0a1.9 1.9 0 1 1 3.8 0Z"/>',
     "exclamation-point":
         '<path d="M12 3.5v11"/><path d="M13.1 18.5a1.1 1.1 0 1 1 -2.2 0a1.1 1.1 0 1 1 2.2 0Z" fill="currentColor" stroke="none"/>',
     diagonal: '<path d="M17 7 7 17"/>',
@@ -46,7 +51,7 @@ const MARKS: Readonly<Record<string, string>> = {
     info: '<path d="M12 9.5v11"/><path d="M13.1 5.5a1.1 1.1 0 1 1 -2.2 0a1.1 1.1 0 1 1 2.2 0Z" fill="currentColor" stroke="none"/>',
 };
 
-/** The containers a mark sits inside: its center, its scale, and the radius it clears. */
+/** The containers and frames a mark sits in: its center, scale, and the radius it clears. */
 const CONTAINERS: Readonly<
     Record<string, { readonly center: Point; readonly scale: number; readonly clear: number }>
 > = {
@@ -61,8 +66,9 @@ const CONTAINERS: Readonly<
     calendar: { center: [12, 15.25], scale: CORNER_SCALE, clear: 0 },
     clipboard: { center: [12, 14], scale: FRAME_SCALE, clear: 0 },
     copy: { center: [15, 15], scale: FRAME_SCALE, clear: 0 },
+    diamond: { center: [12, 12], scale: CORNER_SCALE, clear: 0 },
     file: { center: [12, 14], scale: FRAME_SCALE, clear: 0 },
-    folder: { center: [12, 13.25], scale: FRAME_SCALE, clear: 0 },
+    folder: { center: [12, 13.75], scale: FRAME_SCALE, clear: 0 },
     "message-circle": { center: [12, 10.75], scale: FRAME_SCALE, clear: 0 },
     "message-circle-dashed": { center: [12, 10.75], scale: FRAME_SCALE, clear: 0 },
     "message-square": { center: [12, 10.25], scale: FRAME_SCALE, clear: 0 },
@@ -71,7 +77,7 @@ const CONTAINERS: Readonly<
     shield: { center: [12, 11.5], scale: FRAME_SCALE, clear: 0 },
     "shopping-cart": { center: [13.25, 11], scale: CORNER_SCALE, clear: 0 },
     "square-dashed": { center: [12, 12], scale: FRAME_SCALE, clear: 0 },
-    "sticky-note": { center: [11, 11], scale: FRAME_SCALE, clear: 0 },
+    "sticky-note": { center: [10.25, 10.25], scale: CORNER_SCALE, clear: 0 },
 };
 
 /** The icons drawn as another icon under a transform: mirrors, turns and transposes. */
@@ -168,6 +174,16 @@ const TURNS: readonly (readonly [name: string, readonly [base: string, transform
     ["sliders-vertical", ["sliders-horizontal", "rotate(90 12 12)"]],
     ["step-back", ["step-forward", "matrix(-1 0 0 1 24 0)"]],
     ["thumbs-down", ["thumbs-up", "matrix(1 0 0 -1 0 24)"]],
+    ["caret-right", ["caret-up", "matrix(0 -1 -1 0 24 24)"]],
+    ["caret-left", ["caret-up", "matrix(0 1 1 0 0 0)"]],
+    ["caret-down", ["caret-up", "matrix(1 0 0 -1 0 24)"]],
+    ["border-right", ["border-top", "matrix(0 -1 -1 0 24 24)"]],
+    ["border-left", ["border-top", "matrix(0 1 1 0 0 0)"]],
+    ["border-bottom", ["border-top", "matrix(1 0 0 -1 0 24)"]],
+    ["axis-y", ["axis-x", "matrix(0 -1 1 0 0 24)"]],
+    ["transition-bottom", ["transition-left", "matrix(0 -1 -1 0 24 24)"]],
+    ["transition-top", ["transition-left", "matrix(0 1 -1 0 24 0)"]],
+    ["transition-right", ["transition-left", "matrix(-1 0 0 1 24 0)"]],
     ["trending-up", ["trending-down", "matrix(1 0 0 -1 0 24)"]],
     ["waves-vertical", ["waves-horizontal", "matrix(0 1 1 0 0 0)"]],
 ];
@@ -175,9 +191,18 @@ const TURNS: readonly (readonly [name: string, readonly [base: string, transform
 /** The icons that draw the same as another, under a second common name. */
 const ALIASES: readonly (readonly [name: string, base: string])[] = [
     ["square-arrow-up-right-exit", "external-link"],
+    ["git-pull-request-create", "git-pull-request-plus"],
+    ["person", "person-standing"],
+    ["view", "scan-eye"],
+    ["file-audio", "file-music"],
+    ["file-video", "file-play"],
+    ["ratio", "aspect-ratio"],
 ];
 
-/** The icons crossed out by a slash, as `<base>-off`. */
+/** The icons crossed out by a rising slash, since a falling slash runs along their own diagonal. */
+const OFF_RISING: readonly string[] = ["phone", "refresh-cw", "sticky-note"];
+
+/** The icons crossed out by a falling slash, as `<base>-off`. */
 const OFF: readonly string[] = [
     "slide",
     "flask-conical",
@@ -204,7 +229,6 @@ const OFF: readonly string[] = [
     "message-square",
     "monitor",
     "pointer",
-    "refresh-cw",
     "square",
     "star",
     "volume",
@@ -241,7 +265,6 @@ const OFF: readonly string[] = [
     "nut",
     "pen",
     "pencil",
-    "phone",
     "pin",
     "play",
     "power",
@@ -304,6 +327,8 @@ const CORNER_MARKS: readonly (readonly [name: string, readonly [base: string, ma
     ["smartphone-charging", ["smartphone", "zap"]],
     ["broom-sparkles", ["broom", "sparkles"]],
     ["clock-arrow-left", ["clock", "arrow-left"]],
+    ["clock-arrow-up", ["clock", "arrow-up"]],
+    ["clock-arrow-down", ["clock", "arrow-down"]],
     ["clock-arrow-right", ["clock", "arrow-right"]],
     ["door-closed-package", ["door-closed", "package"]],
     ["file-braces-corner", ["file", "braces"]],
@@ -333,7 +358,6 @@ const CORNER_MARKS: readonly (readonly [name: string, readonly [base: string, ma
     ["database-zap", ["database", "zap"]],
     ["database-backup", ["database", "rotate-ccw"]],
     ["calendar-sync", ["calendar", "refresh-cw"]],
-    ["git-pull-request-create", ["git-pull-request", "plus"]],
     ["mouse-pointer-ban", ["mouse-pointer", "ban"]],
     ["pencil-sparkles", ["pencil", "sparkle"]],
     ["spline-pointer", ["spline", "mouse-pointer"]],
@@ -440,6 +464,7 @@ const CORNER_MARKS: readonly (readonly [name: string, readonly [base: string, ma
     ["mail-check", ["mail", "check"]],
     ["mail-exclamation-point", ["mail", "exclamation-point"]],
     ["mail-clock", ["mail", "clock"]],
+    ["mail-badge", ["mail", "award"]],
     ["mail-minus", ["mail", "minus"]],
     ["mail-send", ["mail", "send"]],
     ["map-minus", ["map", "minus"]],
@@ -493,7 +518,7 @@ const CORNER_MARKS: readonly (readonly [name: string, readonly [base: string, ma
     ["folder-plus-corner", ["folder", "plus"]],
     ["square-plus-corner", ["square", "plus"]],
     ["square-kanban-plus", ["square-kanban", "plus"]],
-    ["package-arrow-bend-up-left", ["package", "undo-2"]],
+    ["package-arrow-bend-up-left", ["package", "undo"]],
     ["shield-house", ["shield", "house"]],
     ["bug-stop", ["bug", "square"]],
     ["trash-leaf", ["trash", "leaf"]],
@@ -570,6 +595,8 @@ const CORNER_MARKS: readonly (readonly [name: string, readonly [base: string, ma
     ["slide-x", ["slide", "x"]],
     ["slide-check", ["slide", "check"]],
     ["table-plus", ["table", "plus"]],
+    ["table-arrow-down", ["table", "arrow-down"]],
+    ["table-arrow-up", ["table", "arrow-up"]],
     ["table-minus", ["table", "minus"]],
     ["table-x", ["table", "x"]],
     ["table-check", ["table", "check"]],
@@ -717,6 +744,7 @@ const INSIDE_MARKS: readonly (readonly [name: string, readonly [base: string, ma
     ["monitor-pause", ["monitor", "pause"]],
     ["receipt-cent", ["receipt", "cent"]],
     ["receipt-euro", ["receipt", "euro"]],
+    ["receipt-refund", ["receipt", "undo"]],
     ["receipt-indian-rupee", ["receipt", "indian-rupee"]],
     ["receipt-japanese-yen", ["receipt", "japanese-yen"]],
     ["receipt-pound-sterling", ["receipt", "pound-sterling"]],
@@ -731,6 +759,7 @@ const INSIDE_MARKS: readonly (readonly [name: string, readonly [base: string, ma
     ["scan-barcode", ["scan", "barcode"]],
     ["scan-eye", ["scan", "eye"]],
     ["scan-face", ["scan", "face-slightly-smiling"]],
+    ["screenshot", ["scan", "image"]],
     ["scan-qr-code", ["scan", "qr-code"]],
     ["scan-text", ["scan", "text-align-start"]],
     ["scan-box", ["scan", "box"]],
@@ -963,6 +992,9 @@ const FRAMED_MARKS: readonly (readonly [name: string, readonly [frame: string, m
     ["circle-chevron-up", ["circle", "chevron-up"]],
     ["circle-gauge", ["circle", "gauge"]],
     ["diamond-percent", ["diamond", "percent"]],
+    ["circle-percent", ["circle", "percent"]],
+    ["square-percent", ["square", "percent"]],
+    ["badge-percent", ["badge", "percent"]],
     ["octagon-pause", ["octagon", "pause"]],
     ["square-arrow-down-left", ["square", "arrow-down-left"]],
     ["square-arrow-down-right", ["square", "arrow-down-right"]],
@@ -1217,7 +1249,7 @@ const FRAMED_MARKS: readonly (readonly [name: string, readonly [frame: string, m
 export type Recipe =
     | { readonly kind: "alias"; readonly base: string }
     | { readonly kind: "turn"; readonly base: string; readonly transform: string }
-    | { readonly kind: "off"; readonly base: string }
+    | { readonly kind: "off"; readonly base: string; readonly slash: Slash }
     | { readonly kind: "dot"; readonly base: string }
     | { readonly kind: "corner"; readonly base: string; readonly mark: string }
     | { readonly kind: "inside"; readonly base: string; readonly mark: string }
@@ -1248,19 +1280,23 @@ export class Rule {
         }
         // cross the base out
         else if (recipe.kind === "off") {
-            const carved = Figure.read(base).carve(Region.along(SLASH.from, SLASH.to, SLASH.clear));
+            const { from, to } = SLASHES[recipe.slash];
+            const carved = Figure.read(base).carve(Region.along(from, to, SLASH_CLEAR), 0);
 
-            return `${carved.toString()}<path d="${SLASH_PATH}"/>`;
+            return `${carved.toString()}<path d="${line(from, to)}"/>`;
         }
         // clear the corner and set a solid dot there
         else if (recipe.kind === "dot") {
-            const carved = Figure.read(base).carve(Region.around(DOT.center, DOT.clear));
+            const carved = Figure.read(base).carve(Region.around(DOT.center, DOT.clear), ISLAND);
 
             return `${carved.toString()}<path d="${circle(...DOT.center, DOT.radius)}" fill="currentColor" stroke="none"/>`;
         }
         // clear the corner and set the mark there
         else if (recipe.kind === "corner") {
-            const carved = Figure.read(base).carve(Region.around(CORNER.center, CORNER.clear));
+            const carved = Figure.read(base).carve(
+                Region.around(CORNER.center, CORNER.clear),
+                ISLAND,
+            );
 
             return (
                 carved.toString() + placed(markOf(recipe.mark, body), CORNER.center, CORNER_SCALE)
@@ -1272,7 +1308,7 @@ export class Rule {
             const cleared =
                 clear === 0
                     ? base
-                    : Figure.read(base).carve(Region.around(center, clear)).toString();
+                    : Figure.read(base).carve(Region.around(center, clear), ISLAND).toString();
 
             return cleared + placed(markOf(recipe.mark, body), center, scale);
         }
@@ -1297,9 +1333,10 @@ export class Rule {
         }
         // clear the slash's band out of the base and draw the slash
         else if (recipe.kind === "off") {
-            const band = `<path d="${bandOf(SLASH.from, SLASH.to, SLASH.clear)}" fill="#000" stroke="none"/>`;
+            const { from, to } = SLASHES[recipe.slash];
+            const band = `<path d="${bandOf(from, to, SLASH_CLEAR)}" fill="#000" stroke="none"/>`;
 
-            return `${behind(base, mask, band)}<path d="${SLASH_PATH}"/>`;
+            return `${behind(base, mask, band)}<path d="${line(from, to)}"/>`;
         }
         // clear the corner out of the base and set a solid dot there
         else if (recipe.kind === "dot") {
@@ -1333,7 +1370,10 @@ export const RULES: ReadonlyMap<string, Rule> = new Map(
         ...TURNS.map(
             ([name, [base, transform]]) => [name, { kind: "turn", base, transform }] as const,
         ),
-        ...OFF.map((base) => [`${base}-off`, { kind: "off", base }] as const),
+        ...OFF.map((base) => [`${base}-off`, { kind: "off", base, slash: "falling" }] as const),
+        ...OFF_RISING.map(
+            (base) => [`${base}-off`, { kind: "off", base, slash: "rising" }] as const,
+        ),
         ...DOTS.map((base) => [`${base}-dot`, { kind: "dot", base }] as const),
         ...CORNER_MARKS.map(
             ([name, [base, mark]]) => [name, { kind: "corner", base, mark }] as const,
@@ -1353,18 +1393,19 @@ function inner(recipe: Extract<Recipe, { readonly kind: "inside" | "frame" }>): 
     readonly scale: number;
     readonly clear: number;
 } {
-    // sit inside a frame at its center
-    if (recipe.kind === "frame") {
+    // sit where the container or frame declares
+    const container = CONTAINERS[recipe.base];
+    if (container !== undefined) {
+        return container;
+    }
+    // sit inside any other frame at its center
+    else if (recipe.kind === "frame") {
         return { center: [12, 12], scale: FRAME_SCALE, clear: 0 };
     }
-
-    // sit inside the container where it declares
-    const container = CONTAINERS[recipe.base];
-    if (container === undefined) {
+    // refuse a base that is neither
+    else {
         throw new TypeError(`icon '${recipe.base}' is not a container`);
     }
-
-    return container;
 }
 
 /** Draw a filled base under a mask hiding what the cover's shapes cover. */
@@ -1441,4 +1482,9 @@ function round(value: number): string {
 /** Write a circle as path data in two arcs, numbers rounded to hundredths. */
 function circle(x: number, y: number, radius: number): string {
     return `M${round(x + radius)} ${round(y)}a${round(radius)} ${round(radius)} 0 1 1 ${round(-2 * radius)} 0a${round(radius)} ${round(radius)} 0 1 1 ${round(2 * radius)} 0Z`;
+}
+
+/** Write a straight line as path data, numbers rounded to hundredths. */
+function line(from: Point, to: Point): string {
+    return `M${round(from[0])} ${round(from[1])}L${round(to[0])} ${round(to[1])}`;
 }
