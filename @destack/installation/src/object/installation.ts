@@ -127,8 +127,8 @@ const installationView = schema.object({
 });
 /** A view of an installation's revision for a client to open. */
 export const InstallationView = Object.assign(installationView, {
-    /** Open a view of the installation a space has under a name as the client's person. */
-    async open(
+    /** Find a space's installation by name, as the client's person. */
+    async find(
         stack: StackClient,
         scope: Identifier<"space">,
         view: {
@@ -136,12 +136,9 @@ export const InstallationView = Object.assign(installationView, {
             readonly space: string;
             /** The installation's name in the space. */
             readonly installation: string;
-            /** The path at the installation's origin. */
-            readonly path: string;
         },
-        requested: readonly PermissionReference[],
-    ) {
-        // find the installation
+    ): Promise<Pick<Installation, "id" | "packageId">> {
+        // refuse an unknown name
         const [found] = await stack.installation.findMany({
             scope,
             where: { name: view.installation },
@@ -153,6 +150,24 @@ export const InstallationView = Object.assign(installationView, {
             );
         }
 
+        return { id: found.id, packageId: found.packageId };
+    },
+
+    /** Open a view of an installation as the client's person. */
+    async open(
+        stack: StackClient,
+        scope: Identifier<"space">,
+        found: Pick<Installation, "id" | "packageId">,
+        view: {
+            /** The address of the installation's space. */
+            readonly space: string;
+            /** The installation's name in the space. */
+            readonly installation: string;
+            /** The path at the installation's origin. */
+            readonly path: string;
+        },
+        requested: readonly PermissionReference[],
+    ): Promise<GrantDetail> {
         // open its view
         const opened = installationView.parse(
             await stack.installation.open({
@@ -175,7 +190,7 @@ export const InstallationView = Object.assign(installationView, {
             permissions: opened.permissions,
         };
 
-        return { installation: found, grant };
+        return grant;
     },
 });
 /** A view of an installation's revision for a client to open. */
