@@ -92,7 +92,11 @@ export const user = defineObject(
             elevated: { delegate: sudo, impersonate: sudo, delete: sudo, manage: sudo },
         },
         traits: [
-            presentable({ title: "name", icon: { accept: ["image/*"], size: PICTURE_BYTES } }),
+            presentable({
+                title: "name",
+                icon: { accept: ["image/*"], size: PICTURE_BYTES },
+                color: true,
+            }),
             trashable({ within: { days: 30 }, by: "delete" }),
             shareable({ by: "delegate" }),
             suspendable({ by: "manage", read: "act" }),
@@ -101,7 +105,7 @@ export const user = defineObject(
     (method) => ({
         get: method.get({ permission: "list" }),
         update: method.update({
-            fields: ["name", "icon", "timeZone", "locale"],
+            fields: ["name", "icon", "color", "timeZone", "locale"],
         }),
 
         suggestHandle: method.query({

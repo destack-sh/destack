@@ -1,4 +1,5 @@
 export * from "./user.ts";
+export * from "./animal.ts";
 export * from "./session.ts";
 export * from "./user-login.ts";
 export * from "./passkey.ts";

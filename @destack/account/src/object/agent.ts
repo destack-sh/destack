@@ -27,14 +27,18 @@ export const agent = defineObject(
             reserved: ["impersonate"],
         },
         traits: [
-            presentable({ title: "name", icon: { accept: ["image/*"], size: PICTURE_BYTES } }),
+            presentable({
+                title: "name",
+                icon: { accept: ["image/*"], size: PICTURE_BYTES },
+                color: true,
+            }),
             shareable({}),
         ],
     },
     (method) => ({
         get: method.get({ permission: "list" }),
-        create: method.create({ fields: ["name"] }),
-        update: method.update({ fields: ["name", "icon"] }),
+        create: method.create({ fields: ["name", "icon", "color"] }),
+        update: method.update({ fields: ["name", "icon", "color"] }),
         delete: method.delete(),
     }),
 );

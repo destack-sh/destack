@@ -1,6 +1,8 @@
 import { region, account, group, user } from "../object/index.ts";
 import { Scope, Subject, type ObjectReference } from "@destack/sync";
 import { Account } from "../object/account.ts";
+import { Animal } from "../object/animal.ts";
+import { Hue } from "@destack/style";
 import { expect, refusal, test } from "@destack/test";
 import { eq } from "@destack/db";
 import accountPackage from "../package.ts";
@@ -305,6 +307,27 @@ test("exchange tokens as a user", async () => {
     expect(await refusal(exchange(assistant))).toEqual(refused);
 });
 
+test("give an agent a robot in the hue of its id unless the caller picks", async () => {
+    await using fixture = await TestAccount.open();
+    const administrator = await fixture.signIn("administrator@example.com");
+    const { accountId } = await fixture.createSpace(administrator);
+    const { agent } = administrator.client(accountPackage);
+
+    // create one agent by name alone, and one with its own icon and color
+    const plain = await agent.create({ scope: accountId, name: "Release Manager" });
+    const picked = await agent.create({
+        scope: accountId,
+        name: "Night Watch",
+        icon: { icon: "owl" },
+        color: "gray",
+    });
+
+    expect([plain, picked].map(({ icon, color }) => [icon, color])).toEqual([
+        [{ icon: "bot" }, Hue.of(plain.id)],
+        [{ icon: "owl" }, "gray"],
+    ]);
+});
+
 test("exchange tokens as an agent", async () => {
     await using fixture = await TestAccount.open();
     const administrator = await fixture.signIn("administrator@example.com");
@@ -598,8 +621,10 @@ test("sign a person up with their personal account", async () => {
     const home = await read.read(space.table).findFirst({ where: { id: Account.home(accountId) } });
     const grants = await read.read(grant.table).findMany({ where: { scope: userId } });
 
-    // home the person at their personal account's home, which follows them
+    // picture the person by their id, and home them at their account's home, which follows them
     expect({
+        icon: row?.icon,
+        color: row?.color,
         home: row?.home.id,
         account: [
             personal?.scope,
@@ -611,6 +636,8 @@ test("sign a person up with their personal account", async () => {
         space: [home?.scope, home?.name],
         grants: grants.map((each) => [each.delegate, each.permissions]),
     }).toEqual({
+        icon: { icon: Animal.of(userId) },
+        color: Hue.of(userId),
         home: Account.home(accountId),
         account: [userId, "personal", "alice", "alice", (await fixture.region("eu")).id],
         space: [accountId, "home"],

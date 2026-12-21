@@ -29,6 +29,7 @@ import {
     shareable,
 } from "@destack/object";
 import { Identifier, schema } from "@destack/schema";
+import { Hue } from "@destack/style";
 import { Label } from "../address/label.ts";
 import { AccountHandle, HANDLE_LENGTH, type HandleAvailability } from "../address/handle.ts";
 import { organization } from "./organization.ts";
@@ -37,6 +38,7 @@ import { User, user } from "./user.ts";
 import { sudo } from "../authentication/sudo.ts";
 import { DisplayName } from "./display-name.ts";
 import { AccountError } from "../error/error.ts";
+import { Animal } from "./animal.ts";
 import { argument, plural, t } from "@destack/locale";
 
 /** The name of every account's home space. */
@@ -210,11 +212,13 @@ export const Account = {
         personal: { readonly handle: AccountHandle; readonly region: RegionCode },
         now: number,
     ): Promise<Row> {
-        // complete the row with its defaults, its times and its personal account's home
+        // complete the row with its picture, its times and its personal account's home
         const userId = schema.identifier("user").parse(person["id"]);
         const accountId = Account.personal(userId);
         const stamped = {
             ...person,
+            icon: person["icon"] ?? { icon: Animal.of(userId) },
+            color: person["color"] ?? Hue.of(userId),
             homeId: Account.home(accountId),
             createdAt: now,
             updatedAt: now,
