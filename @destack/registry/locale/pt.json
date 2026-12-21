@@ -24,6 +24,11 @@
             "locations": ["src/object/package.ts"],
             "translation": ".input {$count :number} .match $count one {{pacote}} * {{pacotes}}"
         },
+        "1l9nh2ob50lk1": {
+            "source": "Publish and resolve apps, releases and channels, and push builds and Git, through the registry a space installs.",
+            "locations": ["src/package.ts"],
+            "translation": "Publique e resolva apps, versões e canais, e envie builds e Git pelo registro que um espaço instala."
+        },
         "1lmvzi2ny9wxp": {
             "source": [
                 ".input {$count :number}",
@@ -137,11 +142,6 @@
             "context": "label",
             "locations": ["src/object/package.ts", "src/object/repository.ts"],
             "translation": "conta"
-        },
-        "brin1u8tcj3s": {
-            "source": "Publish and resolve packages, releases and channels, and push builds and Git, through the registry a space installs.",
-            "locations": ["src/package.ts"],
-            "translation": "Publique e resolva pacotes, versões e canais, e envie builds e Git pelo registro que um espaço instala."
         },
         "h72kxunwm8wa": {
             "source": [

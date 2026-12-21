@@ -1,6 +1,6 @@
 # @destack/registry
 
-Publish and resolve packages, releases and channels, and push builds and Git, through the registry a space installs.
+Publish and resolve apps, releases and channels, and push builds and Git, through the registry a space installs.
 
 ## Overview
 
