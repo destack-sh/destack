@@ -262,12 +262,14 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
         const pool = await scope.span("destack.database.pool", {}, () => {
             let opened = WasmClient.#pools.get(key);
             if (opened === undefined) {
-                opened = sqlite.installOpfsSAHPoolVfs({ name: key }).catch((error: unknown) => {
-                    if (WasmClient.#pools.get(key) === opened) {
-                        WasmClient.#pools.delete(key);
-                    }
-                    throw error;
-                });
+                opened = sqlite
+                    .installOpfsSAHPoolVfs({ name: key, initialCapacity: 4 })
+                    .catch((error: unknown) => {
+                        if (WasmClient.#pools.get(key) === opened) {
+                            WasmClient.#pools.delete(key);
+                        }
+                        throw error;
+                    });
                 WasmClient.#pools.set(key, opened);
             }
 
