@@ -34,7 +34,9 @@ import {
     type Decision,
     type ObjectController,
     type ObjectReconciliation,
+    relationship,
     Report,
+    Shareable,
     SYNCED,
 } from "@destack/object";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -45,6 +47,9 @@ import { AccessContext, Caller, principal, Authorization } from "@destack/access
 import { Failure } from "@destack/error";
 import { Scheduler } from "../machine/scheduler.ts";
 import type { TelemetryScope } from "@destack/telemetry";
+
+/** The space's relation for a person with a share in it. */
+const GUEST = "guest";
 
 /** An assignment's placement, the space of which its change touches. */
 const ASSIGNMENT_PLACEMENT: Relation = {
@@ -263,7 +268,7 @@ async function send(
     await store.waitWatermarks([watermark], signal);
 }
 
-/** The projections of a space on its primary machine: placement and assignments. */
+/** The projections of a space on its primary machine: placement, assignments and guests. */
 export class SpaceProjector {
     /** The hosted space identifier. */
     readonly #spaceId: Identifier<"space">;
@@ -578,5 +583,98 @@ export class SpaceProjector {
                 row.machineId === null ? [] : [row.machineId],
             ),
         ];
+    }
+
+    /** Declare the projection of the space's guests. */
+    guests(remote: ObjectRemote): Projection {
+        return {
+            name: "destack.space.guest",
+            key: "id",
+            result: "process",
+            all: [{ table: accountObject.space.table, column: "id" }],
+            reads: [
+                // read the relationships on its objects
+                {
+                    table: relationship.table,
+                    fields: ["relation", "subjectType", "subjectId"],
+                    on: { id: "objectScope" },
+                },
+                // read the relationships on the space
+                {
+                    table: relationship.table,
+                    fields: ["relation", "subjectType", "subjectId"],
+                    on: { id: "objectId" },
+                },
+            ],
+            project: async (key) => this.#guest(key, remote),
+        };
+    }
+
+    /** Match the space's guests to the people its objects are shared with. */
+    async #guest(key: string, remote: ObjectRemote): Promise<void> {
+        // act only for the hosted space
+        if (key !== this.#spaceId) {
+            return;
+        }
+
+        // read the space's row
+        const reader = this.#database.snapshot();
+        const row = await reader
+            .read(accountObject.space.table)
+            .findFirst({ where: { id: this.#spaceId } });
+
+        // wait for the space's row to replicate
+        if (row === undefined) {
+            return;
+        }
+
+        // read the people with a share
+        const user = principal.user.name;
+        const related = await reader
+            .read(relationship.table)
+            .findMany({ where: { object: { scope: row.id }, subject: { type: user } } });
+        const shared = related.filter(
+            (each) => each.relation !== null && Shareable.isRole(each.relation),
+        );
+        const wanted = new Set(shared.map((each) => each.subject.id));
+
+        // read the space's guests
+        const guests = await reader.read(relationship.table).findMany({
+            where: {
+                object: { type: accountObject.space.name, id: row.id },
+                relation: GUEST,
+                subject: { type: user },
+            },
+        });
+        const known = new Set(guests.map((each) => each.subject.id));
+
+        // add each new person
+        const object = accountObject.space.reference(row.scope, row.id);
+        const added = [...wanted.difference(known)].map((subjectId) =>
+            relationship.call("touch", {
+                ...relationship.in(row.scope),
+                object,
+                relation: GUEST,
+                subject: principal.user.reference(Scope.universe.id, subjectId),
+            }),
+        );
+
+        // remove each person without a share
+        const removed = guests
+            .filter((each) => !wanted.has(each.subject.id))
+            .map((each) =>
+                relationship.call("delete", { ...relationship.in(each.scope), id: each.id }),
+            );
+        const calls = [...added, ...removed];
+
+        // write the changes as the space
+        if (calls.length > 0) {
+            await ObjectRemote.mutate(
+                remote,
+                row.scope,
+                { id: RequestId.create(this.#environment), calls },
+                Caller.of(principal.space.reference(Scope.universe.id, row.id)),
+            );
+        }
     }
 }

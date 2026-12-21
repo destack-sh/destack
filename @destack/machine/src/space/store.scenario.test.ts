@@ -589,6 +589,49 @@ test("project mentions across computers", async () => {
     ]);
 });
 
+test("match a space's guests to its shares", async () => {
+    // serve the board and sign a stranger in
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const source = await openBoard(home, world.publisher);
+    const stranger = await world.universe.signIn(STRANGER_EMAIL);
+
+    // read the space's guests
+    const { database } = await source.computer.machine.space(source.space);
+    const guests = async () =>
+        (
+            await database
+                .select({ subjectId: accessRelationship.subjectId })
+                .from(accessRelationship)
+                .where(
+                    and(
+                        eq(accessRelationship.objectId, source.space),
+                        eq(accessRelationship.relation, "guest"),
+                        eq(accessRelationship.subjectType, principal.user.name),
+                    ),
+                )
+        ).map((row) => row.subjectId);
+
+    // share a card with the stranger
+    const client = boardClient(source, world.owner);
+    const spaceId = source.space;
+    const created = await client.card.create({ spaceId, title: "Launch" });
+    const granted = await client.card.grant({
+        spaceId,
+        id: created.id,
+        relation: "viewer",
+        subject: principal.user.reference(Scope.universe.id, stranger.id),
+    });
+    await source.computer.waitUntil(database, async () => (await guests()).length === 1);
+    const shared = await guests();
+
+    // revoke the share
+    await client.card.revoke({ spaceId, id: created.id, relationshipId: granted.id });
+    await source.computer.waitUntil(database, async () => (await guests()).length === 0);
+
+    expect({ shared, revoked: await guests() }).toEqual({ shared: [stranger.id], revoked: [] });
+});
+
 test("follow the profile of each person who grants into a space", async () => {
     // serve the board's space on a computer
     const world = await TestWorld.open(scenarios.home);

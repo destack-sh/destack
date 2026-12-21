@@ -333,7 +333,7 @@ export class SpaceStore {
             (each): each is SpaceProvider => !("connect" in each),
         );
 
-        // build placement and assignment projections for this partition
+        // build the partition's projections
         const projector = new SpaceProjector({
             spaceId: space.id,
             machineId: space.machine.id,
@@ -353,6 +353,7 @@ export class SpaceStore {
                       SpaceTransfer.projection(transfers, store),
                       projector.placement(store, space.machine.storage.main),
                       projector.assignment(start.remote),
+                      projector.guests(start.remote),
                   ]
                 : [],
             cursors: start.cursors.map((cursor) => cursor(store)),
