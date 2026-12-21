@@ -1,7 +1,8 @@
 import { expect, test, refusal } from "@destack/test";
 import { TestForge, ACCOUNT_ID, TEST_COMMIT } from "../test/index.ts";
 import { fixtureBuild } from "../../tests/fixture/build.ts";
-import { auditedCalls } from "@destack/object/test";
+import { describePackage } from "@destack/object/inspect";
+import { auditedCalls, testIdentity } from "@destack/object/test";
 import type { TestPerson } from "@destack/account/test";
 import { Digest, found, Identifier, present } from "@destack/schema";
 import { PackageVersion, PackageId } from "@destack/package";
@@ -11,7 +12,13 @@ import { MemoryBuild } from "@destack/package/manifest";
 import { RemoteBuildStore } from "@destack/build/store";
 import registryPackage from "@destack/registry/package";
 import { packageObject, Release } from "@destack/registry/object";
-import { LATEST_CHANNEL, ReleaseSource } from "@destack/object";
+import {
+    LATEST_CHANNEL,
+    Package,
+    PACKAGE_EXPORT,
+    PACKAGE_KIND,
+    ReleaseSource,
+} from "@destack/object";
 import { UNRELEASED_VERSION } from "../../tests/fixture/package.ts";
 import { Claim } from "@destack/object";
 import { Account, account } from "@destack/account/object";
@@ -680,6 +687,46 @@ test("show packages by visibility", async () => {
         ["NOT_FOUND", "RELEASE_NOT_FOUND", `release 'next' of '${answer.packageId}' not found`],
         "greeting",
         ["NOT_FOUND", "OBJECT_NOT_FOUND", `package '${greeting.packageId}' not found`],
+    ]);
+});
+
+test("show a package as its last release declares it", async () => {
+    // build two versions of an app, the second in another color
+    const forge = await TestForge.open();
+    const build = async (version: string, color: "red" | "green") => {
+        const owner = PackageVersion.parse({
+            id: "package-01996ab0-0000-7000-8000-00000000c301",
+            name: "@example/notes",
+            version,
+        });
+        const handle = { ...Package.of(owner, { objects: [] }), ...testIdentity, color };
+
+        return await MemoryBuild.of(
+            owner,
+            [
+                {
+                    ...PACKAGE_KIND.identity,
+                    name: PACKAGE_EXPORT,
+                    description: describePackage(handle),
+                },
+            ],
+            forge.environment.crypto,
+        );
+    };
+
+    // read the package after each release
+    const look = async (version: string, color: "red" | "green") => {
+        const { packageId } = await forge.publish(await build(version, color));
+        const shown = await forge
+            .client(forge.owner)
+            .package.get({ scope: forge.space, id: packageId });
+
+        return { icon: shown?.icon, color: shown?.color };
+    };
+    const icon = { icon: testIdentity.icon };
+    expect([await look("2026.9.0", "red"), await look("2026.9.1", "green")]).toEqual([
+        { icon, color: "red" },
+        { icon, color: "green" },
     ]);
 });
 
