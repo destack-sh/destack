@@ -22,15 +22,16 @@ import { CONTEXT_ELEMENT, ViewContext } from "../../declare/context.ts";
 import type { JSX } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
 import { type ActionStep, Globals, Step } from "../index.ts";
+import { viewInteraction } from "../interaction.ts";
 import { palette } from "../../declare/action.ts";
 import { KeyboardDriver } from "./keyboard.ts";
 import { type Action } from "@destack/object";
 import { Shortcut } from "@destack/locale";
-import { PageTelemetry, Screen, TEST_GLOBAL, TestGlobal } from "./screen.ts";
+import { Screen, TestGlobal } from "./screen.ts";
 import { PointerDriver } from "./pointer.ts";
 import { type Frame, renderScenario } from "./frame.ts";
 import type { PageDeclarations } from "../../page/view.ts";
-import { ScenarioAddress } from "./address.ts";
+import { BARE_SCENARIO, ScenarioAddress } from "./address.ts";
 import { Matrix } from "./matrix.ts";
 import { MemoryPort, type MemoryPortHost } from "./port.ts";
 import type { MemorySpace } from "./memory.ts";
@@ -40,9 +41,6 @@ import { LOG_PARAMETER } from "../../declare/context.ts";
 
 /** The parameter of a page's address with how its time passes, paused when absent. */
 export const TIME_PARAMETER = "time";
-
-/** The parameter of a page's address with the view to show the first scenario of. */
-export const VIEW_PARAMETER = "view";
 
 /** How a page's time passes: paused for a world's clock to drive it, or as it does for a person. */
 export const ScreenTime = schema.enum(["paused", "real"]);
@@ -333,6 +331,10 @@ export class SyntheticScreen {
         else if ("rejoin" in step) {
             this.#frame.memory().rejoin(step.rejoin);
         }
+        // end the device person's sign-in
+        else if ("signOut" in step) {
+            this.#frame.memory().signOut(step.signOut);
+        }
         // let time pass, refusing other faults
         else if ("wait" in step) {
             await this.#sleep(step.wait);
@@ -449,6 +451,8 @@ export class ScenarioPage {
     readonly element: HTMLElement;
     /** The page's scenarios. */
     readonly library: Library;
+    /** The views of the page's package. */
+    readonly views: ViewLibrary;
     /** The catalogs translating them. */
     readonly catalogs: readonly Catalog[];
     /** The object types of the packages its views open, which its memory spaces store. */
@@ -476,6 +480,7 @@ export class ScenarioPage {
             ScenarioPage,
             | "element"
             | "library"
+            | "views"
             | "catalogs"
             | "objects"
             | "fixtures"
@@ -488,6 +493,7 @@ export class ScenarioPage {
         // set where it shows and what it shows, showing nothing yet
         this.element = fields.element;
         this.library = fields.library;
+        this.views = fields.views;
         this.catalogs = fields.catalogs;
         this.objects = fields.objects;
         this.fixtures = fields.fixtures;
@@ -504,6 +510,7 @@ export class ScenarioPage {
     static async host(
         element: HTMLElement,
         library: Library,
+        views: ViewLibrary,
         objects: readonly ObjectType[],
         fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>,
         declared: PageDeclarations,
@@ -524,22 +531,11 @@ export class ScenarioPage {
         const logs = new LogBuffer();
         const reader = new ManualReader();
         TestGlobal.expose("telemetry", {
-            take: async () => {
-                // take the page's own, then each framed page's spans and records
-                const framed = await takeFramed();
-
-                return {
-                    traces: OtlpExport.traces([
-                        ...spans.take().spans(),
-                        ...framed.flatMap((each) => new OtlpExport("traces", each.traces).spans()),
-                    ]).body,
-                    logs: OtlpExport.logs([
-                        ...logs.take().records(),
-                        ...framed.flatMap((each) => new OtlpExport("logs", each.logs).records()),
-                    ]).body,
-                    metrics: OtlpExport.metrics((await reader.collect()).resourceMetrics).body,
-                };
-            },
+            take: async () => ({
+                traces: OtlpExport.traces(spans.take().spans()).body,
+                logs: OtlpExport.logs(logs.take().records()).body,
+                metrics: OtlpExport.metrics((await reader.collect()).resourceMetrics).body,
+            }),
         });
         const telemetry = exporter.telemetry(system.clock, system.telemetry.context, {
             spans: [spans],
@@ -596,6 +592,7 @@ export class ScenarioPage {
         const page = new ScenarioPage({
             element,
             library,
+            views,
             catalogs,
             objects,
             fixtures,
@@ -620,18 +617,14 @@ export class ScenarioPage {
         });
     }
 
-    /** Open the scenario an address names, else the first of its view, else the first one. */
+    /** Open the scenario its address shows. */
     async #open(url: URL, space: MemoryPort | null): Promise<void> {
-        // read the address, its scenario else the first of its view, else the first scenario
-        const view = url.searchParams.get(VIEW_PARAMETER);
-        const names = Object.keys(this.library);
-        const entry = view === null ? names[0] : names.find((name) => name.startsWith(`${view}.`));
-        const name =
-            url.searchParams.get("name") ??
-            present(
-                entry,
-                view === null ? "a scenario of the page" : `a scenario of view '${view}'`,
-            );
+        // read the address's scenario
+        const name = ScenarioAddress.scenario(
+            url,
+            Object.keys(this.library),
+            Object.keys(this.views),
+        );
         const address = ScenarioAddress.read(url, name);
 
         // play the start on the page for a person, unless a test's driver or the framing page plays it
@@ -657,6 +650,24 @@ export class ScenarioPage {
         await showing;
     }
 
+    /** Load a scenario by name. */
+    async #load(name: string): Promise<unknown> {
+        // load a scenario of the page
+        const entry = this.library[name];
+        if (entry !== undefined) {
+            return await entry.load();
+        }
+
+        // else draw the view bare
+        const [view, member] = name.split(".");
+        const loader = view === undefined ? undefined : this.views[view];
+        if (member !== BARE_SCENARIO || loader === undefined) {
+            throw new TypeError(`the page has no scenario '${name}'`);
+        }
+
+        return Scenario.bare(await loader.load(), name, viewInteraction);
+    }
+
     /** Replace the page's address with a scenario's, keeping its other parameters. */
     #address(address: ScenarioAddress): void {
         // write it into the page's URL, replacing the page's entry
@@ -669,8 +680,7 @@ export class ScenarioPage {
     async #draw(address: ScenarioAddress): Promise<Disposable> {
         // load the scenario by its name, refusing anything else
         const { name } = address;
-        const entry = present(this.library[name], `the scenario '${name}' of the page`);
-        const value = await entry.load();
+        const value = await this.#load(name);
         if (!isShowable(value)) {
             throw new TypeError(`'${name}' is invalid: not a scenario`);
         }
@@ -856,6 +866,17 @@ type Library = Readonly<
     >
 >;
 
+/** A page's package views by name, each with how to load it. */
+type ViewLibrary = Readonly<
+    Record<
+        string,
+        {
+            /** Load the view. */
+            readonly load: () => Promise<View>;
+        }
+    >
+>;
+
 /** Read a point's values: its component's defaults, its own properties, then those given. */
 function valuesOf(scenario: Scenario, given: JsonObject): JsonObject {
     const defaults = Component.is(scenario.of) ? scenario.of.defaults : {};
@@ -938,35 +959,4 @@ function release(event: FocusEvent): void {
     if (event.target instanceof HTMLElement) {
         event.target.blur();
     }
-}
-
-/** Take the spans and records of each framed page on this origin, through its own test global. */
-async function takeFramed(): Promise<readonly PageTelemetry[]> {
-    // read each same-origin frame's telemetry target, which takes its own frames in turn
-    const takes = [...document.querySelectorAll("iframe")].flatMap((frame) => {
-        // read the frame's test global, none on another origin
-        const window = frame.contentDocument === null ? null : frame.contentWindow;
-        const target: unknown = window === null ? undefined : Reflect.get(window, TEST_GLOBAL);
-
-        // find its telemetry's take, none on a page without one
-        const telemetry: unknown =
-            typeof target === "object" && target !== null
-                ? Reflect.get(target, "telemetry")
-                : undefined;
-        const take: unknown =
-            typeof telemetry === "object" && telemetry !== null
-                ? Reflect.get(telemetry, "take")
-                : undefined;
-
-        return typeof take === "function"
-            ? [(): unknown => Reflect.apply(take, telemetry, [])]
-            : [];
-    });
-
-    // take each as JSON, as the driver reads the page's own
-    const taken = await Promise.all(
-        takes.map(async (take): Promise<unknown> => JSON.parse(JSON.stringify(await take()))),
-    );
-
-    return taken.map((each) => PageTelemetry.parse(each));
 }
