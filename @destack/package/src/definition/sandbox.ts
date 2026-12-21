@@ -56,8 +56,6 @@ const sandboxSchema = schema
         "display-capture": schema.object({}).strict().exactOptional(),
         /** Reading the clipboard. */
         "clipboard-read": schema.object({}).strict().exactOptional(),
-        /** Writing the clipboard. */
-        "clipboard-write": schema.object({}).strict().exactOptional(),
         /** Showing an element full screen. */
         fullscreen: schema.object({}).strict().exactOptional(),
         /** MIDI devices. */

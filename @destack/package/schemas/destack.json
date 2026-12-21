@@ -187,11 +187,6 @@
                             "properties": {},
                             "additionalProperties": false
                         },
-                        "clipboard-write": {
-                            "type": "object",
-                            "properties": {},
-                            "additionalProperties": false
-                        },
                         "fullscreen": {
                             "type": "object",
                             "properties": {},
