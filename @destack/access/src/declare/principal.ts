@@ -1,11 +1,14 @@
-import type { DeclarationName } from "@destack/package";
-import { type DigestCrypto, Identifier, type Uuid } from "@destack/schema";
+import { DeclarationName } from "@destack/package";
+import { type DigestCrypto, Identifier, type JsonObject, schema, type Uuid } from "@destack/schema";
 import { type ObjectReference, Scope, SYNC_PACKAGE, type Subject } from "@destack/sync";
 import { grantersOf, none, relation, readersOf, union } from "./expression.ts";
 import { Policy } from "./policy.ts";
 
 /** Destack's installation namespace: the DNS namespace's UUIDv8 of installation.destack.app. */
 const INSTALLATION_NAMESPACE: Uuid = "f04d5c7d-9569-8bab-8a86-9074317ddc54";
+
+/** The field an installation's identifier comes from in its space: its name. */
+const INSTALLATION_KEY = schema.looseObject({ name: DeclarationName });
 
 /** The package declaring access's types. */
 const OWNER = import.meta.destack.package;
@@ -199,6 +202,18 @@ export const InstallationId = {
             `${scope.id}/${name}`,
             crypto,
         );
+    },
+
+    /** Identify a created installation from its input in its space. */
+    identify(
+        this: void,
+        input: JsonObject,
+        scope: string,
+        crypto: DigestCrypto,
+    ): Promise<Identifier<"installation">> {
+        const { name } = INSTALLATION_KEY.parse(input);
+
+        return InstallationId.of({ id: scope }, name, crypto);
     },
 };
 
