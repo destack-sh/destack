@@ -11,7 +11,7 @@ import {
     LinkSecret,
     Relationship,
 } from "@destack/access";
-import { type ObjectReference, Subject } from "@destack/sync";
+import type { ObjectReference } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import { schema } from "@destack/schema";
 import { type Message, t } from "@destack/locale";
@@ -421,18 +421,6 @@ export const Shareable = {
         return grant.data;
     },
 
-    /** Revoke a replaced relationship and return its link. */
-    async replace(
-        context: MethodCall,
-        object: ObjectReference,
-        id: string,
-    ): Promise<LinkSecret | undefined> {
-        const link = await Relationship.link(object, id, context.authorization);
-        await Relationship.revoke(object, id, context.authorization);
-
-        return link;
-    },
-
     /** Invite a subject to a relationship on an object, titled for the invitee. */
     async invite(
         context: MethodCall,
@@ -531,31 +519,18 @@ export const Shareable = {
                         deleted: "exclude",
                     });
 
-                    // refuse a link for a named subject
+                    // create a link when asked
                     const { isLink, replaces, ...given } = Shareable.readGrant(call.input);
-                    if (isLink === true && !Subject.isWildcard(given.subject)) {
-                        throw ObjectError.of(
-                            "CALL_INVALID",
-                            "grant is invalid: a link shares with anyone",
-                        );
-                    }
-
-                    // revoke the replaced relationship
-                    const object = call.reference();
-                    const kept =
-                        replaces === undefined
-                            ? undefined
-                            : await Shareable.replace(call, object, replaces);
-
-                    // take a new link, else the old one
                     const link =
                         isLink === true
                             ? { link: await LinkSecret.create(call.execution.store.environment) }
-                            : kept === undefined
-                              ? {}
-                              : { link: kept };
+                            : {};
+                    const request = { ...given, ...link, object: call.reference() };
 
-                    return Relationship.grant({ ...given, ...link, object }, call.authorization);
+                    // change the relationship it replaces, else grant anew
+                    return replaces === undefined
+                        ? Relationship.grant(request, call.authorization)
+                        : Relationship.change(replaces, request, call.authorization);
                 },
             ),
             invite: Shareable.sharingMethod(

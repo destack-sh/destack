@@ -10,7 +10,7 @@ export const SubjectFields = {
     /** Whether to create a share link. */
     isLink: schema.boolean().exactOptional(),
     /** The relationship to replace. */
-    replaces: schema.string().min(1).exactOptional(),
+    replaces: schema.identifier("relationship").exactOptional(),
 };
 
 /** The fields relating a subject to an object through one relation or role, as sent. */
