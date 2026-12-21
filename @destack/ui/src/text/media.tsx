@@ -6,7 +6,7 @@ import {
     TextAlign,
     TextValue,
 } from "@destack/object";
-import type { Network } from "@destack/environment";
+import type { Clock, Network } from "@destack/environment";
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -46,6 +46,7 @@ import { openItem } from "../action/index.ts";
 import { Toolbar, ToolbarButton, ToolbarSeparator } from "../toolbar/index.ts";
 import { Icon } from "../icon/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
+import { LocalFiles } from "@destack/view/primitives/file";
 
 /** The step an arrow key resizes an embed by, a tenth of the text's width. */
 const WIDTH_STEP = 0.1;
@@ -324,7 +325,7 @@ function TextEmbedPicture(properties: {
 }): JSX.Element {
     // list the picture in the text's viewer
     const { pictures } = useContext(TextContext);
-    const { network } = useEnvironment();
+    const { network, clock } = useEnvironment();
     const locale = useLocale();
     let image: HTMLImageElement | undefined;
     const picture = {
@@ -373,6 +374,7 @@ function TextEmbedPicture(properties: {
                             properties.source,
                             properties.alternative,
                             network,
+                            clock,
                         ).catch(reportError)
                     }
                 >
@@ -396,6 +398,7 @@ async function download(
     source: string,
     name: string,
     network: Pick<Network, "fetch">,
+    clock: Pick<Clock, "setTimeout">,
 ): Promise<void> {
     // read the picture with the page's session
     const response = await network.fetch(new Request(source, { credentials: "include" }));
@@ -404,14 +407,9 @@ async function download(
             `picture '${source}' is invalid: it answers '${String(response.status)}'`,
         );
     }
-    const address = URL.createObjectURL(await response.blob());
 
-    // save it through a link
-    const link = element.ownerDocument.createElement("a");
-    link.href = address;
-    link.download = name;
-    link.click();
-    URL.revokeObjectURL(address);
+    // save it to the person's files
+    new LocalFiles(element.ownerDocument, clock).save(await response.blob(), name);
 }
 
 /** Render the tool that adds a caption. */
