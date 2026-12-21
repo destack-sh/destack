@@ -1,6 +1,6 @@
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
-import { accessGrant, anyone, LinkSecret } from "@destack/access";
+import { accessGrant, anyone } from "@destack/access";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     PackageMount,
@@ -11,6 +11,7 @@ import {
     Bookmark,
     ScopePath,
     comment,
+    ShareLink,
 } from "@destack/object";
 import { ObjectCollection, ObjectFileClient } from "@destack/object/client";
 import { eq } from "@destack/db";
@@ -155,7 +156,6 @@ test("comment on an article under the articles grant", async () => {
 test("share articles by link and with anyone", async () => {
     // open the articles reader as the owner and create a article
     const home = await openHome();
-    const { environment } = home.computer.device;
     await install(home, await articlesBuild(home.computer.environment.crypto), "articles");
     const address = ViewAddress.of({
         space: home.address,
@@ -168,15 +168,17 @@ test("share articles by link and with anyone", async () => {
     const owner = client(page.fetch);
     const created = Identified.parse(await owner.run(article, "create", { title: "Roadmap" }));
 
-    // publish it to anyone holding a link's secret
-    const { secret, digest } = await LinkSecret.create(environment);
+    // share it by link
     const granted = schema.looseObject({ id: schema.string() }).parse(
         await owner.run(article, "grant", {
             id: created.id,
             relation: "viewer",
             subject: anyone.reference("*", "*"),
-            linkSecret: digest,
+            isLink: true,
         }),
+    );
+    const { secret } = ShareLink.parse(
+        await owner.run(article, "link", { id: created.id, relationshipId: granted.id }),
     );
 
     // open the reader by the link as an anonymous visitor, keeping its cookie
