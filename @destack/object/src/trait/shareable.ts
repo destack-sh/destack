@@ -104,14 +104,10 @@ export interface ShareRoles {
     readonly isPublic?: true;
 }
 
-/** How callers share objects: through roles, or separate relations by permission, and who sees. */
-export type ShareableDefinition<Permission extends string = string> = (
+/** How callers share objects: through roles, or separate relations by permission. */
+export type ShareableDefinition<Permission extends string = string> =
     | TraitPermission<Permission>
-    | ShareRoles
-) & {
-    /** The permission whose holders see the objects' relationships, `read` by default. */
-    readonly read?: Permission;
-};
+    | ShareRoles;
 
 /** The options of the shareable trait: its permissions, and whether its objects are partitions. */
 export interface ShareableOptions {
@@ -175,7 +171,7 @@ const shareableTrait: TraitBehavior<ShareableOptions> = {
 
         return grant === undefined
             ? undefined
-            : { grant, read: definition.shareable?.read ?? "read", isPartition };
+            : { grant, read: definition.relationships?.read ?? "read", isPartition };
     },
     columns: () => ({}),
     constraints: () => [],

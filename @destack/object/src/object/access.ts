@@ -518,9 +518,9 @@ export const ObjectPolicy = {
                 ...derived,
             },
             ...(gate === undefined ? {} : { grantedBy: gate }),
-            ...(definition.shareable?.read === undefined
+            ...(definition.relationships === undefined
                 ? {}
-                : { relationships: { read: definition.shareable.read } }),
+                : { relationships: definition.relationships }),
             ...(definition.reserved === undefined ? {} : { reserved: definition.reserved }),
             ...(roles === undefined ? {} : { roles: { isPublic: roles.isPublic === true } }),
             ...(limit === undefined ? {} : { limit }),

@@ -3,6 +3,7 @@ import type { Environment } from "@destack/environment";
 import {
     anyone,
     none,
+    permission,
     principal,
     relation,
     accessRelationship,
@@ -25,7 +26,13 @@ export const space = defineObject({
     container: "partition",
     access: {
         relations: { reader: { subjects: [principal.user, anyone.all()] } },
-        permissions: { read: relation("reader"), write: none(), manage: none() },
+        permissions: {
+            read: relation("reader"),
+            write: none(),
+            manage: none(),
+            members: permission("read"),
+        },
+        relationships: { read: "members" },
     },
     traits: [shareable({ by: "manage" })],
 });

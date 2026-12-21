@@ -18,7 +18,12 @@ import { TestAccess } from "@destack/access/test";
 import { defineDatabase, Table, defineTable, text } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { present, schema, Identifier, Uuid } from "@destack/schema";
-import { subjectContext, testCallKey, testKeys } from "@destack/object/test";
+import {
+    subjectContext,
+    type SubjectContextOptions,
+    testCallKey,
+    testKeys,
+} from "@destack/object/test";
 import { RequestId, Scope, type Subject } from "@destack/sync";
 import { relationship, tablesOf, defineObject, field } from "../index.ts";
 import { space, spacePrincipal, openSpace } from "../test/space.ts";
@@ -122,10 +127,14 @@ test("check access under a grant", async () => {
 test("look up subjects by page", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
-    const { store, object } = await serveSpace(world);
-    const lookup = (caller: Subject, cursor?: string) =>
+    const { storage, store, object } = await serveSpace(world);
+    const lookup = (
+        caller: Subject,
+        cursor?: string,
+        delegated?: Omit<SubjectContextOptions, "environment">,
+    ) =>
         store.query(
-            subjectContext(caller, SPACE_ID, { environment: world }).access(),
+            subjectContext(caller, SPACE_ID, { environment: world, ...delegated }).access(),
             relationship.call("lookup", {
                 scope: SPACE_ID,
                 object,
@@ -139,16 +148,44 @@ test("look up subjects by page", async () => {
     // list the readers as alice, a page at a time, and refuse carol, who cannot see them
     const first = await lookup(alice);
     const second = await lookup(alice, first.cursor ?? undefined);
+    const needsMembers = [
+        "FORBIDDEN",
+        "LOOKUP_DENIED",
+        "lookup of 'read' on space is forbidden: needs 'members'",
+    ];
+
+    // let alice's apps act for her, as far as the space grants each
+    const access = new TestAccess(storage.database, world);
+    const app = async (name: string, permissions: readonly "members"[]) => {
+        const installation = principal.installation.reference(SPACE_ID, name);
+        const given = (permission: "members") => ({
+            permission: space.permission(permission),
+            scope: SPACE_ID,
+        });
+        const grant = await access.replicateGrant(alice, installation, [given("members")]);
+        await access.replicateGrant(
+            spacePrincipal(SPACE_ID),
+            installation,
+            permissions.map(given),
+            undefined,
+            undefined,
+            "actors",
+        );
+
+        return lookup(alice, undefined, { actors: [installation], grants: [grant] });
+    };
+
+    // list them as an app the space grants members, and refuse one it grants nothing
     expect({
         pages: [first.items, second.items, second.cursor],
         carol: await refusal(lookup(carol)),
+        members: (await app("tasks", ["members"])).items,
+        nothing: await refusal(app("notes", [])),
     }).toEqual({
         pages: [[alice], [bob], null],
-        carol: [
-            "FORBIDDEN",
-            "LOOKUP_DENIED",
-            "lookup of 'read' on space is forbidden: needs 'read'",
-        ],
+        carol: needsMembers,
+        members: [alice],
+        nothing: needsMembers,
     });
 });
 

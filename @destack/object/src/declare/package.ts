@@ -405,32 +405,32 @@ function capabilitiesOf(
     ]);
 
     return {
-        ...traitCapabilitiesOf(objects, declared),
+        ...typeCapabilitiesOf(objects, declared),
         ...declared,
         [MAIN_CAPABILITY]: { ...main, grants },
     };
 }
 
-/** Collect the capabilities the objects' traits ask for, once per name. */
-function traitCapabilitiesOf(
+/** Collect the capabilities the object types ask for, once per name. */
+function typeCapabilitiesOf(
     objects: Readonly<Record<string, ObjectDeclaration>>,
     declared: Readonly<Record<string, Capability>>,
 ): Record<string, Capability> {
-    // ask each type's traits, its attachments' included
+    // ask each type, its attachments included
     const asked = Object.values(objects)
         .filter((object) => object instanceof ObjectType)
-        .flatMap((object) => object.traitCapabilities());
+        .flatMap((object) => object.capabilities());
 
-    // refuse a declared capability a trait already asks for
+    // refuse a declared capability a type already asks for
     const taken = asked.find((capability) => declared[capability.name] !== undefined);
     if (taken !== undefined) {
         throw PackageError.of(
             "DEFINITION_INVALID",
-            `capability '${taken.name}' is invalid: a trait asks for it`,
+            `capability '${taken.name}' is invalid: a type asks for it`,
         );
     }
 
-    // keep one per name, as every type taking a trait asks for the same
+    // keep one per name
     return Object.fromEntries(
         asked.map(({ name, ...capability }) => [name, Capability.parse(capability)]),
     );

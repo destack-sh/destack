@@ -230,8 +230,8 @@ test("grant view users the types their views read", () => {
     ]);
 });
 
-test("ask the capabilities the types' traits need", async () => {
-    // ask sharing of the page, mentions of its body and tags of its attachment
+test("ask the capabilities the types need", async () => {
+    // ask sharing of the page, mentions and members of its body, tags of its attachment
     expect(definePackage({ ...testIdentity, objects: [page] }).capabilities).toEqual({
         main: { reason: testIdentity.description, on: "install", grants: {} },
         sharing: {
@@ -245,6 +245,11 @@ test("ask the capabilities the types' traits need", async () => {
             reason: t`Find and show who and what you mention`,
             on: "install",
             grants: { user: { space: [PRESENT, relationship.permission("read")] } },
+        },
+        members: {
+            reason: t`See who is in the space`,
+            on: "install",
+            grants: { user: { space: [principal.space.permission("members")] } },
         },
         tags: {
             reason: t`Use and add tags in this space`,
@@ -265,6 +270,6 @@ test("ask the capabilities the types' traits need", async () => {
     ).toEqual([
         "BAD_REQUEST",
         "DEFINITION_INVALID",
-        "capability 'tags' is invalid: a trait asks for it",
+        "capability 'tags' is invalid: a type asks for it",
     ]);
 });

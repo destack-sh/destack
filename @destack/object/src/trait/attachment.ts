@@ -22,7 +22,7 @@ export const attachments: TraitBehavior<readonly Attachment[]> = {
     capabilities: (options) =>
         options
             .flatMap((attachment) => [attachment, ...attachment.with])
-            .flatMap((attachment) => attachment.object.traitCapabilities()),
+            .flatMap((attachment) => attachment.object.capabilities()),
     table: (options, object) => {
         // select durable attachments hosted by this type
         const hosted = { parentPackageId: object.packageId, parentType: object.name };

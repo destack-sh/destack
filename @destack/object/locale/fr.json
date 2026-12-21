@@ -647,6 +647,11 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Vérifier"
         },
+        "253alzonpites": {
+            "source": "See who is in the space",
+            "locations": ["src/trait/trait.ts"],
+            "translation": "Voir qui est dans cet espace"
+        },
         "25bryllehzbe3": {
             "source": "removed {$objects}",
             "locations": ["src/method/message.ts"],

@@ -1,5 +1,7 @@
+import { t } from "@destack/locale";
 import {
     none,
+    principal,
     self,
     through,
     union,
@@ -140,6 +142,14 @@ export interface TraitBehavior<Options> {
 export type TraitCapability = Capability & {
     /** The capability's name, shared by every type taking the trait. */
     readonly name: string;
+};
+
+/** The capability to list a space's members, for principal pickers and mentions. */
+export const MEMBERS_CAPABILITY: TraitCapability = {
+    name: "members",
+    reason: t`See who is in the space`,
+    on: "install",
+    grants: { user: { space: [principal.space.permission("members")] } },
 };
 
 /** The type of a trait's options as an object type's declaration reads them. */

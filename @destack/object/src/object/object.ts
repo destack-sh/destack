@@ -273,6 +273,7 @@ import {
     type TraitPermissionOf,
     TraitPermission,
     type TraitBehavior,
+    MEMBERS_CAPABILITY,
     type TraitCapability,
     type Trait,
     type TraitOptionsOf,
@@ -707,6 +708,8 @@ export interface ObjectDefinition<
     readonly contributes?: readonly ObjectContribution[];
     /** Permission names roles grant, or named expressions derived from relations. */
     readonly permissions?: ObjectPermissions<Permissions>;
+    /** The permission a caller sees the objects' relationships with, `read` by default. */
+    readonly relationships?: { readonly read: NoInfer<Granted> };
     /** Permissions only their expressions grant, never roles. */
     readonly reserved?: readonly NoInfer<Granted>[];
     /** The objects that take only the roles bound on themselves, not their containers'. */
@@ -1783,9 +1786,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
-    /** List the capabilities the type's traits need of the package showing it. */
-    traitCapabilities(): readonly TraitCapability[] {
-        return this.traits.flatMap(({ trait, options }) => trait.capabilities?.(options) ?? []);
+    /** List the capabilities the type's traits and principal fields need. */
+    capabilities(): readonly TraitCapability[] {
+        // ask the traits, then members for a principal field
+        const asked = this.traits.flatMap(
+            ({ trait, options }) => trait.capabilities?.(options) ?? [],
+        );
+        const isTakingPrincipals = Object.values(this.fields).some(
+            (field) => field.valueType.kind === "person",
+        );
+
+        return isTakingPrincipals ? [...asked, MEMBERS_CAPABILITY] : asked;
     }
 
     /** How the objects are deleted, archived, expired, suspended and templated. */
@@ -6320,6 +6331,8 @@ type Checked<Definition extends ObjectDefinition> = ObjectTraits<
             ? Parent
             : ObjectType | "self" | "any"
     >;
+    /** The permission a caller sees the objects' relationships with, `read` by default. */
+    readonly relationships?: { readonly read: DefinedPermissions<Definition> };
     /** Permissions only their expressions grant, never roles. */
     readonly reserved?: readonly DefinedPermissions<Definition>[];
     /** The objects that take only the roles bound on themselves, not their containers'. */

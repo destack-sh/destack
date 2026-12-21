@@ -25,7 +25,7 @@ import {
 import { Chunk, Containment, Undo } from "../text/chunk.ts";
 import { TEXT_READ, textChunkPolicy, textNodePolicy } from "../text/policy.ts";
 import { textChunkTable, textNodeTable } from "../text/table.ts";
-import type { TraitBehavior } from "./trait.ts";
+import { MEMBERS_CAPABILITY, type TraitBehavior } from "./trait.ts";
 import { ObjectGuard } from "../object/guard.ts";
 
 import { type Message, t } from "@destack/locale";
@@ -168,6 +168,7 @@ export const text: TraitBehavior<TextDefinition> = {
                           user: { space: [PRESENT, relationship.permission("read")] },
                       },
                   },
+                  MEMBERS_CAPABILITY,
               ]
             : [],
     columns: () => ({}),
