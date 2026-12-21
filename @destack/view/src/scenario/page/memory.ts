@@ -40,7 +40,7 @@ import { PackageVersion } from "@destack/package";
 import accountPackage from "@destack/account/package";
 import settingPackage from "@destack/setting/package";
 import { WasmClient } from "@destack/db/browser";
-import { BlobStore } from "@destack/db/database";
+import { AesColumnCipher, BlobStore } from "@destack/db/database";
 import { MemoryBlobStorage } from "@destack/resource";
 import { SqliteDatabase } from "@destack/db/sqlite";
 import {
@@ -1284,10 +1284,13 @@ export class MemorySpace {
         await database.migrate(declared.tables, { scope });
         lifetime.resources.defer(async () => stored.close());
 
+        // key its sensitive columns
+        const keyring = await LocalKeyring.read(LocalKeyring.generate(environment), environment);
+        database.key(await AesColumnCipher.derive(keyring, environment.random));
+
         // log calls and events in memory
         const storage = new MemoryBlobStorage(environment.crypto);
         const blobs = new BlobStore({ storage, database, environment });
-        const keyring = await LocalKeyring.read(LocalKeyring.generate(environment), environment);
         const kinds = packages
             .flatMap((each) => Object.values(each.objects))
             .filter((type) => type.storage === "events")
