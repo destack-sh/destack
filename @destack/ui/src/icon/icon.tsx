@@ -1,6 +1,16 @@
 import * as style from "@destack/style";
-import { createMemo, createUniqueId, type JSX, Match, Switch, useContext } from "@destack/view";
-import type { IconDrawing, IconName } from "@destack/icon";
+import {
+    type Accessor,
+    createContext,
+    createMemo,
+    createUniqueId,
+    type JSX,
+    Match,
+    Switch,
+    useContext,
+} from "@destack/view";
+import { type IconDrawing, IconName } from "@destack/icon";
+import { motion } from "@destack/theme/tokens.stylex";
 import { IconSpriteContext } from "@destack/view/declare";
 import {
     type ComponentProperties,
@@ -21,6 +31,12 @@ export interface IconAttributes {
     readonly xstyle?: style.Styles;
 }
 
+/** The icon size in pixels past which strokes stop growing, so large icons keep a fine line. */
+const STROKE_LIMIT = 32;
+
+/** Whether named icons inside show their filled version, such as in a selected item. */
+export const IconFillContext = createContext<Accessor<boolean> | null>(null);
+
 /** The frame of an icon body: strokes in the current color on the 24 grid. */
 const BODY_FRAME = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor" } as const;
 
@@ -29,9 +45,31 @@ const styles = style.create({
     // take the size its container sets, else the size of the text around it
     icon: { flexShrink: 0, fontSize: icons.size },
     sized: (size: string) => ({ fontSize: size }),
-    // stroke as the source draws it on the grid, scaled to the icon's size
-    stroked: { strokeWidth: `calc(1em * ${icons.weight} / 24)` },
+    // stroke as the source draws it on the grid, scaled to the icon's size up to the limit
+    stroked: {
+        strokeWidth: `min(calc(1em * ${icons.weight} / 24), calc(${icons.weight} * ${String(STROKE_LIMIT)}px / 24))`,
+    },
+    // stack an icon over its filled version in one cell, fading between them
+    pair: { display: "inline-grid", flexShrink: 0, fontSize: icons.size, lineHeight: 0 },
+    layer: {
+        gridArea: "1 / 1",
+        transitionProperty: "opacity",
+        transitionDuration: motion.durationShort,
+        transitionTimingFunction: motion.easingStandard,
+    },
+    hidden: { opacity: 0 },
 });
+
+/** Draw one layer of an icon's pair at the pair's size, hidden while the other shows. */
+function layer(isHidden: boolean): JSX.SvgSVGAttributes<SVGSVGElement> {
+    return {
+        ...BODY_FRAME,
+        width: "1em",
+        height: "1em",
+        "aria-hidden": "true",
+        ...style.attrs(styles.stroked, styles.layer, isHidden && styles.hidden),
+    };
+}
 
 /** Draw an icon in the current text color. */
 export const Icon = defineComponent({
@@ -69,6 +107,19 @@ export const Icon = defineComponent({
             ...style.attrs(styles.icon, styles.stroked, sized(), properties.xstyle),
         });
 
+        // pair a named icon with its filled version where a context asks for fills
+        const isFilled = useContext(IconFillContext);
+        const filled = createMemo(() => {
+            const { icon } = properties;
+
+            return isFilled === null || typeof icon !== "string"
+                ? undefined
+                : IconName.filled(icon);
+        });
+
+        // show the fill while the context asks for it
+        const isShown = () => isFilled?.() ?? false;
+
         // draw a named icon's symbol in the page's sprite, else its body
         const symbol = () => {
             const { icon } = properties;
@@ -84,6 +135,23 @@ export const Icon = defineComponent({
 
         return (
             <Switch>
+                <Match when={filled()}>
+                    {(name) => (
+                        <span
+                            role={properties.label === undefined ? undefined : "img"}
+                            aria-label={properties.label}
+                            data-slot="icon"
+                            {...style.attrs(styles.pair, sized(), properties.xstyle)}
+                        >
+                            <svg {...layer(isShown())}>
+                                <use href={symbol()} />
+                            </svg>
+                            <svg {...layer(!isShown())}>
+                                <use href={`#${sprite.use(name())}`} />
+                            </svg>
+                        </span>
+                    )}
+                </Match>
                 <Match when={symbol()}>
                     {(href) => (
                         <svg {...attributes()}>

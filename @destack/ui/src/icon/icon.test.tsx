@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { createSignal, flush } from "@destack/view";
-import { Icon } from "@destack/ui/icon";
+import { Icon, IconFillContext } from "@destack/ui/icon";
 import { IconDrawing } from "@destack/icon";
 
 /** A bin's body, as a package declares its own icon. */
@@ -14,12 +14,25 @@ const nut: IconDrawing = {
 
 /** Wrap an icon body in the SVG element an icon renders, with its style's classes. */
 function svg(attributes: string, body: string): string {
-    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ${attributes} data-slot="icon" class="x2lah0s xl058ic x19myz7t">${body}</svg>`;
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ${attributes} data-slot="icon" class="x2lah0s xl058ic xypq22m">${body}</svg>`;
 }
 
 /** Wrap an icon body in the SVG element a sized icon renders, its size as its font size. */
 function sized(size: string, body: string): string {
-    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon" class="x2lah0s x19myz7t xdmh292" style="--x-fontSize: ${size};">${body}</svg>`;
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon" class="x2lah0s xypq22m xdmh292" style="--x-fontSize: ${size};">${body}</svg>`;
+}
+
+/** The attributes of an icon at 1em, hidden from assistive technology. */
+const HIDDEN = 'width="1em" height="1em" aria-hidden="true"';
+
+/** Render one layer of a paired icon, hidden or shown. */
+function layer(href: string, isHidden: boolean): string {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ${HIDDEN} class="xypq22m x15r89dc x19991ni x18o7vca x1ajo18f${isHidden ? " xg01cxk" : ""}"><use href="${href}"></use></svg>`;
+}
+
+/** Render an icon paired with its fill, with the fill or the outline hidden. */
+function pair(outline: string, fill: string, isFilled: boolean): string {
+    return `<span data-slot="icon" class="xwz0xwf x2lah0s xl058ic x14ju556">${layer(outline, isFilled)}${layer(fill, !isFilled)}</span>`;
 }
 
 /** Close each shape element the way the DOM serialises it. */
@@ -109,4 +122,25 @@ test("draw a named icon's symbol from the page's sprite", async () => {
             svg('width="1em" height="1em" aria-hidden="true"', `<use href="#${id}"></use>`),
         ),
     );
+});
+
+test("fade a named icon to its fill while its context asks", () => {
+    // draw a bell with a fill and a code icon without one, unfilled then filled
+    const [isFilled, setFilled] = createSignal(false);
+    const { container } = render(() => (
+        <IconFillContext value={isFilled}>
+            <Icon icon="bell" />
+            <Icon icon="code" />
+        </IconFillContext>
+    ));
+    const shown = [container.innerHTML];
+    setFilled(true);
+    flush();
+    shown.push(container.innerHTML);
+
+    // pair only the bell, hiding its fill and then its outline; code stays one plain icon
+    expect(shown).toEqual([
+        `${pair("#icon-bell", "#icon-fill-bell", false)}${svg(HIDDEN, '<use href="#icon-code"></use>')}`,
+        `${pair("#icon-bell", "#icon-fill-bell", true)}${svg(HIDDEN, '<use href="#icon-code"></use>')}`,
+    ]);
 });
