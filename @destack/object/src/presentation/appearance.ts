@@ -1,3 +1,4 @@
+import type { Contact } from "@destack/access";
 import { Hue, SwatchName } from "@destack/style";
 import { ActionContext } from "../declare/template.ts";
 import { type JsonObject, schema, present } from "@destack/schema";
@@ -61,6 +62,11 @@ export const ObjectAppearance = {
                 card: {},
             };
         }
+    },
+
+    /** Read how an email contact looks: its address and a mail icon. */
+    contact(contact: Contact): ObjectAppearance {
+        return { title: contact.address, isUntitled: false, icon: { icon: "mail" }, card: {} };
     },
 
     /** Read an object's appearance from its row where it shows, its title in a locale. */
