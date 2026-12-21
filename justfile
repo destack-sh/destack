@@ -208,6 +208,12 @@ local *arguments:
             exit 1
         fi
         while IFS='=' read -r key value; do export "$key=$value"; done < "$universe/variables.env"
+        # run the commands that build packages from source, as their compilers stay in node_modules
+        case "${arguments[index]:-}" in
+            add | remove | upgrade | dev | check | fix | test | build | publish)
+                DESTACK_CLI_SOURCE=1
+                ;;
+        esac
         if [ "${DESTACK_CLI_SOURCE:-}" = "1" ]; then
             cd @destack/cli
             exec bun run src/main.ts "${arguments[@]:index}"
