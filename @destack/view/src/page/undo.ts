@@ -47,6 +47,10 @@ export class PageUndo {
     #selecting: UndoSelection | undefined = undefined;
     /** The run whose changes start groups until the next gesture, none outside a run. */
     #acting: ActionRun | undefined = undefined;
+    /** The latest toggle, which later toggles wait for. */
+    #toggled: Promise<unknown> = Promise.resolve();
+    /** Set how many undos are running, each leaving a group to redo. */
+    readonly #setUndoing: Setter<number>;
     /** Set what each stack can undo and redo, by stack. */
     readonly #setStates: Setter<
         readonly { readonly canUndo: boolean; readonly canRedo: boolean }[]
@@ -63,7 +67,9 @@ export class PageUndo {
             readonly { readonly canUndo: boolean; readonly canRedo: boolean }[]
         >(stacks.map(() => ({ canUndo: false, canRedo: false })));
         this.canUndo = () => states().some((state) => state.canUndo);
-        this.canRedo = () => states().some((state) => state.canRedo);
+        const [undoing, setUndoing] = createSignal(0);
+        this.#setUndoing = setUndoing;
+        this.canRedo = () => undoing() > 0 || states().some((state) => state.canRedo);
         this.#setStates = setStates;
 
         // start without a newest change
@@ -89,12 +95,23 @@ export class PageUndo {
 
     /** Undo the latest group of any stack, focusing where its action ran. */
     async undo(): Promise<ActionRun | null | undefined> {
-        return this.#toggle("done");
+        // allow redo while the undo runs
+        this.#setUndoing((count) => count + 1);
+
+        return this.#queue("done").finally(() => this.#setUndoing((count) => count - 1));
     }
 
     /** Redo the latest undone group of any stack, focusing where its action ran. */
     async redo(): Promise<ActionRun | null | undefined> {
-        return this.#toggle("undone");
+        return this.#queue("undone");
+    }
+
+    /** Toggle the latest group in a state after the toggles before. */
+    #queue(state: "done" | "undone"): Promise<ActionRun | null | undefined> {
+        const toggled = this.#toggled.then(() => this.#toggle(state));
+        this.#toggled = toggled.catch(() => {});
+
+        return toggled;
     }
 
     /**
@@ -141,6 +158,7 @@ export class PageUndo {
         position: number,
         run: ActionRun | null,
         latest: UndoEntry | undefined,
+        undone: UndoEntry | undefined,
         origins: ReadonlyMap<string, UndoOrigin>,
     ): void {
         // keep a newer change
@@ -151,12 +169,14 @@ export class PageUndo {
         // mark the newest group's run
         this.#setNewest(latest === undefined ? null : (origins.get(latest.group)?.run ?? null));
         this.#setStates((states) => {
+            // keep the states while the stack can do the same
             const before = states[position];
             const canUndo = latest !== undefined;
+            const canRedo = undone !== undefined;
 
-            return before?.canUndo === canUndo
+            return before?.canUndo === canUndo && before.canRedo === canRedo
                 ? states
-                : states.with(position, { canUndo, canRedo: before?.canRedo ?? false });
+                : states.with(position, { canUndo, canRedo });
         });
     }
 
@@ -195,9 +215,10 @@ export class PageUndo {
                 });
 
                 // settle on the stack's newest change
-                stack
-                    .latest("done")
-                    .then((latest) => this.#settle(position, run, latest, origins))
+                Promise.all([stack.latest("done"), stack.latest("undone")])
+                    .then(([latest, undone]) =>
+                        this.#settle(position, run, latest, undone, origins),
+                    )
                     .catch((error: unknown) => globalThis.reportError(error));
             });
             signal.addEventListener("abort", stop, { once: true });

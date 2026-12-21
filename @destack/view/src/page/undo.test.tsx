@@ -44,6 +44,22 @@ const card = defineObject(
     }),
 );
 
+/** A mark on a board, whose creation undo leaves alone. */
+const mark = defineObject(
+    {
+        name: "mark",
+        plural: "marks",
+        title: t`${plural(argument("count"), { one: "mark", other: "marks" })}`,
+        scope: board,
+        fields: { owner: field.reference(principal.user).caller(), label: field.string() },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
+        },
+    },
+    (method) => ({ create: method.create({ isUndoable: false }) }),
+);
+
 /** The board the cards are on. */
 const BOARD_ID = schema.identifier("board").parse("board-01996ab0-0000-7000-8000-000000000001");
 
@@ -56,12 +72,14 @@ const USER = principal.user.reference(
 /** Open a board's cards offline, predicting every change locally. */
 async function openClient(environment: Environment) {
     // keep the cards in a local database whose server never answers
-    const storage = await TestDatabase.create(DeviceReplica.tables({ card }), { environment });
-    await DeviceReplica.migrate(storage.database, BOARD_ID, { card });
+    const storage = await TestDatabase.create(DeviceReplica.tables({ card, mark }), {
+        environment,
+    });
+    await DeviceReplica.migrate(storage.database, BOARD_ID, { card, mark });
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,
-        objects: { card },
+        objects: { card, mark },
         scope: BOARD_ID,
         caller: USER,
         remote: ObjectRemote.unanswered(),
@@ -144,6 +162,48 @@ test("allow undo once a change queues", async () => {
 
     // undo takes back the retitle
     expect([isEnabled, undone, titles]).toEqual([true, null, [{ title: "a" }]]);
+});
+
+test("redo after a change undo leaves alone", async () => {
+    // retitle a card and undo it
+    const { simulation, tab } = testWorld();
+    const client = await openClient(tab);
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const undo = new PageUndo([client.$undoStack]);
+    undo.listen(stopping.signal);
+    const { id } = await client.card.create({ title: "a" }).predicted;
+    await simulation.jump(tab.clock.now() + 1000);
+    await client.card.update({ id, title: "a1" }).predicted;
+    await undo.undo();
+
+    // create a mark, then redo the retitle
+    await client.mark.create({ label: "seen" }).predicted;
+    await expect.poll(() => undo.canRedo()).toBe(true);
+    await undo.redo();
+    const titles = await client.$database.select({ title: card.table.title }).from(card.table);
+    expect(titles).toEqual([{ title: "a1" }]);
+});
+
+test("redo while an undo runs", async () => {
+    // retitle a card
+    const { simulation, tab } = testWorld();
+    const client = await openClient(tab);
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const undo = new PageUndo([client.$undoStack]);
+    undo.listen(stopping.signal);
+    const { id } = await client.card.create({ title: "a" }).predicted;
+    await simulation.jump(tab.clock.now() + 1000);
+    await client.card.update({ id, title: "a1" }).predicted;
+
+    // undo and redo at once
+    const undone = undo.undo();
+    await Promise.resolve();
+    const isEnabled = undo.canRedo();
+    const toggled = await Promise.all([undone, undo.redo()]);
+    const titles = await client.$database.select({ title: card.table.title }).from(card.table);
+    expect([isEnabled, toggled, titles]).toEqual([true, [null, null], [{ title: "a1" }]]);
 });
 
 /** Rename a card, as a person does from a button. */
