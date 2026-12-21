@@ -43,7 +43,12 @@ test("find the main and home views, and refuse a route colliding with a view", a
     const main = { ...VIEW, categories: ["main" as const] };
     const home = { ...VIEW, categories: ["home" as const] };
     const settings = { ...VIEW, entrypoint: "settings.js" };
-    const route = { path: "/settings/theme", objects: {}, priority: "default" as const };
+    const route = {
+        path: "/settings/theme",
+        rest: "path" as const,
+        objects: {},
+        priority: "default" as const,
+    };
     const collision = { ...main, routes: [route] };
 
     expect({
@@ -153,7 +158,7 @@ test("match and write route paths", () => {
     const patterns = ["/", "/about", "/blog/:slug", "/docs/*path", "/:task"];
     const paths = ["/", "/about/", "/blog/hello%20world", "/docs/a/b", "/docs", "/ENG-12", "/a/b"];
     const matches = paths.map((path) =>
-        patterns.map((pattern) => ViewRoute.match({ path: pattern }, path)),
+        patterns.map((pattern) => ViewRoute.match({ path: pattern, rest: "path" }, path)),
     );
 
     expect(matches).toEqual([
@@ -170,11 +175,16 @@ test("match and write route paths", () => {
     const blog = {
         routes: ["/", "/blog/:slug"].map((path) => ({
             path,
+            rest: "path" as const,
             objects: {},
             priority: "default" as const,
         })),
     };
-    const tasks = { routes: [{ path: "/tasks", objects: {}, priority: "default" as const }] };
+    const tasks = {
+        routes: [
+            { path: "/tasks", rest: "path" as const, objects: {}, priority: "default" as const },
+        ],
+    };
     const bare = { routes: [] };
     expect([
         ViewDescription.shows(blog, "/blog/hello"),
@@ -186,12 +196,34 @@ test("match and write route paths", () => {
 
     // write each pattern's path back, encoding parameters and keeping a rest's slashes
     expect([
-        ViewRoute.write({ path: "/" }, {}),
-        ViewRoute.write({ path: "/blog/:slug" }, { slug: "hello world" }),
-        ViewRoute.write({ path: "/docs/*path" }, { path: "a/b" }),
-        ViewRoute.write({ path: "/docs/*path" }, { path: "" }),
+        ViewRoute.write({ path: "/", rest: "path" }, {}),
+        ViewRoute.write({ path: "/blog/:slug", rest: "path" }, { slug: "hello world" }),
+        ViewRoute.write({ path: "/docs/*path", rest: "path" }, { path: "a/b" }),
+        ViewRoute.write({ path: "/docs/*path", rest: "path" }, { path: "" }),
         ViewRoute.names({ path: "/blog/:slug/*rest" }),
     ]).toEqual(["/", "/blog/hello%20world", "/docs/a/b", "/docs", ["slug", "rest"]]);
+});
+
+test("match and write a nested location with its search", () => {
+    // read the search into a location's rest only
+    const app = { path: "/:app/*path", rest: "location" as const };
+    const search = { path: "/search/*text", rest: "path" as const };
+    expect([
+        ViewRoute.match(app, "/pages/phases?phase=archived"),
+        ViewRoute.match(app, "/pages?layout=board"),
+        ViewRoute.match(search, "/search/what?x=1"),
+    ]).toEqual([
+        { app: "pages", path: "phases?phase=archived" },
+        { app: "pages", path: "?layout=board" },
+        { text: "what" },
+    ]);
+
+    // write a location's search raw
+    expect([
+        ViewRoute.write(app, { app: "pages", path: "phases?phase=archived" }),
+        ViewRoute.write(app, { app: "pages", path: "a b/c" }),
+        ViewRoute.write(search, { text: "what?" }),
+    ]).toEqual(["/pages/phases?phase=archived", "/pages/a%20b/c", "/search/what%3F"]);
 });
 
 test("read a view by its first segment, the main view's name as a path", () => {
