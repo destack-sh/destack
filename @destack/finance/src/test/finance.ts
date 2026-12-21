@@ -1,7 +1,7 @@
 import { AccountReference, Region } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import objectPackage from "@destack/object/package";
-import { AccessContext, Caller, principal } from "@destack/access";
+import { AccessContext, Caller, principal, Role } from "@destack/access";
 import { account, organization } from "@destack/account/object";
 import { OPERATOR_EMAIL, type TestPerson } from "@destack/account/test";
 import { reconciliation } from "@destack/db/test";
@@ -348,7 +348,7 @@ export class TestFinance {
         await alice.client(objectPackage).relationship.create({
             scope: ids.example,
             object: account.reference(ids.example, ids.buyer),
-            relation: "viewer",
+            role: Role.VIEWER,
             subject: bob.subject,
         });
 
