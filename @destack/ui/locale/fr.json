@@ -5689,12 +5689,6 @@
             "locations": ["src/board/board.tsx"],
             "translation": "Masqué"
         },
-        "3gmbhmrcbdlon": {
-            "source": "Apps",
-            "context": "title",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Apps"
-        },
         "3gr5j0q9tpjik": {
             "source": "align",
             "context": "label",

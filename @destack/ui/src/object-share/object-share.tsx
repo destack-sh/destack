@@ -146,7 +146,7 @@ const PERMISSION_ROLES = [
 /** The principal type of a contact, such as an email address. */
 const CONTACT_TYPE = "contact";
 
-/** The principal type of an app, listed apart from people. */
+/** The principal type of an app, which the menu leaves out. */
 const APP_TYPE = "installation";
 
 /** The order of each role in the list of people, owners first. */
@@ -247,7 +247,6 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
 
         return entries;
     });
-    const apps = () => access().filter((each) => isAppSubject(each.subject));
 
     // follow the object's pending invitations
     const invitations = useQuery(() => {
@@ -460,28 +459,6 @@ export function ObjectShare(properties: ObjectShareProperties): JSX.Element {
                         </ItemGroup>
                     </div>
                 </Stack>
-
-                {/* Apps with access */}
-                <Show when={apps().length > 0}>
-                    <Stack space="1">
-                        <h3 {...style.attrs(text.sm, styles.heading)}>
-                            {locale().render(t.context("title")`Apps`)}
-                        </h3>
-                        <div {...style.attrs(styles.rows)}>
-                            <ItemGroup>
-                                <For each={apps()}>
-                                    {(each) => (
-                                        <ObjectShareSubject
-                                            subject={each.subject}
-                                            role={each.role}
-                                            isYou={false}
-                                        />
-                                    )}
-                                </For>
-                            </ItemGroup>
-                        </div>
-                    </Stack>
-                </Show>
 
                 {/* General access, where the type lets anyone in */}
                 <Show when={properties.object.roles?.isPublic === true}>
@@ -847,7 +824,7 @@ function choiceKey(choice: Choice): string {
     return Subject.key(Subject.parse(choice.value));
 }
 
-/** Report whether a subject is an app, listed apart from people. */
+/** Report whether a subject is an app. */
 function isAppSubject(subject: Subject): boolean {
     return subject.type === APP_TYPE;
 }
