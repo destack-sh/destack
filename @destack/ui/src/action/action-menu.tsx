@@ -95,20 +95,63 @@ export function MenuActionList(): JSX.Element {
     return <MenuEntryList source={source} />;
 }
 
-/** Render a search and a source's entries in groups: open, set, the rest, and remove. */
+/** The most entries a menu lists whole, 12 rows of 28 pixels, under half a laptop's 800. */
+const WHOLE_MENU = 12;
+
+/** Render a search and a source's entries in groups, those of a long menu without keys folded. */
 export function MenuEntryList(properties: {
     /** Where the entries list and run. */
     readonly source: MenuSource;
+    /** The entries to list whole, the source's by default. */
+    readonly entries?: readonly MenuEntry[];
 }): JSX.Element {
-    // group them, each group in the order its actions were declared
+    // read the menu around the list, and its entries' source once
     const state = useMenu();
     const locale = useLocale();
     const source = untrack(() => properties.source);
+
+    // fold a long menu's entries without keys, unless the person searches them
+    const listed = createMemo(() => {
+        // keep those with keys, and those that open or remove
+        const entries = properties.entries ?? source.entries();
+        const main = entries.filter((entry) => isMain(entry));
+        const isWhole =
+            properties.entries !== undefined ||
+            state.isSearching() ||
+            entries.length <= WHOLE_MENU ||
+            main.length === 0;
+
+        return isWhole
+            ? { shown: entries, folded: [] }
+            : { shown: main, folded: entries.filter((entry) => !isMain(entry)) };
+    });
+
+    // group them, each group in the order its actions were declared
     const groups = createMemo(() => {
-        const byGroup = Map.groupBy(source.entries(), (entry) => groupOf(entry));
+        const byGroup = Map.groupBy(listed().shown, (entry) => groupOf(entry));
 
         return [...byGroup].toSorted(([one], [other]) => one - other);
     });
+    const grouped = (isRemoval: boolean) => (
+        <For
+            each={groups().filter(([place]) => (place === REMOVAL) === isRemoval)}
+            keyed={([place]) => place}
+        >
+            {(group, index) => (
+                <>
+                    <Show when={isRemoval || index() > 0}>
+                        <MenuSeparator />
+                    </Show>
+                    <For
+                        each={group()[1]}
+                        keyed={(entry) => DeclarationReference.key(entry.action)}
+                    >
+                        {(entry) => <MenuEntryItem entry={entry()} source={source} />}
+                    </For>
+                </>
+            )}
+        </For>
+    );
 
     return (
         <>
@@ -122,21 +165,22 @@ export function MenuEntryList(properties: {
             </Show>
 
             {/* Actions by group */}
-            <For each={groups()} keyed={([place]) => place}>
-                {(group, index) => (
-                    <>
-                        <Show when={index() > 0}>
-                            <MenuSeparator />
-                        </Show>
-                        <For
-                            each={group()[1]}
-                            keyed={(entry) => DeclarationReference.key(entry.action)}
-                        >
-                            {(entry) => <MenuEntryItem entry={entry()} source={source} />}
-                        </For>
-                    </>
-                )}
-            </For>
+            {grouped(false)}
+
+            {/* The folded ones */}
+            <Show when={listed().folded.length > 0}>
+                <Autocomplete>
+                    <Menu>
+                        <MenuSubTrigger>{locale().render(t.context("title")`More`)}</MenuSubTrigger>
+                        <MenuContent side="right" align="start">
+                            <MenuEntryList source={source} entries={listed().folded} />
+                        </MenuContent>
+                    </Menu>
+                </Autocomplete>
+            </Show>
+
+            {/* What removes */}
+            {grouped(true)}
             <MenuEmpty />
         </>
     );
@@ -190,6 +234,14 @@ function select(
     }
 }
 
+/** The place of the group of what removes, the last in a menu. */
+const REMOVAL = 3;
+
+/** Report whether a long menu lists an entry itself: with keys, opening or removing. */
+function isMain(entry: MenuEntry): boolean {
+    return entry.shortcut !== null || groupOf(entry) === 0 || groupOf(entry) === REMOVAL;
+}
+
 /** Read the place of an entry's group in a menu: open, set, the rest, and remove. */
 function groupOf(entry: MenuEntry): number {
     // open first
@@ -199,7 +251,7 @@ function groupOf(entry: MenuEntry): number {
     }
     // remove last
     else if (entry.isRemoval) {
-        return 3;
+        return REMOVAL;
     }
     // put what sets a property a person picks or enters before the rest
     else if (kind === "pick" || kind === "enter") {

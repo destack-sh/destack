@@ -1,7 +1,8 @@
 import { t } from "@destack/locale";
 import { defineAction, field } from "@destack/object";
 import { expect, test } from "@destack/test";
-import { ActionRegistry, flush, onCleanup } from "@destack/view";
+import { DeclarationName } from "@destack/package";
+import { ActionRegistry, flush, type MenuEntry, type MenuSource, onCleanup } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import {
     duplicateItems,
@@ -12,7 +13,10 @@ import {
     placeItems,
     removeItems,
     ActionMenu,
+    MenuEntryList,
 } from "./index.ts";
+import { Autocomplete } from "../autocomplete/index.ts";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 
 /** Set the color of notes. */
 const paint = defineAction({
@@ -193,4 +197,66 @@ test("run an item action with the day picked in its submenu", async () => {
     flush();
 
     expect(ran).toEqual([["schedule", { items: ["a"], due: "2026-12-10" }]]);
+});
+
+/** Describe a menu's entry that runs as it is. */
+function entry(name: string, fields: Partial<MenuEntry> = {}): MenuEntry {
+    return {
+        action: { packageId: openMenu.package.id, name: DeclarationName.parse(name) },
+        title: name,
+        icon: null,
+        shortcut: null,
+        isDestructive: false,
+        isRemoval: false,
+        state: { kind: "run" },
+        ...fields,
+    };
+}
+
+test("fold actions without keys", async () => {
+    // list an open, a keyed, a removal and twelve plain actions, then search the plain ones
+    stubPopovers();
+    const { container } = render(() => {
+        const plain = Array.from({ length: 12 }, (_, index) => entry(`plain${String(index)}`));
+        const entries = [
+            entry("copy", { shortcut: "mod+l" }),
+            ...plain,
+            entry("archive", { isRemoval: true }),
+        ];
+        const source: MenuSource = {
+            entries: () => entries,
+            follow: () => ({ choices: () => [], values: () => [], shortcut: () => null }),
+            run: () => undefined,
+            preview: () => undefined,
+            command: async () => await Promise.resolve(""),
+        };
+
+        return (
+            <Autocomplete>
+                <DropdownMenu defaultOpen>
+                    <DropdownMenuTrigger>Note</DropdownMenuTrigger>
+                    <DropdownMenuContent>
+                        <MenuEntryList source={source} />
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </Autocomplete>
+        );
+    });
+    flush();
+    const shown = () =>
+        [...container.querySelectorAll<HTMLElement>("[data-menu-item]:not([hidden])")].map(
+            (each) => each.firstChild?.textContent,
+        );
+    const folded = shown();
+    const input = container.querySelector("input");
+    if (input !== null) {
+        input.value = "plain11";
+        input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
+    flush();
+
+    expect({ folded, found: shown() }).toEqual({
+        folded: ["copy", "More", "archive"],
+        found: ["plain11"],
+    });
 });

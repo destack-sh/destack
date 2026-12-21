@@ -6638,7 +6638,7 @@
         "3t5exlmraj75q": {
             "source": "More",
             "context": "title",
-            "locations": ["src/breadcrumb/breadcrumb.tsx"],
+            "locations": ["src/action/action-menu.tsx", "src/breadcrumb/breadcrumb.tsx"],
             "translation": "Mehr"
         },
         "3t99dpup2y5do": {
