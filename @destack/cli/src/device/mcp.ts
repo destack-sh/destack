@@ -1,5 +1,3 @@
-import { PlacementEndpoint } from "@destack/account/object";
-import installationPackage from "@destack/installation/package";
 import { JSON_RPC_ERRORS } from "@destack/mcp";
 import { MCP_PATH, MCP_READONLY_PATH } from "@destack/mcp/http";
 import { StdioTransport } from "@destack/mcp/stdio";
@@ -14,11 +12,17 @@ export const mcpCommand: CommandBody = {
         },
     },
     async run(call, context) {
-        // resolve the active space and its placed machine endpoint
+        // resolve the active space and its placed machine endpoint in parallel with the session
         const isReadOnly = call.options["read-only"] === true;
         const spaceId = await context.requireSpace();
-        const session = await context.session();
-        const { url } = PlacementEndpoint.host(await context.place(spaceId));
+        const [located, session, { PlacementEndpoint }, { default: installationPackage }] =
+            await Promise.all([
+                context.place(spaceId),
+                context.session(),
+                context.module(() => import("@destack/account/object")),
+                context.module(() => import("@destack/installation/package")),
+            ]);
+        const { url } = PlacementEndpoint.host(located);
         const send = session.fetch(installationPackage.id, { partition: spaceId });
         const endpoint = `${url}${isReadOnly ? MCP_READONLY_PATH : MCP_PATH}`;
 
