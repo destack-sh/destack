@@ -16,7 +16,7 @@ const SYMBOL_ID = /^<symbol id="([^"]+)"/u;
 /** The icons a page draws: named ones from their sheets, and those its packages declare. */
 export class IconLibrary {
     /** The declared drawings by package id, then by name. */
-    readonly #drawings: ReadonlyMap<string, ReadonlyMap<string, IconDrawing>>;
+    readonly #drawings = new Map<string, Map<string, IconDrawing>>();
     /** The sheet loads started, by sheet. */
     readonly #loads = new Map<IconSheetName, Promise<void>>();
     /** The symbols of the loaded sheets, by sheet, then by id in the sheet. */
@@ -24,14 +24,17 @@ export class IconLibrary {
 
     /** Collect the icons packages declare. */
     constructor(icons: readonly IconDescription[]) {
+        this.add(icons);
+    }
+
+    /** Add the icons another package declares, such as the app of an object the page shows. */
+    add(icons: readonly IconDescription[]): void {
         // group the drawings by their package
-        const drawings = new Map<string, Map<string, IconDrawing>>();
         for (const icon of icons) {
-            const named = drawings.get(icon.package.id) ?? new Map<string, IconDrawing>();
+            const named = this.#drawings.get(icon.package.id) ?? new Map<string, IconDrawing>();
             named.set(icon.name, icon.drawing);
-            drawings.set(icon.package.id, named);
+            this.#drawings.set(icon.package.id, named);
         }
-        this.#drawings = drawings;
     }
 
     /** Read the drawing of a declared icon, failing for one no package of the page declares. */
