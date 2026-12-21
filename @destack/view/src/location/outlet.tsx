@@ -159,8 +159,11 @@ export function Outlet<State extends schema.Object>(
                         .join(" "),
                 }),
                 {
-                    equals: (before, after) =>
-                        before.route === after.route && before.objects === after.objects,
+                    // compare with the last key, none while the first was pending
+                    equals: (before: OutletKey | undefined, after: OutletKey) =>
+                        before !== undefined &&
+                        before.route === after.route &&
+                        before.objects === after.objects,
                 },
             );
             let isFirst = true;
@@ -209,6 +212,14 @@ export function Outlet<State extends schema.Object>(
             );
         },
     });
+}
+
+/** The route an outlet shows, and the keys of the objects it shows there. */
+interface OutletKey {
+    /** The route. */
+    readonly route: ViewLocation<schema.Object>["route"];
+    /** The objects' keys, joined by spaces. */
+    readonly objects: string;
 }
 
 /** Read the objects the nearest outlet's route shows, none outside an outlet. */
