@@ -41,7 +41,7 @@ import { InstallationController } from "../installation/controller.ts";
 import { channel, packageObject, release } from "@destack/registry/object";
 import { implementInstallationRevision } from "../installation/revision.ts";
 import { installationProvider, ProviderIndex } from "../resource/resource.ts";
-import { implementSpace, SpacePlacement } from "./placement.ts";
+import { implementSpace, SpaceProjector } from "./placement.ts";
 import { implementTransfer, type TransferOptions, SpaceTransfer } from "../transfer/transfer.ts";
 import { handoffMount } from "../transfer/handoff.ts";
 import { implementBuild, pushMount } from "../installation/build.ts";
@@ -334,7 +334,7 @@ export class SpaceStore {
         );
 
         // build placement and assignment projections for this partition
-        const projector = new SpacePlacement({
+        const projector = new SpaceProjector({
             spaceId: space.id,
             machineId: space.machine.id,
             database: space.database,

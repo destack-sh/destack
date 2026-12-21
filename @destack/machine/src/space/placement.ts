@@ -263,8 +263,8 @@ async function send(
     await store.waitWatermarks([watermark], signal);
 }
 
-/** Projects a space's placement instantiation and work assignments on its primary machine. */
-export class SpacePlacement {
+/** The projections of a space on its primary machine: placement and assignments. */
+export class SpaceProjector {
     /** The hosted space identifier. */
     readonly #spaceId: Identifier<"space">;
     /** The hosting machine identifier. */
@@ -274,7 +274,7 @@ export class SpacePlacement {
     /** The machine's environment. */
     readonly #environment: Environment;
 
-    /** Create a placement projector for one hosted space partition. */
+    /** Create the projector of one hosted space partition. */
     constructor(options: {
         readonly spaceId: Identifier<"space">;
         readonly machineId: Identifier<"machine">;

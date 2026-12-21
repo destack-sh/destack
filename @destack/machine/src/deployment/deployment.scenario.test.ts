@@ -1,5 +1,5 @@
 import { installation } from "@destack/installation/object";
-import { SpacePlacement } from "../space/placement.ts";
+import { SpaceProjector } from "../space/placement.ts";
 import {
     SERVER_EXPORT,
     InstallationKind,
@@ -2335,7 +2335,7 @@ test("assign a compile's machine", async () => {
 
     // assign only the laptop through the machine's uplink, reading the assignments from the universe's rows
     const spacePartition = await fixture.space;
-    const projection = new SpacePlacement({
+    const projection = new SpaceProjector({
         spaceId: spacePartition.id,
         machineId: spacePartition.machine.id,
         database: spacePartition.database,
