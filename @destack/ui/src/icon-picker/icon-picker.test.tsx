@@ -33,3 +33,22 @@ test("pick an icon by search", async () => {
         heading: container.querySelector("[data-slot=grid-list-group-header]")?.textContent,
     }).toEqual({ picked: ["nut"], heading: undefined });
 });
+
+test("find a brand's logo and our drawing of it by its name", async () => {
+    // search a brand and list the names shown
+    const { container } = render(() => (
+        <IconPicker onIconSelect={() => undefined}>
+            <IconPickerSearch value="github" />
+            <IconPickerContent />
+        </IconPicker>
+    ));
+    await shown(container, '[role=gridcell][aria-label="logo/github"]');
+    const names = [...container.querySelectorAll("[role=gridcell]")].map((cell) =>
+        cell.getAttribute("aria-label"),
+    );
+
+    expect(names.filter((name) => name === "logo/github" || name === "brand-github")).toEqual([
+        "logo/github",
+        "brand-github",
+    ]);
+});

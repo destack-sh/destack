@@ -1,7 +1,7 @@
 import { field } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import { Search } from "@destack/db";
-import type { CoreIconName, IconName } from "@destack/icon";
+import type { CoreIconName, IconName, LogoName } from "@destack/icon";
 import type { IconCategoryKey, IconEntry } from "@destack/icon/icons";
 import { Icon } from "@destack/ui/icon";
 import { type Localization, t } from "@destack/locale";
@@ -163,11 +163,11 @@ const styles = style.create({
 /** The grid an icon picker's parts share. */
 export interface IconPickerState {
     /** The grid of the icons the search finds. */
-    readonly grid: GridListState<CoreIconName>;
+    readonly grid: GridListState<CoreIconName | LogoName>;
     /** Report whether the icons still load, the grid empty meanwhile. */
     readonly isLoading: () => boolean;
     /** Render a cell of the grid. */
-    readonly cell: (properties: GridListCellProperties<CoreIconName>) => JSX.Element;
+    readonly cell: (properties: GridListCellProperties<CoreIconName | LogoName>) => JSX.Element;
 }
 
 /** The nearest icon picker's grid, null outside one. */
@@ -187,9 +187,9 @@ export interface IconPickerAttributes extends GridListElementProperties<
     Omit<JSX.HTMLAttributes<HTMLDivElement>, "onChange">
 > {
     /** Report the icon a person picked with a click or Enter. */
-    readonly onIconSelect: (icon: CoreIconName) => void;
+    readonly onIconSelect: (icon: CoreIconName | LogoName) => void;
     /** Render an icon of the grid, the picker's own by default. */
-    readonly cell?: (properties: GridListCellProperties<CoreIconName>) => JSX.Element;
+    readonly cell?: (properties: GridListCellProperties<CoreIconName | LogoName>) => JSX.Element;
 }
 
 /** Render a picker of the icon set's icons around its parts. */
@@ -209,7 +209,7 @@ export const IconPicker = defineComponent({
             { loadingValue: null },
         );
         const fit = new ColumnFit(() => properties.columns);
-        const grid = new GridListState<CoreIconName>({
+        const grid = new GridListState<CoreIconName | LogoName>({
             sections: () => {
                 // lay out none until the icons load
                 const loaded = icons();
@@ -322,7 +322,9 @@ export function IconPickerFooter(
 }
 
 /** Render one icon of an icon picker's grid, marked while active. */
-export function IconPickerIcon(properties: GridListCellProperties<CoreIconName>): JSX.Element {
+export function IconPickerIcon(
+    properties: GridListCellProperties<CoreIconName | LogoName>,
+): JSX.Element {
     const rest = omit(properties, "item", "xstyle", "children");
 
     return (
@@ -365,7 +367,7 @@ export function IconPickerActive(): JSX.Element {
 /** Render an active icon and its name, or a prompt to pick one while none is active. */
 function ActiveIcon(properties: {
     /** The active icon, undefined while none is. */
-    readonly icon: CoreIconName | undefined;
+    readonly icon: CoreIconName | LogoName | undefined;
 }): JSX.Element {
     const locale = useLocale();
 
@@ -405,7 +407,7 @@ function layOutIcons(
     all: readonly IconEntry[],
     search: string,
     locale: Localization,
-): CollectionSection<CoreIconName>[] {
+): CollectionSection<CoreIconName | LogoName>[] {
     // find the icons whose name or words match the search
     const found = Search.of(search).rank(all, (icon) => [icon.name, ...icon.tags]);
 
