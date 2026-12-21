@@ -473,8 +473,7 @@ const words = style.create({
     // stand a step shorter than a control, so a bar's tabs keep air above and below
     card: {
         height: `calc(${size[2]} - ${space[1]} - 2 * ${stroke.border})`,
-        // leave room for the close button on both sides
-        paddingInline: size[1],
+        paddingInline: space[4],
         fontWeight: weight.regular,
     },
     // stand a chrome row tall, as a sidebar's rows do
@@ -513,9 +512,12 @@ const overlays = style.create({
             },
         },
     },
-    // fade the words under the button, which has room of its own on a touch screen
+    // leave the button room of its own on a touch screen
     words: {
         paddingInlineEnd: { default: size[1], [media.hover]: space[2] },
+    },
+    // fade the words under the button
+    fade: {
         maskImage: {
             default: null,
             [media.hover]: {
@@ -1061,8 +1063,9 @@ export const TabsTrigger = defineComponent({
                         item === null ? looks[variant()] : styles.inside,
                         words[variant()],
                         item?.isClosable() === true &&
-                            variant() !== "card" &&
-                            (OVERLAID.has(variant()) ? overlays.words : styles.beside),
+                            (OVERLAID.has(variant())
+                                ? [variant() !== "card" && overlays.words, overlays.fade]
+                                : styles.beside),
                         item === null &&
                             isCut() &&
                             strip.properties.orientation === "horizontal" && [
