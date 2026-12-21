@@ -115,11 +115,7 @@ const styles = style.create({
             insetBlock: `${size[3]} 0`,
             insetInline: 0,
             backgroundColor: surfaces.ground,
-        },
-    },
-    // edge the content's ground atop, under the tabs
-    edged: {
-        "::before": {
+            // edge it atop, under the tabs
             boxShadow: `0 calc(-1 * ${stroke.border}) ${color.border}`,
         },
     },
@@ -130,7 +126,6 @@ const styles = style.create({
         zIndex: 2,
         maxInlineSize: `${String(SHEET_SHARE * 100)}cqw`,
         boxShadow: shadow.overlay,
-        "::before": { display: "none" },
     },
     // catch a pointer at the start edge of a focused shell, over the content
     edge: {
@@ -443,11 +438,7 @@ export function ShellEnd(properties: ShellElementProperties<HTMLElement>): JSX.E
 
 /** Render a shell's content, between its regions. */
 export function ShellContent(properties: ShellElementProperties<HTMLElement>): JSX.Element {
-    return renderElement("main", "shell-content", properties, [
-        styles.card,
-        styles.edged,
-        styles.content,
-    ]);
+    return renderElement("main", "shell-content", properties, [styles.card, styles.content]);
 }
 
 /** Render the button that folds a region away and unfolds it, pressed while shown. */
@@ -503,7 +494,7 @@ function ShellRegion(
             return [
                 styles.region,
                 properties.region === "start" && surface.sidebar,
-                properties.region === "end" && styles.card,
+                properties.region === "end" && surface.page,
                 styles[properties.region],
                 sized,
                 shell.arrangement() === "over" && [
