@@ -20,4 +20,5 @@ export {
     PART_BYTES,
     ObjectFilePart,
 } from "../file/file.ts";
+export { FileSize } from "../file/size.ts";
 export * from "./list.ts";
