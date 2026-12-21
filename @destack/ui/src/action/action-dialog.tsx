@@ -1327,15 +1327,27 @@ function numbered(
     return { isNumbered, pick };
 }
 
-/** List the inputs a question shows: a creation's asked ones and its icon, else those asked. */
+/** List the inputs a question shows: a creation's required and presented ones, else those asked. */
 function inputsOf(question: ActionQuestion): readonly ActionInput[] {
-    // ask a creation for what it needs, its plain values and its icon, the rest for what is left
+    // ask a non-creation for what is left
     const { call } = question.action;
-    const icon = fieldOf(call?.object.presentation.icon);
+    if (call?.isCreation !== true) {
+        return question.asked;
+    }
 
-    return call?.isCreation === true
-        ? question.action.inputs.filter((each) => each.isAsked || each.name === icon)
-        : question.asked;
+    // ask a creation for its own inputs and the fields it shows
+    const { presentation, properties, fields } = call.object;
+    const icon = fieldOf(presentation.icon);
+    const declared = call.object.method(call.method).fields;
+    const shown = new Set(
+        declared ?? [presentation.title, presentation.subtitle, icon, ...properties],
+    );
+    const isShown = (input: ActionInput) =>
+        !(input.name in fields) || input.presence === "required" || shown.has(input.name);
+
+    return question.action.inputs.filter(
+        (each) => each.name === icon || (each.isAsked && isShown(each)),
+    );
 }
 
 /** Read the field a presentation's icon or color is stored in, none for a fixed one. */
