@@ -17,6 +17,12 @@ export interface TokenSource {
     readonly cache: TokenCache;
     /** Issue the user's account access token anew. */
     readonly issue: (stepUp?: StepUp) => Promise<string>;
+    /** Exchange a package token through an upstream cache when available. */
+    readonly exchange?: (
+        audience: PackageId,
+        binding: TokenBinding,
+        stepUp?: StepUp,
+    ) => Promise<string | undefined>;
 }
 
 /** A signed-in user's tokens: their account token, exchanged at their issuer for each package. */
@@ -86,6 +92,11 @@ export class UserIdentity implements Credential {
             canonicalize([audience, binding]),
             this.#environment.clock.now(),
             async () => {
+                // reuse an upstream daemon token cache when the credential provides one
+                const cached = await this.#tokens.exchange?.(audience, binding, stepUp);
+                if (cached !== undefined) {
+                    return cached;
+                }
                 const token = await this.accountToken(stepUp);
                 const exchanged = await this.issuer
                     .exchange({ token, type: ACCESS_TOKEN_TYPE }, audience, binding)

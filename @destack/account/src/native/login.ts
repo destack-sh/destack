@@ -4,9 +4,10 @@ import type { Environment } from "@destack/environment";
 import { defineObject, device, field, type Fetch } from "@destack/object";
 import { type Bookmark } from "@destack/object/client";
 import { schema } from "@destack/schema";
+import type { PackageId } from "@destack/package";
 import type { TokenCache } from "@destack/access/token";
 import { AccountError } from "../error/error.ts";
-import { Issuer } from "../client/issuer.ts";
+import { Issuer, type TokenBinding } from "../client/issuer.ts";
 import { Session } from "../client/session.ts";
 import { UserIdentity } from "../client/user.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -46,6 +47,13 @@ export interface LoginCredential {
     readonly tokens: (row: Login["row"]) => TokenCache;
     /** Issue a login's account access token anew. */
     readonly issue: (signedIn: Login, stepUp?: StepUp) => Promise<string>;
+    /** Exchange a package token through an upstream cache when available. */
+    readonly exchange?: (
+        signedIn: Login,
+        audience: PackageId,
+        binding: TokenBinding,
+        stepUp?: StepUp,
+    ) => Promise<string | undefined>;
     /** Prove the login's client to this computer's machine. */
     readonly prove: (signedIn: Login) => Promise<string>;
     /** Forget a signed-out login: its refresh token and its login here. */
@@ -86,6 +94,13 @@ export class Login {
             {
                 cache: credential.tokens(row),
                 issue: (stepUp) => credential.issue(this, stepUp),
+                ...(credential.exchange === undefined
+                    ? {}
+                    : {
+                          exchange: (audience, binding, stepUp) =>
+                              credential.exchange?.(this, audience, binding, stepUp) ??
+                              Promise.resolve(undefined),
+                      }),
             },
             environment,
         );
