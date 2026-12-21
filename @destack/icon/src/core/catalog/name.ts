@@ -5679,6 +5679,7 @@ export const FILL_ICON_NAMES = [
     "fill/display-port",
     "fill/dock",
     "fill/doctor",
+    "fill/dodge",
     "fill/dog",
     "fill/doghouse",
     "fill/dolphin",

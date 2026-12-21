@@ -333,7 +333,6 @@ export const UNFILLED = [
     "divide-circle",
     "dna",
     "dna-off",
-    "dodge",
     "dollar",
     "dollar-sign",
     "done",
