@@ -208,8 +208,36 @@ local *arguments:
             exit 1
         fi
         while IFS='=' read -r key value; do export "$key=$value"; done < "$universe/variables.env"
-        cd @destack/cli
-        exec bun run src/main.ts "${arguments[@]:index}"
+        if [ "${DESTACK_CLI_SOURCE:-}" = "1" ]; then
+            cd @destack/cli
+            exec bun run src/main.ts "${arguments[@]:index}"
+        fi
+        # reuse a compiled local cli binary, rebuilding whenever HEAD or @destack sources change
+        cli_dir="$PWD/target/cli"
+        cli_bin="$cli_dir/destack"
+        cli_stamp="$cli_dir/stamp"
+        head="$(git rev-parse HEAD)"
+        dirty="$(git status --porcelain -- @destack bun.lock)"
+        key="$head"
+        if [ -n "$dirty" ]; then
+            paths=()
+            while IFS= read -r line; do
+                path="${line:3}"
+                path="${path##* -> }"
+                if [ -e "$path" ]; then paths+=("$path"); fi
+            done <<< "$dirty"
+            stats=""
+            if [ "${#paths[@]}" -gt 0 ]; then
+                stats="$(stat -f '%m:%z %N' "${paths[@]}" 2>/dev/null || stat -c '%Y:%s %n' "${paths[@]}" 2>/dev/null || true)"
+            fi
+            key="$head"$'\n'"$dirty"$'\n'"$stats"
+        fi
+        if [ ! -x "$cli_bin" ] || [ ! -f "$cli_stamp" ] || [ "$(cat "$cli_stamp")" != "$key" ]; then
+            mkdir -p "$cli_dir"
+            bun run --silent --cwd @platform/distribution src/main.ts distribution cli "$cli_bin"
+            printf '%s' "$key" > "$cli_stamp"
+        fi
+        exec "$cli_bin" "${arguments[@]:index}"
     fi
 
     # serve, and copy the output to target/<universe>.log
