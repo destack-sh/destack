@@ -35,9 +35,18 @@ test("cut a region out of a line", () => {
     // keep the pieces on both sides of a disc
     expect(
         Path.parse("M2 12h20")
-            .cut(Region.around([12, 12], 2))
+            .cut(Region.around([12, 12], 2), 0)
             .toString(),
     ).toBe("M2 12L10 12M14 12L22 12");
+});
+
+test("drop a short cut piece and keep a short uncut line", () => {
+    // drop the 1 unit right of the disc, keep the short line the disc misses
+    expect(
+        Path.parse("M2 12h13M2 4h1")
+            .cut(Region.around([12, 12], 2), 0)
+            .toString(),
+    ).toBe("M2 12L10 12M2 4L3 4");
 });
 
 test("read a path under its group's transform", () => {
@@ -52,13 +61,13 @@ test("carve away a solid point and refuse a larger solid", () => {
     const dotted = Figure.read(
         '<path d="M4 12h1M13 12a1 1 0 1 1 -2 0a1 1 0 1 1 2 0Z" fill="currentColor" stroke="none"/>',
     );
-    expect(dotted.carve(Region.around([12, 12], 2)).toString()).toBe(
+    expect(dotted.carve(Region.around([12, 12], 2), 0).toString()).toBe(
         '<path d="M4 12L5 12" fill="currentColor" stroke="none"/>',
     );
 
     // refuse to cut through a solid bigger than a point
     const bar = Figure.read('<path d="M6 12h12v4H6Z" fill="currentColor" stroke="none"/>');
-    expect(() => bar.carve(Region.around([12, 12], 2))).toThrow(
+    expect(() => bar.carve(Region.around([12, 12], 2), 0)).toThrow(
         new RangeError("solid part crosses the cut"),
     );
 });

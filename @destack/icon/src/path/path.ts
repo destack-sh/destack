@@ -4,8 +4,8 @@ const SAMPLES = 400;
 /** The bisection steps that refine each region edge, to about 1e-14 of the segment. */
 const REFINEMENTS = 40;
 
-/** The shortest piece a cut leaves, one grid unit: shorter pieces read as specks at 16px. */
-const MINIMUM = 1;
+/** The shortest piece a cut leaves, in grid units: shorter pieces read as specks at 16px. */
+const MINIMUM = 1.5;
 
 /** The widest solid a cut removes whole, in grid units: a point, never a body. */
 const POINT = 4;
@@ -285,8 +285,8 @@ export class Path {
         );
     }
 
-    /** Cut a region out, joining pieces that stay connected and dropping specks. */
-    cut(region: Region): Path {
+    /** Cut a region out, joining connected pieces and dropping specks and short islands. */
+    cut(region: Region, island: number): Path {
         const subpaths: Subpath[] = [];
         for (const subpath of this.subpaths) {
             // split each segment into the pieces outside the region
@@ -317,18 +317,20 @@ export class Path {
                 runs.push(run);
             }
 
-            // leave a closed subpath the region misses, else join the run that wraps around its start
+            // leave a subpath the region misses, else join the run that wraps around its start
             const first = subpath.segments[0];
-            if (isWhole && subpath.closed) {
-                subpaths.push({ segments: runs[0] ?? [], closed: true });
+            if (isWhole) {
+                subpaths.push({ segments: runs[0] ?? [], closed: subpath.closed });
                 continue;
             }
             if (subpath.closed && runs.length > 1 && first !== undefined && !region(first.from)) {
                 const last = runs.pop() ?? [];
                 runs[0] = [...last, ...(runs[0] ?? [])];
             }
+            // drop specks, and cut pieces shorter than the island length
             for (const segments of runs) {
-                if (lengthOf(segments) >= MINIMUM) {
+                const length = lengthOf(segments);
+                if (length >= MINIMUM && length >= island) {
                     subpaths.push({ segments, closed: false });
                 }
             }
@@ -437,8 +439,12 @@ export class Figure {
         return new Figure(shapes);
     }
 
-    /** Cut a region out, removing the solid points it touches and refusing larger solids. */
-    carve(region: Region): Figure {
+    /**
+     * Cut a region out, removing the solid points it touches and refusing larger solids.
+     *
+     * Cut pieces shorter than the island length go too.
+     */
+    carve(region: Region, island: number): Figure {
         const shapes: Shape[] = [];
         for (const shape of this.shapes) {
             // leave the untouched subpaths of a solid
@@ -461,7 +467,7 @@ export class Figure {
             }
             // cut a stroked path
             else {
-                shapes.push({ ...shape, path: shape.path.cut(region) });
+                shapes.push({ ...shape, path: shape.path.cut(region, island) });
             }
         }
 
