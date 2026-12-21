@@ -1,11 +1,11 @@
-import { UniverseOrigin } from "@destack/account/address";
+import { ObjectPermalink, UniverseOrigin } from "@destack/account/address";
 import { accessInvitation, INVITATION_LIFETIME_MILLISECONDS } from "@destack/access";
-import { schema, present } from "@destack/schema";
+import { Identifier, schema, present } from "@destack/schema";
 import { principal } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { Scope } from "@destack/sync";
 import { testSimulation } from "@destack/object/test";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { TestUniverse, type TestUniverseOptions, UNIVERSE_NODE } from "../test/index.ts";
 import { Universe } from "./index.ts";
 import { BasicCredential } from "@destack/environment";
@@ -15,7 +15,8 @@ import { ObjectCollection } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import registryPackage from "@destack/registry/package";
 import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
-import { Account, Placement } from "@destack/account/object";
+import { Account, Placement, space } from "@destack/account/object";
+import accountPackage from "@destack/account/package";
 import { TEST_UNIVERSE } from "../test/universe.ts";
 
 test("start a universe", async () => {
@@ -110,6 +111,36 @@ test("place a person's home", async () => {
     expect(placed).toEqual({ space: home, scope: ada.account, machine: machine.id, epoch: 1 });
 });
 
+/** Sign a person in at the universe's pages like a browser, with the session cookie it sets. */
+async function browserSignIn(started: TestUniverse, email: string) {
+    // post to the issuer from the universe's origin
+    const { issuer, origin } = TEST_UNIVERSE;
+    const post = (path: string, body: object) =>
+        started.universe.fetch(
+            new Request(`${issuer}${path}`, {
+                method: "POST",
+                headers: { "content-type": "application/json", origin },
+                body: JSON.stringify(body),
+            }),
+        );
+
+    // send a code, then sign in with it
+    const mailed = (await started.mail.codes()).length;
+    const sent = await post("/email-otp/send-verification-otp", { email, type: "sign-in" });
+    await sent.body?.cancel();
+    const { otp } = present((await started.mail.codes())[mailed], "the browser's code");
+    const signedIn = await post("/sign-in/email-otp", { email, otp });
+    await signedIn.body?.cancel();
+
+    // keep the session's cookies as a browser sends them
+    const cookie = signedIn.headers
+        .getSetCookie()
+        .map((each) => each.split(";")[0])
+        .join("; ");
+
+    return { sent, signedIn, cookie };
+}
+
 /** Read rows' identifiers in order. */
 function ids(rows: readonly { readonly id: string }[]): string[] {
     return rows.map((row) => row.id).toSorted();
@@ -121,28 +152,8 @@ test("revoke a grant from a universe page", async () => {
     const ada = await started.signIn("ada@example.test");
     await started.machine();
     await started.simulation.idle();
-    const { issuer, origin } = TEST_UNIVERSE;
-    const post = (path: string, body: object) =>
-        started.universe.fetch(
-            new Request(`${issuer}${path}`, {
-                method: "POST",
-                headers: { "content-type": "application/json", origin },
-                body: JSON.stringify(body),
-            }),
-        );
-    const mailed = (await started.mail.codes()).length;
-    const sent = await post("/email-otp/send-verification-otp", {
-        email: ada.email,
-        type: "sign-in",
-    });
-    await sent.body?.cancel();
-    const { otp } = present((await started.mail.codes())[mailed], "the browser's code");
-    const signedIn = await post("/sign-in/email-otp", { email: ada.email, otp });
-    await signedIn.body?.cancel();
-    const cookie = signedIn.headers
-        .getSetCookie()
-        .map((each) => each.split(";")[0])
-        .join("; ");
+    const { origin } = TEST_UNIVERSE;
+    const { sent, signedIn, cookie } = await browserSignIn(started, ada.email);
 
     // call the object package with the page cookie
     const fetch = (request: Request) => {
@@ -381,4 +392,79 @@ test("redirect app links", async () => {
         [303, `https://notes--home--${ada.handle}.${TEST_UNIVERSE.domains.space}/`, ""],
         [404, null, ""],
     ]);
+});
+
+test("redirect an object permalink for a person who may list its space", async () => {
+    // create florian's space on a machine, with ada as its guest
+    await using started = await TestUniverse.open();
+    const florian = await started.signIn("florian@example.test");
+    const ada = await started.signIn("ada@example.test");
+    await started.signIn("stranger@example.test");
+    const machine = await started.machine();
+    await started.simulation.idle();
+    const spaceId = Identifier.create("space", started.environment);
+    await florian.client(accountPackage).space.create({
+        accountId: florian.account,
+        id: spaceId,
+        name: "work",
+        title: "Work",
+        machine: machine.id,
+    });
+    await florian.client(objectPackage).relationship.create({
+        scope: florian.account,
+        object: space.reference(florian.account, spaceId),
+        relation: "guest",
+        subject: ada.subject,
+    });
+
+    // write the permalinks of a page in the space and in an unknown space
+    const { origin } = TEST_UNIVERSE;
+    const page = {
+        packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000aa"),
+        type: "page",
+    };
+    const unknownId = Identifier.create("space", started.environment);
+    const permalink = `${origin}${ObjectPermalink.of({ ...page, scope: spaceId, id: "page-01" })}`;
+    const unknown = `${origin}${ObjectPermalink.of({ ...page, scope: unknownId, id: "page-01" })}`;
+
+    // open a permalink as a page load signed out, else signed in at the universe's pages
+    const open = async (url: string, email?: string, destination = "document") => {
+        const signedIn = email === undefined ? undefined : await browserSignIn(started, email);
+        const headers = new Headers({
+            "sec-fetch-mode": "navigate",
+            "sec-fetch-dest": destination,
+        });
+        if (signedIn !== undefined) {
+            headers.set("cookie", signedIn.cookie);
+        }
+        const response = await started.universe.fetch(new Request(url, { headers }));
+        await response.body?.cancel();
+
+        return { status: response.status, headers: Object.fromEntries(response.headers) };
+    };
+
+    // send the signed-out person to sign in, ada to the page in florian's space, and hide the rest
+    const signIn = new URL("/sign-in", origin);
+    signIn.searchParams.set("return", permalink);
+    const path = `/home/object/${page.packageId}/page/${spaceId}/page-01`;
+    const hidden = {
+        "cache-control": "no-store",
+        "content-security-policy": "frame-ancestors 'none'",
+    };
+    expect({
+        signedOut: await open(permalink),
+        guest: await open(permalink, ada.email),
+        stranger: await open(permalink, "stranger@example.test"),
+        unknown: await open(unknown, ada.email),
+        framed: await refusal(open(permalink, ada.email, "iframe")),
+    }).toEqual({
+        signedOut: { status: 303, headers: { ...hidden, location: signIn.href } },
+        guest: {
+            status: 302,
+            headers: { ...hidden, location: `${origin}/@${florian.handle}/work${path}` },
+        },
+        stranger: { status: 404, headers: hidden },
+        unknown: { status: 404, headers: hidden },
+        framed: ["FORBIDDEN", "ORIGIN_DENIED", "request is forbidden: came as no page load"],
+    });
 });
