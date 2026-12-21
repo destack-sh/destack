@@ -378,6 +378,11 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
             search: this.search,
             objects: Object.fromEntries(objects),
             priority: this.priority,
+            collection:
+                this.collection === null
+                    ? null
+                    : { packageId: this.collection.package.id, type: this.collection.name },
+            title: this.#title,
         };
     }
 

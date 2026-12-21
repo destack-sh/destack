@@ -142,12 +142,21 @@ test("describe a view without loading it", () => {
             name: "notes",
             title: view.title,
             routes: [
-                { path: "/", search: "view", objects: {}, priority: "default" },
+                {
+                    path: "/",
+                    search: "view",
+                    objects: {},
+                    priority: "default",
+                    collection: null,
+                    title: t`Notes`,
+                },
                 {
                     path: "/:note",
                     search: "view",
                     objects: { note: { packageId: note.package.id, type: "note" } },
                     priority: "default",
+                    collection: null,
+                    title: null,
                 },
             ],
             panels: [{ name: "outline", title: t`Outline`, region: "end" }],
