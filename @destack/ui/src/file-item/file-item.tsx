@@ -38,7 +38,7 @@ import {
 } from "./state.ts";
 import type { FileKind } from "./kind.ts";
 import { describeReason } from "./limits.ts";
-import { FileSize } from "./size.ts";
+import { FileSize } from "@destack/object";
 import {
     type ComponentProperties,
     defineComponent,

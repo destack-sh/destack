@@ -16,7 +16,6 @@ import {
     FileItemRetry,
     FileItemTitle,
     FileKind,
-    FileSize,
 } from "./index.ts";
 
 /** The marks a locale isolates a value's direction with. */
@@ -58,11 +57,6 @@ function testUpload() {
     };
 
     return { upload, move, listeners };
-}
-
-/** Write a number in English. */
-function write(value: number, options: Intl.NumberFormatOptions): string {
-    return new Intl.NumberFormat("en", options).format(value);
 }
 
 /** Read an element's label without its isolates. */
@@ -223,14 +217,6 @@ test("read kinds by extension", () => {
         "text",
         "other",
     ]);
-});
-
-test("format sizes", () => {
-    expect(
-        [0, 1, 999, 1000, 999_949, 999_950, 5_000_000_000, 2e15].map((size) =>
-            FileSize.write(size, write),
-        ),
-    ).toEqual(["0 bytes", "1 byte", "999 bytes", "1 kB", "999.9 kB", "1 MB", "5 GB", "2,000 TB"]);
 });
 
 test("take caller parts", () => {

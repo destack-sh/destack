@@ -9,4 +9,3 @@ export {
 export * from "./file-item.tsx";
 export * from "./kind.ts";
 export * from "./limits.ts";
-export * from "./size.ts";
