@@ -3,7 +3,7 @@ import { createComponent, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Environment } from "@destack/environment";
-import type { BrowserCapability, BrowserEnvironment } from "@destack/environment/browser";
+import type { BrowserCapability } from "@destack/environment/browser";
 import "../styles/styles.ts";
 import { Catalog, Locale, Localization, SOURCE_LOCALE } from "@destack/locale";
 import { present } from "@destack/schema";
@@ -33,7 +33,6 @@ import { mountPackages } from "../page/view.ts";
 import { PageAuthorization } from "./authorization.ts";
 import { PaletteContext, Palette } from "../palette/palette.ts";
 import { ActionRegistry } from "../page/action.ts";
-import { ViewError } from "../error/error.ts";
 import { PageBuilds } from "./reload.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 import { Language } from "../page/locale.ts";
@@ -352,7 +351,10 @@ async function attach(
     environment: Environment<"workers" | BrowserCapability>,
     personStyle?: () => PersonStyle | undefined,
 ): Promise<void> {
-    // import the page module
+    // fetch the view's module and locale catalogs in parallel
+    const { context, root, host } = page;
+    const fetchingCatalogs = fetchCatalogEntries(context, root, builds);
+    fetchingCatalogs.catch(() => undefined);
     const imported: unknown = await import(/* @vite-ignore */ url);
     const module =
         typeof imported === "object" && imported !== null && "view" in imported
@@ -364,7 +366,6 @@ async function attach(
 
     // share the window's single user device across all mounted trusted apps
     const { view, declared } = module;
-    const { context, root, host } = page;
     let device: PageDevice;
     let releaseDevice: (() => Promise<void>) | undefined;
     if (parentDevice.sharesUser(context)) {
@@ -416,22 +417,16 @@ async function attach(
 
     // render the view in the context's language, loading only its root component before rendering
     const loaded = new ViewPage(view, declared);
-    const [catalogs] = await Promise.all([
-        fetchCatalogs(context, root, view.package.id, environment),
-        view.component.preload(),
-    ]);
+    const [catalogEntries] = await Promise.all([fetchingCatalogs, view.component.preload()]);
+    const catalogs = catalogEntries.map(({ path, body }) =>
+        Catalog.of(path, body, view.package.id),
+    );
     const [localization, setLocalization] = createSignal(
         Localization.of(context.locale, catalogs, { timeZone: context.timeZone }),
     );
-    relocalize(
-        attaching,
-        context,
-        root,
-        view.package.id,
-        setLocalization,
-        signal,
-        environment,
-    ).catch(reportError);
+    relocalize(attaching, context, root, view.package.id, setLocalization, signal, builds).catch(
+        reportError,
+    );
     const inheritedStyle =
         context.user.id === parentDevice.context.user.id ? personStyle?.() : undefined;
     const dispose = render(
@@ -556,7 +551,7 @@ export async function mount(
             // read the language beside the view's code, loading only its root component before rendering
             //  report a failed load to the view's boundary
             const [catalogs] = await Promise.all([
-                fetchCatalogs(context, root, view.package.id, environment),
+                fetchCatalogs(context, root, view.package.id, builds),
                 view.component.preload().catch(reportError),
             ]);
             const [localization, setLocalization] = createSignal(
@@ -584,7 +579,7 @@ export async function mount(
                 view.package.id,
                 setLocalization,
                 stopping.signal,
-                environment,
+                builds,
             ).catch(reportError);
             // render once the body exists
             if (document.readyState === "loading") {
@@ -655,34 +650,36 @@ export async function mount(
     );
 }
 
-/** Fetch the catalogs of a page's language and its fallbacks from the page's builds. */
-async function fetchCatalogs(
+/** Fetch the raw catalog JSON bodies of a page's language and its fallbacks. */
+async function fetchCatalogEntries(
     context: ViewContext,
     root: string,
-    owner: PackageId,
-    environment: Pick<BrowserEnvironment, "network">,
-): Promise<Catalog[]> {
-    // fetch the served catalogs of the language's fallback chain
+    builds: PageBuilds,
+): Promise<readonly { readonly path: string; readonly body: unknown }[]> {
+    // fetch the served catalogs of the language's fallback chain through the page's build cache
     const chain = Locale.fallback(context.locale, SOURCE_LOCALE);
     const paths = context.catalogs.filter((path) =>
         chain.includes(present(Catalog.at(path), `the catalog at '${path}'`).locale),
     );
 
     return await Promise.all(
-        paths.map(async (path) => {
-            // fetch the catalog at its build path, refusing a failed response
-            const response = await environment.network.fetch(new Request(`${root}/${path}`));
-            if (!response.ok) {
-                throw ViewError.peer(
-                    "CATALOG",
-                    response.status,
-                    `could not read the catalog at '${path}': status ${response.status}`,
-                );
-            }
-
-            return Catalog.of(path, await response.json(), owner);
-        }),
+        paths.map(async (path) => ({
+            path,
+            body: await builds.catalog(`${root}/${path}`, path),
+        })),
     );
+}
+
+/** Fetch the catalogs of a page's language and its fallbacks from the page's builds. */
+async function fetchCatalogs(
+    context: ViewContext,
+    root: string,
+    owner: PackageId,
+    builds: PageBuilds,
+): Promise<Catalog[]> {
+    const entries = await fetchCatalogEntries(context, root, builds);
+
+    return entries.map(({ path, body }) => Catalog.of(path, body, owner));
 }
 
 /** Localize a person's page again on each change of their language or time zone. */
@@ -693,7 +690,7 @@ async function relocalize(
     owner: PackageId,
     set: (localization: Localization) => void,
     signal: AbortSignal,
-    environment: Pick<BrowserEnvironment, "network">,
+    builds: PageBuilds,
 ): Promise<void> {
     // leave a visitor's page in the language it rendered in
     if (!principal.user.is(context.user)) {
@@ -707,7 +704,7 @@ async function relocalize(
 
     // fetch each new language's catalogs and localize the page in it
     for await (const language of Language.follow(own, person, context, signal)) {
-        const catalogs = await fetchCatalogs({ ...context, ...language }, root, owner, environment);
+        const catalogs = await fetchCatalogs({ ...context, ...language }, root, owner, builds);
         set(Localization.of(language.locale, catalogs, { timeZone: language.timeZone }));
     }
 }

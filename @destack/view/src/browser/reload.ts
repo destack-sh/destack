@@ -116,6 +116,8 @@ export class PageBuilds {
     readonly #outdate: () => void;
     /** The builds the page follows, by their reload path and build. */
     readonly #builds = new Set<string>();
+    /** The catalog JSON bodies fetched on this page, by URL. */
+    readonly #catalogs = new Map<string, Promise<unknown>>();
     /** The page's environment. */
     readonly #environment: Pick<
         Environment<BrowserCapability>,
@@ -163,5 +165,37 @@ export class PageBuilds {
                 }
             })
             .catch(reportError);
+    }
+
+    /** Fetch and cache one catalog JSON body by URL on this page, evicting on failure. */
+    catalog(url: string, path: string): Promise<unknown> {
+        // reuse an in-flight or resolved catalog body, evicting on failure
+        let pending = this.#catalogs.get(url);
+        if (pending === undefined) {
+            pending = this.#environment.network
+                .fetch(new Request(url))
+                .then(async (response) => {
+                    if (!response.ok) {
+                        throw ViewError.peer(
+                            "CATALOG",
+                            response.status,
+                            `could not read the catalog at '${path}': status ${response.status}`,
+                        );
+                    }
+
+                    const parsed: unknown = await response.json();
+
+                    return parsed;
+                })
+                .catch((error: unknown) => {
+                    if (this.#catalogs.get(url) === pending) {
+                        this.#catalogs.delete(url);
+                    }
+                    throw error;
+                });
+            this.#catalogs.set(url, pending);
+        }
+
+        return pending;
     }
 }
