@@ -17,7 +17,7 @@ import {
 } from "@destack/access/token";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import objectPackage from "@destack/object/package";
-import { type GrantPermission, principal } from "@destack/access";
+import { type GrantPermission, principal, Role } from "@destack/access";
 import { PackageId } from "@destack/package";
 import { Scope, Subject } from "@destack/sync";
 import { ObjectSink } from "@destack/object/server";
@@ -517,7 +517,7 @@ test("exchange installation tokens", async () => {
     await owner.client(accountPackage).account.grant({
         scope: owner.id,
         id: accountId,
-        relation: "editor",
+        role: Role.EDITOR,
         subject: automation,
     });
 
@@ -669,7 +669,7 @@ test("grant installation tokens", async () => {
     await owner.client(accountPackage).account.grant({
         scope: owner.id,
         id: accountId,
-        relation: "editor",
+        role: Role.EDITOR,
         subject: automation,
     });
 

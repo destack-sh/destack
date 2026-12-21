@@ -19,15 +19,15 @@ test("decide space membership", async () => {
         await accounts.signIn(STRANGER_EMAIL),
     ];
     const { accountId, spaceId } = await accounts.createSpace(owner);
-    const grant = (relation: "viewer" | "guest", subject: Subject) =>
-        owner.client(objectPackage).relationship.create({
-            scope: accountId,
-            object: space.reference(accountId, spaceId),
-            relation,
-            subject,
-        });
-    await grant("viewer", member.subject);
-    await grant("guest", partner.subject);
+    const on = { scope: accountId, object: space.reference(accountId, spaceId) };
+    const view = (subject: Subject) =>
+        owner.client(objectPackage).relationship.create({ ...on, role: Role.VIEWER, subject });
+    await view(member.subject);
+    await owner.client(objectPackage).relationship.create({
+        ...on,
+        relation: "guest",
+        subject: partner.subject,
+    });
 
     // read and list the space as each person
     const reads = (person: TestPerson) =>
@@ -47,7 +47,7 @@ test("decide space membership", async () => {
     };
 
     // let the stranger read it once the owner makes them a viewer too
-    await grant("viewer", stranger.subject);
+    await view(stranger.subject);
     // let everyone find the account's home, which is open to guests, and the guest the space too
     const hidden = ["NOT_FOUND", "OBJECT_NOT_FOUND", `space '${spaceId}' not found`];
     const home = Account.home(accountId);
@@ -318,7 +318,7 @@ test("list the spaces a person can open, their own and others'", async () => {
     await owner.client(objectPackage).relationship.create({
         scope: owner.account,
         object: space.reference(owner.account, created.id),
-        relation: "viewer",
+        role: Role.VIEWER,
         subject: member.subject,
     });
 
@@ -362,7 +362,7 @@ test("follow the spaces a person can open as access changes", async () => {
     const shared = await owner.client(objectPackage).relationship.create({
         scope: owner.account,
         object: space.reference(owner.account, created.id),
-        relation: "viewer",
+        role: Role.VIEWER,
         subject: member.subject,
     });
     const granted = await next();
@@ -445,7 +445,7 @@ test("locate a space for its members, refusing a stranger", async () => {
     await owner.client(objectPackage).relationship.create({
         scope: owner.account,
         object: space.reference(owner.account, created.id),
-        relation: "viewer",
+        role: Role.VIEWER,
         subject: member.subject,
     });
 
@@ -527,6 +527,7 @@ test("create a self-owned space", async () => {
         ],
         tuples: [
             [owner.account, Role.OWNER, "space", created.id],
+            [owner.account, Role.VIEWER, "account", owner.account],
             [owner.account, null, "space", Account.home(owner.account)],
             [owner.account, null, "machine", ids.machine],
         ].toSorted(bySubject),

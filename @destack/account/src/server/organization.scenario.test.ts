@@ -1,8 +1,8 @@
 import accountPackage from "../package.ts";
-import { Contact, accessRelationship } from "@destack/access";
+import { Contact, accessRelationship, Role } from "@destack/access";
 import { and, eq } from "@destack/db";
 import objectPackage from "@destack/object/package";
-import { present } from "@destack/schema";
+import { Identifier, present } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
 import { expect, test, refusal, type Refusal } from "@destack/test";
 import { group } from "../object/group.ts";
@@ -129,6 +129,32 @@ test("grant member access", async () => {
             hidden,
             hidden,
         ],
+    ]);
+});
+
+test("open an organization's new space to its members", async () => {
+    // add a member and a guest, then create a space in the organization's account
+    await using fixture = await TestAccount.open();
+    const founder = await fixture.signIn("founder@example.com");
+    const { organizationId, accountId } = await foundOrganization(fixture, founder);
+    const member = await fixture.signIn("member@example.com");
+    const guest = await fixture.signIn("assistant@example.com");
+    await fixture.join(founder, member, organizationId, "member");
+    await fixture.join(founder, guest, organizationId, "guest");
+    const { spaceId } = await fixture.place(
+        founder,
+        { id: accountId, handle: "initech" },
+        Identifier.create("space", fixture.environment),
+    );
+
+    // let members read it, and keep it from guests until shared with them
+    const reads = (person: TestPerson) =>
+        refusal(person.client(accountPackage).space.get({ scope: accountId, id: spaceId }));
+    const hidden = ["NOT_FOUND", "OBJECT_NOT_FOUND", `space '${spaceId}' not found`];
+    expect([await reads(founder), await reads(member), await reads(guest)]).toEqual([
+        "done",
+        "done",
+        hidden,
     ]);
 });
 
@@ -340,7 +366,7 @@ test("share an agent", async () => {
     await founder.client(accountPackage).agent.grant({
         scope: organizationId,
         id: created.id,
-        relation: "viewer",
+        role: Role.VIEWER,
         subject: ada.subject,
     });
     const after = await listed(ada);

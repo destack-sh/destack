@@ -25,6 +25,7 @@ import {
     permission,
     principal,
     relation,
+    Role,
     self,
     through,
     union,
@@ -244,9 +245,15 @@ export const Space = {
         const open =
             row.id === home ? [{ relation: "guest", subject: anyone.reference("*", "*") }] : [];
 
+        // open the space to its account's members as viewers
+        const members = {
+            role: Role.VIEWER,
+            subject: { ...account.reference(Scope.universe.id, row.scope), relation: "member" },
+        };
+
         return {
             owner: principal.space.reference(Scope.universe.id, row.id),
-            relationships: [served, ...open],
+            relationships: [served, ...open, members],
         };
     },
 

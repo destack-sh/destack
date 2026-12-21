@@ -861,7 +861,7 @@ export class TestAccount implements AsyncDisposable {
     async createSpace(person: TestPerson, regionId: RegionCode = "eu") {
         const created = await this.createAccount(person, regionId);
 
-        return this.#place(person, created, Identifier.create("space", this.environment));
+        return this.place(person, created, Identifier.create("space", this.environment));
     }
 
     /** Read a person's home, placed at sign-up, with the managed machine serving it as a caller. */
@@ -1369,7 +1369,7 @@ export class TestAccount implements AsyncDisposable {
     }
 
     /** Place a space in an account of a person on a machine the person enrolls in it. */
-    async #place(
+    async place(
         person: TestPerson,
         target: { readonly id: Identifier<"account">; readonly handle: string },
         spaceId: Identifier<"space">,

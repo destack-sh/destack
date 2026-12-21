@@ -22,7 +22,7 @@ import {
 } from "../test/index.ts";
 import { Identifier, present, schema } from "@destack/schema";
 import { space } from "../object/space.ts";
-import { AccessContext, Caller, type Permission, principal } from "@destack/access";
+import { AccessContext, Caller, type Permission, principal, Role } from "@destack/access";
 import objectPackage from "@destack/object/package";
 import { grant } from "@destack/object";
 
@@ -249,7 +249,7 @@ test("exchange tokens as a user", async () => {
     await administrator.client(accountPackage).account.grant({
         scope: administrator.id,
         id: accountId,
-        relation: "editor",
+        role: Role.EDITOR,
         subject: member.subject,
     });
 
@@ -332,7 +332,7 @@ test("exchange tokens as an agent", async () => {
     await administrator.client(accountPackage).agent.grant({
         scope: accountId,
         id: created.id,
-        relation: "editor",
+        role: Role.EDITOR,
         subject: member.subject,
     });
     const after = await exchange(member);
@@ -358,7 +358,7 @@ test("exchange tokens as a member", async () => {
     await administrator.client(accountPackage).account.grant({
         scope: administrator.id,
         id: accountId,
-        relation: "editor",
+        role: Role.EDITOR,
         subject: member.subject,
     });
     administrator = await fixture.elevate(administrator);
@@ -686,7 +686,7 @@ test("decide account access", async () => {
     await owner.client(objectPackage).relationship.create({
         scope: onAccount.scope,
         object: onAccount,
-        relation: "editor",
+        role: Role.EDITOR,
         subject: member.subject,
     });
 
@@ -777,14 +777,14 @@ test("let publishers publish", async () => {
     const editor = await accounts.signIn("editor@example.com");
     const { id: accountId } = await accounts.createAccount(owner);
     const onAccount = account.reference(owner.id, accountId);
-    for (const [person, relation] of [
-        [publisher, "publisher"],
-        [editor, "editor"],
+    for (const [person, given] of [
+        [publisher, { relation: "publisher" }],
+        [editor, { role: Role.EDITOR }],
     ] as const) {
         await owner.client(objectPackage).relationship.create({
             scope: onAccount.scope,
             object: onAccount,
-            relation,
+            ...given,
             subject: person.subject,
         });
     }
