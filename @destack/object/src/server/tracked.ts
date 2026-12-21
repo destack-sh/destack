@@ -133,12 +133,12 @@ export const TrackedHistory = {
         const isSameTransaction =
             latest !== undefined && canonicalize(latest.from) === canonicalize(change.from);
 
-        // continue a recent update by the same actors with another update
+        // continue a recent creation or update by the same actors with an update
         const session = Duration.milliseconds(options.session ?? SESSION);
         const isSession =
             latest !== undefined &&
             kind === "update" &&
-            latest.kind === "update" &&
+            (latest.kind === "create" || latest.kind === "update") &&
             latest.endedAt > context.now - session &&
             canonicalize(latest.actors) === canonicalize(actors);
 

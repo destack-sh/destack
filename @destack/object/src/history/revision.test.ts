@@ -555,9 +555,10 @@ test("record trash, restore, archive and unarchive as revisions", async () => {
 });
 
 test("drop a session whose changes undo each other", async () => {
-    // retitle a ticket and retitle it back in one session
-    const { call } = await servePages();
+    // retitle a ticket after its creation's session, then retitle it back
+    const { call, at } = await servePages();
     const created = await call(ticket, "create", { title: "Plan" });
+    await at(30 * MINUTE);
     await call(ticket, "update", { id: created.id, title: "Trip" });
     await call(ticket, "update", { id: created.id, title: "Plan" });
 
@@ -573,7 +574,8 @@ test("drop a session whose changes undo each other", async () => {
 
 test("open a device after a session undid its changes", async () => {
     // serve tracked memos and their revisions
-    const world = testSimulation().environment("test");
+    const simulation = testSimulation({ start: 0 });
+    const world = simulation.environment("test");
     const memo = defineObject(
         {
             name: "memo",
@@ -616,9 +618,10 @@ test("open a device after a session undid its changes", async () => {
     );
     onTestFinished(() => served[Symbol.asyncDispose]());
 
-    // retitle a memo and retitle it back in one mutation, as a device pushes them
+    // retitle a memo after its creation's session and back in one mutation, as a device pushes them
     const alice = served.as(users.alice).client(memos);
     const created = await alice.memo.create({ spaceId, title: "Plan" });
+    await simulation.jump(30 * MINUTE);
     const retitle = (title: string) => {
         const built = memo.callFrom("update", { spaceId, id: created.id, title }, spaceId, world);
 
@@ -1074,8 +1077,7 @@ test("record and revert a board's cards as its history", async () => {
         (await call(card, "list", {})).items.map((each) => each.label).toSorted();
     expect([await sessions(), await labels()]).toEqual([
         [
-            ["create", []],
-            ["update", ["cards"]],
+            ["create", ["cards"]],
             ["update", ["cards"]],
         ],
         ["Roadmap", "Ship"],
