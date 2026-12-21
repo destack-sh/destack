@@ -63,6 +63,10 @@ const viewRoute = schema.object({
     objects: schema.record(schema.string(), ViewRouteObject),
     /** How strongly the view shows the objects. */
     priority: ViewRoutePriority,
+    /** The object type the route lists, null for a route listing none. */
+    collection: ViewRouteObject.nullable(),
+    /** The route's own title, null to show its object's or listed type's title. */
+    title: Message.nullable(),
 });
 
 /** A view's route, as its declaration describes it. */

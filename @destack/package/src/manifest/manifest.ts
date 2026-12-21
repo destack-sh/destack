@@ -26,8 +26,8 @@ import type { Runtime } from "../runtime/index.ts";
 
 /** The format of a build's manifest. */
 export const MANIFEST_FORMAT = new Format("@destack/package", "manifest", {
-    current: 6,
-    oldest: 6,
+    current: 7,
+    oldest: 7,
 });
 
 /** How a space installs a build: as a server or through a protocol's server. */

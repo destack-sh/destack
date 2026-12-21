@@ -48,6 +48,8 @@ test("find the main and home views, and refuse a route colliding with a view", a
         search: "view" as const,
         objects: {},
         priority: "default" as const,
+        collection: null,
+        title: null,
     };
     const collision = { ...main, routes: [route] };
 
@@ -178,11 +180,20 @@ test("match and write route paths", () => {
             search: "view" as const,
             objects: {},
             priority: "default" as const,
+            collection: null,
+            title: null,
         })),
     };
     const tasks = {
         routes: [
-            { path: "/tasks", search: "view" as const, objects: {}, priority: "default" as const },
+            {
+                path: "/tasks",
+                search: "view" as const,
+                objects: {},
+                priority: "default" as const,
+                collection: null,
+                title: null,
+            },
         ],
     };
     const bare = { routes: [] };
