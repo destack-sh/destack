@@ -1,6 +1,6 @@
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { expect, test } from "@destack/test";
-import { field, Glyph, RICH_TEXT } from "@destack/object";
+import { Cover, field, Glyph, RICH_TEXT } from "@destack/object";
 import { schema } from "@destack/schema";
 import { Mention } from "@destack/object/markdown";
 import { ObjectReference, Subject } from "@destack/sync";
@@ -94,4 +94,25 @@ test("write rich text as the Markdown a text flag reads", () => {
         Cell.of(body, spans, surfaceOf(true), 0).text,
         Cell.of(body, spans, surfaceOf(false), 0).text,
     ]).toEqual([markdown, markdown]);
+});
+
+test("write a stored file on one line", () => {
+    // write a cover for a person and a program alike, and an absent cover as absent
+    const cover = field.json(Cover).optional().valueType;
+    const file = {
+        parts: [],
+        size: 135,
+        name: "cover.png",
+        type: "image/png",
+        image: { width: 64, height: 32 },
+        signature: "",
+    };
+    const line = "cover.png · image/png · 64×32 · 135 bytes";
+
+    expect([
+        Cell.of(cover, { file, focus: 0.5 }, surfaceOf(true), 0).text,
+        Cell.of(cover, { file, focus: 0.5 }, surfaceOf(false), 0).text,
+        Cell.of(cover, undefined, surfaceOf(true), 0).text,
+        Cell.of(cover, undefined, surfaceOf(false), 0).text,
+    ]).toEqual([line, line, "–", "-"]);
 });

@@ -1,4 +1,4 @@
-import { type StateStage, TextSpan, ValueType } from "@destack/object";
+import { ObjectFile, type StateStage, TextSpan, ValueType } from "@destack/object";
 import { Markdown, type MentionForm } from "@destack/object/markdown";
 import type { Localization } from "@destack/locale";
 import { type JsonValue, PlainDate, schema, TimeZone } from "@destack/schema";
@@ -120,8 +120,14 @@ export const Cell = {
             return Cell.plain(textOf(type, value, surface.localization));
         }
 
-        // write a list, a structure, a glyph, a file or any other JSON as its plain text
-        return Cell.plain(ValueType.plain(type, value, surface.localization));
+        // write a stored file on one line, else a list, a structure, a glyph or any JSON as plain text
+        const file = ValueType.file(type, value);
+
+        return Cell.plain(
+            file === undefined
+                ? ValueType.plain(type, value, surface.localization)
+                : ObjectFile.line(file, surface.localization),
+        );
     },
 
     /** Measure text's visible width in terminal cells. */
@@ -174,6 +180,12 @@ function program(
         return ObjectReference.parse(value).id;
     } else if (type.kind === "text" || type.kind === "message") {
         return textOf(type, value, localization);
+    }
+
+    // write a stored file on one line, other structure as JSON
+    const file = ValueType.file(type, value);
+    if (file !== undefined) {
+        return ObjectFile.line(file, localization);
     } else if (typeof value === "object") {
         return JSON.stringify(value);
     }
