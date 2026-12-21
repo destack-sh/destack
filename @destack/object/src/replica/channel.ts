@@ -10,6 +10,7 @@ import {
     mapValues,
     present,
     schema,
+    Uuid,
 } from "@destack/schema";
 import { DeclarationName, graph, type Kind, PackageId } from "@destack/package";
 import * as sync from "@destack/sync";
@@ -186,6 +187,7 @@ export const ChannelFrame = schema.discriminatedUnion("kind", [
     schema.object({ kind: schema.literal("probe") }),
     schema.object({
         kind: schema.literal("serving"),
+        node: schema.string(),
         sync: ObjectSync,
     }),
     schema.object({ kind: schema.literal("stopped") }),
@@ -259,6 +261,45 @@ type RowChange = schema.Infer<typeof RowChange>;
 /** The address of the frames the node serving a channel takes. */
 const NODE = "node";
 
+/** Each verb's effect: a node change sends reads again and fails writes. */
+const EFFECTS = {
+    stream: "write",
+    request: "write",
+    push: "write",
+    apply: "write",
+    call: "write",
+    broadcast: "write",
+    declare: "write",
+    reconnect: "write",
+    describe: "read",
+    caller: "read",
+    declarations: "read",
+    types: "read",
+    search: "read",
+    rows: "read",
+    results: "read",
+    find: "read",
+    get: "read",
+    measure: "read",
+    hits: "read",
+    mutate: "write",
+    ask: "write",
+    mutation: "write",
+    invoke: "write",
+    commit: "write",
+    cancel: "write",
+    check: "read",
+    undo: "write",
+    redo: "write",
+    close: "write",
+    latest: "read",
+    history: "read",
+    ready: "read",
+    dismiss: "write",
+    chain: "read",
+    export: "write",
+} as const satisfies Record<Send["verb"], "read" | "write">;
+
 /** The encoder of the parties' OTLP/JSON exports, which travel as text. */
 const ENCODER = new TextEncoder();
 
@@ -269,7 +310,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 7, oldest: 7 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 8, oldest: 8 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -289,6 +330,8 @@ const ChannelSendAddress = schema
 
 /** An open send of a party: its pages, then its answer or failure. */
 interface OpenSend {
+    /** The verb sent. */
+    readonly send: Send;
     /** Take a page of a stream. */
     readonly page: (page: sync.Page) => void;
     /** Take a value before the answer: a read's items, or a mutation's opening. */
@@ -358,6 +401,8 @@ export class ObjectChannel implements ObjectRemote {
     readonly #open = new Map<number, OpenSend>();
     /** The undo listeners of each scope, told of each mutation as this side names it. */
     readonly #listeners = new Map<string, Set<(mutation: string) => void>>();
+    /** The node serving the channel, absent while none does. */
+    #node: string | undefined;
     /** Settles once a node serves the channel, renewed each time it stops, as the base keeps it. */
     #serving = Promise.withResolvers<void>();
     /** The party whose channel this one shares, absent for the party that joined the channel. */
@@ -510,11 +555,12 @@ export class ObjectChannel implements ObjectRemote {
                 }
             },
         });
-        // tell the parties the node serves, with its sync at each change
-        const serving = (): ChannelFrame => ({ kind: "serving", sync: node.$sync.value });
+        // tell the parties the node and its sync
+        const id = Uuid.v7(environment);
+        const serving = (): ChannelFrame => ({ kind: "serving", node: id, sync: node.$sync.value });
         const watching = tasks.run(async (signal) => {
             for await (const value of node.$sync.watch(signal)) {
-                typed.notify({ kind: "serving", sync: value });
+                typed.notify({ kind: "serving", node: id, sync: value });
             }
         });
 
@@ -1288,6 +1334,7 @@ export class ObjectChannel implements ObjectRemote {
         this.#next += 1;
         const answered = Promise.withResolvers<JsonValue>();
         this.#open.set(id, {
+            send,
             page,
             value,
             advance,
@@ -1351,9 +1398,25 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Take the node's presence, or an answer frame of this party's open sends. */
     #receive(frame: ChannelFrame): void {
+        // end a replaced node's sends
+        const isReplaced =
+            frame.kind === "serving" && this.#node !== undefined && this.#node !== frame.node;
+        if (isReplaced) {
+            this.#stop("replaced");
+        }
+
         // send once a node serves
         if (frame.kind === "serving") {
+            const isNew = this.#node !== frame.node;
+            this.#node = frame.node;
             this.#serving.resolve();
+
+            // send the open reads again
+            if (isNew) {
+                for (const [id, open] of this.#open) {
+                    this.#channel.notify({ kind: "send", from: this.#party, id, send: open.send });
+                }
+            }
 
             // take the connection once changed, and the sync
             if (!ObjectConnectionState.equals(this.connection.value, frame.sync.connection)) {
@@ -1361,18 +1424,10 @@ export class ObjectChannel implements ObjectRemote {
             }
             this.sync.set(frame.sync);
         }
-        // fail the open sends once it stops, holding later ones until the next node serves
+        // end a stopped node's sends
         else if (frame.kind === "stopped") {
-            this.#serving = Promise.withResolvers<void>();
-            this.#ready.clear();
-            this.connection.setIfChanged(ObjectConnectionState.connecting);
-            this.sync.set({ ...this.sync.value, connection: ObjectConnectionState.connecting });
-            for (const open of this.#open.values()) {
-                open.fail(
-                    ObjectChannel.#unavailable("the channel's replica is unavailable: stopped"),
-                );
-            }
-            this.#open.clear();
+            this.#node = undefined;
+            this.#stop("stopped");
         }
         // take a page, a value, an advance, an answer or a failure of this party's open send
         else if (
@@ -1392,6 +1447,25 @@ export class ObjectChannel implements ObjectRemote {
             } else {
                 this.#open.delete(frame.id);
                 open?.fail(Failure.error(frame.failure));
+            }
+        }
+    }
+
+    /** Fail an ended node's open writes, holding its reads. */
+    #stop(reason: "stopped" | "replaced"): void {
+        // wait for the next node
+        this.#serving = Promise.withResolvers<void>();
+        this.#ready.clear();
+        this.connection.setIfChanged(ObjectConnectionState.connecting);
+        this.sync.set({ ...this.sync.value, connection: ObjectConnectionState.connecting });
+
+        // fail the open writes
+        for (const [id, open] of this.#open) {
+            if (EFFECTS[open.send.verb] === "write") {
+                this.#open.delete(id);
+                open.fail(
+                    ObjectChannel.#unavailable(`the channel's replica is unavailable: ${reason}`),
+                );
             }
         }
     }

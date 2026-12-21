@@ -1,4 +1,4 @@
-import { toJsonShape } from "@destack/schema";
+import { schema, toJsonShape } from "@destack/schema";
 import { PackageId } from "@destack/package";
 import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
@@ -8,6 +8,19 @@ import { CHANNEL_FORMAT, ChannelEnvelope, ChannelFrame, ObjectChannel } from "./
 import { Observable } from "../client/observable.ts";
 import { ObjectSync } from "./remote.ts";
 
+/** A send a node hears from a party. */
+const SentFrame = schema
+    .object({
+        frame: schema
+            .object({
+                kind: schema.literal("send"),
+                id: schema.number(),
+                send: schema.object({ verb: schema.string() }).loose(),
+            })
+            .loose(),
+    })
+    .loose();
+
 test("digest the channel beside its format", async () => {
     // describe the envelope and every frame a tab and a device worker exchange
     const { crypto } = testSimulation().environment("test");
@@ -15,9 +28,9 @@ test("digest the channel beside its format", async () => {
 
     // compare the digest beside the tag: a changed channel takes a raised number and a new digest
     expect(await CHANNEL_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.channel/7",
-        oldest: 7,
-        digest: "9cf334d13f08f1cec961a82635c36784963f54c221c2f61668741b4eec202fe4",
+        format: "destack.object.channel/8",
+        oldest: 8,
+        digest: "547a9ee0c00fa95f1783da436c0fa434eea3aebcf5363419dcaedb5178c0fe18",
     });
 });
 
@@ -40,7 +53,7 @@ test("skip an older build's frames and refuse a newer build's", async () => {
     const described = refusal(party.describe("inbox"));
     const other = broadcastChannel("destack:notes", environment);
     onTestFinished(() => other.close());
-    for (const format of ["destack.object.channel/6", "destack.object.channel/8"]) {
+    for (const format of ["destack.object.channel/7", "destack.object.channel/9"]) {
         other.notify({ format, to: "tab", trace: {}, isTraced: false, frame: { kind: "probe" } });
     }
 
@@ -48,12 +61,76 @@ test("skip an older build's frames and refuse a newer build's", async () => {
     const failure = [
         "CONFLICT",
         "BUILD_CONFLICT",
-        "cannot read the channel: a later page runs format 'destack.object.channel/8'",
+        "cannot read the channel: a later page runs format 'destack.object.channel/9'",
     ];
     expect({ described: await described, reported: reported.length }).toEqual({
         described: failure,
         reported: 1,
     });
+});
+
+test("resend reads and fail writes after a node change", async () => {
+    // join a tab's party to the device channel
+    const environment = new BrowserSimulation(testSimulation()).environment("browser");
+    const party = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        "tab",
+        environment,
+    );
+    const other = broadcastChannel("destack:notes", environment);
+    onTestFinished(async () => {
+        await other.close();
+        await party.close();
+    });
+    const serve = (node: string) =>
+        other.notify({
+            format: CHANNEL_FORMAT.tag,
+            to: "parties",
+            trace: {},
+            isTraced: false,
+            frame: { kind: "serving", node, sync: ObjectSync.connecting },
+        });
+
+    // record the verbs the nodes hear, by send number
+    const heard: (readonly [string, number])[] = [];
+    other.listen({
+        receive: (message) => {
+            // record a send
+            const sent = SentFrame.safeParse(message);
+            if (sent.success) {
+                heard.push([sent.data.frame.send.verb, sent.data.frame.id]);
+            }
+        },
+    });
+
+    // read and write, then change the node
+    serve("node-1");
+    const reading = new AbortController();
+    const described = party.describe("inbox", reading.signal).catch(() => undefined);
+    const reconnected = refusal(party.reconnect());
+    for (let tick = 0; tick < 20 && heard.length < 2; tick += 1) {
+        await environment.clock.sleep(0);
+    }
+    serve("node-2");
+
+    // expect the write failed
+    expect(await reconnected).toEqual([
+        "SERVICE_UNAVAILABLE",
+        "SERVER_UNAVAILABLE",
+        "the channel's replica is unavailable: replaced",
+    ]);
+
+    // expect the read sent again
+    for (let tick = 0; tick < 20 && heard.length < 3; tick += 1) {
+        await environment.clock.sleep(0);
+    }
+    expect(heard).toEqual([
+        ["reconnect", 0],
+        ["describe", 1],
+        ["describe", 1],
+    ]);
+    reading.abort();
+    await described;
 });
 
 test("fail a send the node refuses", async () => {
