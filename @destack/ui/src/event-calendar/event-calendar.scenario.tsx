@@ -392,14 +392,14 @@ export const eventCalendarMoveDaysWithKeys = defineScenario({
     parameters: {},
     when: [
         {
-            focus: { role: "button", name: "Wednesday, November 18, 2026" },
+            focus: { role: "button", name: "Wednesday, 18 November 2026" },
             then: [{ text: title, is: "November 2026" }],
         },
-        { press: "ArrowRight", then: [{ focused: {}, is: "Thursday, November 19, 2026" }] },
+        { press: "ArrowRight", then: [{ focused: {}, is: "Thursday, 19 November 2026" }] },
         {
             press: "PageDown",
             then: [
-                { focused: {}, is: "Saturday, December 19, 2026" },
+                { focused: {}, is: "Saturday, 19 December 2026" },
                 { text: title, is: "December 2026" },
             ],
         },
@@ -417,13 +417,13 @@ export const eventCalendarPageWorkWeeks = defineScenario({
         {
             focus: { role: "button", name: "Next" },
             then: [
-                { text: title, is: "Nov 16 – 20, 2026" },
+                { text: title, is: "16 – 20 Nov 2026" },
                 { count: { css: "[data-slot=event-calendar-column]" }, is: 5 },
             ],
         },
         {
             click: { role: "button", name: "Next" },
-            then: [{ text: title, is: "Nov 23 – 27, 2026" }],
+            then: [{ text: title, is: "23 – 27 Nov 2026" }],
         },
     ],
 });
