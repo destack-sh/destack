@@ -274,6 +274,7 @@ export function ObjectLayoutOptionsDisplay(): JSX.Element {
     // title calendars by their fields where the type has several
     const locale = useLocale();
     const options = useOptions();
+    const relations = useRelations();
     const isCalendars = () =>
         options.object.displays.filter((display) => display.kind === "calendar").length > 1;
 
@@ -285,23 +286,38 @@ export function ObjectLayoutOptionsDisplay(): JSX.Element {
             locale().render(ObjectDisplay.titles[display.kind])
         );
 
+    // offer a board where a field groups the objects
+    const grouping = () => options.object.groupings({}, relations())[0]?.name;
+    const displays = () =>
+        options.object.displays.filter(
+            (display) => display.kind !== "board" || grouping() !== undefined,
+        );
+
+    // show a display, a board by the first grouping without one
+    const show = (key: string) => {
+        // find the display
+        const display = present(
+            displays().find((each) => keyOf(each) === key),
+            `the display '${key}'`,
+        );
+        const by = grouping();
+        const isGrouped = (options.layout.groupBy ?? []).length > 0;
+
+        return display.kind === "board" && !isGrouped && by !== undefined
+            ? options.arrange({ display, groupBy: [by] })
+            : options.arrange({ display });
+    };
+
     return (
         <ToggleGroup
             size="sm"
             aria-label={locale().render(t.context("label")`Layout`)}
             value={keyOf(options.layout.display)}
             disallowEmptySelection
-            onValueChange={(key) =>
-                options.arrange({
-                    display: present(
-                        options.object.displays.find((display) => keyOf(display) === key),
-                        `the display '${key}'`,
-                    ),
-                })
-            }
+            onValueChange={show}
             xstyle={styles.displays}
         >
-            <For each={options.object.displays}>
+            <For each={displays()}>
                 {(display) => (
                     <ToggleGroupItem value={keyOf(display)} xstyle={styles.tile}>
                         <Icon icon={ICONS[display.kind]} />
