@@ -219,14 +219,14 @@ class BrowserMount {
         const owned: ChannelReplica[] = firstOpened.isBase ? [] : [base];
         const declarations: Promise<void>[] = firstOpened.isBase
             ? []
-            : [device.declare(first, firstObjects)];
+            : [device.declare(base, firstObjects)];
         const openScope = (scope: string, plays: readonly DeviceRole[]) => {
             // open the scope's tab and declare any types the shared worker lacks
             const objects = DeviceRole.objects(view.objects, [...plays, ...everywhere]);
             const replica = base.$at(scope, objects);
             owned.push(replica);
             if (!firstOpened.isBase) {
-                declarations.push(device.declare(scope, objects));
+                declarations.push(device.declare(replica, objects));
             }
 
             return traced(replica);
@@ -254,7 +254,7 @@ class BrowserMount {
                 const plays: DeviceRole[] = scope === Scope.universe.id ? ["universe"] : ["space"];
                 const objects = DeviceRole.objects(view.objects, [...plays, ...everywhere]);
                 const replica = base.$at(scope, objects);
-                void device.declare(scope, objects).catch(() => undefined);
+                void device.declare(replica, objects).catch(() => undefined);
                 void traced(replica).ready.catch(() => undefined);
                 entry = { replica, count: 0 };
                 dynamic.set(scope, entry);

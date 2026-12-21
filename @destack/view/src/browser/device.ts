@@ -96,13 +96,12 @@ export class PageDevice {
         return { replica: base, isBase: true };
     }
 
-    /** Declare any object types this device's worker lacks yet, fetched from the given scope. */
-    async declare(scope: string, objects: Readonly<Record<string, ObjectType>>): Promise<void> {
+    /** Declare any object types this device's worker lacks yet through the given replica. */
+    async declare(
+        replica: ChannelReplica,
+        objects: Readonly<Record<string, ObjectType>>,
+    ): Promise<void> {
         // skip types already declared on this device's worker
-        const base = this.#base;
-        if (base === undefined) {
-            return;
-        }
         const lacking = Object.values(objects)
             .map((object) => object.typeReference)
             .filter((reference) => !this.#declared.has(ObjectTypeReference.key(reference)));
@@ -110,15 +109,10 @@ export class PageDevice {
             return;
         }
 
-        // ask the worker to declare the lacking types from this scope
-        const declarer = base.$at(scope, {});
-        try {
-            await declarer.$declare(lacking);
-            for (const reference of lacking) {
-                this.#declared.add(ObjectTypeReference.key(reference));
-            }
-        } finally {
-            await declarer.$close();
+        // ask the worker to declare the lacking types through the already-open scope replica
+        await replica.$declare(lacking);
+        for (const reference of lacking) {
+            this.#declared.add(ObjectTypeReference.key(reference));
         }
     }
 
