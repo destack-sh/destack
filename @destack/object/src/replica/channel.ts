@@ -10,6 +10,7 @@ import {
     mapValues,
     present,
     schema,
+    Uuid,
 } from "@destack/schema";
 import { DeclarationName, graph, type Kind, PackageId } from "@destack/package";
 import * as sync from "@destack/sync";
@@ -514,7 +515,7 @@ export class ObjectChannel implements ObjectRemote {
             },
         });
         // tell the parties which node serves, with its sync at each change
-        const id = sync.RequestId.create(environment);
+        const id = Uuid.v7(environment);
         const serving = (): ChannelFrame => ({ kind: "serving", node: id, sync: node.$sync.value });
         const watching = tasks.run(async (signal) => {
             for await (const value of node.$sync.watch(signal)) {
@@ -1359,7 +1360,7 @@ export class ObjectChannel implements ObjectRemote {
         const isReplaced =
             frame.kind === "serving" && this.#node !== undefined && this.#node !== frame.node;
         if (isReplaced) {
-            this.#stop();
+            this.#stop("replaced");
         }
 
         // send once a node serves
@@ -1376,7 +1377,7 @@ export class ObjectChannel implements ObjectRemote {
         // end the node's sends once it stops
         else if (frame.kind === "stopped") {
             this.#node = undefined;
-            this.#stop();
+            this.#stop("stopped");
         }
         // take a page, a value, an advance, an answer or a failure of this party's open send
         else if (
@@ -1400,8 +1401,8 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
-    /** Fail a stopped node's open sends, holding later sends until the next node serves. */
-    #stop(): void {
+    /** Fail an ended node's open sends, holding later sends until the next node serves. */
+    #stop(reason: "stopped" | "replaced"): void {
         // wait for the next node
         this.#serving = Promise.withResolvers<void>();
         this.#ready.clear();
@@ -1410,7 +1411,9 @@ export class ObjectChannel implements ObjectRemote {
 
         // fail the open sends, whose follows leave their positions
         for (const open of this.#open.values()) {
-            open.fail(ObjectChannel.#unavailable("the channel's replica is unavailable: stopped"));
+            open.fail(
+                ObjectChannel.#unavailable(`the channel's replica is unavailable: ${reason}`),
+            );
         }
         this.#open.clear();
     }

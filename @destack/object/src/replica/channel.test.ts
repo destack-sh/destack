@@ -88,7 +88,7 @@ test("fail the sends of a node another node replaced", async () => {
     expect(await described).toEqual([
         "SERVICE_UNAVAILABLE",
         "SERVER_UNAVAILABLE",
-        "the channel's replica is unavailable: stopped",
+        "the channel's replica is unavailable: replaced",
     ]);
 });
 
