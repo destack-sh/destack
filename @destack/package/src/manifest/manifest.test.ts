@@ -76,8 +76,8 @@ test("digest the manifest beside its format", async () => {
     // compare the digest beside the tag: a changed shape takes a raised number and a new digest
     const { crypto } = testSimulation().environment("test");
     expect(await MANIFEST_FORMAT.describe(toJsonShape(BuildManifest), crypto)).toEqual({
-        format: "destack.package.manifest/4",
-        oldest: 4,
-        digest: "17d1da4cb6e03ace7f266b8942b36f4b2812dcf628507aaa0d695b13768de02e",
+        format: "destack.package.manifest/5",
+        oldest: 5,
+        digest: "f1f8f6252942197c72a7102ec6eb0df217bbdb789cf8b33a8e538798286a9d45",
     });
 });
