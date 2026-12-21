@@ -21,6 +21,7 @@ import {
     ViewAddress,
     ViewContext,
 } from "@destack/view/declare";
+import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import { SESSION_COOKIE } from "./origin.ts";
 import {
     SPACE_INSTALLATIONS,
@@ -147,6 +148,37 @@ test("open an address signed in at its space's origin", async () => {
         token: false,
         statuses: [303, 200],
     });
+});
+test("load an ended sign-in's page as a visitor", async () => {
+    // sign in at the space's origin from the device's login
+    const opened = await openHome();
+    const { device } = opened.computer;
+    const listener = opened.computer.computer;
+    const session = await device.session(opened.login);
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: HOME_INSTALLATION,
+        path: "/",
+    });
+    const { url } = await device.url(session, address);
+    const exchanged = await listener.fetch(new Request(url, { headers: DOCUMENT }));
+    const cookie = firstCookie(exchanged);
+    const page = new URL(header(exchanged, "location"), url);
+    const load = () => listener.fetch(new Request(page.href, { headers: { cookie, ...DOCUMENT } }));
+    const before = await load();
+
+    // sign out at the universe, past the exchanged token's lifetime
+    await device.signOut(await device.signedIn(opened.login));
+    await opened.computer.world.simulation.sleep(TOKEN_LIFETIME_MILLISECONDS);
+    const after = await load();
+    const authorize = new URL(header(after, "location"));
+
+    // expect the page to load signed in, then to send the visitor to the universe to sign in again
+    expect([before.status, after.status, `${authorize.origin}${authorize.pathname}`]).toEqual([
+        200,
+        302,
+        `${opened.computer.world.universe.origin}/oauth/oauth2/authorize`,
+    ]);
 });
 test("open a second space's shell at its origin", async () => {
     // resolve Home's start in a second space, signed in from the device's login

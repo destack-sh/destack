@@ -1332,12 +1332,36 @@ export class Origin {
             );
         }
 
-        return {
+        // read the session's person
+        const person: PagePerson = {
             kind: "person",
             subject: principal.user.reference(Scope.universe.id, session.sub),
             grants: [session.grant],
             credential: session.credential,
         };
+
+        // load a page or a frame of an ended sign-in as a visitor, who signs in again
+        const actor = principal.installation.reference(this.#space.id, found.id);
+        const audience = PackageId.parse(found.packageId);
+        const isNavigation = ViewState.navigation(request) !== undefined;
+        if (isNavigation && !(await this.#isSignedIn(actor, person, audience))) {
+            return ANONYMOUS_VISITOR;
+        }
+
+        return person;
+    }
+
+    /** Report whether a person's sign-in stands, as the universe still exchanges their grant. */
+    async #isSignedIn(actor: Subject, person: PagePerson, audience: PackageId): Promise<boolean> {
+        return await this.#gateway.exchange(actor, person, { audience }).then(
+            () => true,
+            (error: unknown) => {
+                if (Failure.of(error).reason === "SESSION_UNAUTHENTICATED") {
+                    return false;
+                }
+                throw error;
+            },
+        );
     }
 
     /** Verify a person's token toward an installation's package in the space. */
