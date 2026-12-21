@@ -41,6 +41,7 @@ import { InstallationController } from "../installation/controller.ts";
 import { channel, packageObject, release } from "@destack/registry/object";
 import { implementInstallationRevision } from "../installation/revision.ts";
 import { installationProvider, ProviderIndex } from "../resource/resource.ts";
+import { SpaceGuest } from "./guest.ts";
 import { implementSpace, SpacePlacement } from "./placement.ts";
 import { implementTransfer, type TransferOptions, SpaceTransfer } from "../transfer/transfer.ts";
 import { handoffMount } from "../transfer/handoff.ts";
@@ -341,6 +342,13 @@ export class SpaceStore {
             environment: space.machine.environment,
         });
 
+        // build the guests' projection for this partition
+        const guests = new SpaceGuest({
+            spaceId: space.id,
+            database: space.database,
+            environment: space.machine.environment,
+        });
+
         return {
             controllers: [
                 ...(isPrimary ? providers.flatMap((provider) => provider.controllers ?? []) : []),
@@ -353,6 +361,7 @@ export class SpaceStore {
                       SpaceTransfer.projection(transfers, store),
                       projector.placement(store, space.machine.storage.main),
                       projector.assignment(start.remote),
+                      guests.projection(start.remote),
                   ]
                 : [],
             cursors: start.cursors.map((cursor) => cursor(store)),

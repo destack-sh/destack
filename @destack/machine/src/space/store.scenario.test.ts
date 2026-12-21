@@ -595,6 +595,43 @@ test("project mentions across computers", async () => {
     ]);
 });
 
+test("add a person a space's card is shared with as the space's guest", async () => {
+    // serve the board's space on a computer, and a person outside it
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const source = await openBoard(home, world.publisher);
+    const stranger = await world.universe.signIn(STRANGER_EMAIL);
+
+    // read the space's guests as its replica of the universe has them
+    const { database } = await source.computer.machine.space(source.space);
+    const guests = async () =>
+        (
+            await database
+                .select({ subjectId: accessRelationship.subjectId })
+                .from(accessRelationship)
+                .where(
+                    and(
+                        eq(accessRelationship.objectId, source.space),
+                        eq(accessRelationship.relation, "guest"),
+                        eq(accessRelationship.subjectType, principal.user.name),
+                    ),
+                )
+        ).map((row) => row.subjectId);
+
+    // share a card with the person, who becomes a guest
+    const client = boardClient(source, world.owner);
+    const spaceId = source.space;
+    const created = await client.card.create({ spaceId, title: "Launch" });
+    await client.card.grant({
+        spaceId,
+        id: created.id,
+        relation: "viewer",
+        subject: principal.user.reference(Scope.universe.id, stranger.id),
+    });
+    await source.computer.waitUntil(database, async () => (await guests()).length === 1);
+    expect(await guests()).toEqual([stranger.id]);
+});
+
 test("follow the profile of each person who grants into a space", async () => {
     // serve the board's space on a computer
     const world = await TestWorld.open(scenarios.home);
