@@ -17,9 +17,9 @@ export const sync = defineScenario({
         { join: { devices: 1 }, times: "{members}" },
         { call: "team.create", as: "owner", input: { name: "Platform" }, bind: "team" },
         {
-            call: "team.grant",
+            call: "relationship.create",
             as: "owner",
-            input: { id: "$team", relation: "member", subject: "@member{n}" },
+            input: { object: "$team.reference", relation: "member", subject: "@member{n}" },
             times: "{members}",
         },
         {

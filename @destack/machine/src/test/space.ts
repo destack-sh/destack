@@ -70,6 +70,7 @@ import {
     ObjectType,
     type Package,
     PackageMount,
+    role,
     SERVER_EXPORT,
     SpaceMount,
 } from "@destack/object";
@@ -2680,9 +2681,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
             (each) => !related.some((row) => row.subject.id === each.id),
         )) {
             await access.relationship.create({
-                scope: this.id,
                 object: spaced,
-                role: id,
+                role: role.reference(this.id, id),
                 subject,
             });
         }

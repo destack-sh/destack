@@ -1,3 +1,4 @@
+import type { Package } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
 import { EVERY_SCOPE, Shape, PackageMount, SpaceMount } from "@destack/object";
 import {
@@ -399,9 +400,8 @@ test("act as an agent as its editor", async () => {
     const store = await fixture.store();
     const now = fixture.environment.clock.now();
     const before = await refusal(store.impersonate(notes, writer, now));
-    await accounts.agent.grant({
-        scope: ids.account,
-        id: created.id,
+    await fixture.owner.client(objectPackage).relationship.create({
+        object: accountObject.agent.reference(ids.account, created.id),
         role: Role.EDITOR,
         subject: notes,
     });
@@ -541,12 +541,12 @@ test("project mentions across computers", async () => {
 
     // let that person mention the owner on a card the owner may read
     const recipient = principal.user.reference(Scope.universe.id, world.owner.id);
-    const client = boardClient(source, stranger);
+    const client = spaceClient(source, stranger, boardPackage);
+    const objects = spaceClient(source, stranger, objectPackage);
     const spaceId = source.space;
     const created = await client.card.create({ spaceId, title: "Launch" });
-    await client.card.grant({
-        spaceId,
-        id: created.id,
+    await objects.relationship.create({
+        object: card.reference(spaceId, created.id),
         role: Role.VIEWER,
         subject: recipient,
     });
@@ -620,12 +620,12 @@ test("match a space's collaborators to its shares", async () => {
         ).map((row) => row.subjectId);
 
     // share a card with the stranger
-    const client = boardClient(source, world.owner);
+    const client = spaceClient(source, world.owner, boardPackage);
+    const objects = spaceClient(source, world.owner, objectPackage);
     const spaceId = source.space;
     const created = await client.card.create({ spaceId, title: "Launch" });
-    const granted = await client.card.grant({
-        spaceId,
-        id: created.id,
+    const granted = await objects.relationship.create({
+        object: card.reference(spaceId, created.id),
         role: Role.VIEWER,
         subject: principal.user.reference(Scope.universe.id, stranger.id),
     });
@@ -633,7 +633,7 @@ test("match a space's collaborators to its shares", async () => {
     const shared = await collaborators();
 
     // revoke the share
-    await client.card.revoke({ spaceId, id: created.id, relationshipId: granted.id });
+    await objects.relationship.delete({ scope: spaceId, id: granted.id });
     await source.computer.waitUntil(database, async () => (await collaborators()).length === 0);
 
     expect({ shared, revoked: await collaborators() }).toEqual({
@@ -714,10 +714,10 @@ async function openBoard(
 }
 
 /** Find the board package a computer's space store serves. */
-async function storePackage(served: Served) {
+async function storePackage(served: Served, wanted: Package = boardPackage) {
     const { instance } = await served.computer.machine.space(served.space);
 
-    return instance.packages.find((handle) => handle.id === boardPackage.id);
+    return instance.packages.find((handle) => handle.id === wanted.id);
 }
 
 /** Let another person own a space's account with the owner, waiting for the computer's replica. */
@@ -731,9 +731,8 @@ async function grantStranger(world: TestWorld, served: Served): Promise<TestPers
     const accountId = schema
         .identifier("account")
         .parse(present(placed, "the space's placement").scope);
-    await world.owner.client(accountPackage).account.grant({
-        scope: world.owner.id,
-        id: accountId,
+    await world.owner.client(objectPackage).relationship.create({
+        object: accountObject.account.reference(world.owner.id, accountId),
         role: Role.OWNER,
         subject: principal.user.reference(Scope.universe.id, stranger.id),
     });
@@ -760,30 +759,30 @@ async function grantStranger(world: TestWorld, served: Served): Promise<TestPers
 }
 
 /** Call the board package in a computer's space store as a person. */
-function boardClient(served: Served, person: TestPerson) {
+function spaceClient<Handle extends Package>(served: Served, person: TestPerson, handle: Handle) {
     const { computer, space } = served;
     const subject = principal.user.reference(Scope.universe.id, person.id);
 
     return ObjectCollection.http(
-        boardPackage,
+        handle,
         {
-            url: `http://board.test${PackageMount.path(boardPackage.id)}`,
+            url: `http://board.test${PackageMount.path(handle.id)}`,
             fetch: async (request) => {
-                // find the store's board package and hand it the call as the person
-                const row = present(await storePackage(served), "the board");
+                // find the store's package and hand it the call as the person
+                const row = present(await storePackage(served, handle), "the package");
                 const now = computer.clock.now();
                 const authentication = {
                     caller: Caller.of(subject),
                     credential: {
                         kind: "session",
                         id: Identifier.create("session", computer.environment),
-                        audience: boardPackage.id,
+                        audience: handle.id,
                         scope: space,
                         verifiedAt: now,
                         expiresAt: now + 60_000,
                     },
                 };
-                const mounted = present(PackageMount.of(request), "the board's mount");
+                const mounted = present(PackageMount.of(request), "the package's mount");
                 const { instance } = await computer.machine.space(space);
 
                 return instance.fetch(row, mounted.request, async () => authentication);

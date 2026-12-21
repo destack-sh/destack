@@ -649,7 +649,6 @@ export class SpaceProjector {
         const object = accountObject.space.reference(row.scope, row.id);
         const added = [...wanted.difference(known)].map((subjectId) =>
             relationship.call("touch", {
-                ...relationship.in(row.scope),
                 object,
                 relation: COLLABORATOR,
                 subject: principal.user.reference(Scope.universe.id, subjectId),

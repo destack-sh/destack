@@ -12,6 +12,7 @@ import {
     ScopePath,
     comment,
     ShareLink,
+    relationship,
 } from "@destack/object";
 import { ObjectCollection, ObjectFileClient } from "@destack/object/client";
 import { eq } from "@destack/db";
@@ -170,16 +171,14 @@ test("share articles by link and with anyone", async () => {
 
     // share it by link
     const granted = schema.looseObject({ id: schema.string() }).parse(
-        await owner.run(article, "grant", {
-            id: created.id,
+        await owner.run(relationship, "create", {
+            object: article.reference(home.spaceId, created.id),
             role: Role.VIEWER,
             subject: anyone.reference("*", "*"),
             isLink: true,
         }),
     );
-    const { secret } = ShareLink.parse(
-        await owner.run(article, "link", { id: created.id, relationshipId: granted.id }),
-    );
+    const { secret } = ShareLink.parse(await owner.run(relationship, "link", { id: granted.id }));
 
     // open the reader by the link as an anonymous visitor, keeping its cookie
     const listener = home.computer.computer;
@@ -209,13 +208,13 @@ test("share articles by link and with anyone", async () => {
     );
 
     // revoke the link, then read by it again
-    await owner.run(article, "revoke", { id: created.id, relationshipId: granted.id });
+    await owner.run(relationship, "delete", { id: granted.id });
     const revoked = await read(visit(cookie));
 
     // create a second article and let anyone edit it
     const draft = Identified.parse(await owner.run(article, "create", { title: "Draft" }));
-    await owner.run(article, "grant", {
-        id: draft.id,
+    await owner.run(relationship, "create", {
+        object: article.reference(home.spaceId, draft.id),
         role: Role.EDITOR,
         subject: anyone.reference("*", "*"),
     });

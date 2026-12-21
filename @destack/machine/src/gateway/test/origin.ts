@@ -670,12 +670,9 @@ export async function openShared(
     const object = space.reference(computer.world.owner.account, spaceId);
     const inviting = await computer.device.session(opened.login);
     const invitation = await inviting.client(objectPackage).invitation.create({
-        scope: computer.world.owner.account,
         object,
-        relationship: {
-            role: Role.OWNER,
-            subject: principal.user.reference(Scope.universe.id, member.subject.id),
-        },
+        role: Role.OWNER,
+        subject: principal.user.reference(Scope.universe.id, member.subject.id),
     });
     const accepting = await computer.device.session(member.id);
     const { items } = await accepting

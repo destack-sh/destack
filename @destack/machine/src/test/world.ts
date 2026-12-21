@@ -7,7 +7,7 @@ import { PlacementEndpoint, space } from "@destack/account/object";
 import type { DatabaseConnection } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
 import { TaskGroup, type Environment } from "@destack/environment";
-import { ObjectType, PackageMount, role, SpaceMount } from "@destack/object";
+import { ObjectType, PackageMount, relationship, role, SpaceMount } from "@destack/object";
 import { type BuildReader, BuildManifest } from "@destack/package/manifest";
 import type { PackageId } from "@destack/package";
 import type { Scenario, SetStep } from "@destack/scenario";
@@ -215,9 +215,10 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
     readonly members: Member[] = [];
     /** The installed fixtures, in installing order. */
     readonly #installed: string[] = [];
-    /** The installed package's object types by name, with the stack's role. */
+    /** The installed package's object types by name, with the stack's roles and relationships. */
     readonly #objects = new Map<string, { type: ObjectType; packageId: PackageId }>([
         [role.name, { type: role, packageId: installationPackage.id }],
+        [relationship.name, { type: relationship, packageId: installationPackage.id }],
     ]);
     /** The identifiers each call bound, by name, in call order. */
     readonly #bound = new Map<string, JsonValue[]>();
@@ -1184,12 +1185,9 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
         const spaceId = present(this.#spaces.get(name), `a created space ${name}`);
         const session = await (await this.computer(HOME)).device.session(this.login);
         const invitation = await session.client(objectPackage).invitation.create({
-            scope: this.owner.account,
             object: space.reference(this.owner.account, spaceId),
-            relationship: {
-                role: Role.OWNER,
-                subject: principal.user.reference(Scope.universe.id, invited),
-            },
+            role: Role.OWNER,
+            subject: principal.user.reference(Scope.universe.id, invited),
         });
         this.#invitations.set(member, invitation.id);
     }

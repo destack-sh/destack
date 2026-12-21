@@ -28,9 +28,9 @@ const CREATE_TEAM = {
 
 /** Grant every member the team. */
 const GRANT_TEAM = {
-    call: "team.grant",
+    call: "relationship.create",
     as: "owner",
-    input: { id: "$team", relation: "member", subject: "@member{n}" },
+    input: { object: "$team.reference", relation: "member", subject: "@member{n}" },
     bind: "grants",
     times: "{members}",
     then: [{ spans: { name: "destack.replica.apply", host: "member*.device*" }, atMost: 19 }],
@@ -90,9 +90,9 @@ const LIST_ISSUES = {
 
 /** Revoke the first member's grant. */
 const REVOKE_TEAM = {
-    call: "team.revoke",
+    call: "relationship.delete",
     as: "owner",
-    input: { id: "$team", relationshipId: "$grants.0" },
+    input: { id: "$grants.0" },
     times: 1,
     then: [{ spans: { name: "destack.replica.apply", host: "member*.device*" }, atMost: 19 }],
 } as const;
@@ -140,7 +140,7 @@ export const grantTeam = defineScenario({
 
     from: createTeam,
     parameters: PARAMETERS,
-    when: [{ operation: "team.grant", ...GRANT_TEAM }],
+    when: [{ operation: "relationship.create", ...GRANT_TEAM }],
 });
 
 /** Create a shared team's issues. */
@@ -199,7 +199,7 @@ export const revokeTeam = defineScenario({
         CREATE_COMMENTS,
         UPDATE_ISSUES,
         LIST_ISSUES,
-        { operation: "team.revoke", ...REVOKE_TEAM },
+        { operation: "relationship.delete", ...REVOKE_TEAM },
     ],
     then: [
         { count: "issue", is: "{writes}" },
@@ -220,9 +220,9 @@ export const sendMessageBurst = defineScenario({
     when: [
         { call: "channel.create", as: "owner", input: { name: "general" }, bind: "channel" },
         {
-            call: "channel.grant",
+            call: "relationship.create",
             as: "owner",
-            input: { id: "$channel", relation: "member", subject: "@member{n}" },
+            input: { object: "$channel.reference", relation: "member", subject: "@member{n}" },
             times: "{members}",
         },
         {
@@ -258,9 +258,9 @@ export const typePage = defineScenario({
     when: [
         { call: "workspace.create", as: "owner", input: { name: "Docs" }, bind: "workspace" },
         {
-            call: "workspace.grant",
+            call: "relationship.create",
             as: "owner",
-            input: { id: "$workspace", relation: "member", subject: "@member{n}" },
+            input: { object: "$workspace.reference", relation: "member", subject: "@member{n}" },
             times: "{members}",
         },
         {
@@ -292,9 +292,9 @@ const SHAPE_PARAMETERS = { members: 2, devices: 2, moves: 60, drags: 3 };
 const SHAPE_SHARED = [
     { call: "file.create", as: "owner", input: { name: "Design" }, bind: "file" },
     {
-        call: "file.grant",
+        call: "relationship.create",
         as: "owner",
-        input: { id: "$file", relation: "member", subject: "@member{n}" },
+        input: { object: "$file.reference", relation: "member", subject: "@member{n}" },
         times: "{members}",
     },
     {
