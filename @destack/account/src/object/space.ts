@@ -156,6 +156,7 @@ export const space = defineObject(
                 serve: union(relation("machine"), relation("home")),
                 control: union(self(), permission("serve")),
             },
+            guard: { read: "read", except: ["name", "title", "icon", "color", "revision"] },
             reserved: ["replicate", "receive", "serve", "provision"],
             elevated: { delete: sudo, rotate: sudo },
             suspended: ["read", "list", "manage"],
