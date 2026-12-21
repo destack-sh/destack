@@ -50,6 +50,7 @@ import {
     ObjectReference,
     ReplicaSet,
     RequestId,
+    ObjectTypeReference,
     Scope,
     type Subject,
     replica,
@@ -76,6 +77,7 @@ import { type BrowserDevice } from "./browser.ts";
 import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
 import { WasmClient, broadcastChannel, connectWasmSqlite } from "@destack/db/browser";
 import { shapeFollower } from "../replica/follower.ts";
+import { typeDeclaration } from "./declaration.ts";
 import {
     ObjectCollection,
     type ObjectClient,
@@ -1863,6 +1865,48 @@ test.for([{ followers: "kept" }, { followers: "dropped" }] as const)(
         });
     },
 );
+
+test("open over a description of another format", async () => {
+    // declare notes at runtime over a local database
+    const simulation = testSimulation();
+    const alice = Identifier.create("user", simulation.environment("test"));
+    const { connection, environment } = await serveNotes({ simulation });
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { draft });
+    const open = () =>
+        DeviceReplica.open({
+            environment,
+            database: storage.database,
+            objects: { draft },
+            scope: spaceId,
+            caller: principal.user.reference("universe", alice),
+            remote: connection(alice).at(spaceId),
+        });
+    const read = () => storage.database.snapshot().read(typeDeclaration).findMany({});
+    const first = await open();
+    await first.$declare([note.typeReference]);
+    await first.$close();
+    const declared = (await read()).length;
+
+    // store the notebook, which notes refer to, in another format, then open again
+    await storage.database.transaction(async (transaction) => {
+        await transaction
+            .update(typeDeclaration)
+            .set({ description: { format: "another" } })
+            .where(eq(typeDeclaration.key, ObjectTypeReference.key(notebook.typeReference)));
+    });
+    const second = await open();
+    onTestFinished(() => second.$close());
+    const kept = await read();
+    await second.$declare([note.typeReference]);
+
+    expect({ declared, kept, again: (await read()).length }).toEqual({
+        declared: 4,
+        kept: [],
+        again: 4,
+    });
+});
 
 /** Serve Alice's device to a party on the tabs' channel, querying the space's notes through it. */
 async function openParty() {

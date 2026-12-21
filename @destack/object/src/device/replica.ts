@@ -887,10 +887,18 @@ export class DeviceReplica<
         // read the stored declarations, skipping follow and replica scans when none exist
         const view = this.$database.snapshot();
         const scope = this.$scope;
-        const rows = await view.read(typeDeclaration).findMany({ where: { scope } });
-        if (rows.length === 0) {
+        const stored = await view.read(typeDeclaration).findMany({ where: { scope } });
+        if (stored.length === 0) {
             return;
         }
+
+        // read the descriptions, or none when one has another format: they refer to each other
+        const read = stored.flatMap((row) => {
+            const description = ObjectDescription.safeParse(row.description).data;
+
+            return description === undefined ? [] : [{ ...row, description }];
+        });
+        const rows = read.length === stored.length ? read : [];
 
         // read the scope's queried types
         const followers = await view.read(shapeFollower).findMany({ where: { scope } });
@@ -940,7 +948,7 @@ export class DeviceReplica<
             ),
         );
         const live = rows.filter((row) => keys.has(row.key));
-        const stale = rows.filter((row) => !keys.has(row.key));
+        const stale = stored.filter((row) => !keys.has(row.key));
 
         // log the live and stale declarations
         this.#instruments.log.debug("destack.client.redeclared", {

@@ -1,5 +1,5 @@
 import { defineTable, json, text } from "@destack/db";
-import { ObjectDescription } from "../object/description.ts";
+import { schema } from "@destack/schema";
 
 /** An object type a device declared at runtime, which it declares again on opening. */
 export const typeDeclaration = defineTable("type_declaration", {
@@ -7,6 +7,6 @@ export const typeDeclaration = defineTable("type_declaration", {
     scope: text("scope").primaryKey(),
     /** The type's reference key. */
     key: text("key").primaryKey(),
-    /** The type's description. */
-    description: json("description", ObjectDescription).notNull(),
+    /** The type's description as its build wrote it, which a later build may not read. */
+    description: json("description", schema.jsonObject()).notNull(),
 });
