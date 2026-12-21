@@ -13,7 +13,6 @@ import {
     space,
     stroke,
     text,
-    weight,
     width,
 } from "@destack/theme/tokens.stylex";
 import { transition } from "@destack/theme/motion";
@@ -252,14 +251,12 @@ const styles = style.create({
         flexShrink: 0,
         alignItems: "center",
         gap: space[1],
+        height: size[1],
         paddingInline: space[2],
-        paddingBlock: `calc(${space[1]} / 2)`,
         borderRadius: radius[2],
         backgroundColor: color.muted,
         color: color.foreground,
-        fontWeight: weight.medium,
         whiteSpace: "nowrap",
-        [icons.size]: "1em",
     },
 });
 
@@ -277,6 +274,10 @@ const dialogStyles = style.create({
         gap: `calc(${space[2]} + (${DIALOG_ICON} - ${icon.base}) / 2)`,
         height: size[4],
         paddingInline: DIALOG_INSET,
+    },
+    // read as the text typed after it
+    page: {
+        fontSize: text.baseFontSize,
     },
     input: {
         fontSize: {
@@ -616,17 +617,17 @@ export function CommandInput(
             data-slot="command-input-wrapper"
             {...style.attrs(styles.search, isDialog && dialogStyles.search)}
         >
-            {/* Icon */}
-            <span {...style.attrs(styles.icon)}>
-                <Icon icon="search" />
-            </span>
-
-            {/* Open pages, before the text */}
+            {/* Icon, else the open pages in its place */}
+            <Show when={command.pages().length === 0}>
+                <span {...style.attrs(styles.icon)}>
+                    <Icon icon="search" />
+                </span>
+            </Show>
             <For each={command.pages()}>
                 {(page) => (
                     <span
                         data-slot="command-page-chip"
-                        {...style.attrs(typography.text.xs, styles.page)}
+                        {...style.attrs(styles.page, isDialog && dialogStyles.page)}
                     >
                         {drawIcon(page.icon)}
                         {page.title}
