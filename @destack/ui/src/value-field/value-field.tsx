@@ -53,6 +53,9 @@ import { ObjectValueInput } from "./object.tsx";
 import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../input-group/index.ts";
 
+/** The duration an empty input shows as its example: `1h 30m`. */
+const DURATION_EXAMPLE = 90 * 60 * 1000;
+
 /** The kinds of values a person gives. */
 export type ValueKind = ActionType["kind"];
 
@@ -570,7 +573,9 @@ export function DurationValueInput(
                 aria-label={properties["aria-label"]}
                 aria-describedby={properties["aria-describedby"]}
                 aria-invalid={isInvalid() ? "true" : undefined}
-                placeholder={mixedOf(properties.mixed, locale)}
+                placeholder={
+                    mixedOf(properties.mixed, locale) ?? locale().duration(DURATION_EXAMPLE)
+                }
                 disabled={properties.disabled}
                 value={draft() ?? text()}
                 onInput={(event) => type(event.currentTarget.value)}
