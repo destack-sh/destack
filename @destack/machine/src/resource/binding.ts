@@ -10,6 +10,7 @@ import {
     installationRevision,
     type InstallationRevision,
     type ResourceRequirement,
+    databaseState,
 } from "@destack/installation/object";
 import { Space, space } from "@destack/account/object";
 import { MAIN_DATABASE } from "@destack/installation/declare";
@@ -27,7 +28,13 @@ import {
 } from "@destack/object";
 import { AccessContext, accessRelationship, Caller, principal } from "@destack/access";
 import { and, type Condition, eq, type Row, Table, TABLE, DatabaseState } from "@destack/db";
-import type { Controller, DatabaseConnection, Snapshot, Watch } from "@destack/db/database";
+import {
+    type Controller,
+    type DatabaseConnection,
+    DatabaseHandle,
+    type Snapshot,
+    type Watch,
+} from "@destack/db/database";
 import { PackageId, Kind, type Provisioning } from "@destack/package";
 import { type ObjectReference, RequestId } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
@@ -147,17 +154,56 @@ export class Binder {
         return database.implement({
             methods: {
                 purge: async (context) => {
-                    // read the states the database applied
+                    // read the database's states
                     const { target, input } = context;
                     const { packageId } = input;
+                    const { blobs } = context.execution.store;
                     const desired = await ResourceState.read(context, database, target);
-                    const states = await Promise.all(
-                        ResourceState.applied(desired).map((digest) =>
-                            context.execution.store.blobs.readJson(digest, DatabaseState),
-                        ),
+                    const needed = desired.filter((state) => state.phase !== "retained");
+                    const retained = desired.filter((state) => state.phase === "retained");
+
+                    // retain the other packages' old tables
+                    const old = await Promise.all(
+                        retained.map((state) => blobs.readJson(state.state, DatabaseState)),
                     );
+                    const other = (dialect: "sqlite" | "postgresql") =>
+                        old.flatMap((state) =>
+                            state.tables[dialect].filter((each) => each.package.id !== packageId),
+                        );
+                    const left = {
+                        tables: { sqlite: other("sqlite"), postgresql: other("postgresql") },
+                    };
+                    const isLeft =
+                        left.tables.sqlite.length > 0 || left.tables.postgresql.length > 0;
+                    const digest = isLeft ? await blobs.writeJson(left) : undefined;
+
+                    // replace the retained state
+                    const resource = database.reference(context.scope, target.id);
+                    await context.mutate(context.self, [
+                        ...retained
+                            .filter((state) => state.state !== digest)
+                            .map((state) =>
+                                databaseState.call("delete", databaseState.target(state)),
+                            ),
+                        ...(digest === undefined || retained.some((state) => state.state === digest)
+                            ? []
+                            : [
+                                  databaseState.call("create", {
+                                      ...databaseState.in(context.scope),
+                                      resource,
+                                      state: digest,
+                                      phase: "retained",
+                                  }),
+                              ]),
+                    ]);
 
                     // drop the package's old data at commit
+                    const states = await Promise.all(
+                        [
+                            ...ResourceState.applied(needed),
+                            ...(digest === undefined ? [] : [digest]),
+                        ].map((each) => blobs.readJson(each, DatabaseState)),
+                    );
                     Binder.#migrateAtCommit(context, target.id, states, [packageId]);
 
                     return target;
@@ -1226,19 +1272,22 @@ export class Binder {
                 type === undefined
                     ? []
                     : await snapshot.read(type.table).findMany({ where: { scope } });
-            const calls = rows.flatMap((row) => {
+            const calls = [];
+            for (const row of rows) {
                 const current = specified.filter((state) => state.resource.id === row.id);
-                const input = Binder.#specification(
+                const input = await Binder.#specification(
                     spaceConsumers,
                     replicated,
                     object,
                     row,
                     current,
                     approval,
+                    store,
                 );
-
-                return input === undefined ? [] : [object.call("specify", input)];
-            });
+                if (input !== undefined) {
+                    calls.push(object.call("specify", input));
+                }
+            }
             if (calls.length > 0) {
                 await store.mutate(
                     store.as(object),
@@ -1334,22 +1383,25 @@ export class Binder {
     }
 
     /** Read a resource's specification once its consumers' states or its threshold moved. */
-    static #specification(
+    static async #specification(
         spaceConsumers: SpaceConsumers,
         replicated: readonly Digest[],
         object: ResourceType<typeof space>,
         row: Resource,
         current: readonly ResourceState[],
         approval: NonNullable<Resource["approval"]>,
+        store: ObjectStore,
     ) {
         // read the states its consumers require by digest, and main's replicated tables beside them
         const isMain = object === database && row.name === MAIN_DATABASE;
         const consumed = consumedStates(spaceConsumers, object, row, isMain);
         const desired = desiredStates(consumed);
         const active = [...(isMain ? replicated : []), ...desired.active];
+        const retained = await Binder.#retain(object, active, desired.draining, current, store);
         const states = [
             ...active.map((state) => ({ state, phase: "active" as const })),
             ...desired.draining.map((state) => ({ state, phase: "draining" as const })),
+            ...retained.map((state) => ({ state, phase: "retained" as const })),
         ];
 
         // compare them with the current states and threshold
@@ -1360,6 +1412,49 @@ export class Binder {
             approval !== row.approval;
 
         return isChanged ? { id: row.id, states, approval } : undefined;
+    }
+
+    /** Fold the applied states no consumer needs into one retained state of a database. */
+    static async #retain(
+        object: ResourceType<typeof space>,
+        active: readonly Digest[],
+        draining: readonly Digest[],
+        current: readonly ResourceState[],
+        store: ObjectStore,
+    ): Promise<Digest[]> {
+        // take the left states and the retained one
+        const needed = new Set([...active, ...draining]);
+        const older = current.filter(
+            (state) =>
+                state.phase === "retained" ||
+                (state.status === "applied" && !needed.has(state.state)),
+        );
+        if (object !== database || older.length === 0) {
+            return [];
+        }
+
+        // retain their tables and columns the active states leave out
+        const read = (digest: Digest) => store.blobs.readJson(digest, DatabaseState);
+        const activeStates = await Promise.all(active.map((digest) => read(digest)));
+        const olderStates = await Promise.all(
+            older
+                .toSorted(
+                    (one, other) =>
+                        Number(one.phase === "retained") - Number(other.phase === "retained"),
+                )
+                .map((state) => read(state.state)),
+        );
+        const retain = (dialect: "sqlite" | "postgresql") =>
+            DatabaseHandle.retain(
+                activeStates.map((state) => state.tables[dialect]),
+                olderStates.map((state) => state.tables[dialect]),
+            );
+        const retained = { tables: { sqlite: retain("sqlite"), postgresql: retain("postgresql") } };
+
+        // write it unless empty
+        return retained.tables.sqlite.length === 0 && retained.tables.postgresql.length === 0
+            ? []
+            : [await store.blobs.writeJson(retained)];
     }
 
     /** Stop the draining deployments whose revision binds a resource. */

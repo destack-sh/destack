@@ -641,7 +641,7 @@ test("retain an uninstalled app's tables", async () => {
         instance: [deployed.id, "running"],
     });
 
-    // refuse deleting the data of notes while an installation declares it
+    // keep declared tables on purge
     const store = await fixture.store();
     const purge = (target: typeof applied) =>
         store.mutate(store.as(object.database), {
@@ -653,11 +653,9 @@ test("retain an uninstalled app's tables", async () => {
                 }),
             ],
         });
-    expect(await refusal(purge(applied))).toEqual([
-        "PRECONDITION_FAILED",
-        "DATABASE_BLOCKED",
-        `cannot delete the data of package '${ids.package}': declared by an installation`,
-    ]);
+    await purge(applied);
+    await fixture.simulation.idle();
+    expect(await isTable(database, "example__notes__note")).toBe(true);
 
     // uninstall notes: drain its deployment and remove it, keeping its tables as an uninstall keeps data
     await installations(fixture).delete({ scope: ids.space, id: notes.id });
@@ -1519,7 +1517,7 @@ test("bind once addressed", async () => {
     });
 });
 
-test("drop a retired release's columns", async () => {
+test("retain old columns until a purge", async () => {
     // run the first revision of notes whose notes have a color
     const { fixture, approve } = await openSpace(TestRuntime);
     const { database } = fixture;
@@ -1541,23 +1539,38 @@ test("drop a retired release's columns", async () => {
     const [first] = await deployments(fixture);
     const ready = present(stored, "main");
 
-    // plan dropping the color once the first release retires
+    // expect main synced with the color
+    const color = sql`SELECT count(color) FROM ${sql.relation("example__notes__note")}`;
+    const hasColor = () => database.exists(color).catch(() => false);
     expect({
-        isPlannedAfterRetirement:
+        isAppliedAfterRetirement:
             ready.updatedAt >= present(first?.retiredAt, "the first retirement"),
-        retired: [
-            causeOf(object.database, ready).reason,
-            stored?.plan?.steps.map((step) => [step.action, step.risk, step.detail]) ?? null,
-        ],
+        retired: [causeOf(object.database, ready).reason, ready.plan],
+        hasColor: await hasColor(),
     }).toEqual({
-        isPlannedAfterRetirement: true,
-        retired: ["AwaitingApproval", [["replace", "destructive", "rebuild table: drop color"]]],
+        isAppliedAfterRetirement: true,
+        retired: [null, null],
+        hasColor: true,
     });
+
+    // drop the color on purge
+    const store = await fixture.store();
+    await store.mutate(store.as(object.database), {
+        id: RequestId.create(store.environment),
+        calls: [
+            object.database.call("purge", {
+                ...object.database.target(ready),
+                packageId: ids.package,
+            }),
+        ],
+    });
+    await fixture.simulation.idle();
+    expect(await hasColor()).toBe(false);
 });
 
 test("convert narrowed values", async () => {
     // run the first revision of notes whose modes include emacs
-    const { fixture, approve } = await openSpace(TestRuntime);
+    const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
     const first = noteType({ mode: field.enum(["standard", "vim", "emacs"]) });
     const narrowed = noteType(
@@ -1576,70 +1589,102 @@ test("convert narrowed values", async () => {
         },
     );
     let declared: readonly Declaration[] = [first];
+    await installNotes(fixture, ids.notes, await notesBuild(declared, fixture.environment.crypto));
+    await fixture.simulation.idle();
+    const original = nth(await deployments(fixture), 0);
+    await fixture.simulation.idle();
+
+    // follow the narrowing revision
+    await fixture.simulation.sleep(1);
+    declared = [narrowed];
+    await recordBuild(fixture, await notesBuild(declared, fixture.environment.crypto));
+    await fixture.simulation.idle();
+    const [retired] = await database
+        .select({ retiredAt: object.deployment.table.retiredAt })
+        .from(object.deployment.table)
+        .where(eq(object.deployment.table.id, original.id));
+    const stored = nth(await database.select().from(object.database.table), 0);
+
+    // deploy the replacement once main applied its converted tables
+    await fixture.simulation.idle();
+    const statuses = (await deployments(fixture)).map(({ id, status }) => ({ id, status }));
+
+    // expect the recreation without approval
+    expect({
+        isStoppedBeforeConverted:
+            present(retired?.retiredAt, "the first retirement") <= stored.updatedAt,
+        converted: [causeOf(object.database, stored).reason, stored.plan],
+        statuses: statuses.map((entry) => entry.status),
+    }).toEqual({
+        isStoppedBeforeConverted: true,
+        converted: [null, null],
+        statuses: ["retired", "active"],
+    });
+});
+
+test("keep a release serving past a failed migration", async () => {
+    // run notes with one note
+    const { fixture } = await openSpace(TestRuntime);
+    const { database } = fixture;
+    let declared: readonly Declaration[] = [noteType({ body: field.string().optional() })];
     const notes = await installNotes(
         fixture,
         ids.notes,
         await notesBuild(declared, fixture.environment.crypto),
     );
     await fixture.simulation.idle();
-    const original = nth(await deployments(fixture), 0);
-    await fixture.simulation.idle();
+    const note = sql.relation("example__notes__note");
+    const pragma = schema.object({
+        name: schema.string(),
+        type: schema.string(),
+        notnull: schema.number(),
+    });
+    const columns = schema
+        .array(pragma)
+        .parse(
+            await database.all(
+                sql`SELECT name, type, "notnull" FROM pragma_table_info('example__notes__note')`,
+            ),
+        );
+    const required = columns.filter((column) => column.notnull === 1);
+    const values = required.map((column) => (column.type === "INTEGER" ? 0 : `${column.name}-1`));
+    const names = sql.join(
+        required.map((column) => sql.identifier(column.name)),
+        sql`, `,
+    );
+    const row = sql.join(values, sql`, `);
+    await database.transaction((transaction) =>
+        transaction.run(sql`INSERT INTO ${note} (${names}) VALUES (${row})`),
+    );
 
-    // follow the narrowing revision a millisecond later, and plan a recreation that waits for approval
+    // follow a release with an invalid priority
     await fixture.simulation.sleep(1);
-    declared = [narrowed];
+    declared = [
+        noteType(
+            { body: field.string().optional(), priority: field.enum(["low", "high"]) },
+            { convert: { 2: { priority: Expression.literal("urgent") } } },
+        ),
+    ];
     await recordBuild(fixture, await notesBuild(declared, fixture.environment.crypto));
     await fixture.simulation.idle();
-    const read = async () => {
-        const row = nth(await database.select().from(object.database.table), 0);
-        return {
-            reason: causeOf(object.database, row).reason,
-            plan: row.plan ?? undefined,
-            id: row.id,
-        };
-    };
-    const waiting = await read();
 
-    // approve the recreation
-    const approved = await approve(notes.id);
-    await fixture.simulation.idle();
-    const converted = await read();
-    const [retired] = await database
-        .select({ retiredAt: object.deployment.table.retiredAt })
-        .from(object.deployment.table)
-        .where(eq(object.deployment.table.id, original.id));
-    const [stored] = await database.select().from(object.database.table);
-    const appliedAt = present(stored, "main").updatedAt;
-
-    // deploy the replacement once main applied its converted tables
-    await fixture.simulation.idle();
-    const statuses = (await deployments(fixture)).map(({ id, status }) => ({ id, status }));
-
-    // recreate only once approved with the first release stopped before converting
+    // expect the first release to serve
+    const refused = fixture.takeRefusals().map(([code, reason]) => [code, reason]);
+    const record = nth(await database.select().from(object.database.table), 0);
+    const installed = await installations(fixture).get({ scope: ids.space, id: notes.id });
     expect({
-        waiting: [waiting.reason, waiting.plan?.steps.map((step) => [step.action, step.risk])],
-        approved,
-        isStoppedBeforeConverted: present(retired?.retiredAt, "the first retirement") <= appliedAt,
-        converted: converted.reason,
-        statuses: statuses.map((entry) => entry.status),
-    }).toEqual({
-        waiting: [
-            "AwaitingApproval",
-            [
-                ["delete", "backward-incompatible"],
-                ["convert", "fallible"],
-                ["replace", "fallible"],
-            ],
+        refused,
+        main: [
+            causeOf(object.database, record).reason,
+            (await database.select().from(object.databaseState.table)).map((state) => state.status),
         ],
-        approved: {
-            steps: present(waiting.plan, "the waiting plan").steps.map((step) => ({
-                ...step,
-                target: `database/main/${step.target}`,
-            })),
-        },
-        isStoppedBeforeConverted: true,
-        converted: null,
-        statuses: ["retired", "active"],
+        notes: causeOf(installation, installed).reason,
+        statuses: (await deployments(fixture)).map((entry) => entry.status),
+    }).toEqual({
+        refused: [["PRECONDITION_FAILED", "PLAN_BLOCKED"]],
+        main: ["Failed", ["applied", "applied", "failed"]],
+        notes: "PLAN_BLOCKED",
+        statuses: ["active"],
     });
 });
 
