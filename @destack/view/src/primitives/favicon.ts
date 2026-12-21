@@ -1,6 +1,7 @@
 import type { ColorScheme } from "@destack/theme";
 import { isServer } from "@solidjs/web";
-import { type Accessor, createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import { type Accessor, createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import { makeEventListener } from "./event-listener.ts";
 import { access, type MaybeAccessor, TRANSPARENT } from "./utils.ts";
 import { ViewError } from "../error/error.ts";

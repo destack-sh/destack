@@ -3,12 +3,12 @@ import {
     createMemo,
     createRoot,
     createSignal,
-    createEffect,
     flush,
     getOwner,
     onCleanup,
     type Owner,
 } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import { createSingletonRoot, createSubRoot } from "./rootless.ts";
 
 test("run a sub root", () => {

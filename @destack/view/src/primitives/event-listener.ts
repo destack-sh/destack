@@ -2,12 +2,12 @@ import { isServer } from "@solidjs/web";
 import {
     type Accessor,
     type Component,
-    createEffect,
     createRenderEffect,
     createSignal,
     getOwner,
     onCleanup,
 } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import { access, asArray, type Many, type MaybeAccessor, TRANSPARENT } from "./utils.ts";
 
 /** The options of a listener, as `addEventListener` takes them. */

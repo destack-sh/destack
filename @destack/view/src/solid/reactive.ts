@@ -2,7 +2,6 @@ export {
     action,
     affects,
     createDeferred,
-    createEffect,
     createMemo,
     createOptimistic,
     createOptimisticStore,
@@ -41,6 +40,7 @@ export {
 } from "solid-js";
 export { ContextNotFoundError, NoOwnerError } from "@solidjs/signals";
 export { onBrowser } from "./browser.ts";
+export { createEffect } from "./effect.ts";
 export { createControllableSignal, type ControllableValue, isPromiseLike } from "./controllable.ts";
 export type {
     Accessor,

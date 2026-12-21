@@ -1,12 +1,6 @@
 import { isServer } from "@solidjs/web";
-import {
-    type Accessor,
-    createEffect,
-    createMemo,
-    createSignal,
-    NotReadyError,
-    onCleanup,
-} from "solid-js";
+import { type Accessor, createMemo, createSignal, NotReadyError, onCleanup } from "solid-js";
+import { createEffect } from "../solid/effect.ts";
 import { ABSENT, access, type MaybeAccessor, TRANSPARENT } from "./utils.ts";
 import { ViewError } from "../error/error.ts";
 
