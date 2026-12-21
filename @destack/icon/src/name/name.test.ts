@@ -49,7 +49,7 @@ test("describe names by their shape, apart from the catalog", () => {
                 anyOf: [
                     {
                         type: "string",
-                        pattern: "^(?:(?:fill|app)\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$",
+                        pattern: "^(?:fill\\/)?(?:app\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$",
                     },
                     {
                         type: "object",
@@ -90,4 +90,23 @@ test("describe names by their shape, apart from the catalog", () => {
             },
         },
     });
+});
+
+test("find the filled version of catalog icons", () => {
+    // core and app icons with a fill, an icon without one, a filled name, a package's own icon
+    const names: readonly IconName[] = [
+        "bell",
+        "app/tasks",
+        "code",
+        "fill/bell",
+        { package: TASKS, name: "priority-high" },
+    ];
+
+    expect(names.map((name) => IconName.filled(name))).toEqual([
+        "fill/bell",
+        "fill/app/tasks",
+        undefined,
+        undefined,
+        undefined,
+    ]);
 });
