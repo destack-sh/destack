@@ -708,6 +708,7 @@ export class DeviceReplica<
         }
 
         // ask the scope's home to describe the types the pool lacks
+        //  since the pool grows only by described closures, it holds a known type's siblings too
         const base = this.#base ?? this;
         const pool = base.#pool;
         const missing = lacking.filter(
