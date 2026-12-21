@@ -844,6 +844,53 @@ test("declare described types through the device", async () => {
     });
 });
 
+test("read through a device restart", async () => {
+    // serve a device over one database
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const database = await deviceDatabase({ draft }, environment);
+    const serve = async () =>
+        await deviceWorker({
+            database,
+            objects: { draft },
+            caller: principal.user.reference("universe", alice),
+            device: principal.device.reference("universe", Identifier.create("device", world)),
+            remote: (scope: string) => connection(alice).at(scope),
+            environment,
+        })();
+    const stop = await serve();
+
+    // declare notebooks and follow them
+    const party = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        RequestId.create(environment),
+        environment,
+    );
+    onTestFinished(() => party.close());
+    await party.declare(spaceId, [notebook.typeReference]);
+    const followed = party.reads(spaceId).rows(notebook, {});
+    onTestFinished(() => followed.close());
+    const names = async () => (await followed.read()).map((row) => row["name"]);
+    const before = await names();
+
+    // restart the device with unsupported types
+    await stop();
+    await database.transaction(async (transaction) => {
+        await transaction.update(typeDeclaration).set({ description: { format: "another" } });
+    });
+    const stopNext = await serve();
+    onTestFinished(() => stopNext());
+    const reopened = await names();
+
+    // write after the restart
+    await party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    await expect.poll(names).toEqual(["Travel"]);
+    expect({ before, reopened }).toEqual({ before: [], reopened: [] });
+});
+
 test("declare a type with its package's types", async () => {
     // open a device and a tab of local drafts
     const simulation = testSimulation();
@@ -1866,8 +1913,8 @@ test.for([{ followers: "kept" }, { followers: "dropped" }] as const)(
     },
 );
 
-test("open over a description of another format", async () => {
-    // declare notes at runtime over a local database
+test("drop unsupported types on open", async () => {
+    // declare notes on a device
     const simulation = testSimulation();
     const alice = Identifier.create("user", simulation.environment("test"));
     const { connection, environment } = await serveNotes({ simulation });
@@ -1889,7 +1936,7 @@ test("open over a description of another format", async () => {
     await first.$close();
     const declared = (await read()).length;
 
-    // store the notebook, which notes refer to, in another format, then open again
+    // make the notebook unsupported and reopen
     await storage.database.transaction(async (transaction) => {
         await transaction
             .update(typeDeclaration)

@@ -1503,7 +1503,7 @@ export class ObjectChannel implements ObjectRemote {
             ) {
                 const party = follows.get(to) ?? new Set();
                 follows.set(to, party);
-                const replica = await replicas(send.scope);
+                const replica = await ObjectChannel.#replica(send, replicas);
                 const followed = { channel, frame, party, positions, replica, scope, signal };
                 const following =
                     send.verb === "rows"
@@ -1527,7 +1527,7 @@ export class ObjectChannel implements ObjectRemote {
             }
             // send a read's value once, then end
             else if (send.verb === "find" || send.verb === "get" || send.verb === "measure") {
-                const replica = await replicas(send.scope);
+                const replica = await ObjectChannel.#replica(send, replicas);
                 const { object: name, package: packageId, ...query } = send.query;
                 const object = ObjectChannel.#object(replica, packageId, name);
                 const value =
@@ -1541,7 +1541,7 @@ export class ObjectChannel implements ObjectRemote {
             }
             // answer a write's prediction, then its home's answer
             else if (send.verb === "mutate") {
-                const replica = await replicas(send.scope);
+                const replica = await ObjectChannel.#replica(send, replicas);
                 const object = ObjectChannel.#object(replica, send.package, send.object);
                 const submission = replica.$call(object, send.method, send.input, send.mutation);
                 const predicted = await scope.span(
@@ -1569,7 +1569,7 @@ export class ObjectChannel implements ObjectRemote {
             }
             // answer a read method's value
             else if (send.verb === "ask") {
-                const replica = await replicas(send.scope);
+                const replica = await ObjectChannel.#replica(send, replicas);
                 const object = ObjectChannel.#object(replica, send.package, send.object);
                 const value = await replica.$ask(object, send.method, send.input);
                 channel.notify({
@@ -2014,6 +2014,44 @@ export class ObjectChannel implements ObjectRemote {
         else {
             return {};
         }
+    }
+
+    /** Read a send's replica and declare its missing types. */
+    static async #replica(
+        send: Extract<
+            Send,
+            {
+                readonly verb:
+                    | "rows"
+                    | "results"
+                    | "hits"
+                    | "check"
+                    | "find"
+                    | "get"
+                    | "measure"
+                    | "mutate"
+                    | "ask";
+            }
+        >,
+        replicas: ChannelServed["replicas"],
+    ): Promise<DeviceReplica> {
+        // list the send's types
+        const types =
+            send.verb === "hits" ? (send.types ?? []) : "query" in send ? [send.query] : [send];
+        const references = types.map((each) =>
+            sync.ObjectTypeReference.parse({ packageId: each.package, type: each.object }),
+        );
+
+        // declare the missing ones
+        const replica = await replicas(send.scope);
+        const missing = references.filter(
+            (reference) => !replica.$objects.value.some((type) => type.isTypeOf(reference)),
+        );
+        if (missing.length > 0) {
+            await replica.$declare(missing);
+        }
+
+        return replica;
     }
 
     /** Follow a read on a node, its values as the channel sends them. */
