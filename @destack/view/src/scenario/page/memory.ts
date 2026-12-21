@@ -746,6 +746,12 @@ export class MemorySpace {
         this.machine.rejoin();
     }
 
+    /** End the sign-in of the device's person, refusing a node other than the device. */
+    signOut(node: string): void {
+        MemorySpace.#require(node);
+        this.machine.signOut();
+    }
+
     /** Make scenario calls at their scopes' homes, batching consecutive independent mutations. */
     async calls(steps: readonly CallStep[]): Promise<void> {
         // sign up the steps' people

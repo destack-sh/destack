@@ -347,9 +347,12 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             return;
         }
 
-        // make a later call, or cut or join the device's link, in a memory space
+        // make a later call, cut or join the device's link, or sign its person out, in a memory space
         this.#hasActed ||= !("set" in step) && !("call" in step);
-        if (this.#kind === "memory" && ("call" in step || "isolate" in step || "rejoin" in step)) {
+        if (
+            this.#kind === "memory" &&
+            ("call" in step || "isolate" in step || "rejoin" in step || "signOut" in step)
+        ) {
             await this.#screen.call("synthetic", "act", step);
             await this.#screen.settle();
             await this.#screen.requireClean();

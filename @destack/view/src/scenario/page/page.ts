@@ -331,6 +331,10 @@ export class SyntheticScreen {
         else if ("rejoin" in step) {
             this.#frame.memory().rejoin(step.rejoin);
         }
+        // end the device person's sign-in
+        else if ("signOut" in step) {
+            this.#frame.memory().signOut(step.signOut);
+        }
         // let time pass, refusing other faults
         else if ("wait" in step) {
             await this.#sleep(step.wait);

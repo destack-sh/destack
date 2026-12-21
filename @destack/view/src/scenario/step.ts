@@ -147,6 +147,10 @@ export const Step = schema.union([
         /** The person. */
         as: Actor.exactOptional(),
     }),
+    schema.object({
+        /** End the sign-in of a node's person, `device` for the page's, as signing out does. */
+        signOut: schema.string().min(1),
+    }),
 ]);
 /** One input step a person takes on a page. */
 export type Step = schema.Infer<typeof Step>;
