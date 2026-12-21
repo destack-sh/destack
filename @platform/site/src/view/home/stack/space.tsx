@@ -72,7 +72,7 @@ export const apps: readonly App[] = [
     {
         name: "Mail",
         icon: "app/mail",
-        color: "blue",
+        color: "cyan",
         path: "/mail",
         view: Mail,
     },

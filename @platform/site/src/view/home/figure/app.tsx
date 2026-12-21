@@ -8,20 +8,26 @@ import {
     BreadcrumbSeparator,
 } from "@destack/ui/breadcrumb";
 import { Header, HeaderActions } from "@destack/ui/header";
-import { Rail, RailContent, RailFooter, RailItem, RailList, RailTile } from "@destack/ui/rail";
+import {
+    Rail,
+    RailAction,
+    RailContent,
+    RailFooter,
+    RailItem,
+    RailList,
+    RailTile,
+} from "@destack/ui/rail";
 import { Mark } from "@destack/ui/mark";
 import * as style from "@destack/style";
+import type { SwatchName } from "@destack/style";
 import { Avatar, AvatarFallback } from "@destack/ui/avatar";
 import { color, radius } from "@destack/theme/tokens.stylex";
 import { type JSX } from "@destack/view";
 
 /** Draw the rail every app of your space shares, its apps clickable given an open handler. */
-export function AppRail<App extends { name: string; icon: IconName }>(properties: {
-    open: string;
-    home: App;
-    apps: readonly App[];
-    onOpen: (app: App) => void;
-}) {
+export function AppRail<
+    App extends { name: string; icon: IconName; color: SwatchName },
+>(properties: { open: string; home: App; apps: readonly App[]; onOpen: (app: App) => void }) {
     return (
         <Rail aria-label="Spaces and apps" data-component="AppRail">
             <RailContent>
@@ -41,6 +47,7 @@ export function AppRail<App extends { name: string; icon: IconName }>(properties
                         <RailItem
                             aria-label={app.name}
                             active={app.name === properties.open}
+                            color={app.color}
                             data-component="AppLink"
                             onClick={() => properties.onOpen(app)}
                         >
@@ -50,17 +57,19 @@ export function AppRail<App extends { name: string; icon: IconName }>(properties
                 </RailList>
 
                 {/* Adding an app */}
-                <RailItem aria-label="Add an app">
+                <RailAction aria-label="Add an app">
                     <Icon icon="plus" />
-                </RailItem>
+                </RailAction>
             </RailContent>
 
             {/* Your account */}
             <RailFooter>
                 <RailTile>
                     <RailItem aria-label="Account">
-                        <Avatar size="lg" color="cyan">
-                            <AvatarFallback>F</AvatarFallback>
+                        <Avatar size="lg" shape="square" color="yellow">
+                            <AvatarFallback>
+                                <Icon icon="sheep" />
+                            </AvatarFallback>
                         </Avatar>
                     </RailItem>
                 </RailTile>
