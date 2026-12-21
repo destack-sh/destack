@@ -8,6 +8,7 @@ import {
     type Accessor,
     ActionRegistry,
     createSignal,
+    Errored,
     ViewMountContext,
     type ViewMount,
 } from "@destack/view";
@@ -44,6 +45,11 @@ const CONTEXT = ViewContext.parse({
 
 /** A refusal of the board to a person without access. */
 const FORBIDDEN = Failure.http("FORBIDDEN", "view 'board' is forbidden");
+/** The refusal of a revoked session. */
+const UNAUTHORIZED = Failure.http(
+    "UNAUTHORIZED",
+    "authentication required: the person's session revoked",
+);
 
 /** A refusal of the board until its person grants it. */
 const UNGRANTED = Failure.parse({
@@ -114,22 +120,31 @@ function showBoard(
         close: () => {},
         type: () => {},
     });
+    const thrown: unknown[] = [];
     const { container } = render(() => (
-        <ViewMountContext value={() => mount}>
-            <FrameContext value={new FrameRegistry(new ActionRegistry(), new SettingPreview())}>
-                <FramePane
-                    address={BOARD}
-                    category="main"
-                    title="Tasks"
-                    installation={installation()}
-                    frame={frame}
-                    {...(panel === undefined ? {} : { panel })}
-                />
-            </FrameContext>
-        </ViewMountContext>
+        <Errored
+            fallback={(error) => {
+                thrown.push(error());
+
+                return null;
+            }}
+        >
+            <ViewMountContext value={() => mount}>
+                <FrameContext value={new FrameRegistry(new ActionRegistry(), new SettingPreview())}>
+                    <FramePane
+                        address={BOARD}
+                        category="main"
+                        title="Tasks"
+                        installation={installation()}
+                        frame={frame}
+                        {...(panel === undefined ? {} : { panel })}
+                    />
+                </FrameContext>
+            </ViewMountContext>
+        </Errored>
     ));
 
-    return { container, calls, frame };
+    return { container, calls, frame, thrown };
 }
 
 test("draw a refused app in its pane", async () => {
@@ -152,6 +167,17 @@ test("leave a panel's missing grant to its view's screens", async () => {
     // draw nothing in the panel, which its screens ask the grant for
     expect([ViewState.of(frame.failure() ?? FORBIDDEN), container.textContent]).toEqual([
         "ungranted",
+        "",
+    ]);
+});
+
+test("pass an app's revoked session up to the page", async () => {
+    const { container, frame, thrown } = showBoard([Response.json(UNAUTHORIZED, { status: 401 })]);
+    await expect.poll(() => frame.failure()?.code).toBe("UNAUTHORIZED");
+
+    // expect an empty pane
+    expect([thrown.map((error) => Failure.of(error).code), container.textContent]).toEqual([
+        ["UNAUTHORIZED"],
         "",
     ]);
 });

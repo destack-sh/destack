@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import * as style from "@destack/style";
 import { type JSX, Show, useOutdated } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
@@ -30,6 +31,11 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
         // read the frame's failure and its state
         const failed = properties.frame.failure();
         const state = failed === null ? null : ViewState.of(failed);
+
+        // pass a page-wide failure up to the page
+        if (failed !== null && state !== null && ViewState.isPageWide(state)) {
+            throw Failure.error(failed);
+        }
 
         // hide a panel's missing grant and an outdated frame in an outdated shell
         const isPanelGrant = properties.panel !== undefined && state === "ungranted";
