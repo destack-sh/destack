@@ -10,7 +10,8 @@ import { DeviceReplica } from "../device/index.ts";
 import { PackageVersion } from "@destack/package";
 import { TaskGroup } from "@destack/environment";
 import { definePackage } from "../declare/package.ts";
-import { Scope, Subject } from "@destack/sync";
+import { RequestId, Scope, Subject } from "@destack/sync";
+import { ObjectRemote } from "../client/index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { anyone, principal, relation, through, union } from "@destack/access";
 import { asc, defineDatabase, Expression, type LogPosition } from "@destack/db";
@@ -615,11 +616,19 @@ test("open a device after a session undid its changes", async () => {
     );
     onTestFinished(() => served[Symbol.asyncDispose]());
 
-    // retitle a memo and retitle it back in one session
+    // retitle a memo and retitle it back in one mutation, as a device pushes them
     const alice = served.as(users.alice).client(memos);
     const created = await alice.memo.create({ spaceId, title: "Plan" });
-    await alice.memo.update({ spaceId, id: created.id, title: "Trip" });
-    await alice.memo.update({ spaceId, id: created.id, title: "Plan" });
+    const retitle = (title: string) => {
+        const built = memo.callFrom("update", { spaceId, id: created.id, title }, spaceId, world);
+
+        return built.kind === "mutation" ? built.mutation.calls : [];
+    };
+    const mutation = {
+        id: RequestId.create(world),
+        calls: [...retitle("Trip"), ...retitle("Plan")],
+    };
+    await ObjectRemote.mutate(served.as(users.alice).connect(memos), spaceId, mutation);
 
     // open a device following the memo's revisions
     const objects = { memo, revision };
