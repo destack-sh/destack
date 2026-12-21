@@ -1592,6 +1592,110 @@ test("retain old columns until a purge", async () => {
     expect(await hasColor()).toBe(false);
 });
 
+test("wait for approval on a lossy type change", async () => {
+    // run notes whose size is text
+    const { fixture } = await openSpace(TestRuntime);
+    const { database } = fixture;
+    let declared: readonly Declaration[] = [noteType({ size: field.string().optional() })];
+    await installNotes(fixture, ids.notes, await notesBuild(declared, fixture.environment.crypto));
+    await fixture.simulation.idle();
+
+    // change the size to a number without a conversion
+    declared = [noteType({ size: field.integer().optional() }, { version: "2026.10.0" })];
+    await recordBuild(fixture, await notesBuild(declared, fixture.environment.crypto));
+    await fixture.simulation.idle();
+    const stored = nth(await database.select().from(object.database.table), 0);
+
+    // expect main waiting on the change
+    expect({
+        cause: causeOf(object.database, stored),
+        plan: stored.plan,
+    }).toEqual({
+        cause: { message: "waiting for approval of 2 steps", reason: "AwaitingApproval" },
+        plan: {
+            steps: [
+                {
+                    action: "delete",
+                    detail: "stop the consumers needing 1 draining states",
+                    risk: "backward-incompatible",
+                    target: "consumer/Draining",
+                },
+                {
+                    action: "replace",
+                    detail: "rebuild table: change size",
+                    fields: {
+                        size: {
+                            before: {
+                                kind: "text",
+                                name: "size",
+                                nullable: true,
+                                type: "text",
+                                value: {
+                                    $schema: "https://json-schema.org/draft/2020-12/schema",
+                                    type: "string",
+                                },
+                            },
+                            after: {
+                                kind: "integer",
+                                name: "size",
+                                nullable: true,
+                                type: "integer",
+                                value: {
+                                    $schema: "https://json-schema.org/draft/2020-12/schema",
+                                    maximum: Number.MAX_SAFE_INTEGER,
+                                    minimum: -Number.MAX_SAFE_INTEGER,
+                                    type: "integer",
+                                },
+                            },
+                        },
+                    },
+                    risk: "destructive",
+                    target: "table/example__notes__note",
+                },
+            ],
+        },
+    });
+});
+
+test("withdraw a replaced plan's request", async () => {
+    // run notes whose size is text, then wait on changing it to a number
+    const { fixture } = await openSpace(TestRuntime);
+    const { database } = fixture;
+    let declared: readonly Declaration[] = [noteType({ size: field.string().optional() })];
+    await installNotes(fixture, ids.notes, await notesBuild(declared, fixture.environment.crypto));
+    await fixture.simulation.idle();
+    declared = [noteType({ size: field.integer().optional() }, { version: "2026.10.0" })];
+    await recordBuild(fixture, await notesBuild(declared, fixture.environment.crypto));
+    await fixture.simulation.idle();
+    const first = await database
+        .select({ state: grantRequest.table.state, permissions: grantRequest.table.permissions })
+        .from(grantRequest.table);
+    const asked = present(nth(nth(first, 0).permissions, 0).where, "the first rollout")["rollout"];
+
+    // replace the waiting plan with another lossy change
+    declared = [noteType({ size: field.boolean().optional() }, { version: "2026.11.0" })];
+    await recordBuild(fixture, await notesBuild(declared, fixture.environment.crypto));
+    await fixture.simulation.idle();
+    const second = await database
+        .select({ state: grantRequest.table.state, permissions: grantRequest.table.permissions })
+        .from(grantRequest.table);
+
+    // expect the first request withdrawn and one open for the new plan
+    const requests = second
+        .map(({ state, permissions }) => ({
+            state,
+            isFirst: nth(permissions, 0).where?.["rollout"] === asked,
+        }))
+        .toSorted((left, right) => left.state.localeCompare(right.state));
+    expect({ first: first.map(({ state }) => state), requests }).toEqual({
+        first: ["open"],
+        requests: [
+            { state: "open", isFirst: false },
+            { state: "withdrawn", isFirst: true },
+        ],
+    });
+});
+
 test("convert narrowed values", async () => {
     // run the first revision of notes whose modes include emacs
     const { fixture } = await openSpace(TestRuntime);
