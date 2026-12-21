@@ -67,7 +67,9 @@ export type WorkbenchDesktop = Pick<
     /** This computer's device: its issuer, views it launches and visits of objects it opens. */
     readonly device: Pick<ComputerDevice, "id" | "url" | "locate" | "view" | "open"> & {
         /** This computer's settings. */
-        readonly local: DeviceClient<{ readonly deviceSetting: typeof deviceSetting }>;
+        readonly local: () => Promise<
+            DeviceClient<{ readonly deviceSetting: typeof deviceSetting }>
+        >;
         /** The issuer people sign in at, whose origin signs the windows' origins in. */
         readonly issuer: Pick<ComputerDevice["issuer"], "url">;
     };
@@ -502,7 +504,7 @@ export class Workbench {
 
     /** Show the banners at each change of the inbox and its messages, until stopped. */
     async #followBanners(signal: AbortSignal): Promise<void> {
-        const followed = Banner.follow(this.inbox, this.#desktop.device.local, signal);
+        const followed = Banner.follow(this.inbox, await this.#desktop.device.local(), signal);
         for await (const { messages, notifications, receipts, own } of followed) {
             const now = this.inbox.$environment.clock.now();
             await this.showBanners(messages, new Inbox(notifications, receipts, now), own);

@@ -10,7 +10,7 @@ import type { Menu } from "./menu.ts";
 /** The device autostart reads and sets: its settings and its identity. */
 export type AutostartDevice = Pick<ComputerDevice, "set" | "id"> & {
     /** The device's client settings. */
-    readonly local: DeviceClient<{ readonly deviceSetting: typeof deviceSetting }>;
+    readonly local: () => Promise<DeviceClient<{ readonly deviceSetting: typeof deviceSetting }>>;
 };
 
 /** Open the desktop at login as this computer's `autostart` setting says, offering its toggle. */
@@ -36,7 +36,8 @@ export class Autostart {
     /** Show the toggle as this computer's setting values say, at every change, until aborted. */
     async follow(signal: AbortSignal): Promise<void> {
         // watch this computer's values of the setting
-        const query = this.#device.local.deviceSetting.findMany({
+        const local = await this.#device.local();
+        const query = local.deviceSetting.findMany({
             where: autostart.reference,
         });
         for await (const values of query.watch(signal)) {

@@ -27,7 +27,7 @@ test("toggle autostart", async () => {
     const menu = new Menu(shell, Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }));
     const atLogin = new Autostart(
         {
-            local: settings,
+            local: async () => settings,
             id: device,
             set: async (declared, value) => void set.push([declared.name, value]),
         },

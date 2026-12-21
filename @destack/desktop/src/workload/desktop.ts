@@ -440,7 +440,7 @@ export class Desktop implements AsyncDisposable {
     /** Show whoever any program signs in on this computer, at every change until aborted. */
     async #followLogin(link: string | undefined, signal: AbortSignal): Promise<void> {
         // follow the signed-in people, the setting choosing among them and the machine's enrollment
-        const { local } = this.device;
+        const local = await this.device.local();
         const followed = Subscription.latest(
             {
                 signedIn: local.login.findMany({}),

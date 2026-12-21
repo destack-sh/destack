@@ -97,6 +97,7 @@ async function signedIn(
     }).predicted;
 
     // show the person on a separate desktop
+    const local = await localObjects({ deviceSetting }, environment);
     const person = new Workbench(
         {
             objects,
@@ -110,7 +111,7 @@ async function signedIn(
             },
             device: {
                 id: Identifier.create("device", environment),
-                local: await localObjects({ deviceSetting }, environment),
+                local: async () => local,
                 url: async (_session, address) => launched.url(address),
                 locate: refuse,
                 view: refuse,
