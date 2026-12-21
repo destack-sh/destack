@@ -7,17 +7,36 @@ import { color, icon, motion, size, space } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type JSX, omit, useContext, useLocale } from "@destack/view";
 import { icons } from "../icon/icons.stylex.ts";
+import { headerMarker } from "../header/marker.stylex.ts";
 import { OverflowContext, OverflowEntryContext, useOverflowEntry } from "../overflow/index.ts";
 import { contentOr, type Render, renderElement } from "../render/index.ts";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 
+/** The shrink weight of a trail within a header: above the header's actions' 10. */
+const TRAIL_SHRINK = 100;
+
 /** The styles of a breadcrumb and its elements. */
 const styles = style.create({
+    // shrink within a header before its actions hide
+    breadcrumb: {
+        flexShrink: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: TRAIL_SHRINK,
+        },
+        minWidth: { default: null, [style.when.ancestor("[data-slot=header]", headerMarker)]: 0 },
+        overflow: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "hidden",
+        },
+    },
     // set its icons at the theme's size, the steps apart by the chevron's own margins
     list: {
         [icons.size]: icon.base,
         display: "flex",
-        flexWrap: "wrap",
+        flexWrap: {
+            default: "wrap",
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "nowrap",
+        },
         alignItems: "center",
         columnGap: space[1],
         rowGap: space[2],
@@ -29,10 +48,19 @@ const styles = style.create({
         flexWrap: "nowrap",
         flexShrink: 0,
     },
+    // shrink only the page within a header
     item: {
         display: "inline-flex",
         alignItems: "center",
         gap: space[1],
+        flexShrink: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: {
+                default: 0,
+                ":has(> [data-slot=breadcrumb-page])": 1,
+            },
+        },
+        minWidth: { default: null, [style.when.ancestor("[data-slot=header]", headerMarker)]: 0 },
     },
     // step back as a small chevron between two steps
     separator: {
@@ -51,8 +79,14 @@ const styles = style.create({
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
     },
+    // clip the page within a header
     page: {
         color: color.foreground,
+        minWidth: { default: null, [style.when.ancestor("[data-slot=header]", headerMarker)]: 0 },
+        overflow: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "hidden",
+        },
     },
     ellipsis: {
         display: "inline-flex",
@@ -77,7 +111,7 @@ export function Breadcrumb(
 ): JSX.Element {
     const locale = useLocale();
 
-    return renderElement("nav", "breadcrumb", properties, null, {
+    return renderElement("nav", "breadcrumb", properties, styles.breadcrumb, {
         get "aria-label"() {
             return locale().render(t.context("title")`Breadcrumb`);
         },
