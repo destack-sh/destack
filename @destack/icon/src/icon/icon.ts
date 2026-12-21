@@ -12,7 +12,7 @@ const SOURCE_END = "</svg>\n";
 const SHAPE = /<(?:path|circle|ellipse|rect|line|polyline|polygon)\b/gu;
 
 /** A sheet of named icons: core icons, filled versions, or app icons. */
-export const IconSheetName = schema.enum(["core", "fill", "app"]);
+export const IconSheetName = schema.enum(["core", "fill", "app", "logo"]);
 /** A sheet of named icons. */
 export type IconSheetName = schema.Infer<typeof IconSheetName>;
 

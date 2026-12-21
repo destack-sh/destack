@@ -1,12 +1,12 @@
 import { CATEGORIES, type IconCategoryKey } from "./catalog.ts";
 import { ALIASES } from "./alias.ts";
-import { ICON_NAMES } from "./name.ts";
+import { ICON_NAMES, LOGO_NAMES } from "./name.ts";
 import { TAGS } from "./tag.ts";
 
-/** A core icon with its categories, most specific first, and the words that find it. */
+/** A core icon or a logo with its categories, most specific first, and the words that find it. */
 export interface IconEntry {
     /** The icon's name. */
-    readonly name: (typeof ICON_NAMES)[number];
+    readonly name: (typeof ICON_NAMES)[number] | (typeof LOGO_NAMES)[number];
     /** The keys of the categories it belongs to, most specific first. */
     readonly categories: readonly IconCategoryKey[];
     /** The words that find it besides its name. */
@@ -28,7 +28,7 @@ for (const [alias, name] of Object.entries(ALIASES)) {
 }
 
 /** Every core icon in name order, with its categories and the words that find it. */
-export const ICONS: readonly IconEntry[] = ICON_NAMES.map((name) => {
+const CORE: readonly IconEntry[] = ICON_NAMES.map((name) => {
     // refuse an icon in no category
     const categories = CATEGORY_KEYS.get(name);
     if (categories === undefined) {
@@ -40,3 +40,13 @@ export const ICONS: readonly IconEntry[] = ICON_NAMES.map((name) => {
 
     return { name, categories, tags: [...tags] };
 });
+
+/** Every logo in name order, found by its brand's name. */
+const LOGOS: readonly IconEntry[] = LOGO_NAMES.map((name) => ({
+    name,
+    categories: ["brands"],
+    tags: [name.slice("logo/".length), "logo"],
+}));
+
+/** Every core icon, then every logo. */
+export const ICONS: readonly IconEntry[] = [...CORE, ...LOGOS];

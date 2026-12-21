@@ -5,12 +5,12 @@ import { COMMON } from "../sheet/common.ts";
 import { FILES, type IconSheetFile } from "../sheet/files.ts";
 import type { IconName, IconReference } from "../name/name.ts";
 
-/** The groups of a sheet's other icons: 5,000 outlines of 85 compressed bytes make 7 KB each. */
-const GROUP_COUNT = 64;
+/** The groups of each split sheet, which make files of 5 to 9 KB, compressed. */
+const GROUP_COUNTS = { core: 64, fill: 64, logo: 256 } as const;
 
-/** The names of a sheet's groups, `00` to `63`. */
-const GROUPS: readonly string[] = Array.from({ length: GROUP_COUNT }, (_, index) =>
-    String(index).padStart(2, "0"),
+/** The names of a sheet's groups, `000` to `255`. */
+const GROUPS: readonly string[] = Array.from({ length: GROUP_COUNTS.logo }, (_, index) =>
+    String(index).padStart(3, "0"),
 );
 
 /** The icons the engine and its apps draw. */
@@ -60,8 +60,12 @@ export class IconLibrary {
             return "app";
         }
 
+        // pick a logo's or a rare icon's group by its name
+        const groups = GROUPS.slice(0, GROUP_COUNTS[sheet]);
+        const isCommon = sheet !== "logo" && COMMON_NAMES.has(id);
+
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the generator writes a file for each group
-        return `${sheet}/${COMMON_NAMES.has(id) ? "common" : pick(GROUPS, id)}` as IconSheetFile;
+        return `${sheet}/${isCommon ? "common" : pick(groups, id)}` as IconSheetFile;
     }
 
     /** Report whether a named icon's symbol is loaded. */

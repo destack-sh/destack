@@ -9,7 +9,7 @@ You draw interface icons, brand marks in their colors, and app icons in one styl
 
 1. **Names**: draw and store an icon by its name, such as `bell`, `fill/bell`, `app/tasks` or `fill/app/tasks`.
 2. **Sprites**: draw named icons from symbols each page includes once.
-3. **Brand icons**: draw a brand's mark, in its official color.
+3. **Logos and brand icons**: draw a brand's own logo in its official color, or our drawing of it.
 4. **Declared icons**: declare your package's own icon with `defineIcon`.
 
 For example, this is how you name a bell that fills when it is on.
@@ -25,8 +25,8 @@ export const icon = (isOn: boolean): IconName => (isOn ? "fill/bell" : "bell");
 
 ### Names
 
-`IconName` names a core, filled or app icon, or a reference to a declared icon.
-A name's prefix picks its sheet, whose files hold the common icons and 64 groups of the others.
+`IconName` names a core, filled or app icon, a logo, or a reference to a declared icon.
+A name's prefix picks its sheet, whose files hold the common icons and groups of the others.
 
 | Name              | What it draws         | Sheet          |
 | ----------------- | --------------------- | -------------- |
@@ -34,6 +34,7 @@ A name's prefix picks its sheet, whose files hold the common icons and 64 groups
 | `fill/<name>`     | the icon, filled      | `sheet/fill/`  |
 | `app/<name>`      | an app's icon         | `sheet/app.ts` |
 | `fill/app/<name>` | an app's icon, filled | `sheet/fill/`  |
+| `logo/<name>`     | a brand's own logo    | `sheet/logo/`  |
 
 #### IconName
 
@@ -88,16 +89,16 @@ export const href = `#${sprite.use("bell")}`;
 await library.load("bell");
 ```
 
-### Brand icons
+### Logos and brand icons
 
-A brand icon is a core icon with Simple Icons' name, such as `brand-github`, and its filled version is the brand's own mark.
-`BRAND_COLORS` gives each brand its official color, which you set as the text color around the icon.
+Name a brand with its logo, `logo/github`, colored by `LOGO_COLORS`.
+Use our drawing, `brand-github`, beside other icons, for the brands people often see in menus.
 
 ```ts
-import { BRAND_COLORS } from "@destack/icon/icons";
+import { LOGO_COLORS } from "@destack/icon/icons";
 
-// draw the sign-in mark in the brand's color
-export const color = BRAND_COLORS["brand-github"];
+// draw the sign-in logo in the brand's color
+export const color = LOGO_COLORS["logo/github"];
 ```
 
 ### Declared icons
@@ -170,12 +171,12 @@ Arrows and other icons without a body do not have a filled version.
 
 ### Drawing brand icons
 
-Draw a brand's outline from its own mark, and use the mark itself for the filled version.
+Draw a brand icon from the brand's logo, and keep the logo itself unchanged.
 
-1. Start from the brand's own mark.
-2. Reduce a dense mark to a few single lines.
-3. Draw a wordmark-only brand as its letter in a rounded tile.
-4. Keep the mark unchanged, apart from fitting it inside the padding.
+1. Start from the brand's logo.
+2. Reduce a dense logo to a few single lines.
+3. Draw only brands people often see in menus, whose drawing reads without a name.
+4. Take a brand's symbol over its name for the logo.
 
 ### Drawing app icons
 
@@ -189,13 +190,13 @@ Draw an app icon as a core icon with more character, and mark its fill the same 
 
 Draw new icons as SVG files, and write variants as rules on their base icon.
 
-| Icon     | File                                                                                                 | Example                   |
-| -------- | ---------------------------------------------------------------------------------------------------- | ------------------------- |
-| icon     | `src/core/drawing/<name>.svg`                                                                        | `bell.svg`                |
-| variant  | `src/core/rule/rule.ts`                                                                              | `bell-off`                |
-| category | `src/core/catalog/catalog.ts`                                                                        | `bell` in `notifications` |
-| brand    | `src/core/drawing/brand-<name>.svg`, `src/core/vendor/brand/<name>.svg`, `src/core/catalog/brand.ts` | `brand-github`            |
-| app icon | `src/app/drawing/<name>.svg`                                                                         | `calendar.svg`            |
+| Icon     | File                                                                                                | Example                   |
+| -------- | --------------------------------------------------------------------------------------------------- | ------------------------- |
+| icon     | `src/core/drawing/<name>.svg`                                                                       | `bell.svg`                |
+| variant  | `src/core/rule/rule.ts`                                                                             | `bell-off`                |
+| category | `src/core/catalog/catalog.ts`                                                                       | `bell` in `notifications` |
+| brand    | `src/core/drawing/brand-<name>.svg`, `src/core/vendor/brand/<name>.svg`, `src/core/catalog/logo.ts` | `brand-github`            |
+| app icon | `src/app/drawing/<name>.svg`                                                                        | `calendar.svg`            |
 
 Add variants for things people act on, and put the license of each vendored mark beside it.
 Then generate the sheets and names, and run the tests.

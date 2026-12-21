@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-    <path d="M7.41 7.41L16.59 16.59"/>
-    <path d="M16.59 7.41L7.41 16.59"/>
-    <path d="M8 6A2 2 0 1 1 4 6A2 2 0 1 1 8 6Z"/>
-    <path d="M20 6A2 2 0 1 1 16 6A2 2 0 1 1 20 6Z"/>
-    <path d="M8 18A2 2 0 1 1 4 18A2 2 0 1 1 8 18Z"/>
-    <path d="M20 18A2 2 0 1 1 16 18A2 2 0 1 1 20 18Z"/>
-</svg>

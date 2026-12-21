@@ -20,19 +20,19 @@ test("validate names and locate their symbols", () => {
     const filled = IconDrawing.locate("fill/bell");
 
     expect({
-        accepted: ["book-open", "fill/bell", "app/tasks"].map(
+        accepted: ["book-open", "fill/bell", "app/tasks", "logo/github"].map(
             (name) => IconName.safeParse(name).success,
         ),
         declared: IconName.safeParse({ package: TASKS, name: "priority-high" }).success,
-        refused: ["Bell", "fill/", "brand/bell", "bell--ring"].map(
+        refused: ["Bell", "fill/", "brand/bell", "bell--ring", "fill/logo/github"].map(
             (name) => IconName.safeParse(name).success,
         ),
         first: ICON_NAMES[0],
         located: [core, filled],
     }).toEqual({
-        accepted: [true, true, true],
+        accepted: [true, true, true, true],
         declared: true,
-        refused: [false, false, false, false],
+        refused: [false, false, false, false, false],
         first: "a-arrow-down",
         located: [
             { sheet: "core", id: "bell" },
@@ -51,7 +51,7 @@ test("describe names by their shape, apart from the catalog", () => {
                 anyOf: [
                     {
                         type: "string",
-                        pattern: "^(?:fill\\/)?(?:app\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$",
+                        pattern: "^(?:logo\\/|(?:fill\\/)?(?:app\\/)?)[a-z0-9]+(?:-[a-z0-9]+)*$",
                     },
                     {
                         type: "object",
@@ -95,18 +95,22 @@ test("describe names by their shape, apart from the catalog", () => {
 });
 
 test("find the filled version of catalog icons", () => {
-    // core and app icons with a fill, an icon without one, a filled name, a package's own icon
+    // core and app icons with a fill, an icon without one, a filled name, a brand, its logo, a package's own
     const names: readonly IconName[] = [
         "bell",
         "app/tasks",
         "code",
         "fill/bell",
+        "brand-github",
+        "logo/github",
         { package: TASKS, name: "priority-high" },
     ];
 
     expect(names.map((name) => IconName.filled(name))).toEqual([
         "fill/bell",
         "fill/app/tasks",
+        undefined,
+        undefined,
         undefined,
         undefined,
         undefined,

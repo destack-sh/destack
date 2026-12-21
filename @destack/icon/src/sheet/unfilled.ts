@@ -1,4 +1,4 @@
-/** Every icon's name without a filled version, in name order. */
+/** Every icon's name without a filled version, apart from the brands, in name order. */
 export const UNFILLED = [
     "a-arrow-down",
     "a-arrow-up",
@@ -160,13 +160,6 @@ export const UNFILLED = [
     "braces-sigma",
     "brackets",
     "braille",
-    "brand-doppler",
-    "brand-gamma",
-    "brand-granola",
-    "brand-heap",
-    "brand-jotform",
-    "brand-rippling",
-    "brand-workday",
     "brick-wall-fire",
     "bridge",
     "brightness",

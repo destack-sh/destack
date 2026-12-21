@@ -11,6 +11,9 @@ import { Figure } from "../path/path.ts";
 /** The package's source directory, holding one directory per icon tier. */
 const SOURCE = fileURLToPath(new URL("../", import.meta.url));
 
+/** The prefix of our own drawing of a brand, which has no filled version. */
+const BRAND_PREFIX = "brand-";
+
 /** The icon tiers: the interface icons and the app icons. */
 export type IconTierName = "core" | "app";
 
@@ -22,20 +25,24 @@ export class IconTier {
     readonly outlines: ReadonlyMap<string, IconDrawing>;
     /** The filled version of each icon with one, by name in name order. */
     readonly fills: ReadonlyMap<string, IconDrawing>;
+    /** The logo of each brand with one, by name in name order. */
+    readonly logos: ReadonlyMap<string, IconDrawing>;
 
     /** Create a tier from its drawn icons. */
     constructor(
         name: IconTierName,
         outlines: ReadonlyMap<string, IconDrawing>,
         fills: ReadonlyMap<string, IconDrawing>,
+        logos: ReadonlyMap<string, IconDrawing>,
     ) {
         // take the tier and its drawings
         this.name = name;
         this.outlines = outlines;
         this.fills = fills;
+        this.logos = logos;
     }
 
-    /** Read a tier's sources, vendored marks and rules, and draw each icon. */
+    /** Read a tier's sources, vendored logos and rules, and draw each icon. */
     static async read(name: IconTierName, files: FileSystem): Promise<IconTier> {
         // read each source's body in name order
         const drawings = join(SOURCE, name, "drawing");
@@ -52,18 +59,14 @@ export class IconTier {
             );
         }
 
-        // read each vendored brand mark, the filled version of its brand icon
-        const marks = new Map<string, string>();
+        // read each vendored logo
+        const logos = new Map<string, IconDrawing>();
         const vendored = join(SOURCE, name, "vendor", "brand");
         if (await files.exists(vendored)) {
-            for (const entry of await files.readDirectory(vendored)) {
-                if (entry.name.endsWith(".svg")) {
-                    const brand = `brand-${entry.name.slice(0, -".svg".length)}`;
-                    marks.set(
-                        brand,
-                        Figure.mark(await files.readTextFile(join(vendored, entry.name))),
-                    );
-                }
+            const marks = (await files.readDirectory(vendored)).map((entry) => entry.name);
+            for (const file of marks.filter((each) => each.endsWith(".svg")).toSorted()) {
+                const mark = Figure.mark(await files.readTextFile(join(vendored, file)));
+                logos.set(file.slice(0, -".svg".length), IconDrawing.draw(mark));
             }
         }
 
@@ -80,29 +83,19 @@ export class IconTier {
 
         // resolve each icon's filled version
         const fill = (icon: string): string | undefined => {
-            // look up the icon's source, mark and mask
+            // derive it from the source or the rule
             const source = bodies.get(icon);
-            const mark = marks.get(icon);
             const mask = `cut-${icon}`;
 
-            // take a vendored mark, else derive it from the source or the rule
-            if (mark !== undefined) {
-                return mark;
-            } else if (source === undefined) {
-                return rules.get(icon)?.fill(fill, resolve, mask);
-            } else {
-                return Figure.read(source).filled(mask);
-            }
+            return source === undefined
+                ? rules.get(icon)?.fill(fill, resolve, mask)
+                : Figure.read(source).filled(mask);
         };
 
-        // refuse a mark without an outline, or beside a filled body of the outline's own
-        for (const brand of marks.keys()) {
-            const source = bodies.get(brand);
-            if (source === undefined) {
-                throw new TypeError(`brand mark '${brand}' has no outline source`);
-            }
-            if (Figure.read(source).filled(brand) !== undefined) {
-                throw new TypeError(`icon '${brand}' has both a vendored mark and a filled body`);
+        // refuse a brand icon with a fill, and an icon drawn twice
+        for (const [icon, source] of bodies) {
+            if (icon.startsWith(BRAND_PREFIX) && Figure.read(source).filled(icon) !== undefined) {
+                throw new TypeError(`brand icon '${icon}' has a filled body`);
             }
         }
         for (const ruled of rules.keys()) {
@@ -126,7 +119,7 @@ export class IconTier {
             }
         }
 
-        return new IconTier(name, outlines, fills);
+        return new IconTier(name, outlines, fills, logos);
     }
 
     /** Write the module listing the tier's names, filled and app icons by their sheet's prefix. */
@@ -140,6 +133,11 @@ export class IconTier {
             ? [
                   nameList("ICON_NAMES", "Every core icon's name", outlines),
                   nameList("FILL_ICON_NAMES", "Every filled core icon's name", fills),
+                  nameList(
+                      "LOGO_NAMES",
+                      "Every logo's name",
+                      [...this.logos.keys()].map((name) => `logo/${name}`),
+                  ),
               ].join("\n")
             : [
                   nameList(
@@ -182,6 +180,7 @@ export class IconTier {
                 ...[...app.fills].map(([name, drawing]) => [`app/${name}`, drawing] as const),
             ],
             app: [...app.outlines],
+            logo: [...core.logos],
         };
 
         // collect each file's drawings in name order
@@ -220,7 +219,7 @@ export class IconTier {
         // list the outlines of each tier its fills lack
         const outlined = [
             ...[...core.#named(core.outlines).keys()].filter(
-                (name) => !core.#named(core.fills).has(name),
+                (name) => !name.startsWith(BRAND_PREFIX) && !core.#named(core.fills).has(name),
             ),
             ...[...app.outlines.keys()]
                 .filter((name) => !app.fills.has(name))
@@ -229,7 +228,7 @@ export class IconTier {
 
         return nameList(
             "UNFILLED",
-            "Every icon's name without a filled version",
+            "Every icon's name without a filled version, apart from the brands",
             outlined.toSorted(),
         );
     }

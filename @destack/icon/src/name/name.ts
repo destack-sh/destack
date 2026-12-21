@@ -1,18 +1,24 @@
 import { DeclarationName, PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import type { ALIASES } from "../core/catalog/alias.ts";
-import type { FILL_ICON_NAMES, ICON_NAMES } from "../core/catalog/name.ts";
+import type { FILL_ICON_NAMES, ICON_NAMES, LOGO_NAMES } from "../core/catalog/name.ts";
 import type { APP_ICON_NAMES, FILL_APP_ICON_NAMES } from "../app/catalog/name.ts";
 import { UNFILLED } from "../sheet/unfilled.ts";
 
-/** The shape of a catalog icon's name: a core or app name, filled after a `fill/` prefix. */
-const NAME_PATTERN = /^(?:fill\/)?(?:app\/)?[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+/** The shape of a catalog icon's name: a logo, or a core or app name with an optional `fill/`. */
+const NAME_PATTERN = /^(?:logo\/|(?:fill\/)?(?:app\/)?)[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 /** The prefix of a filled icon's name. */
 const FILL_PREFIX = "fill/";
 
+/** The start of the names drawn one way only: filled icons, logos and brands. */
+const SINGLE = /^(?:fill\/|logo\/|brand-)/u;
+
 /** The name of a core icon, such as `book-open`. */
 export type CoreIconName = (typeof ICON_NAMES)[number];
+
+/** The name of a brand's own logo, such as `logo/github`. */
+export type LogoName = (typeof LOGO_NAMES)[number];
 
 /** Another name of a core icon, such as `home` for `house`. */
 export type IconAlias = keyof typeof ALIASES;
@@ -24,12 +30,13 @@ type FillIconAlias = {
         : never;
 }[IconAlias];
 
-/** The name of a catalog icon: a core or app icon, or its filled version, such as `fill/bell`. */
+/** The name of a catalog icon: a core or app icon, its filled version, or a logo. */
 export type CatalogIconName =
     | CoreIconName
     | IconAlias
     | (typeof FILL_ICON_NAMES)[number]
     | FillIconAlias
+    | LogoName
     | (typeof APP_ICON_NAMES)[number]
     | (typeof FILL_APP_ICON_NAMES)[number];
 
@@ -68,8 +75,8 @@ export const IconName = Object.assign(
 
         /** Return a catalog icon's filled version, or undefined when the catalog draws none. */
         filled(name: IconName): CatalogIconName | undefined {
-            // draw none for a package's own icon, a filled one or one without a fill
-            if (typeof name !== "string" || name.startsWith(FILL_PREFIX) || OUTLINED.has(name)) {
+            // draw none for a package's own icon, or one drawn a single way
+            if (typeof name !== "string" || SINGLE.test(name) || OUTLINED.has(name)) {
                 return undefined;
             }
 
