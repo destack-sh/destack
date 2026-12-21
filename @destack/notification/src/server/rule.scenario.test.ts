@@ -1,3 +1,4 @@
+import { relationship } from "@destack/object";
 import { Role } from "@destack/access";
 import { expect, test } from "@destack/test";
 import { subscription } from "../object/index.ts";
@@ -18,9 +19,8 @@ test("notify from rules over revisions", async () => {
     for (const person of ["bob", "carol"] as const) {
         await fixture.call(
             "alice",
-            draft.call("grant", {
-                ...scope,
-                id: plan.id,
+            relationship.call("create", {
+                object: draft.reference(scope.spaceId, plan.id),
                 role: Role.EDITOR,
                 subject: fixture.subject(person),
             }),
@@ -74,9 +74,8 @@ test("notify from rules over revisions", async () => {
     // notify carol of new drafts in a folder she follows
     await fixture.call(
         "alice",
-        folder.call("grant", {
-            ...scope,
-            id: plans.id,
+        relationship.call("create", {
+            object: folder.reference(scope.spaceId, plans.id),
             role: Role.EDITOR,
             subject: fixture.subject("carol"),
         }),

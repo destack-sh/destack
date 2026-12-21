@@ -1,5 +1,5 @@
 import { Role } from "@destack/access";
-import { type TextSelection, TextSequence, TextSpan } from "@destack/object";
+import { type TextSelection, TextSequence, TextSpan, relationship } from "@destack/object";
 import { schema } from "@destack/schema";
 import { article, TestActivity } from "../test/index.ts";
 import { expect, refusal, test } from "@destack/test";
@@ -16,27 +16,24 @@ test("comment in threads", async () => {
     );
     await fixture.call(
         "alice",
-        article.call("grant", {
-            ...scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: article.reference(scope.spaceId, draft.id),
             role: Role.EDITOR,
             subject: actors.dave,
         }),
     );
     await fixture.call(
         "alice",
-        article.call("grant", {
-            ...scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: article.reference(scope.spaceId, draft.id),
             role: Role.COMMENTER,
             subject: actors.bob,
         }),
     );
     await fixture.call(
         "alice",
-        article.call("grant", {
-            ...scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: article.reference(scope.spaceId, draft.id),
             role: Role.VIEWER,
             subject: actors.carol,
         }),

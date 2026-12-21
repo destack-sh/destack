@@ -2,7 +2,7 @@ import { Role } from "@destack/access";
 import type { TextSelection } from "@destack/object";
 import { article, type TestFollower, TestActivity } from "../test/index.ts";
 import { expect, refusal, test } from "@destack/test";
-import { presence } from "@destack/object";
+import { presence, relationship } from "@destack/object";
 
 test("show presence", async () => {
     await using fixture = await TestActivity.open();
@@ -13,9 +13,8 @@ test("show presence", async () => {
     );
     await fixture.call(
         "alice",
-        article.call("grant", {
-            ...scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: article.reference(scope.spaceId, draft.id),
             role: Role.VIEWER,
             subject: actors.bob,
         }),

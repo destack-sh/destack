@@ -8,7 +8,7 @@ import { eq, Table } from "@destack/db";
 import { message, SENT_CONDITION } from "@destack/message/object";
 import { allowed, off, quietHours } from "../setting/index.ts";
 import { Subject } from "@destack/sync";
-import { receipt } from "@destack/object";
+import { receipt, relationship } from "@destack/object";
 
 /** A pause past the documents' ten-minute revision session, so the next edit starts a revision. */
 const SESSION_GAP = 11 * 60_000;
@@ -21,18 +21,16 @@ test("coalesce notifications", async () => {
     );
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
     );
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.EDITOR,
             subject: fixture.subject("carol"),
         }),
@@ -151,9 +149,8 @@ test("plan notifications", async () => {
     );
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
@@ -219,9 +216,8 @@ test("notify readers a page at a time", async () => {
     for (const viewer of ["bob", "carol", "dave", "erin"] as const) {
         await fixture.call(
             "alice",
-            document.call("grant", {
-                ...scope,
-                id: plan.id,
+            relationship.call("create", {
+                object: document.reference(scope.spaceId, plan.id),
                 role: Role.VIEWER,
                 subject: fixture.subject(viewer),
             }),
@@ -261,9 +257,8 @@ test("notify by subscription reason", async () => {
     for (const viewer of ["bob", "carol", "dave"] as const) {
         await fixture.call(
             "alice",
-            document.call("grant", {
-                ...scope,
-                id: plan.id,
+            relationship.call("create", {
+                object: document.reference(scope.spaceId, plan.id),
                 role: Role.VIEWER,
                 subject: fixture.subject(viewer),
             }),
@@ -316,9 +311,8 @@ test("leave out notifications turned off", async () => {
     for (const person of people) {
         await fixture.call(
             "alice",
-            document.call("grant", {
-                ...fixture.scope,
-                id: plan.id,
+            relationship.call("create", {
+                object: document.reference(fixture.scope.spaceId, plan.id),
                 role: Role.VIEWER,
                 subject: fixture.subject(person),
             }),
@@ -359,9 +353,8 @@ test("defer through quiet hours", async () => {
     );
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.VIEWER,
             subject: fixture.subject("carol"),
         }),

@@ -58,7 +58,8 @@ export const subscription = defineObject(
             },
             reserved: ["write"],
         },
-        traits: [nested({ in: "any", add: "subscribe", on: { trait: "tracked", by: "read" } })],
+        on: { trait: "tracked", by: "read" },
+        traits: [nested({ in: "any", add: "subscribe" })],
     },
     (method) => ({
         /** Set the caller's subscription to the parent, creating it once. */

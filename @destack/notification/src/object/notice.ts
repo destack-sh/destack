@@ -108,9 +108,10 @@ export const notice = defineObject(
             },
             reserved: ["read", "write"],
         },
+        on: { trait: "tracked", by: "read" },
         traits: [
             presentable({ subtitle: "body" }),
-            nested({ in: "any", add: "notify", on: { trait: "tracked", by: "read" } }),
+            nested({ in: "any", add: "notify" }),
             expiring([{ after: { days: 180 }, from: "occurredAt" }]),
         ],
     },

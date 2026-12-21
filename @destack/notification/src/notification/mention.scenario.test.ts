@@ -13,6 +13,7 @@ import {
     DurableParameters,
     receipt,
     Shape,
+    relationship,
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { Account, account, group, space } from "@destack/account/object";
@@ -36,11 +37,10 @@ test("follow access changes", async () => {
         "alice",
         document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
     );
-    const { id: relationship } = await fixture.call(
+    const { id: shared } = await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.VIEWER,
             subject: fixture.subject("carol"),
         }),
@@ -65,11 +65,7 @@ test("follow access changes", async () => {
     // revoke carol's access, which drops the notice from her home and empties her inbox
     await fixture.call(
         "alice",
-        document.call("revoke", {
-            ...fixture.scope,
-            id: plan.id,
-            relationshipId: relationship,
-        }),
+        relationship.call("delete", { scope: fixture.scope.spaceId, id: shared }),
     );
     await fixture.simulation.idle();
     const revoked = (await fixture.inbox("carol")).entries;
@@ -87,9 +83,8 @@ test("follow access changes", async () => {
     // expect the kept notices and one new share notice
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.VIEWER,
             subject: fixture.subject("carol"),
         }),
@@ -146,11 +141,10 @@ test("notify the person a document is shared with", async () => {
         "alice",
         document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
     );
-    await fixture.call(
+    const viewer = await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.VIEWER,
             subject: fixture.subject("carol"),
         }),
@@ -161,11 +155,10 @@ test("notify the person a document is shared with", async () => {
     await fixture.wait(20);
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("update", {
+            scope: fixture.scope.spaceId,
+            id: viewer.id,
             role: Role.EDITOR,
-            subject: fixture.subject("carol"),
         }),
     );
     await fixture.simulation.idle();
@@ -192,7 +185,11 @@ test("notify a share with an email contact", async () => {
     ]) {
         await fixture.call(
             "alice",
-            document.call("grant", { ...fixture.scope, id: plan.id, role: Role.VIEWER, subject }),
+            relationship.call("create", {
+                object: document.reference(fixture.scope.spaceId, plan.id),
+                role: Role.VIEWER,
+                subject,
+            }),
         );
     }
     await fixture.simulation.idle();
@@ -218,9 +215,8 @@ test("record and replicate mentions", async () => {
     );
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
@@ -345,7 +341,6 @@ test("follow owned spaces", async () => {
     // let the account's owner make alice an owner of the account too, its home served beside the space
     await fixture.serve(Account.home(fixture.space.account));
     await fixture.space.owner.client(objectPackage).relationship.create({
-        scope: fixture.space.owner.id,
         object: account.reference(fixture.space.owner.id, fixture.space.account),
         relation: "owner",
         subject: fixture.subject("alice"),
@@ -407,18 +402,16 @@ test("deliver mentions", async () => {
     );
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
     );
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, draft.id),
             role: Role.VIEWER,
             subject: fixture.subject("bob"),
         }),
@@ -558,7 +551,6 @@ test("notify a mentioned group's members", async () => {
     const team = group.reference(fixture.space.account, design.id);
     for (const person of ["bob", "carol"] as const) {
         await owner.client(objectPackage).relationship.create({
-            scope: fixture.space.account,
             object: team,
             relation: "member",
             subject: fixture.subject(person),
@@ -573,9 +565,8 @@ test("notify a mentioned group's members", async () => {
     );
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.VIEWER,
             subject: members,
         }),

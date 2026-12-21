@@ -1,3 +1,4 @@
+import { relationship } from "@destack/object";
 import { Role } from "@destack/access";
 import { expect, test } from "@destack/test";
 import { subscription } from "../object/index.ts";
@@ -10,9 +11,8 @@ test("notify subscribers following all of each session of changes", async () => 
     const plan = await fixture.call("alice", draft.call("create", { ...scope, title: "Plan" }));
     await fixture.call(
         "alice",
-        draft.call("grant", {
-            ...scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: draft.reference(scope.spaceId, plan.id),
             role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
@@ -86,8 +86,14 @@ test("notify of changes to an untitled top outline", async () => {
     await using fixture = await TestNotification.open();
     const { scope } = fixture;
     const created = await fixture.call("alice", outline.call("create", { ...scope }));
-    const editor = { role: Role.EDITOR, subject: fixture.subject("bob") };
-    await fixture.call("alice", outline.call("grant", { ...scope, id: created.id, ...editor }));
+    await fixture.call(
+        "alice",
+        relationship.call("create", {
+            object: outline.reference(scope.spaceId, created.id),
+            role: Role.EDITOR,
+            subject: fixture.subject("bob"),
+        }),
+    );
     await fixture.simulation.idle();
 
     // follow all of the outline as alice, then set its goal as bob

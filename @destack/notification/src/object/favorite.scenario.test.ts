@@ -1,7 +1,7 @@
 import { Role } from "@destack/access";
 import { type Actor, article, TestActivity } from "../test/index.ts";
 import { expect, test } from "@destack/test";
-import { favorite } from "@destack/object";
+import { favorite, relationship } from "@destack/object";
 
 test("star an object once per principal", async () => {
     await using fixture = await TestActivity.open();
@@ -12,9 +12,8 @@ test("star an object once per principal", async () => {
     );
     await fixture.call(
         "alice",
-        article.call("grant", {
-            ...scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: article.reference(scope.spaceId, draft.id),
             role: Role.VIEWER,
             subject: actors.bob,
         }),

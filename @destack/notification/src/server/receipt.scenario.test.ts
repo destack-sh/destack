@@ -1,6 +1,6 @@
 import { Role } from "@destack/access";
 import { expect, test } from "@destack/test";
-import { receipt } from "@destack/object";
+import { receipt, relationship } from "@destack/object";
 import { subscription } from "../object/index.ts";
 import { document, documentParent } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
@@ -13,9 +13,8 @@ test("read an object's notifications through its receipt", async () => {
     const notes = await create("Notes");
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),

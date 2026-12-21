@@ -2,7 +2,7 @@ import { Role } from "@destack/access";
 import { nth, present, schema } from "@destack/schema";
 import { notice, subscription } from "./index.ts";
 import { expect, test } from "@destack/test";
-import { comment, TextSpan } from "@destack/object";
+import { comment, TextSpan, relationship } from "@destack/object";
 import { type Actor, article, TestActivity } from "../test/index.ts";
 import type { Subject } from "@destack/sync";
 
@@ -19,27 +19,24 @@ test("notify mentions and replies", async () => {
     );
     await fixture.call(
         "alice",
-        article.call("grant", {
-            ...scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: article.reference(scope.spaceId, draft.id),
             role: Role.COMMENTER,
             subject: actors.bob,
         }),
     );
     await fixture.call(
         "alice",
-        article.call("grant", {
-            ...scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: article.reference(scope.spaceId, draft.id),
             role: Role.COMMENTER,
             subject: actors.carol,
         }),
     );
     await fixture.call(
         "alice",
-        article.call("grant", {
-            ...scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: article.reference(scope.spaceId, draft.id),
             role: Role.VIEWER,
             subject: actors.dave,
         }),
@@ -170,9 +167,8 @@ test("notify duplicate mentions once", async () => {
     );
     await fixture.call(
         "alice",
-        article.call("grant", {
-            ...scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: article.reference(scope.spaceId, draft.id),
             role: Role.COMMENTER,
             subject: actors.bob,
         }),
@@ -234,27 +230,24 @@ test("subscribe thread participants", async () => {
     );
     await fixture.call(
         "alice",
-        article.call("grant", {
-            ...scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: article.reference(scope.spaceId, draft.id),
             role: Role.COMMENTER,
             subject: actors.bob,
         }),
     );
     await fixture.call(
         "alice",
-        article.call("grant", {
-            ...scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: article.reference(scope.spaceId, draft.id),
             role: Role.VIEWER,
             subject: actors.carol,
         }),
     );
     await fixture.call(
         "alice",
-        article.call("grant", {
-            ...scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: article.reference(scope.spaceId, draft.id),
             role: Role.VIEWER,
             subject: actors.app,
         }),

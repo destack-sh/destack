@@ -6,7 +6,7 @@ import { document, documentParent, remark, review, edit } from "../test/notes.ts
 import { TestNotification } from "../test/notification.ts";
 import { message } from "@destack/message/object";
 import { delivery, quietUntil } from "../setting/index.ts";
-import { receipt } from "@destack/object";
+import { receipt, relationship } from "@destack/object";
 import { auditedCalls } from "@destack/object/test";
 
 /** A pause past the documents' ten-minute revision session, so the next edit starts a revision. */
@@ -22,9 +22,8 @@ test("push to phones", async () => {
     );
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.VIEWER,
             subject: fixture.subject("bob"),
         }),
@@ -75,9 +74,8 @@ test("push review requests", async () => {
     );
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
@@ -208,9 +206,8 @@ test("encrypt emailed content", async () => {
     );
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),
@@ -259,18 +256,16 @@ test("collect summaries", async () => {
     for (const edited of [plan, draft]) {
         await fixture.call(
             "alice",
-            document.call("grant", {
-                ...fixture.scope,
-                id: edited.id,
+            relationship.call("create", {
+                object: document.reference(fixture.scope.spaceId, edited.id),
                 role: Role.VIEWER,
                 subject: fixture.subject("erin"),
             }),
         );
         await fixture.call(
             "alice",
-            document.call("grant", {
-                ...fixture.scope,
-                id: edited.id,
+            relationship.call("create", {
+                object: document.reference(fixture.scope.spaceId, edited.id),
                 role: Role.EDITOR,
                 subject: fixture.subject("bob"),
             }),
@@ -348,18 +343,16 @@ test("translate emails and summaries", async () => {
     );
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.VIEWER,
             subject: fixture.subject("erin"),
         }),
     );
     await fixture.call(
         "alice",
-        document.call("grant", {
-            ...fixture.scope,
-            id: plan.id,
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
             role: Role.EDITOR,
             subject: fixture.subject("bob"),
         }),

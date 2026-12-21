@@ -1,7 +1,7 @@
 import { Role } from "@destack/access";
 import { article, TestActivity } from "../test/index.ts";
 import { expect, refusal, test } from "@destack/test";
-import { comment, reaction } from "@destack/object";
+import { comment, reaction, relationship } from "@destack/object";
 
 test("react once per emoji", async () => {
     await using fixture = await TestActivity.open();
@@ -14,27 +14,24 @@ test("react once per emoji", async () => {
     );
     await fixture.call(
         "alice",
-        article.call("grant", {
-            ...scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: article.reference(scope.spaceId, draft.id),
             role: Role.COMMENTER,
             subject: actors.bob,
         }),
     );
     await fixture.call(
         "alice",
-        article.call("grant", {
-            ...scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: article.reference(scope.spaceId, draft.id),
             role: Role.COMMENTER,
             subject: actors.app,
         }),
     );
     await fixture.call(
         "alice",
-        article.call("grant", {
-            ...scope,
-            id: draft.id,
+        relationship.call("create", {
+            object: article.reference(scope.spaceId, draft.id),
             role: Role.VIEWER,
             subject: actors.carol,
         }),
