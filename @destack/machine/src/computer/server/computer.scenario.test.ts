@@ -896,6 +896,24 @@ test("serve a pinned release after a platform update drops its image, pulling it
     }).toEqual({ isLayered: false, isLoadable: true, isServed: true });
 });
 
+test("open a published package's latest release for a person's account", async () => {
+    // publish the board from a computer shipping it, unknown to the universe's distribution
+    const world = await TestWorld.open(scenarios.home);
+    const image = TestDistribution.imageOf("board");
+    const shipping = await world.distribution.shipping(image);
+    const home = await (await world.computer(HOME)).restart({ bundle: shipping });
+    await home.ready(world.owner.home);
+    await home.publish(image);
+
+    // open it for the account, whose scope installs no package
+    const { store } = world.universe.universe;
+    const open = present(store.release, "the universe's releases");
+    const view = store.database.snapshot();
+    const opened = await world.simulation.wait(open(view, world.owner.account, boardPackage.id));
+    const { manifest } = await TestDistribution.fixture("board");
+    expect(opened?.manifest.package).toEqual(manifest.package);
+});
+
 test("refuse mutations past a stale access replica lag", async () => {
     // open the owner's home store
     const world = await TestWorld.open(scenarios.home);
