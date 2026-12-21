@@ -2,4 +2,5 @@ export * from "./client.ts";
 export * from "./file.ts";
 export * from "./image.ts";
 export * from "./server.ts";
+export * from "./size.ts";
 export * from "./object.ts";
