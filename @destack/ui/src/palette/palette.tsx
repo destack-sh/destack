@@ -256,7 +256,10 @@ export function Palette(properties: PaletteProperties): JSX.Element {
 }
 
 /** Render a palette's search field with its open pages as chips. */
-export function PaletteField(): JSX.Element {
+export function PaletteField(properties: {
+    /** What stands at the field's end, such as a filter's button. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
     const content = usePaletteContent();
     const locale = useLocale();
 
@@ -269,7 +272,9 @@ export function PaletteField(): JSX.Element {
             value={content.search()}
             onValueChange={content.onSearchChange}
             onKeyDown={content.keys}
-        />
+        >
+            {properties.children}
+        </CommandInput>
     );
 }
 

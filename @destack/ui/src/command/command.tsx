@@ -595,6 +595,8 @@ export function CommandInput(
         AutocompleteValueProperties & {
             /** Handle a key before the command goes back or steers. */
             readonly onKeyDown?: (event: KeyboardEvent) => void;
+            /** What stands at the field's end, such as a filter's button. */
+            readonly children?: JSX.Element;
         },
 ): JSX.Element {
     // take the search field's attributes from the command's search, going back before steering
@@ -639,7 +641,7 @@ export function CommandInput(
             {renderElement(
                 "input",
                 "command-input",
-                omit(properties, "onKeyDown", "value", "defaultValue", "onValueChange"),
+                omit(properties, "onKeyDown", "value", "defaultValue", "onValueChange", "children"),
                 [state.typed, styles.input, isDialog && dialogStyles.input],
                 merge(
                     {
@@ -650,6 +652,9 @@ export function CommandInput(
                     mergeProperties(omit(search, "onKeyDown"), back),
                 ),
             )}
+
+            {/* End */}
+            {properties.children}
         </div>
     );
 }
