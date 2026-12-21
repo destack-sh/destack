@@ -118,23 +118,21 @@ function sessions(now: number): { readonly by: string; readonly revision: Sessio
         },
     });
 
+    // share with dana's email, then change her role
+    const dana = Contact.subject(Contact.email("dana@example.test"));
+
     return [
         session("Grace", 1, "update", { status: { before: "doing", after: "done" } }),
-        session("Ada", 2, "grant", {}, { relation: "editor", subject: PEOPLE.Ada }),
-        session(
-            "Grace",
-            2,
-            "grant",
-            {},
-            { relation: "commenter", subject: Contact.subject(Contact.email("dana@example.test")) },
-        ),
+        session("Ada", 2, "grant", {}, { subject: PEOPLE.Ada, before: null, after: "editor" }),
+        session("Grace", 2, "grant", {}, { subject: dana, before: null, after: "commenter" }),
         session(
             "Grace",
             3,
             "grant",
             {},
-            { relation: "viewer", subject: anyone.reference("*", "*") },
+            { subject: anyone.reference("*", "*"), before: null, after: "viewer" },
         ),
+        session("Grace", 4, "grant", {}, { subject: dana, before: "commenter", after: "editor" }),
         session("Ada", 5, "update", {
             title: { before: "Price the plans", after: "Price the annual plan" },
             dueOn: { before: null, after: "2026-12-18" },
@@ -171,6 +169,7 @@ export const activityRevisions = defineScenario({
                 "joined as editor",
                 "shared with dana@example.test as commenter",
                 "shared with anyone with the link as viewer",
+                "changed dana@example.test from commenter to editor",
                 "Title Price the plans changed to Price the annual plan",
                 "Estimate 3",
                 "Status Todo changed to Doing",
