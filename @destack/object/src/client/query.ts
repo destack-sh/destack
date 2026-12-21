@@ -483,7 +483,7 @@ export const Subscription = {
         }
     },
 
-    /** Yield a subscription's value at each change, without its positions, until aborted. */
+    /** Yield a subscription's value at each change, local rows before the query completes. */
     async *values<Value>(live: Subscription<Value>, signal: AbortSignal): AsyncGenerator<Value> {
         let last: { readonly value: Value } | undefined;
         for await (const { value } of Subscription.watch(live, signal)) {
