@@ -1,5 +1,7 @@
 import type { PaletteUse } from "@destack/view/setting";
 import { Search } from "@destack/db";
+import { Place } from "@destack/object";
+import { DeclarationReference } from "@destack/package/declare";
 import { present } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -8,9 +10,13 @@ import {
     type Accessor,
     createContext,
     createMemo,
+    createSignal,
     For,
     type JSX,
+    Loading,
     onSettled,
+    PageMenu,
+    place,
     Show,
     untrack,
     useContext,
@@ -68,6 +74,10 @@ const styles = style.create({
     },
     destructive: {
         color: swatch.destructiveText,
+    },
+    // leave the panel in the palette's layout
+    place: {
+        display: "contents",
     },
     drill: {
         color: color.mutedForeground,
@@ -407,21 +417,33 @@ export function PaletteHints(): JSX.Element {
 
 /** Render the open entry's actions panel. */
 export function PaletteActions(): JSX.Element {
+    // act on the highlighted object from a place that outlives the panel, as actions ask in dialogs
     const content = usePaletteContent();
+    const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const placed = place(() => {
+        const object = content.highlighted()?.object;
+
+        return object === undefined ? new Place() : Place.current(object);
+    });
 
     return (
-        <Show when={content.state.acting()}>
-            {(item) => (
-                <ActionsPanel
-                    item={item()}
-                    state={content.state}
-                    onClose={() => {
-                        content.state.act(undefined);
-                        content.focus();
-                    }}
-                />
-            )}
-        </Show>
+        <div ref={[placed, setElement]} {...style.attrs(styles.place)}>
+            <Show when={content.state.acting()}>
+                {(item) => (
+                    <ActionsPanel
+                        item={item()}
+                        state={content.state}
+                        element={element() ?? null}
+                        onClose={() => {
+                            content.state.act(undefined);
+                            content.focus();
+                        }}
+                    />
+                )}
+            </Show>
+        </div>
     );
 }
 
@@ -502,6 +524,8 @@ function ActionsPanel(properties: {
     readonly item: PaletteItem;
     /** The palette, which runs them. */
     readonly state: PaletteState;
+    /** The element placed on the entry's object. */
+    readonly element: Element | null;
     /** Close the panel and return to the palette's search. */
     readonly onClose: () => void;
 }): JSX.Element {
@@ -549,8 +573,66 @@ function ActionsPanel(properties: {
                             )}
                         </For>
                     </CommandGroup>
+
+                    {/* The object's own */}
+                    <Show when={properties.item.object}>
+                        <Loading>
+                            <ObjectActions
+                                item={properties.item}
+                                state={properties.state}
+                                element={properties.element}
+                            />
+                        </Loading>
+                    </Show>
                 </CommandList>
             </Command>
         </div>
+    );
+}
+
+/** Render the actions on an entry's object as its rows allow, as its menu lists them. */
+function ObjectActions(properties: {
+    /** The entry. */
+    readonly item: PaletteItem;
+    /** The palette, which runs them. */
+    readonly state: PaletteState;
+    /** The element placed on the object. */
+    readonly element: Element | null;
+}): JSX.Element {
+    // read what the object's row allows, described as its menu does
+    const actions = useActions();
+    const listed = createMemo(async () => await actions.on(properties.element));
+    const source = new PageMenu(actions, () => properties.element, listed);
+
+    return (
+        <CommandGroup>
+            <For each={source.entries()} keyed={(entry) => DeclarationReference.key(entry.action)}>
+                {(entry) => {
+                    const key = untrack(() => DeclarationReference.key(entry().action));
+
+                    return (
+                        <CommandItem
+                            value={key}
+                            keywords={[entry().title]}
+                            xstyle={entry().isDestructive && styles.destructive}
+                            onSelect={() =>
+                                void properties.state.run(properties.item, {
+                                    id: key,
+                                    title: entry().title,
+                                    isStayingOpen: true,
+                                    run: () => source.run(entry(), undefined),
+                                })
+                            }
+                        >
+                            <CommandItemIcon>{drawIcon(entry().icon ?? undefined)}</CommandItemIcon>
+                            {entry().title}
+                            <Show when={entry().shortcut}>
+                                {(keys) => <CommandShortcut keys={keys()} />}
+                            </Show>
+                        </CommandItem>
+                    );
+                }}
+            </For>
+        </CommandGroup>
     );
 }

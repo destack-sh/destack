@@ -62,6 +62,8 @@ export interface PaletteItem {
     readonly title: string;
     /** The line after the title, such as its kind. */
     readonly subtitle?: string;
+    /** The object it shows, whose own actions its panel lists too. */
+    readonly object?: ObjectReference;
     /** The object it is in. */
     readonly parent?: ObjectReference;
     /** The passage a search matched, with its inline nodes, shown after the title. */
