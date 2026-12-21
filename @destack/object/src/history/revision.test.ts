@@ -2,7 +2,7 @@ import { testSimulation, testEvents, serversOf, testBlobs, testIdentity } from "
 import { definePackage } from "../declare/package.ts";
 import { Scope, Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { anyone, LinkSecret, principal, relation, through, union } from "@destack/access";
+import { anyone, principal, relation, through, union } from "@destack/access";
 import { defineDatabase, Expression, type LogPosition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { present, schema, type Identifier } from "@destack/schema";
@@ -413,15 +413,14 @@ test("write each revision as lines of its labeled fields", async () => {
 });
 
 test("record a link share as a grant to anyone", async () => {
-    const { call, environment } = await servePages();
+    const { call } = await servePages();
     const created = await call(page, "create", { title: "Plan", body: "draft" });
-    const link = await LinkSecret.create(environment);
     const everyone = anyone.reference("*", "*");
     await call(page, "grant", {
         id: created.id,
         relation: "editor",
         subject: everyone,
-        linkSecret: link.digest,
+        isLink: true,
     });
 
     // render the share with the wildcard's own title

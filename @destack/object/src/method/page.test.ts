@@ -11,7 +11,7 @@ import { PackageVersion } from "@destack/package";
 import { present, schema, type Identifier } from "@destack/schema";
 import { ObjectCollection, type ClientOptions } from "@destack/object/client";
 import { RequestId, Scope } from "@destack/sync";
-import { anyone, principal, LinkSecret, type ExplanationStep } from "@destack/access";
+import { anyone, principal, type ExplanationStep } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { page, pageDatabase, pagesPackage } from "../../tests/fixture/page.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -222,15 +222,19 @@ test("share page trees", async () => {
     ]);
 
     // publish the tree through a link anyone presenting its secret may read, signed in or not
-    const link = await LinkSecret.create(world);
-    await alice.page.grant({
+    const granted = await alice.page.grant({
         spaceId,
         id: handbook.id,
         relation: "viewer",
         subject: anyone.reference("*", "*"),
-        linkSecret: link.digest,
+        isLink: true,
     });
-    const visitor = connect({ "Destack-Link-Secret": link.secret });
+    const { secret } = await alice.page.link({
+        spaceId,
+        id: handbook.id,
+        relationshipId: granted.id,
+    });
+    const visitor = connect({ "Destack-Link-Secret": secret });
     expect((await visitor.page.get({ scope: spaceId, id: tools.id })).title).toBe("Tools");
     expect(
         (await visitor.page.findMany({ scope: spaceId })).map((item) => item.title).toSorted(),
@@ -254,6 +258,33 @@ test("share page trees", async () => {
         "CREDENTIAL_UNAUTHENTICATED",
         "authentication required: caller credential is missing",
     ]);
+
+    // change the link's role
+    const everyone = anyone.reference("*", "*");
+    const changed = await alice.page.grant({
+        spaceId,
+        id: handbook.id,
+        relation: "commenter",
+        subject: everyone,
+        replaces: granted.id,
+    });
+    expect((await visitor.page.get({ scope: spaceId, id: tools.id })).title).toBe("Tools");
+
+    // reset the link
+    const reset = await alice.page.grant({
+        spaceId,
+        id: handbook.id,
+        relation: "commenter",
+        subject: everyone,
+        isLink: true,
+        replaces: changed.id,
+    });
+    const fresh = await alice.page.link({ spaceId, id: handbook.id, relationshipId: reset.id });
+    const reader = connect({ "Destack-Link-Secret": fresh.secret });
+    expect([
+        await refusal(visitor.page.get({ scope: spaceId, id: tools.id })),
+        (await reader.page.get({ scope: spaceId, id: tools.id })).title,
+    ]).toEqual([["NOT_FOUND", "OBJECT_NOT_FOUND", `page '${tools.id}' not found`], "Tools"]);
 
     // explain why a reader may not write: nothing for her, and the paths that grant it to others
     const why = await check("write");

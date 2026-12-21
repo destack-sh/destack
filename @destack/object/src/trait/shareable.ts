@@ -8,9 +8,10 @@ import {
     through,
     union,
     Invitation,
+    LinkSecret,
     Relationship,
 } from "@destack/access";
-import { type ObjectReference } from "@destack/sync";
+import { type ObjectReference, Subject } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import { schema } from "@destack/schema";
 import { type Message, t } from "@destack/locale";
@@ -22,6 +23,7 @@ import {
     InviteInput,
     InviteRelationship,
     RelationshipFields,
+    ShareLink,
 } from "../access/input.ts";
 import { field } from "../field/field.ts";
 import type { MethodCall } from "../method/call.ts";
@@ -87,6 +89,7 @@ export type ShareableMethodMap<Grant> = [Grant] extends [string]
               permission: string;
               mutates: false;
           }>;
+          readonly link: Method<{ kind: "link"; permission: string; mutates: false }>;
           readonly grant: Method<{ kind: "grant"; permission: string; mutates: true }>;
           readonly revoke: Method<{ kind: "revoke"; permission: string; mutates: true }>;
       }
@@ -353,6 +356,10 @@ export type ShareableProcedures<Object extends ObjectType> = {
         schema.Object<TargetFields<Object> & typeof PageFields>,
         ReturnType<typeof ListPage.schema<typeof Relationship.schema>>
     >;
+    link: Procedure<
+        schema.Object<TargetFields<Object> & typeof RelationshipFields>,
+        typeof ShareLink
+    >;
     grant: Procedure<
         schema.Object<TargetFields<Object> & ReplayFields<Object> & typeof GrantFields>,
         typeof Relationship.schema
@@ -412,6 +419,18 @@ export const Shareable = {
         }
 
         return grant.data;
+    },
+
+    /** Revoke a replaced relationship and return its link. */
+    async replace(
+        context: MethodCall,
+        object: ObjectReference,
+        id: string,
+    ): Promise<LinkSecret | undefined> {
+        const link = await Relationship.link(object, id, context.authorization);
+        await Relationship.revoke(object, id, context.authorization);
+
+        return link;
     },
 
     /** Invite a subject to a relationship on an object, titled for the invitee. */
@@ -474,6 +493,31 @@ export const Shareable = {
                     return listing.result(relationships, (relationship) => relationship.id);
                 },
             ),
+            link: Shareable.sharingMethod(
+                "link",
+                t.context("action")`Copy link`,
+                { permission: grant, mutates: false },
+                { method: "GET", path: "/{id}/relationships/{relationshipId}/link" },
+                (schemas) => schemas.target.extend(RelationshipFields),
+                ShareLink,
+                async (call) => {
+                    // read the link's secret
+                    const { relationshipId } = schema.object(RelationshipFields).parse(call.input);
+                    const link = await Relationship.link(
+                        call.reference(),
+                        relationshipId,
+                        call.authorization,
+                    );
+                    if (link === undefined) {
+                        throw ObjectError.of(
+                            "CALL_INVALID",
+                            "relationship is invalid: has no link",
+                        );
+                    }
+
+                    return { secret: link.secret };
+                },
+            ),
             grant: Shareable.sharingMethod(
                 "grant",
                 t.context("action")`Share`,
@@ -487,26 +531,31 @@ export const Shareable = {
                         deleted: "exclude",
                     });
 
-                    return Relationship.grant(
-                        {
-                            ...Shareable.readGrant(call.input),
-                            object: call.reference(),
-                        },
-                        call.authorization,
-                    );
-                },
-                (step) => {
-                    // revoke the granted relationship
-                    const granted = Method.resultId(step.result);
-                    const call =
-                        granted === undefined
-                            ? undefined
-                            : Step.call(step, "revoke", {
-                                  ...Step.target(step),
-                                  relationshipId: granted,
-                              });
+                    // refuse a link for a named subject
+                    const { isLink, replaces, ...given } = Shareable.readGrant(call.input);
+                    if (isLink === true && !Subject.isWildcard(given.subject)) {
+                        throw ObjectError.of(
+                            "CALL_INVALID",
+                            "grant is invalid: a link shares with anyone",
+                        );
+                    }
 
-                    return call === undefined ? undefined : [call];
+                    // revoke the replaced relationship
+                    const object = call.reference();
+                    const kept =
+                        replaces === undefined
+                            ? undefined
+                            : await Shareable.replace(call, object, replaces);
+
+                    // take a new link, else the old one
+                    const link =
+                        isLink === true
+                            ? { link: await LinkSecret.create(call.execution.store.environment) }
+                            : kept === undefined
+                              ? {}
+                              : { link: kept };
+
+                    return Relationship.grant({ ...given, ...link, object }, call.authorization);
                 },
             ),
             invite: Shareable.sharingMethod(

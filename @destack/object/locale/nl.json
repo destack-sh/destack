@@ -1907,6 +1907,12 @@
             "locations": ["src/trait/orderable.ts"],
             "translation": "na"
         },
+        "u1939tpfa9f8": {
+            "source": "Copy link",
+            "context": "action",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Link kopiëren"
+        },
         "udjcxby5ke5p": {
             "source": "today",
             "context": "option",

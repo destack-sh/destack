@@ -485,7 +485,12 @@ const DERIVED_NAMESPACE: Uuid = "9b6e4f12-7a3c-8d51-b2e8-4c0f6a9d3e57";
 export const ACCESS_KINDS: ReadonlySet<MethodKind> = new Set(["grant", "invite", "revoke"]);
 
 /** The kinds of the methods sharing an object's row through its relationships. */
-const SHARING_KINDS: ReadonlySet<MethodKind> = new Set(["grant", "revoke", "relationships"]);
+const SHARING_KINDS: ReadonlySet<MethodKind> = new Set([
+    "grant",
+    "revoke",
+    "relationships",
+    "link",
+]);
 
 /** The columns every event has beside its keys: scope, identity, time and data. */
 const EVENT_COLUMN_NAMES = ["scope", "id", "time", "data"] as const;

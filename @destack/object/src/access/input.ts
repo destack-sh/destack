@@ -1,5 +1,5 @@
 import { AccessName, Subject } from "@destack/sync";
-import { Digest, Instant, schema } from "@destack/schema";
+import { Instant, schema } from "@destack/schema";
 
 /** The fields relating a subject to an object, apart from its relation or role. */
 export const SubjectFields = {
@@ -7,8 +7,10 @@ export const SubjectFields = {
     subject: Subject,
     /** Optional expiry in UTC epoch milliseconds. */
     expiresAt: Instant.exactOptional(),
-    /** The digest of the link secret a request must present, for a share link. */
-    linkSecret: Digest.exactOptional(),
+    /** Whether to create a share link. */
+    isLink: schema.boolean().exactOptional(),
+    /** The relationship to replace. */
+    replaces: schema.string().min(1).exactOptional(),
 };
 
 /** The fields relating a subject to an object through one relation or role, as sent. */
@@ -53,6 +55,12 @@ export const InviteFields = {
 
 /** A relationship sharing methods invite: through exactly one declared relation or role. */
 export const InviteInput = schema.object({ ...InviteFields, relationship: GrantInput });
+
+/** A share link's secret. */
+export const ShareLink = schema.object({
+    /** The secret. */
+    secret: schema.sensitive(schema.string()),
+});
 
 /** The field selecting one relationship. */
 export const RelationshipFields = {
