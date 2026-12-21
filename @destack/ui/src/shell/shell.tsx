@@ -25,6 +25,7 @@ import { Move } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
+import { bands } from "./bands.stylex.ts";
 import { Timeout } from "@destack/view/primitives/timer";
 import { toggleEnd, toggleStart } from "./actions.ts";
 import { ViewStateRoot } from "../view-state/index.ts";
@@ -75,6 +76,8 @@ const styles = style.create({
         position: "relative",
         containerType: "inline-size",
         blockSize: VIEWPORT_HEIGHT,
+        // set the tab row's height while it shows
+        [bands.tabs]: { default: "0px", ":has([data-slot=pane-header])": size[3] },
     },
     // stand as the size container a panel in it measures, its handle on the edge by the content
     region: {
@@ -103,7 +106,7 @@ const styles = style.create({
         inlineSize: width.inspector,
         maxInlineSize: `${String(LARGEST_SHARE * 100)}cqw`,
     },
-    // draw a ground under the element below its header's band
+    // draw a ground under the element below the tab row
     card: {
         isolation: "isolate",
         // set the page as the ground of the content
@@ -112,7 +115,8 @@ const styles = style.create({
             content: "''",
             position: "absolute",
             zIndex: -1,
-            insetBlock: `${size[3]} 0`,
+            insetBlockStart: bands.tabs,
+            insetBlockEnd: 0,
             insetInline: 0,
             backgroundColor: surfaces.ground,
             // edge it atop, under the tabs
@@ -126,6 +130,7 @@ const styles = style.create({
         zIndex: 2,
         maxInlineSize: `${String(SHEET_SHARE * 100)}cqw`,
         boxShadow: shadow.overlay,
+        "::before": { display: "none" },
     },
     // catch a pointer at the start edge of a focused shell, over the content
     edge: {
@@ -494,7 +499,7 @@ function ShellRegion(
             return [
                 styles.region,
                 properties.region === "start" && surface.sidebar,
-                properties.region === "end" && surface.page,
+                properties.region === "end" && styles.card,
                 styles[properties.region],
                 sized,
                 shell.arrangement() === "over" && [
