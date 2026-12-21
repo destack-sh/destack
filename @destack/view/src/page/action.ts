@@ -1556,8 +1556,8 @@ export class ActionRegistry {
         // take the flags of the call's inputs but its target and files
         const call = present(action.call, `the call of action '${action.name}'`);
         const inputs = call.inputs.filter(({ name }) => name !== call.target);
-        const flags = FlagSet.of(call.object, inputs).flags.filter((flag) => !flag.isFile);
-        const set = new FlagSet(call.object, flags);
+        const flags = FlagSet.of(call.object, inputs, "each").flags.filter((flag) => !flag.isFile);
+        const set = new FlagSet(call.object, flags, "each");
         const me = this.#host?.person.id;
 
         // note the objects the values name, beside the targets
