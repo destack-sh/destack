@@ -1,4 +1,4 @@
-import { anyone, principal } from "@destack/access";
+import { anyone, Contact, principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, type Revision } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
@@ -123,6 +123,13 @@ function sessions(now: number): { readonly by: string; readonly revision: Sessio
         session("Ada", 2, "grant", {}, { relation: "editor", subject: PEOPLE.Ada }),
         session(
             "Grace",
+            2,
+            "grant",
+            {},
+            { relation: "commenter", subject: Contact.subject(Contact.email("dana@example.test")) },
+        ),
+        session(
+            "Grace",
             3,
             "grant",
             {},
@@ -162,6 +169,7 @@ export const activityRevisions = defineScenario({
             is: [
                 "Status Doing changed to Done",
                 "joined as editor",
+                "shared with dana@example.test as commenter",
                 "shared with anyone with the link as viewer",
                 "Title Price the plans changed to Price the annual plan",
                 "Estimate 3",

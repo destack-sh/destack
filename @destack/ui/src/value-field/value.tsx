@@ -1,3 +1,4 @@
+import { Contact, principal } from "@destack/access";
 import {
     ActionInput,
     Choice,
@@ -158,6 +159,19 @@ function draw(type: ValueType, value: JsonValue | undefined, locale: Localizatio
                     <ChoiceIcon choice={choice} />
                 </span>
                 <span {...style.attrs(styles.title)}>{choice.title}</span>
+            </span>
+        );
+    }
+    // show an email contact as its address
+    else if (type.kind === "person" && principal.contact.is(ValueType.reference(type, value))) {
+        return (
+            <span {...style.attrs(styles.choice)}>
+                <span {...style.attrs(styles.icon)}>
+                    <Icon icon="mail" />
+                </span>
+                <span {...style.attrs(styles.title)}>
+                    {Contact.read(ValueType.reference(type, value).id).address}
+                </span>
             </span>
         );
     }
