@@ -57,10 +57,10 @@ function ObjectTextCarets(properties: ObjectTextPresenceProperties): JSX.Element
         { keyed: (person: PersonPresence) => person.principal.id },
     );
 
-    // draw each caret in this field, in the person's color
+    // draw each caret in its person's color
     const ranges = createMemo(() =>
         named().flatMap(({ person, appearance }): TextEditorRange[] => {
-            // take the person's selection in this field's text, once their appearance reads
+            // take the person's selection in this field
             const { principal, place } = person();
             const selection = caret.read([place]);
             const { title, color } = appearance() ?? {};

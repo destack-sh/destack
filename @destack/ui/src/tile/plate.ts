@@ -5,7 +5,7 @@ import { edges, plate } from "./plate.stylex.ts";
 
 /** The styles of a plate. */
 const styles = style.create({
-    // fill the plate with a color, its glyph in the color's label, edged as a picture
+    // fill the plate with a color
     filled: (solid: string, label: string) => ({
         [plate.ground]: solid,
         [plate.glyph]: label,
@@ -13,7 +13,7 @@ const styles = style.create({
     }),
 });
 
-/** Fill the plate of an app's icon with its color, none leaving the plate as it is. */
+/** Fill a plate with a color, if any. */
 export function plateFill(color: SwatchName | undefined): style.Styles {
     return color !== undefined && styles.filled(swatches[color].solid, swatches[color].label);
 }

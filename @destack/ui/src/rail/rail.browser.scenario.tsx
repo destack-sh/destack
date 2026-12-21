@@ -3,7 +3,7 @@ import { viewInteraction } from "@destack/view/scenario";
 import { Icon } from "../icon/index.ts";
 import { Rail, RailAction, RailContent, RailItem } from "./rail.tsx";
 
-/** An open app beside a closed one, both filled with their apps' colors, and an action. */
+/** An open app, a closed app and an action. */
 export const railShownColor = defineScenario({
     of: Rail,
     interaction: viewInteraction,

@@ -81,13 +81,13 @@ const GAP = space[2];
 /** The share of a tile its drawing spans: 22 of a 40 pixel tile, room for the glyph to breathe. */
 const FACE_SHARE = 0.55;
 
-/** The ring around a tile, a hairline in its ring colour. */
+/** The hairline around a tile. */
 const TILE_RING = `inset 0 0 0 ${stroke.border} ${plate.ring}`;
 
-/** The clear layer over a resting tile, which fades to the selected fill. */
+/** The clear layer over a resting tile. */
 const TILE_CLEAR = `inset 0 0 0 ${size[3]} transparent`;
 
-/** The layer over a tile under the pointer or shown, the selected fill over its card. */
+/** The layer over a tile under the pointer. */
 const TILE_FILL = `inset 0 0 0 ${size[3]} ${color.selected}`;
 
 /** The edge of a picture on a tile: a dark hairline around it. */
@@ -165,7 +165,7 @@ const styles = style.create({
         flexShrink: 0,
         width: size[3],
         height: size[3],
-        // stand a tile as a squircle on a card above the rail, its glyph in the text's colour
+        // stand a tile as a squircle on its plate
         borderRadius: radius[5],
         backgroundColor: plate.ground,
         color: plate.glyph,
@@ -226,7 +226,7 @@ const styles = style.create({
             },
         },
     },
-    // draw a quiet glyph on the rail's own ground, its tile showing under the pointer
+    // draw a quiet glyph on the rail's own ground
     action: {
         [plate.ground]: "transparent",
         [plate.glyph]: color.mutedForeground,
@@ -543,7 +543,7 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
     );
 }
 
-/** Render an action of a rail, such as adding an app: its glyph alone, without a tile at rest. */
+/** Render an action of a rail, such as adding an app. */
 export function RailAction(properties: RailItemProperties): JSX.Element {
     return <RailItem {...properties} xstyle={[styles.action, properties.xstyle]} />;
 }

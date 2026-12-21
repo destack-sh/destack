@@ -24,7 +24,7 @@ const SHOWN = 4;
 
 /** The styles of the people on an object. */
 const styles = style.create({
-    // ring a person in their color, as their pointer and caret show it
+    // ring a person in their color
     ring: (hue: string) => ({
         outlineWidth: stroke.ring,
         outlineStyle: "solid",
@@ -122,7 +122,7 @@ function People(properties: ObjectPresenceProperties): JSX.Element {
     );
 }
 
-/** Render a person's avatar ringed in their color, dimmed while they are away. */
+/** Render a present person's avatar. */
 function Face(properties: { readonly person: PersonPresence }): JSX.Element {
     // ring it once its color reads
     const appearance = useObjectAppearance(() => properties.person.principal);

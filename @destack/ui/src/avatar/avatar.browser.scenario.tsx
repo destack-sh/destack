@@ -3,7 +3,7 @@ import { viewInteraction } from "@destack/view/scenario";
 import { Icon } from "../icon/index.ts";
 import { Avatar, AvatarFallback } from "./avatar.tsx";
 
-/** A person's animal at each size, a constant share of its avatar. */
+/** An animal in an avatar of each size. */
 export const avatarGlyph = defineScenario({
     of: Avatar,
     interaction: viewInteraction,

@@ -48,7 +48,7 @@ const styles = style.create({
         boxShadow: `inset 0 0 0 ${stroke.border} ${plate.ring}`,
         [icons.size]: ICON_SIZE,
     },
-    // draw a glyph on a color a step heavier
+    // thicken a glyph on a color
     heavier: {
         [icons.weight]: weights.tile,
     },

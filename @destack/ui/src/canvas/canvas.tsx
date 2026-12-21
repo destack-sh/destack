@@ -765,7 +765,7 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
     return (
         <For each={people()} keyed={(person) => person.principal.id}>
             {(person) => {
-                // read the person's color, which their pointer and frames show in
+                // read the person's color
                 const appearance = useObjectAppearance(() => person().principal);
                 const own = () => {
                     const shown = appearance()?.color;
@@ -773,7 +773,7 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
                     return shown === undefined ? undefined : swatches[shown];
                 };
 
-                // place the pointer, and frame the shapes the person selects
+                // place the pointer and the selection
                 const at = () => pointer.read([person().place]);
                 const boxes = () =>
                     Place.selection([person().place]).flatMap((reference) => {

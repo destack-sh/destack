@@ -1,7 +1,7 @@
 import { defineConsts, defineVars } from "@destack/style";
 import { color } from "@destack/theme/tokens.stylex";
 
-/** The colors of a plate an icon stands on, a card's unless its app's color fills it. */
+/** The colors of a plate an icon stands on. */
 export const plate = defineVars({
     /** The color the plate stands in. */
     ground: color.card,

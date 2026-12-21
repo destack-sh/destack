@@ -132,10 +132,10 @@ const sizes = style.create({
     lg: { width: size[3], height: size[3] },
 });
 
-/** The share of an avatar its glyph spans, near the 55% of a rail's tile. */
+/** The share of an avatar its glyph spans. */
 const GLYPH_SHARE = 0.6;
 
-/** The size of the glyph at each avatar size, an extra small one as large as its icon box. */
+/** The size of the glyph at each avatar size. */
 const glyphs = style.create({
     xs: { [icons.size]: null },
     sm: { [icons.size]: `calc(${size[1]} * ${GLYPH_SHARE})` },
@@ -174,7 +174,7 @@ export interface AvatarState {
     readonly setStatus: Setter<AvatarImageStatus>;
     /** The swatch the fallback fills with, the muted colors when absent. */
     readonly color: Accessor<SwatchName | undefined>;
-    /** The size it shows at, which its glyph scales with. */
+    /** The size it shows at. */
     readonly size: Accessor<AvatarSize>;
 }
 
