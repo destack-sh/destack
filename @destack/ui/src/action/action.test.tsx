@@ -104,15 +104,17 @@ test("run an action from its button", async () => {
 });
 
 test("choose the last remaining input", async () => {
-    // share, and pick the second person
+    // share, and pick the second person from the menu beside the button
     const { container, ran } = drawNote();
     await pressButton(container, "Share");
-    const items = [...document.querySelectorAll<HTMLElement>("[data-slot=command-item]")];
+    await wait(0);
+    flush();
+    const items = [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
     const titles = items.map((item) => item.textContent);
     items[1]?.click();
     await wait(0);
 
-    expect({ titles, ran }).toEqual({ titles: ["Ada1", "Grace2"], ran: [{ person: "Grace" }] });
+    expect({ titles, ran }).toEqual({ titles: ["Ada", "Grace"], ran: [{ person: "Grace" }] });
 });
 
 test("ask several inputs by form", async () => {
