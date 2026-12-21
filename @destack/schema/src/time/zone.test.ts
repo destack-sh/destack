@@ -111,3 +111,11 @@ test("read quarter hours across DST", () => {
         "2026-10-25 02:45 1",
     ]);
 });
+
+test("read the country of a time zone", () => {
+    expect(
+        ["Europe/Zurich", "America/New_York", "Asia/Kolkata", "UTC"].map((zone) =>
+            TimeZone.country(zone),
+        ),
+    ).toEqual(["CH", "US", "IN", undefined]);
+});

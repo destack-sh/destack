@@ -1,5 +1,6 @@
 import * as schema from "../validate/index.ts";
 import { PlainDate, PlainTime } from "./plain.ts";
+import countries from "./countries.json" with { type: "json" };
 
 /** The longest IANA time zone name accepted, beyond the longest in the database. */
 const TIME_ZONE_LENGTH = 64;
@@ -15,6 +16,9 @@ const DAY_MILLISECONDS = 86_400_000;
 
 /** The UTC days whose offsets a zone remembers, about eleven years of days at 8 bytes each. */
 const ZONE_DAYS = 4096;
+
+/** The ISO 3166 country of each time zone, from IANA's zone.tab of tzdata 2026f. */
+const COUNTRIES: ReadonlyMap<string, string> = new Map(Object.entries(countries));
 
 /** The date formatters by time zone, since each takes tens of microseconds to build. */
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -35,6 +39,11 @@ export type TimeZone = schema.Infer<typeof timeZoneSchema>;
 export const TimeZone = Object.assign(timeZoneSchema, {
     /** Coordinated Universal Time, the time zone of instants without a reader. */
     utc: "UTC" satisfies TimeZone,
+
+    /** Read the ISO 3166 country of a time zone, absent for zones such as UTC. */
+    country(zone: TimeZone): string | undefined {
+        return COUNTRIES.get(zone);
+    },
 
     /** Require a time zone this runtime knows, its aliases included. */
     require(zone: TimeZone): void {
