@@ -99,6 +99,8 @@ import {
 } from "../popover/index.ts";
 import { Switch } from "../switch/index.ts";
 import {
+    isCalendarType,
+    ValueCalendar,
     FilesContext,
     GlyphInput,
     type InputProperties,
@@ -110,7 +112,13 @@ import { Form, FormSubmit } from "../form/index.ts";
 const PICKED_KINDS: ReadonlySet<string> = new Set(["object", "choice", "person"]);
 
 /** The kinds of input a creation sets as a chip beside its title, as property rows show them. */
-const CHIP_KINDS: ReadonlySet<string> = new Set([...PICKED_KINDS, "date", "number", "duration"]);
+const CHIP_KINDS: ReadonlySet<string> = new Set([
+    ...PICKED_KINDS,
+    "date",
+    "time",
+    "number",
+    "duration",
+]);
 
 /** The most choices digits pick from. */
 const NUMBERED = 9;
@@ -1140,6 +1148,12 @@ function ActionChip(properties: {
     );
     const isListed = () => PICKED_KINDS.has(input.type.kind) || listed().length > 0;
 
+    // take a picked or cleared value and close
+    const pick = (value: JsonValue | undefined) => {
+        properties.onValueChange(value);
+        setOpen(false);
+    };
+
     // show the objects it has, its value as a choice, else its name
     const content = () => (
         <Show
@@ -1173,14 +1187,29 @@ function ActionChip(properties: {
                         {content()}
                     </PopoverTrigger>
                     <PopoverContent align="start" xstyle={styles.beside}>
-                        <ValueInput
-                            mixed={false}
-                            type={input.type}
-                            aria-label={input.title(locale())}
-                            disabled={false}
-                            value={properties.value}
-                            onValueChange={properties.onValueChange}
-                        />
+                        <Show
+                            when={isCalendarType(input.type) ? input.type : undefined}
+                            fallback={
+                                <ValueInput
+                                    mixed={false}
+                                    type={input.type}
+                                    aria-label={input.title(locale())}
+                                    disabled={false}
+                                    value={properties.value}
+                                    onValueChange={properties.onValueChange}
+                                />
+                            }
+                        >
+                            {(type) => (
+                                <ValueCalendar
+                                    type={type()}
+                                    aria-label={input.title(locale())}
+                                    value={properties.value}
+                                    onValueChange={properties.onValueChange}
+                                    onPick={pick}
+                                />
+                            )}
+                        </Show>
                     </PopoverContent>
                 </Popover>
             }

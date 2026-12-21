@@ -52,9 +52,8 @@ import {
     MenuSubTrigger,
     useMenu,
 } from "../menu/index.ts";
-import { type JsonValue, PlainDate } from "@destack/schema";
-import { Calendar } from "../calendar/index.ts";
-import { ValueField, ValueInput } from "../value-field/index.ts";
+import type { JsonValue } from "@destack/schema";
+import { isCalendarType, ValueCalendar, ValueField, ValueInput } from "../value-field/index.ts";
 
 /** Render a search and the actions on what the menu opened on: open, set, the rest, and remove. */
 export function MenuActionList(): JSX.Element {
@@ -503,7 +502,7 @@ export function MenuEntryInput(properties: MenuEntryProperties): JSX.Element {
     );
 }
 
-/** Render the value of an entry's input in a submenu: a day on a calendar, else a field. */
+/** Render an entry's input in a submenu: a day or an instant on a calendar, else a field. */
 export function MenuValue(properties: {
     /** The input. */
     readonly input: ActionInput;
@@ -543,9 +542,12 @@ export function MenuValue(properties: {
         }
     };
 
+    // run a picked value, or clear it as null
+    const pick = (next: JsonValue | undefined) => take(next ?? null);
+
     return (
         <Show
-            when={input.type.kind === "date"}
+            when={isCalendarType(input.type) ? input.type : undefined}
             fallback={
                 <div onKeyDown={enter}>
                     <ValueField<JsonValue | undefined>
@@ -559,12 +561,15 @@ export function MenuValue(properties: {
                 </div>
             }
         >
-            <Calendar
-                mode="single"
-                selected={PlainDate.safeParse(shared()).data}
-                onSelect={take}
-                autoFocus
-            />
+            {(type) => (
+                <ValueCalendar
+                    type={type()}
+                    aria-label={input.title(locale())}
+                    value={value()}
+                    onValueChange={(next) => setDraft(next)}
+                    onPick={pick}
+                />
+            )}
         </Show>
     );
 }
