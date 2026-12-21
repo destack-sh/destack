@@ -429,11 +429,10 @@ export class CommandState {
         this.search.type("");
     }
 
-    /** Go back on Escape or on Backspace in an empty search, reporting whether it went back. */
+    /** Go back on Backspace in an empty search, reporting whether it went back. */
     back(event: KeyboardEvent): boolean {
         const isBack =
-            this.pages().length > 0 &&
-            (event.key === "Escape" || (event.key === "Backspace" && this.search.value() === ""));
+            this.pages().length > 0 && event.key === "Backspace" && this.search.value() === "";
         if (isBack) {
             event.preventDefault();
             this.pop();

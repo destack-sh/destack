@@ -9,8 +9,17 @@ import {
     CommandInput,
     CommandItem,
     CommandList,
+    type CommandState,
+    useCommand,
 } from "./index.ts";
 import { Popover, PopoverContent } from "../popover/index.ts";
+
+/** The state of the nearest command, handed on as it renders. */
+function CommandProbe(properties: { readonly onState: (state: CommandState) => void }) {
+    properties.onState(useCommand());
+
+    return <CommandInput />;
+}
 
 /** Find the element of a container's first match, refusing none. */
 function find<Target extends HTMLElement>(
@@ -185,4 +194,30 @@ test("mount many items with a few runs of each scope", () => {
 
     // every scope runs a few times, not once per item
     expect(profiler.hot(3)).toEqual([]);
+});
+
+test("leave a page by Backspace", () => {
+    // open a page over the root, press Escape, then Backspace in the empty search
+    let state: CommandState | undefined;
+    const { container } = render(() => (
+        <Command aria-label="Commands">
+            <CommandProbe onState={(created) => void (state = created)} />
+        </Command>
+    ));
+    state?.push({ name: "tasks", title: "Tasks" });
+    flush();
+    const input = find(container, "input", HTMLInputElement);
+    const pages = ["Escape", "Backspace"].map((key) => {
+        const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+        input.dispatchEvent(event);
+        flush();
+
+        return [state?.pages().length, event.defaultPrevented];
+    });
+
+    // the dialog around takes Escape, which closes it
+    expect(pages).toEqual([
+        [1, false],
+        [0, true],
+    ]);
 });
