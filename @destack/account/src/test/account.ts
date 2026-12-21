@@ -918,9 +918,9 @@ export class TestAccount implements AsyncDisposable {
         // invite the person to the relation on the organization, and accept as them
         const object = organization.reference(Scope.universe.id, organizationId);
         const invitation = await inviter.client(objectPackage).invitation.create({
-            scope: Scope.universe.id,
             object,
-            relationship: { relation, subject: person.subject },
+            relation,
+            subject: person.subject,
         });
 
         return await person.client(objectPackage).invitation.accept({

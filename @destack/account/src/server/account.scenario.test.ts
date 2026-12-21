@@ -1,4 +1,4 @@
-import { region, account, group, user } from "../object/index.ts";
+import { region, account, agent, group, user } from "../object/index.ts";
 import { Scope, Subject, type ObjectReference } from "@destack/sync";
 import { Account } from "../object/account.ts";
 import { Animal } from "../object/animal.ts";
@@ -22,7 +22,7 @@ import {
     INSTALLATIONS,
     STRANGER_EMAIL,
 } from "../test/index.ts";
-import { Identifier, present, schema } from "@destack/schema";
+import { Identifier, present } from "@destack/schema";
 import { space } from "../object/space.ts";
 import { AccessContext, Caller, type Permission, principal, Role } from "@destack/access";
 import objectPackage from "@destack/object/package";
@@ -249,9 +249,8 @@ test("exchange tokens as a user", async () => {
     // create an account with a space and make the member belong to it
     const { accountId, spaceId } = await fixture.createSpace(administrator);
     for (const given of [{ relation: "member" }, { role: Role.EDITOR }] as const) {
-        await administrator.client(accountPackage).account.grant({
-            scope: administrator.id,
-            id: accountId,
+        await administrator.client(objectPackage).relationship.create({
+            object: account.reference(administrator.id, accountId),
             ...given,
             subject: member.subject,
         });
@@ -286,23 +285,23 @@ test("exchange tokens as a user", async () => {
     // let the assistant act as the member only with lent authority and elevation
     expect(await refusal(exchange(assistant))).toEqual(refused);
     const lending = {
-        id: member.id,
+        object: user.reference(Scope.universe.id, member.id),
         relation: "delegate",
         subject: assistant.subject,
         expiresAt: fixture.store.clock.now() + 60_000,
     };
-    expect(await refusal(member.client(accountPackage).user.grant(lending))).toEqual([
+    expect(await refusal(member.client(objectPackage).relationship.create(lending))).toEqual([
         "UNAUTHORIZED",
         "ASSURANCE_UNAUTHENTICATED",
         "authentication required: authentication assurance is too low",
     ]);
     member = await fixture.elevate(member);
-    const lent = await member.client(accountPackage).user.grant(lending);
+    const lent = await member.client(objectPackage).relationship.create(lending);
     assistant = await fixture.elevate(assistant);
     expect(await exchange(assistant)).toEqual(acting(assistant));
-    await member.client(accountPackage).user.revoke({
-        id: member.id,
-        relationshipId: schema.identifier("relationship").parse(lent.id),
+    await member.client(objectPackage).relationship.delete({
+        scope: Scope.universe.id,
+        id: lent.id,
     });
     expect(await refusal(exchange(assistant))).toEqual(refused);
 });
@@ -354,9 +353,8 @@ test("exchange tokens as an agent", async () => {
     // let the owner act as the agent, and the member once an editor
     const owned = await exchange(administrator);
     const before = await refusal(exchange(member));
-    await administrator.client(accountPackage).agent.grant({
-        scope: accountId,
-        id: created.id,
+    await administrator.client(objectPackage).relationship.create({
+        object: agent.reference(accountId, created.id),
         role: Role.EDITOR,
         subject: member.subject,
     });
@@ -381,9 +379,8 @@ test("exchange tokens as a member", async () => {
     // create an account's space and make the member belong to it
     const { accountId, spaceId } = await fixture.createSpace(administrator);
     for (const given of [{ relation: "member" }, { role: Role.EDITOR }] as const) {
-        await administrator.client(accountPackage).account.grant({
-            scope: administrator.id,
-            id: accountId,
+        await administrator.client(objectPackage).relationship.create({
+            object: account.reference(administrator.id, accountId),
             ...given,
             subject: member.subject,
         });
@@ -715,7 +712,6 @@ test("decide account access", async () => {
     const { id: otherAccountId } = await accounts.createAccount(owner);
     const onAccount = account.reference(owner.id, accountId);
     await owner.client(objectPackage).relationship.create({
-        scope: onAccount.scope,
         object: onAccount,
         role: Role.EDITOR,
         subject: member.subject,
@@ -813,7 +809,6 @@ test("let publishers publish", async () => {
         [editor, { role: Role.EDITOR }],
     ] as const) {
         await owner.client(objectPackage).relationship.create({
-            scope: onAccount.scope,
             object: onAccount,
             ...given,
             subject: person.subject,

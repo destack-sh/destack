@@ -514,9 +514,8 @@ test("exchange installation tokens", async () => {
         spaceId,
         Identifier.create("installation", fixture.environment),
     );
-    await owner.client(accountPackage).account.grant({
-        scope: owner.id,
-        id: accountId,
+    await owner.client(objectPackage).relationship.create({
+        object: account.reference(owner.id, accountId),
         role: Role.EDITOR,
         subject: automation,
     });
@@ -666,9 +665,8 @@ test("grant installation tokens", async () => {
         spaceId,
         Identifier.create("installation", fixture.environment),
     );
-    await owner.client(accountPackage).account.grant({
-        scope: owner.id,
-        id: accountId,
+    await owner.client(objectPackage).relationship.create({
+        object: account.reference(owner.id, accountId),
         role: Role.EDITOR,
         subject: automation,
     });

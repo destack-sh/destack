@@ -64,24 +64,27 @@ export async function spaces(
 ```
 
 An `agent` is a principal of an account or an organization, like a GitHub App's bot account.
-`agent.grant` makes a person its editor, and the person then acts as the agent with `Identity.exchange`.
+A relationship that makes a person its editor lets the person act as the agent with `Identity.exchange`.
 
 ```ts
+import { agent } from "@destack/account/object";
+import type objectPackage from "@destack/object/package";
+
 /** Create an agent in an account, and let a person act as it. */
 export async function createAgent(
-    client: ObjectClient<ObjectsOf<typeof accountPackage>>,
+    accounts: ObjectClient<ObjectsOf<typeof accountPackage>>,
+    objects: ObjectClient<ObjectsOf<typeof objectPackage>>,
     accountId: Identifier<"account">,
     person: Subject,
 ) {
-    const agent = await client.agent.create({ scope: accountId, name: "Writer" });
-    await client.agent.grant({
-        scope: accountId,
-        id: agent.id,
+    const created = await accounts.agent.create({ scope: accountId, name: "Writer" });
+    await objects.relationship.create({
+        object: agent.reference(accountId, created.id),
         relation: "editor",
         subject: person,
     });
 
-    return agent;
+    return created;
 }
 ```
 

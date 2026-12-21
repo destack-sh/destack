@@ -249,7 +249,7 @@ export const Space = {
 
         // open the space to its account's members as viewers
         const members = {
-            role: Role.VIEWER,
+            role: Role.VIEWER.id,
             subject: { ...account.reference(Scope.universe.id, row.scope), relation: "member" },
         };
 

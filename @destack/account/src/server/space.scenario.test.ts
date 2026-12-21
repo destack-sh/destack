@@ -19,7 +19,7 @@ test("decide space membership", async () => {
         await accounts.signIn(STRANGER_EMAIL),
     ];
     const { accountId, spaceId } = await accounts.createSpace(owner);
-    const on = { scope: accountId, object: space.reference(accountId, spaceId) };
+    const on = { object: space.reference(accountId, spaceId) };
     const view = (subject: Subject) =>
         owner.client(objectPackage).relationship.create({ ...on, role: Role.VIEWER, subject });
     await view(member.subject);
@@ -316,7 +316,6 @@ test("list the spaces a person can open, their own and others'", async () => {
     ];
     const created = await create(fixture, owner, "work");
     await owner.client(objectPackage).relationship.create({
-        scope: owner.account,
         object: space.reference(owner.account, created.id),
         role: Role.VIEWER,
         subject: member.subject,
@@ -360,7 +359,6 @@ test("follow the spaces a person can open as access changes", async () => {
     // share the work space with the member, then revoke it
     const before = await next();
     const shared = await owner.client(objectPackage).relationship.create({
-        scope: owner.account,
         object: space.reference(owner.account, created.id),
         role: Role.VIEWER,
         subject: member.subject,
@@ -443,7 +441,6 @@ test("locate a space for its members, refusing a stranger", async () => {
     ];
     const created = await create(fixture, owner, "work");
     await owner.client(objectPackage).relationship.create({
-        scope: owner.account,
         object: space.reference(owner.account, created.id),
         role: Role.VIEWER,
         subject: member.subject,
@@ -526,8 +523,8 @@ test("create a self-owned space", async () => {
             },
         ],
         tuples: [
-            [owner.account, Role.OWNER, "space", created.id],
-            [owner.account, Role.VIEWER, "account", owner.account],
+            [owner.account, Role.OWNER.id, "space", created.id],
+            [owner.account, Role.VIEWER.id, "account", owner.account],
             [owner.account, null, "space", Account.home(owner.account)],
             [owner.account, null, "machine", ids.machine],
         ].toSorted(bySubject),

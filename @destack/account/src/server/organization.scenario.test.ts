@@ -1,3 +1,4 @@
+import { agent } from "../object/agent.ts";
 import accountPackage from "../package.ts";
 import { Contact, accessRelationship, Role } from "@destack/access";
 import { and, eq } from "@destack/db";
@@ -177,7 +178,6 @@ test("change owners", async () => {
     // refuse the administrator making the member an owner, inviting an owner and deleting the organization
     const own = (person: TestPerson, subject: Subject) =>
         person.client(objectPackage).relationship.create({
-            scope: Scope.universe.id,
             object: organization.reference(Scope.universe.id, organizationId),
             relation: "owner",
             subject,
@@ -186,12 +186,9 @@ test("change owners", async () => {
         await refusal(own(administrator, member.subject)),
         await refusal(
             administrator.client(objectPackage).invitation.create({
-                scope: Scope.universe.id,
                 object: organization.reference(Scope.universe.id, organizationId),
-                relationship: {
-                    relation: "owner",
-                    subject: Contact.subject(Contact.email(OWNER_EMAIL)),
-                },
+                relation: "owner",
+                subject: Contact.subject(Contact.email(OWNER_EMAIL)),
             }),
         ),
         await refusal(
@@ -246,12 +243,9 @@ test("accept an invitation", async () => {
     const invitee = await fixture.signIn("person@example.com");
     const object = organization.reference(Scope.universe.id, organizationId);
     const invited = await founder.client(objectPackage).invitation.create({
-        scope: Scope.universe.id,
         object,
-        relationship: {
-            relation: "member",
-            subject: Contact.subject(Contact.email(invitee.email)),
-        },
+        relation: "member",
+        subject: Contact.subject(Contact.email(invitee.email)),
     });
 
     // list it to the invitee, and accept it as them
@@ -363,9 +357,8 @@ test("share an agent", async () => {
 
     // list it as ada, then share it with her
     const before = await listed(ada);
-    await founder.client(accountPackage).agent.grant({
-        scope: organizationId,
-        id: created.id,
+    await founder.client(objectPackage).relationship.create({
+        object: agent.reference(organizationId, created.id),
         role: Role.VIEWER,
         subject: ada.subject,
     });
@@ -392,7 +385,6 @@ test("show principals' presentations, not their relationships", async () => {
         .client(accountPackage)
         .agent.create({ scope: organizationId, name: "Release Manager" });
     await founder.client(objectPackage).relationship.create({
-        scope: organizationId,
         object: { ...group.reference(organizationId, design.id) },
         relation: "member",
         subject: bob.subject,

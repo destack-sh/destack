@@ -16,9 +16,7 @@ export interface RelatedFields {
 export const StoreRelationship = {
     /** Relate a subject to an object, keeping the same relationship it has. */
     async touch(context: MethodCall, fields: RelatedFields): Promise<void> {
-        await context.mutate(context.self, [
-            relationship.call("touch", { ...relationship.in(fields.object.scope), ...fields }),
-        ]);
+        await context.mutate(context.self, [relationship.call("touch", fields)]);
     },
 
     /** Delete a subject's relationship to an object, refusing one it lacks. */

@@ -120,7 +120,6 @@ test("operate a machine", async () => {
     const target = machine.reference(accountId, enrolled.machineId);
     const operators = { ...account.reference(tenant.id, rival.id), relation: "member" };
     await owner.client(objectPackage).relationship.create({
-        scope: accountId,
         object: target,
         relation: "operator",
         subject: operators,
@@ -245,7 +244,6 @@ test("refuse machine self-sharing", async () => {
     // share it and reveal its telemetry as the machine itself
     const shared = await refusal(
         self.client(objectPackage).relationship.create({
-            scope: accountId,
             object: target,
             relation: "operator",
             subject: { ...account.reference(tenant.id, rival.id), relation: "member" },
