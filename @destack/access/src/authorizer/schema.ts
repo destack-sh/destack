@@ -343,8 +343,16 @@ export class AccessSchema {
                 result.add(mapped.table);
             }
 
-            // enqueue policies referenced directly by relations or scope
-            for (const referenced of policy.references) {
+            // enqueue the policies the relations and sets refer to
+            const subjects = Object.values(policy.definition.relations).flatMap(
+                (relation) => relation.subjects,
+            );
+            const typed = subjects.flatMap((subject) => {
+                const found = this.#policies.get(ObjectTypeReference.key(subject));
+
+                return found === undefined ? [] : [found];
+            });
+            for (const referenced of [...policy.references, ...typed]) {
                 if (!visited.has(referenced)) {
                     visited.add(referenced);
                     pending.push(referenced);
