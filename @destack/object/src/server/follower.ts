@@ -17,7 +17,7 @@ import {
     accessRelationship,
     accessRole,
     accessRolePermission,
-    type TableMapping,
+    TableMapping,
     principal,
 } from "@destack/access";
 import { earliest } from "@destack/access/authorizer";
@@ -39,9 +39,6 @@ import { type ObjectStorage, ObjectType } from "../object/object.ts";
 import type { Authorization } from "./authorization.ts";
 import { ObjectError } from "../error/error.ts";
 import type { ObjectStore } from "./store.ts";
-
-/** The columns that store a row's parent. */
-const PARENT_COLUMNS = ["parentPackageId", "parentType", "parentId"] as const;
 
 /** The principals whose stores serve others, which keep rows whole: spaces and machines. */
 const SERVING = [principal.space, principal.machine];
@@ -616,21 +613,23 @@ export class Follower implements Audience {
             return { objects, keys: [], scopes };
         }
 
-        // find a row moved under another parent and what reads through it
-        const object = this.#store.index.get(change.table);
-        const moved = Change.after(change);
-        const isMoved =
-            object?.parent !== undefined &&
+        // find a row whose access changed, as by a move or a limit, and what reads through it
+        const mapping = this.#store.index.get(change.table)?.mapping;
+        const isAccess =
+            mapping !== undefined &&
             change.operation === "update" &&
-            PARENT_COLUMNS.some((column) => change.before[column] !== change.after[column]);
+            TableMapping.accessColumns(mapping).some(
+                (column) => change.before[column] !== change.after[column],
+            );
 
-        // read the moved row by its type's identifier column
-        const column = object?.mapping.id;
-
-        return isMoved && moved !== null && column !== undefined
+        return isAccess
             ? {
                   objects: [
-                      { table: change.table, column, id: Follower.#identifier(moved, column) },
+                      {
+                          table: change.table,
+                          column: mapping.id,
+                          id: Follower.#identifier(change.after, mapping.id),
+                      },
                   ],
                   keys: [],
                   scopes: [],
