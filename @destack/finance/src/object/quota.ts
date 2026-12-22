@@ -86,7 +86,11 @@ export const usageNear = defineNotification({
     interruption: "timeSensitive",
     content: { title: t`${argument("title")} at ${NEAR_SHARE * 100} percent` },
     summary: t`${plural(argument("count"), { one: "# usage limit", other: "# usage limits" })}`,
-    on: { object: quota, when: { field: "state", is: "near" }, audience: { kind: "readers" } },
+    on: {
+        object: quota,
+        when: { field: "state", is: "near" },
+        audience: { kind: "permission", permission: "read", reason: "subscribed" },
+    },
 });
 
 /** An account's usage of a feature passes its included usage, billing the rest. */
@@ -98,7 +102,11 @@ export const usageOver = defineNotification({
     interruption: "timeSensitive",
     content: { title: t`${argument("title")} past the plan's included usage` },
     summary: t`${plural(argument("count"), { one: "# usage limit", other: "# usage limits" })}`,
-    on: { object: quota, when: { field: "state", is: "over" }, audience: { kind: "readers" } },
+    on: {
+        object: quota,
+        when: { field: "state", is: "over" },
+        audience: { kind: "permission", permission: "read", reason: "subscribed" },
+    },
 });
 
 /** An account's usage of a feature stops at its limit, refusing writes. */
@@ -110,5 +118,9 @@ export const usageBlocked = defineNotification({
     interruption: "timeSensitive",
     content: { title: t`${argument("title")} stopped at its limit` },
     summary: t`${plural(argument("count"), { one: "# usage limit", other: "# usage limits" })}`,
-    on: { object: quota, when: { field: "state", is: "blocked" }, audience: { kind: "readers" } },
+    on: {
+        object: quota,
+        when: { field: "state", is: "blocked" },
+        audience: { kind: "permission", permission: "read", reason: "subscribed" },
+    },
 });
