@@ -3563,7 +3563,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     ): readonly ObjectTypeReference[] | undefined {
         // take the types of the kind before those of every kind
         const hosted = this.#hosting(attachment);
-        const added = kind === undefined ? undefined : hosted?.kinds[kind];
+        const added = kind === undefined ? undefined : hosted?.kinds?.[kind];
         const types = added?.types?.[field] ?? hosted?.types[field];
 
         return types?.map((type) => (type === "self" ? this : type).typeReference);
@@ -4346,7 +4346,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             by: options.by,
             label: options.label,
             types,
-            kinds,
+            ...(options.kinds === undefined ? {} : { kinds }),
             with: this.parent?.with ?? [],
         };
     }
@@ -4609,7 +4609,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // add the attached types, and those each takes on this type for any kind or one
         const attached = this.attachments.flatMap(({ object, types, kinds }) => {
-            const narrowed = [types, ...Object.values(kinds).map((kind) => kind.types ?? {})];
+            // list the types of every kind and of each kind
+            const added = Object.values(kinds ?? {});
+            const narrowed = [types, ...added.map((kind) => kind.types ?? {})];
             const taken = narrowed.flatMap((each) =>
                 Object.values(each).flatMap((type) => type ?? []),
             );
@@ -6461,8 +6463,8 @@ export interface Attachment<Object extends ObjectType = ObjectType> {
     readonly label: Message | string | undefined;
     /** The types each field referring to any type takes, "self" for the host's type. */
     readonly types: NonNullable<AttachmentOptions["types"]>;
-    /** The kinds the host adds. */
-    readonly kinds: NonNullable<AttachmentOptions["kinds"]>;
+    /** The kinds the host adds, absent for none, as in descriptions from before kinds. */
+    readonly kinds?: NonNullable<AttachmentOptions["kinds"]>;
 }
 
 /** The builder of a definition's declared methods, typed by its table, fields and permissions. */

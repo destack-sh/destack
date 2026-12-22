@@ -332,6 +332,23 @@ test("roundtrip fields and methods", () => {
     ]);
 });
 
+test("describe an attachment without kinds as before kinds", () => {
+    // declare a host again whose attachment adds no kinds, as an app built earlier describes it
+    const pool = ObjectTypePool.of([...TYPES, mark]);
+    const declared = nth(pool.declare([ObjectDescription.of(host)]), 0);
+
+    // expect no kinds to read, and the types it refers to found without them
+    expect(
+        [host, declared].map((type) => ({
+            hasKinds: "kinds" in nth(type.attachments, 0),
+            dependencies: type.dependencies.map((each) => each.name),
+        })),
+    ).toEqual([
+        { hasKinds: false, dependencies: ["space", "mark"] },
+        { hasKinds: false, dependencies: ["space", "mark"] },
+    ]);
+});
+
 test("roundtrip write modes", () => {
     // describe a type with a field written once and a stamped field, and declare it again
     const card = defineObject(

@@ -1586,7 +1586,7 @@ export class MethodCall<
 
             // require each narrowed field to refer to a type the host takes for the kind
             const given = typeof kind === "string" ? kind : undefined;
-            const added = given === undefined ? undefined : attachment.kinds[given]?.types;
+            const added = given === undefined ? undefined : attachment.kinds?.[given]?.types;
             for (const name of new Set(Object.keys({ ...attachment.types, ...added }))) {
                 const reference = this.referenced(name);
                 const types = present(
