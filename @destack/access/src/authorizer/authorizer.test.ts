@@ -2362,7 +2362,7 @@ test("permit contained principals", async () => {
         subject = principal.installation.reference(scope, "app"),
         name = "reside",
     ) => {
-        const groups = await Access.contained(snapshot, subject, authorizer);
+        const groups = await vouched(snapshot, subject);
         const caller = AccessContext.of({ ...Caller.of(subject), groups }, 1000);
         const isScope = target.type === realm.name || target.type === district.name;
         const holder = isScope ? target.id : target.scope;
@@ -2529,7 +2529,7 @@ test("contain space principals", async () => {
     const permits = async (scope: string) => {
         // place the installation in the scopes its universe vouches
         const installation = principal.installation.reference(scope, "app");
-        const groups = await Access.contained(snapshot, installation, authorizer);
+        const groups = await vouched(snapshot, installation);
         const caller = AccessContext.of({ ...Caller.of(installation), groups }, 1000);
         const resolved = await authorizer.resolve(snapshot, "universe", caller);
         const asked = { ...target, name: "contact" };
@@ -2607,6 +2607,63 @@ test("contain global scope principals", async () => {
 
     // allow the home itself, and refuse another home
     expect([await permits("own"), await permits("other")]).toEqual([true, false]);
+});
+
+test("belong to a global scope's permission set under its universe reference", async () => {
+    // keep homes in a realm, and memos a home's managers read
+    const home = new Policy(module4.package, {
+        name: "home",
+        relations: { keeper: { subjects: [principal.user] } },
+        permissions: { manage: relation("keeper") },
+        scope: true,
+        isGlobal: true,
+    });
+    const memo = new Policy(module4.package, {
+        name: "memo",
+        relations: { reviewer: { subjects: [home.members("manage")] } },
+        permissions: { read: relation("reviewer") },
+        reserved: ["read"],
+    });
+    const mapping = { id: "id", scope: "scope", attributes: {}, relations: {} };
+    const authorizer = new Authorizer(
+        [realm, home, memo],
+        [
+            { ...mapping, policy: realm, table: accountTable },
+            { ...mapping, policy: home, table: placeTable },
+            { ...mapping, policy: memo, table: groupTable },
+        ],
+    );
+    await using simulation = testSimulation();
+    const environment = simulation.environment("access");
+    const opened = await TestDatabase.create([...fixtureDatabase.tables, placeTable], {
+        environment,
+        isMigrated: true,
+    });
+    onTestFinished(() => opened.close());
+    const { database } = opened;
+    const access = new TestAccess(database, environment);
+    await access.replicateScope(realm.reference("universe", "near"), realm);
+    await access.replicateScope(home.reference("near", "own"), home);
+    await database.insert(placeTable).values({ id: "own", scope: "near" });
+    await database.insert(groupTable).values({ id: "memo", scope: "own" });
+
+    // let alice keep the home, and its managers review the memo by the home's universe reference
+    const target = memo.reference("own", "memo");
+    const alice = principal.user.reference("universe", "alice");
+    await access.replicateRelationship(home.reference("near", "own"), "keeper", alice, 0);
+    const managers = { ...home.reference("universe", "own"), relation: "manage" };
+    await access.replicateRelationship(target, "reviewer", managers, 0);
+
+    // allow alice as a manager, and refuse bob
+    const snapshot = database.snapshot();
+    const reads = async (id: string) => {
+        const caller = Caller.of(principal.user.reference("universe", id));
+        const resolved = await authorizer.resolve(snapshot, "own", AccessContext.of(caller, 1000));
+        const asked = { ...target, name: "read" };
+
+        return (await authorizer.check(snapshot, asked, target, resolved)).isAllowed;
+    };
+    expect([await reads("alice"), await reads("bob")]).toEqual([true, false]);
 });
 
 test("own a principal's scope, leaving reserved permissions to the universe", async () => {
@@ -4705,3 +4762,12 @@ test("decide a nested type's permission across a scope", async () => {
 
     expect(decision).toEqual({ isAllowed: false });
 });
+
+/** List the containment sets a principal's universe vouches: one per scope enclosing it. */
+async function vouched(snapshot: Snapshot, subject: Subject): Promise<Subject[]> {
+    const chain = await Scope.chain(snapshot, subject.scope);
+
+    return chain
+        .filter(({ object }) => object.id !== Scope.universe.id)
+        .map(({ object }) => ({ ...object, relation: "contained" }));
+}

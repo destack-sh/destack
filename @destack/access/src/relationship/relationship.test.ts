@@ -373,6 +373,59 @@ test("keep required relationships", async () => {
     });
 });
 
+test("refuse relating to another's object under one's own scope", async () => {
+    // let alice own account-1 and bob account-2, each its root
+    const fixture = await openDatabase();
+    onTestFinished(() => fixture.close());
+    const { database, environment, alice, bob } = fixture;
+    const authorizer = new Authorizer(policies, homeMappings, { partition: Scope.universe.id });
+    const as = <Value>(
+        caller: AccessContext,
+        call: (authorization: Authorization) => Promise<Value>,
+    ) => Authorization.run(authorizer, database, () => caller, environment, call);
+    const accounts = [
+        [account.reference("universe", "account-1"), alice],
+        [account.reference("universe", "account-2"), bob],
+    ] as const;
+    for (const [object, caller] of accounts) {
+        await database.insert(accountTable).values({ id: object.id, scope: "universe" });
+        await as(caller, (authorization) =>
+            authorization.create(object, {
+                relationships: [{ relation: "root", subject: caller.subject }],
+            }),
+        );
+    }
+
+    // name alice's account inside bob's, which bob may not relate to in either way
+    const stepped = {
+        ...bob,
+        credential: {
+            ...sessionCredential("bob", bob.now),
+            assurance: { level: 2, authenticatedAt: bob.now },
+        },
+    };
+    const root = (scope: string, id: string) =>
+        as(stepped, (authorization) =>
+            Relationship.grant(
+                {
+                    object: account.reference(scope, id),
+                    relation: "root",
+                    subject: principal.user.reference("universe", "carol"),
+                },
+                authorization,
+            ),
+        );
+    const own = await root("universe", "account-2");
+    const refused = [
+        await refusal(root("account-2", "account-1")),
+        await refusal(root("universe", "account-1")),
+    ];
+    expect([own.object.id, refused]).toEqual([
+        "account-2",
+        [denial("account-2/account-1"), denial("universe/account-1")],
+    ]);
+});
+
 test("replace a subject's relationships", async () => {
     // open the fixture, where bob edits node b
     const fixture = await openFixture();
@@ -544,4 +597,13 @@ function carolEditing(id: string): RelationshipRequest {
         relation: "editor",
         subject: principal.user.reference("universe", "carol"),
     };
+}
+
+/** Write the refusal of bob administering an account. */
+function denial(object: string): string[] {
+    return [
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        `permission 'account.administer' is forbidden: user 'universe/bob' cannot administer account '${object}'`,
+    ];
 }

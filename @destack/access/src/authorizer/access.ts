@@ -456,7 +456,10 @@ export class Access {
         snapshot: Snapshot,
         subjects: readonly Subject[],
         context: ConditionContext,
-        authorizer: Pick<AccessSchema, "fields" | "memberships" | "implied" | "enclosed" | "sets">,
+        authorizer: Pick<
+            AccessSchema,
+            "fields" | "memberships" | "implied" | "enclosed" | "sets" | "find"
+        >,
         chain: readonly ObjectReference[],
     ): Promise<{
         readonly subjects: Subject[];
@@ -536,27 +539,6 @@ export class Access {
         };
     }
 
-    /** List the containment sets of a principal. */
-    static async contained(
-        snapshot: Snapshot,
-        subject: Subject,
-        authorizer: Pick<Authorizer, "schema">,
-    ): Promise<Subject[]> {
-        // skip a global principal
-        if (subject.scope === Scope.universe.id) {
-            return [];
-        }
-
-        // read the chain above the principal's scope
-        const chain = await Scope.chain(snapshot, subject.scope);
-
-        return Access.#contained(
-            [subject],
-            chain.map((link) => link.object),
-            authorizer,
-        );
-    }
-
     /** List the containment sets of the principals' scopes. */
     static #contained(
         subjects: readonly Subject[],
@@ -582,12 +564,9 @@ export class Access {
                 sets.push({ ...subject, relation: CONTAINED });
             }
 
-            // list each enclosing scope's set, a global principal's also under its universe reference
+            // list each enclosing scope's set
             for (const scope of enclosing.filter((each) => each.id !== Scope.universe.id)) {
                 sets.push({ ...scope, relation: CONTAINED });
-                if (authorizer.schema.policy(scope).definition.isGlobal === true) {
-                    sets.push({ ...scope, scope: Scope.universe.id, relation: CONTAINED });
-                }
             }
         }
 
@@ -598,7 +577,7 @@ export class Access {
     static #expand(
         subjects: readonly Subject[],
         expanded: Map<string, Subject>,
-        authorizer: Pick<AccessSchema, "enclosed">,
+        authorizer: Pick<AccessSchema, "enclosed" | "find">,
         chain: readonly ObjectReference[],
     ): Subject[] {
         // walk the subjects and their sets in order
@@ -612,6 +591,12 @@ export class Access {
             }
             expanded.set(key, subject);
             added.push(subject);
+
+            // queue a global principal's set under its universe reference too, as relationships name it
+            const isGlobal = authorizer.find(subject)?.definition.isGlobal === true;
+            if (subject.relation !== undefined && isGlobal) {
+                pending.push({ ...subject, scope: Scope.universe.id });
+            }
 
             // queue its sets on the enclosed scopes of the chain
             const enclosed =
