@@ -1,7 +1,7 @@
 import { AccessContext, Caller, type GrantPermission, principal } from "@destack/access";
 import { Table } from "@destack/db";
 import { t } from "@destack/locale";
-import { present } from "@destack/schema";
+import { canonicalize, present } from "@destack/schema";
 import { RequestId, Scope, type Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { approval, type Approval, grantRequest, role } from "../index.ts";
@@ -97,11 +97,16 @@ function call(fixture: TestApproval, caller: AccessContext, entry: ReturnType<ty
     });
 }
 
-/** Run the world until the space follows a lapsing grant entry. */
-async function follow(fixture: TestApproval, delegator: Subject, delegate: Subject) {
+/** Run the world until the space follows an approved entry of the grant, which has no end. */
+async function follow(
+    fixture: TestApproval,
+    delegator: Subject,
+    delegate: Subject,
+    approved: GrantPermission,
+) {
     await fixture.when(async () =>
         (await fixture.acting(delegator, delegate)).permissions.some(
-            (entry) => entry.until !== undefined,
+            ({ assurance: _assurance, ...entry }) => canonicalize(entry) === canonicalize(approved),
         ),
     );
 }
@@ -133,7 +138,7 @@ test("grant an agent's ask once approved", async () => {
     const state = await stateOf(fixture, fixture.universal, request);
 
     // publish through the approved grant
-    await follow(fixture, alice, agent);
+    await follow(fixture, alice, agent, publish);
     await call(fixture, await fixture.acting(alice, agent), publishing);
     expect([denial, state, await title(fixture)]).toEqual([
         [
@@ -228,7 +233,7 @@ test("grant at the approvers' sign-in", async () => {
     const state = await stateOf(fixture, fixture.universal, request);
 
     // archive through the grant with her sign-in
-    await follow(fixture, alice, agent);
+    await follow(fixture, alice, agent, archive);
     await call(fixture, await fixture.acting(alice, agent), archiving);
     const lowAssurance = [
         "UNAUTHORIZED",

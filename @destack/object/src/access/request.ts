@@ -24,9 +24,6 @@ import { defineObject } from "../object/object.ts";
 import { nested, presentable } from "../trait/index.ts";
 import { grant } from "./grant.ts";
 
-/** How long approved permissions last: eight hours, a common longest privileged activation. */
-const APPROVED_MILLISECONDS = 8 * 60 * 60 * 1000;
-
 /** The grant request type's name. */
 const GRANT_REQUEST = "grant-request";
 
@@ -251,11 +248,9 @@ export class GrantRequest {
                       authenticatedAt: Math.min(...signIns.map((each) => each.authenticatedAt)),
                   };
 
-        // lapse each permission after the approved window
-        const until = context.now + APPROVED_MILLISECONDS;
+        // give each permission as asked, until revoked unless it asks for an end
         const permissions = this.row.permissions.map((entry) => ({
             ...entry,
-            until,
             ...(this.row.stepUp === null || assurance === undefined ? {} : { assurance }),
         }));
 
