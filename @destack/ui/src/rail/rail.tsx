@@ -90,6 +90,12 @@ const TILE_CLEAR = `inset 0 0 0 ${size[3]} transparent`;
 /** The layer over a tile under the pointer. */
 const TILE_FILL = `inset 0 0 0 ${size[3]} ${color.selected}`;
 
+/** The size of a place's mark on a closed group's tile: two and their gap in 32 of 40 pixels. */
+const GROUP_MARK_SIZE = "14px";
+
+/** A place under a drop that would make a group of both. */
+const JOINING = ":is([data-drop=inside] *)";
+
 /** The edge of a picture on a tile: a dark hairline around it. */
 const TILE_EDGE = `inset 0 0 0 ${stroke.border} ${edges.filled}`;
 
@@ -174,7 +180,9 @@ const styles = style.create({
             default: `${TILE_RING}, ${TILE_CLEAR}`,
             ":hover": { default: null, [media.hover]: `${TILE_RING}, ${TILE_FILL}` },
         },
-        transitionProperty: "background-color, box-shadow, color",
+        // shrink as another place lands on it, making a group of both
+        scale: { default: null, [JOINING]: 0.7 },
+        transitionProperty: "background-color, box-shadow, color, scale",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
         [icons.size]: `calc(${size[3]} * ${FACE_SHARE})`,
@@ -331,17 +339,40 @@ const styles = style.create({
         gap: GAP,
     },
     // tint the ground in the group's color while open, its corners around its tiles'
-    open: (tint: string) => ({
-        backgroundColor: `color-mix(in oklab, ${tint} 50%, transparent)`,
-        "--destack-surface-ground": `color-mix(in oklab, ${tint} 50%, ${color.sidebar})`,
+    open: (solid: string) => ({
+        backgroundColor: `color-mix(in oklab, ${solid} 22%, transparent)`,
+        "--destack-surface-ground": `color-mix(in oklab, ${solid} 22%, ${color.sidebar})`,
         borderRadius: `calc(${radius[5]} + ${space[1]})`,
         marginInline: `calc(-1 * ${space[1]})`,
         padding: space[1],
     }),
-    // draw an open group's folder in its color
+    // head an open group with its folder alone, lower than a place
     folder: (solid: string) => ({
+        [plate.ground]: "transparent",
+        [plate.ring]: "transparent",
+        height: size[2],
         color: solid,
     }),
+    // stand the marks of a closed group's places in two rows of two
+    marks: {
+        display: "grid",
+        gridTemplateColumns: `repeat(2, ${GROUP_MARK_SIZE})`,
+        gridAutoRows: GROUP_MARK_SIZE,
+        gap: stroke.ring,
+        inlineSize: "100%",
+        blockSize: "100%",
+        justifyContent: "center",
+        alignContent: "center",
+    },
+    mark: {
+        display: "grid",
+        placeItems: "center",
+        overflow: "hidden",
+        borderRadius: radius[2],
+        backgroundColor: plate.ground,
+        color: plate.glyph,
+        [icons.size]: "9px",
+    },
     // stand a list's places in a column, as far apart as the rail's
     list: {
         display: "flex",
@@ -349,12 +380,10 @@ const styles = style.create({
         alignItems: "center",
         gap: GAP,
     },
-    // fill a closed group's square with its color, as a space's mark is
-    closed: (background: string, foreground: string) => ({
-        borderRadius: radius[5],
-        backgroundColor: background,
-        boxShadow: "none",
-        color: foreground,
+    // tint a closed group's tile in its color, behind the marks of its places
+    closed: (solid: string) => ({
+        [plate.ground]: `color-mix(in oklab, ${solid} 22%, ${color.sidebar})`,
+        [plate.ring]: "transparent",
     }),
     // fold a group's places while it is closed
     folded: {
@@ -590,7 +619,7 @@ export function RailGroup(properties: RailGroupProperties): JSX.Element {
                 rest,
                 () => [
                     styles.group,
-                    properties.isOpen && styles.open(swatches[properties.color].tint),
+                    properties.isOpen && styles.open(swatches[properties.color].solid),
                     properties.xstyle,
                 ],
                 {
@@ -603,22 +632,45 @@ export function RailGroup(properties: RailGroupProperties): JSX.Element {
     );
 }
 
-/** Render the tile that opens and closes a rail's group: its folder, in its color while closed. */
-export function RailGroupTrigger(properties: Omit<RailItemProperties, "children">): JSX.Element {
+/** Render a group's tile: up to four marks of its places while closed, a folder while open. */
+export function RailGroupTrigger(properties: RailItemProperties): JSX.Element {
+    // read the group's color
     const group = useRailGroup();
-    const hue = () => swatches[group.color()];
+    const solid = () => swatches[group.color()].solid;
+    const rest = omit(properties, "children", "count", "unread", "xstyle");
 
     return (
         <RailItem
             aria-expanded={group.isOpen() ? "true" : "false"}
-            {...properties}
+            {...rest}
             count={group.isOpen() ? undefined : properties.count}
             unread={group.isOpen() ? undefined : properties.unread}
-            xstyle={[!group.isOpen() && styles.closed(hue().solid, hue().label), properties.xstyle]}
+            xstyle={[
+                group.isOpen() ? styles.folder(solid()) : styles.closed(solid()),
+                properties.xstyle,
+            ]}
         >
-            <Icon icon="folder" xstyle={group.isOpen() && styles.folder(hue().solid)} />
+            <Show when={!group.isOpen()} fallback={<Icon icon="folder-open" />}>
+                <span aria-hidden="true" {...style.attrs(styles.marks)}>
+                    {properties.children}
+                </span>
+            </Show>
         </RailItem>
     );
+}
+
+/** The properties of a place's mark on its closed group's tile. */
+export type RailGroupMarkProperties = RailElementProperties<HTMLSpanElement> & {
+    /** The color of the place's tile. */
+    readonly color?: SwatchName | undefined;
+};
+
+/** Render a place's mark on its closed group's tile, its tile in small. */
+export function RailGroupMark(properties: RailGroupMarkProperties): JSX.Element {
+    return renderElement("span", "rail-group-mark", omit(properties, "color"), () => [
+        styles.mark,
+        plateFill(properties.color),
+    ]);
 }
 
 /** Render a rail's group's places, folded while the group is closed. */

@@ -21,6 +21,7 @@ import {
     RailFooter,
     RailGroup,
     RailGroupContent,
+    RailGroupMark,
     RailGroupTrigger,
     RailHeader,
     RailItem,
@@ -146,7 +147,17 @@ export const railSpaces = defineScenario({
 
                 {/* A closed group, its apps' marks on its tile */}
                 <RailGroup isOpen={false} color="orange">
-                    <RailGroupTrigger aria-label="Writing" count={1} />
+                    <RailGroupTrigger aria-label="Writing" count={1}>
+                        <RailGroupMark color="orange">
+                            <Icon icon="app/pages" />
+                        </RailGroupMark>
+                        <RailGroupMark color="purple">
+                            <Icon icon="app/piano" />
+                        </RailGroupMark>
+                        <RailGroupMark color="blue">
+                            <Icon icon="app/chat" />
+                        </RailGroupMark>
+                    </RailGroupTrigger>
                     <RailGroupContent>
                         <RailList>
                             <RailItem aria-label="Pages">
