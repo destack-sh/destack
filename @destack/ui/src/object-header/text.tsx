@@ -11,6 +11,7 @@ import {
 } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
+import { space } from "@destack/theme/tokens.stylex";
 import { Subject } from "@destack/sync";
 import {
     createContext,
@@ -64,6 +65,18 @@ const EMBEDDED = schema.looseObject({ object: schema.looseObject({ id: schema.st
 
 /** The most objects a slash offers to embed: half of what an @ offers. */
 const EMBEDS = 4;
+
+/** The styles of an object's text. */
+const styles = style.create({
+    // move the others' carets and the comments with the text as it scrolls
+    root: {
+        position: "relative",
+        display: "flex",
+        flexDirection: "column",
+        gap: space[5],
+        minWidth: 0,
+    },
+});
 
 /** The properties of an object's text. */
 export interface ObjectTextProperties {
@@ -123,82 +136,88 @@ function ObjectTextEditor(properties: ObjectTextProperties): JSX.Element {
         // build an editor per opened buffer
         <Show when={text()} keyed>
             {(buffer) => (
-                <TextEditor text={buffer} kinds={TEXT_EDITOR_BLOCKS} marks={TEXT_EDITOR_MARKS}>
-                    <ObjectTextUploadsProvider object={object} scope={properties.scope} id={id}>
-                        {/* Text and uploads */}
-                        <ObjectTextContent
-                            object={object}
-                            scope={properties.scope}
-                            id={id}
-                            aria-label={locale().capitalize(locale().render(label))}
-                            placeholder={properties.placeholder}
-                            readonly={isReadonly()}
-                            xstyle={properties.xstyle}
-                        />
+                <div data-slot="object-text" {...style.attrs(styles.root)}>
+                    <TextEditor text={buffer} kinds={TEXT_EDITOR_BLOCKS} marks={TEXT_EDITOR_MARKS}>
+                        <ObjectTextUploadsProvider object={object} scope={properties.scope} id={id}>
+                            {/* Text and uploads */}
+                            <ObjectTextContent
+                                object={object}
+                                scope={properties.scope}
+                                id={id}
+                                aria-label={locale().capitalize(locale().render(label))}
+                                placeholder={properties.placeholder}
+                                readonly={isReadonly()}
+                                xstyle={properties.xstyle}
+                            />
 
-                        {/* Menus, bubble and handle */}
-                        <Show when={!isReadonly()}>
-                            <TextEditorMenu
-                                trigger="/"
-                                aria-label={locale().render(t.context("title")`Blocks`)}
-                            >
-                                <TextEditorMenuBlocks />
-
-                                {/* New child, in a type nested in itself */}
-                                <Show
-                                    when={
-                                        object.tree !== undefined &&
-                                        Object.hasOwn(object.methods, "create")
-                                    }
+                            {/* Menus, bubble and handle */}
+                            <Show when={!isReadonly()}>
+                                <TextEditorMenu
+                                    trigger="/"
+                                    aria-label={locale().render(t.context("title")`Blocks`)}
                                 >
-                                    <ObjectTextChild
-                                        object={object}
-                                        scope={properties.scope}
-                                        id={id}
-                                    />
-                                </Show>
+                                    <TextEditorMenuBlocks />
 
-                                {/* Files, in a type that takes them */}
-                                <Show when={object.attaches(file)}>
-                                    <ObjectTextMedia />
-                                </Show>
+                                    {/* New child, in a type nested in itself */}
+                                    <Show
+                                        when={
+                                            object.tree !== undefined &&
+                                            Object.hasOwn(object.methods, "create")
+                                        }
+                                    >
+                                        <ObjectTextChild
+                                            object={object}
+                                            scope={properties.scope}
+                                            id={id}
+                                        />
+                                    </Show>
 
-                                {/* Objects the search finds, to embed */}
-                                <ObjectTextEmbeds id={id} />
-                            </TextEditorMenu>
-                            <ObjectMentionMenu object={object} scope={properties.scope} id={id} />
-                            <TextEditorGlyphMenu />
-                            <TextEditorBubble>
-                                <TextEditorBubbleActions />
+                                    {/* Files, in a type that takes them */}
+                                    <Show when={object.attaches(file)}>
+                                        <ObjectTextMedia />
+                                    </Show>
 
-                                {/* Comment, in a type that takes comments */}
-                                <Show when={object.attaches(comment)}>
-                                    <ToolbarSeparator />
-                                    <ObjectTextCommentButton />
-                                </Show>
-                            </TextEditorBubble>
-
-                            {/* Threads on the text, in a type that takes comments */}
-                            <Show when={object.attaches(comment)}>
-                                <ObjectTextComments
+                                    {/* Objects the search finds, to embed */}
+                                    <ObjectTextEmbeds id={id} />
+                                </TextEditorMenu>
+                                <ObjectMentionMenu
                                     object={object}
                                     scope={properties.scope}
                                     id={id}
+                                />
+                                <TextEditorGlyphMenu />
+                                <TextEditorBubble>
+                                    <TextEditorBubbleActions />
+
+                                    {/* Comment, in a type that takes comments */}
+                                    <Show when={object.attaches(comment)}>
+                                        <ToolbarSeparator />
+                                        <ObjectTextCommentButton />
+                                    </Show>
+                                </TextEditorBubble>
+
+                                {/* Threads on the text, in a type that takes comments */}
+                                <Show when={object.attaches(comment)}>
+                                    <ObjectTextComments
+                                        object={object}
+                                        scope={properties.scope}
+                                        id={id}
+                                        field={field}
+                                    />
+                                </Show>
+                                <TextEditorHandle />
+                            </Show>
+
+                            {/* Others' carets, in a type that takes presences */}
+                            <Show when={isPresent()}>
+                                <ObjectTextPresence
+                                    reference={object.reference(properties.scope, id)}
                                     field={field}
                                 />
                             </Show>
-                            <TextEditorHandle />
-                        </Show>
-
-                        {/* Others' carets, in a type that takes presences */}
-                        <Show when={isPresent()}>
-                            <ObjectTextPresence
-                                reference={object.reference(properties.scope, id)}
-                                field={field}
-                            />
-                        </Show>
-                    </ObjectTextUploadsProvider>
-                </TextEditor>
+                        </ObjectTextUploadsProvider>
+                    </TextEditor>
+                </div>
             )}
         </Show>
     );
