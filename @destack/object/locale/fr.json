@@ -1307,6 +1307,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "a désarchivé {$objects}"
         },
+        "3foyzq6ran0k3": {
+            "source": "Could not save a change",
+            "locations": ["src/device/replica.ts"],
+            "translation": "Impossible d’enregistrer une modification"
+        },
         "3fs2lgtpf6m0a": {
             "source": "Date and time",
             "context": "option",

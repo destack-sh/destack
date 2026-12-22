@@ -964,6 +964,60 @@ test("reopen a device with waiting and refused changes of another scope's type",
     });
 });
 
+test("open a device with a refused change of a type nothing describes", async () => {
+    // serve a device of drafts in alice's own scope
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const database = await deviceDatabase({ draft }, environment);
+    const browser = principal.device.reference("universe", Identifier.create("device", world));
+    const serve = async () => {
+        const served: BrowserDevice[] = [];
+        const stop = await deviceWorker({
+            database,
+            objects: { draft },
+            caller: principal.user.reference("universe", alice),
+            device: browser,
+            scope: alice,
+            remote: (scope: string) => connection(alice).at(scope),
+            served: (opened) => served.push(opened),
+            environment,
+        })(() => undefined);
+
+        return { client: nth(served, 0).client, stop };
+    };
+
+    // stop it with a refused change of a notebook, whose type no client declared
+    const first = await serve();
+    await first.stop();
+    const create = notebook.call("create", {
+        id: Identifier.create("notebook", world),
+        name: "Travel",
+        ...notebook.scoped("create", spaceId),
+    });
+    const error = Failure.of(
+        ObjectError.of("DATABASE_UNAVAILABLE", "database 'notes' is unavailable: it is full"),
+    );
+    await database.insert(mutation).values([
+        {
+            id: RequestId.create(environment),
+            origin: "tab",
+            position: 1,
+            calls: [create],
+            state: "rejected",
+            error,
+        },
+    ]);
+
+    // open it again, listing the change with a general title
+    const { client, stop } = await serve();
+    onTestFinished(() => stop());
+    const titles = async () => client.$sync.value.push.refusals.map(({ title }) => title);
+    await expect.poll(titles).toEqual([t`Could not save a change`]);
+});
+
 test("read a principal's type through the device", async () => {
     // serve a device of agents
     const agent = defineObject({

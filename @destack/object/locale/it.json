@@ -1307,6 +1307,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "ha ripristinato {$objects} dall'archivio"
         },
+        "3foyzq6ran0k3": {
+            "source": "Could not save a change",
+            "locations": ["src/device/replica.ts"],
+            "translation": "Impossibile salvare una modifica"
+        },
         "3fs2lgtpf6m0a": {
             "source": "Date and time",
             "context": "option",

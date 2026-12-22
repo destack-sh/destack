@@ -1,3 +1,4 @@
+import { t } from "@destack/locale";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
 import type { ActionInputs } from "../declare/variable.ts";
@@ -912,10 +913,25 @@ export class DeviceReplica<
                 pool.objects.has(key) ? [] : [description],
             ),
         );
-        const types = lacking.map((key) =>
-            present(pool.objects.get(key), `the type ${key} of a queued change`),
-        );
-        await this.#serve(DeviceReplica.#withReferences(types, pool));
+        const missing: string[] = [];
+        const types: ObjectType[] = [];
+        for (const key of lacking) {
+            const type = pool.objects.get(key);
+            const closure = type && DeviceReplica.#references([type], pool);
+            if (closure === undefined || closure.missing.length > 0) {
+                missing.push(key);
+            } else {
+                types.push(...closure.listed);
+            }
+        }
+        await this.#serve([...new Set(types)]);
+
+        // report the types no earlier client stored whole, whose changes wait for their description
+        if (missing.length > 0) {
+            this.#instruments.log.warn("destack.client.undescribed", {
+                "destack.object.types": missing,
+            });
+        }
     }
 
     /** Declare the runtime types an earlier client declared that stored state still names. */
@@ -1035,26 +1051,46 @@ export class DeviceReplica<
 
     /** List some types with every type they refer to, from a pool that knows them all. */
     static #withReferences(types: readonly ObjectType[], pool: ObjectTypePool): ObjectType[] {
+        // refuse a type the pool lacks
+        const { listed, missing } = DeviceReplica.#references(types, pool);
+        const [first] = missing;
+        if (first !== undefined) {
+            throw new TypeError(`type '${first}' is missing`);
+        }
+
+        return listed;
+    }
+
+    /** Walk some types and every type they refer to: those a pool knows, and the keys it lacks. */
+    static #references(
+        types: readonly ObjectType[],
+        pool: ObjectTypePool,
+    ): { readonly listed: ObjectType[]; readonly missing: string[] } {
         // walk the references each description lists beyond the exported types
         const exported = ObjectTypePool.of([]);
         const listed = new Map<string, ObjectType>();
+        const missing = new Set<string>();
         const pending = [...types];
         for (let type = pending.pop(); type !== undefined; type = pending.pop()) {
             const key = sync.ObjectTypeReference.key(type.typeReference);
-            if (!listed.has(key)) {
-                listed.set(key, type);
-                const references = exported.references(ObjectDescription.of(type));
-                pending.push(
-                    ...references.map((reference) => {
-                        const target = sync.ObjectTypeReference.key(reference);
+            if (listed.has(key)) {
+                continue;
+            }
+            listed.set(key, type);
 
-                        return present(pool.objects.get(target), `the type ${target}`);
-                    }),
-                );
+            // take each type it refers to
+            for (const reference of exported.references(ObjectDescription.of(type))) {
+                const target = sync.ObjectTypeReference.key(reference);
+                const referenced = pool.objects.get(target);
+                if (referenced === undefined) {
+                    missing.add(target);
+                } else {
+                    pending.push(referenced);
+                }
             }
         }
 
-        return [...listed.values()];
+        return { listed: [...listed.values()], missing: [...missing] };
     }
 
     /** Read the named queries of a replica's parameters, none for a publication without them. */
@@ -2477,9 +2513,13 @@ export class DeviceReplica<
     #title(refusal: sync.Refusal): ObjectRefusal {
         // find the leading call's type among the store's
         const call = present(refusal.calls[0], `the leading call of refusal '${refusal.id}'`);
-        const type = present(this.$store.typeOf(call), `the type ${call.type.type}`);
+        const type = this.$store.typeOf(call);
+        const title =
+            type === undefined
+                ? t`Could not save a change`
+                : type.message(call.method, "failure", type.amount(1));
 
-        return { ...refusal, title: type.message(call.method, "failure", type.amount(1)) };
+        return { ...refusal, title };
     }
 
     /** Count a followed query as pending until the store has it whole or it closes. */
