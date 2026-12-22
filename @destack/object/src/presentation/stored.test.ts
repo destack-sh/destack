@@ -13,7 +13,7 @@ const viewsPackage = definePackage({
     objects: Object.values(objectPackage.objects),
 });
 
-test("save and read a layout", async () => {
+test("save, read and change a layout", async () => {
     // serve alice's space with its saved layouts
     const objects = await TestObjectStore.open({
         packages: [viewsPackage],
@@ -42,8 +42,18 @@ test("save and read a layout", async () => {
         }),
     );
 
+    // refuse to drop the board's groups alone, then turn it into a table without them
+    const change = { ...request(), id: saved.id };
+    const dropped = await refusal(client.layout.update({ ...change, layout: { groupBy: null } }));
+    const table = await client.layout.update({
+        ...change,
+        layout: { display: { kind: "table" }, groupBy: null },
+    });
+
     expect({
         layout: { name: saved.name, title: saved.title, ...saved.layout },
+        table: table.layout,
+        dropped,
         ungrouped,
     }).toEqual({
         layout: {
@@ -52,6 +62,12 @@ test("save and read a layout", async () => {
             display: { kind: "board" },
             groupBy: ["status"],
         },
+        table: { display: { kind: "table" } },
+        dropped: [
+            "BAD_REQUEST",
+            "LAYOUT_INVALID",
+            "layout 'by-status' is invalid: a board layout must group its objects by a field",
+        ],
         ungrouped: [
             "BAD_REQUEST",
             "LAYOUT_INVALID",
