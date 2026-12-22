@@ -200,6 +200,7 @@ function connect(
             "app.set": (shown) => void called.apps.push(shown),
             "appearance.set": () => undefined,
             "appearance.fail": () => undefined,
+            "sync.retry": () => null,
             "sync.dismiss": ({ id }) => {
                 called.dismissed.push(id);
 
@@ -246,7 +247,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("status.show", item);
     app.channel.notify("sync.set", {
         connection: OFFLINE,
-        push: { waiting: [WAITING], refusals: [] },
+        push: { waiting: [WAITING], refusals: [], failing: null },
         pull: { isPending: false },
     });
     app.channel.notify("size.set", { height: 480 });
@@ -256,7 +257,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("focus.leave", { direction: "forward" });
     other.channel.notify("sync.set", {
         connection: ObjectConnectionState.online,
-        push: { waiting: [], refusals: [] },
+        push: { waiting: [], refusals: [], failing: null },
         pull: { isPending: false },
     });
     await frame.dismiss(REFUSED);
@@ -282,7 +283,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             items: [item],
             sync: {
                 connection: OFFLINE,
-                push: { waiting: [WAITING], refusals: [] },
+                push: { waiting: [WAITING], refusals: [], failing: null },
                 pull: { isPending: false },
             },
             size: 480,
@@ -701,7 +702,7 @@ test("join a framed app's sync with its view's once, and dismiss its refusal in 
     const panelApp = connect(panel.element.contentWindow, APP_ORIGIN, panel.closing.signal);
     const told = {
         connection: OFFLINE,
-        push: { waiting: [WAITING], refusals: [refusal] },
+        push: { waiting: [WAITING], refusals: [refusal], failing: null },
         pull: { isPending: true },
     };
     app.channel.notify("sync.set", told);

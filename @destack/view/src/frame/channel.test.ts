@@ -87,6 +87,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "menu.command": () => "",
             "lifecycle.set": ignore,
             "header.set": ignore,
+            "sync.retry": () => null,
             "sync.dismiss": ({ id }) => {
                 dismissed.push(id);
 
@@ -105,7 +106,7 @@ test("notify and request across a frame's channel", async () => {
     const { shell, frame, synced, dismissed } = openPair((action) => void ran.push(action));
     frame.notify("sync.set", {
         connection: OFFLINE,
-        push: { waiting: [WAITING], refusals: [] },
+        push: { waiting: [WAITING], refusals: [], failing: null },
         pull: { isPending: false },
     });
     const answer = await shell.request("action.run", { action: GO_TO_LINE, input: {} });
@@ -117,7 +118,7 @@ test("notify and request across a frame's channel", async () => {
         synced: [
             {
                 connection: OFFLINE,
-                push: { waiting: [WAITING], refusals: [] },
+                push: { waiting: [WAITING], refusals: [], failing: null },
                 pull: { isPending: false },
             },
         ],
@@ -150,7 +151,7 @@ test("refuse a notification sent as a request, and a request sent as a notificat
     expect(() =>
         frame.request("sync.set", {
             connection: ObjectConnectionState.online,
-            push: { waiting: [], refusals: [] },
+            push: { waiting: [], refusals: [], failing: null },
             pull: { isPending: false },
         }),
     ).toThrow(new TypeError("method 'sync.set' is invalid: it does not answer, so notify it"));

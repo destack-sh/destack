@@ -25,6 +25,20 @@ export const StatusTone = schema.enum(["default", "warning", "danger"]);
 /** How much a status asks for attention. */
 export type StatusTone = schema.Infer<typeof StatusTone>;
 
+/** A button of a status's row: its text, and the action it runs. */
+export const StatusAction = schema.object({
+    /** The button's text, in the person's language. */
+    title: schema.string().min(1),
+    /** The action. */
+    action: DeclarationReference,
+    /** The input values it runs with, none for an action that asks for none. */
+    input: schema.jsonObject().exactOptional(),
+    /** Whether it removes something, which marks its button. */
+    isDestructive: schema.boolean().exactOptional(),
+});
+/** A button of a status's row. */
+export type StatusAction = schema.Infer<typeof StatusAction>;
+
 /** One row of a status's panel, such as one running workflow. */
 export const StatusRow = schema.object({
     /** What it shows, in the person's language. */
@@ -43,6 +57,8 @@ export const StatusRow = schema.object({
     dismiss: DeclarationReference.exactOptional(),
     /** The input values that action runs with, none for an action that asks for none. */
     input: schema.jsonObject().exactOptional(),
+    /** What a person can do about it, each a button, none for a row that only tells. */
+    actions: schema.array(StatusAction).min(1).exactOptional(),
 });
 /** One row of a status's panel. */
 export type StatusRow = schema.Infer<typeof StatusRow>;

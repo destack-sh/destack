@@ -15,7 +15,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 32, oldest: 32 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 33, oldest: 33 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -214,6 +214,8 @@ export const FrameSync = ObjectSync.extend({
         waiting: schema.array(schema.uuidv7()),
         /** The changes their homes refused, until dismissed. */
         refusals: schema.array(FrameRefusal),
+        /** The change whose pushes keep failing, which the later ones wait for, null for none. */
+        failing: FrameRefusal.nullable(),
     }),
 });
 /** A frame's sync. */
@@ -315,10 +317,16 @@ export const FRAME_METHODS = {
         }),
         result: schema.string(),
     }),
-    /** Remove a refused change of the app once its person dismisses it. */
+    /** Remove a refused or a failing change of the app once its person dismisses it. */
     "sync.dismiss": FrameMethod.define({
         from: "shell",
         parameters: schema.object({ id: schema.string() }),
+        result: schema.null(),
+    }),
+    /** Push a failing change of the app again at once. */
+    "sync.retry": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({}),
         result: schema.null(),
     }),
 
