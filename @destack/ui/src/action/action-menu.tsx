@@ -139,12 +139,16 @@ export function MenuEntryList(properties: {
     const groups = createMemo(() => {
         const byGroup = Map.groupBy(listed().shown, (entry) => groupOf(entry));
 
-        return [...byGroup].toSorted(([one], [other]) => one - other);
+        return MENU_GROUPS.flatMap((name) => {
+            const entries = byGroup.get(name);
+
+            return entries === undefined ? [] : [{ name, entries }];
+        });
     });
     const grouped = (isRemoval: boolean) => (
         <For
-            each={groups().filter(([place]) => (place === REMOVAL) === isRemoval)}
-            keyed={([place]) => place}
+            each={groups().filter(({ name }) => (name === "remove") === isRemoval)}
+            keyed={({ name }) => name}
         >
             {(group, index) => (
                 <>
@@ -152,7 +156,7 @@ export function MenuEntryList(properties: {
                         <MenuSeparator />
                     </Show>
                     <For
-                        each={group()[1]}
+                        each={group().entries}
                         keyed={(entry) => DeclarationReference.key(entry.action)}
                     >
                         {(entry) => <MenuEntryItem entry={entry()} source={source} />}
@@ -245,11 +249,11 @@ function select(
     }
 }
 
-/** The place of the group of the rest, which a long menu folds. */
-const REST = 2;
+/** The groups of a menu's entries in its order: open and star, set, the rest, and remove. */
+const MENU_GROUPS = ["open", "set", "rest", "remove"] as const;
 
-/** The place of the group of what removes, the last in a menu. */
-const REMOVAL = 3;
+/** A group of a menu's entries. */
+type MenuGroup = (typeof MENU_GROUPS)[number];
 
 /** The actions of the first group in a menu, which open an object or star it. */
 const OPENING: ReadonlySet<string> = new Set(
@@ -258,27 +262,27 @@ const OPENING: ReadonlySet<string> = new Set(
 
 /** Report whether a long menu lists an entry itself: with keys, or outside the rest. */
 function isMain(entry: MenuEntry): boolean {
-    return entry.shortcut !== null || groupOf(entry) !== REST;
+    return entry.shortcut !== null || groupOf(entry) !== "rest";
 }
 
-/** Read the place of an entry's group in a menu: open, set, the rest, and remove. */
-function groupOf(entry: MenuEntry): number {
+/** Read the group of an entry in a menu. */
+function groupOf(entry: MenuEntry): MenuGroup {
     // open and star first
     const { kind } = entry.state;
     if (OPENING.has(DeclarationReference.key(entry.action))) {
-        return 0;
+        return "open";
     }
     // remove last
     else if (entry.isRemoval) {
-        return REMOVAL;
+        return "remove";
     }
     // put what sets a property a person picks or enters before the rest
     else if (kind === "pick" || kind === "enter") {
-        return 1;
+        return "set";
     }
     // the rest
     else {
-        return REST;
+        return "rest";
     }
 }
 
