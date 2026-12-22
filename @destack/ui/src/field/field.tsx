@@ -249,24 +249,27 @@ const sizes = {
     }),
     sm: style.create({
         field: { gap: space[1] },
-        set: { gap: space[2] },
+        set: { gap: space[1] },
         legend: { marginBottom: space[1], minHeight: size[2] },
         // give a label beside its control the control's height, so their text lines up
-        label: { display: "flex", alignItems: "center", minHeight: size[2] },
+        label: { display: "flex", alignItems: "center", minHeight: size[1] },
         // line labels and controls up in two columns, as a property sheet
         across: {
             display: "grid",
             gridTemplateColumns: sheet.columns,
             columnGap: space[3],
         },
-        // set fields further apart than a label from its control, so each pair reads as one
-        group: { rowGap: space[3], columnGap: space[1] },
+        // set the rows as close as a property sheet's
+        group: { rowGap: space[1], columnGap: space[1] },
         columns: { gap: space[1] },
     }),
 } as const;
 
-/** The text style of a label at each size, the label's own where none is given. */
-const labels = { default: null, sm: text.xs } as const;
+/** The look of a label beside its value in a dense panel, quieter than the value. */
+const denseLabel = style.create({ quiet: { color: color.mutedForeground } });
+
+/** The look of a label at each size, the label's own where none is given. */
+const labels = { default: null, sm: [text.xs, denseLabel.quiet] } as const;
 
 /** The grid of a group of fields by its most equal columns, fewer where a column is too narrow. */
 const grids = style.create({

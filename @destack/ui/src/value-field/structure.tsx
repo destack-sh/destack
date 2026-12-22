@@ -6,6 +6,7 @@ import { FieldGroup } from "../field/field.tsx";
 import { ValueSet } from "./group.tsx";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { ValueLine } from "./line.tsx";
+import { useSchemaInputs } from "./inputs.tsx";
 import { useFieldSize, useFieldState } from "../field/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { ChoiceInput, keyOf, type Mixed, SEGMENTS } from "./input.tsx";
@@ -216,12 +217,20 @@ interface MemberProperties {
 
 /** Render a member's input under its label. */
 function MemberInput(properties: MemberProperties): JSX.Element {
+    // head members of its own by its label in a dense panel, and set other tall inputs below it
     const locale = useLocale();
+    const inputs = useSchemaInputs();
+    const isDense = useFieldSize() === "sm";
+    const isMembers = () =>
+        properties.member.type.kind === "struct" || properties.member.type.kind === "variant";
+    const isTall = () => inputs.placement(properties.member.type) !== "inline";
 
     return (
         <ValueField<JsonValue | undefined>
             label={properties.member.title(locale())}
             icon={properties.member.icon}
+            layout={isDense && isMembers() ? "fieldset" : "control"}
+            orientation={isDense && !isTall() ? "horizontal" : "vertical"}
             value={properties.value[properties.member.name] ?? undefined}
             mixed={memberOf(properties.mixed, properties.member.name)}
             inherited={properties.member.default}

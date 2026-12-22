@@ -44,7 +44,8 @@ const styles = style.create({
         display: "grid",
         gridTemplateColumns: `repeat(${String(columns)}, ${size[1]})`,
         justifyContent: "space-between",
-        rowGap: space[2],
+        rowGap: space[1],
+        paddingBlock: space[1],
     }),
     // draw a choice as a round swatch of its color, ringed while chosen
     swatch: {

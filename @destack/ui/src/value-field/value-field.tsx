@@ -175,11 +175,11 @@ export interface ValueFieldProperties<Value> {
     readonly label?: string | undefined;
     /** What it is called where no label shows, such as a part of another value. */
     readonly "aria-label"?: string | undefined;
-    /** The icon beside the label, none for none. */
+    /** The icon beside the label, or inside the input in a dense panel, none for none. */
     readonly icon?: IconName | undefined;
     /** One sentence on what it takes, below the field, or on its label in a dense panel. */
     readonly description?: string | undefined;
-    /** Whether the label sits above the field or beside it, above by default. */
+    /** Whether the label sits above the field or beside it, by the size of fields by default. */
     readonly orientation?: FieldOrientation | undefined;
     /** How the input lays out, one control by default. */
     readonly layout?: ValueLayout | undefined;
@@ -270,12 +270,17 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
                 }
             >
                 {/* A control under its label, or beside it */}
-                <Field data-state={state()} orientation={properties.orientation ?? "vertical"}>
+                <Field
+                    data-state={state()}
+                    orientation={
+                        properties.orientation ?? (fieldSize === "sm" ? "horizontal" : "vertical")
+                    }
+                >
                     {/* Label, state and reset */}
                     <FieldHeader>
                         <ValueLabel
                             label={name()}
-                            icon={properties.icon}
+                            icon={fieldSize === "sm" ? undefined : properties.icon}
                             description={fieldSize === "sm" ? properties.description : undefined}
                             state={state()}
                         />
