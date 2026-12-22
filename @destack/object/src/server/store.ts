@@ -6266,8 +6266,9 @@ export class ObjectStore {
             await ObjectStore.#changeContents(object, context.with({ id }), transaction.base);
         }
 
-        // record the relationships the call wrote on the objects they share
-        if (transaction.changes.writes([accessRelationship]) > shareWrites) {
+        // record the relationships the outermost call wrote on the objects they share
+        const isOutermost = options.parentId === undefined;
+        if (isOutermost && transaction.changes.writes([accessRelationship]) > shareWrites) {
             const shareChanges = transaction.changes.changes.filter(
                 (change) =>
                     change.table === accessRelationship && earlierShares?.has(change) !== true,
