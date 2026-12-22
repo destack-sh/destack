@@ -22,12 +22,16 @@ import { present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { NotificationState, type NotificationType } from "../notification/notification.ts";
 import { notice } from "../object/notice.ts";
+import { Recipient } from "../message/recipient.ts";
 import type { Reason } from "../object/subscription.ts";
 import { readApp, readHeading, readPassage, readTitle } from "./notice.ts";
 import type { NotificationServer } from "./server.ts";
 
 /** The comparisons to the time that start holding as it passes. */
 const STARTS: ReadonlySet<string> = new Set(["lt", "lte"]);
+
+/** The whole hours time zones are ahead of UTC, from UTC-12 to UTC+14 in the tz database. */
+const ZONE_HOURS = Array.from({ length: 27 }, (_, index) => index - 12);
 
 /** The identity of an object's row. */
 const ObjectRow = schema.looseObject({
@@ -182,9 +186,15 @@ export function controlState(
             const current =
                 object === undefined
                     ? await view.read(all.table).findFirst({ where: { [by]: { id: key } } })
-                    : await view
-                          .read(object.table)
-                          .findFirst({ where: { AND: [{ id: key }, bind(at, where)] } });
+                    : await view.read(object.table).findFirst({
+                          where: {
+                              AND: [
+                                  { id: key },
+                                  object.lifecycle.where(["live"]),
+                                  bind({ now: at, timeZone: "UTC" }, where),
+                              ],
+                          },
+                      });
 
             // tell the state again in the scope of either
             const row = told ?? current;
@@ -199,7 +209,7 @@ export function controlState(
 
     // tell an object the time brings into the state or out of it
     const turns = object === undefined || where === undefined ? [] : turnsOf(where);
-    const controllers = turns.map(({ turn, name: suffix, when }): Controller => {
+    const controllers = turns.map(({ turn, name: suffix, isDated, when }): Controller => {
         const { table } = present(object, `the object of notification '${name}'`);
 
         return {
@@ -207,7 +217,7 @@ export function controlState(
             table,
             when,
             reconcile: async (found, reconciliation) => {
-                // skip an object already told, or never told
+                // skip an object already told, or never told, a dated one per time zone
                 const originated = await ObjectController.originated(store, notice, found);
                 const context = ObjectController.context(
                     store,
@@ -221,7 +231,9 @@ export function controlState(
                         .snapshot()
                         .read(notice.table)
                         .findFirst({ where: { thread: id, packageId, name } });
-                    if ((told === undefined) === (turn === "start")) {
+                    const isDue =
+                        turn === "end" ? told !== undefined : isDated || told === undefined;
+                    if (isDue) {
                         await context.mutate([
                             notice.call("tell", {
                                 ...notice.in(scope),
@@ -254,7 +266,13 @@ async function readRows(
     // read the ones that count now
     const type = call.requireType(rows.object);
     const found = await call.read(type.table).findMany({
-        where: { AND: [{ [rows.by]: { id } }, bind(call.now, rows.where)] },
+        where: {
+            AND: [
+                { [rows.by]: { id } },
+                type.lifecycle.where(["live"]),
+                bind({ now: call.now, timeZone: "UTC" }, rows.where),
+            ],
+        },
         orderBy: { createdAt: "asc" },
     });
 
@@ -274,7 +292,7 @@ async function readRows(
     });
 }
 
-/** Read an object in a state now, absent once it left or no longer is. */
+/** Read the object of a state, absent once it left or its rows did. */
 async function readObject(
     call: MethodCall,
     state: NotificationState,
@@ -299,18 +317,16 @@ async function readObject(
             : { ...state.object, id };
     const source = ObjectReference.parse(Object.assign({ scope: call.scope }, referred));
 
-    // read it where its type takes notices and its condition holds
+    // read it where its type takes notices
     const type = call.requireType(source);
     const row = type.attaches(notice)
-        ? await call
-              .read(type.table)
-              .findFirst({ where: { AND: [{ id }, bind(call.now, state.where)] } })
+        ? await call.read(type.table).findFirst({ where: { id } })
         : undefined;
 
     return row === undefined ? undefined : { type, row, source };
 }
 
-/** Read the people a state tells who may read its object, each with the rows that count. */
+/** Read the people a state tells now who may read its object, each with the rows that count. */
 async function readRecipients(
     call: MethodCall,
     state: NotificationState,
@@ -355,17 +371,34 @@ async function readRecipients(
         }),
     }));
     const told = counted.filter((each) => state.rows === undefined || each.counted.length > 0);
-    const readable = await Promise.all(
-        told.map(({ person }) => call.permits(person, type.permission("read"), source)),
+
+    // keep those who may read the object, which is in use and in the state in their time zone
+    const { where } = state;
+    const isIn = await Promise.all(
+        told.map(async ({ person }) => {
+            // read the object where it is in the state
+            const { timeZone } = await Recipient.profile(call, person);
+            const condition = {
+                AND: [
+                    { id: source.id },
+                    type.lifecycle.where(["live"]),
+                    bind({ now: call.now, timeZone }, where),
+                ],
+            };
+            const current = await call.read(type.table).findFirst({ where: condition });
+
+            return (
+                current !== undefined &&
+                (await call.permits(person, type.permission("read"), source))
+            );
+        }),
     );
 
-    return told.filter((_, index) => readable[index] === true);
+    return told.filter((_, index) => isIn[index] === true);
 }
 
-/** Bind the times of a state's condition to a time, every row matching without one. */
-function bind(at: number, condition: NotificationState["where"]) {
-    const moment = { now: at, timeZone: "UTC" };
-
+/** Bind the times of a state's condition to a moment, every row matching without one. */
+function bind(moment: Moment, condition: NotificationState["where"]) {
     return condition === undefined
         ? {}
         : Condition.bind(condition, (name) => Moment.read(moment, name));
@@ -394,10 +427,18 @@ function join(comparisons: readonly Pick<Comparison, "field" | "entry">[]): Cont
     return when;
 }
 
+/** Read a time some hours ahead where it compares to a date, as clocks ahead of UTC do. */
+function shifted(time: Now | undefined, hours: number): Now {
+    const now = present(time, "a time");
+
+    return now.scale === "date" ? now.plus({ hours }) : now;
+}
+
 /** List the conditions the time alone brings an object into: a state's start, and each end. */
 function turnsOf(where: JsonCondition): readonly {
     readonly turn: "start" | "end";
     readonly name: string;
+    readonly isDated: boolean;
     readonly when: Controller["when"];
 }[] {
     // split the comparisons to the time into the ones that start the state and the ones that end it
@@ -419,30 +460,35 @@ function turnsOf(where: JsonCondition): readonly {
     );
     const rest = comparisons.filter(({ time }) => time === undefined);
 
+    // follow each time zone where a date starts or ends the state, as the day turns there
+    const isDated = comparisons.some(({ time }) => time?.scale === "date");
+
     // start once every start passed, and end once any end did
-    return [
+    return (isDated ? ZONE_HOURS : [0]).flatMap((hours) => [
         ...(starts.length === 0
             ? []
             : [
                   {
                       turn: "start" as const,
-                      name: "start",
+                      name: `start.${String(hours)}`,
+                      isDated,
                       when: join([
                           ...rest,
                           ...starts.map(({ field, operator, time }) => ({
                               field,
-                              entry: { [operator]: present(time, "a time") },
+                              entry: { [operator]: shifted(time, hours) },
                           })),
                       ]),
                   },
               ]),
         ...ends.map(({ field, operator, time }) => ({
             turn: "end" as const,
-            name: `end.${field}`,
+            name: `end.${field}.${String(hours)}`,
+            isDated,
             when: join([
                 ...rest,
-                { field, entry: { [operator === "gt" ? "lte" : "lt"]: present(time, "a time") } },
+                { field, entry: { [operator === "gt" ? "lte" : "lt"]: shifted(time, hours) } },
             ]),
         })),
-    ];
+    ]);
 }

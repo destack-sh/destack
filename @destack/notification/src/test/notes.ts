@@ -4,6 +4,7 @@ import { now } from "@destack/db";
 import { argument, type Catalog, plural, t } from "@destack/locale";
 import {
     RICH_TEXT,
+    archivable,
     defineAction,
     defineObject,
     definePackage,
@@ -143,6 +144,8 @@ export const draft = defineObject(
             status: field.enum(["open", "done"]).default("open"),
             /** When the draft is due, absent without a deadline. */
             dueAt: field.time().optional(),
+            /** The day the draft is to be sent, absent without one. */
+            sendOn: field.date().optional(),
             /** The folder holding the draft, absent outside one. */
             folder: field.reference(folder).optional(),
         },
@@ -152,11 +155,15 @@ export const draft = defineObject(
                 manage: union(relation("owner"), through("scope", "manage")),
             },
         },
-        traits: [shareable({ isPublic: true }), tracked({ by: "write", session: { minutes: 1 } })],
+        traits: [
+            shareable({ isPublic: true }),
+            tracked({ by: "write", session: { minutes: 1 } }),
+            archivable({ by: "write" }),
+        ],
     },
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title", "folder"] }),
-        update: method.update({ fields: ["title", "assignee", "status", "dueAt"] }),
+        update: method.update({ fields: ["title", "assignee", "status", "dueAt", "sendOn"] }),
     }),
     { package: NOTES },
 );
@@ -485,6 +492,7 @@ export const notifications = [
     draftCreated,
     draftDue,
     draftOverdue,
+    draftUnsent,
     folderOpen,
 ];
 

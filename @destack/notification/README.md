@@ -175,7 +175,7 @@ export interface NotificationStateDefinition<
 ```
 
 A state's `rows` make it while any of them is left, and its notice counts the people who created them.
-A condition may compare a field of the object to `now`, so the time alone starts or ends the state:
+A condition may compare a field of the object to `now`, a date in each person's time zone, so the time alone starts or ends the state:
 
 ```ts excerpt src/test/notes.ts
 export const draftOverdue = defineNotification(
@@ -196,6 +196,7 @@ export const draftOverdue = defineNotification(
 );
 ```
 
+A state tells only of live objects, so archiving a draft ends it.
 Each audience names people, of whom the engine tells the ones who may read the object:
 
 | Audience  | People                                                          |

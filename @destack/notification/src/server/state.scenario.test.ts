@@ -126,3 +126,54 @@ test("tell a folder's owner of others' open drafts", async () => {
         [],
     ]);
 });
+
+test("tell each assignee once the day is over in their time zone", async () => {
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+
+    // give bob and carol a draft each, a third of a day behind UTC and half a day ahead of it
+    const zones = { bob: "America/Los_Angeles", carol: "Pacific/Auckland" } as const;
+    for (const person of ["bob", "carol"] as const) {
+        await fixture.contact(person, { timeZone: zones[person] });
+        const plan = await fixture.call("alice", draft.call("create", { ...scope, title: person }));
+        await fixture.call(
+            "alice",
+            relationship.call("create", {
+                object: draft.reference(scope.spaceId, plan.id),
+                role: Role.EDITOR,
+                subject: fixture.subject(person),
+            }),
+        );
+        const current = await fixture.call("alice", draft.call("get", { ...scope, id: plan.id }));
+        const assignee = fixture.subject(person);
+        await fixture.call(
+            "alice",
+            draft.call("update", { ...draft.target(current), assignee, sendOn: "2026-09-28" }),
+        );
+    }
+
+    // read who hears of it just before and after the day ends in each zone
+    const told = async (at: number) => {
+        await fixture.reach(at);
+        await fixture.simulation.idle();
+
+        return (await fixture.notices())
+            .filter((row) => row.name === "draftUnsent")
+            .map((row) => TITLE_LINE.plain(row.title))
+            .toSorted();
+    };
+    const minute = 60_000;
+    const auckland = Date.UTC(2026, 8, 28, 11);
+    const losAngeles = Date.UTC(2026, 8, 29, 7);
+    expect([
+        await told(auckland - minute),
+        await told(auckland + minute),
+        await told(losAngeles - minute),
+        await told(losAngeles + minute),
+    ]).toEqual([
+        [],
+        ["carol was not sent"],
+        ["carol was not sent"],
+        ["bob was not sent", "carol was not sent"],
+    ]);
+});
