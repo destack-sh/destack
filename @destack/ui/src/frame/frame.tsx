@@ -17,6 +17,7 @@ import {
     useActions,
     useContext,
     useEnvironment,
+    useFavoriteToggle,
     useLink,
     useRouteObjects,
     useLocale,
@@ -156,6 +157,9 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
         enter: (reference) => link.enter(reference),
         show: (location, placement) => link.show(location, placement),
     };
+
+    // star the object a person is on, on a page and in its panels alike
+    useFavoriteToggle(untrack(() => properties.view));
 
     return (
         <ViewStateRoot>
