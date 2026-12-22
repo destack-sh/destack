@@ -466,20 +466,21 @@ export function ActivityChange(properties: ActivityChangeProperties): JSX.Elemen
                     <>
                         {/* Field */}
                         <span {...style.attrs(styles.quiet)}>{changed().label}</span>{" "}
-                        {/* Value before, then an arrow that reads as "to" */}
+                        {/* Value before, if any */}
                         <Show when={changed().line.before ?? undefined}>
                             {(before) => (
                                 <>
                                     <ActivityValue>
                                         <Value type={changed().type} value={before()} />
                                     </ActivityValue>{" "}
-                                    <Icon icon="arrow-right" xstyle={styles.quiet} />
-                                    <VisuallyHidden>
-                                        {locale().render(t.context("label")`changed to`)}
-                                    </VisuallyHidden>{" "}
                                 </>
                             )}
                         </Show>
+                        {/* Arrow that reads as "to" */}
+                        <Icon icon="arrow-right" xstyle={styles.quiet} />
+                        <VisuallyHidden>
+                            {locale().render(t.context("label")`changed to`)}
+                        </VisuallyHidden>{" "}
                         {/* Value after */}
                         <ActivityValue>
                             <Value
