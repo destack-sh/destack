@@ -10,6 +10,7 @@ import {
     type TextLine,
 } from "@destack/object";
 import { present, schema } from "@destack/schema";
+import * as style from "@destack/style";
 import { Subject } from "@destack/sync";
 import {
     createContext,
@@ -77,6 +78,8 @@ export interface ObjectTextProperties {
     readonly at?: LogPosition | undefined;
     /** Whether people only read the text, as a preview shows it. */
     readonly readonly?: boolean;
+    /** Styles of the text, such as room to write on below it. */
+    readonly xstyle?: style.Styles;
 }
 
 /** Edit an object's text field in place, live, or show it read-only as it stood at a position. */
@@ -117,6 +120,7 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
                             aria-label={locale().capitalize(locale().render(label))}
                             placeholder={properties.placeholder}
                             readonly={isReadonly()}
+                            xstyle={properties.xstyle}
                         />
 
                         {/* Menus, bubble and handle */}
@@ -125,6 +129,8 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
                                 trigger="/"
                                 aria-label={locale().render(t.context("title")`Blocks`)}
                             >
+                                <TextEditorMenuBlocks />
+
                                 {/* New child, in a type nested in itself */}
                                 <Show
                                     when={
@@ -138,7 +144,6 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
                                         id={id}
                                     />
                                 </Show>
-                                <TextEditorMenuBlocks />
 
                                 {/* Files, in a type that takes them */}
                                 <Show when={object.attaches(file)}>
@@ -204,6 +209,8 @@ function ObjectTextContent(
         readonly placeholder: string;
         /** Whether people only read the text. */
         readonly readonly: boolean;
+        /** Styles of the text. */
+        readonly xstyle: style.Styles;
     },
 ): JSX.Element {
     // embed dropped files at the caret
@@ -218,6 +225,7 @@ function ObjectTextContent(
                 aria-label={properties["aria-label"]}
                 placeholder={properties.placeholder}
                 readonly={properties.readonly}
+                xstyle={properties.xstyle}
                 {...(properties.object.attaches(file)
                     ? {
                           onFiles: (files: readonly File[]) =>
