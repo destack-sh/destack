@@ -47,6 +47,8 @@ export class ObjectStoreDescription {
     readonly #reader: ObjectStoreReader | undefined;
     /** The types read so far with their attachments, by reference key. */
     readonly #types = new Map<string, ObjectType>();
+    /** The fetched descriptions not yet declared, by reference key. */
+    readonly #pending = new Map<string, ObjectDescription>();
     /** The declarations of each build read so far, by its digest and their kind. */
     readonly #builds = new Map<string, Promise<readonly graph.Declaration[]>>();
 
@@ -116,15 +118,117 @@ export class ObjectStoreDescription {
             return known;
         }
 
-        // describe it with the types it refers to, and declare the ones the reader lacks
-        const reader = present(this.#reader, `the reader of type ${type}`);
-        const described = await reader.types([{ packageId, type }]);
-        const unknown = described.filter(
-            (each) => !this.pool.objects.has(ObjectDescription.key(each)),
-        );
-        this.pool.declare(unknown);
+        // fetch missing descriptions once and keep siblings raw until requested
+        if (!this.#pending.has(key)) {
+            const reader = present(this.#reader, `the reader of type ${type}`);
+            const described = await reader.types([{ packageId, type }]);
+            for (const each of described) {
+                const eachKey = ObjectDescription.key(each);
+                if (!this.pool.objects.has(eachKey)) {
+                    this.#pending.set(eachKey, each);
+                }
+            }
+        }
+
+        // declare only the requested type, its transitive references and attaching types
+        this.#declareClosure([
+            key,
+            ...[...this.#pending.entries()]
+                .filter(([, each]) => each.definition["on"] !== undefined)
+                .map(([eachKey]) => eachKey),
+        ]);
 
         return present(this.pool.objects.get(key), `the type ${type} of ${packageId}`);
+    }
+
+    /** List the declared types near a type, declaring any pending referrers first. */
+    near(type: ObjectType): ObjectType[] {
+        // declare any pending descriptions that refer to this type, such as rollup targets
+        const targetKey = ObjectTypeReference.key(type.typeReference);
+        const referrers = [...this.#pending.entries()]
+            .filter(([, each]) =>
+                ObjectTypePool.referencesOf(each).some(
+                    (reference) => ObjectTypeReference.key(reference) === targetKey,
+                ),
+            )
+            .map(([eachKey]) => eachKey);
+        if (referrers.length > 0) {
+            this.#declareClosure(referrers);
+        }
+
+        // collect the type, its attachments, its referenced types and any non-export store types
+        const exported = new Set(
+            this.pool.exports
+                .declarations()
+                .filter((each) => each instanceof ObjectType)
+                .map((each) => ObjectTypeReference.key(each.typeReference)),
+        );
+        const selected = new Map<string, ObjectType>();
+        const queue: ObjectType[] = [
+            type,
+            ...[...this.pool.objects.entries()]
+                .filter(([key]) => !exported.has(key))
+                .map(([, each]) => each),
+        ];
+        while (queue.length > 0) {
+            const current = queue.pop();
+            if (current === undefined) {
+                continue;
+            }
+            const currentKey = ObjectTypeReference.key(current.typeReference);
+            if (selected.has(currentKey)) {
+                continue;
+            }
+            selected.set(currentKey, current);
+            for (const { object } of current.attachments) {
+                queue.push(object);
+            }
+            const parent = current.parent?.object;
+            if (parent !== undefined && parent !== "any") {
+                queue.push(parent);
+            }
+            for (const field of Object.values(current.fields)) {
+                const target = field.target?.();
+                if (target !== undefined) {
+                    queue.push(target);
+                }
+            }
+        }
+
+        return [...selected.values()];
+    }
+
+    /** Declare a subset of pending descriptions with all transitive pending references. */
+    #declareClosure(roots: readonly string[]): void {
+        // collect each pending root and every pending type it refers to transitively
+        const needed: ObjectDescription[] = [];
+        const queued = new Set<string>();
+        const queue = [...roots];
+        while (queue.length > 0) {
+            const currentKey = queue.pop();
+            if (currentKey === undefined || queued.has(currentKey)) {
+                continue;
+            }
+            const pending = this.#pending.get(currentKey);
+            if (pending === undefined) {
+                continue;
+            }
+            queued.add(currentKey);
+            needed.push(pending);
+            for (const reference of this.pool.references(pending)) {
+                const referredKey = ObjectTypeReference.key(reference);
+                if (this.#pending.has(referredKey) && !queued.has(referredKey)) {
+                    queue.push(referredKey);
+                }
+            }
+        }
+        if (needed.length === 0) {
+            return;
+        }
+        for (const each of needed) {
+            this.#pending.delete(ObjectDescription.key(each));
+        }
+        this.pool.declare(needed);
     }
 
     /** Declare the types a package lists, by name. */
