@@ -54,8 +54,8 @@ const PEOPLE = t`${argument("name")} and ${plural(argument("count"), { one: "# o
 
 /** A row of a state: who created it, when, and the row. */
 interface StateRow {
-    /** Its identifier. */
-    readonly id: string;
+    /** The row's object. */
+    readonly reference: ObjectReference;
     /** The principal who created it, absent for one nobody did. */
     readonly by: Subject | undefined;
     /** When it was created. */
@@ -74,15 +74,17 @@ export async function tell(
     const declared = await server.notification(call, packageId, name);
     const { state } = declared;
     const rows = await readRows(call, state, id);
-    const notified = await call.read(notice).findMany({ where: { thread: id, packageId, name } });
+    const notified = await call
+        .read(notice)
+        .findMany({ where: { parent: { id }, packageId, name } });
 
     // read the object while it is in the state, and whom to tell
     const found = await readObject(call, state, id, rows);
     const recipients = found === undefined ? [] : await readRecipients(call, state, found, rows);
 
-    // withdraw the notices of everyone else
-    const kept = new Set(recipients.map(({ person }) => Subject.key(person)));
-    const ended = notified.filter((each) => !kept.has(Subject.key(each.recipient)));
+    // withdraw the notices of everyone else, and of rows that left
+    const kept = new Set(recipients.map(({ person, thread }) => toldKey(person, thread)));
+    const ended = notified.filter((each) => !kept.has(toldKey(each.recipient, each.thread)));
     if (ended.length > 0) {
         await call.mutate(
             call.caller,
@@ -101,11 +103,13 @@ export async function tell(
     const passage = field === undefined ? "" : await readPassage(call, type, source, field);
 
     // tell each person, naming whoever came last and counting the others
-    for (const { person, reason, counted } of recipients) {
-        const known = notified.find((each) => Subject.same(each.recipient, person));
+    for (const { person, reason, thread, counted } of recipients) {
+        const known = notified.find(
+            (each) => Subject.same(each.recipient, person) && each.thread === thread,
+        );
         const first = new Map<string, StateRow>();
         for (const each of counted) {
-            const key = each.by === undefined ? each.id : Subject.key(each.by);
+            const key = each.by === undefined ? each.reference.id : Subject.key(each.by);
             if (!first.has(key)) {
                 first.set(key, each);
             }
@@ -129,7 +133,7 @@ export async function tell(
                 change: (locale) => ({ title: title(locale), text: passage }),
                 count: Math.max(1, first.size),
                 ...(emoji === undefined ? {} : { emoji }),
-                thread: id,
+                thread,
                 body: () => passage,
                 actor: (locale) =>
                     others < 1 ? named : locale.render(PEOPLE, { name: named, count: others }),
@@ -139,6 +143,11 @@ export async function tell(
     }
 
     return {};
+}
+
+/** Key a notice of a state by whom it tells and of what. */
+function toldKey(person: Subject, thread: string): string {
+    return `${Subject.key(person)} ${thread}`;
 }
 
 /** Build the jobs telling a state again as its object, its rows or the time change. */
@@ -195,7 +204,7 @@ export function controlState(
             const view = database.snapshot();
             const told = await view
                 .read(notice.table)
-                .findFirst({ where: { thread: key, packageId, name } });
+                .findFirst({ where: { parent: { id: key }, packageId, name } });
             const current =
                 object === undefined
                     ? await view.read(all.table).findFirst({ where: { [by]: { id: key } } })
@@ -243,7 +252,7 @@ export function controlState(
                     const told = await store.database
                         .snapshot()
                         .read(notice.table)
-                        .findFirst({ where: { thread: id, packageId, name } });
+                        .findFirst({ where: { parent: { id }, packageId, name } });
                     const isDue =
                         turn === "end" ? told !== undefined : isDated || told === undefined;
                     if (isDue) {
@@ -290,11 +299,13 @@ async function readRows(
     });
 
     return found.map((row) => {
+        // read who created it, when, and its reference
         const fields = Table.record(type.table, row);
         const { createdBy, createdAt } = fields;
+        const own = ObjectRow.parse(row);
 
         return {
-            id: ObjectRow.parse(row).id,
+            reference: ObjectReference.parse({ ...rows.object, id: own.id, scope: own.scope }),
             by:
                 createdBy === null || createdBy === undefined
                     ? undefined
@@ -349,36 +360,19 @@ async function readRecipients(
     readonly {
         readonly person: Subject;
         readonly reason: Reason;
+        readonly thread: string;
         readonly counted: readonly StateRow[];
     }[]
 > {
-    // name the creator, the person of a field, or the people of the rows
+    // name the people, each with the rows that count for them
     const { audience } = state;
     const fields = Table.record(type.table, row);
-    const named = await readNamed(call, audience, { fields, source, rows });
-    const people = new Map(
-        named
-            .filter((each) => each !== null && each !== undefined)
-            .map((each) => Subject.parse(each))
-            .filter((each) => principal.user.is(each))
-            .map((each) => [Subject.key(each), each]),
-    );
-
-    // count a person's own rows where the rows name them, else those of the others
     const reason = audience.kind === "creator" ? "author" : audience.reason;
-    const counted = [...people.values()].map((person) => ({
-        person,
-        reason,
-        counted: rows.filter((each) => {
-            // match the person the row names, else who created it
-            const field = audience.kind === "rows" ? each.fields[audience.field] : each.by;
-            const subject = Subject.safeParse(field).data;
-            const isTheirs = subject !== undefined && Subject.same(subject, person);
-
-            return isTheirs === (audience.kind === "rows");
-        }),
-    }));
-    const told = counted.filter((each) => state.rows === undefined || each.counted.length > 0);
+    const named = await readNamed(call, audience, { fields, source, rows });
+    const told = named
+        .filter(({ person }) => principal.user.is(person))
+        .filter((each) => state.rows === undefined || each.counted.length > 0)
+        .map((each) => ({ ...each, reason }));
 
     // keep those who may read the object, which is in use and in the state in their time zone
     const { where } = state;
@@ -405,7 +399,17 @@ async function readRecipients(
     return told.filter((_, index) => isIn[index] === true);
 }
 
-/** Read whom an audience names: the creator, a person, the rows' people or a permission's. */
+/** A person a state names in a thread, with the rows that count for them there. */
+interface Named {
+    /** The person. */
+    readonly person: Subject;
+    /** The object, or the one row the person is told of. */
+    readonly thread: string;
+    /** The rows. */
+    readonly counted: readonly StateRow[];
+}
+
+/** Read whom an audience names: once per row for the rows, else once with the others' rows. */
 async function readNamed(
     call: MethodCall,
     audience: NotificationState["audience"],
@@ -414,25 +418,56 @@ async function readNamed(
         readonly source: ObjectReference;
         readonly rows: readonly StateRow[];
     },
-): Promise<readonly unknown[]> {
-    // read them from the object or its rows
+): Promise<readonly Named[]> {
+    // name whoever has the permission on a row, for each row on its own
     const { fields, source, rows } = state;
-    if (audience.kind === "creator") {
-        return [fields["createdBy"]];
-    } else if (audience.kind === "field") {
-        return [fields[audience.field]];
-    } else if (audience.kind === "rows") {
-        return rows.map((each) => each.fields[audience.field]);
+    if (audience.kind === "rows") {
+        const named = await Promise.all(
+            rows.map(async (row) =>
+                (await readPermitted(call, row.reference, audience.permission, row.by)).map(
+                    (person) => ({ person, thread: row.reference.id, counted: [row] }),
+                ),
+            ),
+        );
+
+        return named.flat();
     }
 
-    // read every page of the users with the permission, leaving out the creator, who waits for them
+    // name the creator, the person of a field, or whoever has the permission on the object
     const creator = Subject.safeParse(fields["createdBy"]).data;
+    const people =
+        audience.kind === "permission"
+            ? await readPermitted(call, source, audience.permission, creator)
+            : [
+                  audience.kind === "creator"
+                      ? creator
+                      : Subject.safeParse(fields[audience.field]).data,
+              ];
+
+    // count the rows of the others for each
+    return people
+        .filter((each) => each !== undefined)
+        .map((person) => ({
+            person,
+            thread: source.id,
+            counted: rows.filter(({ by }) => by === undefined || !Subject.same(by, person)),
+        }));
+}
+
+/** Read every user with a permission on an object, but its creator, who waits for the others. */
+async function readPermitted(
+    call: MethodCall,
+    source: ObjectReference,
+    permission: string,
+    creator: Subject | undefined,
+): Promise<readonly Subject[]> {
+    // read every page
     const people: Subject[] = [];
     let page: readonly Subject[];
     do {
         const last = people.at(-1);
         const after = last === undefined ? {} : { after: Subject.key(last) };
-        page = await permitted(call, source, audience.permission, { ...after, limit: PAGE });
+        page = await permitted(call, source, permission, { ...after, limit: PAGE });
         people.push(...page);
     } while (page.length === PAGE);
 

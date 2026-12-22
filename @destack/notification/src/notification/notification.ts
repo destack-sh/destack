@@ -131,10 +131,10 @@ export const StateAudience = schema.discriminatedUnion("kind", [
         reason: schema.enum(REASONS),
     }),
     schema.object({
-        /** The people a subject field of the rows names. */
+        /** Every user with a permission on one of the rows but the one who created it. */
         kind: schema.literal("rows"),
-        /** The subject field naming the people. */
-        field: schema.string().min(1),
+        /** The permission, such as `decide`. */
+        permission: schema.string().min(1),
         /** Why they hear of it. */
         reason: schema.enum(REASONS),
     }),
@@ -177,7 +177,7 @@ export interface NotificationStateDefinition<
           }
         | {
               readonly kind: "rows";
-              readonly field: keyof InstanceOf<Rows> & string;
+              readonly permission: string;
               readonly reason: Reason;
           };
 }
@@ -647,7 +647,7 @@ export class NotificationType {
         }
     }
 
-    /** Answer a notice with an action, sending its call for the recipient after the commit. */
+    /** Answer a notice with an action on its object, or on the one row it tells of. */
     async act(
         name: string,
         text: string | undefined,
@@ -681,16 +681,20 @@ export class NotificationType {
             );
         }
 
-        // read the action's call on the source
+        // act on the row a notice of rows tells of, else on the object
+        const { while: state } = this.description;
+        const told = state?.audience.kind === "rows" ? state.rows?.object : undefined;
+        const isRow = told !== undefined && called.isTypeOf(told);
+        const target = isRow ? { ...told, id: row.thread } : row.parent;
+
+        // run it as the person acting
         const action = { name, call: ActionCall.from(name, called, call) };
         const values = {
             ...(call.target === undefined
                 ? {}
-                : { [call.target]: { ...row.parent, scope: row.scope } }),
+                : { [call.target]: { ...target, scope: row.scope } }),
             ...(text === undefined ? {} : { text }),
         };
-
-        // run it as the person acting
         await context.perform(context.caller, action, { values });
 
         return row;

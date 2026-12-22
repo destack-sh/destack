@@ -4,6 +4,7 @@ import { now } from "@destack/db";
 import { argument, type Catalog, plural, t } from "@destack/locale";
 import {
     RICH_TEXT,
+    approval,
     archivable,
     defineAction,
     defineObject,
@@ -155,6 +156,7 @@ export const draft = defineObject(
             /** The folder holding the draft, absent outside one. */
             folder: field.reference(folder).optional(),
         },
+        attachments: [approval.attach({ by: "write" })],
         access: {
             permissions: {
                 read: through("folder", "read"),

@@ -182,7 +182,7 @@ export interface NotificationStateDefinition<
           }
         | {
               readonly kind: "rows";
-              readonly field: keyof InstanceOf<Rows> & string;
+              readonly permission: string;
               readonly reason: Reason;
           };
 }
@@ -214,12 +214,12 @@ export const draftOverdue = defineNotification(
 A state tells only of live objects, so archiving a draft ends it.
 Each audience names people, of whom the engine tells the ones who may read the object:
 
-| Audience     | People                                                                        |
-| ------------ | ----------------------------------------------------------------------------- |
-| `creator`    | the person who created the object, told as its `author`                       |
-| `field`      | the person a subject field of the object names                                |
-| `permission` | every user but its creator with a permission on the object, such as `approve` |
-| `rows`       | the people a subject field of the rows names, each of their own               |
+| Audience     | People                                                                                       |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| `creator`    | the person who created the object, told as its `author`                                      |
+| `field`      | the person a subject field of the object names                                               |
+| `permission` | every user but its creator with a permission on the object, such as `approve`                |
+| `rows`       | every user with a permission on one of the rows but the one who created it, such as `decide` |
 
 #### Actions
 
