@@ -24,6 +24,12 @@
             "locations": ["src/object/package.ts"],
             "translation": ".input {$count :number} .match $count one {{paquet}} * {{paquets}}"
         },
+        "1fp4nms0ttvwb": {
+            "source": "category",
+            "context": "label",
+            "locations": ["src/object/package.ts"],
+            "translation": "catégorie"
+        },
         "1l9nh2ob50lk1": {
             "source": "Publish and resolve apps, releases and channels, and push builds and Git, through the registry a space installs.",
             "locations": ["src/package.ts"],
