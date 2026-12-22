@@ -580,6 +580,7 @@ export class MemorySpace {
                     },
                     this.#environment,
                     async (scope) => await this.#served(scope),
+                    DeviceElection.ended(this.#environment),
                 );
             },
             this.#environment,
