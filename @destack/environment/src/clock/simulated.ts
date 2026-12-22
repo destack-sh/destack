@@ -1,6 +1,12 @@
 import { abortTrace } from "./trace.ts";
 import { Clock, LONGEST_DELAY } from "./clock.ts";
 
+/** A no-op callback replacing a withdrawn wait's closures. */
+const NOOP = (): void => undefined;
+
+/** The minimum withdrawn waits before compacting the sleep heap. */
+const COMPACT_THRESHOLD = 64;
+
 /** A wait on a simulated clock, released once the clock reaches its deadline. */
 interface SimulatedSleep {
     /** When the wait ends, in UTC epoch milliseconds. */
@@ -8,9 +14,9 @@ interface SimulatedSleep {
     /** The order the wait began in, which releases waits of one deadline first come first. */
     readonly order: number;
     /** Release the wait. */
-    readonly release: () => void;
+    release: () => void;
     /** Fail the wait with a failure of the world it waits in. */
-    readonly fail: (error: unknown) => void;
+    fail: (error: unknown) => void;
     /** Whether the wait references the process: a sleep does, a timeout signal does not. */
     readonly isReferenced: boolean;
     /** Whether the wait was withdrawn before its deadline. */
@@ -27,6 +33,8 @@ export class SimulatedClock implements Clock {
     #timer: ReturnType<typeof setTimeout> | undefined;
     /** The pending waits as a binary heap, earliest deadline first, withdrawn ones skipped. */
     readonly #sleeps: SimulatedSleep[] = [];
+    /** The count of withdrawn waits still sitting in the heap. */
+    #withdrawn = 0;
     /** The count of pending waits that reference the process, stopping it from exiting. */
     #referenced = 0;
     /** The order of the next wait. */
@@ -135,8 +143,17 @@ export class SimulatedClock implements Clock {
             isWithdrawn: false,
         };
         const abort = () => {
-            // withdraw the wait, and follow the next one
+            // withdraw the wait, drop its captured closures, and follow the next one
             sleep.isWithdrawn = true;
+            sleep.release = NOOP;
+            sleep.fail = NOOP;
+            this.#withdrawn += 1;
+            if (
+                this.#withdrawn >= COMPACT_THRESHOLD &&
+                this.#withdrawn * 2 >= this.#sleeps.length
+            ) {
+                this.#compact();
+            }
             this.#referenced -= isReferenced ? 1 : 0;
             this.#follow();
             abortTrace.end(signal?.reason, site);
@@ -179,6 +196,7 @@ export class SimulatedClock implements Clock {
                 failed += 1;
             }
         }
+        this.#withdrawn = 0;
 
         return failed;
     }
@@ -225,9 +243,21 @@ export class SimulatedClock implements Clock {
         // drop withdrawn waits from the top
         while (this.#sleeps[0]?.isWithdrawn === true) {
             pop(this.#sleeps);
+            this.#withdrawn -= 1;
         }
 
         return this.#sleeps[0]?.deadline;
+    }
+
+    /** Drop all withdrawn waits from the heap and restore heap order. */
+    #compact(): void {
+        // rebuild the heap from the remaining live waits
+        const live = this.#sleeps.filter((sleep) => !sleep.isWithdrawn);
+        this.#sleeps.length = 0;
+        this.#withdrawn = 0;
+        for (const sleep of live) {
+            push(this.#sleeps, sleep);
+        }
     }
 
     /** Let the clock flow with the system's time from its current reading. */

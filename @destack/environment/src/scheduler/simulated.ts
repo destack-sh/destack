@@ -74,6 +74,8 @@ export class SimulatedScheduler implements Scheduler {
     #failure: { readonly error: unknown } | undefined;
     /** The world's failure as a promise, rejected once the world fails. */
     readonly #failed = Promise.withResolvers<never>();
+    /** Active waiters rejected once the world fails, removed as each operation settles. */
+    readonly #failureWaiters = new Set<(error: unknown) => void>();
     /** The call sites of the work begun while recording, absent while not. */
     #recorded: string[] | undefined;
     /** The telemetry each work's span goes to, absent while the world traces nothing. */
@@ -270,6 +272,10 @@ export class SimulatedScheduler implements Scheduler {
         // record the first failure, rejecting its waiters and waking the loop to fail the world
         this.#failure ??= { error };
         this.#failed.reject(this.#failure.error);
+        for (const reject of this.#failureWaiters) {
+            reject(this.#failure.error);
+        }
+        this.#failureWaiters.clear();
         this.#wake();
 
         // fail the settled completions
@@ -483,8 +489,27 @@ export class SimulatedScheduler implements Scheduler {
             (error: unknown) => settle({ error }),
         );
 
-        // reject its waiter with the world's failure, as work in flight may never settle once the world failed
-        const waited = Promise.race([work, this.#failed.promise]);
+        // reject its waiter with the world's failure, unlinking once the work settles
+        if (this.#failure !== undefined) {
+            const rejected = Promise.reject<Value>(this.#failure.error);
+            rejected.catch(() => undefined);
+
+            return rejected;
+        }
+        const waited = new Promise<Value>((resolve, reject) => {
+            const onFail = (error: unknown) => reject(error);
+            this.#failureWaiters.add(onFail);
+            work.then(
+                (value) => {
+                    this.#failureWaiters.delete(onFail);
+                    resolve(value);
+                },
+                (error: unknown) => {
+                    this.#failureWaiters.delete(onFail);
+                    reject(error);
+                },
+            );
+        });
         waited.catch(() => undefined);
 
         return waited;
