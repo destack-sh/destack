@@ -17,10 +17,13 @@ import {
     useAppearance,
     useEnvironment,
     useLocale,
+    type PersonPresence,
     untrack,
     useLocation,
+    usePresencesOf,
     useSelection,
 } from "@destack/view";
+import { FrameBadge, useShell } from "@destack/view/frame";
 import type { View } from "@destack/view/declare";
 import { ActionButton } from "../action/action-button.tsx";
 import { indentItems, moveItems, outdentItems } from "../action/action.ts";
@@ -43,6 +46,7 @@ import {
     type TreeNesting,
     type TreeRow,
 } from "../tree/index.ts";
+import { PanelMenuEnd } from "./end.tsx";
 import { usePanelMenuListing } from "./listing.tsx";
 import { LineText } from "../line-text/index.ts";
 
@@ -84,7 +88,8 @@ export function PanelMenuTree(properties: {
     readonly rows: readonly ObjectRow[];
 }): JSX.Element {
     // read the listing and the object shown
-    const { view, type } = usePanelMenuListing();
+    const { view, type, own } = usePanelMenuListing();
+    own(() => properties.rows.map(({ id }) => id));
     const route = present(view.showing(type), `the route showing a '${type.name}'`);
     const name = present(route.parameter(type), `the parameter taking a '${type.name}'`);
     const [location] = useLocation(view);
@@ -249,6 +254,22 @@ function ObjectTree(properties: {
     });
     const projection = new TreeProjection(rows, nesting);
 
+    // list the rows a closed row hides
+    const below = (each: string): readonly string[] =>
+        (byParent().get(each) ?? []).flatMap((row) => [row.id, ...below(row.id)]);
+    const hiddenIn = (each: string) => (expanded().has(each) ? [] : below(each));
+
+    // read who is on a row and its hidden rows, and its badge
+    const people = usePresencesOf(type);
+    const shell = useShell();
+    const peopleOn = (each: string): readonly PersonPresence[] => {
+        const joined = [each, ...hiddenIn(each)].flatMap((id) => people().get(id) ?? []);
+
+        return [...new Map(joined.map((person) => [person.principal.id, person])).values()];
+    };
+    const badgeOn = (each: string): FrameBadge | undefined =>
+        FrameBadge.join([each, ...hiddenIn(each)].map((id) => shell?.badges()[id]));
+
     // move a row by the type's move
     let element: HTMLElement | undefined;
     const elements = new Map<string, HTMLElement>();
@@ -412,6 +433,7 @@ function ObjectTree(properties: {
                             <TreeItemTitle>
                                 <LineText text={appearance(row()).title} />
                             </TreeItemTitle>
+                            <PanelMenuEnd people={peopleOn(row().id)} badge={badgeOn(row().id)} />
                             {/* New object inside, where the rows nest */}
                             <Show when={nesting === "tree" ? properties.creation : undefined}>
                                 {(creation) => (

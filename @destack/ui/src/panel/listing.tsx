@@ -1,7 +1,9 @@
 import type { ObjectRow, ObjectType, QueryPhase } from "@destack/object";
 import { present } from "@destack/schema";
 import {
+    type Accessor,
     createContext,
+    createSignal,
     For,
     type JSX,
     LayoutCatalog,
@@ -11,7 +13,9 @@ import {
     useLink,
     useLocale,
     useLocation,
+    usePresencesOf,
 } from "@destack/view";
+import { FrameBadge, useShell } from "@destack/view/frame";
 import type { View } from "@destack/view/declare";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { PanelMenuSortableHeader, PanelMenuSortableItem } from "./sortable.tsx";
@@ -26,6 +30,7 @@ import {
     PanelMenuSubButton,
     PanelMenuSubItem,
 } from "./panel.tsx";
+import { PanelMenuEnd } from "./end.tsx";
 import { LineText } from "../line-text/index.ts";
 
 /** The view and type of a listing's row. */
@@ -34,6 +39,8 @@ export interface PanelMenuListingState {
     readonly view: View;
     /** The type the row lists. */
     readonly type: ObjectType;
+    /** Take the objects listed below the row, which show their own badge. */
+    readonly own: (ids: Accessor<readonly string[]>) => void;
 }
 
 /** The view and type of the nearest listing's row, null outside one. */
@@ -75,8 +82,23 @@ export function PanelMenuListing(properties: {
     };
     const title = () => locale().capitalize(locale().render(type.declared.title, { count: 2 }));
 
+    // read the badges of its objects without a row below
+    const shell = useShell();
+    const [owned, setOwned] = createSignal<{ readonly ids: Accessor<readonly string[]> }>(
+        { ids: () => [] },
+        { ownedWrite: true },
+    );
+    const rest = () => {
+        // take the type's objects by their identifiers
+        const badges = shell?.badges() ?? {};
+        const below = new Set(owned().ids());
+        const ids = Object.keys(badges).filter((id) => type.identifies(id) && !below.has(id));
+
+        return FrameBadge.join(ids.map((id) => badges[id]));
+    };
+
     return (
-        <PanelMenuListingContext value={{ view, type }}>
+        <PanelMenuListingContext value={{ view, type, own: (ids) => void setOwned({ ids }) }}>
             <PanelMenuSortableItem name={type.name} title={title()}>
                 <PanelMenuSortableHeader>
                     <PanelMenuButton
@@ -90,6 +112,11 @@ export function PanelMenuListing(properties: {
                     >
                         <Icon icon={glyph} />
                         {title()}
+                        <PanelMenuEnd
+                            people={[]}
+                            badge={rest()}
+                            isBesideAction={creation !== undefined}
+                        />
                     </PanelMenuButton>
                     <Show when={creation}>
                         {(action) => <PanelMenuAction action={action()} icon="plus" />}
@@ -138,10 +165,13 @@ export function PanelMenuObjects(properties: {
     readonly rows: readonly ObjectRow[];
 }): JSX.Element {
     // read the route showing one object, and the parameter taking it
-    const { view, type } = usePanelMenuListing();
+    const { view, type, own } = usePanelMenuListing();
+    own(() => properties.rows.map(({ id }) => id));
     const route = present(view.showing(type), `the route showing a '${type.name}'`);
     const name = present(route.parameter(type), `the parameter taking a '${type.name}'`);
     const appearance = useAppearance(type);
+    const people = usePresencesOf(type);
+    const shell = useShell();
     const link = useLink(view);
     const [location] = useLocation(view);
     const isActive = (row: ObjectRow) =>
@@ -161,6 +191,10 @@ export function PanelMenuObjects(properties: {
                         >
                             <ChoiceIcon choice={{ value: row().id, ...appearance(row()) }} />
                             <LineText text={appearance(row()).title} />
+                            <PanelMenuEnd
+                                people={people().get(row().id) ?? []}
+                                badge={shell?.badges()[row().id]}
+                            />
                         </PanelMenuSubButton>
                     </PanelMenuSubItem>
                 )}

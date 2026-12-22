@@ -31,6 +31,10 @@ const styles = style.create({
         outlineColor: hue,
         outlineOffset: stroke.border,
     }),
+    // stand apart from the text before it, with room for the ring
+    ringed: {
+        marginInline: space[2],
+    },
     // dim a person who is away
     idle: {
         opacity: 0.5,
@@ -73,10 +77,27 @@ export function ObjectPresence(properties: ObjectPresenceProperties): JSX.Elemen
 
 /** Render the people once their presences load. */
 function People(properties: ObjectPresenceProperties): JSX.Element {
-    // read the people, showing the first few and counting the rest
     const people = usePresences(() => properties.reference);
+
+    return <PresenceFaces people={people()} limit={SHOWN} size="sm" />;
+}
+
+/** The properties of the faces of present people. */
+export interface PresenceFacesProperties {
+    /** The people. */
+    readonly people: readonly PersonPresence[];
+    /** The most faces before counting the rest. */
+    readonly limit: number;
+    /** The size of a face. */
+    readonly size: "xs" | "sm";
+}
+
+/** Render present people as overlapping avatars, nothing for none. */
+export function PresenceFaces(properties: PresenceFacesProperties): JSX.Element {
+    // show the first few and count the rest
+    const people = () => properties.people;
     const locale = useLocale();
-    const rest = () => people().length - SHOWN;
+    const rest = () => people().length - properties.limit;
 
     return (
         <Show when={people().length > 0}>
@@ -86,14 +107,15 @@ function People(properties: ObjectPresenceProperties): JSX.Element {
                     render={(attributes) => (
                         <AvatarGroup
                             {...omit(attributes, "data-slot")}
-                            size="sm"
+                            size={properties.size}
+                            xstyle={properties.size !== "xs" && styles.ringed}
                             aria-label={locale().render(t.context("label")`People here`)}
                         >
                             <For
-                                each={people().slice(0, SHOWN)}
+                                each={people().slice(0, properties.limit)}
                                 keyed={(person) => person.principal.id}
                             >
-                                {(person) => <Face person={person()} />}
+                                {(person) => <Face person={person()} size={properties.size} />}
                             </For>
                             <Show when={rest() > 0}>
                                 <AvatarGroupCount>{`+${String(rest())}`}</AvatarGroupCount>
@@ -123,19 +145,26 @@ function People(properties: ObjectPresenceProperties): JSX.Element {
 }
 
 /** Render a present person's avatar. */
-function Face(properties: { readonly person: PersonPresence }): JSX.Element {
-    // ring it once its color reads
+function Face(properties: {
+    /** The person. */
+    readonly person: PersonPresence;
+    /** The size of the face. */
+    readonly size: PresenceFacesProperties["size"];
+}): JSX.Element {
+    // ring a face large enough for it
     const appearance = useObjectAppearance(() => properties.person.principal);
     const ring = () => {
         const color = appearance()?.color;
 
-        return color !== undefined && styles.ring(swatches[color].solid);
+        return (
+            properties.size !== "xs" && color !== undefined && styles.ring(swatches[color].solid)
+        );
     };
 
     return (
         <ObjectAvatar
             reference={properties.person.principal}
-            size="sm"
+            size={properties.size}
             xstyle={[ring(), properties.person.status === "idle" && styles.idle]}
         />
     );
