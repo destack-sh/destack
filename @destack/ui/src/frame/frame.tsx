@@ -1,6 +1,8 @@
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import {
+    back,
+    forward,
     createSignal,
     createEffect,
     For,
@@ -173,6 +175,21 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
         }),
     );
     useFavoriteToggle(untrack(() => properties.view));
+
+    // move through the app's history, which its shell keeps in a frame
+    const { navigation: entries } = useEnvironment();
+    onCleanup(
+        actions.handle(back, {
+            isEnabled: () => entries.canGoBack,
+            run: async () => entries.back(),
+        }),
+    );
+    onCleanup(
+        actions.handle(forward, {
+            isEnabled: () => entries.canGoForward,
+            run: async () => entries.go(1),
+        }),
+    );
 
     return (
         <ViewStateRoot>
