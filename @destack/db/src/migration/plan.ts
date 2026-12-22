@@ -42,8 +42,8 @@ export interface TableStep extends Step {
     readonly phase: TablePhase;
     /** The step's SQL, empty for log updates. */
     readonly statements: readonly string[];
-    /** The table and columns a conversion step writes, whose values the apply checks. */
-    readonly converted?: {
+    /** The table and columns whose stored values the apply checks. */
+    readonly checked?: {
         readonly table: string;
         readonly columns: readonly string[];
     };
@@ -1316,11 +1316,11 @@ function convertRows(
             [`UPDATE ${quote(name)} SET ${set}`],
             "rows",
         ),
-        converted: { table: name, columns: Object.keys(assignments) },
+        checked: { table: name, columns: Object.keys(assignments) },
     };
 }
 
-/** Check each retained column's values: widened ones are safe, narrowed ones need a conversion. */
+/** Check retained columns' values: a JSON change checks its rows, another needs a conversion. */
 function changeValues(
     previous: TableState,
     state: TableState,
@@ -1360,7 +1360,17 @@ function changeValues(
             if (!ResourceError.is(error, "PLAN_BLOCKED")) {
                 throw error;
             }
-            problems.push(...error.data.problems);
+
+            // check the stored JSON values as the change applies, else refuse it
+            if (old.kind === "json" && column.kind === "json") {
+                const target = Address.join("table", name, "column", column.name);
+                steps.push({
+                    ...step("convert", target, "fallible", "check the stored values", [], "rows"),
+                    checked: { table: name, columns: [column.name] },
+                });
+            } else {
+                problems.push(...error.data.problems);
+            }
         }
     }
 

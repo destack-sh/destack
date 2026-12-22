@@ -98,7 +98,7 @@ async function applySteps(
     // announce the tables whose rows the steps convert or rebuild
     const written = new Set(
         plan.steps.flatMap((step) => [
-            ...(step.converted === undefined ? [] : [step.converted.table]),
+            ...(step.checked === undefined ? [] : [step.checked.table]),
             ...(step.rebuild === undefined ? [] : [step.rebuild.table.name]),
         ]),
     );
@@ -191,8 +191,8 @@ async function applySteps(
 
             // require every converted value to pass its column's schema, since reads trust stored values
             for (const step of plan.steps) {
-                if (step.converted !== undefined) {
-                    await requireConverted(transaction, step.converted, plan.state, plan.dialect);
+                if (step.checked !== undefined) {
+                    await requireValid(transaction, step.checked, plan.state, plan.dialect);
                 }
             }
 
@@ -271,27 +271,27 @@ async function runStatements(
     );
 }
 
-/** Require a conversion's written JSON values to pass their columns' recorded schemas. */
-async function requireConverted(
+/** Require a table's stored JSON values to pass their columns' recorded schemas. */
+async function requireValid(
     database: DatabaseConnection,
-    converted: NonNullable<TableStep["converted"]>,
+    checked: NonNullable<TableStep["checked"]>,
     states: readonly TableState[],
     dialect: Dialect,
 ): Promise<void> {
-    // find the converted JSON columns in the state the plan records
+    // find the checked JSON columns in the state the plan records
     const state = present(
-        states.find((entry) => entry.table.name === converted.table),
-        `the state of ${converted.table}`,
+        states.find((entry) => entry.table.name === checked.table),
+        `the state of ${checked.table}`,
     );
     const columns = state.table.columns.filter(
-        (column) => column.kind === "json" && converted.columns.includes(column.name),
+        (column) => column.kind === "json" && checked.columns.includes(column.name),
     );
 
-    // read the converted values and parse each by its column's recorded JSON Schema
+    // read the stored values and parse each by its column's recorded JSON Schema
     for (const column of columns) {
         const validator = fromJsonSchema(column.value);
         const rows = await database.execute(
-            sql.raw(`SELECT ${quote(column.name)} AS value FROM ${quote(converted.table)}`),
+            sql.raw(`SELECT ${quote(column.name)} AS value FROM ${quote(checked.table)}`),
             schema.object({ value: schema.unknown() }),
         );
         for (const { value } of rows) {
@@ -301,7 +301,7 @@ async function requireConverted(
             if (parsed !== undefined && !parsed.success) {
                 throw DatabaseError.of(
                     "MIGRATION_BROKEN",
-                    `conversion writes a value that '${converted.table}.${column.name}' rejects: '${schema.prettifyError(parsed.error)}'`,
+                    `'${checked.table}.${column.name}' has a value its new schema rejects: '${schema.prettifyError(parsed.error)}'`,
                     { cause: parsed.error },
                 );
             }

@@ -1137,7 +1137,7 @@ test("widen freely and narrow by conversion", async () => {
         sql`INSERT INTO ${sql.relation(table(preferenceOne))} (id, mode) VALUES ('a', '"emacs"'), ('b', '"vim"')`,
     );
 
-    // accept the widened mode, refuse the unconverted narrowing and convert the declared one
+    // accept the widened mode, refuse a stored mode the narrowed one lacks and convert it
     const wide = await database.plan(
         {
             declared: declareState([preferenceWide], TestDatabase.target()),
@@ -1147,17 +1147,10 @@ test("widen freely and narrow by conversion", async () => {
     expect(review(wide)).toEqual([
         `safe update table/${table(preferenceWide)}/column/mode: wider values`,
     ]);
-    expect(
-        await refusal(
-            database.plan(
-                { declared: declareState([preferenceNarrow], TestDatabase.target()) },
-                DATABASE_MANAGER,
-            ),
-        ),
-    ).toEqual([
-        "PRECONDITION_FAILED",
-        "PLAN_BLOCKED",
-        `cannot reach the desired state: table/destack__db__preference/column/mode: declare a conversion for ${NEXT_VERSION}`,
+    expect(await refusal(database.migrate([preferenceNarrow], { scope: TEST_SCOPE }))).toEqual([
+        "INTERNAL_SERVER_ERROR",
+        "MIGRATION_BROKEN",
+        `'${table(preferenceNarrow)}.mode' has a value its new schema rejects: '✖ Invalid option: expected one of "standard"|"vim"'`,
     ]);
     const converted = await database.migrate([preferenceConverted], { scope: TEST_SCOPE });
     expect(review(converted)).toEqual([
@@ -1169,6 +1162,22 @@ test("widen freely and narrow by conversion", async () => {
         { id: "a", mode: "standard" },
         { id: "b", mode: "vim" },
     ]);
+});
+
+test("narrow a column whose rows fit", async () => {
+    // store a mode the narrowed column has
+    const database = await open([preferenceNarrow]);
+    await database.migrate([preferenceOne], { scope: TEST_SCOPE });
+    await database.run(
+        sql`INSERT INTO ${sql.relation(table(preferenceOne))} (id, mode) VALUES ('b', '"vim"')`,
+    );
+
+    // check the rows instead of asking for a conversion
+    const narrowed = await database.migrate([preferenceNarrow], { scope: TEST_SCOPE });
+    expect(review(narrowed)).toEqual([
+        `fallible convert table/${table(preferenceNarrow)}/column/mode: check the stored values`,
+    ]);
+    expect(await database.select().from(preferenceNarrow)).toEqual([{ id: "b", mode: "vim" }]);
 });
 
 /** Preferences in the next release, rewriting the conversion to edition 2. */
@@ -1231,17 +1240,10 @@ test("refuse unconverted required keys", async () => {
     );
 
     // refuse the key every stored row lacks, and read a row exactly as stored
-    expect(
-        await refusal(
-            database.plan(
-                { declared: declareState([layoutSized], TestDatabase.target()) },
-                DATABASE_MANAGER,
-            ),
-        ),
-    ).toEqual([
-        "PRECONDITION_FAILED",
-        "PLAN_BLOCKED",
-        `cannot reach the desired state: table/${table(layoutSized)}/column/settings: declare a conversion for ${NEXT_VERSION}`,
+    expect(await refusal(database.migrate([layoutSized], { scope: TEST_SCOPE }))).toEqual([
+        "INTERNAL_SERVER_ERROR",
+        "MIGRATION_BROKEN",
+        `'${table(layoutSized)}.settings' has a value its new schema rejects: '✖ Invalid input: expected number, received undefined\n  → at size'`,
     ]);
     expect(await database.select().from(layoutOne)).toEqual([
         { id: "a", settings: { theme: "dark" } },
@@ -1279,7 +1281,7 @@ test("refuse invalid conversions", async () => {
     ).toEqual([
         "INTERNAL_SERVER_ERROR",
         "MIGRATION_BROKEN",
-        `conversion writes a value that '${table(preferenceMisconverted)}.mode' rejects: '✖ Invalid option: expected one of "standard"|"vim"'`,
+        `'${table(preferenceMisconverted)}.mode' has a value its new schema rejects: '✖ Invalid option: expected one of "standard"|"vim"'`,
     ]);
     expect(
         await database.execute(
@@ -1318,7 +1320,7 @@ test("refuse invalid dropped conversions", async () => {
     expect(await refusal(database.migrate([preferenceReplaced], { scope: TEST_SCOPE }))).toEqual([
         "INTERNAL_SERVER_ERROR",
         "MIGRATION_BROKEN",
-        `conversion writes a value that '${table(preferenceReplaced)}.editor' rejects: '✖ Invalid option: expected one of "standard"|"vim"'`,
+        `'${table(preferenceReplaced)}.editor' has a value its new schema rejects: '✖ Invalid option: expected one of "standard"|"vim"'`,
     ]);
     expect(
         await database.execute(
@@ -1406,10 +1408,6 @@ test("narrow empty tables only", async () => {
             {
                 target: `table/${table(preferenceStrict)}`,
                 detail: "declare a default for the required column theme, or assign it in a new edition's conversion",
-            },
-            {
-                target: `table/${table(preferenceStrict)}/column/mode`,
-                detail: `declare a conversion for ${NEXT_VERSION}`,
             },
         ],
     });
