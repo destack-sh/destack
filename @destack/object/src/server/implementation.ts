@@ -58,17 +58,6 @@ export const ObjectPackage = {
     },
 };
 
-/** The jobs a store runs for each declaration of a kind, as the package defining it. */
-export interface KindControl {
-    /** The kind. */
-    readonly kind: Pick<Kind, "read">;
-    /** Build a declaration's jobs over the store's types. */
-    readonly control: (
-        store: ObjectStore,
-        description: unknown,
-    ) => Pick<ControllerSet, "controllers" | "projections">;
-}
-
 /** The code behind what a package's handle declares, mirroring the handle key for key. */
 export type ImplementationInput<Handle extends ObjectPackage = ObjectPackage> = {
     /** The handle's object types with handlers; the others serve their declared defaults. */
@@ -76,7 +65,15 @@ export type ImplementationInput<Handle extends ObjectPackage = ObjectPackage> = 
     /** The providers of the resource kinds the package provides to every space serving it. */
     readonly providers?: ResourceControllerOptions["providers"];
     /** The jobs of the declaration kinds the package defines, for each build declaring them. */
-    readonly kinds?: readonly KindControl[];
+    readonly kinds?: readonly {
+        /** The kind. */
+        readonly kind: Pick<Kind, "read">;
+        /** Build a declaration's jobs over the store's types. */
+        readonly controllers: (
+            store: ObjectStore,
+            description: unknown,
+        ) => Pick<ControllerSet, "controllers" | "projections">;
+    }[];
     /** The kinds of objects the package lets installations bind, such as secrets. */
     readonly bindingKinds?: readonly BindingKind[];
     /** The types the package's code follows, beside the ones its package declares. */

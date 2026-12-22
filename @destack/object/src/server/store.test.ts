@@ -2145,7 +2145,7 @@ test("run the jobs of each served build's declarations", async () => {
         kinds: [
             {
                 kind,
-                control: (store, description) => {
+                controllers: (store, description) => {
                     const { word } = Word.parse(description);
                     if (word === "broken") {
                         throw new TypeError(`word '${word}' is invalid`);
@@ -2232,7 +2232,7 @@ test("run new jobs before the declarations of a build are read", async () => {
     };
     const notes = await testBuiltin(
         implementPackage(notesPackage, {
-            kinds: [{ kind, control: () => ({ controllers: [], projections: [] }) }],
+            kinds: [{ kind, controllers: () => ({ controllers: [], projections: [] }) }],
         }),
     );
     const simulation = testSimulation();

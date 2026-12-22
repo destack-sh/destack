@@ -4636,10 +4636,10 @@ export class ObjectStore {
                 try {
                     // build the jobs of its declarations of each kind
                     const jobs = await Promise.all(
-                        kinds.map(async ({ kind, owner, control }) =>
+                        kinds.map(async ({ kind, owner, controllers }) =>
                             (await kind.read(build)).map(({ description }) => ({
                                 owner,
-                                ...control(this, description),
+                                ...controllers(this, description),
                             })),
                         ),
                     );

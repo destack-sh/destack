@@ -173,7 +173,7 @@ export class NotificationServer {
             kinds: [
                 {
                     kind: NOTIFICATION_KIND,
-                    control: (store, description) =>
+                    controllers: (store, description) =>
                         controlState(
                             store,
                             new NotificationType(NotificationDescription.parse(description)),
