@@ -26,10 +26,14 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
     // follow whether the shell's page is outdated
     const isOutdated = useOutdated();
 
-    // show a failure, except ones the panel or the shell settle
+    // show a failure, except one the panel settles
     const failure = () => {
-        // read the frame's failure and its state
-        const failed = properties.frame.failure();
+        // read the frame's failure, one of code a new version replaced as such, and its state
+        const thrown = properties.frame.failure();
+        const failed =
+            thrown === null
+                ? null
+                : Failure.of(ViewState.error(Failure.error(thrown), isOutdated()));
         const state = failed === null ? null : ViewState.of(failed);
 
         // pass a page-wide failure up to the page
@@ -37,11 +41,10 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
             throw Failure.error(failed);
         }
 
-        // hide a panel's missing grant and an outdated frame in an outdated shell
+        // hide a panel's missing grant
         const isPanelGrant = properties.panel !== undefined && state === "ungranted";
-        const isShellOutdated = isOutdated() && state === "outdated";
 
-        return isPanelGrant || isShellOutdated ? null : failed;
+        return isPanelGrant ? null : failed;
     };
 
     return (

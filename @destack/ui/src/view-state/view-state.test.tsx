@@ -1,9 +1,9 @@
 import { Failure } from "@destack/error";
 import { ObjectError } from "@destack/object";
 import { expect, test, vi } from "@destack/test";
-import { ViewMountContext } from "@destack/view";
+import { createSignal, flush, type JSX, OutdatedContext, ViewMountContext } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
-import { framedMount, render, testBrowser } from "@destack/view/test";
+import { framedMount, render, testBrowser, testMount } from "@destack/view/test";
 import { ViewErrored, ViewLoading, ViewStateRoot } from "./index.ts";
 
 /** Draw a failure's state with a retry that counts its calls. */
@@ -66,6 +66,50 @@ test("retry a passing failure on try again", () => {
     container.querySelector("button")?.click();
 
     expect(retries).toEqual([0]);
+});
+
+/** The failure of a page whose device a page of a newer build took. */
+const REPLACED = Failure.parse({
+    code: "CONFLICT",
+    reason: "BUILD_CONFLICT",
+    domain: "@destack/object",
+    message: "cannot lead device 'notes': a later page runs build 'build-2'",
+});
+
+/** Fail as such a page does. */
+function Replaced(): JSX.Element {
+    throw Failure.error(REPLACED);
+}
+
+test("load a page a new version broke again, and leave a view in a shell", () => {
+    // break a view in a shell, then a page of its own, and serve each a new version
+    const browser = testBrowser();
+    const reloaded = vi.spyOn(browser.navigation, "reload").mockImplementation(() => undefined);
+    const reloads = [framedMount(null), testMount(null)].map((mount) => {
+        const [isOutdated, setOutdated] = createSignal(false);
+        render(
+            () => (
+                <ViewMountContext value={() => mount}>
+                    <OutdatedContext value={isOutdated}>
+                        <ViewStateRoot>
+                            <Replaced />
+                        </ViewStateRoot>
+                    </OutdatedContext>
+                </ViewMountContext>
+            ),
+            { environment: browser },
+        );
+        const before = reloaded.mock.calls.length;
+        setOutdated(true);
+        flush();
+
+        return [before, reloaded.mock.calls.length];
+    });
+
+    expect(reloads).toEqual([
+        [0, 0],
+        [0, 1],
+    ]);
 });
 
 test("load the page again for a failed device", () => {

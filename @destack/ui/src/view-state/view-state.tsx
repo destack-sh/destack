@@ -3,6 +3,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { motion } from "@destack/theme/tokens.stylex";
 import {
+    createEffect,
     isServer,
     type JSX,
     onCleanup,
@@ -11,6 +12,7 @@ import {
     useEnvironment,
     useLocale,
     useMount,
+    useOutdated,
     ViewBoundary,
     ViewErroredContext,
     ViewLoadingContext,
@@ -166,12 +168,37 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
     );
 }
 
+/** Draw a failure of the whole view, loading a page a new version broke again. */
+function RootErrored(properties: ViewErroredProperties): JSX.Element {
+    // leave a view in a shell to its person, as the page around it may have unsaved text
+    const { navigation } = useEnvironment();
+    const isOutdated = useOutdated();
+    const mount = useMount();
+    createEffect(
+        () =>
+            isOutdated() &&
+            ViewState.of(properties.failure) === "outdated" &&
+            mount().host === null,
+        (isStale) => {
+            if (isStale) {
+                navigation.reload();
+            }
+        },
+    );
+
+    return <ViewErrored {...properties} />;
+}
+
 /** Draw the kit's wait and failure parts for every view below. */
 export function ViewStateRoot(properties: { readonly children: JSX.Element }): JSX.Element {
     return (
         <ViewLoadingContext value={ViewLoading}>
-            <ViewErroredContext value={ViewErrored}>
-                <ViewBoundary>{properties.children}</ViewBoundary>
+            <ViewErroredContext value={RootErrored}>
+                <ViewBoundary>
+                    <ViewErroredContext value={ViewErrored}>
+                        {properties.children}
+                    </ViewErroredContext>
+                </ViewBoundary>
             </ViewErroredContext>
         </ViewLoadingContext>
     );
