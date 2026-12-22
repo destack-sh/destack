@@ -35,6 +35,12 @@ const styles = style.create({
         alignItems: "center",
         gap: space[2],
     },
+    title: {
+        minWidth: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+    },
     description: {
         display: "flex",
         flexShrink: 0,
@@ -264,6 +270,14 @@ export function TextEditorMenuItem(properties: TextEditorMenuItemProperties): JS
             {properties.children}
         </ListBoxItem>
     );
+}
+
+/** Render an item's title on one line, cut where it is too long. */
+export function TextEditorMenuItemTitle(properties: {
+    /** The title, such as an object's. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    return <span {...style.attrs(styles.title)}>{properties.children}</span>;
 }
 
 /** Render the details at an item's end, such as an object's identifier and type. */
