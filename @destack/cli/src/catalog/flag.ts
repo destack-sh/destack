@@ -47,7 +47,8 @@ export const LIST_OPTIONS = {
     },
     layout: {
         type: "string",
-        description: "The layout to show, one the type offers by name, such as waterfall",
+        description:
+            "The layout to show by name or title: one of the type's or one the space saved",
         argument: "name",
     },
     display: {
@@ -60,6 +61,11 @@ export const LIST_OPTIONS = {
         description:
             "The fields to group the layout's objects by, outer first, such as status,assignee",
         argument: "fields",
+    },
+    save: {
+        type: "string",
+        description: "Save what is shown as a layout of the space, such as 'Due this week'",
+        argument: "title",
     },
 } as const;
 
@@ -243,6 +249,11 @@ export class CommandFlagSet {
         return [...fields, ...conditions.flat()];
     }
 
+    /** Read the same flags with `@name` as its value now, or as a variable. */
+    reading(names: FlagContext["names"]): CommandFlagSet {
+        return new CommandFlagSet(this.set, { ...this.context, names }, this.properties);
+    }
+
     /** Find a property's name in queries by the name people gave it, ignoring case. */
     async property(name: string): Promise<string> {
         // match the names people read
@@ -384,17 +395,18 @@ export class ListOptions {
     }
 
     /** Build the condition the filter, --where, --search and the flags give, absent for none. */
-    async condition(): Promise<JsonCondition | undefined> {
+    async condition(names: FlagContext["names"] = "value"): Promise<JsonCondition | undefined> {
         // read the filter words and --where as filters, --search as a search, and each flag's values
         const words = this.rest.join(" ");
         const written = CommandOption.string(this.options["where"], "where");
         const searched = CommandOption.string(this.options["search"], "search");
         const filters = [words, written ?? ""].filter((filter) => filter !== "");
-        const options = FlagSet.options(this.type, this.relations, this.flags.context);
+        const flags = this.flags.reading(names);
+        const options = FlagSet.options(this.type, this.relations, flags.context);
         const conditions: JsonCondition[] = [
             ...filters.map((filter) => Filter.parse(filter, options)),
             ...(searched === undefined ? [] : [{ SEARCH: searched }]),
-            ...(await this.flags.condition(this.options)),
+            ...(await flags.condition(this.options)),
         ];
 
         // join the restrictions

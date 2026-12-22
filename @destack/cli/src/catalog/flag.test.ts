@@ -74,6 +74,7 @@ function listFlags(): CommandFlagSet {
 /** Read a set's flags as user-1 beside the properties, finding no one. */
 function flagsOf(set: FlagSet): CommandFlagSet {
     const context: FlagContext = {
+        names: "value",
         me: "user-1",
         now: NOW,
         timeZone: "UTC",

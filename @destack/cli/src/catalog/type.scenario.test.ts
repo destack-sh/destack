@@ -626,6 +626,58 @@ test("group a view", async () => {
     ]);
 });
 
+test("save a list as a layout and show it again", async () => {
+    // create two cards, then save one as a filtered table under a title
+    const terminal = await open(boardHome);
+    await create(terminal, "Plans");
+    await create(terminal, "Ideas");
+    const filtered = ["cards", "title:Plans", "--fields", "title"];
+    const saved = await line(terminal, [...filtered, "--save", "Meine Pläne"]);
+
+    // show it by its title and its name, then save every card under the same title
+    const titled = await line(terminal, ["cards", "--layout", "Meine Pläne"]);
+    const named = await line(terminal, ["cards", "--layout", "meine-plane"]);
+    const again = await line(terminal, [
+        "cards",
+        "--fields",
+        "title",
+        "--sort=title",
+        "--save",
+        "Meine Pläne",
+    ]);
+    const replaced = await line(terminal, ["cards", "--layout", "meine-plane"]);
+
+    // save over a layout the type offers, and under a title without letters
+    const taken = await line(terminal, ["cards", "--save", "Table", "--json"]);
+    const unnamed = await line(terminal, ["cards", "--save", "!", "--json"]);
+
+    expect([
+        saved.error,
+        saved.output,
+        titled.output,
+        named.output,
+        again.error,
+        replaced.output,
+        taken.error,
+        unnamed.error,
+    ]).toEqual([
+        "",
+        "Plans\n",
+        "Plans\n",
+        "Plans\n",
+        "",
+        "Ideas\nPlans\n",
+        failure(
+            "BAD_REQUEST",
+            "layout 'table' is invalid: 'cards' offer it, so give another title",
+        ),
+        failure(
+            "BAD_REQUEST",
+            "layout title '!' is invalid: takes a letter from a to z or a digit",
+        ),
+    ]);
+});
+
 test("offer installed nouns", async () => {
     // open the work board with mention published by example
     const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });

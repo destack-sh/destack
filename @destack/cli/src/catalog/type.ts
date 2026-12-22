@@ -1,5 +1,6 @@
-import type { Message } from "@destack/locale";
-import { Condition, Filter, Predicate, Table, TABLE } from "@destack/db";
+import { space } from "@destack/account/object";
+import { type Localization, Message } from "@destack/locale";
+import { Condition, Filter, OrderBy, Predicate, Table, TABLE } from "@destack/db";
 import { type ObjectConnection } from "@destack/object/client";
 import {
     Claim,
@@ -13,7 +14,9 @@ import {
     ObjectCalendarDisplay,
     ObjectError,
     ObjectType,
+    layout,
     Layout,
+    LayoutName,
     type ObjectQueryInput,
     property,
     Property,
@@ -26,6 +29,7 @@ import {
     Identifier,
     type JsonObject,
     JsonValue,
+    MergePatch,
     nth,
     present,
     schema,
@@ -80,6 +84,16 @@ import { CliError } from "../error/index.ts";
 
 /** The lines a terminal is taken to have when it reports none: 24, the VT100's. */
 const DEFAULT_ROWS = 24;
+
+/** A saved layout as its row stores it. */
+const SAVED_LAYOUT = schema.looseObject({
+    /** The layout's name. */
+    name: LayoutName,
+    /** The layout's title. */
+    title: Message.or(schema.string()),
+    /** What the layout shows and how. */
+    layout: Layout.stored,
+});
 
 /** The most objects a title lookup reads, enough to name the matches of an ambiguous title. */
 const TITLE_MATCHES = 10;
@@ -209,6 +223,68 @@ export class DiscoveryType {
         const rows = await remote.list(property, { where });
 
         return Property.read(rows);
+    }
+
+    /** List the type's layouts with those its space saved, for the type and for people alike. */
+    async layouts(remote: ObjectConnection): Promise<Layout[]> {
+        const rows = DiscoveryType.#savesLayouts(remote) ? await this.#saved(remote) : [];
+
+        return Layout.under(this.type.layouts, schema.array(SAVED_LAYOUT).parse(rows));
+    }
+
+    /** Read the rows of the layouts a space saved for the type. */
+    async #saved(remote: ObjectConnection): Promise<readonly JsonObject[]> {
+        const where = Condition.schema.parse({ of: this.type.typeReference });
+
+        return await remote.list(layout, { where });
+    }
+
+    /** Report whether a connection's scope saves layouts, which only a space does. */
+    static #savesLayouts(remote: ObjectConnection): boolean {
+        return space.identifies(scopeOf(remote));
+    }
+
+    /** Save a layout in the type's space under a title, in place of the one saved under it. */
+    async save(shown: Layout, title: string, remote: ObjectConnection): Promise<void> {
+        // refuse objects outside a space, such as an account's
+        if (!DiscoveryType.#savesLayouts(remote)) {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `option '--save' is invalid: '${this.plural}' are in no space, which saves layouts`,
+            );
+        }
+
+        // find the layout saved under the title
+        const { name: _name, title: _title, icon: _icon, isStart: _isStart, ...stored } = shown;
+        const of = this.type.typeReference;
+        const rows = await this.#saved(remote);
+        const saved = rows.find((row) => row["title"] === title);
+        if (saved !== undefined) {
+            const id = present(saved["id"], "a saved layout's id");
+            const change = MergePatch.diff(Layout.stored.parse(saved["layout"]), stored);
+            await remote.run(layout, "update", { id, title, layout: change });
+
+            return;
+        }
+
+        // name a new one by its title's words without accents, such as `my-plans`
+        const words = title.normalize("NFKD").toLowerCase().replaceAll(/\p{M}/gu, "");
+        const name = LayoutName.safeParse((words.match(/[a-z0-9]+/gu) ?? []).join("-"));
+        const taken = [...this.type.layouts, ...rows].map((each) => each["name"]);
+        if (!name.success) {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `layout title '${title}' is invalid: takes a letter from a to z or a digit`,
+            );
+        } else if (taken.includes(name.data)) {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `layout '${name.data}' is invalid: '${this.plural}' offer it, so give another title`,
+            );
+        }
+
+        // save it under the name
+        await remote.run(layout, "create", { of, name: name.data, title, layout: stored });
     }
 
     /** Read the singular word. */
@@ -497,12 +573,10 @@ function listCommand(noun: DiscoveryType): CommandBody {
 
             // shape a layout: its fields from --fields, its query and its window bound to now
             const named = await list.columns();
-            const shape = (layout: Layout): Shaped => {
+            const shape = (shown: Layout): Shaped => {
                 // draw the named fields as a table, or in a feed's lines
-                const isTable = named !== undefined && layout.display.kind !== "feed";
-                const display = isTable
-                    ? { kind: "table" as const, fields: named }
-                    : layout.display;
+                const isTable = named !== undefined && shown.display.kind !== "feed";
+                const display = isTable ? { kind: "table" as const, fields: named } : shown.display;
                 const now = context.environment.clock.now();
                 const { timeZone } = context.environment;
                 const window =
@@ -510,7 +584,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
                         ? ObjectCalendarDisplay.month(now, timeZone)
                         : undefined;
                 const drawn = {
-                    ...layout,
+                    ...shown,
                     display,
                     ...(named === undefined ? {} : { fields: named }),
                 };
@@ -518,7 +592,12 @@ function listCommand(noun: DiscoveryType): CommandBody {
 
                 return { layout: drawn, window, query: laidOut };
             };
-            const chosen = chosenLayout(noun, CommandOption.string(options["layout"], "layout"));
+            const chosen = chosenLayout(
+                noun,
+                await noun.layouts(remote),
+                CommandOption.string(options["layout"], "layout"),
+                context.terminal.localization,
+            );
             const shaped = shape(
                 arrangedLayout(
                     noun,
@@ -547,6 +626,21 @@ function listCommand(noun: DiscoveryType): CommandBody {
                           shaped.layout,
                           noun.type,
                       );
+
+            // save what is shown for the space, with its order and its filter for each reader
+            const title = CommandOption.string(options["save"], "save");
+            if (title !== undefined) {
+                const lasting = await list.condition("variable");
+                const filters = [shaped.layout.where, lasting].filter((each) => each !== undefined);
+                const [only] = filters;
+                const joined = filters.length > 1 ? { AND: filters } : only;
+                const saved: Layout = {
+                    ...shaped.layout,
+                    ...(joined === undefined ? {} : { where: Condition.schema.parse(joined) }),
+                    ...(orderBy === undefined ? {} : { orderBy: OrderBy.schema.parse(orderBy) }),
+                };
+                await noun.save(saved, title, remote);
+            }
 
             // page the rows under the keys on a terminal, else print them after every change
             const { terminal } = context;
@@ -839,15 +933,24 @@ async function invoke(
 }
 
 /** Pick the layout a list asks for by name, else the type's default. */
-function chosenLayout(noun: DiscoveryType, name: string | undefined): Layout {
-    // take the layout by its name, else the default
-    const offered = noun.type.layouts;
+function chosenLayout(
+    noun: DiscoveryType,
+    offered: readonly Layout[],
+    name: string | undefined,
+    localization: Localization,
+): Layout {
+    // take the layout by its name, else by its title, else the default as the space saved it
+    const titled = (each: Layout) =>
+        typeof each.title === "string" ? each.title : localization.render(each.title);
+    const wanted = name ?? noun.type.layout.name;
     const chosen =
-        name === undefined ? noun.type.layout : offered.find((layout) => layout.name === name);
+        offered.find((each) => each.name === wanted) ??
+        offered.find((each) => titled(each) === wanted) ??
+        (name === undefined ? noun.type.layout : undefined);
 
     // refuse a layout the type does not offer, listing those it does
     if (chosen === undefined) {
-        const names = offered.map((layout) => layout.name).join(", ");
+        const names = offered.map((each) => each.name).join(", ");
         throw CliError.of(
             "USAGE_INVALID",
             `layout '${name}' is invalid: '${noun.plural}' offer '${names}'`,
@@ -860,7 +963,7 @@ function chosenLayout(noun: DiscoveryType, name: string | undefined): Layout {
 /** Change a layout by --display and --group, as a person's change to a layout does. */
 function arrangedLayout(
     noun: DiscoveryType,
-    layout: Layout,
+    chosen: Layout,
     asked: string | undefined,
     group: string | undefined,
 ): Layout {
@@ -882,14 +985,14 @@ function arrangedLayout(
 
     // apply both, refusing a board left without a field grouping it
     const arranged = Layout.safeParse({
-        ...layout,
+        ...chosen,
         ...(display === undefined ? {} : { display }),
         ...(groupBy === undefined ? {} : { groupBy }),
     });
     if (!arranged.success) {
         throw CliError.of(
             "USAGE_INVALID",
-            `layout '${layout.name}' is invalid: a board groups its objects, so give --group <fields>`,
+            `layout '${chosen.name}' is invalid: a board groups its objects, so give --group <fields>`,
         );
     }
 
@@ -1682,6 +1785,7 @@ async function flagContext(
     const discovery = await context.discovery();
 
     return {
+        names: "value",
         me: await context.me(),
         now: context.environment.clock.now(),
         timeZone: context.environment.timeZone,

@@ -141,7 +141,7 @@ test("sign in again after sign-out", async () => {
 });
 
 test("sign up", async () => {
-    // sign Ada up with a mailed code, then show the login and list the spaces
+    // sign Ada up with a mailed code, then show the login, list the spaces and save the list
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
     const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const email = "ada@example.test";
@@ -149,6 +149,7 @@ test("sign up", async () => {
     const signedUp = await terminal.signIn(words, email, [], typed);
     const whoami = await terminal.run(["whoami", "--json"]);
     const spaces = await terminal.run(["spaces", "--json"]);
+    const refused = await terminal.run(["spaces", "--save", "Mine", "--json"]);
     const person = Person.parse(JSON.parse(whoami.output));
     const listed = Listed.parse(JSON.parse(spaces.output));
 
@@ -157,6 +158,7 @@ test("sign up", async () => {
         signedUp,
         whoami: [whoami.code, whoami.error, person.name, person.status, person.space],
         spaces: [spaces.code, spaces.error, listed.map((space) => space.name)],
+        refused: refused.error,
     }).toEqual({
         signedUp: {
             code: 0,
@@ -171,5 +173,13 @@ test("sign up", async () => {
         },
         whoami: [0, "", "Ada", "authenticated", "@ada"],
         spaces: [0, "", ["home"]],
+        refused: `${JSON.stringify({
+            error: {
+                code: "BAD_REQUEST",
+                message:
+                    "option '--save' is invalid: 'spaces' are in no space, which saves layouts",
+                causes: [],
+            },
+        })}\n`,
     });
 });
