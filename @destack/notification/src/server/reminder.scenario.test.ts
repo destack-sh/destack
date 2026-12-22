@@ -168,7 +168,7 @@ test("remind before each talk on an agenda, unless a talk has its own reminder",
     await fixture.call("alice", reminder.call("update", { ...target, before: 20 * MINUTE }));
     await fixture.simulation.idle();
     await reach(221);
-    const titles = (await fixture.notices()).map((each) => each.title);
+    const titles = (await fixture.notices()).map((each) => TITLE_LINE.plain(each.title));
 
     // stop, which takes the notices of the agenda's reminder along
     await fixture.call("alice", reminder.call("delete", target));
