@@ -3,6 +3,7 @@ import { Row, type SelectRecord, Table, TABLE } from "@destack/db";
 import { argument, type Localization, type Message, SOURCE_LOCALIZATION, t } from "@destack/locale";
 import {
     Chunk,
+    type MethodCall,
     type MethodCallOf,
     ObjectError,
     ObjectAppearance,
@@ -140,40 +141,14 @@ async function notify(
         current.map((each) => [Subject.key(each.recipient), `${each.packageId}:${each.name}`]),
     );
 
-    // read the host of an untitled object under a parent
+    // read how the object is titled
     const record = type.table[TABLE].encode(row);
-    const { parent: outer } = Table.record(type.table, row);
-    const isHosted =
-        typeof outer === "object" &&
-        outer !== null &&
-        ObjectAppearance.titled(type, record, SOURCE_LOCALIZATION) === undefined;
-    const host = isHosted
-        ? await readObject(call, ObjectReference.parse(Object.assign({ scope: call.scope }, outer)))
-        : undefined;
+    const { host, title } = await readHeading(call, type, row);
 
     // find the app the object belongs to
     const appId = await readApp(call, type, row);
 
-    // render the title and the lines
-    const title = (locale: Localization) => {
-        const own = ObjectAppearance.title(type, record, locale);
-
-        const above =
-            host === undefined ? undefined : ObjectAppearance.title(host.type, host.record, locale);
-
-        // title an object without a host itself
-        if (above === undefined) {
-            return own;
-        }
-        // title one its parent titles as the parent, such as a reminder
-        else if (type.titledBy === "parent") {
-            return above;
-        }
-        // else name both
-        else {
-            return locale.render(HOSTED_TITLE, { type: own, host: above });
-        }
-    };
+    // render when a reminder's object starts, and the lines
     const date = type.same(reminder) ? PlainDate.nullable().parse(record["date"] ?? null) : null;
     const starting = (locale: Localization) =>
         date === null || host === undefined
@@ -187,25 +162,7 @@ async function notify(
 
     // render the start of the text
     const field = session.texts[0];
-    const chunks =
-        field === undefined
-            ? []
-            : await call.read(textChunk).findMany({ where: { parent: session.parent, field } });
-    const spans = field === undefined ? [] : (Chunk.text(type, chunks)[field] ?? []);
-    const labels = await Promise.all(
-        spans.map(async (span) => {
-            // write text as is
-            const subject = "node" in span ? Mention.of(span.node) : undefined;
-            if ("text" in span) {
-                return span.text;
-            }
-            // write a mention by its subject's title
-            else {
-                return subject === undefined ? "" : `@${await readTitle(call, subject)}`;
-            }
-        }),
-    );
-    const passage = labels.join("").slice(0, PASSAGE_LENGTH);
+    const passage = field === undefined ? "" : await readPassage(call, type, source, field);
 
     // read the share lines' subject titles
     const subjects = lines.flatMap((line) => ("subject" in line ? [line.subject] : []));
@@ -372,9 +329,55 @@ async function notify(
     return {};
 }
 
+/** Read how an object is titled: by itself, by its parent, or by both, as a comment on a page. */
+export async function readHeading(
+    call: MethodCall,
+    type: ObjectType,
+    row: SelectRecord<Table>,
+): Promise<{
+    readonly host: Awaited<ReturnType<typeof readObject>> | undefined;
+    readonly title: (locale: Localization) => string;
+}> {
+    // read the host of an untitled object under a parent
+    const record = type.table[TABLE].encode(row);
+    const { parent } = Table.record(type.table, row);
+    const isHosted =
+        typeof parent === "object" &&
+        parent !== null &&
+        ObjectAppearance.titled(type, record, SOURCE_LOCALIZATION) === undefined;
+    const host = isHosted
+        ? await readObject(
+              call,
+              ObjectReference.parse(Object.assign({ scope: call.scope }, parent)),
+          )
+        : undefined;
+
+    // title it in a locale
+    const title = (locale: Localization): string => {
+        const own = ObjectAppearance.title(type, record, locale);
+        const above =
+            host === undefined ? undefined : ObjectAppearance.title(host.type, host.record, locale);
+
+        // title an object without a host itself
+        if (above === undefined) {
+            return own;
+        }
+        // title one its parent titles as the parent, such as a reminder
+        else if (type.titledBy === "parent") {
+            return above;
+        }
+        // else name both
+        else {
+            return locale.render(HOSTED_TITLE, { type: own, host: above });
+        }
+    };
+
+    return { host, title };
+}
+
 /** Read an object's type, its stored row and its field values in the space. */
 async function readObject(
-    call: MethodCallOf<typeof notice, "notify">,
+    call: MethodCall,
     reference: ObjectReference,
 ): Promise<{
     readonly type: ObjectType;
@@ -395,9 +398,37 @@ async function readObject(
     };
 }
 
+/** Read the start of an object's text, its mentions by their subjects' titles. */
+export async function readPassage(
+    call: MethodCall,
+    type: ObjectType,
+    source: ObjectReference,
+    field: string,
+): Promise<string> {
+    // read the text's spans
+    const { scope: _scope, ...parent } = source;
+    const chunks = await call.read(textChunk).findMany({ where: { parent, field } });
+    const spans = Chunk.text(type, chunks)[field] ?? [];
+    const labels = await Promise.all(
+        spans.map(async (span) => {
+            // write text as is
+            const subject = "node" in span ? Mention.of(span.node) : undefined;
+            if ("text" in span) {
+                return span.text;
+            }
+            // write a mention by its subject's title
+            else {
+                return subject === undefined ? "" : `@${await readTitle(call, subject)}`;
+            }
+        }),
+    );
+
+    return labels.join("").slice(0, PASSAGE_LENGTH);
+}
+
 /** Read the package of the nearest object from a row up that is not attached to another. */
-async function readApp(
-    call: MethodCallOf<typeof notice, "notify">,
+export async function readApp(
+    call: MethodCall,
     type: ObjectType,
     row: SelectRecord<Table>,
 ): Promise<PackageId> {
@@ -416,10 +447,7 @@ async function readApp(
 }
 
 /** Read a principal's title from its row, or name a principal without one. */
-async function readTitle(
-    call: MethodCallOf<typeof notice, "notify">,
-    subject: Subject,
-): Promise<string> {
+export async function readTitle(call: MethodCall, subject: Subject): Promise<string> {
     // name a caller without identity
     if (principal.anonymous.is(subject)) {
         return SOURCE_LOCALIZATION.render(t.context("label")`anonymous`);
