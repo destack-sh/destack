@@ -1,5 +1,6 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
@@ -9,18 +10,36 @@ import {
     motion,
     radius,
     shadow,
+    size,
     space,
     stroke,
     swatch,
 } from "@destack/theme/tokens.stylex";
 import { autofocus } from "@destack/view/primitives/focus";
-import { exportShapes, importShapes, pointer, TOOLS, useTool } from "./action.ts";
+import {
+    copyImage,
+    exportShapes,
+    importShapes,
+    lockTool,
+    laser,
+    OUTLINES,
+    pasteShapes,
+    pointer,
+    snapToGrid,
+    TOOLS,
+    useTool,
+} from "./action.ts";
+import { ArrowPath } from "./arrow.ts";
+import { CanvasSvg } from "./svg.ts";
 import { Ink } from "./ink.ts";
+import { Outline } from "./outline.ts";
+import { CanvasPath } from "./path.ts";
 import {
     type Accessor,
     createEffect,
     createMemo,
     createSignal,
+    flush,
     For,
     Loading,
     type JSX,
@@ -39,62 +58,85 @@ import {
 import { Preview } from "@destack/view/media";
 import { FileDialog } from "@destack/view/primitives/dialog";
 import type { Network } from "@destack/environment";
+import type { Display } from "@destack/environment/browser";
+import { readClipboard, writeClipboard } from "@destack/view/primitives/clipboard";
+import { loopFrames } from "@destack/view/primitives/raf";
 import { Place } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import { ObjectTitle } from "../avatar/index.ts";
 import { SwatchName, SWATCHES } from "@destack/style";
 import { present } from "@destack/schema";
-import { resetZoom, zoomIn, zoomOut, zoomToFit, zoomToSelection } from "../action/action.ts";
+import {
+    resetZoom,
+    selectAll,
+    zoomIn,
+    zoomOut,
+    zoomToFit,
+    zoomToSelection,
+} from "../action/action.ts";
+import { OpenChange } from "../layer/index.ts";
+import { Menu, MenuContent, MenuSeparator, MenuState, useMenuSearch } from "../menu/index.ts";
 import { Button } from "../button/index.ts";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "../dropdown-menu/index.ts";
 import { MenuAction } from "../action/index.ts";
 import { Icon } from "../icon/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { Slider } from "../slider/index.ts";
+import { Toggle } from "../toggle/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
 import {
     type CanvasBox,
+    type CanvasDraft,
     type CanvasEmbed,
     CANVAS_TOOLS,
     CanvasContext,
     CanvasState,
+    CLOSE_DISTANCE,
+    DASHES,
+    GRID,
+    GROW_OFFSET,
+    HIGHLIGHT_UNDER,
+    SIDES,
+    STROKES,
+    type CanvasEnd,
     type CanvasHandle,
     type CanvasHead,
     type CanvasOptions,
-    type CanvasOutline,
+    CanvasOutline,
+    TEXT_LINE,
+    TEXT_SIZES,
     type CanvasPen,
     type CanvasPoint,
     type CanvasShape,
+    type CanvasSide,
+    type CanvasSketch,
     type CanvasSnap,
     type CanvasStyle,
     type CanvasTool,
     useCanvas,
+    isSameList,
 } from "./state.ts";
 import { FILES_TYPE } from "../drag/item.ts";
 import { surface } from "@destack/theme/surface";
 import { surfaces } from "@destack/theme/surface.stylex";
 
-/** The canvas pixels between the dots of the grid. */
-const GRID = 24;
-
-/** The canvas pixels of each edge thickness. */
-const STROKES = { small: 1.5, medium: 2.5, large: 4 } as const;
-
-/** A label's text in canvas pixels: the body's 16, one size down, two up, each about half again. */
-const TEXT_SIZES = { small: 12, medium: 16, large: 24, huge: 36 } as const;
-
-/** The line height of labels, a ratio of their text size that reads well in short lines. */
-const LINE_HEIGHT = 1.4;
-
-/** The percent of its swatch's fill a highlight shows beneath every shape, to read as a marker. */
-const HIGHLIGHT_UNDER = 80;
-
 /** The percent of its swatch's fill a highlight shows in its own place, faint over text. */
 const HIGHLIGHT_OVER = 30;
 
-/** The widths where the centred 360 pixel toolbar covers the 132 pixel zoom, with 16 pixel gaps. */
-const NARROW_QUERY = "@container canvas (max-width: 42rem)";
+/** The widths where the centred 470 pixel toolbar covers the 132 pixel zoom, with 16 pixel gaps. */
+const NARROW_QUERY = "@container canvas (max-width: 50rem)";
+
+/** The widths without room for the toolbar and the zoom beside each other. */
+const STACKED_QUERY = "@container canvas (max-width: 40rem)";
 
 /** The layer a stroke draws on: beneath every shape, or in its own place. */
 type InkLayer = "under" | "over";
@@ -102,20 +144,37 @@ type InkLayer = "under" | "over";
 /** The most screen pixels a kept stroke strays from the drawn one, half a pixel showing none. */
 const SIMPLIFY_DISTANCE = 0.5;
 
-/** The canvas pixels of an arrow's head along its line. */
-const HEAD = 12;
+/** The canvas pixels across the laser pointer's line. */
+const LASER_WIDTH = 4;
+
+/** The pressure of a device that reports none. */
+const HALF_PRESSURE = 0.5;
+
+/** The milliseconds the laser pointer's line stays, long enough to circle a thing. */
+const LASER_TIME = 1000;
 
 /** The screen pixels a press moves before it drags, a hand's tremor. */
 const DRAG_DISTANCE = 3;
 
-/** The screen pixels the rotate handle stands above the selection, clear of its top handles. */
-const ROTATE_OFFSET = 24;
+/** The screen pixels from the selection's corner to the rotate handle, clear of the corner's. */
+const CORNER_OFFSET = 16;
 
-/** The bumps around a cloud's outline. */
-const CLOUD_BUMPS = 10;
+/** The place of the handle on each side that draws another shape beside a shape. */
+const GROW_SIDES = {
+    top: { left: "50%", top: `${String(-GROW_OFFSET)}px` },
+    right: { left: `calc(100% + ${String(GROW_OFFSET)}px)`, top: "50%" },
+    bottom: { left: "50%", top: `calc(100% + ${String(GROW_OFFSET)}px)` },
+    left: { left: `${String(-GROW_OFFSET)}px`, top: "50%" },
+} as const satisfies Record<CanvasSide, { readonly left: string; readonly top: string }>;
 
-/** The screen pixels a side of the selection needs for its handles: three knobs of 10 px. */
-const HANDLE_ROOM = 30;
+/** The screen pixels from an arrow's label up to its bend handle, clear of a line of text. */
+const BEND_OFFSET = 20;
+
+/** The screen pixels around a handle that still press it, for a target of 22 px. */
+const HANDLE_MARGIN = 6;
+
+/** The least screen pixels of a side of the selection, with room for three handles and a press. */
+const HANDLE_ROOM = 40;
 
 /** The sides and corners a resize handle moves. */
 const HANDLES: readonly CanvasHandle[] = [
@@ -129,6 +188,23 @@ const HANDLES: readonly CanvasHandle[] = [
     "left",
 ];
 
+/** The font stack of each face: the theme's text, headings and code. */
+const FACES = { sans: font.text, serif: font.display, mono: font.code } as const;
+
+/** The names of the faces. */
+const FACE_TITLES = {
+    sans: t.context("option")`Sans`,
+    serif: t.context("option")`Serif`,
+    mono: t.context("option")`Mono`,
+} as const;
+
+/** The names and icons of the sides text lines up at. */
+const ALIGNS = {
+    start: { title: t.context("option")`Start`, icon: "text-align-start" },
+    center: { title: t.context("option")`Center`, icon: "text-align-center" },
+    end: { title: t.context("option")`End`, icon: "text-align-end" },
+} as const;
+
 /** The names of the fills. */
 const FILLS = {
     none: t.context("option")`None`,
@@ -139,8 +215,13 @@ const FILLS = {
 /** The file types an import takes. */
 const IMPORT_TYPES = "application/json,.json,image/*";
 
+/** The canvas pixels around the shapes of a picture. */
+const PICTURE_MARGIN = 24;
+
 /** The overlays a canvas's picture leaves out. */
-const OVERLAYS = "[data-slot=canvas-selection], [data-slot=canvas-presence]";
+const OVERLAYS = ["selection", "presence", "sketch", "laser"]
+    .map((slot) => `[data-slot=canvas-${slot}]`)
+    .join(", ");
 
 /** The styles of a canvas and its parts. */
 const styles = style.create({
@@ -164,9 +245,9 @@ const styles = style.create({
         // measure from the left, as canvases do
         direction: "ltr",
     },
-    grid: (size: string, x: string, y: string) => ({
+    grid: (step: string, x: string, y: string) => ({
         backgroundImage: `radial-gradient(circle, ${color.border} 1px, transparent 1.2px)`,
-        backgroundSize: `${size} ${size}`,
+        backgroundSize: `${step} ${step}`,
         backgroundPosition: `${x} ${y}`,
     }),
     pointer: (cursor: string) => ({ cursor }),
@@ -225,13 +306,37 @@ const styles = style.create({
         justifyContent: "center",
         paddingInline: space[3],
         textAlign: "center",
-        overflowWrap: "anywhere",
+        overflowWrap: "normal",
         whiteSpace: "pre-wrap",
         fontFamily: font.text,
-        lineHeight: LINE_HEIGHT,
     },
     labelAt: (ink: string) => ({ color: ink }),
-    textAt: (size: string) => ({ fontSize: size }),
+    textAt: (height: string, line: number, face: string, align: string) => ({
+        fontSize: height,
+        lineHeight: line,
+        fontFamily: face,
+        textAlign: align,
+    }),
+    fade: (opacity: number) => ({ opacity }),
+    face: (face: string) => ({ fontFamily: face }),
+    sideAt: (at: string) => ({ justifyContent: at }),
+    // let a fill take presses
+    pressable: {
+        pointerEvents: "all",
+    },
+    // let the whole area of a filled path take presses
+    filled: {
+        fill: "transparent",
+        pointerEvents: "all",
+    },
+    laser: (fill: string) => ({ fill, opacity: 0.8 }),
+    // draw the pen's path and the line to the pointer over the shapes
+    guideLine: {
+        fill: "none",
+        stroke: swatch.accentMark,
+        strokeWidth: 1.5,
+        vectorEffect: "non-scaling-stroke",
+    },
     fillAt: (fill: string) => ({ backgroundColor: fill }),
     edgeAt: (edge: string) => ({ borderColor: edge }),
     note: {
@@ -243,6 +348,12 @@ const styles = style.create({
         justifyContent: "flex-start",
         padding: space[4],
         textAlign: "start",
+    },
+    foot: {
+        position: "absolute",
+        insetInline: space[3],
+        insetBlockEnd: space[3],
+        pointerEvents: "auto",
     },
     textLabel: {
         alignItems: "flex-start",
@@ -280,6 +391,8 @@ const styles = style.create({
         boxShadow: shadow.cast,
     },
     editor: {
+        // align the text with the label it replaces
+        display: "block",
         backgroundColor: "transparent",
         borderWidth: 0,
         outlineStyle: "none",
@@ -303,7 +416,6 @@ const styles = style.create({
         backgroundColor: surfaces.ground,
         whiteSpace: "pre",
         fontFamily: font.text,
-        lineHeight: LINE_HEIGHT,
         pointerEvents: "auto",
     }),
     overlay: {
@@ -353,6 +465,13 @@ const styles = style.create({
         borderColor: swatch.accentMark,
         borderRadius: 2,
     }),
+    below: {
+        position: "absolute",
+        insetBlockStart: "100%",
+        insetInlineEnd: 0,
+        marginBlockStart: space[3],
+        pointerEvents: "auto",
+    },
     // ring a shape another person selects, outside its own border
     presenceSelection: (left: string, top: string, width: string, height: string, hue: string) => ({
         position: "absolute",
@@ -388,8 +507,8 @@ const styles = style.create({
     }),
     rotateHandle: {
         position: "absolute",
-        left: "50%",
-        top: -ROTATE_OFFSET,
+        left: `calc(100% + ${String(CORNER_OFFSET)}px)`,
+        top: -CORNER_OFFSET,
         cursor: "grab",
     },
     handle: (left: string, top: string, cursor: string) => ({
@@ -409,6 +528,22 @@ const styles = style.create({
         backgroundColor: "white",
         boxShadow: shadow.edge,
         pointerEvents: "auto",
+        // widen the area that takes presses past the drawn handle
+        "::before": {
+            content: "''",
+            position: "absolute",
+            inset: -HANDLE_MARGIN,
+        },
+    },
+    current: {
+        backgroundColor: swatch.accentMark,
+    },
+    // a small dot, opaque on hover
+    dot: {
+        inlineSize: 8,
+        blockSize: 8,
+        backgroundColor: swatch.accentMark,
+        opacity: { default: 0.5, ":hover": { default: null, [media.hover]: 1 } },
     },
     round: {
         borderRadius: radius.full,
@@ -433,9 +568,16 @@ const styles = style.create({
         insetInlineStart: { default: "50%", [NARROW_QUERY]: "auto" },
         insetInlineEnd: { default: "auto", [NARROW_QUERY]: space[4] },
         transform: { default: "translateX(-50%)", [NARROW_QUERY]: "none" },
+        maxInlineSize: `calc(100% - 2 * ${space[4]})`,
+        overflowX: "auto",
+        scrollbarWidth: "none",
     },
     corner: {
-        insetBlockEnd: space[4],
+        // move above the toolbar when both do not fit in a row
+        insetBlockEnd: {
+            default: space[4],
+            [STACKED_QUERY]: `calc(2 * ${space[4]} + ${size[2]} + 2 * ${space[1]})`,
+        },
         insetInlineStart: space[4],
     },
     // sit at the top start corner
@@ -493,7 +635,15 @@ export type CanvasProperties = CanvasElementProperties & CanvasOptions;
 /** Share a canvas's shapes, camera, tool and selection with its parts. */
 export function Canvas(properties: CanvasProperties): JSX.Element {
     const canvas = new CanvasState(properties);
-    const rest = omit(properties, "shapes", "name", "newId", "onShapesChange", "onShapeSelect");
+    const rest = omit(
+        properties,
+        "shapes",
+        "name",
+        "newId",
+        "onShapesChange",
+        "onShapeSelect",
+        "selected",
+    );
 
     return (
         <CanvasContext value={canvas}>
@@ -521,11 +671,16 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
     const locale = useLocale();
     const environment = useEnvironment();
     let element: HTMLElement | undefined;
-    let isSpaceHeld = false;
+    const [isSpaceHeld, setSpaceHeld] = createSignal(false, { ownedWrite: true });
+    let pressed: string | undefined;
 
-    // follow where the pointer rests on the canvas, which its places give
+    // track the fingers and the pen on the view, and create the ground's menu
+    const fingers = new Map<number, CanvasPoint>();
+    let pen: "unused" | "up" | "down" = "unused";
+    const menu = new MenuState(null, {}, useMenuSearch(null));
+
+    // share where the pointer rests on the canvas
     const actions = useActions();
-    const [hovered, setHovered] = createSignal<CanvasPoint | null>(null, { ownedWrite: true });
 
     // fit the shapes once the view has a size and the shapes have arrived
     createEffect(
@@ -547,18 +702,24 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         // give where the pointer rests to the places in the view, in whole canvas pixels
         const listening = new AbortController();
         const hover = (event: PointerEvent): void => {
+            // round it to whole canvas pixels
             const at = canvas.toCanvas(pointOf(event, view));
-            setHovered({ x: Math.round(at.x), y: Math.round(at.y) });
+            canvas.hover({ x: Math.round(at.x), y: Math.round(at.y) });
         };
         view.addEventListener("pointermove", hover, { passive: true, signal: listening.signal });
-        view.addEventListener("pointerleave", () => setHovered(null), {
+        view.addEventListener("pointerleave", () => canvas.hover(null), {
             passive: true,
             signal: listening.signal,
         });
         const unplace = actions.place(() => {
-            const at = hovered();
+            // read the pointer, none away from the canvas
+            const at = canvas.pointer();
 
-            return at === null ? new Place() : new Place().with(pointer, at);
+            // share the pointer and the laser's line
+            const trail = canvas.trail();
+            const place = at === null ? new Place() : new Place().with(pointer, at);
+
+            return trail.length === 0 ? place : place.with(laser, [...trail]);
         }, view);
 
         // pan by the wheel, and zoom by it with Control or a pinch
@@ -578,6 +739,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         // handle export and import
         const dialog = new FileDialog(view.ownerDocument, environment.clock);
         const unexport = actions.handle(exportShapes, {
+            isEnabled: () => canvas.exportable().length > 0,
             run: ({ values }) =>
                 exportCanvas(canvas, values.format, view, dialog, environment.network),
         });
@@ -589,8 +751,29 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             },
         });
 
+        // paste from the menu, where no paste event brings the clipboard
+        const unpaste = actions.handle(pasteShapes, {
+            isEnabled: () => canvas.isEditable(),
+            run: async () => {
+                const { transfer, files } = await transferOf(await readClipboard());
+                pasteInto(canvas, transfer, files, properties.onFiles);
+            },
+        });
+
+        // copy a picture
+        const uncopy = actions.handle(copyImage, {
+            isEnabled: () => canvas.exportable().length > 0,
+            run: async () => {
+                const png = await pictureOf(canvas, view, environment.network);
+                await writeClipboard([new ClipboardItem({ [png.type]: png })]);
+            },
+        });
+
         return () => {
-            // stop following the view
+            // stop following the view, and any gesture on it
+            canvas.cancel();
+            unpaste();
+            uncopy();
             resizes.disconnect();
             listening.abort();
             unplace();
@@ -607,35 +790,116 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         if (isEditor) {
             return;
         }
+
+        // ignore a palm while the pen is down
+        const isFinger = event.pointerType === "touch";
+        if (isFinger && pen === "down") {
+            event.preventDefault();
+            return;
+        }
         event.currentTarget.focus();
         canvas.stopFitting();
 
-        // find the shape a secondary press is on
-        const id = event.button === 2 ? shapeOf(target) : undefined;
+        // cancel what a palm started before the pen came down
+        if (event.pointerType === "pen") {
+            canvas.cancel();
+            fingers.clear();
+            pen = "down";
+        }
 
-        // pan by the middle button, Space or the hand
-        if (event.button === 1 || isSpaceHeld || canvas.tool() === "hand") {
+        // cancel the first finger's gesture once a second finger is down
+        if (isFinger) {
+            fingers.set(event.pointerId, pointOf(event, event.currentTarget));
+            if (fingers.size > 1) {
+                canvas.cancel();
+                pressed = undefined;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                return;
+            }
+        }
+
+        // remember the pressed shape, as a double click only gives the view
+        const isHandle = target instanceof Element && target.closest("[data-handle]") !== null;
+        pressed = shapeOf(target) ?? (isHandle ? canvas.selection()[0] : undefined);
+        const id = pressed === undefined ? undefined : canvas.pick(pressed);
+
+        // pan by the middle button, Space or the hand, and by a finger once a pen draws
+        const isPanning = isFinger && pen === "up" && canvas.tool() !== "select";
+        if (isPanning || event.button === 1 || isSpaceHeld() || canvas.tool() === "hand") {
             panFrom(event, canvas);
         }
         // do what the tool does with the main button
         else if (event.button === 0) {
-            pressWith(event, canvas);
+            pressWith(event, canvas, environment.display);
         }
-        // select a shape outside the selection with the secondary button, which its menu acts on
-        else if (event.button === 2 && id !== undefined && !canvas.selection().includes(id)) {
-            canvas.select([id]);
+        // select what the secondary button is on, unless it is on the selection or its handles
+        else if (event.button === 2 && !(id !== undefined && canvas.selection().includes(id))) {
+            canvas.select(id === undefined ? [] : [id]);
         }
     };
 
-    // edit a shape's text, or write a new text where there is none
+    // pan and zoom by two fingers
+    const pinch = (event: PointerEvent & { readonly currentTarget: HTMLElement }): void => {
+        // follow the fingers that are down
+        const from = fingers.get(event.pointerId);
+        if (from === undefined) {
+            return;
+        }
+        const to = pointOf(event, event.currentTarget);
+        const others = [...fingers].flatMap(([id, at]) => (id === event.pointerId ? [] : [at]));
+        fingers.set(event.pointerId, to);
+
+        // move the view with the pair
+        const [other, ...rest] = others;
+        if (other !== undefined && rest.length === 0) {
+            canvas.pinch([from, other], [to, other]);
+        }
+    };
+    const lift = (event: PointerEvent): void => {
+        // forget the finger, or raise the pen
+        fingers.delete(event.pointerId);
+        if (event.pointerType === "pen") {
+            pen = "up";
+        }
+    };
+
+    // open the menu of the empty ground, leaving a shape's to the page
+    const openGround = (event: MouseEvent & { readonly currentTarget: HTMLElement }): void => {
+        // leave a press on a shape, a selection or a text
+        const isShape = shapeOf(event.target) !== undefined || canvas.selection().length > 0;
+        if (event.defaultPrevented || isShape || isEditable(event.target)) {
+            return;
+        }
+
+        // open it at the pointer, waiting for one still down
+        event.preventDefault();
+        const change = new OpenChange("trigger-press", event, {
+            element: event.currentTarget,
+            payload: undefined,
+        });
+        menu.open("first", change, { x: event.clientX, y: event.clientY });
+        if (event.buttons !== 0) {
+            menu.release.await(event);
+        }
+    };
+
+    // enter the pressed shape, or create a text on empty ground
     const doubleClick = (event: MouseEvent & { readonly currentTarget: HTMLElement }): void => {
-        const id = shapeOf(event.target);
-        const shape = id === undefined ? undefined : canvas.byId().get(id);
-        if (shape !== undefined) {
-            const isWritten = !["stroke", "group", "embed"].includes(shape.form.kind);
-            if (isWritten) {
-                canvas.edit(shape.id);
-            }
+        const shaped = canvas.editingPath();
+        const node = canvas.node();
+        if (isEditable(event.target)) {
+            return;
+        }
+        // turn the point pressed into a corner, or a corner into a curve
+        else if (shaped !== undefined && node !== undefined) {
+            canvas.reshape(shaped.shape, shaped.path.toggle(node));
+            canvas.commit();
+        }
+        // end the pen's path
+        else if (canvas.sketch() !== undefined) {
+            canvas.finishPath();
+        } else if (pressed !== undefined) {
+            canvas.enter(pressed);
         } else if (canvas.tool() === "select") {
             const point = canvas.toCanvas(pointOf(event, event.currentTarget));
             canvas.create(canvas.draft("text", point));
@@ -645,7 +909,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
     // pan while Space is down, the canvas actions taking the other keys
     const keyDown = (event: KeyboardEvent): void => {
         if (event.key === " " && !(event.target instanceof HTMLTextAreaElement)) {
-            isSpaceHeld = true;
+            setSpaceHeld(true);
             event.preventDefault();
         }
     };
@@ -666,17 +930,10 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         if (isEditable(event.target) || event.clipboardData === null) {
             return;
         }
-        // embed pasted files in the middle of the view
-        const files = [...event.clipboardData.files];
-        const { onFiles } = properties;
-        if (files.length > 0 && onFiles !== undefined && canvas.isEditable()) {
-            event.preventDefault();
-            const view = canvas.view();
-            const at = canvas.toCanvas({ x: view.width / 2, y: view.height / 2 });
-            onFiles(files, (embeds) => canvas.embed(embeds, at));
-        }
-        // paste copied shapes or text
-        else if (canvas.paste(event.clipboardData)) {
+
+        // prevent the browser's paste once the canvas pasted
+        const { files } = event.clipboardData;
+        if (pasteInto(canvas, event.clipboardData, [...files], properties.onFiles)) {
             event.preventDefault();
         }
     };
@@ -707,16 +964,17 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
     // show the grid where the camera stands while editable, and the tool's cursor
     const placed = () => {
         const { x, y, zoom } = canvas.camera();
-        const size = `${String(GRID * zoom)}px`;
+        const step = `${String(GRID * zoom)}px`;
 
         return [
             styles.viewport,
-            canvas.isEditable() && styles.grid(size, `${String(x)}px`, `${String(y)}px`),
-            styles.pointer(cursorOf(canvas.tool())),
+            canvas.isEditable() && styles.grid(step, `${String(x)}px`, `${String(y)}px`),
+            styles.pointer(cursorOf(isSpaceHeld() ? "hand" : canvas.tool())),
         ];
     };
 
-    return renderElement("div", "canvas-viewport", omit(properties, "onFiles"), placed, {
+    // render the plane the shapes lie on
+    const plane = renderElement("div", "canvas-viewport", omit(properties, "onFiles"), placed, {
         // take the focus so tool keys work
         ref: [(created: HTMLElement) => (element = created), autofocus()],
         autofocus: true,
@@ -725,6 +983,10 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             return locale().render(t.context("label")`Canvas`);
         },
         onPointerDown: press,
+        onPointerMove: pinch,
+        onPointerUp: lift,
+        onPointerCancel: lift,
+        onContextMenu: openGround,
         onDblClick: doubleClick,
         onCopy: copy,
         onCut: copy,
@@ -734,10 +996,35 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         onKeyDown: keyDown,
         onKeyUp: (event: KeyboardEvent) => {
             if (event.key === " ") {
-                isSpaceHeld = false;
+                setSpaceHeld(false);
             }
         },
+        // reset Space on blur, as the view then misses its keyup
+        onFocusOut: () => setSpaceHeld(false),
     });
+
+    return (
+        <>
+            {plane}
+
+            {/* Menu of the empty ground */}
+            <Menu state={menu}>
+                <MenuContent>
+                    <MenuAction action={pasteShapes} />
+                    <MenuAction action={selectAll} />
+                    <MenuSeparator />
+                    <MenuAction action={zoomToFit} />
+                    <MenuAction action={snapToGrid} />
+                    <MenuSeparator />
+                    <MenuAction action={importShapes} />
+                    <MenuAction action={exportShapes} given={{ format: "json" }} />
+                    <MenuAction action={exportShapes} given={{ format: "png" }} />
+                    <MenuAction action={exportShapes} given={{ format: "svg" }} />
+                    <MenuAction action={copyImage} />
+                </MenuContent>
+            </Menu>
+        </>
+    );
 }
 
 /** The properties of the people on a canvas. */
@@ -776,6 +1063,10 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
 
                 // place the pointer and the selection
                 const at = () => pointer.read([person().place]);
+                const trail = () =>
+                    (laser.read([person().place]) ?? []).map((point) =>
+                        canvas.toScreen({ ...point, width: 0, height: 0 }),
+                    );
                 const boxes = () =>
                     Place.selection([person().place]).flatMap((reference) => {
                         const shape = canvas.byId().get(reference.id);
@@ -804,6 +1095,9 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
                                         />
                                     )}
                                 </For>
+
+                                {/* Line of the laser */}
+                                <LaserView trail={trail()} fill={tint().solid} />
 
                                 {/* Pointer */}
                                 <Show when={at()}>
@@ -864,19 +1158,24 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
 export interface CanvasShapesProperties {
     /** Render what an embed shows, such as an object's card. */
     readonly children?: (shape: Accessor<CanvasShape>) => JSX.Element;
+    /** Render what a note shows at its foot, such as its reactions. */
+    readonly foot?: (shape: Accessor<CanvasShape>) => JSX.Element;
 }
 
 /** Render the shapes where the camera stands, each above the shapes before it. */
 export function CanvasShapes(properties: CanvasShapesProperties): JSX.Element {
     // draw each parent's shapes after it, so a frame's shapes lie over it
     const canvas = useCanvas();
-    const ordered = createMemo(() => {
-        const children = canvas.children();
-        const walk = (parent: string | null): CanvasShape[] =>
-            (children.get(parent) ?? []).flatMap((shape) => [shape, ...walk(shape.id)]);
+    const ordered = createMemo(
+        () => {
+            const children = canvas.children();
+            const walk = (parent: string | null): CanvasShape[] =>
+                (children.get(parent) ?? []).flatMap((shape) => [shape, ...walk(shape.id)]);
 
-        return walk(null);
-    });
+            return walk(null);
+        },
+        { equals: isSameList },
+    );
     const transform = () => {
         const { x, y, zoom } = canvas.camera();
 
@@ -884,7 +1183,7 @@ export function CanvasShapes(properties: CanvasShapesProperties): JSX.Element {
     };
 
     return (
-        <div {...style.attrs(styles.world(transform()))}>
+        <div data-slot="canvas-world" {...style.attrs(styles.world(transform()))}>
             {/* Highlights beneath every shape */}
             <For each={ordered()} keyed={(shape) => shape.id}>
                 {(shape) => (
@@ -896,8 +1195,14 @@ export function CanvasShapes(properties: CanvasShapesProperties): JSX.Element {
 
             {/* Each shape by its id, kept while it moves or restyles */}
             <For each={ordered()} keyed={(shape) => shape.id}>
-                {(shape) => <ShapeView shape={shape()} embed={properties.children} />}
+                {(shape) => (
+                    <ShapeView shape={shape()} embed={properties.children} foot={properties.foot} />
+                )}
             </For>
+
+            {/* Path under the pen, and the line of the laser */}
+            <SketchView pointer={canvas.pointer()} />
+            <LaserView trail={canvas.trail()} fill={swatches.red.solid} />
         </div>
     );
 }
@@ -906,6 +1211,7 @@ export function CanvasShapes(properties: CanvasShapesProperties): JSX.Element {
 function ShapeView(properties: {
     readonly shape: CanvasShape;
     readonly embed: ((shape: Accessor<CanvasShape>) => JSX.Element) | undefined;
+    readonly foot: ((shape: Accessor<CanvasShape>) => JSX.Element) | undefined;
 }): JSX.Element {
     const canvas = useCanvas();
     const form = () => properties.shape.form;
@@ -918,9 +1224,17 @@ function ShapeView(properties: {
             <Match when={form().kind === "stroke"}>
                 <StrokeView shape={properties.shape} layer="over" />
             </Match>
+            <Match when={form().kind === "path"}>
+                <PathView shape={properties.shape} />
+            </Match>
             <Match when={form().kind === "group"}>{null}</Match>
             <Match when={true}>
-                <BoxView shape={properties.shape} embed={properties.embed} canvas={canvas} />
+                <BoxView
+                    shape={properties.shape}
+                    embed={properties.embed}
+                    foot={properties.foot}
+                    canvas={canvas}
+                />
             </Match>
         </Switch>
     );
@@ -931,6 +1245,7 @@ function BoxView(properties: {
     readonly shape: CanvasShape;
     readonly embed: ((shape: Accessor<CanvasShape>) => JSX.Element) | undefined;
     readonly canvas: CanvasState;
+    readonly foot: ((shape: Accessor<CanvasShape>) => JSX.Element) | undefined;
 }): JSX.Element {
     // read the shape's box, swatch and kind
     const locale = useLocale();
@@ -952,7 +1267,9 @@ function BoxView(properties: {
     const ink = () => {
         const { fill } = properties.shape.style;
 
-        return kind() === "box" && fill === "solid" ? colors().label : colors().tintText;
+        return kind() === "box" && fill === "solid"
+            ? swatches[properties.shape.style.background].label
+            : colors().tintText;
     };
     const look = () => {
         const kindOf = kind();
@@ -973,6 +1290,7 @@ function BoxView(properties: {
             {...style.attrs(
                 placed(),
                 look(),
+                styles.fade(properties.shape.style.opacity),
                 properties.canvas.erasing().includes(properties.shape.id) && styles.erasing,
             )}
         >
@@ -982,7 +1300,9 @@ function BoxView(properties: {
                     properties.shape.form.kind === "box" ? properties.shape.form.outline : undefined
                 }
             >
-                {(outline) => <Outline outline={outline()} box={box()} shape={properties.shape} />}
+                {(outline) => (
+                    <OutlineView outline={outline()} box={box()} shape={properties.shape} />
+                )}
             </Show>
 
             {/* Frame title */}
@@ -992,16 +1312,23 @@ function BoxView(properties: {
                     data-slot="canvas-frame-title"
                     {...style.attrs(text.sm, styles.frameTitle)}
                 >
-                    {properties.shape.label === ""
-                        ? locale().render(t.context("title")`Frame`)
-                        : properties.shape.label}
+                    <Show
+                        when={isEditing()}
+                        fallback={
+                            properties.shape.label === ""
+                                ? locale().render(t.context("title")`Frame`)
+                                : properties.shape.label
+                        }
+                    >
+                        <LabelEditor shape={properties.shape} canvas={properties.canvas} />
+                    </Show>
                 </div>
             </Show>
 
-            {/* Embedded content */}
-            {kind() === "embed" && properties.embed !== undefined
-                ? properties.embed(() => properties.shape)
-                : undefined}
+            {/* Embedded content, which loads without holding back the canvas */}
+            <Show when={kind() === "embed" ? properties.embed : undefined} keyed>
+                {(embed) => <Loading>{embed(() => properties.shape)}</Loading>}
+            </Show>
 
             {/* Label, or its editor */}
             <Show when={kind() !== "frame" && kind() !== "embed"}>
@@ -1011,13 +1338,27 @@ function BoxView(properties: {
                         kind() === "note" && styles.noteLabel,
                         kind() === "text" && styles.textLabel,
                         styles.labelAt(kind() === "text" ? colors().text : ink()),
-                        styles.textAt(textOf(properties.shape.style)),
+                        textOf(properties.shape.style),
+                        styles.sideAt(properties.shape.style.align),
                     )}
                 >
                     <Show when={isEditing()} fallback={properties.shape.label}>
                         <LabelEditor shape={properties.shape} canvas={properties.canvas} />
                     </Show>
                 </div>
+            </Show>
+
+            {/* What the owner adds at a note's foot, which takes its own presses */}
+            <Show when={kind() === "note" ? properties.foot : undefined} keyed>
+                {(foot) => (
+                    <div
+                        {...style.attrs(styles.foot)}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onDblClick={(event) => event.stopPropagation()}
+                    >
+                        {foot(() => properties.shape)}
+                    </div>
+                )}
             </Show>
         </div>
     );
@@ -1046,8 +1387,13 @@ function LabelEditor(properties: {
         const shape = grown(area);
         canvas.edit(undefined);
 
+        // remove a text left empty, which shows nothing
+        if (shape.form.kind === "text" && shape.label.trim() === "") {
+            canvas.revert();
+            canvas.remove([shape.id]);
+        }
         // change the shape when its text or height differ
-        if (JSON.stringify(shape) !== JSON.stringify(base)) {
+        else if (JSON.stringify(shape) !== JSON.stringify(base)) {
             canvas.change(shape);
         }
         // drop the preview otherwise
@@ -1065,11 +1411,27 @@ function LabelEditor(properties: {
             onInput={(event) => properties.canvas.preview([grown(event.currentTarget)])}
             onBlur={(event) => settle(event.currentTarget)}
             onKeyDown={(event) => {
-                if (
+                // write on in the next note: across with Tab, down with Control or Command and Enter
+                const isDown = event.key === "Enter" && (event.metaKey || event.ctrlKey);
+                if (base.form.kind === "note" && (event.key === "Tab" || isDown)) {
+                    event.preventDefault();
+                    const { canvas } = untrack(() => properties);
+                    event.currentTarget.blur();
+                    flush();
+                    const note = canvas.byId().get(base.id);
+                    if (note !== undefined) {
+                        const [next, before] = isDown
+                            ? (["bottom", "top"] as const)
+                            : (["right", "left"] as const);
+                        canvas.writeBeside(note, event.shiftKey ? before : next);
+                    }
+                }
+                // settle the text and give the keys back to the canvas
+                else if (
                     event.key === "Escape" ||
-                    (event.key === "Enter" && (event.metaKey || event.ctrlKey))
+                    (event.key === "Enter" &&
+                        (event.metaKey || event.ctrlKey || base.form.kind === "frame"))
                 ) {
-                    // settle the text and give the keys back to the canvas
                     event.preventDefault();
                     const plane = event.currentTarget.closest("[data-slot=canvas-viewport]");
                     event.currentTarget.blur();
@@ -1083,13 +1445,21 @@ function LabelEditor(properties: {
 }
 
 /** Draw a box's outline in its look. */
-function Outline(properties: {
+function OutlineView(properties: {
     readonly outline: CanvasOutline;
     readonly box: CanvasBox;
     readonly shape: CanvasShape;
 }): JSX.Element {
     const paint = () => paintOf(properties.shape.style, true);
-    const path = () => outlinePath(properties.outline, properties.box);
+    const path = () => {
+        const { form } = properties.shape;
+
+        return Outline.path(
+            properties.outline,
+            properties.box,
+            form.kind === "box" ? form.radius : 0,
+        );
+    };
 
     return (
         <svg {...style.attrs(styles.outline)} aria-hidden="true">
@@ -1103,57 +1473,28 @@ function ArrowView(properties: { readonly shape: CanvasShape }): JSX.Element {
     // read the arrow's curve through its middle, or an elbow's corners
     const canvas = useCanvas();
     const line = () => canvas.arrow(properties.shape);
-    const curve = () => {
-        const { start, middle, end } = line();
-        const pull = {
-            x: 2 * middle.x - (start.x + end.x) / 2,
-            y: 2 * middle.y - (start.y + end.y) / 2,
-        };
-
-        return { start, pull, end, middle };
-    };
-    const path = () => {
-        // run an elbow through its corners, else one curve through the pull
-        const { corners } = line();
-        const { start, pull, end } = curve();
-        if (corners.length > 0) {
-            return `M ${pathPoint(start.x, start.y)} ${corners.map((corner) => `L ${pathPoint(corner.x, corner.y)}`).join(" ")} L ${pathPoint(end.x, end.y)}`;
-        }
-
-        return `M ${pathPoint(start.x, start.y)} Q ${pathPoint(pull.x, pull.y)} ${pathPoint(end.x, end.y)}`;
-    };
-    const heads = () => {
-        // draw a head at each end that has one, aimed along the run it ends
-        const { form } = properties.shape;
-        if (form.kind !== "arrow") {
-            return "";
-        }
-        const { start, pull, end } = curve();
-        const { corners } = line();
-        const first = corners[0] ?? pull;
-        const last = corners.at(-1) ?? pull;
-
-        return [headPath(form.startHead, start, first), headPath(form.endHead, end, last)].join(
-            " ",
-        );
-    };
-    const isFilled = () => {
-        const { form } = properties.shape;
-
-        return form.kind === "arrow" && (form.endHead === "triangle" || form.endHead === "dot");
-    };
+    const path = () => ArrowPath.line(line());
+    const heads = () => ArrowPath.heads(properties.shape.form, line());
 
     return (
         <>
             <svg
                 {...style.attrs(
                     styles.line,
+                    styles.fade(properties.shape.style.opacity),
                     canvas.erasing().includes(properties.shape.id) && styles.erasing,
                 )}
                 aria-hidden="true"
             >
                 <path d={path()} {...style.attrs(paintOf(properties.shape.style, false))} />
-                <path d={heads()} {...style.attrs(headPaint(properties.shape.style, isFilled()))} />
+                <For each={heads()}>
+                    {(head) => (
+                        <path
+                            d={head.path}
+                            {...style.attrs(headPaint(properties.shape.style, head.isFilled))}
+                        />
+                    )}
+                </For>
                 <path data-shape={properties.shape.id} d={path()} {...style.attrs(styles.hit)} />
             </svg>
             <Show when={properties.shape.label !== "" || canvas.editing() === properties.shape.id}>
@@ -1161,11 +1502,11 @@ function ArrowView(properties: { readonly shape: CanvasShape }): JSX.Element {
                     data-shape={properties.shape.id}
                     {...style.attrs(
                         styles.arrowLabel(
-                            `${String(curve().middle.x)}px`,
-                            `${String(curve().middle.y)}px`,
+                            `${String(line().middle.x)}px`,
+                            `${String(line().middle.y)}px`,
                         ),
                         styles.labelAt(swatches[properties.shape.style.color].text),
-                        styles.textAt(textOf(properties.shape.style)),
+                        textOf(properties.shape.style),
                         canvas.frameOf(properties.shape) !== undefined && [
                             surface.card,
                             styles.arrowLabelFramed,
@@ -1189,8 +1530,31 @@ function StrokeView(properties: {
     readonly shape: CanvasShape;
     readonly layer: InkLayer;
 }): JSX.Element {
+    // fill a stroke that closes, in its own place
     const canvas = useCanvas();
-    const path = () => {
+    const isFilled = () => {
+        const { form, style: look } = properties.shape;
+
+        return (
+            properties.layer === "over" &&
+            form.kind === "stroke" &&
+            form.isClosed &&
+            look.fill !== "none"
+        );
+    };
+    const area = () => {
+        // join the stroke's points on the canvas
+        const { form } = properties.shape;
+        const origin = canvas.origin(properties.shape);
+        const places: CanvasPoint[] = [];
+        for (let i = 0; form.kind === "stroke" && i + 2 < form.points.length; i += 3) {
+            const [x, y] = [form.points[i] ?? 0, form.points[i + 1] ?? 0];
+            places.push({ x: origin.x + x, y: origin.y + y });
+        }
+
+        return Ink.path(places);
+    };
+    const path = createMemo(() => {
         // read the stroke's points on the canvas
         const { form } = properties.shape;
         if (form.kind !== "stroke") {
@@ -1205,16 +1569,26 @@ function StrokeView(properties: {
         const ink = new Ink(STROKES[properties.shape.style.stroke], form.pen);
 
         return Ink.path(ink.outline(points));
-    };
+    });
 
     return (
         <svg
+            data-stroke={properties.shape.id}
             {...style.attrs(
                 styles.line,
+                styles.fade(properties.shape.style.opacity),
                 canvas.erasing().includes(properties.shape.id) && styles.erasing,
             )}
             aria-hidden="true"
         >
+            {/* Fill of a closed stroke, under its ink */}
+            <Show when={isFilled()}>
+                <path
+                    data-shape={properties.shape.id}
+                    d={area()}
+                    {...style.attrs(fillOf(properties.shape.style))}
+                />
+            </Show>
             <path d={path()} {...style.attrs(inkOf(properties.shape, properties.layer))} />
             <Show when={properties.layer === "over"}>
                 <path data-shape={properties.shape.id} d={path()} {...style.attrs(styles.hit)} />
@@ -1223,8 +1597,186 @@ function StrokeView(properties: {
     );
 }
 
+/** Draw a path of lines and curves, filled where it closes. */
+function PathView(properties: { readonly shape: CanvasShape }): JSX.Element {
+    // read the path on the canvas
+    const canvas = useCanvas();
+    const form = () => {
+        const { form: drawn } = properties.shape;
+
+        return drawn.kind === "path" ? drawn : undefined;
+    };
+    const line = () => {
+        const drawn = form();
+
+        return drawn === undefined
+            ? ""
+            : CanvasPath.of(drawn.nodes, drawn.isClosed).svg(canvas.origin(properties.shape));
+    };
+    const isFilled = () => form()?.isClosed === true && properties.shape.style.fill !== "none";
+
+    return (
+        <svg
+            {...style.attrs(
+                styles.line,
+                styles.fade(properties.shape.style.opacity),
+                canvas.erasing().includes(properties.shape.id) && styles.erasing,
+            )}
+            aria-hidden="true"
+        >
+            <path d={line()} {...style.attrs(paintOf(properties.shape.style, isFilled()))} />
+            <path
+                data-shape={properties.shape.id}
+                d={line()}
+                {...style.attrs(styles.hit, isFilled() && styles.filled)}
+            />
+        </svg>
+    );
+}
+
+/** Draw the path under the pen, with the line on to the pointer. */
+function SketchView(properties: {
+    /** Where the pointer rests on the canvas, none away from it. */
+    readonly pointer: CanvasPoint | null;
+}): JSX.Element {
+    const canvas = useCanvas();
+    const line = (sketch: CanvasSketch) => {
+        // run on to the pointer from the last point
+        const { path, from } = sketch;
+        const at = properties.pointer;
+        const next =
+            at === null || path.isClosed
+                ? path
+                : path.add(CanvasPath.corner({ x: at.x - from.x, y: at.y - from.y }));
+
+        return next.svg(from);
+    };
+
+    return (
+        <Show when={canvas.sketch()}>
+            {(sketch) => (
+                <svg data-slot="canvas-sketch" {...style.attrs(styles.line)} aria-hidden="true">
+                    <path d={line(sketch())} {...style.attrs(styles.guideLine)} />
+                </svg>
+            )}
+        </Show>
+    );
+}
+
+/** Draw the line a laser pointer left, thinner toward its end. */
+function LaserView(properties: {
+    /** The points of the line, from where it started. */
+    readonly trail: readonly CanvasPoint[];
+    /** The color it draws in. */
+    readonly fill: string;
+}): JSX.Element {
+    const ink = new Ink(LASER_WIDTH, "ink");
+    const line = () =>
+        Ink.path(ink.outline(properties.trail.flatMap(({ x, y }) => [x, y, HALF_PRESSURE])));
+
+    return (
+        <Show when={properties.trail.length > 0}>
+            <svg data-slot="canvas-laser" {...style.attrs(styles.line)} aria-hidden="true">
+                <path d={line()} {...style.attrs(styles.laser(properties.fill))} />
+            </svg>
+        </Show>
+    );
+}
+
+/** Render the points of the path under edit, or the pen's, with the pulls of the picked one. */
+function PathKnobs(): JSX.Element {
+    // read the path and where it starts on the canvas
+    const canvas = useCanvas();
+    const shown = () => {
+        const shaped = canvas.editingPath();
+        const sketch = canvas.sketch();
+
+        return sketch !== undefined
+            ? { path: sketch.path, origin: sketch.from }
+            : shaped === undefined
+              ? undefined
+              : { path: shaped.path, origin: canvas.origin(shaped.shape) };
+    };
+    const screenOf = (at: CanvasPoint, origin: CanvasPoint): CanvasPoint => {
+        const { x, y } = canvas.toScreen({
+            x: origin.x + at.x,
+            y: origin.y + at.y,
+            width: 0,
+            height: 0,
+        });
+
+        return { x, y };
+    };
+
+    // list each point, and the pulls of the picked one that curve
+    const knobs = () => {
+        const read = shown();
+
+        return read === undefined
+            ? []
+            : read.path.nodes.flatMap((node, index) => {
+                  const place = screenOf(node.place, read.origin);
+                  const pulls = (["before", "after"] as const).filter(
+                      (side) =>
+                          canvas.node() === index && (node[side].x !== 0 || node[side].y !== 0),
+                  );
+
+                  return [
+                      { name: `${String(index)}:place`, at: place, place, isPull: false },
+                      ...pulls.map((side) => ({
+                          name: `${String(index)}:${side}`,
+                          at: screenOf(
+                              {
+                                  x: node.place.x + node[side].x,
+                                  y: node.place.y + node[side].y,
+                              },
+                              read.origin,
+                          ),
+                          place,
+                          isPull: true,
+                      })),
+                  ];
+              });
+    };
+
+    return (
+        <>
+            {/* Lines from the picked point to its pulls */}
+            <svg {...style.attrs(styles.line)} aria-hidden="true">
+                <For each={knobs().filter((knob) => knob.isPull)}>
+                    {(knob) => (
+                        <path
+                            d={`M ${String(knob.place.x)} ${String(knob.place.y)} L ${String(knob.at.x)} ${String(knob.at.y)}`}
+                            {...style.attrs(styles.guideLine)}
+                        />
+                    )}
+                </For>
+            </svg>
+
+            {/* Points and pulls */}
+            <For each={knobs()} keyed={(knob) => knob.name}>
+                {(knob) => (
+                    <div
+                        data-handle={`node:${knob().name}`}
+                        {...style.attrs(
+                            styles.handle(pixels(knob().at.x), pixels(knob().at.y), "move"),
+                            styles.knob,
+                            knob().isPull && styles.round,
+                            knob().name === `${String(canvas.node() ?? -1)}:place` &&
+                                styles.current,
+                        )}
+                    />
+                )}
+            </For>
+        </>
+    );
+}
+
 /** Render the selection's box and handles, and the box a person drags out, on screen. */
-export function CanvasSelection(): JSX.Element {
+export function CanvasSelection(properties: {
+    /** Render what stands below one selected shape, such as a button to react to it. */
+    readonly children?: (shape: Accessor<CanvasShape>) => JSX.Element;
+}): JSX.Element {
     // read the one selected shape, if exactly one is
     const canvas = useCanvas();
     const single = () => {
@@ -1235,6 +1787,17 @@ export function CanvasSelection(): JSX.Element {
     };
     const isArrow = () => single()?.form.kind === "arrow";
     const isResizable = () => canvas.movable(canvas.selection()).length > 0;
+    const growable = createMemo(
+        (): readonly CanvasSide[] => {
+            // draw on from one box, note or embed
+            const lone = single();
+            const isDrawnOn =
+                lone !== undefined && ["box", "note", "embed"].includes(lone.form.kind);
+
+            return isDrawnOn && isResizable() && canvas.isEditable() ? canvas.growSides(lone) : [];
+        },
+        { equals: (one, other) => one.join(" ") === other.join(" ") },
+    );
     const box = createMemo(
         () => {
             // frame a lone turned shape in its own box, turned with it, else the box around all
@@ -1242,10 +1805,21 @@ export function CanvasSelection(): JSX.Element {
             const selected =
                 lone === undefined ? canvas.selected(canvas.selection()) : canvas.box(lone);
 
-            return selected === undefined ? undefined : canvas.toScreen(selected);
+            return selected === undefined ? undefined : frameOf(canvas.toScreen(selected));
         },
         { equals: (one, other) => CanvasState.isSame(one, other) },
     );
+    // list what each part draws, as a list's item keeps its last value while it goes
+    const frames = () => {
+        const framed = isArrow() || canvas.editing() !== undefined ? undefined : box();
+
+        return framed === undefined ? [] : [framed];
+    };
+    const singles = () => {
+        const shape = single();
+
+        return shape === undefined ? [] : [shape];
+    };
     const turn = () => `rotate(${String(single()?.rotation ?? 0)}rad)`;
     const isRotatable = () => {
         // turn a selection of shapes drawn in boxes of their own
@@ -1260,7 +1834,7 @@ export function CanvasSelection(): JSX.Element {
     return (
         <div data-slot="canvas-selection" {...style.attrs(styles.overlay)}>
             {/* Selection box */}
-            <Show when={!isArrow() && canvas.editing() === undefined ? box() : undefined}>
+            <For each={frames()} keyed={() => "frame"}>
                 {(at) => (
                     <div
                         {...style.attrs(
@@ -1279,8 +1853,27 @@ export function CanvasSelection(): JSX.Element {
                                 {...style.attrs(styles.rotateHandle, styles.knob, styles.round)}
                             />
                         </Show>
+                        <Show when={growable().length > 0}>
+                            <For each={growable()}>
+                                {(side) => (
+                                    <div
+                                        data-handle={`grow:${side}`}
+                                        {...style.attrs(
+                                            styles.handle(
+                                                GROW_SIDES[side].left,
+                                                GROW_SIDES[side].top,
+                                                "crosshair",
+                                            ),
+                                            styles.knob,
+                                            styles.round,
+                                            styles.dot,
+                                        )}
+                                    />
+                                )}
+                            </For>
+                        </Show>
                         <Show when={isResizable()}>
-                            <For each={handlesOf(at(), single())}>
+                            <For each={handlesOf(single())}>
                                 {(handle) => (
                                     <div
                                         data-handle={handle}
@@ -1296,29 +1889,50 @@ export function CanvasSelection(): JSX.Element {
                                 )}
                             </For>
                         </Show>
+
+                        {/* What the owner adds below one shape, which takes its own presses */}
+                        <For each={singles()} keyed={(shape) => shape.id}>
+                            {(shape) => (
+                                <div
+                                    {...style.attrs(styles.below)}
+                                    onPointerDown={(event) => event.stopPropagation()}
+                                    onDblClick={(event) => event.stopPropagation()}
+                                >
+                                    {properties.children?.(shape)}
+                                </div>
+                            )}
+                        </For>
                     </div>
                 )}
-            </Show>
+            </For>
 
-            {/* Arrow ends */}
-            <Show when={isArrow() ? single() : undefined}>
+            {/* Arrow ends, and the middle that bends a curve */}
+            <For each={isArrow() ? singles() : []} keyed={(shape) => shape.id}>
                 {(arrow) => (
-                    <For each={["start", "end"] as const}>
+                    <For each={knobsOf(arrow())}>
                         {(end) => {
                             const at = () => {
                                 // place the knob on the arrow's end, on screen
                                 const line = canvas.arrow(arrow());
-                                const point = line[end];
+                                const point = line[end === "bend" ? "middle" : end];
                                 const { zoom, x, y } = canvas.camera();
 
-                                return { x: point.x * zoom + x, y: point.y * zoom + y };
+                                // move the bend handle above the arrow's label
+                                const isLabeled = end === "bend" && arrow().label !== "";
+                                const rise = isLabeled ? BEND_OFFSET : 0;
+
+                                return { x: point.x * zoom + x, y: point.y * zoom + y - rise };
                             };
 
                             return (
                                 <div
                                     data-handle={end}
                                     {...style.attrs(
-                                        styles.handle(pixels(at().x), pixels(at().y), "crosshair"),
+                                        styles.handle(
+                                            pixels(at().x),
+                                            pixels(at().y),
+                                            end === "bend" ? "move" : "crosshair",
+                                        ),
                                         styles.knob,
                                         styles.round,
                                     )}
@@ -1327,7 +1941,10 @@ export function CanvasSelection(): JSX.Element {
                         }}
                     </For>
                 )}
-            </Show>
+            </For>
+
+            {/* Points of a path */}
+            <PathKnobs />
 
             {/* Lines the moved shapes snap to */}
             <For each={canvas.guides()} keyed={(guide) => `${guide.axis} ${String(guide.at)}`}>
@@ -1393,49 +2010,142 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
             },
             get children() {
                 return (
-                    <ToggleGroup
-                        value={canvas.tool()}
-                        disallowEmptySelection
-                        onValueChange={(value: string) =>
-                            pickFrom(value, CANVAS_TOOLS, (tool) => {
-                                actions.start(useTool, element ?? null, { tool });
-                            })
-                        }
-                    >
-                        <For each={canvas.tools()}>
-                            {(tool) => {
-                                // say each tool's title and its keys in a tooltip
-                                const choice = TOOLS[tool];
-                                const keys = () => actions.shortcut(useTool, { tool });
+                    <>
+                        <ToggleGroup
+                            value={canvas.tool()}
+                            disallowEmptySelection
+                            onValueChange={(value: string) =>
+                                pickFrom(value, CANVAS_TOOLS, (tool) => {
+                                    actions.start(useTool, element ?? null, { tool });
+                                })
+                            }
+                        >
+                            <For each={canvas.tools()}>
+                                {(tool) => {
+                                    // say each tool's title and its keys in a tooltip
+                                    const choice = TOOLS[tool];
+                                    const keys = () => actions.shortcut(useTool, { tool });
 
-                                return (
-                                    <Tooltip>
-                                        <TooltipTrigger
-                                            render={(attributes) => (
-                                                <ToggleGroupItem
-                                                    {...attributes}
-                                                    value={tool}
-                                                    isIconOnly
-                                                    aria-label={locale().render(choice.title)}
-                                                >
-                                                    <Icon icon={choice.icon} />
-                                                </ToggleGroupItem>
-                                            )}
-                                        />
-                                        <TooltipContent>
-                                            {locale().render(choice.title)}
-                                            <Show when={keys()}>
-                                                {(shortcut) => <KbdShortcut keys={shortcut()} />}
+                                    // show the box in the outline it draws
+                                    const icon = () =>
+                                        tool === "box"
+                                            ? OUTLINES[canvas.outline()].icon
+                                            : choice.icon;
+
+                                    return (
+                                        <>
+                                            <Tooltip>
+                                                <TooltipTrigger
+                                                    render={(attributes) => (
+                                                        <ToggleGroupItem
+                                                            {...attributes}
+                                                            value={tool}
+                                                            isIconOnly
+                                                            aria-label={locale().render(
+                                                                choice.title,
+                                                            )}
+                                                        >
+                                                            <Icon icon={icon()} />
+                                                        </ToggleGroupItem>
+                                                    )}
+                                                />
+                                                <TooltipContent>
+                                                    {locale().render(choice.title)}
+                                                    <Show when={keys()}>
+                                                        {(shortcut) => (
+                                                            <KbdShortcut keys={shortcut()} />
+                                                        )}
+                                                    </Show>
+                                                </TooltipContent>
+                                            </Tooltip>
+
+                                            {/* Outlines of the box */}
+                                            <Show when={tool === "box"}>
+                                                <OutlineMenu
+                                                    onPick={(outline) =>
+                                                        actions.start(useTool, element ?? null, {
+                                                            tool,
+                                                            outline,
+                                                        })
+                                                    }
+                                                />
                                             </Show>
-                                        </TooltipContent>
-                                    </Tooltip>
-                                );
-                            }}
-                        </For>
-                    </ToggleGroup>
+                                        </>
+                                    );
+                                }}
+                            </For>
+                        </ToggleGroup>
+
+                        {/* Lock of the tool */}
+                        <Show when={canvas.isEditable()}>
+                            <Tooltip>
+                                <TooltipTrigger
+                                    render={(attributes) => (
+                                        <Toggle
+                                            {...attributes}
+                                            size="sm"
+                                            isIconOnly
+                                            pressed={canvas.isToolLocked()}
+                                            aria-label={locale().render(lockTool.title)}
+                                            onPressedChange={() =>
+                                                actions.start(lockTool, element ?? null, {})
+                                            }
+                                        >
+                                            <Icon
+                                                icon={canvas.isToolLocked() ? "lock" : "lock-open"}
+                                            />
+                                        </Toggle>
+                                    )}
+                                />
+                                <TooltipContent>
+                                    {locale().render(lockTool.title)}
+                                    <Show when={actions.shortcut(lockTool, {})}>
+                                        {(shortcut) => <KbdShortcut keys={shortcut()} />}
+                                    </Show>
+                                </TooltipContent>
+                            </Tooltip>
+                        </Show>
+                    </>
                 );
             },
         },
+    );
+}
+
+/** Render the menu of the outlines a new box draws. */
+function OutlineMenu(properties: {
+    /** Draw boxes in an outline. */
+    readonly onPick: (outline: CanvasOutline) => void;
+}): JSX.Element {
+    const canvas = useCanvas();
+    const locale = useLocale();
+
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger
+                render={(trigger) => <Button variant="ghost" isIconOnly size="sm" {...trigger} />}
+                aria-label={locale().render(t.context("label")`Outline`)}
+            >
+                <Icon icon="chevron-down" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="center" side="top">
+                <DropdownMenuRadioGroup
+                    value={canvas.outline()}
+                    onValueChange={(value: string) =>
+                        pickFrom(value, CanvasOutline.options, properties.onPick)
+                    }
+                >
+                    <For each={CanvasOutline.options}>
+                        {(outline) => (
+                            <DropdownMenuRadioItem value={outline}>
+                                <Icon icon={OUTLINES[outline].icon} />
+                                {locale().render(OUTLINES[outline].title)}
+                            </DropdownMenuRadioItem>
+                        )}
+                    </For>
+                </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 
@@ -1450,6 +2160,14 @@ export function CanvasStylePanel(properties: CanvasElementProperties): JSX.Eleme
 
         return shape?.style ?? canvas.style();
     };
+
+    // give the slider one list per opacity
+    const opacity = createMemo(() => [current().opacity], {
+        equals: ([one], [other]) => one === other,
+    });
+
+    // show the parts a selected shape or the tool in hand draws
+    const isDrawn = (part: keyof CanvasStyle): boolean => canvas.isDrawn(part);
 
     // show while a person styles shapes
     return (
@@ -1467,124 +2185,216 @@ export function CanvasStylePanel(properties: CanvasElementProperties): JSX.Eleme
                         return (
                             <>
                                 {/* Swatches */}
-                                <div {...style.attrs(styles.palette)}>
-                                    <For each={SWATCHES}>
-                                        {(each) => (
-                                            <button
-                                                type="button"
-                                                aria-label={locale().render(
-                                                    SwatchName.choices[each].title,
-                                                )}
-                                                aria-pressed={
-                                                    current().color === each ? "true" : "false"
-                                                }
-                                                {...style.attrs(
-                                                    state.focus,
-                                                    styles.color(swatches[each].mark),
-                                                )}
-                                                onClick={() => canvas.restyle({ color: each })}
-                                            />
-                                        )}
-                                    </For>
-                                </div>
+                                <Show when={isDrawn("color")}>
+                                    <div {...style.attrs(styles.palette)}>
+                                        <For each={SWATCHES}>
+                                            {(each) => (
+                                                <button
+                                                    type="button"
+                                                    aria-label={locale().render(
+                                                        SwatchName.choices[each].title,
+                                                    )}
+                                                    aria-pressed={
+                                                        current().color === each ? "true" : "false"
+                                                    }
+                                                    {...style.attrs(
+                                                        state.focus,
+                                                        styles.color(swatches[each].mark),
+                                                    )}
+                                                    onClick={() =>
+                                                        canvas.restyle({
+                                                            color: each,
+                                                            background: each,
+                                                        })
+                                                    }
+                                                />
+                                            )}
+                                        </For>
+                                    </div>
+                                </Show>
 
                                 {/* Fill */}
-                                <ToggleGroup
-                                    value={current().fill}
-                                    disallowEmptySelection
-                                    aria-label={locale().render(t.context("label")`Fill`)}
-                                    onValueChange={(value: string) =>
-                                        pickFrom(value, ["none", "semi", "solid"], (fill) =>
-                                            canvas.restyle({ fill }),
-                                        )
-                                    }
-                                >
-                                    <For each={["none", "semi", "solid"] as const}>
-                                        {(fill) => (
-                                            <ToggleGroupItem
-                                                value={fill}
-                                                isIconOnly
-                                                aria-label={locale().render(FILLS[fill])}
-                                            >
-                                                <span
-                                                    {...style.attrs(
-                                                        styles.preview,
-                                                        previewOf(fill, current()),
-                                                    )}
-                                                />
-                                            </ToggleGroupItem>
-                                        )}
-                                    </For>
-                                </ToggleGroup>
+                                <Show when={isDrawn("fill")}>
+                                    <ToggleGroup
+                                        value={current().fill}
+                                        disallowEmptySelection
+                                        aria-label={locale().render(t.context("label")`Fill`)}
+                                        onValueChange={(value: string) =>
+                                            pickFrom(value, ["none", "semi", "solid"], (fill) =>
+                                                canvas.restyle({ fill }),
+                                            )
+                                        }
+                                    >
+                                        <For each={["none", "semi", "solid"] as const}>
+                                            {(fill) => (
+                                                <ToggleGroupItem
+                                                    value={fill}
+                                                    isIconOnly
+                                                    aria-label={locale().render(FILLS[fill])}
+                                                >
+                                                    <span
+                                                        {...style.attrs(
+                                                            styles.preview,
+                                                            previewOf(fill, current()),
+                                                        )}
+                                                    />
+                                                </ToggleGroupItem>
+                                            )}
+                                        </For>
+                                    </ToggleGroup>
+                                </Show>
 
                                 {/* Edge */}
-                                <ToggleGroup
-                                    value={current().dash}
-                                    disallowEmptySelection
-                                    aria-label={locale().render(t.context("label")`Edge`)}
-                                    onValueChange={(value: string) =>
-                                        pickFrom(value, ["solid", "dashed", "dotted"], (dash) =>
-                                            canvas.restyle({ dash }),
-                                        )
-                                    }
-                                >
-                                    <ToggleGroupItem
-                                        value="solid"
-                                        isIconOnly
-                                        aria-label={locale().render(t.context("option")`Solid`)}
+                                <Show when={isDrawn("dash")}>
+                                    <ToggleGroup
+                                        value={current().dash}
+                                        disallowEmptySelection
+                                        aria-label={locale().render(t.context("label")`Edge`)}
+                                        onValueChange={(value: string) =>
+                                            pickFrom(value, ["solid", "dashed", "dotted"], (dash) =>
+                                                canvas.restyle({ dash }),
+                                            )
+                                        }
                                     >
-                                        <Icon icon="minus" />
-                                    </ToggleGroupItem>
-                                    <ToggleGroupItem
-                                        value="dashed"
-                                        isIconOnly
-                                        aria-label={locale().render(t.context("option")`Dashed`)}
-                                    >
-                                        <Icon icon="ellipsis" />
-                                    </ToggleGroupItem>
-                                    <ToggleGroupItem
-                                        value="dotted"
-                                        isIconOnly
-                                        aria-label={locale().render(t.context("option")`Dotted`)}
-                                    >
-                                        <Icon icon="grip-horizontal" />
-                                    </ToggleGroupItem>
-                                </ToggleGroup>
+                                        <ToggleGroupItem
+                                            value="solid"
+                                            isIconOnly
+                                            aria-label={locale().render(t.context("option")`Solid`)}
+                                        >
+                                            <Icon icon="minus" />
+                                        </ToggleGroupItem>
+                                        <ToggleGroupItem
+                                            value="dashed"
+                                            isIconOnly
+                                            aria-label={locale().render(
+                                                t.context("option")`Dashed`,
+                                            )}
+                                        >
+                                            <Icon icon="ellipsis" />
+                                        </ToggleGroupItem>
+                                        <ToggleGroupItem
+                                            value="dotted"
+                                            isIconOnly
+                                            aria-label={locale().render(
+                                                t.context("option")`Dotted`,
+                                            )}
+                                        >
+                                            <Icon icon="grip-horizontal" />
+                                        </ToggleGroupItem>
+                                    </ToggleGroup>
+                                </Show>
 
                                 {/* Thickness */}
-                                <ToggleGroup
-                                    value={current().stroke}
-                                    disallowEmptySelection
-                                    aria-label={locale().render(t.context("label")`Thickness`)}
-                                    onValueChange={(value: string) =>
-                                        pickFrom(value, ["small", "medium", "large"], (size) =>
-                                            canvas.restyle({ stroke: size }),
-                                        )
-                                    }
-                                >
-                                    <ToggleGroupItem value="small">S</ToggleGroupItem>
-                                    <ToggleGroupItem value="medium">M</ToggleGroupItem>
-                                    <ToggleGroupItem value="large">L</ToggleGroupItem>
-                                </ToggleGroup>
+                                <Show when={isDrawn("stroke")}>
+                                    <ToggleGroup
+                                        value={current().stroke}
+                                        disallowEmptySelection
+                                        aria-label={locale().render(t.context("label")`Thickness`)}
+                                        onValueChange={(value: string) =>
+                                            pickFrom(value, ["small", "medium", "large"], (width) =>
+                                                canvas.restyle({ stroke: width }),
+                                            )
+                                        }
+                                    >
+                                        <ToggleGroupItem value="small">S</ToggleGroupItem>
+                                        <ToggleGroupItem value="medium">M</ToggleGroupItem>
+                                        <ToggleGroupItem value="large">L</ToggleGroupItem>
+                                    </ToggleGroup>
+                                </Show>
 
                                 {/* Text size */}
-                                <ToggleGroup
-                                    value={current().text}
-                                    disallowEmptySelection
-                                    aria-label={locale().render(t.context("label")`Text size`)}
-                                    onValueChange={(value: string) =>
-                                        pickFrom(
-                                            value,
-                                            ["small", "medium", "large", "huge"],
-                                            (size) => canvas.restyle({ text: size }),
-                                        )
-                                    }
-                                >
-                                    <ToggleGroupItem value="small">S</ToggleGroupItem>
-                                    <ToggleGroupItem value="medium">M</ToggleGroupItem>
-                                    <ToggleGroupItem value="large">L</ToggleGroupItem>
-                                    <ToggleGroupItem value="huge">XL</ToggleGroupItem>
-                                </ToggleGroup>
+                                <Show when={isDrawn("text")}>
+                                    <ToggleGroup
+                                        value={current().text}
+                                        disallowEmptySelection
+                                        aria-label={locale().render(t.context("label")`Text size`)}
+                                        onValueChange={(value: string) =>
+                                            pickFrom(
+                                                value,
+                                                ["small", "medium", "large", "huge"],
+                                                (height) => canvas.restyle({ text: height }),
+                                            )
+                                        }
+                                    >
+                                        <ToggleGroupItem value="small">S</ToggleGroupItem>
+                                        <ToggleGroupItem value="medium">M</ToggleGroupItem>
+                                        <ToggleGroupItem value="large">L</ToggleGroupItem>
+                                        <ToggleGroupItem value="huge">XL</ToggleGroupItem>
+                                    </ToggleGroup>
+                                </Show>
+
+                                {/* Font */}
+                                <Show when={isDrawn("font")}>
+                                    <ToggleGroup
+                                        value={current().font}
+                                        disallowEmptySelection
+                                        aria-label={locale().render(t.context("label")`Font`)}
+                                        onValueChange={(value: string) =>
+                                            pickFrom(value, ["sans", "serif", "mono"], (face) =>
+                                                canvas.restyle({ font: face }),
+                                            )
+                                        }
+                                    >
+                                        <For each={["sans", "serif", "mono"] as const}>
+                                            {(face) => (
+                                                <ToggleGroupItem
+                                                    value={face}
+                                                    isIconOnly
+                                                    aria-label={locale().render(FACE_TITLES[face])}
+                                                >
+                                                    <span
+                                                        {...style.attrs(styles.face(FACES[face]))}
+                                                    >
+                                                        Aa
+                                                    </span>
+                                                </ToggleGroupItem>
+                                            )}
+                                        </For>
+                                    </ToggleGroup>
+                                </Show>
+
+                                {/* Alignment */}
+                                <Show when={isDrawn("align")}>
+                                    <ToggleGroup
+                                        value={current().align}
+                                        disallowEmptySelection
+                                        aria-label={locale().render(t.context("label")`Alignment`)}
+                                        onValueChange={(value: string) =>
+                                            pickFrom(value, ["start", "center", "end"], (align) =>
+                                                canvas.restyle({ align }),
+                                            )
+                                        }
+                                    >
+                                        <For each={["start", "center", "end"] as const}>
+                                            {(side) => (
+                                                <ToggleGroupItem
+                                                    value={side}
+                                                    isIconOnly
+                                                    aria-label={locale().render(ALIGNS[side].title)}
+                                                >
+                                                    <Icon icon={ALIGNS[side].icon} />
+                                                </ToggleGroupItem>
+                                            )}
+                                        </For>
+                                    </ToggleGroup>
+                                </Show>
+
+                                {/* Opacity */}
+                                <Show when={isDrawn("opacity")}>
+                                    <Slider
+                                        aria-label={locale().render(t.context("label")`Opacity`)}
+                                        min={0}
+                                        max={1}
+                                        step={0.01}
+                                        format={{ style: "percent" }}
+                                        value={opacity()}
+                                        onValueChange={([next]) => {
+                                            if (next !== undefined) {
+                                                canvas.restyle({ opacity: next });
+                                            }
+                                        }}
+                                    />
+                                </Show>
                             </>
                         );
                     },
@@ -1669,9 +2479,13 @@ export function CanvasMenu(properties: CanvasElementProperties): JSX.Element {
                             <Icon icon="menu" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="start" side="bottom">
+                            <MenuAction action={snapToGrid} />
+                            <DropdownMenuSeparator />
                             <MenuAction action={importShapes} />
                             <MenuAction action={exportShapes} given={{ format: "json" }} />
                             <MenuAction action={exportShapes} given={{ format: "png" }} />
+                            <MenuAction action={exportShapes} given={{ format: "svg" }} />
+                            <MenuAction action={copyImage} />
                         </DropdownMenuContent>
                     </DropdownMenu>
                 );
@@ -1687,43 +2501,88 @@ export function CanvasMenu(properties: CanvasElementProperties): JSX.Element {
 /** Follow a pointer from a press until it lets go, past a hand's tremor first. */
 function follow(
     event: PointerEvent & { readonly currentTarget: HTMLElement },
+    canvas: CanvasState,
     move: (screen: CanvasPoint, step: PointerEvent) => void,
     end: (isMoved: boolean, step: PointerEvent) => void,
+    display: Display | undefined,
 ): void {
     // follow the drag from the press
     const view: HTMLElement = event.currentTarget;
     const from = pointOf(event, view);
-    let isMoved = false;
+    let last: { readonly point: CanvasPoint; readonly step: PointerEvent } | undefined;
+    let stopScroll: (() => void) | undefined;
     event.preventDefault();
     view.setPointerCapture(event.pointerId);
     const listening = new AbortController();
     const { signal } = listening;
+    const isOwn = (step: PointerEvent): boolean => step.pointerId === event.pointerId;
+
+    // stop listening and release the pointer when the canvas cancels the gesture
+    canvas.begin(() => {
+        listening.abort();
+        stopScroll?.();
+        if (view.hasPointerCapture(event.pointerId)) {
+            view.releasePointerCapture(event.pointerId);
+        }
+    });
+
+    // scroll while the pointer is at an edge, and update the drag
+    const scroll = (): void => {
+        if (last !== undefined) {
+            const speed = canvas.scrollAt(from, last.point);
+            if (speed.x !== 0 || speed.y !== 0) {
+                canvas.pan({ x: 0 - speed.x, y: 0 - speed.y });
+                flush();
+                move(last.point, last.step);
+            }
+        }
+    };
+
+    // move with the pointer, past the tremor
     view.addEventListener(
         "pointermove",
         (step) => {
+            // ignore other pointers and small moves
             const point = pointOf(step, view);
-            isMoved ||= Math.hypot(point.x - from.x, point.y - from.y) > DRAG_DISTANCE;
-            if (isMoved) {
-                move(point, step);
+            const isMoving = Math.hypot(point.x - from.x, point.y - from.y) > DRAG_DISTANCE;
+            if (!isOwn(step) || (last === undefined && !isMoving)) {
+                return;
             }
+
+            // start scrolling with the drag
+            if (last === undefined && display !== undefined) {
+                stopScroll = loopFrames(scroll, display);
+            }
+            last = { point, step };
+            move(point, step);
         },
         { signal },
     );
     view.addEventListener(
         "pointerup",
         (step) => {
-            listening.abort();
-            end(isMoved, step);
+            if (isOwn(step)) {
+                listening.abort();
+                stopScroll?.();
+                canvas.end();
+                end(last !== undefined, step);
+            }
         },
         { signal },
     );
-    view.addEventListener(
-        "pointercancel",
-        (step) => {
-            listening.abort();
-            end(false, step);
+
+    // drop the gesture on Escape, or once the device takes the pointer away
+    view.addEventListener("pointercancel", (step) => isOwn(step) && canvas.cancel(), { signal });
+    view.ownerDocument.addEventListener(
+        "keydown",
+        (key) => {
+            if (key.key === "Escape") {
+                key.preventDefault();
+                key.stopImmediatePropagation();
+                canvas.cancel();
+            }
         },
-        { signal },
+        { signal, capture: true },
     );
 }
 
@@ -1735,11 +2594,13 @@ function panFrom(
     let last = pointOf(event, event.currentTarget);
     follow(
         event,
+        canvas,
         (point) => {
             canvas.pan({ x: point.x - last.x, y: point.y - last.y });
             last = point;
         },
         () => undefined,
+        undefined,
     );
 }
 
@@ -1747,6 +2608,7 @@ function panFrom(
 function pressWith(
     event: PointerEvent & { readonly currentTarget: HTMLElement },
     canvas: CanvasState,
+    display: Display,
 ): void {
     // read where the press starts and what the tool draws
     const view: HTMLElement = event.currentTarget;
@@ -1756,21 +2618,49 @@ function pressWith(
         event.target instanceof Element
             ? event.target.closest("[data-handle]")?.getAttribute("data-handle")
             : undefined;
-    const id = shapeOf(event.target);
+    const target = shapeOf(event.target);
+    const id = target === undefined ? undefined : canvas.pick(target);
 
+    // move a point of a path, or pull its curve
+    const shaped = canvas.editingPath();
+    if (tool === "select" && shaped !== undefined && handle?.startsWith("node:") === true) {
+        dragNode(event, canvas, handle, shaped, display);
+    }
+    // add a point where a press meets the line of the path under edit
+    else if (tool === "select" && shaped !== undefined && target === shaped.shape.id) {
+        addNode(canvas, shaped, start);
+    }
+    // point with the laser, whose line fades behind it
+    else if (tool === "laser") {
+        pointFrom(event, canvas, display);
+    }
+    // draw a path with the pen: a corner by a click, a curve by a drag
+    else if (tool === "pen") {
+        canvas.pen(start);
+        follow(
+            event,
+            canvas,
+            (point) => canvas.pullPen(canvas.toCanvas(point)),
+            () => canvas.liftPen(),
+            undefined,
+        );
+    }
+    // draw on from a side of the shape
+    else if (tool === "select" && handle?.startsWith("grow:") === true) {
+        growFrom(event, canvas, handle, display);
+    }
     // turn the selection around its middle
-    if (tool === "select" && handle === "rotate") {
-        rotateFrom(event, canvas, start);
+    else if (tool === "select" && handle === "rotate") {
+        rotateFrom(event, canvas, start, display);
     }
     // resize the selected shape, or move an arrow's end
     else if (tool === "select" && handle !== undefined && handle !== null) {
-        dragHandle(event, canvas, handle);
+        dragHandle(event, canvas, handle, display);
     }
     // select a shape and move the selection
     else if (tool === "select" && id !== undefined) {
-        const selection = canvas.selection().includes(id)
-            ? canvas.selection()
-            : canvas.select([id], event.shiftKey);
+        const isSelected = canvas.selection().includes(id);
+        const selection = isSelected ? canvas.selection() : canvas.select([id], event.shiftKey);
         const moved = canvas.movable(selection);
         const before = canvas.selected(selection);
         const snap = canvas.snapper(new Set(selection));
@@ -1797,17 +2687,39 @@ function pressWith(
         };
         follow(
             event,
-            (point, step) => canvas.move(moved, shiftOf(point, step), false),
+            canvas,
+            (point, step) => {
+                // move the shapes, or copies of them with Alt
+                canvas.revert();
+                if (step.altKey) {
+                    canvas.previewCopies(moved, shiftOf(point, step));
+                } else {
+                    canvas.move(moved, shiftOf(point, step), false);
+                }
+            },
             (isMoved, step) => {
-                // settle the move, else select the shape alone
-                if (isMoved) {
+                // create the copies moved with Alt
+                if (isMoved && step.altKey) {
+                    canvas.revert();
+                    canvas.moveCopies(moved, shiftOf(pointOf(step, view), step));
+                }
+                // settle the move
+                else if (isMoved) {
+                    canvas.revert();
                     canvas.move(moved, shiftOf(pointOf(step, view), step), true);
                     canvas.commit();
-                } else if (!event.shiftKey) {
+                }
+                // select the shape alone
+                else if (!event.shiftKey) {
                     canvas.select([id]);
+                }
+                // take a selected shape out of the selection with Shift
+                else if (isSelected) {
+                    canvas.select(selection.filter((each) => each !== id));
                 }
                 canvas.showGuides([]);
             },
+            display,
         );
     }
     // drag out a box to select what it touches
@@ -1818,6 +2730,7 @@ function pressWith(
         }
         follow(
             event,
+            canvas,
             (point) =>
                 canvas.drag(
                     CanvasState.around([start, canvas.toCanvas(point)]),
@@ -1825,6 +2738,7 @@ function pressWith(
                     before,
                 ),
             () => canvas.drag(undefined, false, before),
+            display,
         );
     }
     // draw a box, note, text or frame over a dragged box, or a click's default size
@@ -1843,6 +2757,7 @@ function pressWith(
         };
         follow(
             event,
+            canvas,
             (point, step) =>
                 canvas.preview([{ ...canvas.draft(tool, spanned(point, step)), id: DRAFT }]),
             (isMoved, step) => {
@@ -1850,33 +2765,19 @@ function pressWith(
                 const box = spanned(pointOf(step, view), step);
                 canvas.showGuides([]);
                 canvas.revert();
-                canvas.use("select");
+                canvas.finish();
                 canvas.create(canvas.draft(tool, isMoved ? box : start));
             },
+            display,
         );
     }
     // draw an arrow, or a line without heads, from the shape or point pressed to the one let go at
     else if (tool === "arrow" || tool === "line") {
-        const frame = canvas.frameAt(start, new Set());
-        const base = frame === undefined ? { x: 0, y: 0 } : canvas.origin(frame);
-        const origin = { parent: frame?.id ?? null, x: start.x - base.x, y: start.y - base.y };
-        const first = canvas.endAt(origin, start);
-        const arrowTo = (point: CanvasPoint) => ({
-            ...origin,
-            rotation: 0,
-            isLocked: false,
-            style: canvas.style(),
-            label: "",
-            form: {
-                kind: "arrow" as const,
-                start: first,
-                end: canvas.endAt(origin, point),
-                bend: 0,
-                route: "arc" as const,
-                startHead: "none" as const,
-                endHead: tool === "arrow" ? ("arrow" as const) : ("none" as const),
-            },
-        });
+        const origin = canvas.startAt(start);
+        const first = canvas.endAt(origin, start, isUnsnapped(event));
+        const head = tool === "arrow" ? "arrow" : "none";
+        const arrowTo = (point: CanvasPoint, step: PointerEvent): CanvasDraft =>
+            arrowOf(canvas, origin, first, canvas.endAt(origin, point, isUnsnapped(step)), head);
         const reached = (screen: CanvasPoint, step: PointerEvent): CanvasPoint => {
             // turn the line in steps with Shift
             const point = canvas.toCanvas(screen);
@@ -1893,58 +2794,254 @@ function pressWith(
         };
         follow(
             event,
-            (point, step) => canvas.preview([{ ...arrowTo(reached(point, step)), id: DRAFT }]),
+            canvas,
+            (point, step) =>
+                canvas.preview([{ ...arrowTo(reached(point, step), step), id: DRAFT }]),
             (isMoved, step) => {
                 canvas.revert();
-                canvas.use("select");
+                canvas.finish();
                 if (isMoved) {
-                    canvas.create(arrowTo(reached(pointOf(step, view), step)));
+                    canvas.create(arrowTo(reached(pointOf(step, view), step), step));
                 }
             },
+            display,
         );
     }
     // erase the shapes the pointer passes over
     else if (tool === "eraser") {
-        eraseFrom(event, canvas);
+        eraseFrom(event, canvas, display);
     }
     // draw freehand with ink or a highlighter, from where the pen went down
     else if (tool === "draw" || tool === "highlighter") {
         const pen: CanvasPen = tool === "draw" ? "ink" : "highlighter";
         const points: number[] = [0, 0, event.pressure];
-        const strokeOf = () => ({
-            parent: null,
-            x: start.x,
-            y: start.y,
+        const origin = canvas.startAt(start);
+        let last = start;
+        let drawn: PointerEvent | undefined;
+        const strokeOf = (ahead: readonly number[] = []) => ({
+            ...origin,
             rotation: 0,
             isLocked: false,
             style: canvas.style(),
             label: "",
-            form: { kind: "stroke" as const, points: [...points], isClosed: false, pen },
+            form: {
+                kind: "stroke" as const,
+                points: [...points, ...ahead],
+                isClosed: false,
+                pen,
+            },
         });
         follow(
             event,
+            canvas,
             (point, step) => {
-                const at = canvas.toCanvas(point);
-                points.push(at.x - start.x, at.y - start.y, step.pressure);
-                canvas.preview([{ ...strokeOf(), id: DRAFT }]);
+                // add every point the device read since the last event, or the last one while scrolling
+                const read = step === drawn ? [step] : samplesOf(step, "getCoalescedEvents");
+                const add = (each: PointerEvent, to: number[]): void => {
+                    const at = {
+                        x: point.x + each.clientX - step.clientX,
+                        y: point.y + each.clientY - step.clientY,
+                    };
+                    last = Ink.ease(last, canvas.toCanvas(at));
+                    to.push(last.x - start.x, last.y - start.y, each.pressure);
+                };
+                for (const each of read) {
+                    add(each, points);
+                }
+
+                // draw ahead to where the browser expects the pen, without keeping those points
+                const ahead: number[] = [];
+                const reached = last;
+                for (const each of step === drawn ? [] : samplesOf(step, "getPredictedEvents")) {
+                    add(each, ahead);
+                }
+                last = reached;
+                drawn = step;
+                canvas.preview([{ ...strokeOf(ahead), id: DRAFT }]);
             },
-            () => {
+            (isMoved, step) => {
+                // add the release point with the last pressure
+                if (isMoved) {
+                    const end = canvas.toCanvas(pointOf(step, view));
+                    points.push(end.x - start.x, end.y - start.y, points.at(-1) ?? 0);
+                }
+
                 // keep the points that shape the stroke at half a screen pixel
                 canvas.revert();
                 if (points.length > 3) {
-                    const tolerance = SIMPLIFY_DISTANCE / canvas.camera().zoom;
-                    const kept = Ink.simplify(points, tolerance);
-                    canvas.create({ ...strokeOf(), form: { ...strokeOf().form, points: kept } });
+                    const { zoom } = canvas.camera();
+                    const kept = Ink.simplify(points, SIMPLIFY_DISTANCE / zoom);
+
+                    // close ink that ends near its start
+                    const away = Ink.extent(kept) * zoom;
+                    const [endX = 0, endY = 0] = kept.slice(-3);
+                    const isClosed =
+                        pen === "ink" &&
+                        away > CLOSE_DISTANCE * 2 &&
+                        Math.hypot(endX, endY) * zoom < CLOSE_DISTANCE;
+                    const form = { ...strokeOf().form, points: kept, isClosed };
+                    canvas.create({ ...strokeOf(), form });
                 }
             },
+            display,
         );
     }
+}
+
+/** Draw the laser pointer's line behind the pointer, each point of it fading after a moment. */
+function pointFrom(
+    event: PointerEvent & { readonly currentTarget: HTMLElement },
+    canvas: CanvasState,
+    display: Display,
+): void {
+    // give each point the time of the frame it first shows in
+    let points: readonly { readonly at: CanvasPoint; readonly time: number | undefined }[] = [];
+    let stop: (() => void) | undefined;
+    const fade = (time: number): void => {
+        // remove the points past their time, and stop without any left
+        points = points
+            .map((point) => ({ ...point, time: point.time ?? time }))
+            .filter((point) => time - point.time < LASER_TIME);
+        canvas.point(points.map((point) => point.at));
+        if (points.length === 0) {
+            stop?.();
+            stop = undefined;
+        }
+    };
+    const add = (screen: CanvasPoint): void => {
+        const { x, y } = canvas.toCanvas(screen);
+        points = [...points, { at: { x: Math.round(x), y: Math.round(y) }, time: undefined }];
+        stop ??= loopFrames(fade, display);
+    };
+
+    // add a point at the press and at each move
+    add(pointOf(event, event.currentTarget));
+    follow(event, canvas, add, () => undefined, undefined);
+}
+
+/** Read an arrow between two ends in the look of new shapes. */
+function arrowOf(
+    canvas: CanvasState,
+    origin: CanvasPoint & { readonly parent: string | null },
+    start: CanvasEnd,
+    end: CanvasEnd,
+    endHead: CanvasHead,
+): CanvasDraft {
+    return {
+        ...origin,
+        rotation: 0,
+        isLocked: false,
+        style: canvas.style(),
+        label: "",
+        form: { kind: "arrow", start, end, bend: 0, route: "arc", startHead: "none", endHead },
+    };
+}
+
+/** Pull an arrow from a side of the selected shape, or draw another shape there by a click. */
+function growFrom(
+    event: PointerEvent & { readonly currentTarget: HTMLElement },
+    canvas: CanvasState,
+    handle: string,
+    display: Display,
+): void {
+    // read the shape and the side
+    const view: HTMLElement = event.currentTarget;
+    const [id] = canvas.selection();
+    const shape = id === undefined ? undefined : canvas.byId().get(id);
+    const side = SIDES.find((each) => handle === `grow:${each}`);
+    if (shape === undefined || side === undefined) {
+        return;
+    }
+
+    // bind the arrow to the shape's middle
+    const origin = { parent: shape.parent, x: shape.x, y: shape.y };
+    const middle = CanvasState.center(canvas.box(shape));
+    const start = canvas.endAt(origin, middle, false);
+    const arrowTo = (screen: CanvasPoint, step: PointerEvent): CanvasDraft => {
+        const end = canvas.endAt(origin, canvas.toCanvas(screen), isUnsnapped(step));
+
+        return arrowOf(canvas, origin, start, end, "arrow");
+    };
+    follow(
+        event,
+        canvas,
+        (point, step) => canvas.preview([{ ...arrowTo(point, step), id: DRAFT }]),
+        (isMoved, step) => {
+            canvas.revert();
+            if (isMoved) {
+                canvas.create(arrowTo(pointOf(step, view), step));
+            } else {
+                canvas.grow(shape, side);
+            }
+        },
+        display,
+    );
+}
+
+/** Move a point of a path or a pull of its curve, which Alt breaks from the pull across. */
+function dragNode(
+    event: PointerEvent & { readonly currentTarget: HTMLElement },
+    canvas: CanvasState,
+    handle: string,
+    { shape, path }: { readonly shape: CanvasShape; readonly path: CanvasPath },
+    display: Display,
+): void {
+    // read the point and the part of it pressed
+    const [, place = "", part = ""] = handle.split(":");
+    const index = Number(place);
+    const side = present(
+        (["place", "before", "after"] as const).find((each) => each === part),
+        `the part '${part}' of a point`,
+    );
+    canvas.pickNode(index);
+
+    // follow the pointer in the shape's own coordinates
+    const origin = canvas.origin(shape);
+    const snap = canvas.snapper(new Set([shape.id]));
+    follow(
+        event,
+        canvas,
+        (screen, step) => {
+            // snap the point, and leave its pulls free
+            const at = canvas.toCanvas(screen);
+            const snapped = side === "place" ? snapPoint(canvas, snap, at, step) : at;
+            const to = { x: snapped.x - origin.x, y: snapped.y - origin.y };
+            canvas.reshape(shape, path.drag(index, side, to, step.altKey));
+        },
+        (isMoved) => {
+            canvas.showGuides([]);
+            if (isMoved) {
+                canvas.commit();
+            }
+        },
+        display,
+    );
+}
+
+/** Add a point to a path where a press meets its line, picked for the next drag. */
+function addNode(
+    canvas: CanvasState,
+    { shape, path }: { readonly shape: CanvasShape; readonly path: CanvasPath },
+    at: CanvasPoint,
+): void {
+    // find the nearest place on the line, leaving presses on its fill alone
+    const origin = canvas.origin(shape);
+    const hit = path.nearest({ x: at.x - origin.x, y: at.y - origin.y });
+    if (hit === undefined || hit.distance * canvas.camera().zoom > CLOSE_DISTANCE) {
+        return;
+    }
+
+    // split the line there
+    canvas.reshape(shape, path.split(hit));
+    canvas.commit();
+    canvas.pickNode(hit.segment + 1);
 }
 
 /** Mark the shapes the pointer passes over, a frame by its title, and remove them on release. */
 function eraseFrom(
     event: PointerEvent & { readonly currentTarget: HTMLElement },
     canvas: CanvasState,
+    display: Display,
 ): void {
     // mark the shape an element draws
     const mark = (target: Element | null): void => {
@@ -1967,8 +3064,10 @@ function eraseFrom(
     mark(event.target instanceof Element ? event.target : null);
     follow(
         event,
+        canvas,
         (_point, step) => mark(ownerDocument.elementFromPoint(step.clientX, step.clientY)),
         () => canvas.remove(canvas.erasing()),
+        display,
     );
 }
 
@@ -1977,6 +3076,7 @@ function scaleSelection(
     event: PointerEvent & { readonly currentTarget: HTMLElement },
     canvas: CanvasState,
     handle: string,
+    display: Display,
 ): void {
     // read the shapes, the box around them, and what they snap to
     const selection = canvas.selection();
@@ -1992,11 +3092,15 @@ function scaleSelection(
     const snap = canvas.snapper(new Set(selection));
 
     // scale them as the handle moves, keeping the ratio with Shift
+    const offset = canvas.handleOffset(before, handle, pointOf(event, event.currentTarget));
     follow(
         event,
+        canvas,
         (point, step) => {
-            const at = snapPoint(canvas, snap, canvas.toCanvas(point), step);
-            canvas.scale(from, before, side, at, step.shiftKey);
+            // keep the handle under the pointer where it was pressed
+            const { x, y } = canvas.toCanvas(point);
+            const at = snapPoint(canvas, snap, { x: x + offset.x, y: y + offset.y }, step);
+            canvas.scale(from, before, side, at, step.shiftKey, step.altKey);
         },
         (isMoved) => {
             canvas.showGuides([]);
@@ -2006,6 +3110,7 @@ function scaleSelection(
                 canvas.revert();
             }
         },
+        display,
     );
 }
 
@@ -2014,6 +3119,7 @@ function dragHandle(
     event: PointerEvent & { readonly currentTarget: HTMLElement },
     canvas: CanvasState,
     handle: string,
+    display: Display,
 ): void {
     // scale a selection of several shapes, a group or a stroke within the box around it
     const selection = canvas.selection();
@@ -2022,9 +3128,26 @@ function dragHandle(
     if (shape === undefined || shape.isLocked) {
         return;
     } else if (rest.length > 0 || !(CanvasState.isSized(shape) || shape.form.kind === "arrow")) {
-        scaleSelection(event, canvas, handle);
+        scaleSelection(event, canvas, handle, display);
         return;
     }
+    // bend an arrow by its middle
+    if (handle === "bend") {
+        const start = canvas.toCanvas(pointOf(event, event.currentTarget));
+        follow(
+            event,
+            canvas,
+            (point) => {
+                const at = canvas.toCanvas(point);
+                canvas.bend(shape, { x: at.x - start.x, y: at.y - start.y });
+            },
+            (isMoved) => (isMoved ? canvas.commit() : canvas.revert()),
+            display,
+        );
+        return;
+    }
+
+    // read the box it had, and what it snaps to
     const before = canvas.box(shape);
     const isEnd = handle === "start" || handle === "end";
     const snap = canvas.snapper(new Set([shape.id]));
@@ -2032,7 +3155,7 @@ function dragHandle(
         const { form } = shape;
         // move an arrow's end, bound to the shape under it
         if (isEnd && form.kind === "arrow") {
-            const end = canvas.endAt(shape, point);
+            const end = canvas.endAt(shape, point, isUnsnapped(step));
             canvas.preview([
                 { ...shape, form: handle === "start" ? { ...form, start: end } : { ...form, end } },
             ]);
@@ -2044,12 +3167,18 @@ function dragHandle(
                 `the handle '${handle}'`,
             );
             const at = shape.rotation === 0 ? snapPoint(canvas, snap, point, step) : point;
-            canvas.resize(shape, before, side, at, step.shiftKey);
+            canvas.resize(shape, before, side, at, step.shiftKey, step.altKey);
         }
     };
+    const offset = canvas.handleOffset(before, handle, pointOf(event, event.currentTarget));
     follow(
         event,
-        (point, step) => settle(canvas.toCanvas(point), step),
+        canvas,
+        (point, step) => {
+            // keep the handle under the pointer where it was pressed
+            const at = canvas.toCanvas(point);
+            settle(isEnd ? at : { x: at.x + offset.x, y: at.y + offset.y }, step);
+        },
         (isMoved) => {
             canvas.showGuides([]);
             if (isMoved) {
@@ -2058,6 +3187,7 @@ function dragHandle(
                 canvas.revert();
             }
         },
+        display,
     );
 }
 
@@ -2066,6 +3196,7 @@ function rotateFrom(
     event: PointerEvent & { readonly currentTarget: HTMLElement },
     canvas: CanvasState,
     start: CanvasPoint,
+    display: Display,
 ): void {
     // read the shapes to turn, and the angle of the press from their middle
     const selection = canvas.selection();
@@ -2082,6 +3213,7 @@ function rotateFrom(
     // turn by the angle swept, a lone shape to whole steps with Shift
     follow(
         event,
+        canvas,
         (screen, step) => {
             // read the angle from the press, then turn
             const point = canvas.toCanvas(screen);
@@ -2090,6 +3222,7 @@ function rotateFrom(
             canvas.rotate(rotated, middle, angle);
         },
         (isMoved) => (isMoved ? canvas.commit() : canvas.revert()),
+        display,
     );
 }
 
@@ -2098,7 +3231,7 @@ function rotateFrom(
 // ================================================================================
 
 /** The identifier of a shape a person draws before its owner creates it. */
-const DRAFT = "draft";
+const DRAFT = "draft-shape";
 
 /** Decide whether a target edits text of its own: an input, a text area or editable content. */
 function isEditable(target: EventTarget | null): boolean {
@@ -2148,6 +3281,16 @@ function pointOf(event: MouseEvent, element: HTMLElement): CanvasPoint {
     return { x: event.clientX - box.left, y: event.clientY - box.top };
 }
 
+/** Read the points a device read since its last event or the browser predicts, where it tells. */
+function samplesOf(
+    event: PointerEvent,
+    list: "getCoalescedEvents" | "getPredictedEvents",
+): readonly PointerEvent[] {
+    const samples = list in event ? event[list]() : [];
+
+    return samples.length === 0 && list === "getCoalescedEvents" ? [event] : samples;
+}
+
 /** Read the cursor of a tool. */
 function cursorOf(tool: CanvasTool): string {
     return tool === "hand" ? "grab" : tool === "select" ? "default" : "crosshair";
@@ -2167,57 +3310,64 @@ function pickFrom<Value extends string>(
 
 /** Read the paint of a shape's edge and fill. */
 function paintOf(look: CanvasStyle, isFillable: boolean): style.Styles {
-    // read the edge and fill from the swatch
-    const { tint, solid, mark } = swatches[look.color];
+    // read the edge and the fill from their swatches
+    const { mark } = swatches[look.color];
+    const { tint, solid } = swatches[look.background];
     const width = STROKES[look.stroke];
     const fills = { none: "none", semi: tint, solid };
     const fill = isFillable ? fills[look.fill] : "none";
-    const dashes =
-        look.dash === "dashed"
-            ? `${String(width * 3)} ${String(width * 2.5)}`
-            : look.dash === "dotted"
-              ? `0.01 ${String(width * 2.5)}`
-              : "none";
+    const dashes = DASHES[look.dash].map((share) => String(share * width)).join(" ") || "none";
 
     return styles.paint(fill, mark, width, dashes);
 }
 
-/** Read the size of a style's text in canvas pixels. */
-function textOf(look: CanvasStyle): string {
-    return `${String(TEXT_SIZES[look.text])}px`;
+/** Read the size, face and side of a style's text. */
+function textOf(look: CanvasStyle): style.Styles {
+    return styles.textAt(
+        `${String(TEXT_SIZES[look.text])}px`,
+        TEXT_LINE,
+        FACES[look.font],
+        look.align,
+    );
 }
 
-/** List the handles a selection box on screen has room for, a text's sides alone. */
-function handlesOf(box: CanvasBox, shape: CanvasShape | undefined): readonly CanvasHandle[] {
-    // read which sides have room for their knobs
-    const isWide = box.width >= HANDLE_ROOM;
-    const isTall = box.height >= HANDLE_ROOM;
+/** List the knobs of a selected arrow: its ends, and the middle of a curve. */
+function knobsOf(arrow: CanvasShape): readonly ("start" | "bend" | "end")[] {
+    const isCurve = arrow.form.kind === "arrow" && arrow.form.route === "arc";
 
-    // resize a text by its sides
-    if (shape?.form.kind === "text") {
-        return ["left", "right"];
-    }
-    // resize a roomy box by every side and corner
-    else if (isWide && isTall) {
-        return HANDLES;
-    }
-    // resize a flat box by its ends
-    else if (isWide) {
-        return ["left", "right"];
-    }
-    // resize a narrow box by its ends
-    else if (isTall) {
-        return ["top", "bottom"];
-    }
-    // move a box too small for handles
-    else {
-        return [];
-    }
+    return isCurve ? ["start", "bend", "end"] : ["start", "end"];
+}
+
+/** List the handles of a selection: the sides of a text, else every side and corner. */
+function handlesOf(shape: CanvasShape | undefined): readonly CanvasHandle[] {
+    return shape?.form.kind === "text" ? ["left", "right"] : HANDLES;
+}
+
+/** Widen a box on screen to the room its handles need, around its middle. */
+function frameOf(box: CanvasBox): CanvasBox {
+    const [width, height] = [Math.max(box.width, HANDLE_ROOM), Math.max(box.height, HANDLE_ROOM)];
+
+    return {
+        x: box.x - (width - box.width) / 2,
+        y: box.y - (height - box.height) / 2,
+        width,
+        height,
+    };
 }
 
 /** Decide whether a shape is a stroke of the highlighter. */
 function isHighlight(shape: CanvasShape): boolean {
     return shape.form.kind === "stroke" && shape.form.pen === "highlighter";
+}
+
+/** Read the paint of a closed stroke's fill, without an edge. */
+function fillOf(look: CanvasStyle): style.Styles {
+    const { tint, solid } = swatches[look.background];
+
+    return [
+        styles.paint(look.fill === "solid" ? solid : tint, "none", 0, "none"),
+        styles.pressable,
+    ];
 }
 
 /** Read the look of a stroke's pen in its swatch on a layer: filled, without a line. */
@@ -2234,8 +3384,9 @@ function inkOf(shape: CanvasShape, layer: InkLayer): style.Styles {
 
 /** Read the look of a fill's preview in a style's swatch. */
 function previewOf(fill: CanvasStyle["fill"], look: CanvasStyle): style.Styles {
-    // fill the square as the fill draws, edged in the swatch's mark
-    const { tint, solid, mark } = swatches[look.color];
+    // fill the square as the fill draws, in the edge's color
+    const { mark } = swatches[look.color];
+    const { tint, solid } = swatches[look.background];
     const fills = { none: "transparent", semi: tint, solid };
 
     return [styles.fillAt(fills[fill]), styles.edgeAt(mark)];
@@ -2246,84 +3397,6 @@ function headPaint(look: CanvasStyle, isFilled: boolean): style.Styles {
     const { mark } = swatches[look.color];
 
     return styles.paint(isFilled ? mark : "none", mark, STROKES[look.stroke], "none");
-}
-
-/** Read the path of a head at an arrow's end, pointing away from the curve's pull. */
-function headPath(head: CanvasHead, at: CanvasPoint, pull: CanvasPoint): string {
-    // aim the head along the curve's pull
-    const length = Math.hypot(at.x - pull.x, at.y - pull.y) || 1;
-    const along = { x: (at.x - pull.x) / length, y: (at.y - pull.y) / length };
-    const across = { x: -along.y, y: along.x };
-    const back = (distance: number, side: number) =>
-        `${String(at.x - along.x * distance + across.x * side)} ${String(at.y - along.y * distance + across.y * side)}`;
-    const tip = `${String(at.x)} ${String(at.y)}`;
-
-    // open chevron, closed triangle, dot or bar
-    if (head === "arrow") {
-        return `M ${back(HEAD, HEAD / 2)} L ${tip} L ${back(HEAD, -HEAD / 2)}`;
-    } else if (head === "triangle") {
-        return `M ${back(HEAD, HEAD / 2)} L ${tip} L ${back(HEAD, -HEAD / 2)} Z`;
-    } else if (head === "dot") {
-        const reach = HEAD / 3;
-
-        return `M ${String(at.x - reach)} ${String(at.y)} a ${String(reach)} ${String(reach)} 0 1 0 ${String(reach * 2)} 0 a ${String(reach)} ${String(reach)} 0 1 0 ${String(-reach * 2)} 0`;
-    } else if (head === "bar") {
-        return `M ${back(0, HEAD / 2)} L ${back(0, -HEAD / 2)}`;
-    } else {
-        return "";
-    }
-}
-
-/** Read the path of a box's outline in its own pixels, inset by half an edge. */
-function outlinePath(outline: CanvasOutline, box: CanvasBox): string {
-    const { width, height } = box;
-
-    // a rounded rectangle, an ellipse, a diamond, a triangle or a cloud of bumps
-    if (outline === "rectangle") {
-        const round = Math.min(8, width / 4, height / 4);
-
-        return `M ${pathPoint(round, 0)} H ${String(width - round)} Q ${pathPoint(width, 0)} ${pathPoint(width, round)} V ${String(height - round)} Q ${pathPoint(width, height)} ${pathPoint(width - round, height)} H ${String(round)} Q ${pathPoint(0, height)} ${pathPoint(0, height - round)} V ${String(round)} Q ${pathPoint(0, 0)} ${pathPoint(round, 0)} Z`;
-    } else if (outline === "ellipse") {
-        const rx = width / 2;
-        const ry = height / 2;
-
-        return `M ${pathPoint(0, ry)} A ${pathPoint(rx, ry)} 0 1 0 ${pathPoint(width, ry)} A ${pathPoint(rx, ry)} 0 1 0 ${pathPoint(0, ry)} Z`;
-    } else if (outline === "diamond") {
-        return `M ${pathPoint(width / 2, 0)} L ${pathPoint(width, height / 2)} L ${pathPoint(width / 2, height)} L ${pathPoint(0, height / 2)} Z`;
-    } else if (outline === "triangle") {
-        return `M ${pathPoint(width / 2, 0)} L ${pathPoint(width, height)} L ${pathPoint(0, height)} Z`;
-    } else {
-        return cloudPath(width, height);
-    }
-}
-
-/** Read the path of a cloud: bumps around an ellipse inside the box. */
-function cloudPath(width: number, height: number): string {
-    // place the bumps around an ellipse
-    const rx = width / 2;
-    const ry = height / 2;
-    const corners = Array.from({ length: CLOUD_BUMPS }, (_, index) => {
-        const angle = (index / CLOUD_BUMPS) * Math.PI * 2;
-
-        return { x: rx + Math.cos(angle) * rx * 0.82, y: ry + Math.sin(angle) * ry * 0.78 };
-    });
-    const bumps = corners.map((from, index) => {
-        // bulge each bump outward between two corners
-        const to = corners[(index + 1) % CLOUD_BUMPS] ?? from;
-        const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
-        const out = { x: middle.x - rx, y: middle.y - ry };
-        const length = Math.hypot(out.x, out.y) || 1;
-        const bulge = Math.hypot(to.x - from.x, to.y - from.y) * 0.45;
-        const pull = {
-            x: middle.x + (out.x / length) * bulge,
-            y: middle.y + (out.y / length) * bulge,
-        };
-
-        return `Q ${String(pull.x)} ${String(pull.y)} ${String(to.x)} ${String(to.y)}`;
-    });
-    const first = corners[0] ?? { x: 0, y: ry };
-
-    return `M ${String(first.x)} ${String(first.y)} ${bumps.join(" ")} Z`;
 }
 
 /** Read the left of a handle on the selection's box. */
@@ -2357,15 +3430,10 @@ function pixels(value: number): string {
     return `${String(value)}px`;
 }
 
-/** Write a point of an SVG path. */
-function pathPoint(x: number, y: number): string {
-    return `${String(x)} ${String(y)}`;
-}
-
-/** Save a canvas as a file. */
+/** Save the shapes an export takes as a file. */
 async function exportCanvas(
     canvas: CanvasState,
-    format: "json" | "png",
+    format: "json" | "png" | "svg",
     view: HTMLElement,
     dialog: FileDialog,
     network: Network,
@@ -2376,26 +3444,107 @@ async function exportCanvas(
         const json = new Blob([canvas.exported()], { type: "application/json" });
         dialog.save(json, `${name}.json`);
     }
-    // TODO #Incomplete: fit every shape, not only the visible view
+    // draw them as vectors
+    else if (format === "svg") {
+        const svg = new CanvasSvg(canvas, view).write(canvas.exportable());
+        dialog.save(new Blob([svg], { type: "image/svg+xml" }), `${name}.svg`);
+    }
+    // paint them
     else {
-        const scheme = Preview.schemeOf(view);
-        const png = await Preview.png(view, scheme, network, bare);
-        dialog.save(png, `${name}.png`);
+        dialog.save(await pictureOf(canvas, view, network), `${name}.png`);
     }
 }
 
-/** Remove the grid and overlays from a canvas view's copy. */
-function bare(copy: HTMLElement): void {
-    // remove the overlays, then the grid
-    for (const overlay of copy.querySelectorAll(OVERLAYS)) {
-        overlay.remove();
+/** Paint the shapes an export takes as a PNG, with a margin around them. */
+async function pictureOf(canvas: CanvasState, view: HTMLElement, network: Network): Promise<Blob> {
+    // read the box around them
+    const shapes = canvas.exportable();
+    if (shapes.length === 0) {
+        throw new TypeError("cannot draw a picture of a canvas without shapes");
     }
-    copy.style.backgroundImage = "none";
+    const box = CanvasState.union(shapes.map((shape) => canvas.bounds(shape)));
+    const extent = {
+        width: Math.ceil(box.width + PICTURE_MARGIN * 2),
+        height: Math.ceil(box.height + PICTURE_MARGIN * 2),
+    };
+    const kept = new Set(shapes.map((shape) => shape.id));
+
+    // draw a copy with those shapes alone, at their own size
+    const adapt = (copy: HTMLElement): void => {
+        // leave out the grid, the overlays and the other shapes
+        copy.style.backgroundImage = "none";
+        for (const overlay of copy.querySelectorAll(OVERLAYS)) {
+            overlay.remove();
+        }
+        for (const drawn of copy.querySelectorAll("[data-shape], [data-stroke]")) {
+            const id = drawn.getAttribute("data-shape") ?? drawn.getAttribute("data-stroke");
+            if (id !== null && !kept.has(id)) {
+                (drawn.closest("svg") ?? drawn).remove();
+            }
+        }
+
+        // move the shapes to the picture's corner
+        const world = copy.querySelector<HTMLElement>("[data-slot=canvas-world]");
+        const [x, y] = [PICTURE_MARGIN - box.x, PICTURE_MARGIN - box.y];
+        world?.style.setProperty("transform", `translate(${String(x)}px, ${String(y)}px)`);
+    };
+
+    return await Preview.png(view, Preview.schemeOf(view), network, adapt, extent);
 }
 
 /** Report whether a file is JSON. */
 function isJson(file: File): boolean {
     return file.type === "application/json" || file.name.endsWith(".json");
+}
+
+/** Embed pasted files in the middle of the view, else draw pasted shapes or text. */
+function pasteInto(
+    canvas: CanvasState,
+    transfer: Pick<DataTransfer, "getData">,
+    files: readonly File[],
+    onFiles: CanvasViewportProperties["onFiles"],
+): boolean {
+    // embed the files where the owner takes them
+    if (files.length > 0 && onFiles !== undefined && canvas.isEditable()) {
+        embedInto(canvas, files, onFiles);
+
+        return true;
+    }
+
+    return canvas.paste(transfer);
+}
+
+/** Embed files in the middle of the view. */
+function embedInto(
+    canvas: CanvasState,
+    files: readonly File[],
+    onFiles: NonNullable<CanvasViewportProperties["onFiles"]>,
+): void {
+    const view = canvas.view();
+    const at = canvas.toCanvas({ x: view.width / 2, y: view.height / 2 });
+    onFiles(files, (embeds) => canvas.embed(embeds, at));
+}
+
+/** Read clipboard items as a paste event has them: text by its type, and images as files. */
+async function transferOf(items: readonly ClipboardItem[]): Promise<{
+    readonly transfer: Pick<DataTransfer, "getData">;
+    readonly files: readonly File[];
+}> {
+    // read each type of each item
+    const texts = new Map<string, string>();
+    const files: File[] = [];
+    for (const item of items) {
+        for (const type of item.types) {
+            const content = await item.getType(type);
+            if (type.startsWith("image/")) {
+                files.push(new File([content], `image.${type.slice("image/".length)}`, { type }));
+            } else {
+                texts.set(type, await content.text());
+            }
+        }
+    }
+
+    return { transfer: { getData: (type) => texts.get(type) ?? "" }, files };
 }
 
 /** Import canvas JSON files and embed the others. */
@@ -2413,8 +3562,6 @@ async function importFiles(
 
     // embed the others in the middle of the view
     if (others.length > 0 && onFiles !== undefined) {
-        const view = canvas.view();
-        const at = canvas.toCanvas({ x: view.width / 2, y: view.height / 2 });
-        onFiles(others, (embeds) => canvas.embed(embeds, at));
+        embedInto(canvas, others, onFiles);
     }
 }

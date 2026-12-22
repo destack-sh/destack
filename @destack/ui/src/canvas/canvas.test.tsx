@@ -1,10 +1,22 @@
+import { Submission } from "@destack/object/client";
 import { present } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { ActionRegistry, flush, For } from "@destack/view";
+import { ActionRegistry, createSignal, flush, For } from "@destack/view";
 import { render } from "@destack/view/test";
 import { importShapes } from "./action.ts";
-import { Canvas, CanvasViewport } from "./canvas.tsx";
-import { type CanvasChange, type CanvasShape, CanvasState } from "./state.ts";
+import { Canvas, CanvasSelection, CanvasShapes, CanvasViewport } from "./canvas.tsx";
+import { type CanvasChange, type CanvasShape, CanvasState, useCanvas } from "./state.ts";
+
+/** The turns an answer takes at most through the promises of a write. */
+const TURNS = 10;
+
+/** Let the pending answers arrive, flushing what each changes. */
+async function settle(): Promise<void> {
+    for (let turn = 0; turn < TURNS; turn += 1) {
+        await Promise.resolve();
+        flush();
+    }
+}
 
 /** A box at the top of the canvas, at a left edge. */
 function boxAt(x: number): CanvasShape {
@@ -15,9 +27,19 @@ function boxAt(x: number): CanvasShape {
         y: 0,
         rotation: 0,
         isLocked: false,
-        style: { color: "gray", fill: "none", dash: "solid", stroke: "medium", text: "medium" },
+        style: {
+            color: "gray",
+            background: "gray",
+            fill: "none",
+            dash: "solid",
+            stroke: "medium",
+            text: "medium",
+            font: "sans",
+            align: "center",
+            opacity: 1,
+        },
         label: "box",
-        form: { kind: "box", width: 40, height: 40, outline: "rectangle" },
+        form: { kind: "box", width: 40, height: 40, outline: "rectangle", radius: 8 },
     };
 }
 
@@ -36,7 +58,7 @@ test("show a shape written again over its removal while the owner settles both",
                 writes.push(change);
                 answers.push(resolve);
 
-                return promise;
+                return new Submission(promise, promise);
             },
         });
 
@@ -61,8 +83,7 @@ test("show a shape written again over its removal while the owner settles both",
     flush();
     shown.push(container.textContent);
     present(answers[1], "the write's answer")();
-    await Promise.resolve();
-    flush();
+    await settle();
     shown.push(container.textContent);
 
     // hide the box, show the written box until it settles, then the owner's
@@ -76,6 +97,257 @@ test("show a shape written again over its removal while the owner settles both",
             [[10], []],
         ],
     ]);
+});
+
+test("take the selection's frame away with its shape", async () => {
+    // keep the shapes as an owner that applies each change at once
+    const [shapes, setShapes] = createSignal<readonly CanvasShape[]>([boxAt(0)]);
+    let canvas: CanvasState | undefined;
+    const Reader = () => {
+        canvas = useCanvas();
+
+        return null;
+    };
+    const { container } = render(() => (
+        <Canvas
+            shapes={shapes()}
+            name="Plan"
+            newId={() => "copy"}
+            onShapesChange={({ removed }) => {
+                setShapes((all) => all.filter(({ id }) => !removed.includes(id)));
+
+                return new Submission(Promise.resolve(), Promise.resolve());
+            }}
+        >
+            <CanvasViewport>
+                <CanvasShapes />
+                <CanvasSelection />
+            </CanvasViewport>
+            <Reader />
+        </Canvas>
+    ));
+    const state = present(canvas, "the canvas");
+    const handles = () => container.querySelectorAll("[data-handle=top-left]").length;
+
+    // select the box, then remove it
+    state.select(["box"]);
+    flush();
+    const before = handles();
+    state.remove(["box"]);
+    await settle();
+
+    expect([before, handles(), state.selection()]).toEqual([1, 0, []]);
+});
+
+test("write a new note on while its owner's shapes catch up", async () => {
+    // keep the shapes as an owner whose list follows a write later
+    const changes: CanvasChange[] = [];
+    const [shapes, setShapes] = createSignal<readonly CanvasShape[]>([]);
+    let canvas: CanvasState | undefined;
+    const Reader = () => {
+        canvas = useCanvas();
+
+        return null;
+    };
+    const { container } = render(() => (
+        <Canvas
+            shapes={shapes()}
+            name="Plan"
+            newId={() => "note"}
+            onShapesChange={(change) => {
+                changes.push(change);
+
+                return new Submission(Promise.resolve(), new Promise<void>(() => {}));
+            }}
+        >
+            <CanvasViewport>
+                <CanvasShapes />
+            </CanvasViewport>
+            <Reader />
+        </Canvas>
+    ));
+    const state = present(canvas, "the canvas");
+
+    // draw a note and write into it once the write is predicted
+    state.create(state.draft("note", { x: 0, y: 0 }));
+    flush();
+    const editor = container.querySelector("textarea");
+    await settle();
+    const predicted = container.querySelector("textarea");
+
+    // list the note, then write on and settle the text
+    setShapes(present(changes[0], "the note's change").added);
+    await settle();
+    const listed = container.querySelector("textarea");
+    state.change({ ...present(state.byId().get("note"), "the note"), label: "Hello" });
+    await settle();
+
+    // expect one editor throughout, and the text over the list's note
+    expect([editor === null, predicted === editor, listed === editor]).toEqual([false, true, true]);
+    expect(state.byId().get("note")?.label).toBe("Hello");
+    expect(changes.map(({ added, updated }) => [added.length, updated.length])).toEqual([
+        [1, 0],
+        [0, 1],
+    ]);
+});
+
+/** A pointer's place on the view, with the points a device read or a browser predicts. */
+interface Touch {
+    /** The pointer. */
+    readonly pointerId: number;
+    /** What it is. */
+    readonly pointerType: "touch" | "pen";
+    /** Its place on the view. */
+    readonly at: readonly [number, number];
+    /** The places since the last event, with this one. */
+    readonly read?: readonly (readonly [number, number])[];
+    /** The places the browser expects next. */
+    readonly expected?: readonly (readonly [number, number])[];
+}
+
+/** Open a canvas of one box with the changes it writes, and send it pointer events. */
+function openCanvas() {
+    // keep the canvas's state and its changes
+    let canvas: CanvasState | undefined;
+    const Reader = () => {
+        canvas = useCanvas();
+
+        return null;
+    };
+    const writes: CanvasChange[] = [];
+    const { container } = render(() => (
+        <Canvas
+            shapes={[boxAt(0)]}
+            name="Plan"
+            newId={() => "drawn"}
+            onShapesChange={(change) => {
+                writes.push(change);
+
+                return new Submission(Promise.resolve(), Promise.resolve());
+            }}
+        >
+            <CanvasViewport />
+            <Reader />
+        </Canvas>
+    ));
+    const view = present(container.querySelector("[data-slot=canvas-viewport]"), "the view");
+
+    // send an event as a device does, with the places between two events
+    const send = (type: string, { at, read = [], expected = [], ...pointer }: Touch): void => {
+        const eventAt = ([clientX, clientY]: readonly [number, number]): PointerEvent =>
+            new PointerEvent(type, {
+                ...pointer,
+                clientX,
+                clientY,
+                pressure: 0.5,
+                button: 0,
+                bubbles: true,
+                cancelable: true,
+            });
+        const event = Object.assign(eventAt(at), {
+            getCoalescedEvents: () => read.map(eventAt),
+            getPredictedEvents: () => expected.map(eventAt),
+        });
+        view.dispatchEvent(event);
+        flush();
+    };
+
+    return { state: present(canvas, "the canvas"), writes, send };
+}
+
+test("pan and zoom by two fingers, dropping what the first one drew", () => {
+    // draw with one finger
+    const { state, writes, send: sendTouch } = openCanvas();
+    const send = (type: string, pointerId: number, x: number): void =>
+        sendTouch(type, { pointerId, pointerType: "touch", at: [x, 100] });
+    state.use("box");
+    flush();
+    send("pointerdown", 1, 100);
+    send("pointermove", 1, 150);
+    const drawn = state.shapes().length;
+
+    // land a second finger, and spread them to twice their distance
+    send("pointerdown", 2, 250);
+    const dropped = state.shapes().length;
+    const { zoom } = state.camera();
+    send("pointermove", 2, 350);
+    send("pointerup", 2, 350);
+    send("pointerup", 1, 150);
+
+    expect({ drawn, dropped, factor: state.camera().zoom / zoom, writes }).toEqual({
+        drawn: 2,
+        dropped: 1,
+        factor: 2,
+        writes: [],
+    });
+});
+
+test("draw every point of a pen, without its palm or the expected points", () => {
+    // rest the palm on the view, which starts to draw
+    const { state, writes, send } = openCanvas();
+    const pen = { pointerId: 1, pointerType: "pen" } as const;
+    const palm = { pointerId: 2, pointerType: "touch" } as const;
+    state.use("draw");
+    flush();
+    send("pointerdown", { ...palm, at: [300, 300] });
+    send("pointermove", { ...palm, at: [320, 300] });
+
+    // draw with the pen, the palm moving along
+    send("pointerdown", { ...pen, at: [100, 100] });
+    send("pointermove", {
+        ...pen,
+        at: [140, 100],
+        read: [
+            [120, 140],
+            [140, 100],
+        ],
+        expected: [[160, 60]],
+    });
+    const shown = state.shapes().map(({ form }) => (form.kind === "stroke" ? form.points : []));
+    send("pointermove", { ...palm, at: [340, 300] });
+    send("pointerdown", { pointerId: 3, pointerType: "touch", at: [400, 300] });
+    send("pointerup", { ...pen, at: [140, 100] });
+
+    // show both read points and the expected one, each halfway from the one before
+    expect(shown).toEqual([[], [0, 0, 0.5, 10, 20, 0.5, 25, 10, 0.5, 42.5, -15, 0.5]]);
+
+    // write one stroke to where the pen ended, without the read point on its straight run
+    expect(writes.map(({ added }) => added.map(({ form }) => form))).toEqual([
+        [
+            {
+                kind: "stroke",
+                points: [0, 0, 0.5, 10, 20, 0.5, 40, 0, 0.5],
+                isClosed: false,
+                pen: "ink",
+            },
+        ],
+    ]);
+});
+
+test("pan by a finger once a pen draws", () => {
+    // draw a line with a pen
+    const { state, writes, send } = openCanvas();
+    const pen = { pointerId: 1, pointerType: "pen" } as const;
+    const finger = { pointerId: 2, pointerType: "touch" } as const;
+    state.use("draw");
+    flush();
+    send("pointerdown", { ...pen, at: [100, 100] });
+    send("pointermove", { ...pen, at: [140, 140] });
+    send("pointerup", { ...pen, at: [140, 140] });
+
+    // drag with a finger while the pen's tool is active
+    state.use("draw");
+    flush();
+    const before = state.camera();
+    send("pointerdown", { ...finger, at: [200, 200] });
+    send("pointermove", { ...finger, at: [230, 210] });
+    send("pointerup", { ...finger, at: [230, 210] });
+    const { x, y } = state.camera();
+
+    expect({ moved: [x - before.x, y - before.y], writes: writes.length }).toEqual({
+        moved: [30, 10],
+        writes: 1,
+    });
 });
 
 test("refuse an import of other JSON", async () => {
@@ -101,7 +373,7 @@ test("refuse an import of other JSON", async () => {
                 onShapesChange={(change) => {
                     writes.push(change);
 
-                    return Promise.resolve();
+                    return new Submission(Promise.resolve(), Promise.resolve());
                 }}
             >
                 <CanvasViewport />

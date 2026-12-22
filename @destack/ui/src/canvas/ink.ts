@@ -1,6 +1,6 @@
 import type { CanvasPen, CanvasPoint } from "./state.ts";
 
-/** How far each point eases toward the pen, of the way left, 0.5 smoothing a hand's jitter. */
+/** How far each point stays behind the pen, of the way there, 0.5 smoothing a hand's jitter. */
 const STREAMLINE = 0.5;
 
 /** How fast a simulated pressure follows the pen's speed, per point. */
@@ -40,8 +40,8 @@ export class Ink {
 
     /** Read the outline a stroke's points leave, as x, y and pressure triples. */
     outline(points: readonly number[]): readonly CanvasPoint[] {
-        // ease the points toward the pen, and read each one's pressure and radius
-        const pressed = this.#streamline(points);
+        // read each point's pressure and radius
+        const pressed = this.#pressed(points);
         if (pressed.length === 0) {
             return [];
         }
@@ -75,8 +75,16 @@ export class Ink {
         return [...left, ...end, ...right.toReversed(), ...start];
     }
 
-    /** Ease each point toward the pen, keeping its pressure, simulated from speed without one. */
-    #streamline(points: readonly number[]): (CanvasPoint & { readonly pressure: number })[] {
+    /** Ease a point toward the pen, from the point before it. */
+    static ease(from: CanvasPoint, pen: CanvasPoint): CanvasPoint {
+        return {
+            x: from.x + (pen.x - from.x) * (1 - STREAMLINE),
+            y: from.y + (pen.y - from.y) * (1 - STREAMLINE),
+        };
+    }
+
+    /** Read each point with its pressure, simulated from speed without one. */
+    #pressed(points: readonly number[]): (CanvasPoint & { readonly pressure: number })[] {
         // read whether the device reports pressure: a mouse reports one value throughout
         const pressures = new Set<number>();
         for (let i = 2; i < points.length; i += 3) {
@@ -84,34 +92,30 @@ export class Ink {
         }
         const isPressed = pressures.size > 1;
 
-        // ease each point toward the pen, then read its pressure
-        const eased: (CanvasPoint & { readonly pressure: number })[] = [];
+        // read each point's pressure
+        const pressed: (CanvasPoint & { readonly pressure: number })[] = [];
         for (let i = 0; i + 2 < points.length; i += 3) {
             const at = { x: points[i] ?? 0, y: points[i + 1] ?? 0 };
             const pressure = points[i + 2] ?? 0;
-            const previous = eased.at(-1);
+            const previous = pressed.at(-1);
 
             // start where the pen went down, at half pressure without a stylus
             if (previous === undefined) {
-                eased.push({ ...at, pressure: isPressed ? pressure : 0.5 });
+                pressed.push({ ...at, pressure: isPressed ? pressure : 0.5 });
             }
-            // ease toward the pen, and simulate pressure from speed: a fast pen presses lighter
+            // simulate pressure from speed: a fast pen presses lighter
             else {
-                const point = {
-                    x: previous.x + (at.x - previous.x) * (1 - STREAMLINE),
-                    y: previous.y + (at.y - previous.y) * (1 - STREAMLINE),
-                };
-                const step = Math.hypot(point.x - previous.x, point.y - previous.y);
+                const step = Math.hypot(at.x - previous.x, at.y - previous.y);
                 const speed = Math.min(1, step / this.size);
                 const change = (1 - speed - previous.pressure) * speed * PRESSURE_RATE;
-                eased.push({
-                    ...point,
+                pressed.push({
+                    ...at,
                     pressure: isPressed ? pressure : previous.pressure + change,
                 });
             }
         }
 
-        return eased;
+        return pressed;
     }
 
     /** Read each point's radius from its pressure, tapered near both ends. */
@@ -142,6 +146,16 @@ export class Ink {
 
             return thinned * Math.max(TIP, Math.min(fromStart, fromEnd));
         });
+    }
+
+    /** Measure how far a stroke gets from where it starts. */
+    static extent(points: readonly number[]): number {
+        let farthest = 0;
+        for (let i = 0; i + 1 < points.length; i += 3) {
+            farthest = Math.max(farthest, Math.hypot(points[i] ?? 0, points[i + 1] ?? 0));
+        }
+
+        return farthest;
     }
 
     /** Keep the points of a stroke a line through its kept ones misses by more than a tolerance. */

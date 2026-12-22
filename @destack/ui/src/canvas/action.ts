@@ -1,7 +1,8 @@
 import { argument, t } from "@destack/locale";
 import { defineAction, definePlaceKey, field } from "@destack/object";
+import { schema } from "@destack/schema";
 import { DIRECTIONS } from "../action/action.ts";
-import { CanvasPoint, type CanvasTool } from "./state.ts";
+import { type CanvasOutline, CanvasPoint, type CanvasTool } from "./state.ts";
 
 /** The titles and icons of the tools a press on a canvas works with. */
 export const TOOLS = {
@@ -12,14 +13,35 @@ export const TOOLS = {
     text: { title: t.context("option")`Text`, icon: "type" },
     arrow: { title: t.context("option")`Arrow`, icon: "move-up-right" },
     line: { title: t.context("option")`Line`, icon: "slash" },
+    pen: { title: t.context("option")`Pen`, icon: "pen-tool" },
     draw: { title: t.context("option")`Draw`, icon: "pencil" },
     highlighter: { title: t.context("option")`Highlighter`, icon: "highlighter" },
     eraser: { title: t.context("option")`Eraser`, icon: "eraser" },
     frame: { title: t.context("option")`Frame`, icon: "frame" },
+    laser: { title: t.context("option")`Laser pointer`, icon: "wand" },
 } as const satisfies Record<CanvasTool, { readonly title: unknown; readonly icon: string }>;
+
+/** The titles and icons of the outlines a box draws. */
+export const OUTLINES = {
+    rectangle: { title: t.context("option")`Rectangle`, icon: "square" },
+    ellipse: { title: t.context("option")`Ellipse`, icon: "circle" },
+    diamond: { title: t.context("option")`Diamond`, icon: "diamond" },
+    triangle: { title: t.context("option")`Triangle`, icon: "triangle" },
+    hexagon: { title: t.context("option")`Hexagon`, icon: "hexagon" },
+    star: { title: t.context("option")`Star`, icon: "star" },
+    pentagon: { title: t.context("option")`Pentagon`, icon: "pentagon" },
+    cloud: { title: t.context("option")`Cloud`, icon: "cloud" },
+} as const satisfies Record<CanvasOutline, { readonly title: unknown; readonly icon: string }>;
 
 /** Where a person's pointer rests on a canvas, which the others on its object see. */
 export const pointer = definePlaceKey({ name: "pointer", schema: CanvasPoint, isShared: true });
+
+/** The line a person's laser pointer leaves on a canvas, which the others on its object see. */
+export const laser = definePlaceKey({
+    name: "laser",
+    schema: schema.array(CanvasPoint),
+    isShared: true,
+});
 
 /** The steps a nudge moves shapes by: one pixel, or ten. */
 export const STEPS = field
@@ -54,12 +76,64 @@ export const useTool = defineAction({
         { keys: "t", input: { tool: "text" } },
         { keys: "a", input: { tool: "arrow" } },
         { keys: "l", input: { tool: "line" } },
+        { keys: "p", input: { tool: "pen" } },
         { keys: "d", input: { tool: "draw" } },
         { keys: "shift+d", input: { tool: "highlighter" } },
         { keys: "e", input: { tool: "eraser" } },
         { keys: "f", input: { tool: "frame" } },
+        { keys: "k", input: { tool: "laser" } },
     ],
-    input: { tool: field.enum(TOOLS).labeled(t.context("label")`tool`) },
+    input: {
+        tool: field.enum(TOOLS).labeled(t.context("label")`tool`),
+        outline: field
+            .enum(OUTLINES)
+            .optional()
+            .labeled(t.context("label")`outline`),
+    },
+});
+
+/** Keep a tool in hand after it draws, or go back to selecting. */
+export const lockTool = defineAction({
+    name: "canvas.lockTool",
+    title: t.context("action")`Lock tool`,
+    icon: "lock",
+    category: t.context("title")`Canvas`,
+    keybinding: "q",
+});
+
+/** Snap shapes to the grid, or to each other. */
+export const snapToGrid = defineAction({
+    name: "canvas.grid",
+    title: t.context("action")`Snap to grid`,
+    icon: "grid-3x3",
+    category: t.context("title")`Canvas`,
+    keybinding: "mod+'",
+});
+
+/** Copy the look of the selected shape. */
+export const copyLook = defineAction({
+    name: "canvas.copyLook",
+    title: t.context("action")`Copy style`,
+    icon: "pipette",
+    category: t.context("title")`Canvas`,
+    keybinding: "mod+alt+c",
+});
+
+/** Give the selected shapes the look copied last. */
+export const pasteLook = defineAction({
+    name: "canvas.pasteLook",
+    title: t.context("action")`Paste style`,
+    icon: "paint-roller",
+    category: t.context("title")`Canvas`,
+    keybinding: "mod+alt+v",
+});
+
+/** Paste the shapes, text or images on the clipboard into the canvas. */
+export const pasteShapes = defineAction({
+    name: "canvas.paste",
+    title: t.context("action")`Paste`,
+    icon: "clipboard-paste",
+    category: t.context("title")`Edit`,
 });
 
 /** Move the selected shapes a step in a direction. */
@@ -133,6 +207,14 @@ export const AXES = field
     })
     .labeled(t.context("label")`axis`);
 
+/** The directions shapes mirror in. */
+export const MIRRORS = field
+    .enum({
+        horizontal: { title: t.context("option")`Horizontally`, icon: "flip-horizontal" },
+        vertical: { title: t.context("option")`Vertically`, icon: "flip-vertical" },
+    })
+    .labeled(t.context("label")`axis`);
+
 /** Gather the selected shapes into a group. */
 export const groupShapes = defineAction({
     name: "canvas.group",
@@ -180,6 +262,14 @@ export const distributeShapes = defineAction({
     input: { axis: AXES },
 });
 
+/** Line the selected shapes up in rows with equal gaps. */
+export const tidyShapes = defineAction({
+    name: "canvas.tidy",
+    title: t.context("action")`Tidy up`,
+    icon: "layout-grid",
+    category: t.context("title")`Canvas`,
+});
+
 /** Mirror the selected shapes across the middle of the box around them. */
 export const flipShapes = defineAction({
     name: "canvas.flip",
@@ -191,7 +281,7 @@ export const flipShapes = defineAction({
         { keys: "shift+h", input: { axis: "horizontal" } },
         { keys: "shift+v", input: { axis: "vertical" } },
     ],
-    input: { axis: AXES },
+    input: { axis: MIRRORS },
 });
 
 /** The formats a canvas exports to. */
@@ -199,10 +289,11 @@ export const FORMATS = field
     .enum({
         json: { title: t.context("option")`JSON`, icon: "braces" },
         png: { title: t.context("option")`PNG image`, icon: "image" },
+        svg: { title: t.context("option")`SVG image`, icon: "pen-tool" },
     })
     .labeled(t.context("label")`format`);
 
-/** Save the canvas as a file. */
+/** Save the selected shapes as a file, or the whole canvas without any. */
 export const exportShapes = defineAction({
     name: "canvas.export",
     title: t.context("action")`Export`,
@@ -210,6 +301,15 @@ export const exportShapes = defineAction({
     icon: "download",
     category: t.context("title")`File`,
     input: { format: FORMATS },
+});
+
+/** Copy a picture of the selected shapes, or of the whole canvas without any. */
+export const copyImage = defineAction({
+    name: "canvas.copyImage",
+    title: t.context("action")`Copy as image`,
+    icon: "image",
+    category: t.context("title")`Canvas`,
+    keybinding: "mod+shift+c",
 });
 
 /** Import a canvas's JSON or images into the canvas. */

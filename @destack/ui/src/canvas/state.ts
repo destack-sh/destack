@@ -1,7 +1,12 @@
-import { SwatchName } from "@destack/style";
-import { present, schema } from "@destack/schema";
+import { Opacity, SwatchName } from "@destack/style";
+import { JsonValue, present, schema } from "@destack/schema";
+import type { Submission } from "@destack/object/client";
 import { ObjectReference } from "@destack/sync";
 import { placeItems } from "../action/place.ts";
+import { Scroll } from "../position/index.ts";
+import { Outline } from "./outline.ts";
+import { Snap } from "./snap.ts";
+import { CanvasPath } from "./path.ts";
 import {
     clearSelection,
     duplicateItems,
@@ -14,6 +19,11 @@ import {
     zoomToSelection,
 } from "../action/action.ts";
 import {
+    copyLook,
+    lockTool,
+    pasteLook,
+    snapToGrid,
+    tidyShapes,
     alignShapes,
     arrangeShapes,
     distributeShapes,
@@ -29,11 +39,13 @@ import {
     type Accessor,
     action,
     createContext,
+    createEffect,
     createMemo,
     createOptimistic,
     createSignal,
     flush,
     handle,
+    until,
     untrack,
     useContext,
 } from "@destack/view";
@@ -59,23 +71,63 @@ const ARROW_GAP = 8;
 /** The halvings that cut a bent arrow at an outline, to a millionth of its curve. */
 const CUT_STEPS = 20;
 
-/** The canvas pixels of one line of a shape's text. */
-const LINE_HEIGHT = 24;
+/** The screen pixels from its line within which a bent arrow snaps straight, as shapes snap. */
+const STRAIGHT_DISTANCE = 6;
 
-/** The canvas pixels one letter of a shape's text takes on average, at its size. */
+/** A label's text in canvas pixels: the body's 16, one size down, two up, each about half again. */
+export const TEXT_SIZES = { small: 12, medium: 16, large: 24, huge: 36 } as const;
+
+/** The line height of labels, a ratio of their text size that reads well in short lines. */
+export const TEXT_LINE = 1.4;
+
+/** The canvas pixels one letter takes on average at the medium text size. */
 const LETTER_WIDTH = 8.5;
 
 /** The screen pixels around the shapes a fit leaves free. */
 const FIT_MARGIN = 64;
 
+/** The screen pixels within which a path or a stroke closes at its start, a fingertip's width. */
+export const CLOSE_DISTANCE = 12;
+
+/** The screen pixels within which two presses of a double click land. */
+const REPEAT_DISTANCE = 4;
+
+/** The canvas pixels of each edge thickness. */
+export const STROKES = { small: 1.5, medium: 2.5, large: 4 } as const;
+
+/** The runs of each kind of edge, in shares of its thickness: a dash and the gap after it. */
+export const DASHES = {
+    solid: [],
+    dashed: [3, 2.5],
+    dotted: [0.004, 2.5],
+} as const satisfies Record<CanvasStyle["dash"], readonly number[]>;
+
+/** The percent of its swatch's fill a highlight shows beneath every shape, to read as a marker. */
+export const HIGHLIGHT_UNDER = 80;
+
+/** The canvas pixels between the dots of the grid, which shapes snap to when asked. */
+export const GRID = 24;
+
+/** The screen pixels from a shape's side to the handle that draws another shape beside it. */
+export const GROW_OFFSET = 24;
+
+/** The canvas pixels between a shape and one drawn beside it, with an arrow or as a note. */
+const GROW_GAPS = { arrow: 96, note: 24 } as const;
+
 /** The most of a view's side a fit leaves free, a tenth, for views as small as a card. */
 const FIT_SHARE = 0.1;
+
+/** The rounding of a new box's corners in canvas pixels, soft at any size it starts with. */
+const CORNER_RADIUS = 8;
+
+/** The look of a new note until a person picks another, on yellow paper as notes come. */
+const FIRST_NOTE_STYLE: Partial<CanvasStyle> = { color: "yellow", background: "yellow" };
 
 /** The size a click gives each kind of new shape, in canvas pixels. */
 const SIZES = {
     box: { width: 160, height: 96 },
     note: { width: 200, height: 200 },
-    text: { width: 240, height: LINE_HEIGHT },
+    text: { width: 240, height: TEXT_SIZES.medium * TEXT_LINE },
     frame: { width: 480, height: 320 },
 } as const;
 
@@ -97,8 +149,15 @@ const GUIDE_DISTANCE = 0.5;
 /** The turn a held Shift rounds rotations and lines to, a twelfth of a half turn. */
 const ANGLE_STEP = Math.PI / 12;
 
-/** The kinds a person turns: those drawn in a box of their own. */
-const ROTATABLE_KINDS: ReadonlySet<CanvasForm["kind"]> = new Set(["box", "note", "text", "embed"]);
+/** The kinds a person turns: those drawn in a box of their own, or by their points. */
+const ROTATABLE_KINDS: ReadonlySet<CanvasForm["kind"]> = new Set([
+    "box",
+    "note",
+    "text",
+    "embed",
+    "stroke",
+    "path",
+]);
 
 /** The kinds drawn in a box of their own size, which a person resizes rather than scales. */
 const SIZED_KINDS: ReadonlySet<CanvasForm["kind"]> = new Set([
@@ -112,16 +171,23 @@ const SIZED_KINDS: ReadonlySet<CanvasForm["kind"]> = new Set([
 /** The indent of a canvas's exported JSON. */
 const JSON_INDENT = 2;
 
-/** The clipboard type of copied shapes, with the shapes inside them. */
-const CLIP_TYPE = "application/x-destack-canvas";
+/** The attribute of the copied markup that has the shapes, which every clipboard keeps. */
+const CLIP_ATTRIBUTE = "data-canvas";
+
+/** The middle of a shape's box, where arrows bind unless a person asks for a place. */
+const MIDDLE: CanvasPoint = { x: 0.5, y: 0.5 };
 
 /** The look of new shapes until a person picks another. */
 const FIRST_STYLE: CanvasStyle = {
     color: "foreground",
+    background: "foreground",
     fill: "none",
     dash: "solid",
     stroke: "medium",
     text: "medium",
+    font: "sans",
+    align: "center",
+    opacity: 1,
 };
 
 /** A point in canvas or screen pixels. */
@@ -147,9 +213,11 @@ export interface CanvasBox extends CanvasPoint {
 /** How a shape is drawn, the same across its kinds. */
 export const CanvasStyle = schema
     .object({
-        /** The swatch it is drawn in. */
+        /** The swatch of its line and its text. */
         color: SwatchName,
-        /** How much of its swatch fills it. */
+        /** The swatch it is filled in. */
+        background: SwatchName,
+        /** How much of its background fills it. */
         fill: schema.enum(["none", "semi", "solid"]),
         /** How its edge is drawn. */
         dash: schema.enum(["solid", "dashed", "dotted"]),
@@ -157,6 +225,12 @@ export const CanvasStyle = schema
         stroke: schema.enum(["small", "medium", "large"]),
         /** How large its text is. */
         text: schema.enum(["small", "medium", "large", "huge"]),
+        /** The face its text is set in. */
+        font: schema.enum(["sans", "serif", "mono"]),
+        /** The side its text lines up at. */
+        align: schema.enum(["start", "center", "end"]),
+        /** How much of what is under it it covers. */
+        opacity: Opacity,
     })
     .readonly();
 /** How a shape is drawn. */
@@ -173,7 +247,16 @@ export const CanvasEnd = schema.discriminatedUnion("kind", [
 export type CanvasEnd = schema.Infer<typeof CanvasEnd>;
 
 /** The outlines a box draws. */
-export const CanvasOutline = schema.enum(["rectangle", "ellipse", "diamond", "triangle", "cloud"]);
+export const CanvasOutline = schema.enum([
+    "rectangle",
+    "ellipse",
+    "diamond",
+    "triangle",
+    "hexagon",
+    "star",
+    "pentagon",
+    "cloud",
+]);
 /** The outline a box draws. */
 export type CanvasOutline = schema.Infer<typeof CanvasOutline>;
 
@@ -206,7 +289,7 @@ export interface CanvasGuide {
 
 /** How a snap moves a box, and the lines it meets once moved. */
 export interface CanvasSnap {
-    /** The shift that snaps the box, zero on an axis without a line in reach. */
+    /** The shift that snaps the box, zero on an axis without a line nearby. */
     readonly by: CanvasPoint;
     /** The lines the snapped box meets. */
     readonly guides: readonly CanvasGuide[];
@@ -232,6 +315,7 @@ export const CanvasForm = schema.discriminatedUnion("kind", [
             width: schema.number(),
             height: schema.number(),
             outline: CanvasOutline,
+            radius: schema.number().min(0),
         })
         .readonly(),
     schema
@@ -255,6 +339,13 @@ export const CanvasForm = schema.discriminatedUnion("kind", [
             points: schema.array(schema.number()).readonly(),
             isClosed: schema.boolean(),
             pen: CanvasPen,
+        })
+        .readonly(),
+    schema
+        .object({
+            kind: schema.literal("path"),
+            nodes: schema.array(schema.number()).readonly(),
+            isClosed: schema.boolean(),
         })
         .readonly(),
     schema
@@ -321,7 +412,31 @@ export interface CanvasMove {
     readonly after: string | null;
 }
 
-/** A write of one shape to a canvas's owner, which the canvas shows until the write settles. */
+/** A shape that moves into another parent. */
+export interface CanvasParent {
+    /** The shape. */
+    readonly id: string;
+    /** The parent it moves into, null for the top. */
+    readonly parent: string | null;
+}
+
+/** The sides of a shape, in order around it. */
+export const SIDES = ["top", "right", "bottom", "left"] as const;
+
+/** A side of a shape. */
+export type CanvasSide = (typeof SIDES)[number];
+
+/** The path a person draws with the pen, before it is a shape. */
+export interface CanvasSketch {
+    /** Where the shape starts, in its parent's coordinates. */
+    readonly start: CanvasPoint & { readonly parent: string | null };
+    /** The canvas point the path's points count from. */
+    readonly from: CanvasPoint;
+    /** The points so far. */
+    readonly path: CanvasPath;
+}
+
+/** A write of one shape to a canvas's owner, which the canvas shows until the owner does. */
 type CanvasWrite =
     | { readonly kind: "set"; readonly id: string; readonly shape: CanvasShape }
     | { readonly kind: "remove"; readonly id: string };
@@ -332,6 +447,8 @@ export interface CanvasChange {
     readonly added: readonly CanvasShape[];
     /** The shapes edited. */
     readonly updated: readonly CanvasShape[];
+    /** The edited shapes that move into another parent. */
+    readonly parents: readonly CanvasParent[];
     /** The shapes removed, each with the shapes inside it. */
     readonly removed: readonly string[];
     /** The shapes that draw after another sibling. */
@@ -342,8 +459,44 @@ export interface CanvasChange {
 export const CanvasChange = {
     /** Read a change of some parts, the others empty. */
     of(parts: Partial<CanvasChange>): CanvasChange {
-        return { added: [], updated: [], removed: [], moves: [], ...parts };
+        return { added: [], updated: [], parents: [], removed: [], moves: [], ...parts };
     },
+
+    /** Report whether shapes have a change: what it set as it set it, without what it removed. */
+    isIn(change: CanvasChange, shapes: readonly CanvasShape[]): boolean {
+        const { added, updated, removed } = change;
+        const byId = new Map(shapes.map((shape) => [shape.id, shape]));
+
+        return (
+            [...added, ...updated].every(
+                (shape) =>
+                    removed.includes(shape.id) || JsonValue.equals(byId.get(shape.id), shape),
+            ) && removed.every((id) => !byId.has(id))
+        );
+    },
+};
+
+/** The parts of a style each kind of shape draws. */
+export const CANVAS_STYLES: Readonly<Record<CanvasForm["kind"], ReadonlySet<keyof CanvasStyle>>> = {
+    box: new Set([
+        "color",
+        "background",
+        "fill",
+        "dash",
+        "stroke",
+        "text",
+        "font",
+        "align",
+        "opacity",
+    ]),
+    note: new Set(["color", "text", "font", "align", "opacity"]),
+    text: new Set(["color", "text", "font", "align", "opacity"]),
+    arrow: new Set(["color", "dash", "stroke", "text", "font", "opacity"]),
+    stroke: new Set(["color", "background", "fill", "stroke", "opacity"]),
+    path: new Set(["color", "background", "fill", "dash", "stroke", "opacity"]),
+    frame: new Set(),
+    embed: new Set(),
+    group: new Set(),
 };
 
 /** What a press on the canvas does, in the toolbar's order. */
@@ -355,14 +508,29 @@ export const CANVAS_TOOLS = [
     "text",
     "arrow",
     "line",
+    "pen",
     "draw",
     "highlighter",
     "eraser",
     "frame",
+    "laser",
 ] as const;
 
+/** The kind of shape each drawing tool makes. */
+const TOOL_KINDS: Readonly<Partial<Record<CanvasTool, CanvasForm["kind"]>>> = {
+    box: "box",
+    note: "note",
+    text: "text",
+    arrow: "arrow",
+    line: "arrow",
+    pen: "path",
+    draw: "stroke",
+    highlighter: "stroke",
+    frame: "frame",
+};
+
 /** The tools that only look around a canvas, the ones it offers while read only. */
-const VIEW_TOOLS: ReadonlySet<CanvasTool> = new Set(["select", "hand"]);
+const VIEW_TOOLS: ReadonlySet<CanvasTool> = new Set(["select", "hand", "laser"]);
 
 /** What a press on the canvas does. */
 export type CanvasTool = (typeof CANVAS_TOOLS)[number];
@@ -392,10 +560,12 @@ export interface CanvasOptions {
     readonly name: string;
     /** Create the identifier of a new shape. */
     readonly newId: () => string;
-    /** Apply one gesture's change as one write, the canvas read only without it. */
-    readonly onShapesChange?: ((change: CanvasChange) => PromiseLike<unknown>) | undefined;
+    /** Submit one gesture's change as one write, the canvas read only without it. */
+    readonly onShapesChange?: ((change: CanvasChange) => Submission<unknown>) | undefined;
     /** Tell the owner the shapes a person selects, as they change. */
     readonly onShapeSelect?: (identifiers: readonly string[]) => void;
+    /** The shapes the owner selects, such as by an outline beside the canvas, none for its own. */
+    readonly selected?: readonly string[] | undefined;
 }
 
 /** The shapes of a canvas as a person sees and edits them, with the camera and the tool. */
@@ -412,7 +582,9 @@ export class CanvasState {
     readonly camera: Accessor<CanvasCamera>;
     /** What a press does. */
     readonly tool: Accessor<CanvasTool>;
-    /** The selected shapes' identifiers. */
+    /** The outline a new box draws. */
+    readonly outline: Accessor<CanvasOutline>;
+    /** The selected shapes' identifiers, without the shapes that are gone. */
     readonly selection: Accessor<readonly string[]>;
     /** The shape whose text a person edits. */
     readonly editing: Accessor<string | undefined>;
@@ -430,9 +602,9 @@ export class CanvasState {
     readonly #edits = new Map<string, CanvasShape>();
     /** Show the shapes in flight. */
     readonly #showEdits: (edits: ReadonlyMap<string, CanvasShape>) => void;
-    /** The last write of each shape to the owner, shown until the write settles. */
+    /** The last write of each shape to the owner, shown until the owner shows it. */
     readonly #writes: Accessor<ReadonlyMap<string, CanvasWrite>>;
-    /** Tell the owner a change, shown until the write settles. */
+    /** Tell the owner a change, shown until the owner shows it. */
     readonly #tell: (change: CanvasChange) => Promise<void>;
     /** What the camera fits: the shapes as they arrive, then each size of the view, or nothing. */
     #fitting: "shapes" | "sizes" | "none" = "shapes";
@@ -440,6 +612,36 @@ export class CanvasState {
     readonly #setCamera: (camera: CanvasCamera) => void;
     /** Set the tool. */
     readonly #setTool: (tool: CanvasTool) => void;
+    /** Pick the outline a new box draws. */
+    readonly #setOutline: (outline: CanvasOutline) => void;
+    /** The path the pen draws, none between paths. */
+    readonly sketch: Accessor<CanvasSketch | undefined>;
+    /** Where the pointer rests on the canvas, none away from it. */
+    readonly pointer: Accessor<CanvasPoint | null>;
+    /** Set where the pointer rests. */
+    readonly #setPointer: (at: CanvasPoint | null) => void;
+    /** The picked point of the path under edit, by its place in the path. */
+    readonly node: Accessor<number | undefined>;
+    /** Whether a tool stays active after it draws a shape. */
+    readonly isToolLocked: Accessor<boolean>;
+    /** The line the laser pointer left a moment ago. */
+    readonly trail: Accessor<readonly CanvasPoint[]>;
+    /** Replace the line of the laser pointer. */
+    readonly #setTrail: (trail: readonly CanvasPoint[]) => void;
+    /** Whether shapes snap to the grid instead of to each other. */
+    readonly isGridOn: Accessor<boolean>;
+    /** Snap to the grid, or to other shapes. */
+    readonly #setGridOn: (isGridOn: boolean) => void;
+    /** The look a person copied, none before. */
+    #look: CanvasStyle | undefined;
+    /** Replace the path the pen draws. */
+    readonly #setSketch: (sketch: CanvasSketch | undefined) => void;
+    /** Pick a point of the path under edit. */
+    readonly #setNode: (index: number | undefined) => void;
+    /** Set whether a tool stays active after it draws a shape. */
+    readonly #setToolLocked: (isLocked: boolean) => void;
+    /** The gesture under way: what stops it, and the selection before it. */
+    #gesture: { readonly stop: () => void; readonly selection: readonly string[] } | undefined;
     /** Set the selection. */
     readonly #setSelection: (selection: readonly string[]) => void;
     /** Set the shapes the eraser passed over. */
@@ -448,8 +650,10 @@ export class CanvasState {
     readonly #setEditing: (editing: string | undefined) => void;
     /** Set the selecting box. */
     readonly #setMarquee: (marquee: CanvasBox | undefined) => void;
-    /** Set the look new shapes take. */
-    readonly #setStyle: (style: CanvasStyle) => void;
+    /** The look of new notes. */
+    readonly #noteStyle: Accessor<CanvasStyle>;
+    /** Change the look of new notes, or of new shapes of the other kinds. */
+    readonly #restyleNew: (change: Partial<CanvasStyle>, isNote: boolean) => void;
     /** Set the size of the viewport. */
     readonly #setView: (view: CanvasBox) => void;
     /** Set the lines the moved shapes snap to. */
@@ -463,27 +667,54 @@ export class CanvasState {
         const [writes, setWrites] = createOptimistic<ReadonlyMap<string, CanvasWrite>>(new Map());
         const [camera, setCamera] = createSignal<CanvasCamera>({ x: 0, y: 0, zoom: 1 }, owned);
         const [tool, setTool] = createSignal<CanvasTool>("select", owned);
+        const [outline, setOutline] = createSignal<CanvasOutline>("rectangle", owned);
         const [selection, setSelection] = createSignal<readonly string[]>([], owned);
         const [editing, setEditing] = createSignal<string | undefined>(undefined, owned);
         const [marquee, setMarquee] = createSignal<CanvasBox | undefined>(undefined, owned);
-        const [style, setStyle] = createSignal<CanvasStyle>(FIRST_STYLE, owned);
+        const [drawing, setDrawing] = createSignal<CanvasStyle>(FIRST_STYLE, owned);
+        const [note, setNote] = createSignal<CanvasStyle>(
+            { ...FIRST_STYLE, ...FIRST_NOTE_STYLE },
+            owned,
+        );
         const [view, setView] = createSignal<CanvasBox>({ x: 0, y: 0, width: 0, height: 0 }, owned);
         const [guides, setGuides] = createSignal<readonly CanvasGuide[]>([], owned);
         const [erasing, setErasing] = createSignal<readonly string[]>([], owned);
+        const [sketch, setSketch] = createSignal<CanvasSketch | undefined>(undefined, owned);
+        const [pointer, setPointer] = createSignal<CanvasPoint | null>(null, owned);
+        const [node, setNode] = createSignal<number | undefined>(undefined, owned);
+        const [isToolLocked, setToolLocked] = createSignal(false, owned);
+        const [isGridOn, setGridOn] = createSignal(false, owned);
+        const [trail, setTrail] = createSignal<readonly CanvasPoint[]>([], owned);
+        const told: (readonly string[])[] = [];
         this.options = options;
+        this.sketch = sketch;
+        this.pointer = pointer;
+        this.#setPointer = (next) => void setPointer(next);
+        this.node = node;
+        this.isToolLocked = isToolLocked;
+        this.isGridOn = isGridOn;
+        this.trail = trail;
+        this.#setTrail = (next) => void setTrail(next);
+        this.#setGridOn = (next) => void setGridOn(next);
+        this.#setSketch = (next) => void setSketch(next);
+        this.#setNode = (next) => void setNode(next);
+        this.#setToolLocked = (next) => void setToolLocked(next);
         this.camera = camera;
         this.tool = tool;
-        this.selection = selection;
+        this.outline = outline;
         this.editing = editing;
         this.marquee = marquee;
-        this.style = style;
+        this.style = createMemo(() => (this.tool() === "note" ? note() : drawing()), {
+            equals: (one, other) => JsonValue.equals(one, other),
+        });
+        this.#noteStyle = note;
         this.view = view;
         this.guides = guides;
         this.erasing = erasing;
         this.#showEdits = (next) => void showEdits(next);
         this.#writes = writes;
         this.#tell = action(function* (change: CanvasChange) {
-            // show each shape written over the ones before, until the write settles
+            // show each shape written over the ones before
             const { added, updated, removed } = change;
             setWrites((before) => {
                 // set the added and updated shapes, then mark the removed ones
@@ -497,51 +728,100 @@ export class CanvasState {
 
                 return next;
             });
-            yield options.onShapesChange?.(change);
+            const submission = options.onShapesChange?.(change);
+            yield submission?.predicted;
+
+            // keep them until the owner's shapes have the change, or its home answered
+            const answered = new AbortController();
+            const settle = () => answered.abort();
+            submission?.then(settle, settle);
+            const { signal } = answered;
+            yield until(() => CanvasChange.isIn(change, options.shapes), { signal }).catch(
+                (error: unknown) => {
+                    if (!signal.aborted) {
+                        throw error;
+                    }
+                },
+            );
         });
         this.#setCamera = (next) => void setCamera(next);
         this.#setTool = (next) => void setTool(next);
+        this.#setOutline = (next) => void setOutline(next);
         this.#setSelection = (next) => {
             // tell the owner a selection that changed
-            const current = untrack(selection);
-            const isSame =
-                next.length === current.length && next.every((id, index) => id === current[index]);
-            if (!isSame) {
+            if (!isSameList(next, untrack(this.selection))) {
                 setSelection(next);
+                if (untrack(() => options.selected) !== undefined) {
+                    told.push(next);
+                }
                 options.onShapeSelect?.(next);
             }
         };
         this.#setEditing = (next) => void setEditing(next);
         this.#setMarquee = (next) => void setMarquee(next);
-        this.#setStyle = (next) => void setStyle(next);
+        this.#restyleNew = (change, isNote) =>
+            void (isNote ? setNote : setDrawing)((before) => ({ ...before, ...change }));
         this.#setView = (next) => void setView(next);
         this.#setGuides = (next) => void setGuides(next);
         this.#setErasing = (next) => void setErasing(next);
 
         // read the shapes with the edits in flight over them, and index them
-        this.shapes = createMemo(() => {
-            // lay the edits in flight over the writes, over the owner's shapes
-            const written = [...writes().values()];
-            const shapes = new Map([
-                ...written.flatMap((write) =>
-                    write.kind === "set" ? [[write.id, write.shape] as const] : [],
-                ),
-                ...edits(),
-            ]);
-            const removals = new Set(
-                written
-                    .filter((write) => write.kind === "remove" && !edits().has(write.id))
-                    .map(({ id }) => id),
-            );
-            const owners = options.shapes.filter((shape) => !removals.has(shape.id));
-            const known = new Set(owners.map((shape) => shape.id));
-            const added = [...shapes.values()].filter(
-                (shape) => !known.has(shape.id) && !removals.has(shape.id),
-            );
+        this.shapes = createMemo(
+            () => {
+                // lay the edits in flight over the writes, over the owner's shapes
+                const written = [...writes().values()];
+                const shapes = new Map([
+                    ...written.flatMap((write) =>
+                        write.kind === "set" ? [[write.id, write.shape] as const] : [],
+                    ),
+                    ...edits(),
+                ]);
+                const removals = new Set(
+                    written
+                        .filter((write) => write.kind === "remove" && !edits().has(write.id))
+                        .map(({ id }) => id),
+                );
+                const owners = options.shapes.filter((shape) => !removals.has(shape.id));
+                const known = new Set(owners.map((shape) => shape.id));
+                const added = [...shapes.values()].filter(
+                    (shape) => !known.has(shape.id) && !removals.has(shape.id),
+                );
 
-            return [...owners.map((shape) => shapes.get(shape.id) ?? shape), ...added];
-        });
+                return [...owners.map((shape) => shapes.get(shape.id) ?? shape), ...added];
+            },
+            { equals: isSameList },
+        );
         this.byId = createMemo(() => new Map(this.shapes().map((shape) => [shape.id, shape])));
+        const kept = createMemo<{
+            readonly chosen: readonly string[];
+            readonly left: readonly string[];
+        }>((before) => {
+            // leave out shapes that are gone, also once they come back
+            const chosen = selection();
+            const last = before?.chosen === chosen ? before : { chosen, left: chosen };
+            const left = last.left.filter((id) => this.byId().has(id));
+
+            return left.length === last.left.length ? last : { chosen, left };
+        });
+        this.selection = createMemo(() => kept().left, { equals: isSameList });
+        createEffect(
+            () => options.selected,
+            (next) => {
+                // skip the owner's echo of a selection the canvas told it
+                const echo = told.findIndex((each) => isSameList(each, next ?? []));
+                if (echo !== -1) {
+                    told.splice(0, echo + 1);
+                } else if (next !== undefined && !isSameList(next, untrack(this.selection))) {
+                    setSelection(next);
+                }
+            },
+        );
+        createEffect(kept, ({ chosen, left }) => {
+            // tell the owner once selected shapes are gone
+            if (left !== chosen) {
+                options.onShapeSelect?.(left);
+            }
+        });
         this.children = createMemo(() => {
             const grouped = new Map<string | null, CanvasShape[]>();
             for (const shape of this.shapes()) {
@@ -584,7 +864,7 @@ export class CanvasState {
                 x,
                 y,
                 width: form.width,
-                height: CanvasState.textHeight(shape.label, form.width),
+                height: CanvasState.textHeight(shape.label, form.width, shape.style.text),
             };
         }
         // take the box around an arrow's ends and its bend
@@ -601,6 +881,16 @@ export class CanvasState {
             }
 
             return CanvasState.around(points.length === 0 ? [{ x, y }] : points);
+        }
+        // take the box around a path's line
+        else if (form.kind === "path") {
+            const points = CanvasPath.of(form.nodes, form.isClosed).points();
+
+            return CanvasState.around(
+                points.length === 0
+                    ? [{ x, y }]
+                    : points.map((point) => ({ x: x + point.x, y: y + point.y })),
+            );
         }
         // take the box around a group's shapes
         else {
@@ -632,11 +922,59 @@ export class CanvasState {
 
     /** Read an arrow's ends, the middle its label sits on, and the corners an elbow turns at. */
     arrow(shape: CanvasShape): CanvasLine {
-        // read each end where it stands: a point from the arrow, or a share of a shape's box
+        // read where its ends aim
         const { form } = shape;
         if (form.kind !== "arrow") {
             throw new TypeError(`shape '${shape.id}' is invalid: not an arrow`);
         }
+        const { from, to, fromCenter, toCenter, across } = this.#aim(shape, form);
+
+        // turn an elbow at right angles between the sides that face each other
+        if (form.route === "elbow") {
+            return this.#elbow(from, to, fromCenter, toCenter);
+        }
+        // meet a straight arrow's outlines exactly, where the line between the centers leaves them
+        else if (form.bend === 0) {
+            const start = this.#edge(from, toCenter);
+            const end = this.#edge(to, fromCenter);
+            const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+
+            return { start, middle, end, corners: [] };
+        }
+
+        // bend one curve from center to center, out to the side by the bend at its middle
+        const pull = {
+            x: (fromCenter.x + toCenter.x) / 2 + 2 * across.x * form.bend,
+            y: (fromCenter.y + toCenter.y) / 2 + 2 * across.y * form.bend,
+        };
+        const at = (t: number): CanvasPoint => ({
+            x: (1 - t) ** 2 * fromCenter.x + 2 * t * (1 - t) * pull.x + t ** 2 * toCenter.x,
+            y: (1 - t) ** 2 * fromCenter.y + 2 * t * (1 - t) * pull.y + t ** 2 * toCenter.y,
+        });
+        const cut = (bound: CanvasShape, inside: number, outside: number) => {
+            // halve the span between a point inside and one outside, below a pixel's share
+            let [within, beyond] = [inside, outside];
+            for (let step = 0; step < CUT_STEPS; step += 1) {
+                const half = (within + beyond) / 2;
+                [within, beyond] = this.#isNear(bound, at(half)) ? [half, beyond] : [within, half];
+            }
+
+            return beyond;
+        };
+
+        // cut the curve at each end shape's outline, its middle halfway between the cuts
+        const first = "form" in from ? cut(from, 0, 0.5) : 0;
+        const last = "form" in to ? cut(to, 1, 0.5) : 1;
+        const start = at(first);
+        const end = at(last);
+        const middle = at((first + last) / 2);
+
+        return { start, middle, end, corners: [] };
+    }
+
+    /** Read what an arrow's ends aim at, the middles it runs between and the direction across. */
+    #aim(shape: CanvasShape, form: Extract<CanvasForm, { readonly kind: "arrow" }>) {
+        // read each end where it stands: a point from the arrow, or a share of a shape's box
         const origin = this.origin(shape);
         const target = (end: CanvasEnd): CanvasPoint | CanvasShape => {
             // aim at the bound shape, else at the free point
@@ -667,52 +1005,14 @@ export class CanvasState {
         const fromCenter = centerOf(from);
         const toCenter = centerOf(to);
 
-        // turn an elbow at right angles between the sides that face each other
-        if (form.route === "elbow") {
-            return this.#elbow(from, to, fromCenter, toCenter);
-        }
-        // meet a straight arrow's outlines exactly, where the line between the centers leaves them
-        else if (form.bend === 0) {
-            const start = this.#edge(from, toCenter);
-            const end = this.#edge(to, fromCenter);
-            const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
-
-            return { start, middle, end, corners: [] };
-        }
-
-        // bend one curve from center to center, out to the side by the bend at its middle
+        // read the direction across the line between them
         const length = Math.hypot(toCenter.x - fromCenter.x, toCenter.y - fromCenter.y) || 1;
         const across = {
             x: -(toCenter.y - fromCenter.y) / length,
             y: (toCenter.x - fromCenter.x) / length,
         };
-        const pull = {
-            x: (fromCenter.x + toCenter.x) / 2 + 2 * across.x * form.bend,
-            y: (fromCenter.y + toCenter.y) / 2 + 2 * across.y * form.bend,
-        };
-        const at = (t: number): CanvasPoint => ({
-            x: (1 - t) ** 2 * fromCenter.x + 2 * t * (1 - t) * pull.x + t ** 2 * toCenter.x,
-            y: (1 - t) ** 2 * fromCenter.y + 2 * t * (1 - t) * pull.y + t ** 2 * toCenter.y,
-        });
-        const cut = (bound: CanvasShape, inside: number, outside: number) => {
-            // halve the span between a point inside and one outside, below a pixel's share
-            let [within, beyond] = [inside, outside];
-            for (let step = 0; step < CUT_STEPS; step += 1) {
-                const half = (within + beyond) / 2;
-                [within, beyond] = this.#isNear(bound, at(half)) ? [half, beyond] : [within, half];
-            }
 
-            return beyond;
-        };
-
-        // cut the curve at each end shape's outline, its middle halfway between the cuts
-        const first = "form" in from ? cut(from, 0, 0.5) : 0;
-        const last = "form" in to ? cut(to, 1, 0.5) : 1;
-        const start = at(first);
-        const end = at(last);
-        const middle = at((first + last) / 2);
-
-        return { start, middle, end, corners: [] };
+        return { from, to, fromCenter, toCenter, across };
     }
 
     /** Route an elbow between two ends: a zigzag between shapes side by side, else one turn. */
@@ -782,13 +1082,13 @@ export class CanvasState {
 
     /** Leave or enter a box from the middle of a side along an axis, a gap away. */
     static #side(box: CanvasBox, center: CanvasPoint, axis: "x" | "y", sign: number): CanvasPoint {
-        // reach the side, adding the gap only for a shape
-        const reach = (axis === "x" ? box.width : box.height) / 2;
-        const gap = reach === 0 ? 0 : ARROW_GAP;
+        // go out to the side, adding the gap only for a shape
+        const half = (axis === "x" ? box.width : box.height) / 2;
+        const gap = half === 0 ? 0 : ARROW_GAP;
 
         return axis === "x"
-            ? { x: center.x + sign * (reach + gap), y: center.y }
-            : { x: center.x, y: center.y + sign * (reach + gap) };
+            ? { x: center.x + sign * (half + gap), y: center.y }
+            : { x: center.x, y: center.y + sign * (half + gap) };
     }
 
     /** Find where a line from a shape's middle toward a point leaves its outline, plus a gap. */
@@ -821,7 +1121,7 @@ export class CanvasState {
             x: (local.x - middle.x) / distance,
             y: (local.y - middle.y) / distance,
         };
-        const extent = CanvasState.extent(box, direction, CanvasState.#outline(shape));
+        const extent = Outline.extent(box, direction, CanvasState.#outline(shape));
 
         return distance < extent + ARROW_GAP;
     }
@@ -830,7 +1130,7 @@ export class CanvasState {
     shapeAt(point: CanvasPoint, besides: ReadonlySet<string>): CanvasShape | undefined {
         return this.shapes().findLast((shape) => {
             const { kind } = shape.form;
-            const isBindable = kind !== "arrow" && kind !== "stroke" && kind !== "group";
+            const isBindable = !["arrow", "stroke", "path", "group"].includes(kind);
 
             return (
                 isBindable && !besides.has(shape.id) && CanvasState.contains(this.box(shape), point)
@@ -843,6 +1143,14 @@ export class CanvasState {
         const parent = shape.parent === null ? undefined : this.byId().get(shape.parent);
 
         return parent === undefined || parent.form.kind === "frame" ? parent : this.frameOf(parent);
+    }
+
+    /** Read where a shape starts at a canvas point: in the frame there, else at the top. */
+    startAt(point: CanvasPoint): CanvasPoint & { readonly parent: string | null } {
+        const frame = this.frameAt(point, new Set());
+        const base = frame === undefined ? { x: 0, y: 0 } : this.origin(frame);
+
+        return { parent: frame?.id ?? null, x: point.x - base.x, y: point.y - base.y };
     }
 
     /** Find the frame a canvas point lies in, the innermost first, besides some shapes. */
@@ -934,10 +1242,11 @@ export class CanvasState {
         this.#setCamera({ ...camera, x: camera.x + by.x, y: camera.y + by.y });
     }
 
-    /** Zoom by a factor around a screen point, the viewport's center by default. */
-    zoomBy(factor: number, around?: CanvasPoint): void {
-        // scale the camera around the point
-        const camera = untrack(this.camera);
+    /** Zoom by a factor around a screen point, the view's center by default, panned there first. */
+    zoomBy(factor: number, around?: CanvasPoint, by: CanvasPoint = { x: 0, y: 0 }): void {
+        // move the camera, then scale it around the point
+        const from = untrack(this.camera);
+        const camera = { ...from, x: from.x + by.x, y: from.y + by.y };
         const view = untrack(this.view);
         const point = around ?? { x: view.width / 2, y: view.height / 2 };
         const zoom = Math.min(MOST_ZOOM, Math.max(LEAST_ZOOM, camera.zoom * factor));
@@ -955,6 +1264,39 @@ export class CanvasState {
         this.zoomBy(Math.exp(-delta * WHEEL_ZOOM), around);
     }
 
+    /** Pan and zoom by two fingers, from where they were to where they are. */
+    pinch(
+        before: readonly [CanvasPoint, CanvasPoint],
+        after: readonly [CanvasPoint, CanvasPoint],
+    ): void {
+        // read the middle between the fingers, and how far they spread
+        const middleOf = ([one, other]: readonly [CanvasPoint, CanvasPoint]): CanvasPoint => ({
+            x: (one.x + other.x) / 2,
+            y: (one.y + other.y) / 2,
+        });
+        const spreadOf = ([one, other]: readonly [CanvasPoint, CanvasPoint]): number =>
+            Math.hypot(other.x - one.x, other.y - one.y);
+
+        // follow the middle, and zoom around it by the spread
+        const [from, to] = [middleOf(before), middleOf(after)];
+        const [near, far] = [spreadOf(before), spreadOf(after)];
+        const factor = near > 0 && far > 0 ? far / near : 1;
+        this.zoomBy(factor, to, { x: to.x - from.x, y: to.y - from.y });
+    }
+
+    /** Read the pixels a drag from one screen point scrolls the view each frame at another. */
+    scrollAt(from: CanvasPoint, point: CanvasPoint): CanvasPoint {
+        // scroll toward an edge a drag moves closer to, also from a press near it
+        const { width, height } = untrack(this.view);
+        const speedOf = (axis: "x" | "y", end: number): number => {
+            const speed = Scroll.edgeSpeed(point[axis], 0, end);
+
+            return Math.sign(speed) === Math.sign(point[axis] - from[axis]) ? speed : 0;
+        };
+
+        return { x: speedOf("x", width), y: speedOf("y", height) };
+    }
+
     /** Zoom one step in or out. */
     step(direction: 1 | -1): void {
         this.zoomBy(direction === 1 ? ZOOM_STEP : 1 / ZOOM_STEP);
@@ -962,9 +1304,26 @@ export class CanvasState {
 
     /** Whether a person styles shapes: some selected, or a drawing tool in hand. */
     isStyling(): boolean {
-        const tool = this.tool();
+        return this.selection().length > 0 || TOOL_KINDS[this.tool()] !== undefined;
+    }
 
-        return this.selection().length > 0 || (tool !== "select" && tool !== "hand");
+    /** Whether a selected shape, else the shape of the tool in hand, draws a part of a style. */
+    isDrawn(part: keyof CanvasStyle): boolean {
+        // read the kinds selected, a group by the shapes in it
+        const selected = this.selection().flatMap((id) => {
+            const shape = this.byId().get(id);
+
+            return shape === undefined ? [] : this.#gather([shape]);
+        });
+        const drawn = TOOL_KINDS[this.tool()];
+        const kinds =
+            selected.length > 0
+                ? selected.map((shape) => shape.form.kind)
+                : drawn === undefined
+                  ? []
+                  : [drawn];
+
+        return kinds.some((kind) => CANVAS_STYLES[kind].has(part));
     }
 
     /** Fit the shapes until the camera shows them, as they may arrive after the view has a size. */
@@ -1019,8 +1378,9 @@ export class CanvasState {
     }
 
     /** Pick what a press does, keeping the selection. */
-    use(tool: CanvasTool): void {
+    use(tool: CanvasTool, outline: CanvasOutline = untrack(this.outline)): void {
         this.#setTool(tool);
+        this.#setOutline(outline);
         this.#setEditing(undefined);
     }
 
@@ -1041,24 +1401,79 @@ export class CanvasState {
         const shape =
             next.length === 1 && lone !== undefined ? untrack(this.byId).get(lone) : undefined;
         if (shape !== undefined) {
-            this.#setStyle(shape.style);
+            this.#restyleNew(shape.style, shape.form.kind === "note");
         }
 
         return next;
     }
 
-    /** Show the box a person drags out, and select the top shapes it touches. */
+    /** List the groups around a shape, outermost first, then the shape. */
+    #path(id: string): readonly CanvasShape[] {
+        const shape = untrack(this.byId).get(id);
+        const parent =
+            shape === undefined || shape.parent === null
+                ? undefined
+                : untrack(this.byId).get(shape.parent);
+
+        return shape === undefined
+            ? []
+            : parent?.form.kind === "group"
+              ? [...this.#path(parent.id), shape]
+              : [shape];
+    }
+
+    /** Find what a press on a shape selects: the outermost group around it without a selection. */
+    pick(id: string): string {
+        // pass the groups a selected shape sits in
+        const selected = untrack(this.selection).flatMap((each) => this.#path(each).slice(0, -1));
+        const entered = new Set(selected.map((group) => group.id));
+
+        return this.#path(id).find((shape) => !entered.has(shape.id))?.id ?? id;
+    }
+
+    /** Go into a shape: select the next shape inside a selected group, else write its text. */
+    enter(id: string): void {
+        // select the shape a level into the selected group
+        const path = this.#path(id);
+        const level = path.findIndex((shape) => untrack(this.selection).includes(shape.id));
+        const inside = level === -1 ? undefined : path[level + 1];
+        if (inside !== undefined) {
+            this.select([inside.id]);
+        }
+        // write the text of a shape that has one, or edit a path's points
+        else if (this.#isEdited(id)) {
+            this.edit(id);
+        }
+    }
+
+    /** Report whether a shape has a text to write or points to edit. */
+    #isEdited(id: string): boolean {
+        const shape = untrack(this.byId).get(id);
+
+        return shape !== undefined && !["stroke", "group", "embed"].includes(shape.form.kind);
+    }
+
+    /** List the shapes a box touches inside a parent, a frame only when the box covers it. */
+    #touched(box: CanvasBox, parent: string | null): readonly string[] {
+        return (this.children().get(parent) ?? []).flatMap((shape) => {
+            // compare the shape's bounds with the box
+            const bounds = this.bounds(shape);
+            const isTouched = CanvasState.overlaps(bounds, box);
+            const isCovered = CanvasState.isSame(CanvasState.union([bounds, box]), box);
+
+            return !isTouched
+                ? []
+                : shape.form.kind === "frame" && !isCovered
+                  ? this.#touched(box, shape.id)
+                  : [shape.id];
+        });
+    }
+
+    /** Show the box a person drags out, and select the shapes it touches. */
     drag(marquee: CanvasBox | undefined, isAdded: boolean, before: readonly string[]): void {
         this.#setMarquee(marquee);
         if (marquee !== undefined) {
-            const touched = (untrack(this.children).get(null) ?? [])
-                .filter((shape) =>
-                    CanvasState.overlaps(
-                        untrack(() => this.bounds(shape)),
-                        marquee,
-                    ),
-                )
-                .map((shape) => shape.id);
+            const touched = untrack(() => this.#touched(marquee, null));
             this.#setSelection(isAdded ? [...new Set([...before, ...touched])] : touched);
         }
     }
@@ -1067,7 +1482,7 @@ export class CanvasState {
     snapper(besides: ReadonlySet<string>): (box: CanvasBox) => CanvasSnap {
         // read the boxes of the shapes to snap to once: drawn in a box or by a pen, outside those moved
         const { zoom } = untrack(this.camera);
-        const reach = SNAP_DISTANCE / zoom;
+        const distance = SNAP_DISTANCE / zoom;
         const tolerance = GUIDE_DISTANCE / zoom;
         const others = untrack(this.shapes)
             .filter(
@@ -1079,59 +1494,10 @@ export class CanvasState {
             )
             .map((shape) => untrack(() => this.bounds(shape)));
 
-        return (box) => CanvasState.#snap(box, others, reach, tolerance);
-    }
-
-    /** Snap a box to the nearest lines of others in reach, with the lines it meets. */
-    static #snap(
-        box: CanvasBox,
-        others: readonly CanvasBox[],
-        reach: number,
-        tolerance: number,
-    ): CanvasSnap {
-        // shift each axis by the nearest line in reach
-        const shiftOf = (axis: "x" | "y"): number => {
-            // find the nearest pair of lines
-            const lines = CanvasState.#lines(box, axis);
-            let best = 0;
-            let distance = reach;
-            for (const other of others) {
-                for (const line of CanvasState.#lines(other, axis)) {
-                    for (const own of lines) {
-                        if (Math.abs(line - own) < distance) {
-                            distance = Math.abs(line - own);
-                            best = line - own;
-                        }
-                    }
-                }
-            }
-
-            return distance < reach ? best : 0;
-        };
-        const by = { x: shiftOf("x"), y: shiftOf("y") };
-        const moved = { ...box, x: box.x + by.x, y: box.y + by.y };
-
-        // draw a line along each of the moved box's lines another box meets, across both
-        const guides = (["x", "y"] as const).flatMap((axis) => {
-            const cross = axis === "x" ? "y" : "x";
-            const size = axis === "x" ? "height" : "width";
-
-            return CanvasState.#lines(moved, axis).flatMap((at) => {
-                const met = others.filter((other) =>
-                    CanvasState.#lines(other, axis).some((line) => Math.abs(line - at) < tolerance),
-                );
-                const ends = [moved, ...met].flatMap((each) => [
-                    each[cross],
-                    each[cross] + each[size],
-                ]);
-
-                return met.length === 0
-                    ? []
-                    : [{ axis, at, from: Math.min(...ends), to: Math.max(...ends) }];
-            });
-        });
-
-        return { by, guides };
+        return (box) =>
+            untrack(this.isGridOn)
+                ? Snap.toGrid(box, GRID)
+                : Snap.toBoxes(box, others, distance, tolerance);
     }
 
     /** Show the lines the moved shapes snap to, none once the gesture ends. */
@@ -1142,6 +1508,7 @@ export class CanvasState {
     /** Start or stop editing a shape's text. */
     edit(id: string | undefined): void {
         this.#setEditing(id);
+        this.#setNode(undefined);
         if (id !== undefined) {
             this.#setSelection([id]);
         }
@@ -1152,11 +1519,7 @@ export class CanvasState {
         // run an action on the selection, enabled while there is one outside a text editor
         const isSelected = () =>
             untrack(this.selection).length > 0 && untrack(this.editing) === undefined;
-        const isEditable = (id: string | undefined) => {
-            const shape = id === undefined ? undefined : untrack(this.byId).get(id);
-
-            return shape !== undefined && !["stroke", "group", "embed"].includes(shape.form.kind);
-        };
+        const isEditable = (id: string | undefined) => id !== undefined && this.#isEdited(id);
 
         return [
             // give the selection to the actions on it
@@ -1165,9 +1528,10 @@ export class CanvasState {
             // pick the tool, and leave the selection, then the tool
             handle(useTool, {
                 run: ({ values }) => {
-                    // take only a tool the canvas offers
+                    // take only a tool the canvas offers, after the path under the pen
                     if (this.tools().includes(values.tool)) {
-                        this.use(values.tool);
+                        this.finishPath();
+                        this.use(values.tool, values.outline ?? undefined);
                     }
                 },
             }),
@@ -1175,13 +1539,33 @@ export class CanvasState {
                 isEnabled: () =>
                     untrack(this.selection).length > 0 || untrack(this.tool) !== "select",
                 run: () => {
-                    // leave the selection, else go back to selecting
-                    if (untrack(this.selection).length > 0) {
+                    // end the pen's path, leave a path's points or the selection, else the tool
+                    if (untrack(this.sketch) !== undefined) {
+                        this.finishPath();
+                    } else if (untrack(this.editing) !== undefined) {
+                        this.edit(undefined);
+                    } else if (untrack(this.selection).length > 0) {
                         this.select([]);
                     } else {
                         this.use("select");
                     }
                 },
+            }),
+
+            handle(lockTool, { run: () => this.#setToolLocked(!untrack(this.isToolLocked)) }),
+            handle(snapToGrid, { run: () => this.#setGridOn(!untrack(this.isGridOn)) }),
+
+            // copy the look of the first selected shape, and give it to others
+            handle(copyLook, {
+                isEnabled: isSelected,
+                run: () => {
+                    const [id] = untrack(this.selection);
+                    this.#look = id === undefined ? undefined : untrack(this.byId).get(id)?.style;
+                },
+            }),
+            handle(pasteLook, {
+                isEnabled: () => isSelected() && this.#look !== undefined,
+                run: () => this.restyle(this.#look ?? {}),
             }),
 
             // select every shape at the top, and write a lone shape's text
@@ -1191,8 +1575,17 @@ export class CanvasState {
             }),
             handle(editShape, {
                 isEnabled: () =>
-                    untrack(this.selection).length === 1 && isEditable(untrack(this.selection)[0]),
-                run: () => this.edit(untrack(this.selection)[0]),
+                    untrack(this.sketch) !== undefined ||
+                    (untrack(this.selection).length === 1 &&
+                        isEditable(untrack(this.selection)[0])),
+                run: () => {
+                    // end the pen's path, else edit the shape
+                    if (untrack(this.sketch) !== undefined) {
+                        this.finishPath();
+                    } else {
+                        this.edit(untrack(this.selection)[0]);
+                    }
+                },
             }),
 
             // move, copy, order and delete the selection
@@ -1209,8 +1602,17 @@ export class CanvasState {
                 run: ({ values }) => this.arrange(values.order),
             }),
             handle(removeItems, {
-                isEnabled: () => isSelected() && this.options.onShapesChange !== undefined,
-                run: () => this.remove(untrack(this.selection)),
+                isEnabled: () =>
+                    (isSelected() || untrack(this.node) !== undefined) &&
+                    this.options.onShapesChange !== undefined,
+                run: () => {
+                    // take the picked point out of a path, else the shapes
+                    if (untrack(this.node) !== undefined) {
+                        this.removeNode();
+                    } else {
+                        this.remove(untrack(this.selection));
+                    }
+                },
             }),
 
             // group, lock and line up the selection
@@ -1246,6 +1648,12 @@ export class CanvasState {
                 run: ({ values }) => this.distribute(values.axis),
             }),
 
+            handle(tidyShapes, {
+                isEnabled: () =>
+                    isSelected() && untrack(() => this.movable(this.selection())).length > 1,
+                run: () => this.tidy(),
+            }),
+
             // zoom in, out, to fit, or to the selection
             handle(zoomIn, { run: () => this.step(1) }),
             handle(zoomOut, { run: () => this.step(-1) }),
@@ -1278,39 +1686,75 @@ export class CanvasState {
 
     /** Drop the shapes in flight, back to the writes over the owner's shapes. */
     revert(): void {
-        this.#edits.clear();
-        this.#showEdits(new Map());
+        // skip a canvas without edits
+        if (this.#edits.size > 0) {
+            // show the shapes without their edits
+            this.#edits.clear();
+            this.#showEdits(new Map());
+        }
+    }
+
+    /** Start a gesture, which `cancel` stops. */
+    begin(stop: () => void): void {
+        this.#gesture = { stop, selection: untrack(this.selection) };
+    }
+
+    /** End the gesture under way. */
+    end(): void {
+        this.#gesture = undefined;
+    }
+
+    /** Drop the gesture under way: its shapes, guides, dragged box and marks. */
+    cancel(): void {
+        // stop it, selecting what was selected before
+        const gesture = this.#gesture;
+        if (gesture === undefined) {
+            return;
+        }
+        this.end();
+        gesture.stop();
+        this.select(gesture.selection);
+
+        // clear each part it shows
+        this.revert();
+        this.showGuides([]);
+        this.#setMarquee(undefined);
+        this.#setErasing([]);
     }
 
     /** Tell the owner the shapes a person settled on, the ones that changed alone. */
     commit(): void {
-        this.#write(CanvasChange.of({ updated: this.#takeEdits() }));
+        this.#write(CanvasChange.of(this.#takeEdits()));
     }
 
     /** Take the shapes in flight that differ from the ones under them, dropping the preview. */
-    #takeEdits(): CanvasShape[] {
-        // keep each shape that differs from the one under it
+    #takeEdits(): Pick<CanvasChange, "updated" | "parents"> {
+        // read each shape under its edit
         const owners = new Map(this.options.shapes.map((shape) => [shape.id, shape]));
         const writes = untrack(this.#writes);
-        const settled = [...this.#edits.values()]
-            .map((shape) => CanvasState.#settle(shape))
-            .filter((shape) => {
-                const write = writes.get(shape.id);
-                const under =
-                    write === undefined
-                        ? owners.get(shape.id)
-                        : write.kind === "set"
-                          ? write.shape
-                          : undefined;
+        const underOf = (id: string): CanvasShape | undefined => {
+            const write = writes.get(id);
 
-                return JSON.stringify(under) !== JSON.stringify(shape);
-            });
+            return write === undefined
+                ? owners.get(id)
+                : write.kind === "set"
+                  ? write.shape
+                  : undefined;
+        };
+
+        // keep each shape that differs from the one under it, and where it changed parents
+        const updated = [...this.#edits.values()]
+            .map((shape) => CanvasState.#settle(shape))
+            .filter((shape) => JSON.stringify(underOf(shape.id)) !== JSON.stringify(shape));
+        const parents = updated
+            .filter(({ id, parent }) => (underOf(id)?.parent ?? null) !== parent)
+            .map(({ id, parent }) => ({ id, parent }));
         this.revert();
 
-        return settled;
+        return { updated, parents };
     }
 
-    /** Tell the owner a change as one write, showing it until the write settles. */
+    /** Tell the owner a change as one write, showing it until the owner does. */
     #write(change: CanvasChange): void {
         // skip a change of nothing, or a canvas without an owner to tell
         const { added, updated, removed, moves } = change;
@@ -1370,7 +1814,7 @@ export class CanvasState {
             settled = { ...form, width: Math.round(form.width) };
         }
         // a stroke by the points its simplification kept, a group by its shapes
-        else if (form.kind === "stroke" || form.kind === "group") {
+        else if (form.kind === "stroke" || form.kind === "path" || form.kind === "group") {
             settled = form;
         }
         // a box, note, frame or embed by its box
@@ -1412,7 +1856,7 @@ export class CanvasState {
         }
 
         // remove the shapes with the freed arrows, and drop them from the selection
-        this.#write(CanvasChange.of({ updated: this.#takeEdits(), removed: identifiers }));
+        this.#write(CanvasChange.of({ ...this.#takeEdits(), removed: identifiers }));
         if (identifiers.length > 0) {
             this.#setSelection(untrack(this.selection).filter((id) => !removed.has(id)));
             this.#setErasing([]);
@@ -1421,14 +1865,8 @@ export class CanvasState {
 
     /** Mark a shape for the eraser to remove, by its outermost group, unless it is locked. */
     erase(id: string): void {
-        // climb to the outermost group the shape sits in
-        const byId = untrack(this.byId);
-        const parentOf = (child: CanvasShape | undefined) =>
-            child?.parent === null || child === undefined ? undefined : byId.get(child.parent);
-        let shape = byId.get(id);
-        while (parentOf(shape)?.form.kind === "group") {
-            shape = parentOf(shape);
-        }
+        // take the outermost group the shape sits in
+        const [shape] = this.#path(id);
 
         // mark it once
         const erasing = untrack(this.erasing);
@@ -1458,10 +1896,179 @@ export class CanvasState {
             : { ...shape, form: { ...form, start, end } };
     }
 
+    /** Read the distance from a press on a handle to the side or corner of the box it moves. */
+    handleOffset(box: CanvasBox, side: string, press: CanvasPoint): CanvasPoint {
+        const at = this.toCanvas(press);
+        const edge = {
+            x: side.endsWith("left") ? box.x : box.x + box.width,
+            y: side.startsWith("top") ? box.y : box.y + box.height,
+        };
+
+        return { x: edge.x - at.x, y: edge.y - at.y };
+    }
+
+    /** List the sides of a shape a person draws on from, without those something lies beside. */
+    growSides(from: CanvasShape): readonly CanvasSide[] {
+        // place a handle beside each side, turned with the shape
+        const box = this.box(from);
+        const middle = CanvasState.center(box);
+        const away = this.#lengthOf(GROW_OFFSET);
+        const places: Record<CanvasSide, CanvasPoint> = {
+            top: { x: middle.x, y: box.y - away },
+            right: { x: box.x + box.width + away, y: middle.y },
+            bottom: { x: middle.x, y: box.y + box.height + away },
+            left: { x: box.x - away, y: middle.y },
+        };
+
+        // leave out the places near another shape or an arrow
+        const near = this.#lengthOf(CLOSE_DISTANCE);
+        const others = this.shapes().filter(
+            ({ id, form }) => id !== from.id && form.kind !== "frame" && form.kind !== "group",
+        );
+
+        return SIDES.filter((side) => {
+            const at = CanvasState.rotated(places[side], middle, from.rotation);
+
+            return !others.some((other) => {
+                const { x, y, width, height } = this.bounds(other);
+                const wide = {
+                    x: x - near,
+                    y: y - near,
+                    width: width + near * 2,
+                    height: height + near * 2,
+                };
+
+                return CanvasState.contains(wide, at);
+            });
+        });
+    }
+
+    /** Draw a shape like another beside it, joined by an arrow unless both are notes. */
+    grow(from: CanvasShape, side: CanvasSide): void {
+        // place it a gap away on the side
+        const box = untrack(() => this.box(from));
+        const isNote = from.form.kind === "note";
+        const gap = isNote ? GROW_GAPS.note : GROW_GAPS.arrow;
+        const [across, down] = [box.width + gap, box.height + gap];
+        const by = {
+            top: { x: 0, y: 0 - down },
+            right: { x: across, y: 0 },
+            bottom: { x: 0, y: down },
+            left: { x: 0 - across, y: 0 },
+        }[side];
+        const id = this.options.newId();
+        const next = { ...from, id, label: "", x: from.x + by.x, y: from.y + by.y };
+        const added: CanvasShape[] = [next];
+
+        // join them from middle to middle, unless they are notes
+        if (!isNote) {
+            const { font, text, opacity, stroke } = from.style;
+            const style = { ...untrack(this.style), font, text, opacity, stroke };
+            added.push({
+                id: this.options.newId(),
+                parent: from.parent,
+                x: from.x,
+                y: from.y,
+                rotation: 0,
+                isLocked: false,
+                style: { ...style, dash: "solid" },
+                label: "",
+                form: {
+                    kind: "arrow",
+                    start: { kind: "bound", shape: from.id, anchor: MIDDLE },
+                    end: { kind: "bound", shape: id, anchor: MIDDLE },
+                    bend: 0,
+                    route: "arc",
+                    startHead: "none",
+                    endHead: "arrow",
+                },
+            });
+        }
+
+        // create them as one change, and write the new shape's text
+        this.#write(CanvasChange.of({ added }));
+        this.edit(id);
+    }
+
+    /** Write the note beside a note, creating it where none lies. */
+    writeBeside(from: CanvasShape, side: CanvasSide): void {
+        // find what lies a note further
+        const box = untrack(() => this.box(from));
+        const [across, down] = [box.width + GROW_GAPS.note, box.height + GROW_GAPS.note];
+        const middle = CanvasState.center(box);
+        const at = {
+            top: { x: middle.x, y: middle.y - down },
+            right: { x: middle.x + across, y: middle.y },
+            bottom: { x: middle.x, y: middle.y + down },
+            left: { x: middle.x - across, y: middle.y },
+        }[side];
+        const found = untrack(() => this.shapeAt(at, new Set([from.id])));
+
+        // write on in the note there, else in a new one
+        if (found?.form.kind === "note") {
+            this.edit(found.id);
+        } else {
+            this.grow(from, side);
+        }
+    }
+
+    /** Line the selected shapes up in rows with equal gaps, in the order they lie in. */
+    tidy(): void {
+        // gather shapes that overlap in height into rows, from the top
+        const placed = untrack(() => this.movable(this.selection()))
+            .filter((shape) => shape.form.kind !== "arrow")
+            .map((shape) => ({ shape, box: untrack(() => this.bounds(shape)) }))
+            .toSorted((one, other) => one.box.y - other.box.y);
+        const rows: (typeof placed)[] = [];
+        for (const each of placed) {
+            const row = rows.at(-1);
+            const first = row?.[0]?.box;
+            if (
+                row !== undefined &&
+                first !== undefined &&
+                each.box.y < first.y + first.height / 2
+            ) {
+                row.push(each);
+            } else {
+                rows.push([each]);
+            }
+        }
+
+        // place each row under the one before, its shapes from the left
+        const left = Math.min(...placed.map(({ box }) => box.x));
+        let y = placed[0]?.box.y ?? 0;
+        const moved = rows.flatMap((row) => {
+            // start the row at the left, and the next one under its tallest shape
+            let x = left;
+            const top = y;
+            y += Math.max(...row.map(({ box }) => box.height)) + GROW_GAPS.note;
+
+            return row
+                .toSorted((one, other) => one.box.x - other.box.x)
+                .map(({ shape, box }) => {
+                    // move the shape to the end of the row
+                    const by = { x: x - box.x, y: top - box.y };
+                    x += box.width + GROW_GAPS.note;
+
+                    return { ...shape, x: shape.x + by.x, y: shape.y + by.y };
+                });
+        });
+        this.preview(moved);
+        this.commit();
+    }
+
     /** Set the look of the selected shapes, and of new ones. */
     restyle(change: Partial<CanvasStyle>): void {
-        this.#setStyle({ ...untrack(this.style), ...change });
-        for (const id of untrack(this.selection)) {
+        // remember it for new notes, or for new shapes of the other kinds
+        const selected = untrack(this.selection);
+        const isNote =
+            selected.length > 0
+                ? selected.every((id) => untrack(this.byId).get(id)?.form.kind === "note")
+                : untrack(this.tool) === "note";
+        this.#restyleNew(change, isNote);
+
+        // set it on the selected shapes
+        for (const id of selected) {
             const shape = untrack(this.byId).get(id);
             if (shape !== undefined) {
                 this.preview([{ ...shape, style: { ...shape.style, ...change } }]);
@@ -1505,16 +2112,40 @@ export class CanvasState {
         const shapes = this.#clip(roots);
 
         // write the shapes, and their text as plain lines
-        const text = shapes.map((shape) => shape.label).filter((label) => label !== "");
-        transfer.setData(CLIP_TYPE, JSON.stringify({ shapes }));
-        transfer.setData("text/plain", text.join("\n"));
+        const lines = shapes.map((shape) => shape.label).filter((label) => label !== "");
+        const text = lines.join("\n");
+        const clip = document.createElement("div");
+        clip.setAttribute(CLIP_ATTRIBUTE, JSON.stringify({ shapes }));
+        clip.textContent = text;
+        transfer.setData("text/html", clip.outerHTML);
+        transfer.setData("text/plain", text);
 
         return true;
     }
 
-    /** Write every shape as JSON. */
+    /** List the shapes an export takes, back to front: the selected ones, or all without any. */
+    exportable(): readonly CanvasShape[] {
+        const selection = untrack(this.selection);
+        const roots =
+            selection.length === 0
+                ? (untrack(this.children).get(null) ?? [])
+                : this.#ordered().filter(
+                      (shape) =>
+                          selection.includes(shape.id) &&
+                          !untrack(() => this.isWithin(shape, new Set(selection))),
+                  );
+
+        return this.#gather(roots);
+    }
+
+    /** List every shape in the order they draw in. */
+    #ordered(): readonly CanvasShape[] {
+        return this.#gather(untrack(this.children).get(null) ?? []);
+    }
+
+    /** Write the shapes an export takes as JSON. */
     exported(): string {
-        const roots = untrack(this.children).get(null) ?? [];
+        const roots = CanvasState.#roots(this.exportable());
 
         return JSON.stringify({ shapes: this.#clip(roots) }, null, JSON_INDENT);
     }
@@ -1559,11 +2190,162 @@ export class CanvasState {
         });
     }
 
+    /** Press the pen at a canvas point, adding a corner or closing the path at its first one. */
+    pen(point: CanvasPoint): void {
+        // start a path in the frame there
+        const sketch = untrack(this.sketch);
+        if (sketch === undefined) {
+            const start = this.startAt(point);
+            const path = new CanvasPath([CanvasPath.corner({ x: 0, y: 0 })], false);
+            this.#setSketch({ start, from: point, path });
+            return;
+        }
+
+        // close it at its first point, else go on from the last one
+        const at = { x: point.x - sketch.from.x, y: point.y - sketch.from.y };
+        const isClosing =
+            sketch.path.nodes.length > 1 && Math.hypot(at.x, at.y) < this.#lengthOf(CLOSE_DISTANCE);
+        this.#setSketch({
+            ...sketch,
+            path: isClosing ? sketch.path.close() : sketch.path.add(CanvasPath.corner(at)),
+        });
+    }
+
+    /** Pull the curve through the point the pen pressed last, the first one's while it closes. */
+    pullPen(point: CanvasPoint): void {
+        // leave a pen without a path alone
+        const sketch = untrack(this.sketch);
+        if (sketch === undefined) {
+            return;
+        }
+
+        // pull the curve both ways, the point in the middle
+        const { path, from } = sketch;
+        const index = path.isClosed ? 0 : path.nodes.length - 1;
+        const node = present(path.nodes[index], "the point the pen pressed");
+        const after = {
+            x: point.x - from.x - node.place.x,
+            y: point.y - from.y - node.place.y,
+        };
+        const smooth = CanvasPath.smooth(node.place, after);
+        const next = path.isClosed ? { ...node, before: smooth.before } : smooth;
+        this.#setSketch({ ...sketch, path: path.with(index, next) });
+    }
+
+    /** Release the pen, ending a path it closed. */
+    liftPen(): void {
+        if (untrack(this.sketch)?.path.isClosed === true) {
+            this.finishPath();
+        }
+    }
+
+    /** Create the path the pen drew, or drop one of a single point. */
+    finishPath(): void {
+        // take the path from the pen
+        const sketch = untrack(this.sketch);
+        this.#setSketch(undefined);
+        if (sketch === undefined) {
+            return;
+        }
+
+        // drop the second point of a double click, which lies on the first
+        const [last, before] = sketch.path.nodes.toReversed();
+        const isRepeated =
+            last !== undefined &&
+            before !== undefined &&
+            !sketch.path.isClosed &&
+            Math.hypot(last.place.x - before.place.x, last.place.y - before.place.y) <
+                this.#lengthOf(REPEAT_DISTANCE);
+        const path = isRepeated ? sketch.path.without(sketch.path.nodes.length - 1) : sketch.path;
+        if (path.nodes.length < 2) {
+            return;
+        }
+
+        // create it as one shape
+        const { start } = sketch;
+        this.finish();
+        this.create({
+            ...start,
+            rotation: 0,
+            isLocked: false,
+            style: untrack(this.style),
+            label: "",
+            form: { kind: "path", nodes: path.numbers(), isClosed: path.isClosed },
+        });
+    }
+
+    /** Read the path a person edits the points of. */
+    editingPath(): { readonly shape: CanvasShape; readonly path: CanvasPath } | undefined {
+        const id = this.editing();
+        const shape = id === undefined ? undefined : this.byId().get(id);
+
+        return shape?.form.kind === "path"
+            ? { shape, path: CanvasPath.of(shape.form.nodes, shape.form.isClosed) }
+            : undefined;
+    }
+
+    /** Draw the laser pointer's line, none once it faded. */
+    point(trail: readonly CanvasPoint[]): void {
+        this.#setTrail(trail);
+    }
+
+    /** Follow the pointer over the canvas, null once it leaves. */
+    hover(at: CanvasPoint | null): void {
+        this.#setPointer(at);
+    }
+
+    /** Pick a point of the path under edit, none for undefined. */
+    pickNode(index: number | undefined): void {
+        this.#setNode(index);
+    }
+
+    /** Show a path with other points, before it settles. */
+    reshape(shape: CanvasShape, path: CanvasPath): void {
+        if (shape.form.kind === "path") {
+            const { isClosed } = path;
+            this.preview([{ ...shape, form: { ...shape.form, nodes: path.numbers(), isClosed } }]);
+        }
+    }
+
+    /** Take the picked point out of the path under edit, and the path with its last two. */
+    removeNode(): void {
+        // read the path and the point
+        const shaped = untrack(() => this.editingPath());
+        const index = untrack(this.node);
+        if (shaped === undefined || index === undefined) {
+            return;
+        }
+
+        // leave the path without the point, or remove one that would be a point
+        const { shape, path } = shaped;
+        this.#setNode(undefined);
+        if (path.nodes.length > 2) {
+            this.reshape(shape, path.without(index));
+            this.commit();
+        } else {
+            this.remove([shape.id]);
+        }
+    }
+
+    /** Read a distance on screen in canvas pixels. */
+    #lengthOf(pixels: number): number {
+        return pixels / untrack(this.camera).zoom;
+    }
+
+    /** Go back to selecting after a shape is drawn, unless the tool is locked. */
+    finish(): void {
+        if (!untrack(this.isToolLocked)) {
+            this.use("select");
+        }
+    }
+
     /** Draw copied shapes a step on, or text in the middle, answering whether it drew any. */
     paste(transfer: Pick<DataTransfer, "getData">): boolean {
         // place copied shapes or pasted JSON
         const text = transfer.getData("text/plain").trim();
-        const clip = CanvasState.clipOf(transfer.getData(CLIP_TYPE)) ?? CanvasState.clipOf(text);
+        const html = new DOMParser().parseFromString(transfer.getData("text/html"), "text/html");
+        const copied = html.querySelector(`[${CLIP_ATTRIBUTE}]`)?.getAttribute(CLIP_ATTRIBUTE);
+        const clip = CanvasState.clipOf(copied ?? text);
         if (clip !== undefined) {
             this.#place(clip.shapes, COPY_OFFSET);
 
@@ -1575,7 +2357,7 @@ export class CanvasState {
             const middle = this.toCanvas({ x: view.width / 2, y: view.height / 2 });
             const draft = untrack(() => this.draft("text", middle));
             const id = this.options.newId();
-            const added = [{ ...draft, id, label: text }];
+            const added = [{ ...CanvasState.#settle(draft), id, label: text }];
             this.#write(CanvasChange.of({ added }));
             this.#setSelection([id]);
 
@@ -1596,40 +2378,71 @@ export class CanvasState {
         return roots.flatMap(gather);
     }
 
-    /** Create copies of shapes, those at the top shifted by a step, select them and answer them. */
+    /** Create copies of shapes, those at the top shifted past the shapes there by a step. */
     #place(shapes: readonly CanvasShape[], step: number): readonly string[] {
-        // copy the parents before the shapes inside them, and arrows last to bind to the copies
-        const copied = new Set(shapes.map((shape) => shape.id));
-        const roots = shapes.filter((shape) => shape.parent === null || !copied.has(shape.parent));
+        // shift the roots past the copies already there
+        const roots = CanvasState.#roots(shapes);
+        const placed = new Set(
+            untrack(this.shapes).map(({ parent, x, y }) => JSON.stringify([parent, x, y])),
+        );
+        let shift = step;
+        const isTaken = ({ parent, x, y }: CanvasShape) =>
+            placed.has(JSON.stringify([parent, x + shift, y + shift]));
+        if (step > 0) {
+            while (roots.some(isTaken)) {
+                shift += step;
+            }
+        }
+
+        // copy the roots there, the others where they stood in their copied parent
+        const isRoot = new Set(roots.map((shape) => shape.id));
+
+        return this.#create(
+            shapes.map((shape) =>
+                isRoot.has(shape.id) ? { ...shape, x: shape.x + shift, y: shape.y + shift } : shape,
+            ),
+        );
+    }
+
+    /** Create copies of shapes where they stand, select those at the top and answer them. */
+    #create(shapes: readonly CanvasShape[]): readonly string[] {
+        // name each copy, and write them as one change
+        const copies = new Map(shapes.map((shape) => [shape.id, this.options.newId()]));
+        const nameOf = (id: string) => present(copies.get(id), `the copy of shape '${id}'`);
+        this.#write(CanvasChange.of({ added: CanvasState.#copied(shapes, nameOf) }));
+
+        // select the roots' copies
+        const selected = CanvasState.#roots(shapes).map((shape) => nameOf(shape.id));
+        this.#setSelection(selected);
+
+        return selected;
+    }
+
+    /** List the shapes whose parents are not among them. */
+    static #roots(shapes: readonly CanvasShape[]): readonly CanvasShape[] {
+        const listed = new Set(shapes.map((shape) => shape.id));
+
+        return shapes.filter((shape) => shape.parent === null || !listed.has(shape.parent));
+    }
+
+    /** Copy shapes under new names, parents before their shapes and arrows bound to the copies. */
+    static #copied(
+        shapes: readonly CanvasShape[],
+        nameOf: (id: string) => string,
+    ): readonly CanvasShape[] {
+        // copy arrows last, as they refer to the others
+        const copies = new Map(shapes.map((shape) => [shape.id, nameOf(shape.id)]));
         const ordered = [
             ...shapes.filter((shape) => shape.form.kind !== "arrow"),
             ...shapes.filter((shape) => shape.form.kind === "arrow"),
         ];
 
-        // copy each, the roots shifted, the others where they stood in their copied parent
-        const copies = new Map(ordered.map((shape) => [shape.id, this.options.newId()]));
-        const isRoot = new Set(roots.map((shape) => shape.id));
-        const added = ordered.map((shape) => {
-            const shift = isRoot.has(shape.id) ? step : 0;
-            const parent =
-                shape.parent === null ? null : (copies.get(shape.parent) ?? shape.parent);
-
-            return {
-                ...shape,
-                id: present(copies.get(shape.id), `the copy of shape '${shape.id}'`),
-                parent,
-                form: CanvasState.#rebound(shape.form, copies),
-                x: shape.x + shift,
-                y: shape.y + shift,
-            };
-        });
-        this.#write(CanvasChange.of({ added }));
-
-        // select the roots' copies
-        const selected = roots.flatMap((shape) => copies.get(shape.id) ?? []);
-        this.#setSelection(selected);
-
-        return selected;
+        return ordered.map((shape) => ({
+            ...shape,
+            id: nameOf(shape.id),
+            parent: shape.parent === null ? null : (copies.get(shape.parent) ?? shape.parent),
+            form: CanvasState.#rebound(shape.form, copies),
+        }));
     }
 
     /** Embed objects in a row from a point on the canvas, selecting them. */
@@ -1704,7 +2517,7 @@ export class CanvasState {
         this.preview(
             roots.map((shape) => ({ ...shape, parent: id, x: shape.x - x, y: shape.y - y })),
         );
-        this.#write(CanvasChange.of({ added, updated: this.#takeEdits(), moves }));
+        this.#write(CanvasChange.of({ added, ...this.#takeEdits(), moves }));
         this.#setSelection([id]);
     }
 
@@ -1738,7 +2551,7 @@ export class CanvasState {
 
         // delete the empty groups in the same change, and select their shapes
         const removed = groups.map((group) => group.id);
-        this.#write(CanvasChange.of({ updated: this.#takeEdits(), removed }));
+        this.#write(CanvasChange.of({ ...this.#takeEdits(), removed }));
         if (groups.length > 0) {
             this.#setSelection(freed.map((shape) => shape.id));
         }
@@ -1858,24 +2671,31 @@ export class CanvasState {
                         ? { x: shape.x + to.x - origin.x, y: shape.y + to.y - origin.y }
                         : { x: to.x - parent.x, y: to.y - parent.y };
 
-                // mirror a stroke's points, and an arrow's ends and bend
+                // mirror a stroke's points, a path, and an arrow's ends and bend
                 const { form } = shape;
                 const mirrored: CanvasForm =
-                    form.kind === "stroke"
+                    form.kind === "path"
                         ? {
                               ...form,
-                              points: form.points.map((value, index) =>
-                                  index % 3 === (isLevel ? 0 : 1) ? 0 - value : value,
-                              ),
+                              nodes: CanvasPath.of(form.nodes, form.isClosed)
+                                  .scale(turn({ x: 1, y: 1 }))
+                                  .numbers(),
                           }
-                        : form.kind === "arrow"
+                        : form.kind === "stroke"
                           ? {
                                 ...form,
-                                start: end(form.start),
-                                end: end(form.end),
-                                bend: 0 - form.bend,
+                                points: form.points.map((value, index) =>
+                                    index % 3 === (isLevel ? 0 : 1) ? 0 - value : value,
+                                ),
                             }
-                          : form;
+                          : form.kind === "arrow"
+                            ? {
+                                  ...form,
+                                  start: end(form.start),
+                                  end: end(form.end),
+                                  bend: 0 - form.bend,
+                              }
+                            : form;
 
                 return { ...shape, ...at, rotation: 0 - shape.rotation, form: mirrored };
             }),
@@ -1935,7 +2755,8 @@ export class CanvasState {
                         kind: "box",
                         width: placed.width,
                         height: placed.height,
-                        outline: "rectangle",
+                        outline: untrack(this.outline),
+                        radius: CORNER_RADIUS,
                     }
                   : { kind: tool, width: placed.width, height: placed.height };
 
@@ -1945,47 +2766,104 @@ export class CanvasState {
             y: placed.y - base.y,
             rotation: 0,
             isLocked: false,
-            style: untrack(this.style),
+            // center a box's text, and start a note's or a text's at the side
+            style: {
+                ...untrack(tool === "note" ? this.#noteStyle : this.style),
+                align: tool === "box" ? "center" : "start",
+            },
             label: "",
             form,
         };
     }
 
-    /** Move shapes from where they stood by canvas pixels, into the frame their middle lands in. */
+    /** Move shapes from where they stood by a distance, settling each in the frame it lands in. */
     move(from: readonly CanvasShape[], by: CanvasPoint, isSettled: boolean): void {
         const moved = new Set(from.map((shape) => shape.id));
-        this.preview(
-            from.map((shape) => {
-                // move it within its parent
-                const shifted = { ...shape, x: shape.x + by.x, y: shape.y + by.y };
-                if (!isSettled || shape.form.kind === "frame") {
-                    return shifted;
-                }
+        this.preview(from.map((shape) => this.#moved(shape, by, isSettled, moved)));
+    }
 
-                // move it into the frame its middle lands in, or out to the top
-                const parent = shape.parent === null ? undefined : this.byId().get(shape.parent);
-                if (parent !== undefined && parent.form.kind === "group") {
-                    return shifted;
-                }
-                const absolute = this.origin(shifted);
-                const middle = CanvasState.center(this.box(shifted));
-                const frame = this.frameAt(middle, moved);
-                const base = frame === undefined ? { x: 0, y: 0 } : this.origin(frame);
+    /** Show copies of shapes moved by a distance, the shapes staying where they stood. */
+    previewCopies(from: readonly CanvasShape[], by: CanvasPoint): void {
+        const moved = from.map((shape) => this.#moved(shape, by, false, new Set()));
+        this.preview(CanvasState.#copied(this.#gather(moved), (id) => `draft-${id}`));
+    }
 
-                return {
-                    ...shifted,
-                    parent: frame?.id ?? null,
-                    x: absolute.x - base.x,
-                    y: absolute.y - base.y,
-                };
-            }),
-        );
+    /** Create copies of shapes moved by a distance, settle each in its frame and select them. */
+    moveCopies(from: readonly CanvasShape[], by: CanvasPoint): void {
+        const moved = from.map((shape) => this.#moved(shape, by, true, new Set()));
+        this.#create(this.#gather(moved));
+    }
+
+    /** Move a shape within its parent, or once settled into the frame its middle lands in. */
+    #moved(
+        shape: CanvasShape,
+        by: CanvasPoint,
+        isSettled: boolean,
+        besides: ReadonlySet<string>,
+    ): CanvasShape {
+        // move it within its parent
+        const shifted = { ...shape, x: shape.x + by.x, y: shape.y + by.y };
+        if (!isSettled || shape.form.kind === "frame") {
+            return shifted;
+        }
+
+        // keep it in its group
+        const parent = shape.parent === null ? undefined : this.byId().get(shape.parent);
+        if (parent !== undefined && parent.form.kind === "group") {
+            return shifted;
+        }
+
+        // move it into the frame its middle lands in, or out to the top
+        const absolute = this.origin(shifted);
+        const middle = CanvasState.center(this.box(shifted));
+        const frame = this.frameAt(middle, besides);
+        const base = frame === undefined ? { x: 0, y: 0 } : this.origin(frame);
+
+        return {
+            ...shifted,
+            parent: frame?.id ?? null,
+            x: absolute.x - base.x,
+            y: absolute.y - base.y,
+        };
+    }
+
+    /** Bend an arrow so its middle follows a drag, straight again near its line. */
+    bend(arrow: CanvasShape, by: CanvasPoint): void {
+        // leave shapes without a bend alone
+        const { form } = arrow;
+        if (form.kind !== "arrow") {
+            return;
+        }
+
+        // measure the drag across the line between the ends' middles
+        const { across } = this.#aim(arrow, form);
+        const bend = form.bend + by.x * across.x + by.y * across.y;
+        const isStraight = Math.abs(bend) * untrack(this.camera).zoom < STRAIGHT_DISTANCE;
+        this.preview([{ ...arrow, form: { ...form, bend: isStraight ? 0 : Math.round(bend) } }]);
     }
 
     /** Turn shapes from where they stood by an angle around a canvas point. */
     rotate(from: readonly CanvasShape[], around: CanvasPoint, angle: number): void {
         this.preview(
             from.map((shape) => {
+                // turn the points of a stroke or a path, which have no box of their own
+                const { form } = shape;
+                if (form.kind === "stroke" || form.kind === "path") {
+                    const origin = this.origin(shape);
+                    const start = CanvasState.rotated(origin, around, angle);
+                    const turned =
+                        form.kind === "stroke"
+                            ? { ...form, points: CanvasState.#turned(form.points, 3, angle) }
+                            : { ...form, nodes: CanvasState.#turned(form.nodes, 2, angle) };
+
+                    return {
+                        ...shape,
+                        x: shape.x + start.x - origin.x,
+                        y: shape.y + start.y - origin.y,
+                        form: turned,
+                    };
+                }
+
                 // carry its middle around the point, and turn it by the angle
                 const middle = CanvasState.center(this.box(shape));
                 const moved = CanvasState.rotated(middle, around, angle);
@@ -2000,12 +2878,31 @@ export class CanvasState {
         );
     }
 
+    /** Turn the points that start each run of some numbers around their origin. */
+    static #turned(numbers: readonly number[], run: number, angle: number): readonly number[] {
+        const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+
+        return numbers.map((value, index) => {
+            // turn the first two numbers of a run, and keep the others
+            const [x, y] =
+                index % run === 0
+                    ? [value, numbers[index + 1] ?? 0]
+                    : [numbers[index - 1] ?? 0, value];
+
+            return index % run === 0
+                ? x * cos - y * sin
+                : index % run === 1
+                  ? x * sin + y * cos
+                  : value;
+        });
+    }
+
     /** Decide whether a shape is drawn in a box of its own size, which a person resizes. */
     static isSized(shape: CanvasShape): boolean {
         return SIZED_KINDS.has(shape.form.kind);
     }
 
-    /** Decide whether a person turns a shape: one drawn in a box of its own. */
+    /** Decide whether a person turns a shape: one drawn in a box of its own, or by its points. */
     static isRotatable(shape: CanvasShape): boolean {
         return ROTATABLE_KINDS.has(shape.form.kind);
     }
@@ -2021,6 +2918,7 @@ export class CanvasState {
         side: CanvasHandle,
         point: CanvasPoint,
         isProportional: boolean,
+        isCentered: boolean,
     ): void {
         // size the box in the shape's own frame, turned back around its middle before
         const middle = CanvasState.center(before);
@@ -2030,7 +2928,7 @@ export class CanvasState {
             y: top,
             width,
             height,
-        } = CanvasState.sized(before, side, local, isProportional);
+        } = CanvasState.sized(before, side, local, isProportional, isCentered);
 
         // turn the new middle back to the canvas
         const shownHeight = shape.form.kind === "text" ? before.height : height;
@@ -2064,9 +2962,10 @@ export class CanvasState {
         side: CanvasHandle,
         point: CanvasPoint,
         isProportional: boolean,
+        isCentered: boolean,
     ): void {
         // size the box, keeping a flat side flat
-        const after = CanvasState.sized(before, side, point, isProportional);
+        const after = CanvasState.sized(before, side, point, isProportional, isCentered);
         const factor = {
             x: before.width === 0 ? 1 : after.width / before.width,
             y: before.height === 0 ? 1 : after.height / before.height,
@@ -2143,6 +3042,10 @@ export class CanvasState {
             );
 
             return { ...shape, form: { ...form, points } };
+        } else if (form.kind === "path") {
+            const path = CanvasPath.of(form.nodes, form.isClosed).scale(factor);
+
+            return { ...shape, form: { ...form, nodes: path.numbers() } };
         } else if (form.kind === "arrow") {
             const bend = form.bend * Math.sqrt(factor.x * factor.y);
 
@@ -2155,25 +3058,29 @@ export class CanvasState {
         return shape;
     }
 
-    /** Size a box by dragging one of its handles to a point, keeping its ratio from a corner. */
+    /** Size a box by dragging a handle to a point, keeping its ratio or its middle if asked. */
     static sized(
         before: CanvasBox,
         side: CanvasHandle,
         point: CanvasPoint,
         isProportional: boolean,
+        isCentered: boolean,
     ): CanvasBox {
-        // move the sides at the handle, keeping the least side
+        // move the sides at the handle, both ways from the middle, keeping the least side
         const right = before.x + before.width;
         const bottom = before.y + before.height;
+        const middle = CanvasState.center(before);
+        const spanOf = (from: number, center: number, to: number): number =>
+            Math.max(LEAST_SIDE, isCentered ? 2 * (to - center) : to - from);
         let width = side.endsWith("right")
-            ? Math.max(LEAST_SIDE, point.x - before.x)
+            ? spanOf(before.x, middle.x, point.x)
             : side.endsWith("left")
-              ? Math.max(LEAST_SIDE, right - point.x)
+              ? spanOf(-right, -middle.x, -point.x)
               : before.width;
         let height = side.startsWith("bottom")
-            ? Math.max(LEAST_SIDE, point.y - before.y)
+            ? spanOf(before.y, middle.y, point.y)
             : side.startsWith("top")
-              ? Math.max(LEAST_SIDE, bottom - point.y)
+              ? spanOf(-bottom, -middle.y, -point.y)
               : before.height;
 
         // keep the ratio from a corner, by the side that grew the most
@@ -2187,23 +3094,35 @@ export class CanvasState {
             }
         }
 
-        // pin the sides across from the handle
+        // grow around the middle, else keep the sides across from the handle
+        if (isCentered) {
+            return { x: middle.x - width / 2, y: middle.y - height / 2, width, height };
+        }
         const x = side.endsWith("left") ? right - width : before.x;
         const y = side.startsWith("top") ? bottom - height : before.y;
 
         return { x, y, width, height };
     }
 
-    /** Read an arrow's end at a point: bound to the shape there, else free. */
+    /** Read an arrow's end at a point: bound to the shape there, or free. */
     endAt(
         arrow: Pick<CanvasShape, "parent" | "x" | "y"> & { readonly id?: string },
         point: CanvasPoint,
+        isExact: boolean,
     ): CanvasEnd {
         // bind to the shape under the point, besides the arrow itself
         const besides = new Set(arrow.id === undefined ? [] : [arrow.id]);
         const target = this.shapeAt(point, besides);
         if (target !== undefined) {
-            return { kind: "bound", shape: target.id, anchor: { x: 0.5, y: 0.5 } };
+            // bind to the exact place in the shape's own frame, else to its middle
+            const box = this.box(target);
+            const at = CanvasState.rotated(point, CanvasState.center(box), -target.rotation);
+            const share = {
+                x: box.width === 0 ? 0.5 : (at.x - box.x) / box.width,
+                y: box.height === 0 ? 0.5 : (at.y - box.y) / box.height,
+            };
+
+            return { kind: "bound", shape: target.id, anchor: isExact ? share : MIDDLE };
         }
         const parent = arrow.parent === null ? undefined : this.byId().get(arrow.parent);
         const base = parent === undefined ? { x: 0, y: 0 } : this.origin(parent);
@@ -2266,14 +3185,6 @@ export class CanvasState {
         return { ...form, start: rebind(form.start), end: rebind(form.end) };
     }
 
-    /** Read a box's lines on an axis: its near edge, middle and far edge. */
-    static #lines(box: CanvasBox, axis: "x" | "y"): readonly number[] {
-        const start = box[axis];
-        const size = axis === "x" ? box.width : box.height;
-
-        return [start, start + size / 2, start + size];
-    }
-
     /** Read an angle in [−π, π): a half turn back the least, short of a half turn on. */
     static #normal(angle: number): number {
         const turn = 2 * Math.PI;
@@ -2299,13 +3210,15 @@ export class CanvasState {
     }
 
     /** Read the lines a text's words wrap to at a width, times the height of a line. */
-    static textHeight(text: string, width: number): number {
-        const perLine = Math.max(1, Math.floor(width / LETTER_WIDTH));
+    static textHeight(text: string, width: number, size: CanvasStyle["text"]): number {
+        // count the letters a line has room for at the size
+        const share = TEXT_SIZES[size] / TEXT_SIZES.medium;
+        const perLine = Math.max(1, Math.floor(width / (LETTER_WIDTH * share)));
         const lines = text
             .split("\n")
             .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / perLine)), 0);
 
-        return Math.max(1, lines) * LINE_HEIGHT;
+        return Math.max(1, lines) * TEXT_SIZES[size] * TEXT_LINE;
     }
 
     /** Grow a note or box to fit its text's height, never below its own. */
@@ -2393,7 +3306,7 @@ export class CanvasState {
 
         // stop past the outline by the gap, short of the point itself
         const direction = { x: dx / length, y: dy / length };
-        const extent = Math.min(length, CanvasState.extent(box, direction, outline) + ARROW_GAP);
+        const extent = Math.min(length, Outline.extent(box, direction, outline) + ARROW_GAP);
 
         return { x: middle.x + direction.x * extent, y: middle.y + direction.y * extent };
     }
@@ -2402,58 +3315,15 @@ export class CanvasState {
     static #outline(shape: CanvasShape): CanvasOutline {
         return shape.form.kind === "box" ? shape.form.outline : "rectangle";
     }
-
-    /** Measure how far a box's outline stands from its middle in a direction of length one. */
-    static extent(box: CanvasBox, direction: CanvasPoint, outline: CanvasOutline): number {
-        // measure the half sizes, and the direction's share along each axis
-        const halfWidth = box.width / 2;
-        const halfHeight = box.height / 2;
-        const x = Math.abs(direction.x);
-        const y = Math.abs(direction.y);
-
-        // meet an ellipse, or a cloud whose bumps sit on one
-        if (outline === "ellipse" || outline === "cloud") {
-            return 1 / Math.hypot(x / halfWidth, y / halfHeight);
-        }
-        // meet a diamond's sides, which join the middles of the box's sides
-        else if (outline === "diamond") {
-            return 1 / (x / halfWidth + y / halfHeight);
-        }
-        // meet the nearest of a triangle's sides, its top at the middle of the box's top
-        else if (outline === "triangle") {
-            const top = { x: 0, y: -halfHeight };
-            const right = { x: halfWidth, y: halfHeight };
-            const left = { x: -halfWidth, y: halfHeight };
-
-            return Math.min(
-                CanvasState.#cross(direction, top, right),
-                CanvasState.#cross(direction, right, left),
-                CanvasState.#cross(direction, left, top),
-            );
-        }
-        // meet a rectangle's nearest side
-        else {
-            return Math.min(
-                x === 0 ? Infinity : halfWidth / x,
-                y === 0 ? Infinity : halfHeight / y,
-            );
-        }
-    }
-
-    /** Measure how far a line from the origin runs to a side, infinite where it misses. */
-    static #cross(direction: CanvasPoint, from: CanvasPoint, to: CanvasPoint): number {
-        // solve the line and the side for where they meet, by the cross products of their directions
-        const side = { x: to.x - from.x, y: to.y - from.y };
-        const turn = direction.x * side.y - direction.y * side.x;
-        const along = (from.x * side.y - from.y * side.x) / turn;
-        const share = (from.x * direction.y - from.y * direction.x) / turn;
-
-        return turn !== 0 && along > 0 && share >= 0 && share <= 1 ? along : Infinity;
-    }
 }
 
 /** The canvas around its parts. */
 export const CanvasContext = createContext<CanvasState | null>(null);
+
+/** Report whether two lists have the same items in the same order. */
+export function isSameList<Value>(one: readonly Value[], other: readonly Value[]): boolean {
+    return one.length === other.length && one.every((item, index) => item === other[index]);
+}
 
 /** Read the canvas around a part, refusing a part outside one. */
 export function useCanvas(): CanvasState {

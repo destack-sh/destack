@@ -14,6 +14,12 @@
             "locations": ["src/action/action.ts"],
             "translation": "Dateien hinzufügen"
         },
+        "1086x26oq4lhk": {
+            "source": "Lock tool",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Werkzeug sperren"
+        },
         "10d06xgbqty2l": {
             "source": "Add value",
             "context": "action",
@@ -46,6 +52,12 @@
             "context": "title",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Aktivitäten"
+        },
+        "10icw47am5hqw": {
+            "source": "Pentagon",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Fünfeck"
         },
         "10xqh1hos977y": {
             "source": "Link from the end of {$p0}",
@@ -398,6 +410,12 @@
             "locations": ["src/object-layout/phase.tsx"],
             "translation": "Keine Vorlagen"
         },
+        "1679h9r39atvs": {
+            "source": "Triangle",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Dreieck"
+        },
         "168bvnnop3trh": {
             "source": "Bump",
             "context": "action",
@@ -533,7 +551,7 @@
         "18fg4okc8rzcy": {
             "source": "Ellipse",
             "context": "option",
-            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "locations": ["src/canvas/action.ts", "src/value-field/value-field.scenario.tsx"],
             "translation": "Ellipse"
         },
         "18fgyh586jcyc": {
@@ -790,6 +808,12 @@
             "locations": ["src/switch/switch.tsx"],
             "translation": "Zeigt den Zustand, den niemand ändern kann."
         },
+        "1ckmjwcra00l": {
+            "source": "Cloud",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Wolke"
+        },
         "1cnqqfqrbokkx": {
             "source": "Heading {$p0}",
             "context": "label",
@@ -838,6 +862,12 @@
             "locations": ["src/object-properties/object-properties.tsx"],
             "translation": "Prozent"
         },
+        "1dgr18n7ububk": {
+            "source": "Paste",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Einfügen"
+        },
         "1dnabdkug0dl4": {
             "source": "Previous change",
             "context": "action",
@@ -874,6 +904,12 @@
                 "one {{{$p0} weitere Änderung}}",
                 "* {{{$p0} weitere Änderungen}}"
             ]
+        },
+        "1e44oqakfny2n": {
+            "source": "Add reaction",
+            "context": "action",
+            "locations": ["src/reaction/object-reaction.tsx"],
+            "translation": "Reaktion hinzufügen"
         },
         "1ea6c3jrss8mf": {
             "source": "Copy availability",
@@ -943,10 +979,17 @@
             "locations": ["src/data-list/data-list.tsx"],
             "translation": "Wie die Beschriftung zu ihrem Wert ausgerichtet ist."
         },
+        "1f5vsbqdgwj7u": {
+            "source": "Laser pointer",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Laserpointer"
+        },
         "1f9479ojgc88g": {
             "source": "Start",
             "context": "option",
             "locations": [
+                "src/canvas/canvas.tsx",
                 "src/cluster/cluster.tsx",
                 "src/composer/composer.tsx",
                 "src/data-list/data-list.tsx",
@@ -1158,6 +1201,12 @@
             "context": "action",
             "locations": ["src/copy-button/copy-button.tsx"],
             "translation": "Kopieren"
+        },
+        "1illq530essex": {
+            "source": "Serif",
+            "context": "option",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Serifen"
         },
         "1in3uxut7hcwc": {
             "source": "Code",
@@ -1433,6 +1482,7 @@
             "context": "option",
             "locations": [
                 "src/canvas/action.ts",
+                "src/canvas/canvas.tsx",
                 "src/cluster/cluster.tsx",
                 "src/data-list/data-list.tsx",
                 "src/position/position.ts"
@@ -1469,7 +1519,11 @@
         "1n7sbqvq9tlxl": {
             "source": "Rectangle",
             "context": "option",
-            "locations": ["src/cropper/cropper.tsx", "src/value-field/value-field.scenario.tsx"],
+            "locations": [
+                "src/canvas/action.ts",
+                "src/cropper/cropper.tsx",
+                "src/value-field/value-field.scenario.tsx"
+            ],
             "translation": "Rechteck"
         },
         "1n8g4obvtyu7n": {
@@ -2153,6 +2207,12 @@
             "locations": ["src/player/player.tsx"],
             "translation": "Das kann nicht abgespielt werden."
         },
+        "1xa0vvr9kjbwj": {
+            "source": "Mono",
+            "context": "option",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Mono"
+        },
         "1xeuk9osoysrm": {
             "source": "Skin tone",
             "context": "label",
@@ -2279,6 +2339,12 @@
             "context": "action",
             "locations": ["src/timeline/row.tsx"],
             "translation": "Ausklappen"
+        },
+        "1zry92njhem5f": {
+            "source": "outline",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Umriss"
         },
         "1zsz6vghc0fvs": {
             "source": "Loading",
@@ -2842,7 +2908,7 @@
         "281tq0zsf8l1z": {
             "source": "Edit",
             "context": "title",
-            "locations": ["src/action/action.ts", "src/diff/actions.ts"],
+            "locations": ["src/action/action.ts", "src/canvas/action.ts", "src/diff/actions.ts"],
             "translation": "Bearbeiten"
         },
         "284raqsdp5cuy": {
@@ -3467,7 +3533,11 @@
         "2gp5ulvs2elgv": {
             "source": "Emoji",
             "context": "title",
-            "locations": ["src/emoji-picker/emoji-picker.tsx", "src/glyph-picker/glyph-picker.tsx"],
+            "locations": [
+                "src/emoji-picker/emoji-picker.tsx",
+                "src/glyph-picker/glyph-picker.tsx",
+                "src/text-editor/emoji.tsx"
+            ],
             "translation": "Emoji"
         },
         "2gpurz25tgr1v": {
@@ -3777,6 +3847,12 @@
             "locations": ["src/badge/badge.tsx"],
             "translation": "Der Farbton, in dem es gezeichnet wird, etwa der eines Tags, ohne Angabe die Akzentfarbe."
         },
+        "2l04q5u407dpl": {
+            "source": "Copy as image",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Als Bild kopieren"
+        },
         "2l4j0nk6rvfin": {
             "source": "Add cover",
             "context": "action",
@@ -3793,6 +3869,12 @@
             "context": "option",
             "locations": ["src/value-field/palette.tsx"],
             "translation": "Spaces"
+        },
+        "2ldf49h8e3w1v": {
+            "source": "Outline",
+            "context": "label",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Umriss"
         },
         "2ldwe2t0h2f8q": {
             "source": "Manual",
@@ -3846,6 +3928,7 @@
             "source": "End",
             "context": "option",
             "locations": [
+                "src/canvas/canvas.tsx",
                 "src/cluster/cluster.tsx",
                 "src/composer/composer.tsx",
                 "src/data-list/data-list.tsx",
@@ -4018,6 +4101,12 @@
             "context": "action",
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Animation hinzufügen"
+        },
+        "2ofp6d5l7wga6": {
+            "source": "Font",
+            "context": "label",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Schrift"
         },
         "2ofrohgytrx9c": {
             "source": "Refuses the thumbs where the value cannot change now, as its field does when absent.",
@@ -4402,6 +4491,12 @@
             "context": "action",
             "locations": ["src/constraint-field/constraint-field.tsx"],
             "translation": "Rechts anheften"
+        },
+        "2tu1vd34mmcuq": {
+            "source": "Tidy up",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Aufräumen"
         },
         "2ty1lgbd86kt7": {
             "source": "The side of the conversation it stands at.",
@@ -5141,6 +5236,12 @@
             "context": "label",
             "locations": ["src/object-share/object-share.tsx"],
             "translation": "Personen, Agenten oder E-Mail hinzufügen"
+        },
+        "363nav7wel1vq": {
+            "source": "Snap to grid",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Am Raster ausrichten"
         },
         "367diyd1bud5d": {
             "source": "week numbers",
@@ -6039,6 +6140,12 @@
             "locations": ["src/text-editor/block.tsx"],
             "translation": "Blockgleichung"
         },
+        "3iixjrnjt6ix3": {
+            "source": "Sans",
+            "context": "option",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Serifenlos"
+        },
         "3ipfimnoulopg": {
             "source": "Bottom center",
             "context": "option",
@@ -6311,6 +6418,12 @@
             "locations": ["src/timeline/bar.tsx"],
             "translation": "Fällig: {$p0}"
         },
+        "3m1l1jm6v71ph": {
+            "source": "Paste style",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Stil einfügen"
+        },
         "3m45jvb8oppen": {
             "source": "Mention",
             "context": "label",
@@ -6564,7 +6677,11 @@
         "3ps2pc8f7xils": {
             "source": "Alignment",
             "context": "label",
-            "locations": ["src/text/media.tsx", "src/value-field/auto-layout.tsx"],
+            "locations": [
+                "src/canvas/canvas.tsx",
+                "src/text/media.tsx",
+                "src/value-field/auto-layout.tsx"
+            ],
             "translation": "Ausrichtung"
         },
         "3pwn2f5w0vz7u": {
@@ -6620,6 +6737,12 @@
             "context": "label",
             "locations": ["src/permission/permission.tsx"],
             "translation": "Ansehen"
+        },
+        "3qmt0rdc9dhmz": {
+            "source": "SVG image",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "SVG-Bild"
         },
         "3r4bp69iozljs": {
             "source": "Close all",
@@ -7472,7 +7595,11 @@
         "buj5ahftatg4": {
             "source": "Opacity",
             "context": "label",
-            "locations": ["src/color-picker/state.ts", "src/value-field/design.scenario.tsx"],
+            "locations": [
+                "src/canvas/canvas.tsx",
+                "src/color-picker/state.ts",
+                "src/value-field/design.scenario.tsx"
+            ],
             "translation": "Deckkraft"
         },
         "c05k55td13y2": {
@@ -8584,6 +8711,12 @@
             "locations": ["src/scroll-area/scroll-area.tsx"],
             "translation": "Verblassen"
         },
+        "rkke8jpkxbs": {
+            "source": "Diamond",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Raute"
+        },
         "rqqhls9qkvif": {
             "source": "How much of {$p0} is done",
             "locations": ["src/timeline/handle.tsx"],
@@ -8669,6 +8802,12 @@
             "context": "label",
             "locations": ["src/palette/palette.scenario.tsx"],
             "translation": "Typ"
+        },
+        "spcy4fl91zjd": {
+            "source": "Copy style",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Stil kopieren"
         },
         "sxn2evt28295": {
             "source": "Extra large",
@@ -8760,6 +8899,12 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "Rot"
+        },
+        "ufwzygh11vk8": {
+            "source": "Hexagon",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Sechseck"
         },
         "ujcng6o5krkm": {
             "source": "Crop area",
@@ -8936,6 +9081,12 @@
             ],
             "translation": ".input {$count :number} .match $count one {{Projekt}} * {{Projekte}}"
         },
+        "wekahii0v5t3": {
+            "source": "Pen",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Zeichenfeder"
+        },
         "weush984x05q": {
             "source": "Search or filter",
             "context": "label",
@@ -9095,6 +9246,12 @@
                 "src/sort/state.ts"
             ],
             "translation": "Aufsteigend"
+        },
+        "zfzt5ikf80ro": {
+            "source": "Star",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Stern"
         },
         "zgc93so2nbxq": {
             "source": "How the bubble is filled in its color.",
