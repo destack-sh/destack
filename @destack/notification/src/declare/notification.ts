@@ -6,25 +6,36 @@ import { NotificationActionDescription } from "../notification/content.ts";
 import {
     NotificationMetadata,
     NotificationRule,
+    NotificationState,
     NotificationType,
     type NotificationDefinition,
 } from "../notification/notification.ts";
 
 /** Declare a notification. */
-export function defineNotification<Object extends ObjectType>(
-    definition: NotificationDefinition<Object>,
+export function defineNotification<Object extends ObjectType, Rows extends ObjectType = ObjectType>(
+    definition: NotificationDefinition<Object, Rows>,
     module?: ModuleMetadata,
 ): NotificationType {
     // stamp the declaring package
     const owner = ModuleMetadata.require(module, "defineNotification").package;
 
-    // validate the metadata and describe the rule
-    const { actions = [], on, collapse, ...declared } = definition;
+    // validate the metadata
+    const { actions = [], on, while: state, collapse, ...declared } = definition;
     const { name, title, description, interruption } = declared;
     NotificationMetadata.parse({ name, title, description, interruption });
     const followed =
         owner.id === subscription.package.id ? [owner.id, objectPackage.id] : [owner.id];
-    const rule = NotificationRule.describe(name, on, followed);
+
+    // require a rule or a state, and describe it
+    if ((on === undefined) === (state === undefined)) {
+        throw new TypeError(`notification '${name}' needs a rule or a state, one of them`);
+    }
+    const told = {
+        ...(on === undefined ? {} : { on: NotificationRule.describe(name, on, followed) }),
+        ...(state === undefined
+            ? {}
+            : { while: NotificationState.describe(name, state, followed) }),
+    };
 
     // describe each action's button and call, requiring a mutating method of the declaring package
     const described = actions.map(({ action, text }) => {
@@ -60,6 +71,6 @@ export function defineNotification<Object extends ObjectType>(
         package: owner,
         actions: described,
         ...(collapse === undefined ? {} : { collapse }),
-        on: rule,
+        ...told,
     });
 }

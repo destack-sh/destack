@@ -1,5 +1,6 @@
 import { principal } from "@destack/access";
 import { type Localization, Message } from "@destack/locale";
+import { Condition, type JsonCondition, Now, type TableCondition } from "@destack/db";
 import {
     ActionCall,
     type InstanceOf,
@@ -12,7 +13,7 @@ import {
 } from "@destack/object";
 import { defineKind, PackageId, PackageVersion } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { canonicalize, Duration, JsonValue, schema, zip } from "@destack/schema";
+import { canonicalize, Duration, JsonValue, present, schema, zip } from "@destack/schema";
 import { NotificationError } from "../error/error.ts";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import {
@@ -97,6 +98,157 @@ export const Audience = schema.discriminatedUnion("kind", [
 ]);
 /** The people a rule notifies. */
 export type Audience = schema.Infer<typeof Audience>;
+
+/** The people a state tells. */
+export const StateAudience = schema.discriminatedUnion("kind", [
+    schema.object({
+        /** The person who created the object. */
+        kind: schema.literal("creator"),
+    }),
+    schema.object({
+        /** The person a subject field of the object names. */
+        kind: schema.literal("field"),
+        /** The subject field naming the person. */
+        field: schema.string().min(1),
+        /** Why the person hears of it. */
+        reason: schema.enum(REASONS),
+    }),
+    schema.object({
+        /** The people a subject field of the rows names. */
+        kind: schema.literal("rows"),
+        /** The subject field naming the people. */
+        field: schema.string().min(1),
+        /** Why they hear of it. */
+        reason: schema.enum(REASONS),
+    }),
+]);
+/** The people a state tells. */
+export type StateAudience = schema.Infer<typeof StateAudience>;
+
+/** A state a notification tells of, as an app declares it: an object, and the rows that count. */
+export interface NotificationStateDefinition<
+    Object extends ObjectType = ObjectType,
+    Rows extends ObjectType = ObjectType,
+> {
+    /** The type of the objects it tells of, or any type. */
+    readonly object: Object | "any";
+    /** The condition an object meets, which may compare its times to `now`. */
+    readonly where?: TableCondition<Object["table"]>;
+    /** The rows that make the state while any is left, the object alone when absent. */
+    readonly rows?: {
+        /** The rows' type. */
+        readonly object: Rows;
+        /** The field referring to the object, the parent by default. */
+        readonly by?: keyof InstanceOf<Rows> & string;
+        /** The rows that count, every row when absent. */
+        readonly where?: TableCondition<Rows["table"]>;
+    };
+    /** Who hears of it. */
+    readonly audience:
+        | { readonly kind: "creator" }
+        | {
+              readonly kind: "field";
+              readonly field: keyof InstanceOf<Object> & string;
+              readonly reason: Reason;
+          }
+        | {
+              readonly kind: "rows";
+              readonly field: keyof InstanceOf<Rows> & string;
+              readonly reason: Reason;
+          };
+}
+
+/** A state a notification tells of: an object, and the rows that make it. */
+export const NotificationState = Object.assign(
+    schema.object({
+        /** The type of the objects it tells of, or any type. */
+        object: schema.union([schema.literal("any"), ObjectTypeReference]),
+        /** The condition an object meets. */
+        where: Condition.schema.exactOptional(),
+        /** The rows that make the state while any is left. */
+        rows: schema
+            .object({
+                /** The rows' type. */
+                object: ObjectTypeReference,
+                /** The field referring to the object. */
+                by: schema.string().min(1),
+                /** The rows that count. */
+                where: Condition.schema.exactOptional(),
+            })
+            .exactOptional(),
+        /** Who hears of it. */
+        audience: StateAudience,
+    }),
+    {
+        /** Read a condition's entry as a time relative to now, absent for any other value. */
+        time(entry: unknown): Now | undefined {
+            const placeholder = schema.object({ placeholder: schema.string() }).safeParse(entry);
+
+            return placeholder.success ? Now.parse(placeholder.data.placeholder) : undefined;
+        },
+
+        /** Describe a state for manifests, following only the given packages' types. */
+        describe(
+            name: string,
+            state: NotificationStateDefinition,
+            followed: readonly string[],
+        ): NotificationState {
+            // refuse another package's types
+            const { object, where, rows, audience } = state;
+            const foreign = [object, rows?.object].find(
+                (each) =>
+                    each !== undefined && each !== "any" && !followed.includes(each.package.id),
+            );
+            if (foreign !== undefined && foreign !== "any") {
+                throw new TypeError(
+                    `state of '${name}' reads '${foreign.name}' of another package`,
+                );
+            }
+            // refuse a state every object of any type is always in
+            else if (object === "any" && rows === undefined) {
+                throw new TypeError(`state of '${name}' needs rows, as it tells of any object`);
+            }
+            // refuse a condition on the fields of any type
+            else if (object === "any" && where !== undefined) {
+                throw new TypeError(`state of '${name}' has a condition on objects of any type`);
+            }
+            // refuse the time in rows, whose passing changes no row
+            else if (rows?.where !== undefined && timesIn(Condition.json(rows.where)) > 0) {
+                throw new TypeError(`state of '${name}' compares its rows to now`);
+            }
+            // refuse the time anywhere but in a comparison at the top of the condition
+            else if (where !== undefined && !isTimedAtTop(Condition.json(where))) {
+                throw new TypeError(`state of '${name}' compares to now below its condition's top`);
+            }
+            // refuse people of rows it does not read
+            else if (audience.kind === "rows" && rows === undefined) {
+                throw new TypeError(`state of '${name}' tells people of rows it does not read`);
+            }
+
+            return {
+                object: object === "any" ? "any" : object.typeReference,
+                ...(where === undefined ? {} : { where: Condition.json(where) }),
+                ...(rows === undefined
+                    ? {}
+                    : {
+                          rows: {
+                              object: rows.object.typeReference,
+                              by: rows.by ?? "parent",
+                              ...(rows.where === undefined
+                                  ? {}
+                                  : { where: Condition.json(rows.where) }),
+                          },
+                      }),
+                audience,
+            };
+        },
+    },
+);
+/** A state a notification tells of: an object, and the rows that make it. */
+export type NotificationState = schema.Infer<typeof NotificationState>;
+
+/** The comparisons a state's condition bounds a field by. */
+const BOUNDS = ["lt", "lte", "gt", "gte"] as const;
 
 /** How each audience treats its people. */
 const AUDIENCES: Record<
@@ -214,8 +366,10 @@ export const NotificationDescription = NotificationMetadata.extend({
     actions: schema.array(NotificationActionDescription),
     /** How long after its first occurrence a notification collapses later ones of its thread. */
     collapse: Duration.exactOptional(),
-    /** The rule sending it from revisions. */
-    on: NotificationRule,
+    /** The rule sending it from revisions, absent for a state. */
+    on: NotificationRule.exactOptional(),
+    /** The state it tells of while it lasts, absent for a rule. */
+    while: NotificationState.exactOptional(),
 });
 /** A declared notification as manifests describe it. */
 export type NotificationDescription = schema.Infer<typeof NotificationDescription>;
@@ -227,7 +381,10 @@ export const NOTIFICATION_KIND = defineKind({
 });
 
 /** A notification's declaration: typed data its build describes. */
-export interface NotificationDefinition<Object extends ObjectType = ObjectType> {
+export interface NotificationDefinition<
+    Object extends ObjectType = ObjectType,
+    Rows extends ObjectType = ObjectType,
+> {
     /** The name, in camel case. */
     readonly name: string;
     /** The label settings show, such as "Mentions". */
@@ -244,8 +401,10 @@ export interface NotificationDefinition<Object extends ObjectType = ObjectType> 
     readonly actions?: readonly NotificationActionDefinition[];
     /** How long after its first occurrence a notification collapses later ones of its thread. */
     readonly collapse?: Duration;
-    /** The rule sending it from revisions. */
-    readonly on: NotificationRuleDefinition<Object>;
+    /** The rule sending it once something happened, instead of a state. */
+    readonly on?: NotificationRuleDefinition<Object>;
+    /** The state it tells of while it lasts, instead of a rule. */
+    readonly while?: NotificationStateDefinition<Object, Rows>;
 }
 
 /** A declared notification. */
@@ -285,13 +444,25 @@ export class NotificationType {
 
     /** List the notification's term. */
     vocabulary(): Record<string, JsonValue> {
-        return { [this.name]: { on: this.description.on } };
+        const { on, while: state } = this.description;
+
+        return { [this.name]: state === undefined ? { on: on ?? null } : { while: state } };
+    }
+
+    /** Read the state it tells of, refusing a notification without one. */
+    get state(): NotificationState {
+        return present(this.description.while, `the state of notification '${this.name}'`);
+    }
+
+    /** Read the rule that sends it from revisions, refusing a notification without one. */
+    get rule(): NotificationRule {
+        return present(this.description.on, `the rule of notification '${this.name}'`);
     }
 
     /** Check whether the rule holds for a revision. */
     holds(revision: Pick<Revision, "kind">, fields: Revision["fields"]): boolean {
         // match the kind or the changed field
-        const { when } = this.description.on;
+        const { when } = this.rule;
         if (typeof when === "string") {
             return when === "change" || when === revision.kind;
         }
@@ -308,17 +479,17 @@ export class NotificationType {
 
     /** Check whether the rule names its people. */
     get isNamed(): boolean {
-        return AUDIENCES[this.description.on.audience.kind].isNamed;
+        return AUDIENCES[this.rule.audience.kind].isNamed;
     }
 
     /** Check whether the rule follows a field's value. */
     get isField(): boolean {
-        return typeof this.description.on.when !== "string";
+        return typeof this.rule.when !== "string";
     }
 
     /** Check whether the rule subscribes the people it names. */
     get isSubscribing(): boolean {
-        return AUDIENCES[this.description.on.audience.kind].isSubscribing;
+        return AUDIENCES[this.rule.audience.kind].isSubscribing;
     }
 
     /** Read a page of the people the rule notifies. */
@@ -330,7 +501,7 @@ export class NotificationType {
         page: Page,
     ): Promise<Batch> {
         // read the subscribers
-        const { audience } = this.description.on;
+        const { audience } = this.rule;
         if (audience.kind === "subscribers") {
             return this.#subscribers(context, source, audience, revision, page);
         }
@@ -368,7 +539,10 @@ export class NotificationType {
         const { change, body, locale } = occurrence;
 
         return {
-            title: locale.render(content.title, { title: change.title, actor: input.actorTitle }),
+            title: locale.render(content.title, {
+                title: change.title,
+                actor: input.actor(locale),
+            }),
             body,
             summary: locale.render(summary, { count }),
             actions: actions.map(({ name, title, isDestructive, text }) => ({
@@ -631,7 +805,7 @@ export class NotificationType {
         source: ObjectReference,
     ): Promise<{ readonly declared: ObjectReference[]; readonly ancestors: ObjectReference[] }> {
         // read the declared holders
-        const { audience } = this.description.on;
+        const { audience } = this.rule;
         const via = audience.kind === "subscribers" ? audience.via : [];
         const row = await this.#row(context, source);
         const seen = new Set([ObjectReference.key(source)]);
@@ -681,6 +855,15 @@ export class NotificationType {
 
     /** Check whether a notice is current. */
     #isCurrent(known: Notice, input: NotifyInput, occurrence: Occurrence): boolean {
+        // compare a state by its count, which a person leaving lowers without an occurrence
+        if (input.revisionId === undefined) {
+            return (
+                known.count === input.count &&
+                known.occurredAt >= occurrence.occurredAt &&
+                canonicalize(known.change) === canonicalize(occurrence.change)
+            );
+        }
+
         // compare the same revision by fields, another by time
         const isSame = known.revisionId === input.revisionId;
 
@@ -697,7 +880,8 @@ export class NotificationType {
         input: NotifyInput,
         occurredAt: number,
     ): Promise<ReadonlyMap<string, Notice>> {
-        // read the recipients' notices
+        // read the recipients' notices, a state's one whatever its age
+        const isState = input.revisionId === undefined;
         const since = occurredAt - Duration.milliseconds(this.description.collapse ?? COLLAPSE);
         const current = await context.read(notice).findMany({
             where: {
@@ -706,7 +890,7 @@ export class NotificationType {
                 packageId: this.reference.packageId,
                 name: this.name,
                 thread: input.thread,
-                firstOccurredAt: { gte: since },
+                ...(isState ? {} : { firstOccurredAt: { gte: since } }),
             },
         });
 
@@ -730,29 +914,32 @@ export class NotificationType {
             appId: input.appId,
             packageId: this.reference.packageId,
             name: this.name,
-            revisionId: input.revisionId,
+            ...(input.revisionId === undefined ? {} : { revisionId: input.revisionId }),
             thread: input.thread,
             reason: input.reason,
             change: occurrence.change,
             firstOccurredAt: occurrence.occurredAt,
             occurredAt: occurrence.occurredAt,
-            ...this.render(input, occurrence, 1),
+            count: input.count ?? 1,
+            ...this.render(input, occurrence, input.count ?? 1),
         });
     }
 
     /** Build the call updating a notice. */
     #occur(input: NotifyInput, known: Notice, occurrence: Occurrence) {
-        // count a new revision of the burst
-        const count = known.revisionId === input.revisionId ? known.count : known.count + 1;
+        // take a state's count, else count a new revision of the burst
+        const count =
+            input.count ?? (known.revisionId === input.revisionId ? known.count : known.count + 1);
 
         return notice.call("occur", {
             id: known.id,
             actor: Subject.object(occurrence.actor),
-            revisionId: input.revisionId,
+            ...(input.revisionId === undefined ? {} : { revisionId: input.revisionId }),
             reason: input.reason,
             change: occurrence.change,
             count,
-            occurredAt: occurrence.occurredAt,
+            // keep the time of a state somebody left, which nobody hears of again
+            occurredAt: Math.max(known.occurredAt, occurrence.occurredAt),
             ...this.render(input, occurrence, count),
         });
     }
@@ -810,12 +997,37 @@ export interface NotifyInput {
     readonly reason: Reason;
     /** Render its change in a recipient's locale. */
     readonly change: (locale: Localization) => Change;
-    /** The revision it is about. */
-    readonly revisionId: string;
+    /** The revision it is about, absent for a state. */
+    readonly revisionId?: string;
+    /** How many people a state is of, absent for a revision. */
+    readonly count?: number;
     /** The thread it collapses in. */
     readonly thread: string;
     /** Render the body in a recipient's locale. */
     readonly body: (locale: Localization) => string;
-    /** The title of who caused it, as headlines show it. */
-    readonly actorTitle: string;
+    /** Render who caused it in a recipient's locale, as headlines show it. */
+    readonly actor: (locale: Localization) => string;
+}
+
+/** Count the times relative to now anywhere in a condition. */
+function timesIn(entry: unknown): number {
+    // count a time, else the times of a list's or a condition's entries
+    if (NotificationState.time(entry) !== undefined) {
+        return 1;
+    } else if (typeof entry !== "object" || entry === null) {
+        return 0;
+    }
+
+    return Object.values(entry).reduce<number>((count, each) => count + timesIn(each), 0);
+}
+
+/** Report whether a condition compares to now only as a bound of a field at its top. */
+function isTimedAtTop(where: JsonCondition): boolean {
+    const bounds = Object.values(where).flatMap((entry) =>
+        Condition.is(entry)
+            ? BOUNDS.filter((bound) => NotificationState.time(entry[bound]) !== undefined)
+            : [],
+    );
+
+    return bounds.length === timesIn(where);
 }

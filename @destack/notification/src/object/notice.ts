@@ -80,8 +80,8 @@ export const notice = defineObject(
             packageId: field.string(PackageId).hidden(),
             /** The notification's name in its package. */
             name: field.string(NotificationName).hidden(),
-            /** The revision it last told of. */
-            revisionId: field.string(schema.identifier("revision")).hidden(),
+            /** The revision it last told of, absent for a notice that tells a state. */
+            revisionId: field.string(schema.identifier("revision")).optional().hidden(),
             /** The object whose subscription reached the recipient, its revisions' thread. */
             thread: field.string(NotificationKey).hidden(),
 
@@ -148,6 +148,21 @@ export const notice = defineObject(
                 /** The position of the next page, absent once done. */
                 after: Position.exactOptional(),
             }),
+        }),
+        tell: method.mutation({
+            title: t.context("action")`Tell`,
+            permission: "create",
+            target: "scope",
+            visibility: "package",
+            input: schema.object({
+                /** The package declaring the notification. */
+                packageId: PackageId,
+                /** The notification's name in its package. */
+                name: NotificationName,
+                /** The identifier of the object whose state it tells. */
+                object: schema.string().min(1),
+            }),
+            output: schema.object({}),
         }),
         act: method.mutation({
             title: t.context("action")`Act`,

@@ -1,5 +1,6 @@
 import { space } from "@destack/account/object";
 import { relation, through, union } from "@destack/access";
+import { now } from "@destack/db";
 import { argument, type Catalog, plural, t } from "@destack/locale";
 import {
     RICH_TEXT,
@@ -140,6 +141,8 @@ export const draft = defineObject(
             assignee: field.subject().optional(),
             /** Whether the draft is open or done. */
             status: field.enum(["open", "done"]).default("open"),
+            /** When the draft is due, absent without a deadline. */
+            dueAt: field.time().optional(),
             /** The folder holding the draft, absent outside one. */
             folder: field.reference(folder).optional(),
         },
@@ -153,7 +156,7 @@ export const draft = defineObject(
     },
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title", "folder"] }),
-        update: method.update({ fields: ["title", "assignee", "status"] }),
+        update: method.update({ fields: ["title", "assignee", "status", "dueAt"] }),
     }),
     { package: NOTES },
 );
@@ -417,6 +420,60 @@ export const draftCreated = defineNotification(
     { package: NOTES },
 );
 
+/** Tells a draft's assignee that it is due within a day. */
+export const draftDue = defineNotification(
+    {
+        name: "draftDue",
+        title: t`Due drafts`,
+        description: t`A draft of yours is due within a day.`,
+        interruption: "active",
+        content: { title: write`${argument("title")} is due soon` },
+        summary: write`${plural(argument("count"), { one: "# due draft", other: "# due drafts" })}`,
+        while: {
+            object: draft,
+            where: { status: "open", dueAt: { gt: now, lte: now.plus({ days: 1 }) } },
+            audience: { kind: "field", field: "assignee", reason: "assigned" },
+        },
+    },
+    { package: NOTES },
+);
+
+/** Tells a draft's assignee that it is overdue. */
+export const draftOverdue = defineNotification(
+    {
+        name: "draftOverdue",
+        title: t`Overdue drafts`,
+        description: t`A draft of yours is overdue.`,
+        interruption: "active",
+        content: { title: write`${argument("title")} is overdue` },
+        summary: write`${plural(argument("count"), { one: "# overdue draft", other: "# overdue drafts" })}`,
+        while: {
+            object: draft,
+            where: { status: "open", dueAt: { lte: now } },
+            audience: { kind: "field", field: "assignee", reason: "assigned" },
+        },
+    },
+    { package: NOTES },
+);
+
+/** Tells a folder's owner of the open drafts others left in it. */
+export const folderOpen = defineNotification(
+    {
+        name: "folderOpen",
+        title: t`Open drafts`,
+        description: t`Drafts of others are open in a folder of yours.`,
+        interruption: "passive",
+        content: { title: write`${argument("actor")} left drafts in ${argument("title")}` },
+        summary: write`${plural(argument("count"), { one: "# open draft", other: "# open drafts" })}`,
+        while: {
+            object: folder,
+            rows: { object: draft, by: "folder", where: { status: "open" } },
+            audience: { kind: "field", field: "owner", reason: "participating" },
+        },
+    },
+    { package: NOTES },
+);
+
 /** Every notification the documents application declares. */
 export const notifications = [
     review,
@@ -426,6 +483,9 @@ export const notifications = [
     draftAssigned,
     draftDone,
     draftCreated,
+    draftDue,
+    draftOverdue,
+    folderOpen,
 ];
 
 /** The documents' package's German catalog, which its build ships. */

@@ -1,0 +1,448 @@
+import { principal } from "@destack/access";
+import {
+    Condition,
+    type JsonCondition,
+    Moment,
+    type Now,
+    type SelectRecord,
+    Table,
+    TABLE,
+} from "@destack/db";
+import type { Controller, ControllerSet } from "@destack/db/database";
+import { argument, plural, t } from "@destack/locale";
+import {
+    type MethodCall,
+    type MethodCallOf,
+    ObjectController,
+    type ObjectType,
+    type ResultOf,
+} from "@destack/object";
+import type { ObjectStore } from "@destack/object/server";
+import { present, schema } from "@destack/schema";
+import { ObjectReference, Subject } from "@destack/sync";
+import { NotificationState, type NotificationType } from "../notification/notification.ts";
+import { notice } from "../object/notice.ts";
+import type { Reason } from "../object/subscription.ts";
+import { readApp, readHeading, readPassage, readTitle } from "./notice.ts";
+import type { NotificationServer } from "./server.ts";
+
+/** The comparisons to the time that start holding as it passes. */
+const STARTS: ReadonlySet<string> = new Set(["lt", "lte"]);
+
+/** The identity of an object's row. */
+const ObjectRow = schema.looseObject({
+    /** The object's identifier. */
+    id: schema.string(),
+    /** The scope it lives in. */
+    scope: schema.string(),
+});
+
+/** The people of a state, the last one by name, such as "Ada and 3 others". */
+const PEOPLE = t`${argument("name")} and ${plural(argument("count"), { one: "# other", other: "# others" })}`;
+
+/** A row of a state: who created it, when, and the row. */
+interface StateRow {
+    /** Its identifier. */
+    readonly id: string;
+    /** The principal who created it, absent for one nobody did. */
+    readonly by: Subject | undefined;
+    /** When it was created. */
+    readonly at: number;
+    /** Its fields, each reference as one value. */
+    readonly fields: Readonly<Record<string, unknown>>;
+}
+
+/** Tell each person of an object's state while it lasts, or withdraw their notice once it ended. */
+export async function tell(
+    call: MethodCallOf<typeof notice, "tell">,
+    server: NotificationServer,
+): Promise<ResultOf<typeof notice, "tell">> {
+    // read the state, its rows and the notices of it
+    const { packageId, name, object: id } = call.input;
+    const declared = await server.notification(call, packageId, name);
+    const { state } = declared;
+    const rows = await readRows(call, state, id);
+    const notified = await call.read(notice).findMany({ where: { thread: id, packageId, name } });
+
+    // read the object while it is in the state, and whom to tell
+    const found = await readObject(call, state, id, rows);
+    const recipients = found === undefined ? [] : await readRecipients(call, state, found, rows);
+
+    // withdraw the notices of everyone else
+    const kept = new Set(recipients.map(({ person }) => Subject.key(person)));
+    const ended = notified.filter((each) => !kept.has(Subject.key(each.recipient)));
+    if (ended.length > 0) {
+        await call.mutate(
+            call.caller,
+            ended.map((each) => notice.call("withdraw", notice.target(each))),
+        );
+    }
+    if (found === undefined || recipients.length === 0) {
+        return {};
+    }
+
+    // read what every notice of it says
+    const { type, row, source } = found;
+    const appId = await readApp(call, type, row);
+    const { host, title } = await readHeading(call, type, row);
+    const [field] = host === undefined ? [] : type.text;
+    const passage = field === undefined ? "" : await readPassage(call, type, source, field);
+
+    // tell each person, naming whoever came last and counting the others
+    for (const { person, reason, counted } of recipients) {
+        const known = notified.find((each) => Subject.same(each.recipient, person));
+        const first = new Map<string, StateRow>();
+        for (const each of counted) {
+            const key = each.by === undefined ? each.id : Subject.key(each.by);
+            if (!first.has(key)) {
+                first.set(key, each);
+            }
+        }
+        const last = [...first.values()].at(-1);
+        const actor = last?.by ?? Subject.object(call.caller.subject);
+        const named = last?.by === undefined ? "" : await readTitle(call, last.by);
+        const others = first.size - 1;
+        await server.notify(
+            call,
+            declared,
+            {
+                parent: source,
+                appId,
+                recipients: [person],
+                reason,
+                change: (locale) => ({ title: title(locale), text: passage }),
+                count: Math.max(1, first.size),
+                thread: id,
+                body: () => passage,
+                actor: (locale) =>
+                    others < 1 ? named : locale.render(PEOPLE, { name: named, count: others }),
+            },
+            { occurredAt: last?.at ?? known?.occurredAt ?? call.now, actor },
+        );
+    }
+
+    return {};
+}
+
+/** Build the jobs telling a state again as its object, its rows or the time change. */
+export function controlState(
+    store: ObjectStore,
+    declared: NotificationType,
+): Pick<ControllerSet, "controllers" | "projections"> {
+    // run none for a notification of revisions
+    const { while: state } = declared.description;
+    if (state === undefined) {
+        return { controllers: [], projections: [] };
+    }
+
+    // key them by the object: the state's own, or the one its rows refer to
+    const { packageId, name } = declared.reference;
+    const verb = `tell.${packageId}.${name}`;
+    const { where } = state;
+    const object = state.object === "any" ? undefined : store.requireType(state.object);
+    const rows = state.rows === undefined ? undefined : store.requireType(state.rows.object).table;
+    const by = state.rows?.by ?? "";
+    const column = rows?.[TABLE].composites[by]?.keyColumn ?? by;
+    const all =
+        object === undefined
+            ? { table: present(rows, `the rows of notification '${name}'`), column }
+            : { table: object.table, column: "id" };
+
+    // tell a changed object while it is in the state or a notice says so
+    const projection = ObjectController.project(store, notice, {
+        name: verb,
+        by: ["thread"],
+        for: all,
+        reads: [
+            ...(object === undefined
+                ? []
+                : [
+                      {
+                          table: object.table,
+                          fields: ObjectController.fields(object.table),
+                          on: { id: "id" },
+                      },
+                  ]),
+            ...(rows === undefined
+                ? []
+                : [
+                      {
+                          table: rows,
+                          fields: ObjectController.fields(rows),
+                          on: { [all.column]: column },
+                      },
+                  ]),
+        ],
+        reconcile: async ({ key, database, mutate, now: at }) => {
+            // read a notice telling the state, and the object or a row in it now
+            const view = database.snapshot();
+            const told = await view
+                .read(notice.table)
+                .findFirst({ where: { thread: key, packageId, name } });
+            const current =
+                object === undefined
+                    ? await view.read(all.table).findFirst({ where: { [by]: { id: key } } })
+                    : await view
+                          .read(object.table)
+                          .findFirst({ where: { AND: [{ id: key }, bind(at, where)] } });
+
+            // tell the state again in the scope of either
+            const row = told ?? current;
+            if (row !== undefined) {
+                const { scope } = ObjectRow.parse(row);
+                await mutate([
+                    notice.call("tell", { ...notice.in(scope), packageId, name, object: key }),
+                ]);
+            }
+        },
+    });
+
+    // tell an object the time brings into the state or out of it
+    const turns = object === undefined || where === undefined ? [] : turnsOf(where);
+    const controllers = turns.map(({ turn, name: suffix, when }): Controller => {
+        const { table } = present(object, `the object of notification '${name}'`);
+
+        return {
+            name: ObjectController.job(notice, `${verb}.${suffix}`),
+            table,
+            when,
+            reconcile: async (found, reconciliation) => {
+                // skip an object already told, or never told
+                const originated = await ObjectController.originated(store, notice, found);
+                const context = ObjectController.context(
+                    store,
+                    notice,
+                    verb,
+                    originated,
+                    reconciliation,
+                );
+                for (const { id, scope } of originated.map((row) => ObjectRow.parse(row))) {
+                    const told = await store.database
+                        .snapshot()
+                        .read(notice.table)
+                        .findFirst({ where: { thread: id, packageId, name } });
+                    if ((told === undefined) === (turn === "start")) {
+                        await context.mutate([
+                            notice.call("tell", {
+                                ...notice.in(scope),
+                                packageId,
+                                name,
+                                object: id,
+                            }),
+                        ]);
+                    }
+                }
+            },
+        };
+    });
+
+    return { controllers, projections: [projection] };
+}
+
+/** Read the rows that make an object's state, the oldest first. */
+async function readRows(
+    call: MethodCall,
+    state: NotificationState,
+    id: string,
+): Promise<readonly StateRow[]> {
+    // read none for a state of the object alone
+    const { rows } = state;
+    if (rows === undefined) {
+        return [];
+    }
+
+    // read the ones that count now
+    const type = call.requireType(rows.object);
+    const found = await call.read(type.table).findMany({
+        where: { AND: [{ [rows.by]: { id } }, bind(call.now, rows.where)] },
+        orderBy: { createdAt: "asc" },
+    });
+
+    return found.map((row) => {
+        const fields = Table.record(type.table, row);
+        const { createdBy, createdAt } = fields;
+
+        return {
+            id: ObjectRow.parse(row).id,
+            by:
+                createdBy === null || createdBy === undefined
+                    ? undefined
+                    : Subject.parse(createdBy),
+            at: Number(createdAt),
+            fields,
+        };
+    });
+}
+
+/** Read an object in a state now, absent once it left or no longer is. */
+async function readObject(
+    call: MethodCall,
+    state: NotificationState,
+    id: string,
+    rows: readonly StateRow[],
+): Promise<
+    | {
+          readonly type: ObjectType;
+          readonly row: SelectRecord<Table>;
+          readonly source: ObjectReference;
+      }
+    | undefined
+> {
+    // refer to it by its type, or as its rows do
+    const [first] = rows;
+    if (state.rows !== undefined && first === undefined) {
+        return undefined;
+    }
+    const referred: unknown =
+        state.object === "any"
+            ? first?.fields[present(state.rows, "the rows of a state").by]
+            : { ...state.object, id };
+    const source = ObjectReference.parse(Object.assign({ scope: call.scope }, referred));
+
+    // read it where its type takes notices and its condition holds
+    const type = call.requireType(source);
+    const row = type.attaches(notice)
+        ? await call
+              .read(type.table)
+              .findFirst({ where: { AND: [{ id }, bind(call.now, state.where)] } })
+        : undefined;
+
+    return row === undefined ? undefined : { type, row, source };
+}
+
+/** Read the people a state tells who may read its object, each with the rows that count. */
+async function readRecipients(
+    call: MethodCall,
+    state: NotificationState,
+    { type, row, source }: NonNullable<Awaited<ReturnType<typeof readObject>>>,
+    rows: readonly StateRow[],
+): Promise<
+    readonly {
+        readonly person: Subject;
+        readonly reason: Reason;
+        readonly counted: readonly StateRow[];
+    }[]
+> {
+    // name the creator, the person of a field, or the people of the rows
+    const { audience } = state;
+    const fields = Table.record(type.table, row);
+    const named =
+        audience.kind === "creator"
+            ? [fields["createdBy"]]
+            : audience.kind === "field"
+              ? [fields[audience.field]]
+              : rows.map((each) => each.fields[audience.field]);
+    const people = new Map(
+        named
+            .filter((each) => each !== null && each !== undefined)
+            .map((each) => Subject.parse(each))
+            .filter((each) => principal.user.is(each))
+            .map((each) => [Subject.key(each), each]),
+    );
+
+    // count a person's own rows where the rows name them, else those of the others
+    const reason = audience.kind === "creator" ? "author" : audience.reason;
+    const counted = [...people.values()].map((person) => ({
+        person,
+        reason,
+        counted: rows.filter((each) => {
+            // match the person the row names, else who created it
+            const field = audience.kind === "rows" ? each.fields[audience.field] : each.by;
+            const subject = Subject.safeParse(field).data;
+            const isTheirs = subject !== undefined && Subject.same(subject, person);
+
+            return isTheirs === (audience.kind === "rows");
+        }),
+    }));
+    const told = counted.filter((each) => state.rows === undefined || each.counted.length > 0);
+    const readable = await Promise.all(
+        told.map(({ person }) => call.permits(person, type.permission("read"), source)),
+    );
+
+    return told.filter((_, index) => readable[index] === true);
+}
+
+/** Bind the times of a state's condition to a time, every row matching without one. */
+function bind(at: number, condition: NotificationState["where"]) {
+    const moment = { now: at, timeZone: "UTC" };
+
+    return condition === undefined
+        ? {}
+        : Condition.bind(condition, (name) => Moment.read(moment, name));
+}
+
+/** A comparison of a state's condition: a field, how it compares, and the time it compares to. */
+interface Comparison {
+    /** The compared field, or the combination. */
+    readonly field: string;
+    /** The operator, empty for an equality. */
+    readonly operator: string;
+    /** The time relative to now, absent for any other value. */
+    readonly time: Now | undefined;
+    /** The comparison as the condition writes it. */
+    readonly entry: Controller["when"][string];
+}
+
+/** Join comparisons, each field's in one condition. */
+function join(comparisons: readonly Pick<Comparison, "field" | "entry">[]): Controller["when"] {
+    const when: Record<string, Comparison["entry"]> = {};
+    for (const { field, entry } of comparisons) {
+        const known = when[field];
+        when[field] = Condition.is(known) && Condition.is(entry) ? { ...known, ...entry } : entry;
+    }
+
+    return when;
+}
+
+/** List the conditions the time alone brings an object into: a state's start, and each end. */
+function turnsOf(where: JsonCondition): readonly {
+    readonly turn: "start" | "end";
+    readonly name: string;
+    readonly when: Controller["when"];
+}[] {
+    // split the comparisons to the time into the ones that start the state and the ones that end it
+    const comparisons = Object.entries(where).flatMap(([field, entry]): Comparison[] =>
+        Condition.is(entry)
+            ? Object.entries(entry).map(([operator, value]) => ({
+                  field,
+                  operator,
+                  time: NotificationState.time(value),
+                  entry: { [operator]: value },
+              }))
+            : [{ field, operator: "", time: undefined, entry }],
+    );
+    const starts = comparisons.filter(
+        ({ time, operator }) => time !== undefined && STARTS.has(operator),
+    );
+    const ends = comparisons.filter(
+        ({ time, operator }) => time !== undefined && !STARTS.has(operator),
+    );
+    const rest = comparisons.filter(({ time }) => time === undefined);
+
+    // start once every start passed, and end once any end did
+    return [
+        ...(starts.length === 0
+            ? []
+            : [
+                  {
+                      turn: "start" as const,
+                      name: "start",
+                      when: join([
+                          ...rest,
+                          ...starts.map(({ field, operator, time }) => ({
+                              field,
+                              entry: { [operator]: present(time, "a time") },
+                          })),
+                      ]),
+                  },
+              ]),
+        ...ends.map(({ field, operator, time }) => ({
+            turn: "end" as const,
+            name: `end.${field}`,
+            when: join([
+                ...rest,
+                { field, entry: { [operator === "gt" ? "lte" : "lt"]: present(time, "a time") } },
+            ]),
+        })),
+    ];
+}

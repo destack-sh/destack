@@ -55,6 +55,12 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Meldingen wachten in deze uren in je inbox."
         },
+        "1f9u35wzykkoa": {
+            "source": "Tell",
+            "context": "action",
+            "locations": ["src/object/notice.ts"],
+            "translation": "Mededelen"
+        },
         "1fhyqbitnr2qh": {
             "source": [
                 ".input {$count :number}",
@@ -101,6 +107,16 @@
             "context": "action",
             "locations": ["src/object/notification.ts"],
             "translation": "Dearchiveren"
+        },
+        "1l26k3zrikfog": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$name} and {$count} other}}",
+                "* {{{$name} and {$count} others}}"
+            ],
+            "locations": ["src/server/state.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$name} en {$count} ander}} * {{{$name} en {$count} anderen}}"
         },
         "1n4nkne1t9m9q": {
             "source": "Never",

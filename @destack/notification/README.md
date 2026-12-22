@@ -55,7 +55,10 @@ A package declares each kind of notification with `defineNotification`, and the 
 Every channel shows the same `content`, and a thread collapses later notices into the first for `collapse` (15 minutes by default).
 
 ```ts excerpt src/notification/notification.ts
-export interface NotificationDefinition<Object extends ObjectType = ObjectType> {
+export interface NotificationDefinition<
+    Object extends ObjectType = ObjectType,
+    Rows extends ObjectType = ObjectType,
+> {
     /** The name, in camel case. */
     readonly name: string;
     /** The label settings show, such as "Mentions". */
@@ -72,8 +75,10 @@ export interface NotificationDefinition<Object extends ObjectType = ObjectType> 
     readonly actions?: readonly NotificationActionDefinition[];
     /** How long after its first occurrence a notification collapses later ones of its thread. */
     readonly collapse?: Duration;
-    /** The rule sending it from revisions. */
-    readonly on: NotificationRuleDefinition<Object>;
+    /** The rule sending it once something happened, instead of a state. */
+    readonly on?: NotificationRuleDefinition<Object>;
+    /** The state it tells of while it lasts, instead of a rule. */
+    readonly while?: NotificationStateDefinition<Object, Rows>;
 }
 ```
 
@@ -129,6 +134,77 @@ A field rule holds when the field changes to a value, or to the value `is` names
 | `readers`     | every user who reads the source                                                    |
 | `mentioned`   | the people and agents the source's texts start to mention, subscribed as `mention` |
 | `shared`      | the person a grant shares the source with, subscribed as `share`                   |
+
+#### States
+
+A notification tells either that something happened, with `on`, or that something is so now, with `while`.
+The engine posts a state's notice once the state starts, updates it as the state changes and withdraws it once the state ends.
+
+```ts excerpt src/notification/notification.ts
+export interface NotificationStateDefinition<
+    Object extends ObjectType = ObjectType,
+    Rows extends ObjectType = ObjectType,
+> {
+    /** The type of the objects it tells of, or any type. */
+    readonly object: Object | "any";
+    /** The condition an object meets, which may compare its times to `now`. */
+    readonly where?: TableCondition<Object["table"]>;
+    /** The rows that make the state while any is left, the object alone when absent. */
+    readonly rows?: {
+        /** The rows' type. */
+        readonly object: Rows;
+        /** The field referring to the object, the parent by default. */
+        readonly by?: keyof InstanceOf<Rows> & string;
+        /** The rows that count, every row when absent. */
+        readonly where?: TableCondition<Rows["table"]>;
+    };
+    /** Who hears of it. */
+    readonly audience:
+        | { readonly kind: "creator" }
+        | {
+              readonly kind: "field";
+              readonly field: keyof InstanceOf<Object> & string;
+              readonly reason: Reason;
+          }
+        | {
+              readonly kind: "rows";
+              readonly field: keyof InstanceOf<Rows> & string;
+              readonly reason: Reason;
+          };
+}
+```
+
+A state starts from the object its notice is about.
+Its `rows` make the state while any of them is left, and the notice counts the people who created them.
+
+A condition may compare a field of the object to `now`, so the time alone starts or ends the state:
+
+```ts excerpt src/test/notes.ts
+export const draftOverdue = defineNotification(
+    {
+        name: "draftOverdue",
+        title: t`Overdue drafts`,
+        description: t`A draft of yours is overdue.`,
+        interruption: "active",
+        content: { title: write`${argument("title")} is overdue` },
+        summary: write`${plural(argument("count"), { one: "# overdue draft", other: "# overdue drafts" })}`,
+        while: {
+            object: draft,
+            where: { status: "open", dueAt: { lte: now } },
+            audience: { kind: "field", field: "assignee", reason: "assigned" },
+        },
+    },
+    { package: NOTES },
+);
+```
+
+Each audience names people, of whom the engine tells the ones who may read the object:
+
+| Audience  | People                                                          |
+| --------- | --------------------------------------------------------------- |
+| `creator` | the person who created the object, told as its `author`         |
+| `field`   | the person a subject field of the object names                  |
+| `rows`    | the people a subject field of the rows names, each of their own |
 
 #### Actions
 

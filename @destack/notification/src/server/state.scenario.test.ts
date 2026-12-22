@@ -1,0 +1,128 @@
+import { relationship } from "@destack/object";
+import { Role } from "@destack/access";
+import { expect, test } from "@destack/test";
+import { draft, folder } from "../test/notes.ts";
+import { TestNotification } from "../test/notification.ts";
+
+test("tell an assignee while a draft is due and overdue", async () => {
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+
+    // share a draft of alice with bob and carol
+    const plan = await fixture.call("alice", draft.call("create", { ...scope, title: "Plan" }));
+    for (const person of ["bob", "carol"] as const) {
+        await fixture.call(
+            "alice",
+            relationship.call("create", {
+                object: draft.reference(scope.spaceId, plan.id),
+                role: Role.EDITOR,
+                subject: fixture.subject(person),
+            }),
+        );
+    }
+
+    // change the draft, and read who hears of its deadline
+    const change = async (fields: {
+        readonly assignee?: ReturnType<typeof fixture.subject>;
+        readonly status?: "open" | "done";
+        readonly dueAt?: number;
+    }) => {
+        const current = await fixture.call("alice", draft.call("get", { ...scope, id: plan.id }));
+        await fixture.call("alice", draft.call("update", { ...draft.target(current), ...fields }));
+        await fixture.simulation.idle();
+    };
+    const people = new Map(
+        (["alice", "bob", "carol"] as const).map((name) => [fixture.subject(name).id, name]),
+    );
+    const told = async () =>
+        (await fixture.notices())
+            .filter((row) => ["draftDue", "draftOverdue"].includes(row.name))
+            .map((row) => [people.get(row.recipient.id), row.name, row.title]);
+
+    // tell nobody two days before the deadline
+    const day = 24 * 60;
+    const dueAt = fixture.clock.now() + 2 * day * 60_000;
+    await change({ assignee: fixture.subject("bob"), dueAt });
+    const early = await told();
+
+    // tell the assignee within a day of it, and that it passed, by the time alone
+    await fixture.reach(dueAt - 60_000);
+    const due = await told();
+    await fixture.reach(dueAt + 60_000);
+    const overdue = await told();
+    expect([early, due, overdue]).toEqual([
+        [],
+        [["bob", "draftDue", "Plan is due soon"]],
+        [["bob", "draftOverdue", "Plan is overdue"]],
+    ]);
+
+    // move it with the assignee, withdraw it once done, and tell it again once reopened
+    await change({ assignee: fixture.subject("carol") });
+    const moved = await told();
+    await change({ status: "done" });
+    const done = await told();
+    await change({ status: "open" });
+    const reopened = await told();
+    const carol = [["carol", "draftOverdue", "Plan is overdue"]];
+    expect([moved, done, reopened]).toEqual([carol, [], carol]);
+});
+
+test("tell a folder's owner of others' open drafts", async () => {
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+
+    // share a folder of alice with bob and carol
+    const plans = await fixture.call("alice", folder.call("create", { ...scope, title: "Plans" }));
+    const parent = folder.reference(scope.spaceId, plans.id);
+    for (const person of ["bob", "carol"] as const) {
+        await fixture.call(
+            "alice",
+            relationship.call("create", {
+                object: parent,
+                role: Role.EDITOR,
+                subject: fixture.subject(person),
+            }),
+        );
+    }
+
+    // create drafts in it and close them, and read what the owner hears
+    const told = async () => {
+        await fixture.simulation.idle();
+
+        return (await fixture.notices())
+            .filter((row) => row.name === "folderOpen")
+            .map((row) => [row.recipient.id, row.title, row.count]);
+    };
+    const create = (person: "alice" | "bob" | "carol", title: string) =>
+        fixture.call(person, draft.call("create", { ...scope, title, folder: parent }));
+    const close = async (person: "bob" | "carol", id: Awaited<ReturnType<typeof create>>["id"]) => {
+        const current = await fixture.call(person, draft.call("get", { ...scope, id }));
+        await fixture.call(
+            person,
+            draft.call("update", { ...draft.target(current), status: "done" }),
+        );
+    };
+
+    // tell nobody of the owner's own draft, then of one person's and two people's
+    await create("alice", "Own");
+    const own = await told();
+    const memo = await create("bob", "Memo");
+    const one = await told();
+    const note = await create("carol", "Note");
+    const two = await told();
+
+    // go back to one person, and withdraw it with the last open draft
+    await close("carol", note.id);
+    const back = await told();
+    await close("bob", memo.id);
+    const none = await told();
+    const alice = fixture.subject("alice").id;
+    const [bob, others] = ["bob left drafts in Plans", "carol and 1 other left drafts in Plans"];
+    expect([own, one, two, back, none]).toEqual([
+        [],
+        [[alice, bob, 1]],
+        [[alice, others, 2]],
+        [[alice, bob, 1]],
+        [],
+    ]);
+});

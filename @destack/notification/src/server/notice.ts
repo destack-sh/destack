@@ -21,6 +21,7 @@ import { notice, type Position } from "../object/notice.ts";
 import { reminder } from "../object/reminder.ts";
 import { subscription } from "../object/subscription.ts";
 import type { NotificationServer } from "./server.ts";
+import { tell } from "./state.ts";
 
 /** The longest passage a notice shows: at most 840 bytes of a 2048-byte payload. */
 const PASSAGE_LENGTH = 280;
@@ -41,6 +42,7 @@ export function implementNotice(server: NotificationServer): typeof notice {
     return notice.implement({
         methods: {
             notify: (call) => notify(call, server),
+            tell: (call) => tell(call, server),
             act: async (call) => {
                 // answer as the declaration of the release the space installs
                 const { packageId, name } = call.target;
@@ -198,7 +200,7 @@ async function notify(
     for (const rule of rules.slice(start)) {
         // withdraw a stale field rule's notices
         const notified = current.filter((each) => rule.is(each));
-        const { audience } = rule.description.on;
+        const { audience } = rule.rule;
         if (!rule.holds(session, fields)) {
             for (const each of notified) {
                 told.delete(Subject.key(each.recipient));
@@ -268,7 +270,7 @@ async function notify(
                 revisionId: session.id,
                 thread,
                 body,
-                actorTitle,
+                actor: () => actorTitle,
             };
             await server.notify(call, rule, input, { occurredAt: session.endedAt, actor: author });
         }

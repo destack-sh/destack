@@ -24,6 +24,7 @@ import { Localization } from "@destack/locale";
 import { type Duration, type Identifier, schema } from "@destack/schema";
 import {
     NOTIFICATION_KIND,
+    NotificationDescription,
     NotificationType,
     type NotifyInput,
 } from "../notification/notification.ts";
@@ -35,6 +36,7 @@ import { implementNotification } from "./notification.ts";
 import { implementReminder } from "./reminder.ts";
 import { implementSummary } from "./summary.ts";
 import type { NotificationOptions } from "./options.ts";
+import { controlState } from "./state.ts";
 import { implementSubscription } from "./subscription.ts";
 
 /** The engine's rules, which every package takes after the rules its release declares. */
@@ -116,7 +118,10 @@ export class NotificationServer {
         // list the type's rules, those naming people first
 
         return rules
-            .filter(({ description: { on } }) => on.object === "any" || type.isTypeOf(on.object))
+            .filter(
+                ({ description: { on } }) =>
+                    on !== undefined && (on.object === "any" || type.isTypeOf(on.object)),
+            )
             .toSorted((left, right) => Number(right.isNamed) - Number(left.isNamed));
     }
 
@@ -159,6 +164,16 @@ export class NotificationServer {
                 implementNotification(this),
                 implementSummary(this),
                 implementReminder(),
+            ],
+            kinds: [
+                {
+                    kind: NOTIFICATION_KIND,
+                    control: (store, description) =>
+                        controlState(
+                            store,
+                            new NotificationType(NotificationDescription.parse(description)),
+                        ),
+                },
             ],
             follows: [relationship, space, notice],
             shapes: NotificationServer.#homeShapes(),

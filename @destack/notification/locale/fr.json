@@ -55,6 +55,12 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Les notifications attendent dans ta boîte de réception pendant ces heures."
         },
+        "1f9u35wzykkoa": {
+            "source": "Tell",
+            "context": "action",
+            "locations": ["src/object/notice.ts"],
+            "translation": "Communiquer"
+        },
         "1fhyqbitnr2qh": {
             "source": [
                 ".input {$count :number}",
@@ -101,6 +107,16 @@
             "context": "action",
             "locations": ["src/object/notification.ts"],
             "translation": "Désarchiver"
+        },
+        "1l26k3zrikfog": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$name} and {$count} other}}",
+                "* {{{$name} and {$count} others}}"
+            ],
+            "locations": ["src/server/state.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$name} et {$count} autre}} * {{{$name} et {$count} autres}}"
         },
         "1n4nkne1t9m9q": {
             "source": "Never",
