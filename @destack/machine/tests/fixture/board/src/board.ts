@@ -5,15 +5,17 @@ import {
     defineObject,
     field,
     file,
+    mergeable,
     selected,
     shareable,
     templated,
     tracked,
+    trashable,
 } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 
-/** Cards their owner shares with viewers, who pin them in place and copy or template them. */
+/** Cards their owner shares with viewers, who pin, copy, template, trash and merge them. */
 export const card = defineObject(
     {
         name: "card",
@@ -36,7 +38,13 @@ export const card = defineObject(
                 manage: union(relation("owner"), through("scope", "manage")),
             },
         },
-        traits: [shareable({ by: "manage" }), tracked({ by: "read" }), templated({ by: "manage" })],
+        traits: [
+            shareable({ by: "manage" }),
+            tracked({ by: "read" }),
+            templated({ by: "manage" }),
+            trashable({ within: { days: 30 }, by: "manage" }),
+            mergeable({ by: "manage" }),
+        ],
         attachments: [file.attach({ by: "write" })],
     },
     (method) => ({
