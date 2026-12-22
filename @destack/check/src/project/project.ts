@@ -797,9 +797,9 @@ export class Project {
                     : [join(this.directory, "src/test/index.ts")]
                 : undefined;
 
-            // shard large suites across parallel bun test processes
+            // shard multi-file suites across parallel bun test processes
             const shardCount =
-                options.mode === "watch" || target.files.length < workers * 2 ? 1 : workers;
+                options.mode === "watch" ? 1 : Math.min(workers, Math.max(1, target.files.length));
             const shards = Array.from({ length: shardCount }, (_, shard) =>
                 target.files.filter((_file, index) => index % shardCount === shard),
             ).filter((shard) => shard.length > 0);
