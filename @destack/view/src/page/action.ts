@@ -2404,7 +2404,20 @@ export class ActionRegistry {
         given: Partial<ValuesOf<Inputs>> = {},
         trigger: Element | null = null,
     ): Promise<readonly unknown[] | undefined> {
-        return this.#run(action, element, JsonValue.object(given), "missing", trigger);
+        // refuse a value the action does not take
+        const values = JsonValue.object(given);
+        const unknown = Object.keys(values).find((name) =>
+            action.inputs.every((input) => input.name !== name),
+        );
+        if (unknown !== undefined) {
+            const key = DeclarationReference.key(action.reference);
+
+            return Promise.reject(
+                new TypeError(`value '${unknown}' of action '${key}' is unknown`),
+            );
+        }
+
+        return this.#run(action, element, values, "missing", trigger);
     }
 
     /** Run an action where a person is, asking again after an answer that creates more. */

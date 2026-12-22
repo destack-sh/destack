@@ -877,6 +877,17 @@ test("read where actions run in a computation", () => {
     expect(read()).toEqual(space.id);
 });
 
+test("refuse a value the action does not take", async () => {
+    // give a wrong name past the types, as an action of any inputs lets through
+    const actions = new ActionRegistry();
+    const loose: Action = bold;
+    const ran = actions.run(loose, null, { parent: "note-1" });
+
+    await expect(ran).rejects.toEqual(
+        new TypeError(`value 'parent' of action '${bold.package.id}/bold' is unknown`),
+    );
+});
+
 test("report failed actions", async () => {
     // run an action whose error is declared, then one whose error is not
     const told: Omit<ActionResult, "message">[] = [];
