@@ -1,4 +1,4 @@
-import type { ObjectType } from "@destack/object";
+import { ObjectAppearance, type ObjectType } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { Frame } from "../frame.ts";
 import { Page } from "../page.ts";
@@ -52,6 +52,6 @@ export const GalleryPage = {
 
     /** Write each row's id and title for a program. */
     records(frame: Frame, rows: readonly JsonObject[], type: ObjectType): string[][] {
-        return rows.map((row) => [Frame.key(row["id"]), frame.titleText(type, row)]);
+        return rows.map((row) => [ObjectAppearance.word(type, row), frame.titleText(type, row)]);
     },
 };

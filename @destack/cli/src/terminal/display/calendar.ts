@@ -1,4 +1,9 @@
-import { type CalendarDay, ObjectCalendarDisplay, type ObjectType } from "@destack/object";
+import {
+    type CalendarDay,
+    ObjectAppearance,
+    ObjectCalendarDisplay,
+    type ObjectType,
+} from "@destack/object";
 
 import { Locale } from "@destack/locale";
 import { type JsonObject, PlainDate, TimeZone, WEEK_DAYS, type TimeScale } from "@destack/schema";
@@ -145,7 +150,11 @@ export const CalendarPage = {
             frame.context.moment,
             window,
         ).flatMap((day) =>
-            day.rows.map((row) => [day.date, Frame.key(row["id"]), frame.titleText(type, row)]),
+            day.rows.map((row) => [
+                day.date,
+                ObjectAppearance.word(type, row),
+                frame.titleText(type, row),
+            ]),
         );
     },
 };

@@ -1,4 +1,4 @@
-import type { ObjectType } from "@destack/object";
+import { ObjectAppearance, type ObjectType } from "@destack/object";
 import { type JsonObject, present, TimeScale } from "@destack/schema";
 import { Axis } from "../axis.ts";
 import { Cell } from "../cell.ts";
@@ -131,7 +131,7 @@ export const TimelinePage = {
         return (timed.axis(rows, frame.context.moment)?.entries ?? []).map((each) => [
             new Date(each.start).toISOString(),
             new Date(each.end).toISOString(),
-            Frame.key(each.row["id"]),
+            ObjectAppearance.word(type, each.row),
             frame.titleText(type, each.row),
         ]);
     },

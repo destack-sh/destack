@@ -12,10 +12,11 @@ import {
     type Layout,
     timed,
     RelationGraph,
+    shareable,
+    tagging,
 } from "@destack/object";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { Embed } from "@destack/object/markdown";
 import { TestCli } from "../test/cli.ts";
 import { Frame, References } from "./frame.ts";
 
@@ -208,28 +209,75 @@ test("report an object by the identifier people use", () => {
 });
 
 test("show one object", () => {
-    const [launch, intel] = cards;
-    expect({
-        person: new Frame(
-            TestCli.terminal(TerminalSize.VT100),
-            CONTEXT,
-            new Map(),
-            RELATIONS,
-            {},
-        ).record(launch ?? {}, card),
-        program: new Frame(TestCli.terminal(), CONTEXT, new Map(), RELATIONS, {}).record(
-            launch ?? {},
-            card,
-        ),
-        colored: new Frame(TestCli.terminal(), CONTEXT, new Map(), RELATIONS, {}).record(
-            intel ?? {},
-            card,
-        ),
-    }).toEqual({
-        person: ["  Launch  card-1", "", "  Author  ada", "  Body    Write the post"].join("\n"),
-        program: "id\tcard-1\nheadline\tLaunch\nauthor\tada\nbody\tWrite the post\ncolor\t-",
-        colored: "id\tcard-2\nheadline\tIntel start\nauthor\tgrace\nbody\tFix it\ncolor\tred",
+    const terminal = TestCli.terminal(TerminalSize.VT100);
+    const frame = new Frame(terminal, CONTEXT, new Map(), RELATIONS, {});
+
+    expect(frame.record(cards[0] ?? {}, card)).toBe(
+        ["  Launch  card-1", "", "  Author  ada", "  Body    Write the post"].join("\n"),
+    );
+});
+
+test("show what an object has: its project, rank and tags", () => {
+    // declare a chore in a project people know by its key, with tags
+    const project = defineObject({
+        name: "project",
+        plural: "projects",
+        title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
+        scope: space,
+        fields: { name: field.string(), key: field.string() },
+        traits: [presentable({ title: "name" })],
+        key: { on: "key" },
     });
+    const chore = defineObject({
+        name: "chore",
+        plural: "chores",
+        title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            rank: field.integer({ 0: { title: t`No rank` }, 1: { title: t`Urgent` } }),
+            project: field.reference(project).optional(),
+            due: field.date().optional(),
+        },
+        attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
+        traits: [shareable({}), presentable({ title: "title", card: ["rank", "project", "due"] })],
+    });
+    const garden = { id: "project-1", name: "Garden", key: "GRDN" };
+    const references = new Map([
+        ["project", new Map([[garden.id, { type: project, row: garden, address: undefined }]])],
+    ]);
+    const relations = new RelationGraph([project, chore]);
+    const terminal = TestCli.terminal(TerminalSize.VT100);
+    const frame = new Frame(terminal, CONTEXT, references, relations, {});
+    const reference = project.reference("space-1", garden.id);
+    const plant = { id: "chore-1", title: "Plant", rank: 1, project: reference, due: null };
+    const water = { id: "chore-2", title: "Water", rank: 0, project: reference, due: null };
+
+    // leave out a rank of zero, and in lists the fields no row has
+    expect([
+        frame.record(plant, chore, { tags: ["Outside", "Soon"] }),
+        frame.record(water, chore),
+        frame.draw(
+            [plant, water],
+            { name: "list", title: "List", display: { kind: "list" } },
+            chore,
+        ),
+    ]).toEqual([
+        [
+            "  Plant  chore-1",
+            "",
+            "  Rank     Urgent",
+            "  Project  Garden  GRDN",
+            "  Tags     Outside, Soon",
+        ].join("\n"),
+        ["  Water  chore-2", "", "  Project  Garden  GRDN"].join("\n"),
+        [
+            "  Plant         Urgent  GRDN  chore-1",
+            "  Water         –       GRDN  chore-2",
+            "",
+            "  2 chores",
+        ].join("\n"),
+    ]);
 });
 
 test("list the people a value of a related object refers to", () => {
@@ -338,34 +386,21 @@ test("show rich text whole below the fields", () => {
         RELATIONS,
         {},
     );
-    const program = new Frame(TestCli.terminal(), CONTEXT, references, RELATIONS, {});
 
-    // print the body as Markdown, a program's with words and embeds that read back
+    // lay the body out as it reads
     expect({
         person: person.record(row, note),
-        program: program.record(row, note),
         empty: person.record({ id: "note-2", title: "Empty", body: [] }, note),
     }).toEqual({
         person: [
             "  Garden  note-1",
             "",
             "  Body",
-            "  ## Seeds",
-            "",
-            "  - tomato for @Launch with @ada",
+            "  Seeds",
+            "  ─────",
+            "    • tomato for @Launch with @ada",
             "",
             "  Launch",
-        ].join("\n"),
-        program: [
-            "id\tnote-1",
-            "title\tGarden",
-            "",
-            "body",
-            "## Seeds",
-            "",
-            "- tomato for @card-1 with @ada",
-            "",
-            Embed.markdown(launch, "card-1"),
         ].join("\n"),
         empty: "  Empty  note-2\n",
     });

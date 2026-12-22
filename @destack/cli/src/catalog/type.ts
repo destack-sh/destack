@@ -17,8 +17,6 @@ import {
     type ObjectQueryInput,
     property,
     Property,
-    PropertyField,
-    PropertyKey,
     QueryPhase,
     RelationGraph,
 } from "@destack/object";
@@ -79,14 +77,6 @@ import { type Environment, FileSystemError, Pipe } from "@destack/environment";
 import { MediaType } from "@destack/package/file";
 import { basename, join } from "node:path";
 import { CliError } from "../error/index.ts";
-
-/** A property as lists read it from its space. */
-const PropertyRow = schema.looseObject({
-    key: PropertyKey,
-    name: schema.string(),
-    field: PropertyField,
-    archivedAt: schema.number().nullable(),
-});
 
 /** The lines a terminal is taken to have when it reports none: 24, the VT100's. */
 const DEFAULT_ROWS = 24;
@@ -218,7 +208,7 @@ export class DiscoveryType {
         const where = Condition.schema.parse({ of: type.typeReference });
         const rows = await remote.list(property, { where });
 
-        return Property.fields(rows.map((row) => PropertyRow.parse(row)));
+        return Property.read(rows);
     }
 
     /** Read the singular word. */

@@ -67,6 +67,9 @@ const CONTROL_Z = 0x1a;
 /** One key's bytes in a chunk: an escape sequence such as an arrow, else one character. */
 const KEY_SEQUENCE = /\x1b\[[A-D]|[\s\S]/gu;
 
+/** The sequences setting or resetting a text or background color, not bold, dim or underline. */
+const COLOR_SEQUENCE = /\x1b\[[34]\d(?:;\d+)*m/gu;
+
 /** The width of the gutter an event and a hint put their one word in, in characters. */
 const GUTTER_WIDTH = 10;
 
@@ -202,6 +205,14 @@ export class Terminal implements AsyncDisposable {
     /** Write the heading of one object: its title, then its identifier dim. */
     heading(title: string, id: string): string {
         return `${this.style("bold", title)}  ${this.style("dim", id)}`;
+    }
+
+    /** Write Markdown as it reads, wrapped to a width: bold, lists, tables and code, uncolored. */
+    markdown(text: string, columns: number): string {
+        // lay it out, in the terminal's own color as a light or dark theme sets it
+        const drawn = Bun.markdown.ansi(text, { columns, hyperlinks: false }).trimEnd();
+
+        return this.style === plain ? Bun.stripANSI(drawn) : drawn.replaceAll(COLOR_SEQUENCE, "");
     }
 
     /** Pad a line's one word into the gutter on a terminal, and leave it as it is for a program. */

@@ -23,7 +23,7 @@ const STAGE_MARKS: Readonly<Record<StateStage, string>> = {
 };
 
 /** What a person reads for an absent value. */
-const ABSENT = "–";
+export const ABSENT = "–";
 
 /** What a program reads for an absent value. */
 const ABSENT_PROGRAM = "-";
@@ -65,11 +65,13 @@ export const Cell = {
 
     /** Write a value of a type for a person, or whole for a program, at a moment. */
     of(type: ValueType, value: JsonValue | undefined, surface: Surface, now: number): Cell {
-        // write a program's value whole, and absence dim
+        // write a program's value whole
         const dim = (fitted: string) => surface.style("dim", fitted);
         if (!surface.isTerminal) {
             return Cell.plain(program(type, value, surface.localization));
-        } else if (value === undefined) {
+        }
+        // write absence dim, and a rank of zero too, as it ranks nothing
+        else if (value === undefined || (type.kind === "choice" && value === 0)) {
             return { text: ABSENT, align: "start", paint: dim };
         }
         // write a number in the locale, at the end

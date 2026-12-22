@@ -2,7 +2,6 @@ import {
     type ActionContext,
     Casing,
     Choice,
-    customizable,
     type Field,
     Address,
     Location,
@@ -13,19 +12,28 @@ import {
     type ObjectType,
     Layout,
     ObjectTableDisplay,
+    ObjectFormat,
     TextSpan,
     RelationGraph,
 } from "@destack/object";
 import { account, space, user } from "@destack/account/object";
+import { Condition } from "@destack/db";
 import { t } from "@destack/locale";
 import { installation } from "@destack/installation/object";
-import { type JsonObject, type JsonValue, present, schema, type TimeScale } from "@destack/schema";
+import {
+    type JsonObject,
+    type JsonValue,
+    nth,
+    present,
+    schema,
+    type TimeScale,
+} from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { Embed, Mention } from "@destack/object/markdown";
 import type { CommandContext } from "../command/context.ts";
 import type { Terminal } from "./index.ts";
 import type { DiscoveryType } from "../catalog/type.ts";
-import { Cell } from "./cell.ts";
+import { ABSENT, Cell } from "./cell.ts";
 import { Grid } from "./grid.ts";
 import { Page, type PageLine } from "./page.ts";
 import { BoardPage } from "./display/board.ts";
@@ -73,6 +81,9 @@ const ACCENT_DOT = "●";
 /** The narrowest board column, below which a board draws its columns as groups. */
 const BOARD_COLUMN = 24;
 
+/** The widest a text wraps at: 100 columns, past which lines read poorly. */
+const READING_COLUMNS = 100;
+
 /** The narrowest an object line's label shrinks to before its fields. */
 const MINIMUM_LABEL = 12;
 
@@ -90,6 +101,7 @@ export type Surface = Pick<
     | "swatch"
     | "heading"
     | "event"
+    | "markdown"
     | "isTerminal"
     | "timeZone"
     | "locale"
@@ -177,11 +189,6 @@ export class Frame {
         const { terminal } = context;
         const properties = await noun.rowProperties(rows, context);
 
-        // read no references for a program, which reads identifiers
-        if (!terminal.isTerminal) {
-            return new Frame(terminal, acting, new Map(), noun.relations, properties);
-        }
-
         // read each referenced type's objects
         const references = await References.read(
             context,
@@ -191,28 +198,85 @@ export class Frame {
         return new Frame(terminal, acting, references, noun.relations, properties);
     }
 
-    /** Draw one object's fields with the objects it refers to, a program's only those in text. */
+    /** Draw one object's fields with the objects it refers to, for a program as words. */
     static async record(
         context: CommandContext,
         noun: DiscoveryType,
         row: JsonObject,
         acting: ActionContext,
     ): Promise<string> {
-        // read the objects by title for a person, and by typed word in a program's text
+        // write the words a program reads, one field a line
         const { terminal } = context;
         const { type } = noun;
-        const mentions = terminal.isTerminal
-            ? References.rows(type, [row], noun.relations)
-            : References.texts(type, row);
-        const references = await References.read(context, mentions);
+        if (!terminal.isTerminal) {
+            return await Frame.#written(context, noun, row);
+        }
 
-        // draw it with its properties
-        const properties = await noun.rowProperties([row], context);
+        // read the objects it refers to
+        const references = await References.read(
+            context,
+            References.rows(type, [row], noun.relations),
+        );
+
+        // draw it with its properties and what is attached to it, such as tags
+        const [properties, format] = await Promise.all([
+            noun.rowProperties([row], context),
+            Frame.#format(context, noun),
+        ]);
+        const [written = {}] = await format.format(type, [row], []);
 
         return new Frame(terminal, acting, references, noun.relations, properties).record(
             row,
             type,
+            written,
         );
+    }
+
+    /** Open the format of a noun's objects, reading what they refer to in their store. */
+    static async #format(context: CommandContext, noun: DiscoveryType): Promise<ObjectFormat> {
+        const remote = await noun.client(context);
+
+        return new ObjectFormat({
+            relations: noun.relations,
+            localization: context.terminal.localization,
+            timeZone: context.environment.timeZone,
+            list: (type, where) => remote.list(type, { where: Condition.schema.parse(where) }),
+            address: async (subject) =>
+                ADDRESSED.some((each) => each.is(subject))
+                    ? await context.address(Location.of(Subject.object(subject)))
+                    : undefined,
+        });
+    }
+
+    /** Write one object for a program: a field a line, then its texts as Markdown. */
+    static async #written(
+        context: CommandContext,
+        noun: DiscoveryType,
+        row: JsonObject,
+    ): Promise<string> {
+        // write the object's properties and texts
+        const { type } = noun;
+        const texts = ObjectFormat.texts(type);
+        const format = await Frame.#format(context, noun);
+        const [written = {}] = await format.format(type, [row], [...type.properties, ...texts]);
+
+        // write each value on its line, the properties people added too, then each text
+        const { properties, ...values } = written;
+        const entries = Object.entries({
+            ...values,
+            ...schema.jsonObject().parse(properties ?? {}),
+        });
+        const fields = entries.filter(([name]) => !texts.includes(name));
+
+        return [
+            ...fields.map(
+                ([name, value]) =>
+                    `${name}\t${Array.isArray(value) ? value.join(", ") : Frame.key(value)}`,
+            ),
+            ...entries
+                .filter(([name]) => texts.includes(name))
+                .flatMap(([name, value]) => ["", name, Frame.key(value)]),
+        ].join("\n");
     }
 
     /** Read the identifier a reference or person field's value refers to, none for no value. */
@@ -273,11 +337,9 @@ export class Frame {
         const { color } = ObjectAppearance.of(type, row, this.context, terminal.localization);
 
         return columns.map((column) => {
-            // write the identifier people use, dim, and a program's id whole
+            // write the key or identifier people use, dim
             if (column === "id") {
-                const id = terminal.isTerminal
-                    ? ObjectAppearance.identifier(type, row)
-                    : Frame.key(row["id"]);
+                const id = ObjectAppearance.word(type, row);
 
                 return { ...Cell.plain(id), paint: (text: string) => terminal.style("dim", text) };
             }
@@ -405,25 +467,27 @@ export class Frame {
         return this.terminal.event(word, "done", subject, id);
     }
 
-    /** Draw one object as its fields, one a line, under its title for a person. */
-    record(row: JsonObject, type: ObjectType): string {
+    /** Draw one object under its title: a line per value, its tags, then its texts. */
+    record(row: JsonObject, type: ObjectType, attached: JsonObject = {}): string {
         // head a person's record with the object's title and identifier
         const { terminal } = this;
         const title = type.presentation.title;
-        const headed = terminal.isTerminal && title !== undefined && typeof row[title] === "string";
+        const isHeaded = title !== undefined && typeof row[title] === "string";
         const properties = new Set(type.properties);
 
-        // show a person the properties under the heading, and a program every column
-        const listed = terminal.isTerminal
-            ? Object.keys(row).filter(
-                  (field) => properties.has(field) && (!headed || field !== title),
-              )
-            : Object.keys(row).filter((field) => field !== "properties" || !type.has(customizable));
+        // identify it by its key, unless the key is its title
+        const headed = this.titleText(type, row);
+        const word = ObjectAppearance.word(type, row);
+
+        // show the properties under the heading
+        const listed = Object.keys(row).filter(
+            (field) => properties.has(field) && (!isHeaded || field !== title),
+        );
         const custom = Object.keys(this.properties).filter(
             (name) => type.value(row, name) !== undefined,
         );
 
-        // show each rich text whole below the fields, a program's with mentions as typed words
+        // show each rich text whole below the fields
         const texts = Object.keys(row).flatMap((field) => {
             // draw the type's unhidden rich text, and leave an empty or absent one out
             const valueType =
@@ -440,11 +504,8 @@ export class Frame {
                     ? Cell.markdown(
                           valueType,
                           value,
-                          (subject) =>
-                              terminal.isTerminal
-                                  ? this.references.mention(field, subject)
-                                  : this.references.word(field, subject),
-                          terminal.isTerminal ? "text" : "word",
+                          (subject) => this.references.mention(field, subject),
+                          "text",
                       )
                     : "";
 
@@ -454,37 +515,78 @@ export class Frame {
             ...listed.filter((field) => !texts.some((text) => text.field === field)),
             ...custom,
         ];
-        const width = Math.max(...fields.map((field) => Cell.width(this.heading(type, field))));
-        const head = headed
+
+        // pair each value with its heading, then the titles of what is attached
+        const cells = this.cells(type, row, fields);
+        const lines = [
+            ...fields.map((field, index) => ({
+                heading: this.heading(type, field),
+                cell: this.#titled(type, row, field) ?? nth(cells, index),
+            })),
+            ...type.attachedReferences.flatMap(({ attachment, target }) => {
+                const titles = schema.array(schema.string()).safeParse(attached[target.plural]);
+
+                return titles.success
+                    ? [
+                          {
+                              heading: this.heading(type, attachment.object.plural),
+                              cell: Cell.plain(titles.data.join(", ")),
+                          },
+                      ]
+                    : [];
+            }),
+        ].filter(({ cell }) => cell.text !== ABSENT);
+        const width = Math.max(0, ...lines.map(({ heading }) => Cell.width(heading)));
+        const columns = Math.min(terminal.columns ?? DEFAULT_COLUMNS, READING_COLUMNS);
+        const head = isHeaded
             ? [
-                  `${MARGIN}${terminal.heading(schema.string().parse(row[title]), ObjectAppearance.identifier(type, row))}`,
+                  `${MARGIN}${terminal.heading(headed, word === headed ? ObjectAppearance.identifier(type, row) : word)}`,
                   "",
               ]
             : [];
-        const cells = this.cells(type, row, fields);
 
         return [
             ...head,
-            ...fields.map((field, index) => {
-                // write the cell beside its field's heading for a person, tab-separated for a program
-                const cell = cells[index] ?? Cell.plain("");
-
-                return terminal.isTerminal
-                    ? `${MARGIN}${terminal.style("dim", this.heading(type, field).padEnd(width))}  ${cell.paint(cell.text)}`
-                    : `${this.properties[field] === undefined ? field : this.heading(type, field)}\t${cell.text}`;
-            }),
+            ...lines.map(
+                ({ heading, cell }) =>
+                    `${MARGIN}${terminal.style("dim", heading.padEnd(width))}  ${cell.paint(cell.text)}`,
+            ),
             ...texts.flatMap(({ field, markdown }, index) => [
-                ...(index === 0 && fields.length === 0 ? [] : [""]),
-                ...(terminal.isTerminal
-                    ? [
-                          `${MARGIN}${terminal.style("dim", this.heading(type, field))}`,
-                          ...markdown
-                              .split("\n")
-                              .map((line) => (line === "" ? "" : `${MARGIN}${line}`)),
-                      ]
-                    : [field, markdown]),
+                ...(index === 0 && lines.length === 0 ? [] : [""]),
+                `${MARGIN}${terminal.style("dim", this.heading(type, field))}`,
+                ...terminal
+                    .markdown(markdown, columns - MARGIN.length)
+                    .split("\n")
+                    .map((line) => (line === "" ? "" : `${MARGIN}${line}`)),
             ]),
         ].join("\n");
+    }
+
+    /** Write a reference as its object's title, its key dim after it, none for another field. */
+    #titled(type: ObjectType, row: JsonObject, field: string): Cell | undefined {
+        // read the object, written by its address where it has one
+        const id = this.#identifier(type, field, type.value(row, field));
+        const referenced = id === undefined ? undefined : this.references.get(field, id);
+        if (referenced === undefined || referenced.address !== undefined) {
+            return undefined;
+        }
+
+        // write its title alone where it has no key or number
+        const { terminal } = this;
+        const title = ObjectAppearance.title(
+            referenced.type,
+            referenced.row,
+            terminal.localization,
+        );
+        const word = ObjectAppearance.word(referenced.type, referenced.row);
+        const isKeyed = word !== title && word !== referenced.row["id"];
+
+        return isKeyed
+            ? {
+                  ...Cell.plain(`${title}  ${word}`),
+                  paint: () => `${title}  ${terminal.style("dim", word)}`,
+              }
+            : Cell.plain(title);
     }
 
     /** Group rows by each of a layout's fields in turn, each group under its value's choice. */
@@ -741,10 +843,16 @@ export class Frame {
             ...type.card.filter((field) => !exclude.includes(field)),
             "id",
         ];
-        const cells = placed.map(({ row }) => this.cells(type, row, columns));
+        const every = placed.map(({ row }) => this.cells(type, row, columns));
+
+        // leave out the fields no row has a value of
+        const shown = columns.flatMap((_, index) =>
+            index === 0 || every.some((line) => line[index]?.text !== ABSENT) ? [index] : [],
+        );
+        const cells = every.map((line) => shown.map((index) => nth(line, index)));
 
         // fit the labels into what the fields leave of the width
-        const widths = columns
+        const widths = shown
             .slice(1)
             .map((_, index) =>
                 Math.max(...cells.map((line) => Cell.width(line[index + 1]?.text ?? ""))),
@@ -848,24 +956,6 @@ export class References {
         }
     }
 
-    /** Write the word that finds a mention in a column: a handle, a number's or its identifier. */
-    word(column: string, subject: Subject): string {
-        // write a person's handle
-        const referenced = this.get(column, subject.id);
-        const address =
-            referenced?.address === undefined
-                ? undefined
-                : Address.parts(Address.parse(referenced.address));
-        if (address?.account !== undefined && address.path.length === 0) {
-            return address.account;
-        }
-
-        // write any other object's identifier
-        return referenced === undefined || referenced.address !== undefined
-            ? subject.id
-            : ObjectAppearance.identifier(referenced.type, referenced.row);
-    }
-
     /** Read the referenced objects by column and id. */
     static async read(
         context: CommandContext,
@@ -947,18 +1037,6 @@ export class References {
         });
 
         return References.#group(referred, type.numbering?.key);
-    }
-
-    /** List the objects that a row's rich texts mention or embed. */
-    static texts(type: ObjectType, row: JsonObject): Reference[] {
-        return Object.entries(type.fields).flatMap(([column, { valueType }]) => {
-            const value = row[column];
-            const isText = valueType.kind === "text" && valueType.form === "spans";
-
-            return isText && value !== null && value !== undefined
-                ? References.spans(column, schema.array(TextSpan).parse(value))
-                : [];
-        });
     }
 
     /** List the objects that spans mention or embed. */

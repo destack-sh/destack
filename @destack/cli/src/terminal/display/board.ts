@@ -1,4 +1,4 @@
-import { type ObjectType, Layout } from "@destack/object";
+import { ObjectAppearance, type ObjectType, Layout } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { Cell } from "../cell.ts";
 import { Frame, type HeadedGroup } from "../frame.ts";
@@ -64,7 +64,7 @@ export const BoardPage = {
             return group.groups.length === 0
                 ? group.rows.map((row) => [
                       ...keys,
-                      Frame.key(row["id"]),
+                      ObjectAppearance.word(type, row),
                       frame.titleText(type, row),
                   ])
                 : group.groups.flatMap((inner) => records(inner, keys));
@@ -79,11 +79,14 @@ export const BoardPage = {
         ) {
             return Frame.placed(rows, nesting, 0, "").map(({ row, depth }) => [
                 String(depth),
-                Frame.key(row["id"]),
+                ObjectAppearance.word(type, row),
                 frame.titleText(type, row),
             ]);
         } else if (layout.groupBy === undefined || layout.groupBy.length === 0) {
-            return rows.map((row) => [Frame.key(row["id"]), frame.titleText(type, row)]);
+            return rows.map((row) => [
+                ObjectAppearance.word(type, row),
+                frame.titleText(type, row),
+            ]);
         }
 
         return frame.groups(rows, layout, type).flatMap((group) => records(group, []));

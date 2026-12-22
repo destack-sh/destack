@@ -37,14 +37,14 @@ destack switch work
 
 `destack` without words lists the commands by journey.
 
-| Journey  | Commands                                                           |
-| -------- | ------------------------------------------------------------------ |
-| you      | `login`, `logout`, `whoami`, `status`, `mcp`, `self`, `completion` |
-| spaces   | `switch`                                                           |
-| apps     | `installations`, `open`, `apply`                                   |
-| share    | `invitations`                                                      |
-| build    | `new`, `dev`, `check`, `fix`, `test`, `build`, `publish`, `git`    |
-| settings | `setting`                                                          |
+| Journey  | Commands                                                                                    |
+| -------- | ------------------------------------------------------------------------------------------- |
+| you      | `login`, `logout`, `whoami`, `status`, `mcp`, `self`, `completion`                          |
+| spaces   | `switch`                                                                                    |
+| apps     | `installations`, `open`, `search`, `apply`                                                  |
+| share    | `invitations`                                                                               |
+| build    | `new`, `add`, `remove`, `upgrade`, `dev`, `check`, `fix`, `test`, `build`, `publish`, `git` |
+| settings | `setting`                                                                                   |
 
 ### Objects
 
@@ -274,7 +274,8 @@ An event gives its noun and quotes its name, and its word's tense shows how it s
 
 ### Programs
 
-A pipe gets the same words without the gutter, the margin and the color; a table's rows come tab-separated without a header, and `--json` writes the values.
+A pipe gets the same words without the gutter, the margin and the color; a table's rows come tab-separated without a header, and one object as a line per property with a value.
+`--json` writes every stored value.
 
 ```console
 $ destack notebooks | cat
