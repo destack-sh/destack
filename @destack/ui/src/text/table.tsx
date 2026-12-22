@@ -16,6 +16,8 @@ const COLUMN_WIDTH = 64;
 
 /** The styles of table blocks. */
 const styles = style.create({
+    // share the width equally, so columns keep still while a person types
+    table: { tableLayout: "fixed" },
     // a table cell with hairlines and wrapping text
     cell: {
         height: "auto",
@@ -172,7 +174,7 @@ export function TextTableBlock(properties: TextBlockProperties): JSX.Element {
 
     return (
         <div data-framed="" {...editing.attributes(properties.block)}>
-            <Table>
+            <Table xstyle={styles.table}>
                 <colgroup>
                     <For each={columns()} keyed={(column) => column.id}>
                         {(column) => <col {...style.attrs(widthOf(column().width))} />}
