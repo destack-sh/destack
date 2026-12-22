@@ -23,15 +23,15 @@ export const availability = defineObject(
                 .enum({
                     available: {
                         title: t.context("option")`Available`,
-                        icon: "circle-check",
+                        icon: "fill/circle-check",
                         color: "green",
                     },
                     busy: {
                         title: t.context("option")`Do not disturb`,
-                        icon: "circle-minus",
+                        icon: "fill/circle-minus",
                         color: "red",
                     },
-                    away: { title: t.context("option")`Away`, icon: "moon", color: "yellow" },
+                    away: { title: t.context("option")`Away`, icon: "fill/moon", color: "yellow" },
                 })
                 .labeled(t.context("label")`status`),
             /** What they do, in their own words, empty without any. */
