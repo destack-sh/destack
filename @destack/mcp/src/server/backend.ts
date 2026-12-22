@@ -800,10 +800,11 @@ export class ObjectStoreBackend implements McpBackend {
     async #locate(type: ObjectType, word: string): Promise<ObjectReference> {
         // take an identifier, and read the object of a number or a key
         const refer = (id: string) => type.reference(type.scopeOf(id, this.#spaceId), id);
+        const address = type.parseAddress(word);
         if (type.identifies(word)) {
             return refer(word);
-        } else if (type.addressSchema.safeParse(word).success) {
-            const held = await this.#row(type, word).catch((error: unknown) => {
+        } else if (address !== undefined) {
+            const held = await this.#row(type, address).catch((error: unknown) => {
                 // try a title where no object has the key
                 if (Failure.condition(Failure.of(error)) === "NOT_FOUND") {
                     return undefined;
