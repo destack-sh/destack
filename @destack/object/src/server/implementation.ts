@@ -10,7 +10,8 @@ import type { ResourceControllerOptions } from "./provisioned.ts";
 import type { ObjectStore } from "./store.ts";
 import type { BindingKind } from "../installation/bindable.ts";
 import type { Crypto } from "@destack/environment";
-import { PackageVersion } from "@destack/package";
+import type { ControllerSet } from "@destack/db/database";
+import { type Kind, PackageVersion } from "@destack/package";
 import { type BuildReader, MemoryBuild, type MemoryDeclaration } from "@destack/package/manifest";
 import { ACTION_KIND } from "../declare/description.ts";
 import { OBJECT_KIND, ObjectDescription } from "../object/description.ts";
@@ -57,12 +58,25 @@ export const ObjectPackage = {
     },
 };
 
+/** The jobs a store runs for each declaration of a kind, as the package defining it. */
+export interface KindControl {
+    /** The kind. */
+    readonly kind: Pick<Kind, "read">;
+    /** Build a declaration's jobs over the store's types. */
+    readonly control: (
+        store: ObjectStore,
+        description: unknown,
+    ) => Pick<ControllerSet, "controllers" | "projections">;
+}
+
 /** The code behind what a package's handle declares, mirroring the handle key for key. */
 export type ImplementationInput<Handle extends ObjectPackage = ObjectPackage> = {
     /** The handle's object types with handlers; the others serve their declared defaults. */
     readonly objects?: readonly ObjectType[];
     /** The providers of the resource kinds the package provides to every space serving it. */
     readonly providers?: ResourceControllerOptions["providers"];
+    /** The jobs of the declaration kinds the package defines, for each build declaring them. */
+    readonly kinds?: readonly KindControl[];
     /** The kinds of objects the package lets installations bind, such as secrets. */
     readonly bindingKinds?: readonly BindingKind[];
     /** The types the package's code follows, beside the ones its package declares. */

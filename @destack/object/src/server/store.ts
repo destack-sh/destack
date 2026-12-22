@@ -1084,7 +1084,13 @@ export class ObjectStore {
         const watched = [...this.watched, ...this.replicated.map((each) => each.table)].map(
             (table) => table[TABLE].sqlName,
         );
-        const packages = served.map((entry) => entry.package.id);
+        const packages = served.map(({ package: { id }, source }) => {
+            const isLocal = "kind" in source && source.kind === "local";
+
+            return isLocal
+                ? [id]
+                : [id, ObjectStore.#build(source).manifest.lists.declarations.digest];
+        });
         const version = canonicalize([
             [...new Set(types)].toSorted(),
             [...new Set(watched)].toSorted(),
@@ -4518,7 +4524,7 @@ export class ObjectStore {
         this.#reloading = new AbortController();
 
         // create the loop over the jobs, dropping the positions of sets it does not run
-        const sets = this.#controlSets(digest, options.sets);
+        const sets = await this.#controlSets(digest, options.sets);
         const loop = new ControlLoop(
             this.database,
             sets,
@@ -4553,7 +4559,7 @@ export class ObjectStore {
 
             // run the new jobs, then drop the positions of the sets it no longer runs
             this.#reloading = new AbortController();
-            const updated = this.#controlSets(digest, options.sets);
+            const updated = await this.#controlSets(digest, options.sets);
             loop.update(updated);
             await this.#dropPositions(updated);
             await this.#dropFollowers();
@@ -4572,19 +4578,84 @@ export class ObjectStore {
     }
 
     /** Read the store's job sets and the process's. */
-    #controlSets(
+    async #controlSets(
         digest: string,
         process: (() => readonly ControllerSet[]) | undefined,
-    ): ControllerSet[] {
+    ): Promise<ControllerSet[]> {
+        // read the declared jobs first, as the store may serve others meanwhile
+        const declared = await this.#declaredControl();
+
         // complete the store's positions by the digest, and wait for replicas in the process's sets
         return [
-            ...this.control().map((set) =>
+            ...[...this.control(), ...declared].map((set) =>
                 set.position === undefined
                     ? set
                     : { ...set, position: `${set.position}:${digest}` },
             ),
             ...(process?.() ?? []).map((set) => this.#synced(set)),
         ];
+    }
+
+    /** Build the jobs of each served build's declarations, leaving out a build that fails. */
+    async #declaredControl(): Promise<ControllerSet[]> {
+        // list the kinds the served packages define
+        const { served } = this.#catalog;
+        const kinds = served.flatMap((entry) =>
+            (entry.definition.kinds ?? []).map((each) => ({ ...each, owner: entry })),
+        );
+
+        // build each build's jobs as one set
+        const built = served
+            .filter(({ source }) => !("kind" in source) || source.kind !== "local")
+            .map(async (entry): Promise<ControllerSet[]> => {
+                const build = ObjectStore.#build(entry.source);
+                try {
+                    // build the jobs of its declarations of each kind
+                    const jobs = await Promise.all(
+                        kinds.map(async ({ kind, owner, control }) =>
+                            (await kind.read(build)).map(({ description }) => ({
+                                owner,
+                                ...control(this, description),
+                            })),
+                        ),
+                    );
+                    const declared = jobs.flat();
+                    if (declared.length === 0) {
+                        return [];
+                    }
+
+                    // run them once synced and the installations of both packages activated
+                    const servers = new Set([entry, ...declared.map((each) => each.owner)]);
+                    const { digest } = build.manifest.lists.declarations;
+
+                    return [
+                        {
+                            controllers: declared.flatMap((each) => each.controllers),
+                            projections: declared.flatMap((each) => each.projections),
+                            cursors: [],
+                            activation: async (signal) => {
+                                if (this.subscriber !== undefined) {
+                                    await this.#waitReady(signal);
+                                }
+                                for (const { server } of servers) {
+                                    await server?.activation?.(signal);
+                                }
+                            },
+                            position: `${POSITION_PREFIX}${entry.package.id}/declared@${digest}`,
+                        },
+                    ];
+                } catch (error) {
+                    // report the package whose declarations fail, running the others' jobs
+                    this.instruments.captureException(error, {
+                        isEscaped: false,
+                        attributes: { "destack.package.name": entry.package.name },
+                    });
+
+                    return [];
+                }
+            });
+
+        return (await Promise.all(built)).flat();
     }
 
     /** Drop the saved positions of sets the loop no longer runs. */

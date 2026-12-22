@@ -10,6 +10,7 @@ import {
     HandlerRequest,
     Isolate,
     HookServer,
+    ObjectController,
     ObjectDescription,
     ObjectType,
     ObjectTypePool,
@@ -36,12 +37,18 @@ import { Failure } from "@destack/error";
 import { principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { type Identifier, nth, schema, present, type JsonValue } from "@destack/schema";
-import { graph, PackageVersion, Distribution } from "@destack/package";
+import { graph, Kind, PackageVersion, Distribution } from "@destack/package";
 import { OBJECT_KIND, PACKAGE_KIND, type PackageIdentity, defineMount } from "@destack/object";
 import { describePackage } from "@destack/object/inspect";
 import { testCallKey, testServerContext, testKeys } from "@destack/object/test";
 import { MemoryBuild } from "@destack/package/manifest";
-import { implementPackage, ObjectStore, type MountFetch, type ObjectPackage } from "./index.ts";
+import {
+    implementPackage,
+    ObjectStore,
+    type MountFetch,
+    ObjectPackage,
+    type PackageServer,
+} from "./index.ts";
 import { spaceId } from "../../tests/fixture/device.ts";
 import { Environment, TaskGroup } from "@destack/environment";
 import objectPackage from "../package.ts";
@@ -2127,4 +2134,87 @@ test("resolve, page and address a space's paths", async () => {
     expect(
         await Promise.all(locations.map((location) => store.address(scope, location, context))),
     ).toEqual([["urgent"], [packing.id], ["writer", "drafts", "today"], ["writer", "drafts"]]);
+});
+
+test("run the jobs of each served build's declarations", async () => {
+    // hear each word a build declares once a note changes, refusing a broken one
+    const heard: string[] = [];
+    const Word = schema.object({ word: schema.string() });
+    const kind = new Kind(notesPackage.id, "word", Word, undefined);
+    const implementation = implementPackage(notesPackage, {
+        kinds: [
+            {
+                kind,
+                control: (store, description) => {
+                    const { word } = Word.parse(description);
+                    if (word === "broken") {
+                        throw new TypeError(`word '${word}' is invalid`);
+                    }
+                    const projection = ObjectController.project(store, note, {
+                        name: `hear.${word}`,
+                        reconcile: async () => {
+                            heard.push(word);
+                        },
+                    });
+
+                    return { controllers: [], projections: [projection] };
+                },
+            },
+        ],
+    });
+
+    // serve three packages, each declaring a word
+    const simulation = testSimulation();
+    const { crypto } = simulation.environment("build");
+    const serve = async (
+        served: ReturnType<typeof implementPackage>,
+        word: string,
+    ): Promise<PackageServer> => ({
+        kind: "builtin",
+        implementation: served,
+        build: await MemoryBuild.of(
+            PackageVersion.of(served.package),
+            [
+                ...ObjectPackage.declarations(served.package),
+                { ...kind.identity, name: "word", description: { word } },
+            ],
+            crypto,
+        ),
+        dependencies: async () => [],
+    });
+    const notes = await serve(implementation, "notes");
+    const listed = await serve(implementPackage(pagesPackage, {}), "pages");
+    const broken = await serve(implementPackage(closingPackage, {}), "broken");
+    await using fixture = await TestObjectStore.open({
+        packages: [notes, listed, broken],
+        simulation,
+        scope: space.reference(Scope.universe.id, spaceId),
+    });
+    const alice = ObjectCollection.http(
+        notesPackage,
+        fixture.as(users.alice).endpoint(notesPackage),
+        fixture.environment,
+    );
+    const hear = async (title: string) => {
+        await simulation.idle();
+        heard.length = 0;
+        await alice.note.create({ spaceId, title });
+        await simulation.idle();
+
+        return [...new Set(heard)].toSorted();
+    };
+
+    // hear the words of the builds that work, reporting the broken one
+    const both = await hear("Packing");
+    const failures = fixture.telemetry.take().map((each) => each.message);
+
+    // hear a changed word after a reload, and no word of a package that left
+    fixture.apply([await serve(implementation, "changed"), broken]);
+    const changed = await hear("Tickets");
+    fixture.telemetry.take();
+    expect([both, failures, changed]).toEqual([
+        ["notes", "pages"],
+        ["word 'broken' is invalid"],
+        ["changed"],
+    ]);
 });
