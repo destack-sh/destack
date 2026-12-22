@@ -112,7 +112,7 @@ test("show presence", async () => {
     ).toEqual([
         "CONFLICT",
         "OBJECT_EXISTS",
-        "'presence' with the same 'parent, principal, and writerId' already exists",
+        "'presence' with the same 'parent, principal, writerId, and party' already exists",
     ]);
 
     // move the writer's own presence by setting it again
