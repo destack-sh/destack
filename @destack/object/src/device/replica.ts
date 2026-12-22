@@ -41,6 +41,7 @@ import {
     Transaction,
 } from "@destack/db/database";
 import {
+    Identifier,
     canonicalize,
     Digest,
     type DigestCrypto,
@@ -3895,6 +3896,14 @@ function excerptOf(type: ObjectType, search: Search, row: JsonObject): TextSpan[
     return undefined;
 }
 
+/** Read the UUID of a hit's object, which sorts by its creation across types, else its key. */
+function createdOf(hit: Hit): string {
+    const { id } = hit.reference;
+    const parsed = schema.anyIdentifier().safeParse(id);
+
+    return parsed.success ? Identifier.uuid(parsed.data) : id;
+}
+
 /** Read when a hit's object was last edited, as every record tells. */
 function editedOf(hit: Hit): number {
     return schema.number().parse(hit.row["updatedAt"]);
@@ -3934,11 +3943,15 @@ function mergeSearchResults(
             byReference.set(key, { ...own, excerpt: hit.excerpt });
         }
     }
+
+    // order by relevance, then the newest edit, then the newest object
+    const relevance = (hit: Hit) => (options.sort === "edited" ? 0 : hit.relevance);
     const merged = [...byReference.values()]
-        .toSorted((left, right) =>
-            options.sort === "edited"
-                ? editedOf(right) - editedOf(left)
-                : right.relevance - left.relevance,
+        .toSorted(
+            (left, right) =>
+                relevance(right) - relevance(left) ||
+                editedOf(right) - editedOf(left) ||
+                (createdOf(left) < createdOf(right) ? 1 : -1),
         )
         .slice(0, options.limit);
 

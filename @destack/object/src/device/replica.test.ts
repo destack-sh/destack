@@ -737,6 +737,48 @@ test("describe a hit of a type the device lacks", async () => {
     ]).toEqual([["edit", "note", "notebook", "space"], [], []]);
 });
 
+test("list the newest hits first whichever the device has", async () => {
+    // serve two notebooks to a device without rows
+    const { connect, connection, environment } = await serveNotes();
+    const alice = connect(users.alice);
+    await alice.notebook.create({ spaceId, name: "Research" });
+    await alice.notebook.create({ spaceId, name: "Travel" });
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice),
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
+    tasks.run((signal) => client.$follow(signal));
+    await expect.poll(() => client.$sync.value.connection.status).toBe("online");
+
+    // search an empty text before and after the device follows the older notebook
+    const found = async () => {
+        const searched = client.$search("", { types: [notebook], limit: 5 });
+        const { hits } = await searched.read();
+        await searched.close();
+
+        return hits.map((hit) => hit.row["name"]);
+    };
+    const before = await found();
+    const followed = client.notebook.findMany({ where: { name: "Research" } }).subscribe();
+    onTestFinished(() => followed.close());
+    await followed.ready;
+
+    expect([before, await found()]).toEqual([
+        ["Travel", "Research"],
+        ["Travel", "Research"],
+    ]);
+});
+
 test("open another scope over a party", async () => {
     // open the space's tab, and a second tab of it over the first one's party
     const simulation = testSimulation();

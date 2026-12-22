@@ -404,8 +404,8 @@ test("search presence beside stored objects", async () => {
         await simulation.wait(searched.ready);
 
         expect((await searched.read()).hits.map((hit) => hit.reference.type)).toEqual([
-            "board",
             "presence",
+            "board",
         ]);
     })();
 });
