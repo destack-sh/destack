@@ -227,8 +227,8 @@ export function EventCalendarPrevious(properties: Omit<ButtonProperties, "onClic
     return (
         <Button
             isIconOnly
-            variant="outline"
-
+            variant="ghost"
+            size="sm"
             data-slot="event-calendar-previous"
             aria-label={locale().render(t.context("action")`Previous`)}
             {...properties}
@@ -247,6 +247,7 @@ export function EventCalendarToday(properties: Omit<ButtonProperties, "onClick">
     return (
         <Button
             variant="outline"
+            size="sm"
             data-slot="event-calendar-today"
             {...properties}
             xstyle={[styles.tight, properties.xstyle]}
@@ -265,8 +266,8 @@ export function EventCalendarNext(properties: Omit<ButtonProperties, "onClick">)
     return (
         <Button
             isIconOnly
-            variant="outline"
-
+            variant="ghost"
+            size="sm"
             data-slot="event-calendar-next"
             aria-label={locale().render(t.context("action")`Next`)}
             {...properties}
@@ -345,6 +346,7 @@ export function EventCalendarViewSwitcher(): JSX.Element {
         <ToggleGroup
             xstyle={styles.views}
             data-slot="event-calendar-view-switcher"
+            size="sm"
             behavior="replace"
             disallowEmptySelection
             value={state.view()}

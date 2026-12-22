@@ -160,8 +160,12 @@ export interface EventCalendarOptions extends CalendarAvailabilityOptions {
     readonly onSeriesSplit?: (series: CalendarEvent, moved: readonly CalendarEventDraft[]) => void;
     /** Handle the person removing a repeat, which removes it, it and the later ones, or all. */
     readonly onRepeatRemove?: (removal: CalendarRepeatRemoval) => void;
-    /** Handle the person opening an event, with the date of the repeat they opened. */
-    readonly onAction?: (key: string, recurrenceId: PlainDate | undefined) => void;
+    /** Handle the person opening an event: the date of the repeat they opened, and its element. */
+    readonly onAction?: (
+        key: string,
+        recurrenceId: PlainDate | undefined,
+        element: HTMLElement | null,
+    ) => void;
     /** Handle the person sweeping out a new event over empty time. */
     readonly onCreate?: (span: TimeScale) => void;
     /** Handle the person adding an event, such as a copy dropped with Alt held or a duplicate. */
@@ -691,6 +695,7 @@ export class EventCalendarState {
         this.options.onAction?.(
             occurrence.of?.key ?? key,
             occurrence.of === undefined ? undefined : occurrence.recurrenceId,
+            this.elementOf(key),
         );
     }
 

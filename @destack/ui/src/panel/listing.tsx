@@ -1,4 +1,4 @@
-import type { ObjectRow, ObjectType, QueryPhase } from "@destack/object";
+import { type ObjectRow, type ObjectType, Place, type QueryPhase } from "@destack/object";
 import { present } from "@destack/schema";
 import {
     type Accessor,
@@ -7,6 +7,7 @@ import {
     For,
     type JSX,
     LayoutCatalog,
+    place,
     Show,
     useAppearance,
     useContext,
@@ -160,9 +161,11 @@ export function PanelMenuPhase(properties: {
 }
 
 /** Render the objects of the listing's type below its row, each linked to its own route. */
-export function PanelMenuObjects(properties: {
+export function PanelMenuObjects<Row extends ObjectRow>(properties: {
     /** The objects, in the order the app lists them. */
-    readonly rows: readonly ObjectRow[];
+    readonly rows: readonly Row[];
+    /** Render the action at the end of an object's row, none by default. */
+    readonly children?: (row: Accessor<Row>) => JSX.Element;
 }): JSX.Element {
     // read the route showing one object, and the parameter taking it
     const { view, type, own } = usePanelMenuListing();
@@ -181,7 +184,9 @@ export function PanelMenuObjects(properties: {
         <PanelMenuSub>
             <For each={properties.rows} keyed={(row) => row.id}>
                 {(row) => (
-                    <PanelMenuSubItem>
+                    <PanelMenuSubItem
+                        ref={place(() => Place.current(type.reference(row().scope, row().id)))}
+                    >
                         <PanelMenuSubButton
                             active={isActive(row())}
                             {...link({
@@ -194,8 +199,10 @@ export function PanelMenuObjects(properties: {
                             <PanelMenuEnd
                                 people={people().get(row().id) ?? []}
                                 badge={shell?.badges()[row().id]}
+                                isBesideAction={properties.children !== undefined}
                             />
                         </PanelMenuSubButton>
+                        {properties.children?.(row)}
                     </PanelMenuSubItem>
                 )}
             </For>

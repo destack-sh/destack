@@ -8,8 +8,15 @@ import {
 } from "@destack/object";
 import * as style from "@destack/style";
 import { Hue } from "@destack/style";
-import type { ObjectReference } from "@destack/sync";
-import { type JsonObject, PlainDate, present, schema, TimeZone } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
+import {
+    type JsonObject,
+    PlainDate,
+    present,
+    schema,
+    TimeZone,
+    type TimeScale,
+} from "@destack/schema";
 import { text } from "@destack/theme/text";
 import { color, space } from "@destack/theme/tokens.stylex";
 import {
@@ -29,6 +36,7 @@ import {
     useContext,
     useEnvironment,
     useLocale,
+    useObjects,
     useSelection,
 } from "@destack/view";
 import { ActionBar, ActionBarClear, ActionBarCount, ActionBarMenu } from "../action/index.ts";
@@ -105,6 +113,8 @@ import {
     TimelineRowList,
     TimelineTrack,
 } from "../timeline/index.ts";
+import { OpenChange } from "../layer/index.ts";
+import { Popover, PopoverContent, PopoverState } from "../popover/index.ts";
 import { ObjectFieldValue } from "../value-field/index.ts";
 import { LineText } from "../line-text/index.ts";
 
@@ -164,6 +174,13 @@ const styles = style.create({
         flexDirection: "column",
         flexGrow: 1,
         minHeight: 0,
+        paddingInline: space[3],
+        paddingBlockEnd: space[3],
+    },
+    // fill the layout's height in place of the calendar's own
+    days: {
+        flexGrow: 1,
+        height: "auto",
     },
     timeline: {
         flexGrow: 1,
@@ -897,21 +914,31 @@ export function ObjectLayoutBoardItem(properties: ObjectLayoutBoardItemPropertie
 // Calendar
 // ================================================================================
 
+/** The properties of a calendar's display. */
+export interface ObjectLayoutCalendarProperties<Row extends ObjectRow> {
+    /** Render the card a press on an object opens, the object's page opened where absent. */
+    readonly children?: (row: Accessor<Row>) => JSX.Element;
+}
+
 /** Render the objects on the days of the layout's time or date field, while it shows a calendar. */
-export function ObjectLayoutCalendar(): JSX.Element {
+export function ObjectLayoutCalendar<Row extends ObjectRow>(
+    properties: ObjectLayoutCalendarProperties<Row>,
+): JSX.Element {
     const shows = useShows("calendar");
 
     return (
         <Show when={shows()}>
-            <ObjectLayoutCalendarDays />
+            <ObjectLayoutCalendarDays {...properties} />
         </Show>
     );
 }
 
 /** Render the calendar's events, moving each object's time as the person drags it. */
-function ObjectLayoutCalendarDays(): JSX.Element {
+function ObjectLayoutCalendarDays<Row extends ObjectRow>(
+    properties: ObjectLayoutCalendarProperties<Row>,
+): JSX.Element {
     // read the field placing the objects, and the type's times where it starts them
-    const display = useDisplay();
+    const display = useDisplay<Row>();
     const { object, query } = display;
     const locale = useLocale();
     const actions = useActions();
@@ -930,6 +957,47 @@ function ObjectLayoutCalendarDays(): JSX.Element {
     const { clock } = useEnvironment();
     const moment = () => ({ now: clock.now(), timeZone: locale().timeZone });
 
+    // read the parent of a nested object, none for one without
+    const parentOf = (row: ObjectRow): ObjectReference | undefined => {
+        const parent = object.parent === undefined ? null : row["parent"];
+
+        return parent === null || parent === undefined ? undefined : ObjectReference.parse(parent);
+    };
+
+    // follow the parents, which color the objects without a color
+    const parents = useObjects(() => {
+        // take each parent once
+        const references = display.rows().flatMap((row) => parentOf(row) ?? []);
+
+        return [...new Map(references.map((each) => [ObjectReference.key(each), each])).values()];
+    });
+
+    // read each parent's color
+    const context = useActionContext();
+    const parentColors = createMemo(
+        () =>
+            new Map(
+                parents().map((parent) => [
+                    parent.row.id,
+                    parent.type.appearance(
+                        parent.row,
+                        { ...context(), scope: parent.row.scope },
+                        locale(),
+                    ).color,
+                ]),
+            ),
+    );
+
+    // color an object itself, else by its parent
+    const colorOf = (row: ObjectRow): { readonly color?: Hue } => {
+        // take the parent's color for an object without one
+        const parent = parentOf(row);
+        const inherited = parent === undefined ? undefined : parentColors().get(parent.id);
+        const hue = Hue.safeParse(appearance(row).color ?? inherited);
+
+        return hue.success ? { color: hue.data } : {};
+    };
+
     // place each object over its period, on the day of its date, or for the hour of its time
     const events = createMemo((): CalendarEvent[] =>
         display.rows().flatMap((row): CalendarEvent[] => {
@@ -940,7 +1008,12 @@ function ObjectLayoutCalendarDays(): JSX.Element {
             if (times !== undefined && period !== undefined) {
                 const { timeZone } = moment();
                 const repeat = times.repeats(row);
-                const event = { key: row.id, title, ...(repeat === undefined ? {} : { repeat }) };
+                const event = {
+                    key: row.id,
+                    title,
+                    ...colorOf(row),
+                    ...(repeat === undefined ? {} : { repeat }),
+                };
 
                 return times.isWholeDay(row)
                     ? [
@@ -962,13 +1035,13 @@ function ObjectLayoutCalendarDays(): JSX.Element {
             else if (isDate()) {
                 const day = PlainDate.parse(value);
 
-                return [{ key: row.id, title, start: day, end: day }];
+                return [{ key: row.id, title, ...colorOf(row), start: day, end: day }];
             }
 
             // take the hour a time starts
             const start = schema.number().parse(value);
 
-            return [{ key: row.id, title, start, end: start + HOUR }];
+            return [{ key: row.id, title, ...colorOf(row), start, end: start + HOUR }];
         }),
     );
     const { rowOf, reference } = display;
@@ -1043,14 +1116,38 @@ function ObjectLayoutCalendarDays(): JSX.Element {
         });
     };
 
+    // create an object over the span the person sweeps
+    const creation = object.creation();
+    const onCreate = (span: TimeScale) => {
+        // write the period, else the day or the time it starts
+        const { timeZone } = moment();
+        const start = isDate() ? TimeZone.date(timeZone, span.start) : span.start;
+        const values = timed()?.place(span, moment()) ?? { [by()]: start };
+        actions.start(present(creation, "the creation"), element ?? null, values);
+    };
+
+    // open the card beside the pressed object, else the object's page
+    const card = new PopoverState<string>();
+    const carded = () => display.rows().find((row) => row.id === card.state.payload());
+    const onAction = (key: string, _date: PlainDate | undefined, pressed: HTMLElement | null) => {
+        if (properties.children === undefined || pressed === null) {
+            navigation.open(object.page(rowOf(key)), "here");
+        } else {
+            const trigger = { element: pressed, payload: key };
+            card.open(new OpenChange("trigger-press", undefined, trigger));
+        }
+    };
+
     return (
         <div {...style.attrs(styles.calendar)} ref={(each) => (element = each)}>
             <EventCalendar
+                xstyle={styles.days}
                 aria-label={locale().render(query.layout().title)}
                 events={events()}
                 timeZone={locale().timeZone}
                 reference={reference}
-                onAction={(key) => navigation.open(object.page(rowOf(key)), "here")}
+                onAction={onAction}
+                {...(creation === undefined ? {} : { onCreate })}
                 {...(isMovable() ? { onEventChange } : {})}
                 {...(canSplit() ? { onRepeatChange: setChange } : {})}
             >
@@ -1060,9 +1157,18 @@ function ObjectLayoutCalendarDays(): JSX.Element {
                     <EventCalendarMonth />
                     <EventCalendarTime />
                     <EventCalendarAgenda />
-                    <EventCalendarPreviewCard />
+                    <Show when={properties.children === undefined}>
+                        <EventCalendarPreviewCard />
+                    </Show>
                 </EventCalendarBody>
             </EventCalendar>
+
+            {/* The pressed object's card */}
+            <Popover state={card}>
+                <PopoverContent side="right" align="start">
+                    <Show when={carded()}>{(row) => properties.children?.(row)}</Show>
+                </PopoverContent>
+            </Popover>
 
             {/* How many repeats a move takes */}
             <EventCalendarRepeatDialog

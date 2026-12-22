@@ -223,6 +223,7 @@ const styles = style.create({
         borderBlockStartWidth: stroke.border,
         borderBlockStartStyle: "solid",
         borderBlockStartColor: `color-mix(in oklab, ${color.border} 60%, transparent)`,
+        pointerEvents: "none",
     },
     event: {
         containerType: "size",

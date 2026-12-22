@@ -45,7 +45,7 @@ import {
     renderElement,
 } from "../render/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
-import { entryMarker } from "./marker.stylex.ts";
+import { entryMarker, subEntryMarker } from "./marker.stylex.ts";
 import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The 32-bit FNV-1a offset basis, which starts each skeleton row's hash. */
@@ -148,6 +148,21 @@ const styles = style.create({
         position: "absolute",
         insetBlockStart: `calc((${size.row} - ${size[1]}) / 2)`,
         insetInlineEnd: `calc(${space.rowInset} - (${size[1]} - ${icon.base}) / 2)`,
+    },
+    // fill the height of a sub-entry's row
+    menuSubAction: {
+        insetBlockStart: 0,
+    },
+    // show an action while the person points at its row or is in it, always without a pointer
+    quiet: {
+        opacity: {
+            default: 1,
+            [media.hover]: {
+                default: 0,
+                [style.when.ancestor(":hover", subEntryMarker)]: 1,
+                [style.when.ancestor(":focus-within", subEntryMarker)]: 1,
+            },
+        },
     },
     // push an action's keys to the end of its entry
     menuKeys: {
@@ -597,7 +612,31 @@ export function PanelMenuSub(
 export function PanelMenuSubItem(
     properties: PanelElementProperties<JSX.LiHTMLAttributes<HTMLLIElement>>,
 ): JSX.Element {
-    return renderElement("li", "panel-menu-sub-item", properties, styles.menuItem);
+    return renderElement("li", "panel-menu-sub-item", properties, [
+        subEntryMarker,
+        styles.menuItem,
+    ]);
+}
+
+/** Render an action's button at the end of a sub-entry, quiet until the person is at its row. */
+export function PanelMenuSubAction<Inputs extends ActionInputs>(
+    properties: ActionButtonProperties<Inputs> & {
+        /** Whether it shows at any time, as for a state the person set, false by default. */
+        readonly isShown?: boolean;
+    },
+): JSX.Element {
+    const button = omit(properties, "isShown");
+
+    return (
+        <PanelMenuAction
+            {...button}
+            xstyle={[
+                styles.menuSubAction,
+                properties.isShown === true ? null : styles.quiet,
+                properties.xstyle,
+            ]}
+        />
+    );
 }
 
 /** Render a sub-entry's link, marked as the current page when active. */
