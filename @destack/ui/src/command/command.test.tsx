@@ -10,6 +10,7 @@ import {
     CommandItem,
     CommandList,
     type CommandState,
+    CommandWindow,
     useCommand,
 } from "./index.ts";
 import { Popover, PopoverContent } from "../popover/index.ts";
@@ -219,5 +220,30 @@ test("leave a page by Backspace", () => {
     expect(pages).toEqual([
         [1, false],
         [0, true],
+    ]);
+});
+
+test("close a command window on Escape outside its layers", () => {
+    // open a window with a layer in it
+    let closes = 0;
+    const { container } = render(() => (
+        <CommandWindow aria-label="Commands" onClose={() => (closes += 1)}>
+            <CommandInput />
+            <div popover="auto">
+                <input data-slot="layer-input" />
+            </div>
+        </CommandWindow>
+    ));
+    const escape = (selector: string) => {
+        container
+            .querySelector(selector)
+            ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+        return closes;
+    };
+
+    // expect only the search's own Escape to close it
+    expect([escape("[data-slot=layer-input]"), escape("[data-slot=command-input]")]).toEqual([
+        0, 1,
     ]);
 });

@@ -897,10 +897,12 @@ export function CommandWindow(
         readonly onClose: () => void;
     },
 ): JSX.Element {
-    // close on an Escape the command did not take
+    // close on an Escape that neither the command nor a layer open in it takes
     const rest = omit(properties, "onClose");
-    const close = (event: KeyboardEvent) => {
-        if (event.key === "Escape" && !event.defaultPrevented) {
+    const close = (event: KeyboardEvent & { readonly currentTarget: Element }) => {
+        const layer = event.target instanceof Element ? event.target.closest("[popover]") : null;
+        const isInLayer = layer !== null && !layer.contains(event.currentTarget);
+        if (event.key === "Escape" && !event.defaultPrevented && !isInLayer) {
             event.preventDefault();
             properties.onClose();
         }
