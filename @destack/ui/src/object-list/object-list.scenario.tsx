@@ -1,7 +1,15 @@
 import * as style from "@destack/style";
 import { Icon } from "../icon/index.ts";
 import { argument, plural, t } from "@destack/locale";
-import { creating, defineAction, defineObject, field, nested, type Layout } from "@destack/object";
+import {
+    creating,
+    defineAction,
+    defineObject,
+    field,
+    nested,
+    orderable,
+    type Layout,
+} from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { present, schema } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
@@ -99,7 +107,10 @@ const note = defineObject({
             })
             .labeled(t.context("label")`stage`),
     },
-    traits: [nested({ in: "self", optional: true, delete: "trash", add: "write", move: "write" })],
+    traits: [
+        orderable({ within: [] }),
+        nested({ in: "self", optional: true, delete: "trash", add: "write", move: "write" }),
+    ],
 });
 
 /** A note as the list reads it. */

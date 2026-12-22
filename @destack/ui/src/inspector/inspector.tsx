@@ -434,7 +434,7 @@ function InspectorChildrenOf(properties: { readonly object: LookupObject }): JSX
         actions.start(action, element ?? null, {
             ...action.on([type.reference(scope, moved.id)]),
             parent: type.reference(scope, id()),
-            after: moved.previous ?? null,
+            ...action.pick({ after: moved.previous ?? null }),
         });
     };
 

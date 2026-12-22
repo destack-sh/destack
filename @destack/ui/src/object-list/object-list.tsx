@@ -362,15 +362,18 @@ export class ObjectListState<Row extends ObjectRow> {
             action === undefined
                 ? undefined
                 : ({ ids, section, previous, parent }: GridListMove) => {
-                      // give the group's values, the moved objects, and the object they go after
+                      // read the group's values, and the object the moved ones go after
+                      const values = options.object.defaults(
+                          options.layout(),
+                          context(),
+                          this.group(section),
+                      );
+                      const placed = action.pick({ ...values, after: previous ?? null });
+
+                      // give those the move takes, and the moved objects
                       actions.start(action, this.grid.element ?? null, {
-                          ...options.object.defaults(
-                              options.layout(),
-                              context(),
-                              this.group(section),
-                          ),
+                          ...placed,
                           ...action.on(ids.map((id) => this.reference(id))),
-                          after: previous ?? null,
                           // give the object they go under, where a tree shows them
                           ...(this.grid.isTree()
                               ? { parent: parent === null ? null : this.reference(parent) }

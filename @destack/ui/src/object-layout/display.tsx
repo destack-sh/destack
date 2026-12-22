@@ -756,9 +756,8 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
         (action: Action) =>
         ({ ids, previous, ...cell }: board.BoardMove) => {
             actions.start(action, element ?? null, {
-                ...valuesOf(cell),
+                ...action.pick({ ...valuesOf(cell), after: previous ?? null }),
                 ...action.on(ids.map(reference)),
-                after: previous ?? null,
             });
         };
     const isAllowed = (id: string, column: string) =>
@@ -770,9 +769,11 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
         (action: Action) =>
         ({ title, position, ...cell }: board.BoardDraft) =>
             actions.start(action, element ?? null, {
-                ...valuesOf(cell),
+                ...action.pick({
+                    ...valuesOf(cell),
+                    ...(position === "start" ? { after: null } : {}),
+                }),
                 title,
-                ...(position === "start" ? { after: null } : {}),
             });
 
     // render a cell's cards: a column's, or a lane's under a column
