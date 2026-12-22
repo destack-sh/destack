@@ -1,0 +1,182 @@
+import { principal } from "@destack/access";
+import { user } from "@destack/account/object";
+import { Failure } from "@destack/error";
+import { Catalog, Locale, type LocaleTag, Localization, SOURCE_LOCALE } from "@destack/locale";
+import type { ObjectReplica } from "@destack/object/client";
+import type { PackageId } from "@destack/package";
+import { type Accessor, createSignal } from "solid-js";
+import type { ViewContext } from "../declare/context.ts";
+import { Language } from "../page/locale.ts";
+import type { PageBuilds } from "./reload.ts";
+
+/** The localization of a page: its own catalogs, and those of each app it shows. */
+export class PageLocalization {
+    /** The localization the page renders in now. */
+    readonly localization: Accessor<Localization>;
+    /** Render the page in another localization. */
+    readonly #set: (next: Localization) => void;
+    /** The page's root, which serves the catalogs of its build and of the space's apps. */
+    readonly #root: string;
+    /** The package whose view the page shows. */
+    readonly #owner: PackageId;
+    /** The page's builds, which read each catalog once. */
+    readonly #builds: PageBuilds;
+    /** The person's language. */
+    #language: Language;
+    /** The catalogs read in the person's language. */
+    #catalogs: readonly Catalog[];
+    /** The packages loaded in the person's language, with or without a catalog. */
+    #loaded = new Set<PackageId>();
+
+    /** Localize a page in its context's language with its own catalogs. */
+    private constructor(
+        language: Language,
+        catalogs: readonly Catalog[],
+        root: string,
+        owner: PackageId,
+        builds: PageBuilds,
+    ) {
+        // keep the language and where catalogs come from, rendering in it at once
+        this.#language = language;
+        this.#catalogs = catalogs;
+        this.#root = root;
+        this.#owner = owner;
+        this.#builds = builds;
+        const [localization, setLocalization] = createSignal(this.#localized());
+        this.localization = localization;
+        this.#set = (next) => void setLocalization(next);
+    }
+
+    /** Read a page's own catalogs in its context's language. */
+    static async open(
+        context: ViewContext,
+        root: string,
+        owner: PackageId,
+        builds: PageBuilds,
+    ): Promise<PageLocalization> {
+        const catalogs = await PageLocalization.#own(context, context.locale, root, owner, builds);
+
+        return new PageLocalization(context, catalogs, root, owner, builds);
+    }
+
+    /** Follow the language of the page's person until aborted, none for a visitor. */
+    async follow(
+        context: ViewContext,
+        open: (scope: string) => Promise<ObjectReplica>,
+        signal: AbortSignal,
+    ): Promise<void> {
+        // leave a visitor's page in the language it rendered in
+        if (!principal.user.is(context.user)) {
+            return;
+        }
+
+        // load the page's own catalogs in each new language, the apps' again as they show
+        const person = user.identifier(context.user.id);
+        const own = await open(person);
+        for await (const language of Language.follow(own, person, context, signal)) {
+            const { locale } = language;
+            this.#catalogs = await PageLocalization.#own(
+                context,
+                locale,
+                this.#root,
+                this.#owner,
+                this.#builds,
+            );
+            this.#language = language;
+            this.#loaded = new Set();
+            this.#set(this.#localized());
+        }
+    }
+
+    /** Localize in the person's language with the catalogs read so far. */
+    #localized(): Localization {
+        const { locale, timeZone } = this.#language;
+
+        return Localization.of(locale, this.#catalogs, {
+            timeZone,
+            onMissing: (packageId) => this.#load(packageId),
+        });
+    }
+
+    /** Load the catalogs of an app at its first message on the page. */
+    #load(packageId: PackageId): void {
+        // load it once per language
+        if (this.#loaded.has(packageId)) {
+            return;
+        }
+        this.#loaded.add(packageId);
+
+        // localize the page with them, unless the person changed language meanwhile
+        const loaded = this.#loaded;
+        this.#read(packageId, this.#language.locale)
+            .then((catalogs) => {
+                if (loaded === this.#loaded && catalogs.length > 0) {
+                    this.#catalogs = [...this.#catalogs, ...catalogs];
+                    this.#set(this.#localized());
+                }
+            })
+            .catch((error: unknown) => globalThis.reportError(error));
+    }
+
+    /** Read a package's catalogs in a language and its fallbacks. */
+    async #read(packageId: PackageId, locale: LocaleTag): Promise<Catalog[]> {
+        const read = await Promise.all(
+            Locale.fallback(locale, SOURCE_LOCALE)
+                .filter((each) => each !== SOURCE_LOCALE)
+                .map(async (each) => {
+                    const path = Catalog.path({ package: packageId, locale: each }, this.#owner);
+                    try {
+                        const body = await this.#builds.catalog(`${this.#root}/${path}`, path);
+
+                        return [Catalog.of(path, body, this.#owner)];
+                    } catch (error) {
+                        // leave a package without this language in its source language
+                        if (Failure.of(error).code === "NOT_FOUND") {
+                            return [];
+                        }
+                        throw error;
+                    }
+                }),
+        );
+
+        return read.flat();
+    }
+
+    /** Fetch a page's own catalogs early, while its code loads. */
+    static preload(context: ViewContext, root: string, builds: PageBuilds): void {
+        for (const path of PageLocalization.#paths(context, context.locale)) {
+            builds.catalog(`${root}/${path}`, path).catch(() => undefined);
+        }
+    }
+
+    /** List the paths of a page's own catalogs in a language and its fallbacks. */
+    static #paths(context: ViewContext, locale: LocaleTag): readonly string[] {
+        const chain = Locale.fallback(locale, SOURCE_LOCALE);
+
+        return context.catalogs.filter((path) => {
+            const at = Catalog.at(path);
+            if (at === undefined) {
+                throw new TypeError(`page context is invalid: '${path}' is not a catalog's path`);
+            }
+
+            return chain.includes(at.locale);
+        });
+    }
+
+    /** Read the page's own catalogs in a language and its fallbacks. */
+    static async #own(
+        context: ViewContext,
+        locale: LocaleTag,
+        root: string,
+        owner: PackageId,
+        builds: PageBuilds,
+    ): Promise<Catalog[]> {
+        const paths = PageLocalization.#paths(context, locale);
+
+        return await Promise.all(
+            paths.map(async (path) =>
+                Catalog.of(path, await builds.catalog(`${root}/${path}`, path), owner),
+            ),
+        );
+    }
+}

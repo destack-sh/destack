@@ -6,12 +6,9 @@ import { TelemetryScope } from "@destack/telemetry";
 import type { Environment } from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
 import "../styles/styles.ts";
-import { Catalog, Locale, Localization, SOURCE_LOCALE } from "@destack/locale";
-import { present } from "@destack/schema";
-import { OriginPath, PackageId } from "@destack/package";
+import { OriginPath } from "@destack/package";
 import type { ChannelReplica } from "@destack/object/client/browser";
 import { Scope } from "@destack/sync";
-import { principal } from "@destack/access";
 import { type Endpoint, ObjectConnection, type ObjectReplica } from "@destack/object/client";
 import { LineExporter } from "@destack/environment/line";
 import { startTelemetry } from "@destack/telemetry/browser";
@@ -20,7 +17,6 @@ import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { CONTEXT_SCOPES, LOG_PARAMETER, type ViewContext } from "../declare/context.ts";
 import { PageDevice } from "./device.ts";
 import { ScopePath } from "@destack/object";
-import { user } from "@destack/account/object";
 import type { View } from "../declare/view.ts";
 import { type ViewAttach, ViewHost, ViewModule, type ViewMount } from "../page/context.ts";
 import { INTERACTIVE_MARK } from "../static/mark.ts";
@@ -36,7 +32,7 @@ import { PaletteContext, Palette } from "../palette/palette.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { PageBuilds } from "./reload.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
-import { Language } from "../page/locale.ts";
+import { PageLocalization } from "./localization.ts";
 import { ViewPerson } from "../scope/person.ts";
 
 /** The scopes opened for a mounted view over its page device. */
@@ -352,10 +348,9 @@ async function attach(
     environment: Environment<"workers" | BrowserCapability>,
     personStyle?: () => PersonStyle | undefined,
 ): Promise<void> {
-    // fetch the view's module and locale catalogs in parallel
+    // load the view's module beside its catalogs
     const { context, root, host } = page;
-    const fetchingCatalogs = fetchCatalogEntries(context, root, builds);
-    fetchingCatalogs.catch(() => undefined);
+    PageLocalization.preload(context, root, builds);
     const imported: unknown = await import(/* @vite-ignore */ url);
     const module =
         typeof imported === "object" && imported !== null && "view" in imported
@@ -418,16 +413,18 @@ async function attach(
 
     // render the view in the context's language, loading only its root component before rendering
     const loaded = new ViewPage(view, declared);
-    const [catalogEntries] = await Promise.all([fetchingCatalogs, view.component.preload()]);
-    const catalogs = catalogEntries.map(({ path, body }) =>
-        Catalog.of(path, body, view.package.id),
-    );
-    const [localization, setLocalization] = createSignal(
-        Localization.of(context.locale, catalogs, { timeZone: context.timeZone }),
-    );
-    relocalize(attaching, context, root, view.package.id, setLocalization, signal, builds).catch(
-        reportError,
-    );
+    const [language] = await Promise.all([
+        PageLocalization.open(context, root, view.package.id, builds),
+        view.component.preload(),
+    ]);
+    const { localization } = language;
+    attaching
+        .then(async ({ scopes, open }) => {
+            const replica = async (scope: string) =>
+                scopes.get(scope) ?? (await open(scope, signal));
+            await language.follow(context, replica, signal);
+        })
+        .catch(reportError);
     const inheritedStyle =
         context.user.id === parentDevice.context.user.id ? personStyle?.() : undefined;
     const dispose = render(
@@ -558,13 +555,11 @@ export async function mount(
 
             // read the language beside the view's code, loading only its root component before rendering
             //  report a failed load to the view's boundary
-            const [catalogs] = await Promise.all([
-                fetchCatalogs(context, root, view.package.id, builds),
+            const [language] = await Promise.all([
+                PageLocalization.open(context, root, view.package.id, builds),
                 view.component.preload().catch(reportError),
             ]);
-            const [localization, setLocalization] = createSignal(
-                Localization.of(context.locale, catalogs, { timeZone: context.timeZone }),
-            );
+            const { localization } = language;
             const started = page.root(
                 environment,
                 new IconSpriteDocument(document),
@@ -579,16 +574,16 @@ export async function mount(
             });
             const attaching = opened.follow(actions, stopping.signal);
 
-            // localize the page again each time its person changes their language or time zone
-            relocalize(
-                attaching,
-                context,
-                root,
-                view.package.id,
-                setLocalization,
-                stopping.signal,
-                builds,
-            ).catch(reportError);
+            // localize the page again each time its person changes their language
+            attaching
+                .then(async ({ scopes, open }) => {
+                    const { signal } = stopping;
+                    const replica = async (scope: string) =>
+                        scopes.get(scope) ?? (await open(scope, signal));
+                    await language.follow(context, replica, signal);
+                })
+                .catch(reportError);
+
             // render once the body exists
             if (document.readyState === "loading") {
                 await new Promise((resolve) => {
@@ -663,63 +658,4 @@ export async function mount(
             return unmount;
         },
     );
-}
-
-/** Fetch the raw catalog JSON bodies of a page's language and its fallbacks. */
-async function fetchCatalogEntries(
-    context: ViewContext,
-    root: string,
-    builds: PageBuilds,
-): Promise<readonly { readonly path: string; readonly body: unknown }[]> {
-    // fetch the served catalogs of the language's fallback chain through the page's build cache
-    const chain = Locale.fallback(context.locale, SOURCE_LOCALE);
-    const paths = context.catalogs.filter((path) =>
-        chain.includes(present(Catalog.at(path), `the catalog at '${path}'`).locale),
-    );
-
-    return await Promise.all(
-        paths.map(async (path) => ({
-            path,
-            body: await builds.catalog(`${root}/${path}`, path),
-        })),
-    );
-}
-
-/** Fetch the catalogs of a page's language and its fallbacks from the page's builds. */
-async function fetchCatalogs(
-    context: ViewContext,
-    root: string,
-    owner: PackageId,
-    builds: PageBuilds,
-): Promise<Catalog[]> {
-    const entries = await fetchCatalogEntries(context, root, builds);
-
-    return entries.map(({ path, body }) => Catalog.of(path, body, owner));
-}
-
-/** Localize a person's page again on each change of their language or time zone. */
-async function relocalize(
-    attaching: Promise<MountedScopes>,
-    context: ViewContext,
-    root: string,
-    owner: PackageId,
-    set: (localization: Localization) => void,
-    signal: AbortSignal,
-    builds: PageBuilds,
-): Promise<void> {
-    // leave a visitor's page in the language it rendered in
-    if (!principal.user.is(context.user)) {
-        return;
-    }
-
-    // follow the person's own scope once opened
-    const { scopes, open } = await attaching;
-    const person = user.identifier(context.user.id);
-    const own = scopes.get(person) ?? (await open(person, signal));
-
-    // fetch each new language's catalogs and localize the page in it
-    for await (const language of Language.follow(own, person, context, signal)) {
-        const catalogs = await fetchCatalogs({ ...context, ...language }, root, owner, builds);
-        set(Localization.of(language.locale, catalogs, { timeZone: language.timeZone }));
-    }
 }
