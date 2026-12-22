@@ -13,6 +13,7 @@ import {
     type Presentation,
     Property,
     PropertyValues,
+    ValueType,
 } from "@destack/object";
 import type { ObjectReplica } from "@destack/object/client";
 import { present, schema, type JsonObject, type JsonValue } from "@destack/schema";
@@ -128,7 +129,6 @@ import {
     RichTextInput,
     type RichTextType,
     type InputProperties,
-    valueIcon,
     ValueInput,
 } from "../value-field/index.ts";
 import { Form, FormSubmit } from "../form/index.ts";
@@ -1316,7 +1316,7 @@ function ActionCustomProperties(properties: {
             const input = field.actionInput(Property.keyOf(name), "optional");
             const label = present(input.label, "a property's name");
 
-            return input.labeled(label, input.icon ?? valueIcon(field.valueType));
+            return input.labeled(label, input.icon ?? ValueType.icon(field.valueType));
         }),
     );
 

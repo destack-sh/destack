@@ -1,5 +1,4 @@
 import { type Message, type NumberFormat, t } from "@destack/locale";
-import type { IconName } from "@destack/icon/name";
 import {
     type Action,
     type ActionInput,
@@ -84,7 +83,6 @@ import {
     ValueInput,
     ValueLine,
     ValueLineContext,
-    valueIcon,
 } from "../value-field/index.ts";
 
 /** The kinds of values set in place, as a pill does not set them. */
@@ -750,10 +748,7 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
                 </span>
             }
         >
-            <ObjectPropertySelect
-                action={properties.object.setter(properties.name)}
-                icon={properties.object.fields[properties.name]?.icon}
-            />
+            <ObjectPropertySelect action={properties.object.setter(properties.name)} />
         </Show>
     );
 }
@@ -762,8 +757,6 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
 function ObjectPropertySelect(properties: {
     /** The action setting the property. */
     readonly action: Action;
-    /** The icon while it has no value, none for none. */
-    readonly icon: IconName | undefined;
 }): JSX.Element {
     const locale = useLocale();
 
@@ -772,7 +765,7 @@ function ObjectPropertySelect(properties: {
             size="sm"
             action={properties.action}
             placeholder={locale().render(t.context("action")`Set`)}
-            icon={properties.icon}
+            icon={properties.action.icon}
             xstyle={styles.value}
         />
     );
@@ -920,12 +913,7 @@ function ObjectCustomProperty(properties: {
     const setter = createMemo(() =>
         properties.object.propertySetter(properties.key, properties.field),
     );
-    const select = () => (
-        <ObjectPropertySelect
-            action={setter()}
-            icon={properties.field.icon ?? valueIcon(properties.field.valueType)}
-        />
-    );
+    const select = () => <ObjectPropertySelect action={setter()} />;
 
     return (
         <PropertyRow
