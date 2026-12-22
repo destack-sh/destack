@@ -22,6 +22,7 @@ import {
     ViewContext,
 } from "@destack/view/declare";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
+import { OriginCookie } from "./cookie.ts";
 import { SESSION_COOKIE } from "./origin.ts";
 import {
     SPACE_INSTALLATIONS,
@@ -235,10 +236,10 @@ test("load a revoked session's page as a visitor", async () => {
         `${opened.computer.world.universe.origin}/oauth/oauth2/authorize`,
         '"cache", "storage"',
         [
-            "destack-sign-in-<state>",
-            "destack-sign-in-<state>.1",
-            "destack-session",
-            "destack-session.1",
+            `destack-sign-in-<state>-${page.port}`,
+            `destack-sign-in-<state>-${page.port}.1`,
+            `destack-session-${page.port}`,
+            `destack-session-${page.port}.1`,
         ],
     ]);
 });
@@ -305,6 +306,7 @@ test("serve notes' origin by session", async () => {
     const image = await computer.world.distribution.image(build);
     const port = new URL(await computer.device.origin()).port;
     const origin = `http://${notesLabel(opened.address)}.space.localhost:${port}`;
+    const name = new OriginCookie(SESSION_COOKIE, new URL(origin)).name;
     const navigate = DOCUMENT;
 
     // serve the page without a cookie to an anonymous visitor, and take their telemetry
@@ -320,13 +322,13 @@ test("serve notes' origin by session", async () => {
     // refuse a launch with a forged token and a fetch with a session cookie the space did not sign
     const forgedToken = await listener.fetch(new Request(`${origin}/home?token=forged`));
     const forgedSession = await listener.fetch(
-        new Request(`${origin}/home`, { headers: { cookie: `${SESSION_COOKIE}=forged` } }),
+        new Request(`${origin}/home`, { headers: { cookie: `${name}=forged` } }),
     );
 
     // send a page load with that cookie, as an earlier universe's, to the app's address in Home
     const foreign = await listener.fetch(
         new Request(`${origin}/`, {
-            headers: { cookie: `${SESSION_COOKIE}=forged`, ...navigate },
+            headers: { cookie: `${name}=forged`, ...navigate },
         }),
     );
 
@@ -334,7 +336,7 @@ test("serve notes' origin by session", async () => {
     const framed = await listener.fetch(
         new Request(`${origin}/home`, {
             headers: {
-                cookie: `${SESSION_COOKIE}=forged`,
+                cookie: `${name}=forged`,
                 "sec-fetch-mode": "navigate",
                 "sec-fetch-dest": "iframe",
             },
@@ -420,8 +422,8 @@ test("serve notes' origin by session", async () => {
                 401,
                 "authentication required: the origin's session is invalid or expired",
             ),
-            `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
-            `${SESSION_COOKIE}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+            `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+            `${name}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
         ],
         foreign: [303, `https://${space}.destack.space/notes`],
         framed: [302, OriginPath.authorize],
@@ -437,8 +439,8 @@ test("serve notes' origin by session", async () => {
             303,
             "/",
             [
-                `destack-sign-in-${state}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
-                `destack-sign-in-${state}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+                `destack-sign-in-${state}-${port}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+                `destack-sign-in-${state}-${port}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
             ],
         ],
         page: [200, "start"],

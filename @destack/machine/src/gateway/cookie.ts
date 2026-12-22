@@ -16,10 +16,14 @@ export class OriginCookie {
     /** Whether the origin is secure: any but this computer's loopback. */
     readonly isSecure: boolean;
 
-    /** Bind a cookie's name to an origin. */
+    /**
+     * Bind a cookie's name to an origin.
+     *
+     * Browsers share a host's cookies across its ports, so a name on this computer has the port.
+     */
     constructor(name: string, url: URL) {
         this.isSecure = !HostAddress.isLoopbackName(url.hostname);
-        this.name = this.isSecure ? `${HOST_PREFIX}${name}` : name;
+        this.name = this.isSecure ? `${HOST_PREFIX}${name}` : `${name}-${url.port}`;
     }
 
     /** Read the cookie's value from a request, its chunks joined in order, absent without it. */

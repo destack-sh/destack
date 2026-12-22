@@ -16,6 +16,7 @@ import {
     ViewAddress,
     ViewContext,
 } from "@destack/view/declare";
+import { OriginCookie } from "./cookie.ts";
 import { SESSION_COOKIE } from "./origin.ts";
 import { TestViewBuild } from "./test/view.ts";
 import {
@@ -160,12 +161,15 @@ test("launch a view", async () => {
         { permission: setting.permission("read"), scope: owner.id },
         { permission: setting.permission("read"), scope: spaceId },
     ];
+    const session = new OriginCookie(SESSION_COOKIE, new URL(launched.url)).name;
     expect({
         granted: { ...granted, id: "grant" },
         url: launched.url.replace(/token=[^&]+/u, "token=…"),
         target: launched.target,
         exchanged: [exchanged.status, header(exchanged, "location"), cookie.split("=")[0]],
-        cookie: exchanged.headers.getSetCookie(),
+        cookie: exchanged.headers
+            .getSetCookie()
+            .map((line) => line.replace(/^([^=]+)=[^;]+/u, "$1=…")),
         document: document.status,
         context,
         policy,
@@ -179,12 +183,10 @@ test("launch a view", async () => {
         granted: { id: "grant", scope: owner.id, permissions },
         url: `http://${notesLabel(opened.address)}.space.localhost:${port}/?token=…`,
         target: installation.id,
-        exchanged: [303, "/", SESSION_COOKIE],
+        exchanged: [303, "/", session],
         cookie: [
-            expect.stringMatching(
-                /^destack-session=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=1209600$/u,
-            ),
-            "destack-session.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+            `${session}=…; Path=/; HttpOnly; SameSite=Lax; Max-Age=1209600`,
+            `${session}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
         ],
         document: 200,
         context: {

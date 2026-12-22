@@ -28,9 +28,14 @@ test("split long values into chunks a browser keeps", () => {
         cleared: headers.at(-1)?.[1],
         read: cookie.read(sent(headers)) === value,
     }).toEqual({
-        names: ["destack-session", "destack-session.1", "destack-session.2", "destack-session.3"],
+        names: [
+            "destack-session-4100",
+            "destack-session-4100.1",
+            "destack-session-4100.2",
+            "destack-session-4100.3",
+        ],
         isBounded: true,
-        cleared: "destack-session.3=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+        cleared: "destack-session-4100.3=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
         read: true,
     });
 });
@@ -39,10 +44,22 @@ test("read only the chunks of the latest value", () => {
     // send a short value's chunk beside a stale second chunk of a longer one
     const cookie = new OriginCookie("destack-session", LOOPBACK);
     const request = new Request(LOOPBACK.href, {
-        headers: { cookie: "destack-session=short; other=1; destack-session.2=stale" },
+        headers: { cookie: "destack-session-4100=short; other=1; destack-session-4100.2=stale" },
     });
 
     // expect the chunks up to the first missing index, and none without the first
-    const missing = new Request(LOOPBACK.href, { headers: { cookie: "destack-session.1=stale" } });
+    const missing = new Request(LOOPBACK.href, {
+        headers: { cookie: "destack-session-4100.1=stale" },
+    });
     expect([cookie.read(request), cookie.read(missing)]).toEqual(["short", undefined]);
+});
+
+test("keep each port's cookies apart", () => {
+    // write a session at one port, and read it at another of the same host
+    const other = new URL("http://tasks--home--ada.space.localhost:4260/main");
+    const headers = new OriginCookie("destack-session", LOOPBACK).write("ada", 60);
+    const read = [LOOPBACK, other].map((url) =>
+        new OriginCookie("destack-session", url).read(sent(headers)),
+    );
+    expect(read).toEqual(["ada", undefined]);
 });

@@ -25,6 +25,7 @@ import objectPackage from "@destack/object/package";
 import installationPackage from "@destack/installation/package";
 import { expect, refusal, test } from "@destack/test";
 import { ViewAddress } from "@destack/view/declare";
+import { OriginCookie } from "./cookie.ts";
 import { LINK_COOKIE } from "./origin.ts";
 import {
     MEMBER_EMAIL,
@@ -183,6 +184,7 @@ test("share articles by link and with anyone", async () => {
     // open the reader by the link as an anonymous visitor, keeping its cookie
     const listener = home.computer.computer;
     const linked = await listener.fetch(new Request(`${page.origin}/reader?link=${secret}`));
+    const name = new OriginCookie(LINK_COOKIE, new URL(page.origin)).name;
     const cookie = nth(header(linked, "set-cookie").split(";"), 0);
     const visit = (cookies: string | undefined) =>
         client(async (request) => {
@@ -249,8 +251,8 @@ test("share articles by link and with anyone", async () => {
             303,
             "/reader",
             [
-                `${LINK_COOKIE}=${secret}; Path=/; HttpOnly; SameSite=Lax`,
-                `${LINK_COOKIE}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+                `${name}=${secret}; Path=/; HttpOnly; SameSite=Lax`,
+                `${name}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
             ],
         ],
         outside: "/evil.example/reader",
