@@ -244,7 +244,7 @@ test("open the block menu from the grip", async () => {
     grip.click();
     await wait(0);
     flush();
-    const menu = document.querySelector("[data-slot=action-menu]");
+    const menu = document.querySelector("[data-slot=action-menu]:has([data-menu-item])");
     const items = [...(menu?.querySelectorAll("[data-menu-item]") ?? [])]
         .filter((item) => item.closest("[role=menu]") === menu)
         .map((item) =>

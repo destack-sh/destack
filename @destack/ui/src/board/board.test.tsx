@@ -1562,19 +1562,19 @@ test("open the menu by keyboard", () => {
     pressKeyOn(card, "F10", { shiftKey: true });
     const byKey = highlighted();
 
-    // focus the menu's search, with the first action highlighted
+    // focus the menu's first action
     expect({ byPointer, byKey }).toEqual({
-        byPointer: ["Search actions", "OpenEnter"],
-        byKey: ["Search actions", "OpenEnter"],
+        byPointer: ["menuitem", "OpenEnter"],
+        byKey: ["menuitem", "OpenEnter"],
     });
 });
 
-/** Read the focused search's label and the text of the item it highlights. */
+/** Read the focused element's role, and the text of a focused menu item. */
 function highlighted(): readonly [string | null | undefined, string | null | undefined] {
-    const search = document.activeElement;
-    const active = search?.getAttribute("aria-activedescendant") ?? "";
+    const focused = document.activeElement;
+    const role = focused?.getAttribute("role");
 
-    return [search?.getAttribute("aria-label"), document.getElementById(active)?.textContent];
+    return [role, role === "menuitem" ? focused?.textContent : null];
 }
 
 /** Press a key on an element, with modifiers. */
