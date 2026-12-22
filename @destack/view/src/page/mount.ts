@@ -8,7 +8,7 @@ import { Loading } from "../solid/loading.ts";
 import type { Localization } from "@destack/locale";
 import { DEFAULT_DISPLAY, type Display, Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
-import { type Accessor, createMemo, onCleanup, useContext, untrack } from "solid-js";
+import { type Accessor, createMemo, onCleanup, useContext } from "solid-js";
 import { Subscription } from "@destack/object/client";
 import type { schema } from "@destack/schema";
 import type { Setting } from "@destack/setting";
@@ -112,7 +112,7 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
         }
         // query the person's style on a top-level view
         else if (isPerson) {
-            const own = usePersonStyle(properties.package);
+            const own = usePersonStyle(properties.package, telemetry);
             properties.onPersonStyle?.(own);
             current = own.theme;
             display = own.display;
@@ -131,28 +131,23 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
             return true;
         });
 
-        return styled(current, display, () => isReady() && properties.children);
+        return createComponent(ThemeContext, {
+            value: current,
+            get children() {
+                return createComponent(DisplayContext, {
+                    value: display,
+                    get children() {
+                        return isReady() && properties.children;
+                    },
+                });
+            },
+        });
     };
-
-    // draw the components in the package's theme once the person's style fails, as they show the failure
     const localized = () =>
         createComponent(LocaleContext, {
             value: properties.localization,
             get children() {
-                return createComponent(Errored, {
-                    fallback: (thrown: () => unknown) => {
-                        ViewState.record(untrack(thrown), telemetry);
-
-                        return styled(
-                            () => properties.theme,
-                            () => DEFAULT_DISPLAY,
-                            () => properties.children,
-                        );
-                    },
-                    get children() {
-                        return style();
-                    },
-                });
+                return style();
             },
         });
 
@@ -185,25 +180,6 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
     });
 }
 
-/** Render components in a theme and display. */
-function styled(
-    current: Accessor<Theme>,
-    display: Accessor<Display>,
-    children: () => JSX.Element,
-): JSX.Element {
-    return createComponent(ThemeContext, {
-        value: current,
-        get children() {
-            return createComponent(DisplayContext, {
-                value: display,
-                get children() {
-                    return children();
-                },
-            });
-        },
-    });
-}
-
 /** The person settings read for every mounted view's style and palette. */
 const PERSON_SETTINGS = [
     theme.reference,
@@ -219,7 +195,7 @@ const PERSON_SETTINGS = [
 ] as const;
 
 /** Read the person's theme and display, and run their key combinations for the package. */
-function usePersonStyle(version: PackageVersion): PersonStyle {
+function usePersonStyle(version: PackageVersion, telemetry: TelemetryScope): PersonStyle {
     // follow all person style and palette settings through one shared query
     const view = useView();
     const selection = createMemo(() => {
@@ -239,15 +215,18 @@ function usePersonStyle(version: PackageVersion): PersonStyle {
         const at = { scope: selection().scope };
 
         return (async function* () {
-            const live = SettingValue.values(
-                await replica().replica,
-                PERSON_SETTINGS,
-                at,
-            ).subscribe();
+            const opening = replica().replica;
             try {
-                yield* Subscription.values(live, stopping.signal);
-            } finally {
-                await live.close();
+                const live = SettingValue.values(await opening, PERSON_SETTINGS, at).subscribe();
+                try {
+                    yield* Subscription.values(live, stopping.signal);
+                } finally {
+                    await live.close();
+                }
+            } catch (error) {
+                // take every default once the settings cannot be read
+                ViewState.record(error, telemetry);
+                yield { chain: [], values: [], device: [] };
             }
         })();
     });
