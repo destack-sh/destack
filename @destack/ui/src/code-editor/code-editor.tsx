@@ -66,7 +66,7 @@ export function CodeEditor(properties: {
 
 /** Render editable code with numbered rows, colored by a grammar. */
 export function CodeEditorContent(
-    properties: Omit<TextEditorContentProperties, "components" | "grammars"> & {
+    properties: Omit<TextEditorContentProperties, "components"> & {
         /** The grammar, undefined for plain text. */
         readonly grammar?: Grammar;
     },

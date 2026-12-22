@@ -1,4 +1,3 @@
-import { type Grammar } from "@destack/code";
 import { type TextBlock, type TextBlockNode } from "@destack/object";
 import { createMemo, createSignal, For, type JSX, omit, untrack } from "@destack/view";
 import type { ElementProperties } from "../render/index.ts";
@@ -31,8 +30,6 @@ export type TextProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | 
         readonly components?: TextComponents;
         /** Report whether an image address may load; none by default. */
         readonly allowsImage?: (source: string) => boolean;
-        /** The code grammars by language. */
-        readonly grammars?: Readonly<Record<string, Grammar>>;
         /** Handle a block value change, such as a todo's check. */
         readonly onValueChange?: (block: TextBlock, value: TextBlockNode["value"]) => void;
         /** The editing state, read-only by default. */
@@ -73,7 +70,6 @@ export function Text(properties: TextProperties): JSX.Element {
         "reveal",
         "components",
         "allowsImage",
-        "grammars",
         "onValueChange",
         "editing",
         "isOpen",
@@ -99,7 +95,6 @@ export function Text(properties: TextProperties): JSX.Element {
             blocks: { ...TEXT_BLOCKS, ...properties.components?.blocks },
         }),
         allowsImage: (source) => properties.allowsImage?.(source) ?? false,
-        grammars: () => properties.grammars ?? {},
         isStreaming: () => properties.isStreaming === true,
         reveal,
         onValueChange: () => properties.onValueChange,

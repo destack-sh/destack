@@ -1,4 +1,3 @@
-import { type Grammar } from "@destack/code";
 import { type TextBlock, type TextBlockNode } from "@destack/object";
 import { type JsonValue } from "@destack/schema";
 import { type Component, createContext, type JSX } from "@destack/view";
@@ -16,11 +15,10 @@ export const READING: TextEditing = {
     drawn: () => 0,
 };
 
-/** The context outside a text: the kit's components, no images and no grammars. */
+/** The context outside a text: the kit's components, no images. */
 const PLAIN_TEXT: TextState = {
     components: () => ({}),
     allowsImage: () => false,
-    grammars: () => ({}),
     isStreaming: () => false,
     reveal: { isWaiting: () => false, isFading: () => false, add: () => {} },
     onValueChange: () => undefined,
@@ -88,8 +86,6 @@ export interface TextState {
     readonly components: () => TextComponents;
     /** Report whether an image address may load. */
     readonly allowsImage: (source: string) => boolean;
-    /** The code grammars by language. */
-    readonly grammars: () => Readonly<Record<string, Grammar>>;
     /** Report whether the text is still streaming. */
     readonly isStreaming: () => boolean;
     /** The reveal of new text. */
