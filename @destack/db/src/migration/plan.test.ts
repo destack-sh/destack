@@ -922,6 +922,67 @@ test("convert and log rows", async () => {
     ).toEqual([["update", { id: "a" }, "normal", "high"]]);
 });
 
+/** Labels of the current release, by the name of their task. */
+const labelOne = defineTable(
+    "label",
+    {
+        id: text("id").primaryKey(),
+        taskId: text("task_id").notNull(),
+        name: text("name").notNull(),
+    },
+    {},
+    CURRENT_RELEASE,
+);
+
+/** Labels of the next release, their name required as a title. */
+const labelTwo = defineTable(
+    "label",
+    {
+        id: text("id").primaryKey(),
+        taskId: text("task_id").notNull(),
+        title: text("title").notNull(),
+    },
+    { convert: { 2: { title: Expression.column("name") } } },
+    NEXT_RELEASE,
+);
+
+/** Declare tasks whose deletion cascades into a table of labels. */
+function labeledTask(label: Table, module: typeof CURRENT_RELEASE) {
+    return defineTable(
+        "labeled_task",
+        { id: text("id").primaryKey() },
+        { dependents: [{ from: () => label, key: "taskId", where: {}, onDelete: "cascade" }] },
+        module,
+    );
+}
+
+test("rebuild a converted table another one cascades into", async () => {
+    // store two labeled tasks of the earlier release
+    const earlier = labeledTask(labelOne, CURRENT_RELEASE);
+    const later = labeledTask(labelTwo, NEXT_RELEASE);
+    const database = await open([later, labelTwo]);
+    await database.migrate([earlier, labelOne], { scope: TEST_SCOPE });
+    await database.insert(earlier).values([{ id: "a" }, { id: "b" }]);
+    await database.insert(labelOne).values([
+        { id: "1", taskId: "a", name: "Urgent" },
+        { id: "2", taskId: "b", name: "Later" },
+    ]);
+
+    // convert the labels, then delete a task
+    await database.migrate([later, labelTwo], { scope: TEST_SCOPE });
+    const converted = await database.select().from(labelTwo).orderBy(labelTwo.id);
+    await database.delete(later).where(eq(later.id, "a"));
+
+    // expect the labels converted, and those of the task gone
+    expect([converted, await database.select().from(labelTwo)]).toEqual([
+        [
+            { id: "1", taskId: "a", title: "Urgent" },
+            { id: "2", taskId: "b", title: "Later" },
+        ],
+        [{ id: "2", taskId: "b", title: "Later" }],
+    ]);
+});
+
 test("convert JSON columns", async () => {
     // store a workload of the earlier release
     const database = await open([workloadTwo]);

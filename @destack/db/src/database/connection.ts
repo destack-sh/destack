@@ -1666,5 +1666,14 @@ function triggerLogs(
 
 /** Plan nothing in a dialect, as a stamped or copied migration does. */
 function emptyPlan(dialect: Dialect): TablePlan {
-    return { steps: [], dialect, before: [], after: [], restored: [], state: [], dropped: [] };
+    return {
+        steps: [],
+        dialect,
+        before: [],
+        after: [],
+        released: [],
+        restored: [],
+        state: [],
+        dropped: [],
+    };
 }

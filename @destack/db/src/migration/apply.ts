@@ -142,6 +142,7 @@ async function applySteps(
                 ...plan.steps
                     .filter((each) => each.phase === "rows")
                     .flatMap((step) => step.statements),
+                ...plan.released,
                 ...plan.steps
                     .filter((each) => each.phase === "contract")
                     .flatMap((step) => step.statements),

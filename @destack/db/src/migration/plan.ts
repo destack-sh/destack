@@ -67,7 +67,9 @@ export interface TablePlan extends Plan<TableStep> {
     readonly before: readonly string[];
     /** Create the log and state tables and install triggers after the steps. */
     readonly after: readonly string[];
-    /** Install again the triggers of the tables the contract rebuilds. */
+    /** Remove the triggers on or into the tables the contract rebuilds, before it does. */
+    readonly released: readonly string[];
+    /** Install the removed triggers again once the tables are rebuilt. */
     readonly restored: readonly string[];
     /** The state recorded once the plan applied. */
     readonly state: readonly TableState[];
@@ -229,7 +231,7 @@ export function planTables(input: PlanInput): TablePlan {
         installedTriggers,
     );
 
-    // install the triggers of the tables the contract rebuilds again, as a rebuild drops them
+    // find the tables whose triggers sit on or write a table the contract rebuilds
     const contracted = new Set(
         steps.flatMap((each) =>
             each.phase === "contract" && each.rebuild !== undefined
@@ -237,11 +239,19 @@ export function planTables(input: PlanInput): TablePlan {
                 : [],
         ),
     );
-    const restored = [...declared, ...followed]
-        .filter((state) => contracted.has(state.table.name))
-        .flatMap((state) =>
-            installedTriggers.flatMap((set) => set.install(state, dialect, input.namespace)),
-        );
+    const triggering = [...declared, ...followed].filter((state) =>
+        [state.table.name, ...installedTriggers.flatMap((set) => set.tables(state))].some((name) =>
+            contracted.has(name),
+        ),
+    );
+
+    // take their triggers off for the rebuild, as SQLite renames no table while a trigger refers to a dropped one
+    const released = triggering.flatMap((state) =>
+        installedTriggers.flatMap((set) => set.remove(state, dialect)),
+    );
+    const restored = triggering.flatMap((state) =>
+        installedTriggers.flatMap((set) => set.install(state, dialect, input.namespace)),
+    );
 
     // list the steps in the order the phases run them
     const ordered = steps.toSorted(
@@ -252,6 +262,7 @@ export function planTables(input: PlanInput): TablePlan {
         dialect,
         steps: ordered,
         ...triggers,
+        released,
         restored,
         state: declared,
         dropped: dropped.ordered,
