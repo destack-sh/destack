@@ -398,6 +398,29 @@ test("remove an embed that opens the text, the caret staying in the text after i
     });
 });
 
+test("link a typed address", () => {
+    // type an address before a space, one with a full stop before Enter, and one in code
+    const { state } = edit();
+    state.write("See https://destack.sh/a_b");
+    state.write(" ");
+    state.write("or (http://destack.app).");
+    state.split();
+    state.turn({ type: "codeBlock", value: { language: null } });
+    state.write("https://destack.sh");
+    state.write(" ");
+
+    expect(state.current().map(({ spans }) => spans)).toEqual([
+        [
+            { text: "See " },
+            { text: "https://destack.sh/a_b", marks: { link: { href: "https://destack.sh/a_b" } } },
+            { text: " or (" },
+            { text: "http://destack.app", marks: { link: { href: "http://destack.app" } } },
+            { text: ")." },
+        ],
+        [{ text: "https://destack.sh " }],
+    ]);
+});
+
 test("write and paste into a column from its own line", () => {
     // place two columns, then write at the first one's line and paste at the second one's
     const { state } = edit();

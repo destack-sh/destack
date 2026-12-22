@@ -39,6 +39,9 @@ const ENCLOSED: readonly { readonly pattern: RegExp; readonly type: TextMarkType
 /** Inline TeX between dollar signs, closed by the one just typed. */
 const ENCLOSED_MATH = /(?:^|[\s(])(\$([^$\s](?:[^$]*[^$\s])?)\$)$/u;
 
+/** A web address typed up to the caret, apart from the punctuation after it. */
+const TYPED_ADDRESS = /(?:^|[\s(])(https?:\/\/[^\s/]\S*?)[.,;:!?'")\]]*$/u;
+
 /** The types of lines that only lay out the lines nested in them side by side. */
 const LAYOUT: ReadonlySet<string> = new Set(["columns", "column"]);
 
@@ -600,6 +603,9 @@ export class TextState {
                 const stored = this.#stored;
                 const end = from + characters.length;
                 this.#change({ from, to, insert: characters });
+                if (characters === " ") {
+                    this.#linkTyped(from);
+                }
                 for (const [name, isOn] of stored) {
                     const type = this.schema.markType(name);
                     if (this.isMarked(name, from, end) !== isOn) {
@@ -651,6 +657,7 @@ export class TextState {
             // read the line and its nested blocks
             this.#materialize();
             const from = this.from();
+            this.#linkTyped(from);
             const index = this.lineIndex(from);
             const lines = this.current();
             const line = nth(lines, index);
@@ -1321,6 +1328,27 @@ export class TextState {
         this.#mark(start, start + inner.length, type, true);
         this.select(start + inner.length);
         this.#stored = new Map([[type.name, false]]);
+    }
+
+    /** Link the address typed up to an offset, except in code or where it is linked already. */
+    #linkTyped(offset: number): void {
+        // read the address before the offset
+        const line = this.lineAt(offset);
+        const written = this.characters(this.start(line), offset);
+        const href = TYPED_ADDRESS.exec(written)?.[1];
+        if (href === undefined || !URL.canParse(href) || this.contentOf(line) === "code") {
+            return;
+        }
+
+        // link it where the text takes links
+        const from = this.start(line) + written.lastIndexOf(href);
+        const to = from + href.length;
+        const isTaken = [TextType.link.name, TextType.code.name].some((name) =>
+            this.isMarked(name, from, to),
+        );
+        if (!isTaken && this.#offered.has(TextType.link.name)) {
+            this.#mark(from, to, TextType.link, { href });
+        }
     }
 
     /** Link the selected text, or write the address as a link. */
