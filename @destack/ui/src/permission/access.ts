@@ -81,7 +81,7 @@ export class AppAccess {
         return includes(type, namesOf(this.#given(type)), name);
     }
 
-    /** Report whether a type's permission waits for a manager's approval at each use. */
+    /** Report whether a type's permission waits for a manager's approval. */
     isOnApproval(type: ObjectType, name: string): boolean {
         const atOnce = this.#given(type).filter(({ mode }) => mode !== "approval");
 
