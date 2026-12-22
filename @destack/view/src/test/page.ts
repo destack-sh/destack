@@ -24,7 +24,12 @@ import {
 import { TEST_GLOBAL } from "../scenario/page/screen.ts";
 import { ScenarioAddress } from "../scenario/page/address.ts";
 import { MachineRequest, MachineResponse } from "../scenario/page/machine.ts";
-import { type ActionMode, type ScreenTime, TIME_PARAMETER } from "../scenario/page/page.ts";
+import {
+    type ActionMode,
+    IDLE_PARAMETER,
+    type ScreenTime,
+    TIME_PARAMETER,
+} from "../scenario/page/page.ts";
 import { MemorySpace } from "../scenario/page/memory.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
@@ -910,6 +915,7 @@ class ScenarioTab {
             if (tab.load === undefined) {
                 const url = new URL(OriginPath.scenario, host.origin);
                 url.searchParams.set(TIME_PARAMETER, "paused");
+                url.searchParams.set(IDLE_PARAMETER, "1");
                 const loaded = await tab.page.goto(url.href, { timeout: LOAD_TIME });
                 await tab.page.waitForFunction((global) => {
                     const parts: unknown = Reflect.get(globalThis, global);

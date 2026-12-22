@@ -42,6 +42,9 @@ import { LOG_PARAMETER } from "../../declare/context.ts";
 /** The parameter of a page's address with how its time passes, paused when absent. */
 export const TIME_PARAMETER = "time";
 
+/** The parameter that loads the scenario page without mounting an initial scenario. */
+export const IDLE_PARAMETER = "idle";
+
 /** How a page's time passes: paused for a world's clock to drive it, or as it does for a person. */
 export const ScreenTime = schema.enum(["paused", "real"]);
 /** How a page's time passes. */
@@ -619,11 +622,13 @@ export class ScenarioPage {
         // expose the page to the driver
         TestGlobal.expose("page", page);
 
-        // open the address's scenario, telling a framing page when it cannot
-        await page.#open(url, space).catch((error: unknown) => {
-            space?.fail(error);
-            throw error;
-        });
+        // open the address's scenario unless loaded idle for listing plans
+        if (!url.searchParams.has(IDLE_PARAMETER)) {
+            await page.#open(url, space).catch((error: unknown) => {
+                space?.fail(error);
+                throw error;
+            });
+        }
     }
 
     /** Open the scenario its address shows. */
