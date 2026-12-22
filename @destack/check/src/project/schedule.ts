@@ -264,7 +264,7 @@ export class Schedule {
             ),
         );
         const distributionTarget = Math.max(
-            TARGET_SCENARIO_MILLISECONDS * 2,
+            TARGET_SCENARIO_MILLISECONDS,
             Math.ceil(distributionTotal / MAX_DISTRIBUTION_RUNNERS),
         );
         const distributionItems: TierItem[] = distributionEntries.flatMap((entry) =>
@@ -311,7 +311,7 @@ export class Schedule {
             distribution: packTests(
                 "test.scenario",
                 distributionItems,
-                TARGET_SCENARIO_MILLISECONDS * 2,
+                TARGET_SCENARIO_MILLISECONDS,
                 MAX_DISTRIBUTION_RUNNERS,
             ),
             browser: packTests(
