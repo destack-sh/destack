@@ -51,8 +51,8 @@ const CELL = "tableCell";
 /** A typed fence of a code block, with its language if any. */
 const FENCE = /^```\S*$/u;
 
-/** Code that ends in two empty rows, after which Enter leaves it. */
-const LEAVING = /[^\n]\n\n$/u;
+/** Two empty rows at the end of code, indented or not, after which Enter leaves it. */
+const LEAVING = /(?<=[^\s][\t ]*)\n[\t ]*\n[\t ]*$/u;
 
 /** A task box typed at a line's start, `[] `, `[ ] ` or `[x] `, as rich text editors take it. */
 const TASK_BOX = /^\[( |x)?\] $/u;
@@ -662,7 +662,10 @@ export class TextState {
             const lines = this.current();
             const line = nth(lines, index);
             const isEmpty = this.start(line) === this.end(index) && this.to() === from;
-            const hasBlocks = (lines[index + 1]?.depth ?? -1) > line.depth;
+            const below = lines[index + 1]?.depth ?? -1;
+            const isOpening = below > line.depth || isToggle(line);
+            const above = lines.findLast((each, at) => at < index && each.depth < line.depth);
+            const isLastInside = above !== undefined && isToggle(above) && below < line.depth;
             const content = this.contentOf(line);
             const next = this.schema.block(line.type)?.next ?? null;
 
@@ -680,13 +683,14 @@ export class TextState {
             }
             // leave code after two empty rows, dropping them
             else if (content === "code" && isAtEnd && LEAVING.test(written)) {
-                this.#change({ from: from - 2, to: from, insert: "" });
+                const { index: kept } = present(LEAVING.exec(written), "the empty rows");
+                this.#change({ from: this.start(line) + kept, to: from, insert: "" });
                 this.openBelow(index);
             } else if (content === "code") {
                 this.#breakCode();
             }
-            // move an empty nested item out a level
-            else if (isEmpty && next !== null && line.depth > 0) {
+            // move an empty nested item, or a toggle's empty last line, out a level
+            else if (isEmpty && line.depth > 0 && (next !== null || isLastInside)) {
                 this.indent(-1);
             }
             // turn an empty line into a paragraph
@@ -717,10 +721,10 @@ export class TextState {
             else {
                 const node =
                     next === null ? PARAGRAPH : { type: line.type, value: continued(line, next) };
-                const depth = hasBlocks ? Math.min(line.depth + 1, TEXT_DEPTH) : line.depth;
+                const depth = isOpening ? Math.min(line.depth + 1, TEXT_DEPTH) : line.depth;
                 this.#change({ from, to: this.to(), insert: { ...node, depth } });
                 this.select(from + 1);
-                if (hasBlocks) {
+                if (isOpening) {
                     opened = line;
                 }
             }
@@ -1728,6 +1732,14 @@ export class TextState {
 
         return build(0, 0).blocks;
     }
+}
+
+/** Report whether a line folds its nested blocks: a toggle, or a heading that toggles. */
+function isToggle(line: TextLine): boolean {
+    return (
+        line.type === "toggle" ||
+        (line.type === "heading" && TextValue.heading.parse(line.value).isToggle)
+    );
 }
 
 /** Read the value of the line Enter starts after a line, with next's fields reset. */

@@ -421,6 +421,30 @@ test("link a typed address", () => {
     ]);
 });
 
+test("write into a new toggle and leave it", () => {
+    // give a toggle a title and two lines inside, then leave it with Enter on an empty line
+    const { state } = edit();
+    state.turn({ type: "toggle", value: null });
+    state.write("Packing");
+    const opened = state.split()?.type;
+    state.write("Tent");
+    state.split();
+    state.write("Stove");
+    state.split();
+    state.split();
+    state.write("Route");
+
+    expect({ opened, lines: read(state).lines }).toEqual({
+        opened: "toggle",
+        lines: [
+            { type: "toggle", value: null, depth: 0, text: "Packing" },
+            { type: "paragraph", value: null, depth: 1, text: "Tent" },
+            { type: "paragraph", value: null, depth: 1, text: "Stove" },
+            { type: "paragraph", value: null, depth: 0, text: "Route" },
+        ],
+    });
+});
+
 test("write and paste into a column from its own line", () => {
     // place two columns, then write at the first one's line and paste at the second one's
     const { state } = edit();
@@ -444,6 +468,23 @@ test("write and paste into a column from its own line", () => {
         { type: "column", value: null, depth: 1, text: "" },
         { type: "paragraph", value: null, depth: 2, text: "Stove" },
     ]);
+});
+
+test("quote by a sign and a space, and leave indented code", () => {
+    // type a quote, then code whose last rows are only indented
+    const { state } = edit();
+    for (const character of "> Go") {
+        state.write(character);
+    }
+    state.split();
+    state.turn({ type: "codeBlock", value: { language: null } });
+    state.write("if (a)\n    b();");
+    state.split();
+    state.split();
+    state.split();
+    state.write("After");
+
+    expect(outline(state)).toEqual(["quote Go", "codeBlock if (a)\n    b();", "paragraph After"]);
 });
 
 test("mark and unmark blocks around code", () => {
