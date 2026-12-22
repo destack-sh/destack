@@ -591,7 +591,42 @@ test("bring back offscreen bars", () => {
     container.querySelector<HTMLElement>("[data-slot=timeline-bar-outside]")?.click();
     flush();
 
-    expect({ before, after: chips() }).toEqual({ before: [["start", "Design"]], after: [] });
+    expect({ before, after: chips() }).toEqual({ before: [["start", ""]], after: [] });
+});
+
+test("mark no unit finer than edges snap to", () => {
+    // zoom two days in as far as they go, snapping to days
+    measureElements();
+    const windows: TimeScale[] = [];
+    const { container } = render(() => (
+        <Plan
+            items={PLAN}
+            timeZone="UTC"
+            snap="day"
+            defaultWindow={{ start: 0, end: 2 * DAY_MS }}
+            onWindowChange={(window) => windows.push(window)}
+        />
+    ));
+    const marks = () =>
+        [...container.querySelectorAll("[data-slot=timeline-axis-mark]")].map(
+            (mark) => mark.textContent,
+        );
+    const opened = marks();
+
+    // pinch at the left edge, setting what the test DOM's constructor drops
+    for (let pinches = 0; pinches < 5; pinches += 1) {
+        const pinch = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 });
+        Object.defineProperty(pinch, "ctrlKey", { value: true });
+        Object.defineProperty(pinch, "clientX", { value: 0 });
+        container.querySelector("[data-slot=timeline-body]")?.dispatchEvent(pinch);
+        flush();
+    }
+
+    expect({ opened, last: windows.at(-1), zoomed: marks() }).toEqual({
+        opened: ["1", "2", "3"],
+        last: { start: 0, end: DAY_MS },
+        zoomed: ["1", "2"],
+    });
 });
 
 test("move and stretch by pointer", () => {
@@ -1473,8 +1508,8 @@ test("skip non-working days", () => {
             [0, 50],
             [50, 50],
         ],
-        // marks every six hours at two working days per track, the weekend's folded into Monday's
-        marks: ["12 AM", "6 AM", "12 PM", "6 PM", "12 AM", "6 AM", "12 PM", "6 PM", "12 AM"],
+        // mark the days edges snap to, the weekend's folded into Monday's
+        marks: ["6", "9", "10"],
         shaded: 0,
         moved: [[monday, monday + DAY_MS]],
         inside: [-100, 100],

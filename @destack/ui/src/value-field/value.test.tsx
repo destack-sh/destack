@@ -6,6 +6,7 @@ import {
     field,
     Glyph,
     Icon,
+    numbered,
     tagging,
     type ValueType,
 } from "@destack/object";
@@ -126,4 +127,28 @@ test("draw an object's tags", () => {
         ["PolicyDraft", 2],
         ["–", 0],
     ]);
+});
+
+/** A bill, whose number reads after a prefix. */
+const bill = defineObject(
+    {
+        name: "bill",
+        plural: "bills",
+        title: t`${plural(argument("count"), { one: "bill", other: "bills" })}`,
+        scope: [principal.space],
+        fields: {},
+        traits: [numbered({ prefix: "#" })],
+    },
+    (method) => ({ create: method.create() }),
+);
+
+test("draw a number as the identifier people use", () => {
+    // draw a numbered bill, then one waiting for its number
+    const drawn = [{ number: 1042 }, { number: null }].map(
+        (row) =>
+            render(() => <ObjectFieldValue object={bill} row={row} name="number" properties={{}} />)
+                .container.textContent,
+    );
+
+    expect(drawn).toEqual(["#1042", "–"]);
 });

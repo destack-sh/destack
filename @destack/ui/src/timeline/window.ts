@@ -202,7 +202,10 @@ export class TimelineWindow {
         // keep the instant at the share where it is, in the track's time
         const calendar = this.calendar();
         const pivot = this.instant(around);
-        const length = Math.max(LEAST_LENGTH, Math.round(this.#length() / factor));
+        const { snap } = this.#options;
+        const least =
+            snap === undefined || snap === false ? LEAST_LENGTH : TimeScale.unitLength(snap);
+        const length = Math.max(least, Math.round(this.#length() / factor));
         const start = calendar.add(pivot, Math.round(-around * length));
         this.#showFrom(calendar.add(start, Math.round(share * length)), length);
     }

@@ -85,7 +85,7 @@ export interface TimelineOptions {
     readonly onLinkDelete?: (link: ScheduleLink) => void;
     /** Handle the person opening a dependency, with Enter or a double click, such as to edit it. */
     readonly onLinkAction?: (link: ScheduleLink) => void;
-    /** What a moved edge snaps to: a unit's boundaries, nothing, or the axis's marks by default. */
+    /** What edges snap to: a unit, the finest the axis marks, nothing, or its marks by default. */
     readonly snap?: TickUnit | false;
     /** Whether the track leaves out non-working days, so a week of work runs edge to edge. */
     readonly hideNonWorking?: boolean;
@@ -350,6 +350,13 @@ export class TimelineState {
         const widths = [this.labelWidth(), ...this.columns()];
 
         return widths.length === 1 ? this.labelWidth() : `calc(${widths.join(" + ")})`;
+    }
+
+    /** Read where the labels and each column beside the tracks end. */
+    columnEnds(): string[] {
+        const widths = [this.labelWidth(), ...this.columns()];
+
+        return widths.map((_, index) => `calc(${widths.slice(0, index + 1).join(" + ")})`);
     }
 
     /** Read the grid columns of the header and each row: labels, columns and the track. */

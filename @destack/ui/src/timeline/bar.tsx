@@ -676,7 +676,10 @@ function Outside(): JSX.Element {
                         side() === "start" ? styles.outsideStart : styles.outsideEnd,
                     )}
                 >
-                    <OutsideLabel side={side()} label={item().label} />
+                    <OutsideLabel
+                        side={side()}
+                        label={node().item.key === key ? undefined : item().label}
+                    />
                 </button>
             )}
         </Show>
@@ -687,8 +690,8 @@ function Outside(): JSX.Element {
 function OutsideLabel(properties: {
     /** The side the bar lies past. */
     readonly side: "start" | "end";
-    /** The label of the bar's item. */
-    readonly label: string;
+    /** The label of the bar's item, none where its row says it. */
+    readonly label: string | undefined;
 }): JSX.Element {
     // point along the reading direction
     const locale = useLocale();
@@ -699,7 +702,9 @@ function OutsideLabel(properties: {
             <Show when={properties.side === "start"}>
                 <Icon icon={isRightToLeft() ? "chevron-right" : "chevron-left"} />
             </Show>
-            <span {...style.attrs(styles.outsideLabel)}>{properties.label}</span>
+            <Show when={properties.label}>
+                {(label) => <span {...style.attrs(styles.outsideLabel)}>{label()}</span>}
+            </Show>
             <Show when={properties.side === "end"}>
                 <Icon icon={isRightToLeft() ? "chevron-left" : "chevron-right"} />
             </Show>

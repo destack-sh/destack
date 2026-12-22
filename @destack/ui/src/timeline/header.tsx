@@ -118,6 +118,10 @@ const styles = style.create({
         borderRadius: radius.full,
         textAlign: "center",
     },
+    // leave the line at the start to the divider beside it
+    first: {
+        borderInlineStartColor: "transparent",
+    },
     tick: {
         position: "absolute",
         insetBlock: 0,
@@ -406,6 +410,7 @@ export function TimelineAxis(properties: TimelinePartProperties): JSX.Element {
                                                 {...style.attrs(
                                                     text.xs,
                                                     styles.period,
+                                                    share(period().start) <= 0 && styles.first,
                                                     places.span(
                                                         share(period().start),
                                                         share(period().end) - share(period().start),
@@ -431,6 +436,7 @@ export function TimelineAxis(properties: TimelinePartProperties): JSX.Element {
                                             {...style.attrs(
                                                 text.xs,
                                                 styles.tick,
+                                                share(tick().at) <= 0 && styles.first,
                                                 places.at(share(tick().at)),
                                             )}
                                         >

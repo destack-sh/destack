@@ -232,7 +232,7 @@ export interface DateScaleOptions {
     readonly calendar: () => WorkCalendar;
     /** Read the current time, unknown until the view is mounted. */
     readonly now: () => number | undefined;
-    /** Read the unit things land on, the marks while undefined. */
+    /** Read the unit things land on, which no mark is finer than, the marks while undefined. */
     readonly unit: () => TickUnit | undefined;
 }
 
@@ -257,17 +257,28 @@ export class DateScale implements TimelineScale {
         return { range: view.range, width: (view.width * (end - start)) / length };
     }
 
+    /** Count the marks a view takes at most, none finer than the unit things land on. */
+    #most({ range }: TimelineView): number {
+        const unit = this.#options.unit();
+
+        return unit === undefined
+            ? Infinity
+            : Math.ceil((range.end - range.start) / TimeScale.unitLength(unit));
+    }
+
     /** Read the marks of a view before their labels. */
     #marks(view: TimelineView): readonly Tick[] {
         // mark times densely with short labels under periods, else sparsely with long ones
         const zone = this.#options.timeZone();
         const { week } = this.#locale();
-        const dense = TimeScale.ticks(view.range, markCountOf(this.#whole(view), week), zone, week);
+        const most = this.#most(view);
+        const count = Math.min(most, markCountOf(this.#whole(view), week));
+        const dense = TimeScale.ticks(view.range, count, zone, week);
         const [first] = dense;
         const ticks =
             first !== undefined && TimeScale.periodOf(first.unit) !== undefined
                 ? dense
-                : TimeScale.ticks(view.range, wideCountOf(view), zone, week);
+                : TimeScale.ticks(view.range, Math.min(most, wideCountOf(view)), zone, week);
 
         // leave out a mark the next one draws over, as days hidden before a Monday
         const calendar = this.#options.calendar();
@@ -294,11 +305,13 @@ export class DateScale implements TimelineScale {
         }));
     }
 
-    /** Write a time with its date. */
+    /** Write a time with its date, the date alone where things land on days or longer units. */
     label(at: number): string {
+        const unit = this.#options.unit();
+
         return this.#locale().date(at, {
             dateStyle: "medium",
-            timeStyle: "short",
+            ...(unit === undefined || DAY_UNITS.has(unit) ? { timeStyle: "short" } : {}),
             timeZone: this.#options.timeZone(),
         });
     }

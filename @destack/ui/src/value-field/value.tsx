@@ -2,6 +2,7 @@ import {
     ActionInput,
     Choice,
     type Field,
+    ObjectAppearance,
     ObjectFile,
     type ObjectType,
     tagging,
@@ -118,7 +119,7 @@ export function ObjectFieldValue(properties: ObjectFieldValueProperties): JSX.El
     );
 }
 
-/** Render the value of a field the type declares or people add. */
+/** Render the value of a field the type declares or people add, a number as its identifier. */
 function DeclaredValue(properties: ObjectFieldValueProperties): JSX.Element {
     // read the page's relations for a value rollup alone
     const rollup = untrack(() => properties.object.fields[properties.name]?.valueRollup);
@@ -128,7 +129,18 @@ function DeclaredValue(properties: ObjectFieldValueProperties): JSX.Element {
             ? properties.object.valueType(properties.name, properties.properties)
             : relations().valueType(properties.object, properties.name, properties.properties);
 
-    return <Value type={type()} value={properties.object.value(properties.row, properties.name)} />;
+    // read the identifier of a number people use one for, such as TRK-214
+    const value = () => properties.object.value(properties.row, properties.name);
+    const isIdentifier = () =>
+        properties.name === "number" && properties.object.isIdentified && value() !== undefined;
+
+    return (
+        <Show when={isIdentifier()} fallback={<Value type={type()} value={value()} />}>
+            <span {...style.attrs(styles.number)}>
+                {ObjectAppearance.identifier(properties.object, properties.row)}
+            </span>
+        </Show>
+    );
 }
 
 /** Draw a value by its type, in a reader's locale. */

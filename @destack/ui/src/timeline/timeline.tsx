@@ -60,8 +60,10 @@ const styles = style.create({
         overflowY: "auto",
         overflowX: "hidden",
     },
+    // fill the body under a few rows, so the grid reaches its end
     rows: {
         position: "relative",
+        minHeight: "100%",
     },
     probe: {
         display: "grid",

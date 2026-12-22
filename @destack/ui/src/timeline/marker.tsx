@@ -33,6 +33,15 @@ const styles = style.create({
         opacity: 0.5,
         pointerEvents: "none",
     },
+    // continue the header's, inside the column it ends
+    divider: {
+        position: "absolute",
+        insetBlock: 0,
+        width: stroke.border,
+        marginInlineStart: `calc(-1 * ${stroke.border})`,
+        backgroundColor: color.border,
+        pointerEvents: "none",
+    },
     marker: {
         forcedColorAdjust: "none",
         position: "absolute",
@@ -96,6 +105,9 @@ export function TimelineGrid(properties: TimelinePartProperties): JSX.Element {
     // shade the days off and line the marks, on a layer over the rows
     const timeline = useTimeline();
     const share = (at: number) => timeline.window.share(at);
+
+    // leave the mark at the start to the divider beside it
+    const ticks = () => timeline.window.ticks().filter((tick) => share(tick.at) > 0);
     const rest = omit(properties, "children");
 
     return renderElement("div", "timeline-grid", rest, styles.grid, {
@@ -119,7 +131,7 @@ export function TimelineGrid(properties: TimelinePartProperties): JSX.Element {
                             />
                         )}
                     </For>
-                    <For each={timeline.window.ticks()} keyed={(tick) => tick.at}>
+                    <For each={ticks()} keyed={(tick) => tick.at}>
                         {(tick) => (
                             <span
                                 data-slot="timeline-grid-line"
@@ -128,6 +140,15 @@ export function TimelineGrid(properties: TimelinePartProperties): JSX.Element {
                                     styles.line,
                                     places.mark(timeline.labelArea(), share(tick().at)),
                                 )}
+                            />
+                        )}
+                    </For>
+                    <For each={timeline.columnEnds()}>
+                        {(end) => (
+                            <span
+                                data-slot="timeline-divider"
+                                aria-hidden="true"
+                                {...style.attrs(styles.divider, places.after(end))}
                             />
                         )}
                     </For>

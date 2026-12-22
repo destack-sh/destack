@@ -24,7 +24,6 @@ import {
     useLocale,
     useSelection,
 } from "@destack/view";
-import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { ActionBar, ActionBarClear, ActionBarCount, ActionBarMenu } from "../action/index.ts";
 import * as board from "../board/index.ts";
 import {
@@ -84,9 +83,11 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "../table
 import {
     Timeline,
     TimelineAxis,
+    TimelineBar,
+    TimelineBarCard,
+    TimelineBarHandle,
+    TimelineBarList,
     TimelineBody,
-    TimelineCell,
-    TimelineColumn,
     TimelineCorner,
     TimelineGrid,
     TimelineHeader,
@@ -114,8 +115,11 @@ const ENTRY_HEIGHT = 36;
 /** The length of an event placed by a single time, an hour as calendars create one by default. */
 const HOUR = 60 * 60 * 1000;
 
-/** The pixels of a value's column beside a timeline's bars, a short value such as a status. */
-const VALUE_COLUMN = 128;
+/** The days a timeline of whole days opens on before today, enough to show what just passed. */
+const DAYS_BEFORE = 3;
+
+/** The days it opens on from today on, which make two weeks with those before. */
+const DAYS_AFTER = 11;
 
 /** The styles of a layout's displays. */
 const styles = style.create({
@@ -182,6 +186,11 @@ const styles = style.create({
         flexWrap: "wrap",
         alignItems: "center",
         gap: space[2],
+        color: color.mutedForeground,
+    },
+    identifier: {
+        flexShrink: 0,
+        marginInlineEnd: space[1],
         color: color.mutedForeground,
     },
     title: {
@@ -1084,7 +1093,7 @@ export function ObjectLayoutTimeline(): JSX.Element {
     );
 }
 
-/** Render a bar per object over its period, reporting the time shown to the query. */
+/** Render a bar per object over its period, beside its identifier and title. */
 function ObjectLayoutTimelineBars(): JSX.Element {
     // place each object over its period, without those missing a start or an end
     const display = useDisplay();
@@ -1118,31 +1127,32 @@ function ObjectLayoutTimelineBars(): JSX.Element {
     );
     const { rowOf, reference } = display;
 
-    // measure the timeline and its labels' column
-    const [frame, setFrame] = createSignal<HTMLElement | undefined>(undefined, {
-        ownedWrite: true,
-    });
-    const [corner, setCorner] = createSignal<HTMLElement | undefined>(undefined, {
-        ownedWrite: true,
-    });
-    const frameSize = createElementSize(frame);
-    const cornerSize = createElementSize(corner);
+    // open whole days on two weeks around today
+    const daily = () => {
+        // read midnights in the reader's zone
+        const { now, timeZone } = moment();
+        const today = TimeZone.date(timeZone, now);
+        const midnight = (days: number) =>
+            TimeZone.instant(timeZone, PlainDate.add(today, { days }), "00:00");
 
-    // show the values that fit beside the labels, leaving half the width to the bars
-    const fields = createMemo(() => {
-        const room = (frameSize.width ?? 0) / 2 - (cornerSize.width ?? 0);
+        return {
+            snap: "day" as const,
+            defaultWindow: { start: midnight(-DAYS_BEFORE), end: midnight(DAYS_AFTER) },
+        };
+    };
 
-        return query.fields().slice(0, Math.max(0, Math.floor(room / VALUE_COLUMN)));
-    });
+    // resize the bars of objects with an end of their own
+    const isResizable = timed.field !== undefined || timed.inputs.length > 1;
 
     // move or resize each changed bar by one update of its start and end, where one takes both
     const actions = useActions();
+    let element: HTMLDivElement | undefined;
     const update = object.updater(timed.inputs);
     const onItemsChange = (action: Action) => (changed: readonly TimelineItem[]) => {
         for (const item of changed) {
             const start = present(item.start, `the start of '${item.key}'`);
             const end = present(item.end, `the end of '${item.key}'`);
-            actions.start(action, frame() ?? null, {
+            actions.start(action, element ?? null, {
                 ...action.on([reference(item.key)]),
                 ...timed.values(rowOf(item.key), { start, end }, moment()),
             });
@@ -1151,29 +1161,20 @@ function ObjectLayoutTimelineBars(): JSX.Element {
 
     return (
         <Timeline
-            ref={setFrame}
+            ref={(each: HTMLDivElement) => (element = each)}
             items={items()}
+            {...(timed.isDaily ? daily() : {})}
             {...(update === undefined ? {} : { onItemsChange: onItemsChange(update) })}
             aria-label={locale().render(query.layout().title)}
             reference={reference}
             onAction={(key) => navigation.open(object.page(rowOf(key)), "here")}
-            onWindowChange={(window) => query.setWindow(window)}
             xstyle={styles.timeline}
         >
             {/* Columns */}
             <TimelineHeader>
-                <TimelineCorner ref={setCorner}>
+                <TimelineCorner>
                     {locale().capitalize(locale().render(object.declared.title, { count: 1 }))}
                 </TimelineCorner>
-
-                {/* Values with room */}
-                <For each={fields()}>
-                    {(name) => (
-                        <TimelineColumn width={`${String(VALUE_COLUMN)}px`}>
-                            <ObjectFieldLabel object={object} name={name} />
-                        </TimelineColumn>
-                    )}
-                </For>
                 <TimelineAxis />
             </TimelineHeader>
 
@@ -1184,20 +1185,35 @@ function ObjectLayoutTimelineBars(): JSX.Element {
                 <TimelineRowList>
                     {(node) => (
                         <TimelineRow>
-                            <TimelineRowLabel />
-                            <For each={fields()}>
-                                {(name) => (
-                                    <TimelineCell>
+                            {/* Identifier and title */}
+                            <TimelineRowLabel>
+                                <Show when={object.isIdentified}>
+                                    <span {...style.attrs(styles.identifier)}>
                                         <ObjectFieldValue
                                             object={object}
                                             row={rowOf(node().item.key)}
-                                            name={name}
+                                            name="number"
                                             properties={query.catalog.properties()}
                                         />
-                                    </TimelineCell>
-                                )}
-                            </For>
-                            <TimelineTrack />
+                                    </span>
+                                </Show>
+                                <span {...style.attrs(styles.title)}>{node().item.label}</span>
+                            </TimelineRowLabel>
+
+                            {/* Bar, whose row says its title */}
+                            <TimelineTrack>
+                                <TimelineBarList>
+                                    {() => (
+                                        <TimelineBar variant="line">
+                                            <TimelineBarCard />
+                                            <Show when={isResizable}>
+                                                <TimelineBarHandle edge="start" />
+                                                <TimelineBarHandle edge="end" />
+                                            </Show>
+                                        </TimelineBar>
+                                    )}
+                                </TimelineBarList>
+                            </TimelineTrack>
                         </TimelineRow>
                     )}
                 </TimelineRowList>
