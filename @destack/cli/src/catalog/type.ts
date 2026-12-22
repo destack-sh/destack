@@ -401,9 +401,21 @@ export class DiscoveryType {
         return objectCommand(this);
     }
 
-    /** Build the command that lists its rows, once or live. */
+    /** Build the command that lists its rows, an identifier or a key leading to one object. */
     list(): CommandBody {
-        return listCommand(this);
+        // lead every value to an object where people cannot search
+        const command = { ...this.command(), ...listCommand(this) };
+        const { target } = command;
+        if (target === undefined || this.type.definition.searchable === undefined) {
+            return command;
+        }
+
+        // leave other words to the search, a title or a key in another case included
+        const isAddress = (word: string) =>
+            word.startsWith("@") || this.type.addressSchema.safeParse(word).success;
+        const isValue = (word: string) => target.isValue?.(word) !== false && isAddress(word);
+
+        return { ...command, target: { ...target, isValue } };
     }
 
     /** Find the name of the type's method of a method kind, refusing a type without one. */

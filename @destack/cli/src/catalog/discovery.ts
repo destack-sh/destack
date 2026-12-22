@@ -702,11 +702,7 @@ export class Discovery {
             return {
                 description: `List ${entry.plural} (${entry.qualifier})`,
                 ...(isGrouped ? { group: app } : {}),
-                load: async (context) => {
-                    const noun = await entry.open(context, word);
-
-                    return { ...noun.command(), ...noun.list() };
-                },
+                load: async (context) => (await entry.open(context, word)).list(),
             };
         }
         // get, create and call a noun's objects by its singular

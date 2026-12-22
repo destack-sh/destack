@@ -365,6 +365,39 @@ test("find a card by its title", async () => {
     });
 });
 
+test("search tags by words", async () => {
+    // create two tags in a home, reading the first by its identifier
+    const terminal = await open(boardHome);
+    const add = async (name: string) =>
+        await line(terminal, ["tag", "new", "--name", name, "--json"]);
+    const { id } = Run.parse(JSON.parse((await add("Garden plans")).output));
+    await add("Garden");
+
+    // expect a word, several words and none matching to list, and an identifier to show one
+    const list = async (...words: string[]) => {
+        const { output, error } = await line(terminal, ["tags", ...words, "--json"]);
+        const found = schema
+            .array(schema.looseObject({ name: schema.string() }))
+            .parse(JSON.parse(output));
+
+        return [found.map(({ name }) => name).toSorted(), error];
+    };
+    const shown = await line(terminal, ["tags", id, "--json"]);
+    expect({
+        word: await list("garden"),
+        filter: await list("name:Garden"),
+        words: await list("garden", "plans"),
+        none: await list("kitchen"),
+        shown: Run.parse(JSON.parse(shown.output)).id,
+    }).toEqual({
+        word: [["Garden", "Garden plans"], ""],
+        filter: [["Garden", "Garden plans"], ""],
+        words: [["Garden plans"], ""],
+        none: [[], ""],
+        shown: id,
+    });
+});
+
 test("copy and template a card from the command line", async () => {
     // create a card on the work board
     const terminal = await open(boardHome);
