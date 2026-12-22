@@ -281,6 +281,21 @@ export function InspectorProperties(properties: {
     );
 }
 
+/** Render every section the type of some objects has, from its properties to its activity. */
+export function InspectorSections(properties: {
+    /** The objects, one or several set together. */
+    readonly references: readonly ObjectReference[];
+}): JSX.Element {
+    return (
+        <>
+            <InspectorProperties references={properties.references} />
+            <InspectorChildren references={properties.references} />
+            <InspectorLinks references={properties.references} />
+            <InspectorActivity references={properties.references} />
+        </>
+    );
+}
+
 /** Render the inspector a frame draws where its view declares none: the objects' properties. */
 export function InspectorPanel(properties: { readonly view: View }): JSX.Element {
     const inspected = useInspected(properties.view);
@@ -298,10 +313,7 @@ export function InspectorPanel(properties: { readonly view: View }): JSX.Element
                 >
                     {(references) => (
                         <InspectorObject references={references()}>
-                            <InspectorProperties references={references()} />
-                            <InspectorChildren references={references()} />
-                            <InspectorLinks references={references()} />
-                            <InspectorActivity references={references()} />
+                            <InspectorSections references={references()} />
                         </InspectorObject>
                     )}
                 </For>
