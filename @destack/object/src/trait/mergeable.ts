@@ -11,7 +11,7 @@ import {
     TABLE,
     text,
 } from "@destack/db";
-import type { RowChange, Snapshot } from "@destack/db/database";
+import type { RowChange, Snapshot, Transaction } from "@destack/db/database";
 import { argument, t } from "@destack/locale";
 import { type JsonObject, type JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -24,11 +24,13 @@ import type { Method } from "../method/method.ts";
 import { MATCH } from "../method/record.ts";
 import { Step } from "../method/step.ts";
 import type { ObjectType } from "../object/object.ts";
+import type { ObjectStore } from "../server/store.ts";
 import { TextEdit } from "../sequence/edit.ts";
 import { TextNode } from "../sequence/element.ts";
 import type { TextSpan } from "../sequence/mark.ts";
 import type { TextSchema } from "../sequence/schema.ts";
 import { Chunk } from "../text/chunk.ts";
+import { textChunkTable, textNodeTable } from "../text/table.ts";
 import { callableTrait, type TraitBehavior, type TraitPermission } from "./trait.ts";
 import { Trashable, type TrashableTable } from "./trashable.ts";
 
@@ -40,11 +42,17 @@ const MERGE_INPUT = schema.object({
     take: schema.array(schema.string()).exactOptional(),
 });
 
+/** A stored object's scope and identifier. */
+const SCOPED = schema.looseObject({ scope: schema.string(), id: schema.string() });
+
 /** A reference to an object, with its type where it has one. */
 const REFERENCE = schema.looseObject({ id: schema.string() });
 
 /** The field a merge records the trashing of the duplicate under. */
 const DELETED = "deletedAt";
+
+/** The most objects one read releases, whose three conditions each stay below 1000 terms. */
+const RELEASE_BATCH = 300;
 
 /** The entries of a list field. */
 const LIST = schema.array(schema.json());
@@ -77,7 +85,10 @@ export const mergeChange = defineTable(
         edits: json("edits", schema.array(TextEdit)).notNull(),
     },
     {
-        constraints: (columns) => [index("merge_change_merged").on(columns.mergedId)],
+        constraints: (columns) => [
+            index("merge_change_merged").on(columns.mergedId),
+            index("merge_change_object").on(columns.objectId),
+        ],
         log: {},
     },
 );
@@ -184,6 +195,83 @@ export class Merge {
         const found = await view.read(mergeChange).findFirst({ where });
 
         return found === undefined ? duplicateId : await Merge.into(view, scope, found.mergedId);
+    }
+
+    /** Enlist a store's removed rows in their transaction's commit, to release their merges. */
+    static enlist(
+        transaction: Transaction,
+        store: Pick<ObjectStore, "objects" | "principal">,
+    ): void {
+        transaction.enlist(`destack.object.merge:${store.principal.id}`, {
+            prepare: () => Merge.removed(transaction, store.objects),
+            confirm: async () => {},
+            cancel: async () => {},
+        });
+    }
+
+    /** Release the merges of every object a transaction removed or purged, before it commits. */
+    static async removed(transaction: Transaction, types: readonly ObjectType[]): Promise<void> {
+        // skip the rows of texts, which merges record as edits of their object
+        const tables = new Set(types.map((type) => type.table[TABLE].sqlName));
+        tables.delete(textChunkTable[TABLE].sqlName);
+        tables.delete(textNodeTable[TABLE].sqlName);
+
+        // gather the objects by scope
+        const removed = new Map<string, Set<string>>();
+        for (const { table, before, after } of transaction.changes.changes) {
+            const isGone = after === null || Trashable.isPurged(after);
+            if (before === null || !isGone || !tables.has(table[TABLE].sqlName)) {
+                continue;
+            }
+            const { scope, id } = SCOPED.parse(before);
+            removed.set(scope, (removed.get(scope) ?? new Set()).add(id));
+        }
+
+        // release them, a batch at a time
+        for (const [scope, ids] of removed) {
+            const all = [...ids];
+            for (let start = 0; start < all.length; start += RELEASE_BATCH) {
+                const batch = new Set(all.slice(start, start + RELEASE_BATCH));
+                await Merge.release(transaction, scope, batch);
+            }
+        }
+    }
+
+    /** Delete what merges recorded of removed objects, keeping the way to an object that stays. */
+    static async release(
+        transaction: Transaction,
+        scope: string,
+        removed: ReadonlySet<string>,
+    ): Promise<void> {
+        // read the changes of them and of their merges
+        const ids = { in: [...removed] };
+        const rows = await transaction
+            .view()
+            .read(mergeChange)
+            .findMany({
+                where: { scope, OR: [{ objectId: ids }, { duplicateId: ids }, { mergedId: ids }] },
+            });
+        if (rows.length === 0) {
+            return;
+        }
+
+        // follow a removed object to the one it was merged into
+        const next = new Map(
+            rows
+                .filter(({ field }) => field === DELETED)
+                .map(({ duplicateId, mergedId }) => [duplicateId, mergedId]),
+        );
+        const follow = (id: string | undefined): string | undefined =>
+            id !== undefined && removed.has(id) ? follow(next.get(id)) : id;
+
+        // delete each value and text, and lead each duplicate to the object that stays
+        const changes = rows.flatMap((before): RowChange[] => {
+            const mergedId = before.field === DELETED ? follow(before.mergedId) : undefined;
+            const after = mergedId === undefined ? null : { ...before, mergedId };
+
+            return mergedId === before.mergedId ? [] : [{ table: mergeChange, before, after }];
+        });
+        await transaction.write(...changes);
     }
 
     /** Ask for the duplicate, another object of the type. */

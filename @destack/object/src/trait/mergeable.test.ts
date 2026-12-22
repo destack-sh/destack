@@ -21,6 +21,7 @@ import {
 } from "../index.ts";
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
+import { mergeChange } from "./mergeable.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 
 /** People, whose duplicates merge. */
@@ -610,6 +611,54 @@ test("open the kept person at a duplicate's address", async () => {
             "INPUT_INVALID",
             "invalid input: duplicate: a duplicate merged into this person",
         ],
+    });
+});
+
+test("release what a merge recorded as each person is purged", async () => {
+    // merge a first duplicate into a second, and that one into carol, with notes and cities
+    await using objects = await TestObjectStore.open({
+        packages: [peoplePackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { scope, store } = objects;
+    const client = objects.as(users.alice).client(peoplePackage);
+    const create = async (name: string, city: string) =>
+        await client.person.create({ scope, name, city, notes: [{ text: `Met in ${city}` }] });
+    const carol = await create("Carol", "Bern");
+    const second = await create("Caro", "Zurich");
+    const first = await create("C. Meier", "Basel");
+    const merge = async (id: string, duplicateId: string) => {
+        const duplicate = person.reference(scope, duplicateId);
+        await client.person.merge({ scope, id, duplicate, take: ["city"] });
+    };
+    await merge(second.id, first.id);
+    await merge(carol.id, second.id);
+
+    // purge the second, then carol, listing what stays recorded after each
+    const recorded = async () =>
+        (await store.database.snapshot().read(mergeChange).findMany({ where: { scope } }))
+            .map((each) => `${each.duplicateId} ${each.mergedId} ${each.type}.${each.field}`)
+            .toSorted();
+    const merged = await recorded();
+    await client.person.purge({ scope, id: second.id });
+    const purged = await recorded();
+    await client.person.delete({ scope, id: carol.id });
+    await client.person.purge({ scope, id: carol.id });
+
+    expect({ merged, purged, emptied: await recorded() }).toEqual({
+        merged: [
+            ...["city", "deletedAt", "notes"].map(
+                (name) => `${first.id} ${second.id} person.${name}`,
+            ),
+            ...["city", "deletedAt", "notes"].map(
+                (name) => `${second.id} ${carol.id} person.${name}`,
+            ),
+        ].toSorted(),
+        purged: [
+            `${first.id} ${carol.id} person.deletedAt`,
+            `${second.id} ${carol.id} person.deletedAt`,
+        ].toSorted(),
+        emptied: [],
     });
 });
 

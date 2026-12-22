@@ -3833,6 +3833,9 @@ export class ObjectStore {
         if (this.objects.some((type) => FormerKey.isKept(type))) {
             FormerKey.enlist(transaction, this);
         }
+        if (this.objects.some((type) => type.definition.mergeable !== undefined)) {
+            Merge.enlist(transaction, this);
+        }
         if (this.directory !== undefined) {
             Reservation.enlist(transaction, this, observed ?? new Bookmark());
         }
