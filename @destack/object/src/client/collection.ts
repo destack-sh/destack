@@ -374,9 +374,11 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             opened,
             this.#source.connection,
             () => {
+                // wait for the home before refusing an object the device lacks
                 const live = this.#source.rows(this.object, opened);
+                const found = Subscription.whole(live, (items) => items.length > 0);
 
-                return Subscription.map(live, ([item]) => typed(require(item)));
+                return Subscription.map(found, ([item]) => typed(require(item)));
             },
             async () => {
                 const [item] = await this.#source.get(this.object, opened, [reference]);

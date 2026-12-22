@@ -704,6 +704,37 @@ export const Subscription = {
         };
     },
 
+    /** Hold back a subscription's incomplete reads that miss something, until one has it. */
+    whole<Value>(
+        live: Subscription<Value>,
+        isWhole: (read: Value) => boolean,
+    ): Subscription<Value> {
+        // take a complete read, or one missing nothing
+        const isReady = (snapshot: QuerySnapshot<Value>) =>
+            snapshot.isComplete || isWhole(snapshot.value);
+
+        return {
+            ready: live.ready,
+            read: live.read,
+            latest: () => {
+                const latest = live.latest();
+
+                return latest !== undefined && isReady(latest) ? latest : undefined;
+            },
+            listen: (observer) =>
+                live.listen({
+                    next: (snapshot) => {
+                        if (isReady(snapshot)) {
+                            observer.next(snapshot);
+                        }
+                    },
+                    error: observer.error,
+                    complete: observer.complete,
+                }),
+            close: () => live.close(),
+        };
+    },
+
     /** Shape each read of a subscription into a value. */
     map<Read, Value>(live: Subscription<Read>, shape: (read: Read) => Value): Subscription<Value> {
         // shape each read once, as the latest value and the observers read the same reads

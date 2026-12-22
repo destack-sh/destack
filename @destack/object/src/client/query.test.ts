@@ -329,6 +329,46 @@ test("stop a reader between values", async () => {
     await expect(values.next()).rejects.toBe(reason);
 });
 
+test("hold back an incomplete read that misses a row", () => {
+    // follow a query that has nothing, then a row before and after its home answers, then nothing
+    const position = { log: "test", epoch: "0", sequence: 1 };
+    const snapshots = [
+        { value: [], position, isComplete: false },
+        { value: ["Travel"], position, isComplete: false },
+        { value: ["Travel"], position, isComplete: true },
+        { value: [], position, isComplete: true },
+    ];
+    const live: Subscription<readonly string[]> = {
+        ready: Promise.resolve(),
+        read: async () => [],
+        latest: () => snapshots[0],
+        listen: (observer) => {
+            snapshots.forEach((snapshot) => observer.next(snapshot));
+
+            return () => undefined;
+        },
+        close: async () => {},
+    };
+
+    // read what it shows once it needs a row
+    const whole = Subscription.whole(live, (rows) => rows.length > 0);
+    const seen: (readonly [readonly string[], boolean])[] = [];
+    whole.listen({
+        next: ({ value, isComplete }) => void seen.push([value, isComplete]),
+        error: reportError,
+        complete: () => undefined,
+    });
+
+    expect({ latest: whole.latest(), seen }).toEqual({
+        latest: undefined,
+        seen: [
+            [["Travel"], false],
+            [["Travel"], true],
+            [[], true],
+        ],
+    });
+});
+
 test("tell queries apart by type, options and remote", async () => {
     // open a client whose server never answers
     const environment = testSimulation().environment("view");
