@@ -51,7 +51,7 @@ import {
 } from "../command/command.ts";
 import { CommandFailure, Interrupt } from "../command/failure.ts";
 import type { CommandContext } from "../command/context.ts";
-import type { Live } from "../terminal/index.ts";
+import type { Live, Terminal } from "../terminal/index.ts";
 
 import {
     CommandFlagSet,
@@ -205,6 +205,22 @@ export class DiscoveryType {
         const isInverted = kind !== "create" || methods["delete"] !== undefined;
 
         return methods["undo"] !== undefined && inverse !== undefined && isInverted;
+    }
+
+    /** Draw what a call of a batch did to an object, by its title and the identifier people use. */
+    event(
+        method: string,
+        { id, title }: { readonly id?: string | undefined; readonly title?: string | undefined },
+        terminal: Terminal,
+    ): string {
+        // say the state a transition moved it to, else the method's word
+        const { kind } = this.type.method(method);
+        const to = this.type.transition(method)?.to;
+        const subject = title === undefined ? this.name : `${this.name} '${title}'`;
+
+        return to === undefined
+            ? terminal.event(RESULT_WORDS[kind] ?? "Changed", "done", subject, id)
+            : terminal.event("Moved", "done", `${subject} to ${plain(to)}`, id);
     }
 
     /** Read the properties people added to the type in its space, by their name in queries. */

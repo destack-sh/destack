@@ -1,4 +1,4 @@
-import { schema } from "@destack/schema";
+import { nth, schema } from "@destack/schema";
 import { type CommandBody, CommandOption } from "../command/command.ts";
 import { CliError } from "../error/index.ts";
 import { McpProxy } from "./mcp.ts";
@@ -20,8 +20,11 @@ const BATCH_ANSWER = schema.object({
     results: schema.array(schema.json()),
 });
 
-/** The identifier of the object a call answers. */
-const BATCH_RESULT = schema.looseObject({ id: schema.string() });
+/** The identifier and title of the object a call answers. */
+const BATCH_RESULT = schema.looseObject({
+    id: schema.string(),
+    title: schema.string().exactOptional(),
+});
 
 /** The object and method a call names, and its identifier unless it creates one. */
 const BATCH_CALL = schema.looseObject({
@@ -79,21 +82,38 @@ export const batchCommand: CommandBody = {
             );
         }
 
-        // print the answer, or say how many calls ran
-        await terminal.print(
-            json ? text : terminal.event("Changed", "done", `${calls.length} calls`),
+        // print the answer for a program
+        if (json) {
+            await terminal.print(text);
+
+            return;
+        }
+
+        // say what each call did, by the object it answers, else the one it names
+        const { request: requestId, results } = BATCH_ANSWER.parse(JSON.parse(text));
+        const changes = await Promise.all(
+            calls.map(async (call, index) => {
+                // find the type a call names, and the object it answers
+                const { object, method, id } = BATCH_CALL.parse(call);
+                const noun = await discovery.find(object)?.open(context);
+                const heading = BATCH_RESULT.safeParse(results[index]).data;
+
+                return { object, method, noun, heading: { id, ...heading } };
+            }),
         );
+        const lines = changes.map(({ object, method, noun, heading }) =>
+            noun === undefined
+                ? terminal.event("Changed", "done", object, heading.id)
+                : noun.event(method, heading, terminal),
+        );
+        await terminal.print(lines.join("\n"));
 
         // tell a person how to take them back, where the first object's type can
-        if (!json && terminal.isTerminal) {
-            const { request: requestId, results } = BATCH_ANSWER.parse(JSON.parse(text));
-            const { object, method, id: target } = BATCH_CALL.parse(calls[0]);
-            const id = BATCH_RESULT.safeParse(results[0]).data?.id ?? target;
-            const noun = await discovery.find(object)?.open(context);
-            if (id !== undefined && noun?.isUndoable(method) === true) {
-                const undo = `destack ${object} ${id} undo --request ${requestId}`;
-                await terminal.print(terminal.hint("undo", undo));
-            }
+        const { object, method, noun, heading } = nth(changes, 0);
+        const isUndoable = heading.id !== undefined && noun?.isUndoable(method) === true;
+        if (terminal.isTerminal && isUndoable) {
+            const undo = `destack ${object} ${heading.id} undo --request ${requestId}`;
+            await terminal.print(terminal.hint("undo", undo));
         }
     },
 };

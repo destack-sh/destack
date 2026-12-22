@@ -319,6 +319,15 @@ test("change several objects at once, and undo each change", async () => {
     const costs = await read();
     const reverted = await line(terminal, undoOf(batched));
 
+    const restored = await read();
+
+    // say what each call did, for a program too
+    const named = [
+        { object: "archive:card", method: "create", input: { title: "Costs" } },
+        { object: "remark", method: "update", id, input: { body: "Costs less" } },
+    ];
+    const said = await line(terminal, ["batch", "--input", JSON.stringify(named)]);
+
     // name no undo for a creation that has no delete
     const more = { object: "archive:card", method: "create", input: { title: "Extra" } };
     const lasting = await line(terminal, ["batch", "--input", JSON.stringify(more)], true);
@@ -327,11 +336,12 @@ test("change several objects at once, and undo each change", async () => {
         created,
         refused: [refused.code, refused.error],
         cards: cards.output,
+        said: [said.output, said.error],
         changed,
         batched: [costs, reverted.code, reverted.error],
         lasting: [lasting.code, lasting.output.includes(" undo --request ")],
         undone: [undone.code, undone.error],
-        restored: await read(),
+        restored,
     }).toEqual({
         batch: [0, ""],
         created: "Price it",
@@ -340,6 +350,7 @@ test("change several objects at once, and undo each change", async () => {
             "error  BAD_REQUEST: calls[1]: invalid input: parent: invalid input: expected object, received undefined\n",
         ],
         cards: "Launch\n",
+        said: [`Created  card 'Costs' CARD-2\nUpdated  remark ${id}\n`, ""],
         changed: "Ship it",
         batched: ["Costs", 0, ""],
         lasting: [0, false],
