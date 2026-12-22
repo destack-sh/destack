@@ -8,15 +8,18 @@ import { Scope, Subject } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { DeviceReplica } from "../device/index.ts";
 import {
+    comment,
     defineObject,
     definePackage,
     field,
     link,
+    ObjectType,
     Place,
     presentable,
     RICH_TEXT,
     shareable,
 } from "../index.ts";
+import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
 import objectPackage from "../package.ts";
 import { TestCaller, TestObjectStore, testIdentity } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
@@ -49,10 +52,39 @@ const task = defineObject(
     (method) => ({ create: method.create() }),
 );
 
+/** Contacts, related to each other by kinds of their own and to anything else directly. */
+const contact = defineObject(
+    {
+        name: "contact",
+        plural: "contacts",
+        title: t`${plural(argument("count"), { one: "contact", other: "contacts" })}`,
+        scope: [principal.space],
+        fields: { name: field.string(schema.string().min(1)) },
+        attachments: [
+            link.attach({
+                by: "write",
+                kinds: {
+                    manager: {
+                        title: t.context("option")`Manager`,
+                        inverse: t.context("option")`Manages`,
+                        types: { target: ["self"] },
+                    },
+                    partner: {
+                        title: t.context("option")`Partner`,
+                        types: { target: ["self"] },
+                    },
+                },
+            }),
+        ],
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create() }),
+);
+
 /** Tasks beside the platform's own types, links among them. */
 const workPackage = definePackage({
     ...testIdentity,
-    objects: [...Object.values(objectPackage.objects), task, note],
+    objects: [...Object.values(objectPackage.objects), task, note, contact],
 });
 
 /** A link as its target's backlinks read it: its kind and the object linking. */
@@ -191,6 +223,136 @@ test("refuse links from tasks to notes", async () => {
         code: "BAD_REQUEST",
         message: "'target' note is invalid: task takes 'task'",
     });
+});
+
+test("relate contacts by the kinds their type adds", async () => {
+    // serve alice's space with two contacts and a note
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const { scope } = objects;
+    const [ben, anna] = await Promise.all(
+        ["Ben", "Anna"].map((name) => work.contact.create({ scope, name })),
+    );
+    const idea = await work.note.create({ scope, title: "Idea" });
+    const at = (id: string | undefined) => contact.reference(scope, id ?? "");
+    const relate = (kind: string, target: Subject) =>
+        work.link.create({ scope, parent: at(ben?.id), kind, target });
+
+    // relate ben to anna twice over, and ben to a note directly
+    await relate("manager", Subject.object(at(anna?.id)));
+    await relate("partner", Subject.object(at(anna?.id)));
+    await relate("direct", Subject.object(note.reference(scope, idea.id)));
+    const kinds = async () => {
+        const links = await work.link.findMany({ where: { parent: at(ben?.id) }, scope });
+
+        return links.map(({ kind, target }) => `${kind} ${target.type}`).toSorted();
+    };
+    const related = await kinds();
+
+    // refuse a kind contacts lack, one only text makes, and a manager who is a note
+    const refusals = await Promise.allSettled([
+        relate("sibling", Subject.object(at(anna?.id))),
+        relate("mention", Subject.object(at(anna?.id))),
+        relate("manager", Subject.object(note.reference(scope, idea.id))),
+    ]);
+    const messages = refusals.map((each) =>
+        each.status === "rejected" ? schema.instanceof(Error).parse(each.reason).message : "made",
+    );
+
+    // remove one relation and keep the others
+    await work.link.unlink({
+        scope,
+        parent: at(ben?.id),
+        kind: "partner",
+        target: Subject.object(at(anna?.id)),
+    });
+
+    expect({ related, messages, remaining: await kinds() }).toEqual({
+        related: ["direct note", "manager contact", "partner contact"],
+        messages: [
+            "invalid input: kind: one of the kinds contact takes, direct, manager, partner",
+            "invalid input: kind: one of the kinds contact takes, direct, manager, partner",
+            "'target' note is invalid: contact takes 'contact'",
+        ],
+        remaining: ["direct note", "manager contact"],
+    });
+});
+
+test("offer the kinds a type adds in its link form", () => {
+    // read the choices of each type's link form
+    const offered = [contact, task].map((type) =>
+        (link.action("create", type).call?.inputs ?? []).flatMap((input) =>
+            input.type.kind === "choice" ? input.type.choices : [],
+        ),
+    );
+
+    expect(offered).toEqual([
+        [
+            { value: "direct", title: t.context("option")`Related to` },
+            {
+                value: "manager",
+                title: t.context("option")`Manager`,
+                inverse: t.context("option")`Manages`,
+            },
+            { value: "partner", title: t.context("option")`Partner` },
+        ],
+        [],
+    ]);
+});
+
+test("describe the kinds a type adds and the types they take", () => {
+    // let a project have notes as its briefs
+    const project = defineObject({
+        name: "project",
+        plural: "projects",
+        title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
+        scope: [principal.space],
+        access: { permissions: ["write"] },
+        attachments: [
+            link.attach({
+                by: "write",
+                kinds: {
+                    brief: {
+                        title: t.context("option")`Brief`,
+                        inverse: t.context("option")`Brief of`,
+                        types: { target: [note] },
+                    },
+                },
+            }),
+        ],
+    });
+
+    // declare it from its description beside the types it refers to
+    const known = ObjectType.dependencies([project]);
+    const [declared] = ObjectTypePool.of(known).declare([ObjectDescription.of(project)]);
+
+    expect({
+        kinds: declared?.kinds(link),
+        types: declared?.narrowed(link, "target", "brief"),
+        isListed: known.includes(note),
+    }).toEqual({
+        kinds: project.kinds(link),
+        types: [note.typeReference],
+        isListed: true,
+    });
+});
+
+test("refuse kinds a type cannot add", () => {
+    // add a kind links have, one that is no property name, and one to a type without kinds
+    const title = t.context("option")`Manager`;
+
+    expect(() => link.attach({ by: "write", kinds: { embed: { title } } })).toThrow(
+        new TypeError("object 'link' already has a kind 'embed'"),
+    );
+    expect(() => link.attach({ by: "write", kinds: { "line manager": { title } } })).toThrow(
+        new TypeError("kind 'line manager' of 'link' is not a property name"),
+    );
+    expect(() => comment.attach({ by: "write", kinds: { manager: { title } } })).toThrow(
+        new TypeError("object 'comment' takes no kinds from its hosts"),
+    );
 });
 
 test("offer tasks as link targets", () => {

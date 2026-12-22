@@ -1564,7 +1564,7 @@ export class MethodCall<
                 );
             }
 
-            // require each narrowed field to refer to a type the host takes
+            // require a kind the host takes
             const host = present(
                 this.objects.find((object) => object.policy.is(parent)),
                 `the type of parent ${parent.type}`,
@@ -1573,9 +1573,26 @@ export class MethodCall<
                 host.attachments.find(({ object }) => object.same(this.object)),
                 `the attachment of '${this.object.name}' on ${parent.type}`,
             );
-            for (const name of Object.keys(attachment.types)) {
+            const { kind } = this.input;
+            const kinds = host.addable(this.object)?.map(({ value }) => value);
+            if (kinds !== undefined && typeof kind === "string" && !kinds.includes(kind)) {
+                throw refuseInput(this.input, [
+                    {
+                        path: ["kind"],
+                        message: `one of the kinds ${parent.type} takes, ${kinds.join(", ")}`,
+                    },
+                ]);
+            }
+
+            // require each narrowed field to refer to a type the host takes for the kind
+            const given = typeof kind === "string" ? kind : undefined;
+            const added = given === undefined ? undefined : attachment.kinds[given]?.types;
+            for (const name of new Set(Object.keys({ ...attachment.types, ...added }))) {
                 const reference = this.referenced(name);
-                const types = present(host.narrowed(this.object, name), `the types at '${name}'`);
+                const types = present(
+                    host.narrowed(this.object, name, given),
+                    `the types at '${name}'`,
+                );
                 const isTaken =
                     reference === undefined ||
                     types.some(

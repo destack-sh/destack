@@ -1,20 +1,9 @@
 import { PRESENT, intersection, principal, through, union } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import type { JsonObject } from "@destack/schema";
 import { refuseInput } from "../error/error.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
 import { nested, presentable } from "../trait/index.ts";
-
-/** Refuse an unlink call targeting a mention or embed, which its text owns. */
-function requireDirect(input: JsonObject): void {
-    const kind = input["kind"];
-    if (kind !== "direct") {
-        throw refuseInput(input, [
-            { path: ["kind"], message: "a direct link, not a mention or embed from text" },
-        ]);
-    }
-}
 
 /** A link from an object of any type to another, authored or derived from text. */
 export const link = defineObject(
@@ -24,13 +13,21 @@ export const link = defineObject(
         title: t`${plural(argument("count"), { one: "link", other: "links" })}`,
         scope: [principal.space],
         fields: {
-            /** How the link was made: directly, or by a mention or embed in the object's text. */
+            /** What the target is to the object: related, in its text, or a kind its type adds. */
             kind: field
                 .enum({
                     direct: { title: t.context("option")`Related to` },
-                    mention: { title: t.context("option")`Mentions` },
-                    embed: { title: t.context("option")`Embeds` },
+                    mention: {
+                        title: t.context("option")`Mentions`,
+                        inverse: t.context("option")`Mentioned in`,
+                    },
+                    embed: {
+                        title: t.context("option")`Embeds`,
+                        inverse: t.context("option")`Embedded in`,
+                    },
                 })
+                .open()
+                .default("direct")
                 .labeled(t.context("label")`kind`),
             /** The object it links to, which reads the links to it as its backlinks. */
             target: field
@@ -62,9 +59,8 @@ export const link = defineObject(
         ],
     },
     (method) => ({
-        // link an object to another once directly, and remove the link by both objects and its kind
+        // link an object to another once per kind, and remove the link by both objects and its kind
         create: method.create({
-            filled: ["kind"],
             onConflict: { key: "once" },
             title: t.context("action")`Add link`,
             icon: "link",
@@ -77,11 +73,15 @@ export const link = defineObject(
     }),
 ).implement({
     methods: {
-        // make every link a person adds direct
-        create: (call, next) => next(call.with({ input: { ...call.input, kind: "direct" } })),
         unlink: {
+            // keep a mention or an embed, which the object's text owns
             handle: (call, next) => {
-                requireDirect({ kind: call.target.kind });
+                const { kind } = call.target;
+                if (kind === "mention" || kind === "embed") {
+                    throw refuseInput({ kind }, [
+                        { path: ["kind"], message: "a kind people add, not one from text" },
+                    ]);
+                }
 
                 return next(call);
             },

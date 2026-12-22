@@ -72,6 +72,9 @@ import {
 } from "../sequence/index.ts";
 import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
 
+/** The longest value a type contributes to an open enum, PostgreSQL's longest identifier. */
+const CONTRIBUTED_LENGTH = 63;
+
 /** The rollups that take one related value. */
 export const VALUE_ROLLUPS: ReadonlySet<Rollup> = new Set(["min", "max", "first", "last"]);
 
@@ -411,11 +414,23 @@ type EnumValueOf<Values> = Values extends readonly string[]
     ? Values[number]
     : keyof Values & string;
 
+/** A value a type contributes to an open enum, named as a property. */
+export const ContributedValue = schema
+    .string()
+    .regex(/^[a-z][a-zA-Z0-9]*$/u)
+    .max(CONTRIBUTED_LENGTH);
+
 /** Every state a state machine lists. */
 export type StateOf<Machine extends StateMachine> =
     | Machine["initial"]
     | Machine["transitions"][keyof Machine["transitions"]]["from"][number]
     | Machine["transitions"][keyof Machine["transitions"]]["to"];
+
+/** An enum field, which takes any value other types contribute once open. */
+type EnumField<Value extends string> = {
+    /** Accept the values other types contribute. */
+    readonly open: () => FieldOf<{ value: string; open: true }>;
+} & FieldOf<{ value: Value }>;
 
 /** A field's column: not null if required, with any default, sensitive if classified so. */
 export type FieldColumn<
@@ -1651,15 +1666,24 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return new Field<Configuration>({ ...this.#options, ...this.#flags, format });
     }
 
-    /** Accept the subjects and subject sets other types contribute. */
+    /** Accept what other types contribute: subjects and subject sets, or an enum's values. */
     open(): Field<Override<Configuration, { readonly open: true }>> {
-        if (this.type !== "subject") {
-            throw new TypeError("only subject fields are open to contributed subjects");
+        // refuse a field no type contributes to
+        if (this.type !== "subject" && this.type !== "enum") {
+            throw new TypeError("only subject and enum fields are open to other types");
         }
 
+        // store any contributed value of an enum
+        const options = this.#options;
+        const build: BuildColumn<ColumnValue> =
+            this.type === "enum"
+                ? (name) => Field.validated(name, ContributedValue)
+                : options.build;
+
         return new Field<Override<Configuration, { readonly open: true }>>({
-            ...this.#options,
+            ...options,
             ...this.#flags,
+            build,
             isOpen: true,
         });
     }
@@ -2925,7 +2949,7 @@ export const field = {
     >(
         values: Values,
         choices?: Readonly<Record<string, ChoiceDefinition>>,
-    ): FieldOf<{ value: EnumValueOf<Values> }> {
+    ): EnumField<EnumValueOf<Values>> {
         // read the values in order, of a map by its keys, none yet for a select people fill
         const isList = Array.isArray(values);
         const names = isList ? values.map(String) : Object.keys(values);

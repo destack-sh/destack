@@ -275,7 +275,7 @@ export class Field {
     labeled(label: Message, icon?: IconName): Field<Configuration>;
     /** Describe in one sentence what the field stores and when to change it. */
     described(description: Message): Field<Configuration>;
-    /** Accept the subjects and subject sets other types contribute. */
+    /** Accept what other types contribute: subjects and subject sets, or an enum's values. */
     open(): Field<Override<Configuration, { readonly open: true }>>;
 }
 ```
@@ -608,6 +608,28 @@ export const story = defineObject({
     title: t`Stories`,
     access: { permissions: ["write"] },
     attachments: [link.attach({ by: "write", types: { target: ["self"] } })],
+});
+```
+
+Set `kinds` to add kinds of link with a meaning, each with a title and, where it reads differently from the other end, an `inverse`.
+A kind may limit its own `types`.
+
+```ts
+// a person links to anything, and to other people as their manager or partner
+export const person = defineObject({
+    name: "person",
+    plural: "people",
+    title: t`People`,
+    access: { permissions: ["write"] },
+    attachments: [
+        link.attach({
+            by: "write",
+            kinds: {
+                manager: { title: t`Manager`, inverse: t`Manages`, types: { target: ["self"] } },
+                partner: { title: t`Partner`, types: { target: ["self"] } },
+            },
+        }),
+    ],
 });
 ```
 
@@ -1544,8 +1566,8 @@ export async function payInvoice(
 
 ### Link tasks
 
-`link` relates any two objects without a meaning of their own, directly or by a mention or embed in the parent's text, as its `kind` states.
-A relation with a meaning, such as one task blocking another, is a reference on its own type instead.
+`link` relates any two objects, as its `kind` states: directly, by a mention or embed in the parent's text, or by a kind the parent's type adds.
+A relation with fields or rules of its own, such as a blocker that must finish first, is its own type instead.
 
 ```ts
 import { principal } from "@destack/access";

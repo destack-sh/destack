@@ -225,6 +225,11 @@ export class ActionInput {
             : this.#with({ type: { ...this.type, types } });
     }
 
+    /** Take one of some choices. */
+    choosing(choices: readonly FieldChoice[]): ActionInput {
+        return this.#with({ type: { kind: "choice", choices, machine: undefined } });
+    }
+
     /** Copy the input with some of its parts replaced. */
     #with(changes: Partial<ConstructorParameters<typeof ActionInput>[0]>): ActionInput {
         const { name, label, presence, type, placeKey, icon, description, isHidden, isNullable } =

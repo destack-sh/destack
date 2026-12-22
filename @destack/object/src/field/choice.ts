@@ -14,6 +14,8 @@ export const ChoiceDefinition = schema.object({
     title: Message.or(schema.string().min(1)),
     /** The icon, by its name in the icon set. */
     icon: IconName.exactOptional(),
+    /** The value as people read it from the other end of a relation, its title when absent. */
+    inverse: Message.or(schema.string().min(1)).exactOptional(),
     /** One sentence on when to choose it. */
     description: Message.or(schema.string().min(1)).exactOptional(),
     /** The color, a swatch people pick. */
@@ -39,6 +41,8 @@ export const FieldChoice = schema.object({
     title: Message.or(schema.string().min(1)).exactOptional(),
     /** The icon, by its name in the icon set. */
     icon: IconName.exactOptional(),
+    /** The value as people read it from the other end of a relation, its title when absent. */
+    inverse: Message.or(schema.string().min(1)).exactOptional(),
     /** One sentence on when to choose it. */
     description: Message.or(schema.string().min(1)).exactOptional(),
     /** The color, a swatch people pick. */

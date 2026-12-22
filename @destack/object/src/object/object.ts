@@ -111,6 +111,7 @@ import {
 import { ModuleMetadata, type PackageId, type PackageVersion } from "@destack/package";
 import { type Delivery, EventKind, EventTable } from "@destack/event";
 import {
+    ContributedValue,
     Field,
     type FieldFill,
     type FieldType,
@@ -194,7 +195,7 @@ import {
 import { expiring, type ExpiryRule } from "../trait/expiring.ts";
 import { Timed, timed, type TimedDefinition, type TimedMethodMap } from "../trait/timed.ts";
 import type { ObjectNesting } from "../display/nesting.ts";
-import type { ChoiceValue, Outcome } from "../field/choice.ts";
+import type { ChoiceDefinition, ChoiceValue, FieldChoice, Outcome } from "../field/choice.ts";
 import { published, type PublishedDefinition } from "../trait/published.ts";
 import {
     type ShareFieldsOf,
@@ -425,6 +426,9 @@ const FILLED_FIELDS: ReadonlySet<string> = new Set(["requestId", "revision"]);
 
 /** The input field of the object a method acts on. */
 const TARGET_FIELD = "id";
+
+/** The field of an attachment that takes the kinds its hosts add. */
+const KIND_FIELD = "kind";
 
 /** The field a customizable type keeps the values of its properties in. */
 const PROPERTIES_FIELD = "properties";
@@ -3277,10 +3281,21 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         host: string,
     ): { readonly inputs: ActionInput[]; readonly template: Template } {
         // ask each input the method takes, narrowed to the types the attachment allows here
-        const inputs = attachment
-            .inputs(name)
-            .filter((input) => input.name !== host)
-            .map((input) => input.narrow(this.narrowed(attachment, input.name)));
+        const kinds = this.addable(attachment);
+        const inputs = attachment.inputs(name).flatMap((input) => {
+            // leave out the host
+            if (input.name === host) {
+                return [];
+            }
+            // offer the kinds people add, asking for none where there is one
+            else if (input.name === KIND_FIELD && kinds !== undefined) {
+                return kinds.length > 1 ? [input.choosing(kinds)] : [];
+            }
+            // narrow any other input
+            else {
+                return [input.narrow(this.narrowed(attachment, input.name))];
+            }
+        });
         const template = Template.of(
             Object.fromEntries(inputs.map((input) => [input.name, new Variable(input.name)])),
         );
@@ -3522,11 +3537,49 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return [...this.derived.setters().values()];
     }
 
+    /** Find how this host takes an attachment type, undefined for one it does not take. */
+    #hosting(attachment: ObjectType): Attachment | undefined {
+        return this.attachments.find(({ object }) => object.same(attachment));
+    }
+
     /** Read the types this host takes at an attachment's field, undefined for any type. */
-    narrowed(attachment: ObjectType, field: string): readonly ObjectTypeReference[] | undefined {
-        const types = this.attachments.find(({ object }) => object.same(attachment))?.types[field];
+    narrowed(
+        attachment: ObjectType,
+        field: string,
+        kind?: string,
+    ): readonly ObjectTypeReference[] | undefined {
+        // take the types of the kind before those of every kind
+        const hosted = this.#hosting(attachment);
+        const added = kind === undefined ? undefined : hosted?.kinds[kind];
+        const types = added?.types?.[field] ?? hosted?.types[field];
 
         return types?.map((type) => (type === "self" ? this : type).typeReference);
+    }
+
+    /** List the kinds people add here: the default and the host's, undefined for a fixed kind. */
+    addable(attachment: ObjectType): readonly FieldChoice[] | undefined {
+        // leave a type whose hosts add no kinds
+        const field = attachment.fields[KIND_FIELD];
+        if (field?.isOpen !== true) {
+            return undefined;
+        }
+
+        // leave out the attachment's other kinds, which its own code makes
+        const added = this.#hosting(attachment)?.kinds ?? {};
+
+        return this.kinds(attachment).filter(
+            ({ value }) => value === field.initial?.value || Object.hasOwn(added, String(value)),
+        );
+    }
+
+    /** List the kinds of an attachment on this host: the attachment's own, then the host's. */
+    kinds(attachment: ObjectType): readonly FieldChoice[] {
+        const added = Object.entries(this.#hosting(attachment)?.kinds ?? {});
+
+        return [
+            ...(attachment.fields[KIND_FIELD]?.choices ?? []),
+            ...added.map(([value, { types: _, ...look }]) => ({ value, ...look })),
+        ];
     }
 
     /** List the actions calling the attachments' titled methods under each selected object. */
@@ -4249,9 +4302,23 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     #hosted(
         options: AttachmentOptions,
     ): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
+        // refuse kinds on a type without an open kind, and those the type has itself
+        const kinds = options.kinds ?? {};
+        const kind = this.fields[KIND_FIELD];
+        for (const added of Object.keys(kinds)) {
+            if (kind?.isOpen !== true) {
+                throw new TypeError(`object '${this.name}' takes no kinds from its hosts`);
+            } else if (kind.choices?.some(({ value }) => value === added) === true) {
+                throw new TypeError(`object '${this.name}' already has a kind '${added}'`);
+            } else if (!ContributedValue.safeParse(added).success) {
+                throw new TypeError(`kind '${added}' of '${this.name}' is not a property name`);
+            }
+        }
+
         // refuse types on a field that refers to one type already
         const types = options.types ?? {};
-        for (const name of Object.keys(types)) {
+        const narrowed = [types, ...Object.values(kinds).map((each) => each.types ?? {})];
+        for (const name of narrowed.flatMap((each) => Object.keys(each))) {
             const declared = this.fields[name]?.types;
             if (declared === undefined || declared.length > 0) {
                 throw new TypeError(
@@ -4266,6 +4333,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             by: options.by,
             label: options.label,
             types,
+            kinds,
             with: this.parent?.with ?? [],
         };
     }
@@ -4526,9 +4594,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             relation.subjects.filter((type): type is ObjectType => type instanceof ObjectType),
         );
 
-        // add the attached types, and those each takes on this type
-        const attached = this.attachments.flatMap(({ object, types }) => {
-            const taken = Object.values(types).flatMap((type) => type ?? []);
+        // add the attached types, and those each takes on this type for any kind or one
+        const attached = this.attachments.flatMap(({ object, types, kinds }) => {
+            const narrowed = [types, ...Object.values(kinds).map((kind) => kind.types ?? {})];
+            const taken = narrowed.flatMap((each) =>
+                Object.values(each).flatMap((type) => type ?? []),
+            );
 
             return [object, ...taken.filter((type) => type !== "self")];
         });
@@ -6352,6 +6423,14 @@ export interface AttachmentOptions {
     readonly label?: Message | string;
     /** The types each field referring to any type takes, "self" for the host's type. */
     readonly types?: Readonly<Partial<Record<string, readonly (ObjectType | "self")[]>>>;
+    /** The kinds the host adds to the attachment's open `kind` field, such as a manager. */
+    readonly kinds?: Readonly<Record<string, AttachmentKind>>;
+}
+
+/** A kind of attachment a host adds. */
+export interface AttachmentKind extends ChoiceDefinition {
+    /** The types each field takes for this kind, in place of the host's for every kind. */
+    readonly types?: AttachmentOptions["types"];
 }
 
 /** A type of attachments a host takes. */
@@ -6368,6 +6447,8 @@ export interface Attachment<Object extends ObjectType = ObjectType> {
     readonly label: Message | string | undefined;
     /** The types each field referring to any type takes, "self" for the host's type. */
     readonly types: NonNullable<AttachmentOptions["types"]>;
+    /** The kinds the host adds. */
+    readonly kinds: NonNullable<AttachmentOptions["kinds"]>;
 }
 
 /** The builder of a definition's declared methods, typed by its table, fields and permissions. */

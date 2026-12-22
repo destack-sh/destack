@@ -440,6 +440,12 @@
             "locations": ["src/trait/shareable.ts"],
             "translation": "accès"
         },
+        "1p6aw6te340w5": {
+            "source": "Embedded in",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Intégré dans"
+        },
         "1pawgnjspccs4": {
             "source": [
                 ".input {$count :number}",
@@ -1515,6 +1521,12 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "correspond à"
+        },
+        "3lwfb9i73czha": {
+            "source": "Mentioned in",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Mentionné dans"
         },
         "3m1wq1i3irgyq": {
             "source": "owner",
