@@ -1,8 +1,9 @@
 import { t } from "@destack/locale";
-import { type Choice, TextType } from "@destack/object";
-import { schema } from "@destack/schema";
+import { type Choice, TextType, TextValue } from "@destack/object";
+import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { Hue } from "@destack/style";
+import { text } from "@destack/theme/text";
 import { space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -16,38 +17,49 @@ import {
     useLocale,
     For,
 } from "@destack/view";
+import { CopyButton } from "../copy-button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Input } from "../input/index.ts";
 import { Popover, PopoverContent } from "../popover/index.ts";
 import type { AnchorBox } from "../position/index.ts";
+import { TextLinkMark } from "../text/index.ts";
 import { Toolbar, ToolbarButton, ToolbarSeparator } from "../toolbar/index.ts";
 import { ActionButton, ActionSelect } from "../action/index.ts";
 import { colorBackground, colorText, linkText, turnBlock } from "./actions.ts";
 import { TextEditorSwatch } from "./color.tsx";
 import { type TextEditorState, useTextEditor } from "./state.ts";
 
-/** The value of a link mark. */
-const Link = schema.looseObject({ href: schema.string() });
-
 /** The styles of an editor's bubble. */
 const styles = style.create({
     address: {
         width: `calc(64 * ${space[1]})`,
     },
+    // a link's address, cut at its end
+    link: {
+        maxWidth: `calc(64 * ${space[1]})`,
+        paddingInline: space[2],
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+    },
 });
 
-/** The bubble over an editor's selection. */
+/** The bubble over an editor's selection, or over the link around its caret. */
 export class TextEditorBubbleState {
     /** The editor. */
     readonly editor: TextEditorState;
-    /** The selection's box in the viewport, undefined while hidden. */
+    /** The box of the selection or the link in the viewport, undefined while hidden. */
     readonly box: Accessor<AnchorBox | undefined>;
     /** Whether it asks for a link address. */
     readonly isLinking: Accessor<boolean>;
+    /** The address of the link around a caret, undefined over a selection. */
+    readonly href: Accessor<string | undefined>;
     /** Move the box. */
     readonly #setBox: (box: AnchorBox | undefined) => void;
     /** Start or stop asking for a link. */
     readonly #setLinking: (isLinking: boolean) => void;
+    /** Show a link's address. */
+    readonly #setHref: (href: string | undefined) => void;
     /** Whether the pointer is down in the text. */
     #isPressing: boolean;
     /** The bubble's element, which holds the menus opened from it, undefined before it renders. */
@@ -58,11 +70,14 @@ export class TextEditorBubbleState {
         // track the box and the link request
         const [box, setBox] = createSignal<AnchorBox | undefined>(undefined, { ownedWrite: true });
         const [isLinking, setLinking] = createSignal(false, { ownedWrite: true });
+        const [href, setHref] = createSignal<string | undefined>(undefined, { ownedWrite: true });
         this.editor = editor;
         this.box = box;
         this.isLinking = isLinking;
+        this.href = href;
         this.#setBox = (next) => void setBox(() => next);
         this.#setLinking = (next) => void setLinking(next);
+        this.#setHref = (next) => void setHref(next);
         this.#isPressing = false;
         this.#content = undefined;
     }
@@ -86,22 +101,26 @@ export class TextEditorBubbleState {
         const { anchor, head, kind } = editor.state.selected();
         const isLinking = untrack(this.isLinking);
         const active = element?.ownerDocument.activeElement ?? null;
+        const link = anchor === head ? editor.state.linkAt(head) : undefined;
         const isFocused = [element, this.#content].some((each) => each?.contains(active) === true);
         if (
             element === undefined ||
-            anchor === head ||
+            (anchor === head && link === undefined) ||
             kind !== "text" ||
             this.#isPressing ||
             (!isFocused && !isLinking)
         ) {
             this.#setBox(undefined);
+            this.#setHref(undefined);
             this.#setLinking(false);
 
             return;
         }
 
-        // place over the selected text
-        this.#setBox(editor.box(editor.state.from(), editor.state.to()));
+        // place over the selected text, or the link
+        const { from, to } = link ?? { from: editor.state.from(), to: editor.state.to() };
+        this.#setHref(link?.href);
+        this.#setBox(editor.box(from, to));
     }
 
     /** Ask for a link over a shown selection. */
@@ -110,6 +129,29 @@ export class TextEditorBubbleState {
         if (untrack(this.box) !== undefined) {
             this.#setLinking(true);
         }
+    }
+
+    /** Select the link around the caret. */
+    #selectLink(): void {
+        // find the whole link, which other marks may split
+        const { state } = this.editor;
+        const { from, to } = present(state.linkAt(state.from()), "the link around the caret");
+        state.select(from, to);
+    }
+
+    /** Ask for another address of the link around the caret. */
+    edit(): void {
+        this.#selectLink();
+        this.#setLinking(true);
+    }
+
+    /** Remove the link around the caret, keeping its text and the caret. */
+    unlink(): void {
+        // remove it over its whole text, then put the caret back
+        const caret = this.editor.state.from();
+        this.#selectLink();
+        this.apply(null);
+        this.editor.state.select(caret);
     }
 
     /** Link or unlink the selection, then focus the text. */
@@ -205,9 +247,18 @@ export function TextEditorBubble(properties: TextEditorBubbleProperties): JSX.El
                     <Show
                         when={bubble.isLinking()}
                         fallback={
-                            <Toolbar aria-label={locale().render(t.context("label")`Format`)}>
-                                {properties.children}
-                            </Toolbar>
+                            <Show
+                                when={bubble.href()}
+                                fallback={
+                                    <Toolbar
+                                        aria-label={locale().render(t.context("label")`Format`)}
+                                    >
+                                        {properties.children}
+                                    </Toolbar>
+                                }
+                            >
+                                {(href) => <TextEditorBubbleLink href={href()} />}
+                            </Show>
                         }
                     >
                         <TextEditorBubbleAddress />
@@ -218,6 +269,47 @@ export function TextEditorBubble(properties: TextEditorBubbleProperties): JSX.El
     );
 }
 
+/** Render the link around the caret: its address, which opens it, and what changes it. */
+function TextEditorBubbleLink(properties: {
+    /** The address. */
+    readonly href: string;
+}): JSX.Element {
+    const bubble = useTextEditorBubble();
+    const locale = useLocale();
+
+    return (
+        <Toolbar aria-label={locale().render(t.context("label")`Link`)}>
+            {/* Address */}
+            <span {...style.attrs(text.sm, styles.link)}>
+                <TextLinkMark href={properties.href}>{properties.href}</TextLinkMark>
+            </span>
+            <ToolbarSeparator />
+
+            {/* Copy, change and remove */}
+            <CopyButton
+                value={properties.href}
+                label={locale().render(t.context("action")`Copy link`)}
+                isIconOnly
+                size="sm"
+            />
+            <ToolbarButton
+                size="sm"
+                aria-label={locale().render(t.context("action")`Edit link`)}
+                onClick={() => bubble.edit()}
+            >
+                <Icon icon="pencil" />
+            </ToolbarButton>
+            <ToolbarButton
+                size="sm"
+                aria-label={locale().render(t.context("action")`Remove link`)}
+                onClick={() => bubble.unlink()}
+            >
+                <Icon icon="link-broken" />
+            </ToolbarButton>
+        </Toolbar>
+    );
+}
+
 /** Render the link address field, with the current address. */
 function TextEditorBubbleAddress(): JSX.Element {
     // start from the current address
@@ -225,7 +317,7 @@ function TextEditorBubbleAddress(): JSX.Element {
     const editor = bubble.editor;
     const locale = useLocale();
     const link = untrack(() => editor.state.markAt(TextType.link.name, editor.state.from()));
-    const href = link === undefined ? undefined : Link.parse(link).href;
+    const href = link === undefined ? undefined : TextValue.link.parse(link).href;
 
     return (
         <Toolbar aria-label={locale().render(t.context("label")`Link`)}>
