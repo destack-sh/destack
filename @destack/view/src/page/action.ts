@@ -1347,16 +1347,14 @@ export class ActionRegistry {
               };
     }
 
-    /** Report whether an action still asks which fields to take of a picked object. */
+    /** Report whether the objects an input takes fields of differ. */
     async #isDiffering(
         action: Action,
         element: Element | null,
         values: JsonObject,
-        asked: readonly ActionInput[],
+        input: ActionInput,
     ): Promise<boolean> {
-        const input = asked.find(({ type }) => type.kind === "fields");
-        const difference =
-            input === undefined ? undefined : await this.difference(action, input, element, values);
+        const difference = await this.difference(action, input, element, values);
 
         return difference !== undefined && difference.fields.length > 0;
     }
@@ -2411,10 +2409,12 @@ export class ActionRegistry {
 
         // ask a bare run for every value, a decided run or a creation for required ones
         const isBare = Object.keys(given).length === 0 && call?.isCreation !== true;
+        const fields = asked.find(({ type }) => type.kind === "fields");
         const isLacking = isBare
             ? asked.length > 0
             : asked.some((input) => input.presence === "required") ||
-              (await this.#isDiffering(action, element, first.values, asked));
+              (fields !== undefined &&
+                  (await this.#isDiffering(action, element, first.values, fields)));
         const isAsked =
             (asking === "missing" && isLacking) ||
             asking === "again" ||
@@ -2444,10 +2444,15 @@ export class ActionRegistry {
         const resolved = this.#resolve(action, element, answered);
 
         // ask which fields to take once the answer picked the object
-        const opened = resolved.asked.filter(
-            (input) => !asked.some((each) => each.name === input.name),
+        const opened = resolved.asked.find(
+            (input) =>
+                input.type.kind === "fields" && !asked.some((each) => each.name === input.name),
         );
-        if (isAsked && (await this.#isDiffering(action, element, resolved.values, opened))) {
+        if (
+            isAsked &&
+            opened !== undefined &&
+            (await this.#isDiffering(action, element, resolved.values, opened))
+        ) {
             return await this.#run(action, element, answered, asking, trigger);
         }
 
