@@ -174,3 +174,86 @@ export const objectLayoutCalendarMoveDays = defineScenario({
         { texts: eventsOn("2026-10-22"), is: ["Office days"] },
     ],
 });
+
+/** Press Delete on the repeat of a date, which asks how many repeats go. */
+const remove = (date: string) =>
+    [{ focus: { css: `[data-event$="@${date}"]` } }, { press: "Delete" }] as const;
+
+/** Delete one weekly sync, which leaves the others. */
+export const objectLayoutCalendarDeleteOne = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "deleteOne",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    when: [
+        ...remove("2026-10-12"),
+        {
+            focus: { role: "button", name: "This one" },
+            then: [
+                { text: { css: "[data-slot=dialog-title]" }, is: "Delete “Team sync”?" },
+                {
+                    text: { css: "[data-slot=dialog-description]" },
+                    is: "Mon, 12 Oct, 11:00–12:00",
+                },
+            ],
+        },
+        {
+            click: { role: "button", name: "This one" },
+            then: [{ count: { role: "dialog" }, is: 0 }],
+        },
+    ],
+    then: [
+        { texts: eventsOn("2026-10-05"), is: ["11:00Team sync"] },
+        { texts: eventsOn("2026-10-12"), is: [] },
+        { texts: eventsOn("2026-10-19"), is: ["11:00Team sync"] },
+        { texts: eventsOn("2026-10-26"), is: ["10:00Team sync"] },
+    ],
+});
+
+/** Delete a weekly sync and the later ones, which leaves the earlier ones. */
+export const objectLayoutCalendarDeleteFollowing = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "deleteFollowing",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    when: [
+        ...remove("2026-10-19"),
+        {
+            click: { role: "button", name: "This and following" },
+            then: [{ count: { role: "dialog" }, is: 0 }],
+        },
+    ],
+    then: [
+        { texts: eventsOn("2026-10-05"), is: ["11:00Team sync"] },
+        { texts: eventsOn("2026-10-12"), is: ["11:00Team sync"] },
+        { texts: eventsOn("2026-10-19"), is: [] },
+        { texts: eventsOn("2026-10-26"), is: [] },
+    ],
+});
+
+/** Delete every weekly sync, which deletes the session. */
+export const objectLayoutCalendarDeleteAll = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "deleteAll",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    when: [
+        ...remove("2026-10-12"),
+        {
+            click: { role: "button", name: "All" },
+            then: [{ count: { role: "alertdialog", name: "Delete “Team sync”?" }, is: 1 }],
+        },
+        {
+            click: { role: "button", name: "Delete" },
+            then: [{ count: { role: "dialog" }, is: 0 }],
+        },
+    ],
+    then: [
+        { texts: eventsOn("2026-10-05"), is: [] },
+        { texts: eventsOn("2026-10-12"), is: [] },
+        { texts: eventsOn("2026-10-26"), is: [] },
+    ],
+});

@@ -86,7 +86,11 @@ export const session = defineObject(
             }),
         ],
     },
-    (method) => ({ create: method.create(), update: method.update() }),
+    (method) => ({
+        create: method.create(),
+        update: method.update(),
+        delete: method.delete(),
+    }),
 );
 
 /** A session as a read gives it. */

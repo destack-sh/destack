@@ -1,18 +1,23 @@
 import {
     type Action,
     Choice,
+    type ObjectAppearance,
     ObjectGroup,
     type ObjectRow,
     type ObjectType,
+    type Timed,
     TITLE_LINE,
 } from "@destack/object";
 import * as style from "@destack/style";
 import { Hue } from "@destack/style";
 import { ObjectReference } from "@destack/sync";
+import type { Moment } from "@destack/db";
+import type { TypeLayout } from "@destack/object/client";
 import {
     type JsonObject,
     PlainDate,
     present,
+    type Repeat,
     schema,
     TimeZone,
     type TimeScale,
@@ -28,15 +33,18 @@ import {
     For,
     type JSX,
     type LayoutQuery,
+    mapArray,
     omit,
     Show,
     useActionContext,
     useActions,
     useAppearance,
+    useClient,
     useContext,
     useEnvironment,
     useLocale,
     useObjects,
+    useQuery,
     useSelection,
 } from "@destack/view";
 import {
@@ -51,6 +59,7 @@ import {
     CalendarEvent,
     type CalendarRepeatChange,
     type CalendarRepeatExtent,
+    CalendarRepeatRemoval,
     EventCalendar,
     EventCalendarAgenda,
     EventCalendarBody,
@@ -123,6 +132,9 @@ import { OpenChange } from "../layer/index.ts";
 import { Popover, PopoverContent, PopoverState } from "../popover/index.ts";
 import { ObjectFieldValue } from "../value-field/index.ts";
 import { LineText } from "../line-text/index.ts";
+
+/** An object of any type as a client reads it. */
+const ROW = schema.object({ id: schema.string(), scope: schema.string() }).catchall(schema.json());
 
 /** The least width of a gallery's card, so a phone shows two beside each other. */
 const CARD_WIDTH = 160;
@@ -923,8 +935,225 @@ export function ObjectLayoutBoardItem(properties: ObjectLayoutBoardItemPropertie
 
 /** The properties of a calendar's display. */
 export interface ObjectLayoutCalendarProperties<Row extends ObjectRow> {
-    /** Render the card a press on an object opens, the object's page opened where absent. */
-    readonly children?: (row: Accessor<Row>) => JSX.Element;
+    /** Render the card a press opens, with the date of a repeat, else the object's page opens. */
+    readonly children?: (row: Accessor<Row>, date: Accessor<PlainDate | undefined>) => JSX.Element;
+    /** The layouts of other types whose objects it also shows, such as a person's tasks. */
+    readonly others?: readonly TypeLayout[];
+    /** Handle the person moving an object of whole days to a time. */
+    readonly onPlan?: (plan: CalendarPlan) => void;
+}
+
+/** A time a person plans for an object of whole days, such as an hour for a task. */
+export interface CalendarPlan {
+    /** The object. */
+    readonly reference: ObjectReference;
+    /** The object's title. */
+    readonly title: string;
+    /** The time. */
+    readonly period: TimeScale;
+}
+
+/** An object on the calendar, with how it looks. */
+interface CalendarObject {
+    /** How its type stands on the calendar. */
+    readonly placement: CalendarPlacement;
+    /** The object. */
+    readonly row: ObjectRow;
+    /** The object's title, color and icon. */
+    readonly looks: CalendarLooks;
+}
+
+/** An object's title, color and icon. */
+type CalendarLooks = Pick<ObjectAppearance, "title" | "color" | "icon">;
+
+/** How a type's objects stand on a calendar: over their periods, or by one date or time. */
+class CalendarPlacement {
+    /** The type. */
+    readonly type: ObjectType;
+    /** The field that places the objects. */
+    readonly by: string;
+    /** The type's times where they place the objects, absent for a plain field. */
+    readonly times: Timed | undefined;
+
+    /** Place a type's objects by a field. */
+    constructor(type: ObjectType, by: string) {
+        this.type = type;
+        this.by = by;
+        this.times = type.timed?.property === by ? type.timed : undefined;
+    }
+
+    /** Whether every object takes whole days. */
+    get isDaily(): boolean {
+        return (
+            this.times?.isDaily ??
+            present(this.type.fields[this.by], `the field '${this.by}'`).type === "date"
+        );
+    }
+
+    /** Whether people move the objects. */
+    get isMovable(): boolean {
+        return this.times === undefined
+            ? this.type.isSettable(this.by)
+            : this.#updater(this.times) !== undefined;
+    }
+
+    /** Read the action that deletes an object, absent where the type has none. */
+    get deletion(): Action | undefined {
+        const found = Object.entries(this.type.methods).find(([, each]) => each.kind === "delete");
+
+        return found === undefined ? undefined : this.type.action(found[0]);
+    }
+
+    /** Find the update that takes an object's period and its repeat. */
+    #updater(times: Timed) {
+        return this.type.updater([
+            ...times.inputs,
+            ...(times.repeat === undefined ? [] : [times.repeat]),
+        ]);
+    }
+
+    /** Say how an object repeats: a move splits its series, and a removal changes it. */
+    #repeating(repeat: Repeat): Pick<CalendarEvent, "repeat" | "isMovable" | "isRemovable"> {
+        return {
+            repeat,
+            isMovable: this.isMovable && this.type.methods["split"] !== undefined,
+            isRemovable: this.isMovable && this.deletion !== undefined,
+        };
+    }
+
+    /** Place an object over its period, on the day of its date, or for the hour of its time. */
+    event(row: ObjectRow, looks: CalendarLooks, moment: Moment): CalendarEvent[] {
+        // read its color and icon, and what the person may do with it
+        const { times } = this;
+        const { timeZone } = moment;
+        const { title, icon } = looks;
+        const hue = Hue.safeParse(looks.color);
+        const event = {
+            key: row.id,
+            title,
+            ...(hue.success ? { color: hue.data } : {}),
+            ...(icon !== undefined && "icon" in icon ? { icon: icon.icon } : {}),
+            isMovable: this.isMovable,
+            isRemovable: this.deletion !== undefined,
+        };
+
+        // place a timed object over its period, the calendar repeating it
+        if (times !== undefined) {
+            const period = times.period(row, moment);
+            const repeat = times.repeats(row);
+            if (period === undefined) {
+                return [];
+            }
+            const repeating = {
+                ...event,
+                ...(repeat === undefined ? {} : this.#repeating(repeat)),
+            };
+
+            return times.isWholeDay(row)
+                ? [
+                      {
+                          ...repeating,
+                          start: TimeZone.date(timeZone, period.start),
+                          end: TimeZone.date(timeZone, period.end - 1),
+                      },
+                  ]
+                : [{ ...repeating, ...period, timeZone: times.zone(row, timeZone) }];
+        }
+
+        // leave out an object without a value
+        const value = row[this.by];
+        if (value === undefined || value === null) {
+            return [];
+        }
+        // take the day of a date
+        else if (this.isDaily) {
+            const day = PlainDate.parse(value);
+
+            return [{ ...event, start: day, end: day }];
+        }
+        // take the hour a time starts
+        else {
+            const start = schema.number().parse(value);
+
+            return [{ ...event, start, end: start + HOUR }];
+        }
+    }
+
+    /** Write the change that moves an object: an update of its period, else its field's setter. */
+    change(
+        row: ObjectRow,
+        event: CalendarEvent,
+        moment: Moment,
+    ): { readonly action: Action; readonly values: JsonObject } {
+        // set the one field of an object without a period
+        const { times } = this;
+        const targets = [this.type.reference(row.scope, row.id)];
+        if (times === undefined) {
+            const setter = this.type.setter(this.by);
+
+            return { action: setter, values: { ...setter.on(targets), [this.by]: event.start } };
+        }
+
+        // move a period and its repeat, a day's end through its last instant
+        const update = present(this.#updater(times), `the update of ${this.type.name}'s time`);
+        const { timeZone } = moment;
+        const period = CalendarEvent.isTimed(event)
+            ? { start: event.start, end: event.end }
+            : {
+                  start: TimeZone.instant(timeZone, event.start, "00:00"),
+                  end: TimeZone.instant(timeZone, PlainDate.add(event.end, { days: 1 }), "00:00"),
+              };
+        const { repeat } = times;
+
+        return {
+            action: update,
+            values: {
+                ...update.on(targets),
+                ...times.values(row, period, moment),
+                ...(repeat === undefined || event.repeat === undefined
+                    ? {}
+                    : { [repeat]: event.repeat }),
+            },
+        };
+    }
+}
+
+/** Follow a layout's timed objects over the days a calendar shows. */
+function useCalendarLayout(
+    { type, layout }: TypeLayout,
+    window: Accessor<TimeScale | undefined>,
+): Accessor<readonly CalendarObject[]> {
+    // skip a type without times
+    const { timed } = type;
+    if (timed === undefined) {
+        return () => [];
+    }
+
+    // read the objects once the calendar shows its days
+    const locale = useLocale();
+    const client = useClient({ objects: type });
+    const appearance = useAppearance(type);
+    const placement = new CalendarPlacement(type, timed.property);
+    const read = createMemo(() => {
+        const within = window();
+
+        return within === undefined
+            ? undefined
+            : useQuery(() =>
+                  client.objects.findMany({
+                      layout,
+                      where: timed.within(within, locale().timeZone),
+                  }),
+              );
+    });
+
+    return createMemo(() =>
+        (read()?.() ?? []).map((each) => {
+            const row = ROW.parse(each);
+
+            return { placement, row, looks: appearance(row) };
+        }),
+    );
 }
 
 /** Render the objects on the days of the layout's time or date field, while it shows a calendar. */
@@ -959,8 +1188,6 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
 
         return shown.by;
     };
-    const isDate = () => present(object.fields[by()], `the field '${by()}'`).type === "date";
-    const timed = () => (object.timed?.property === by() ? object.timed : undefined);
     const { clock } = useEnvironment();
     const moment = () => ({ now: clock.now(), timeZone: locale().timeZone });
 
@@ -1005,115 +1232,94 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
         return hue.success ? { color: hue.data } : {};
     };
 
-    // place each object over its period, on the day of its date, or for the hour of its time
-    const events = createMemo((): CalendarEvent[] =>
-        display.rows().flatMap((row): CalendarEvent[] => {
-            // place a timed object over its period, the calendar repeating it
-            const { title } = appearance(row);
-            const times = timed();
-            const period = times?.period(row, moment());
-            if (times !== undefined && period !== undefined) {
-                const { timeZone } = moment();
-                const repeat = times.repeats(row);
-                const event = {
-                    key: row.id,
-                    title,
-                    ...colorOf(row),
-                    ...(repeat === undefined ? {} : { repeat }),
-                };
-
-                return times.isWholeDay(row)
-                    ? [
-                          {
-                              ...event,
-                              start: TimeZone.date(timeZone, period.start),
-                              end: TimeZone.date(timeZone, period.end - 1),
-                          },
-                      ]
-                    : [{ ...event, ...period, timeZone: times.zone(row, timeZone) }];
-            }
-
-            // leave out an object without a value
-            const value = row[by()];
-            if (times !== undefined || value === undefined || value === null) {
-                return [];
-            }
-            // take the day of a date
-            else if (isDate()) {
-                const day = PlainDate.parse(value);
-
-                return [{ key: row.id, title, ...colorOf(row), start: day, end: day }];
-            }
-
-            // take the hour a time starts
-            const start = schema.number().parse(value);
-
-            return [{ key: row.id, title, ...colorOf(row), start, end: start + HOUR }];
-        }),
+    // place the layout's objects, then those of the other types over the days shown,
+    //  the icon left to the other types, which it tells apart
+    const [shown, setShown] = createSignal<TimeScale | undefined>(undefined);
+    const placed = createMemo(() => new CalendarPlacement(object, by()));
+    const own = createMemo(() =>
+        display.rows().map((row) => ({
+            placement: placed(),
+            row,
+            looks: { title: appearance(row).title, ...colorOf(row) },
+        })),
     );
-    const { rowOf, reference } = display;
+    const others = mapArray(
+        () => properties.others ?? [],
+        (each) => useCalendarLayout(each(), shown),
+        { keyed: ({ key }) => key },
+    );
+    const objects = createMemo(
+        () =>
+            new Map(
+                [...own(), ...others().flatMap((read) => read())].map((each) => [
+                    each.row.id,
+                    each,
+                ]),
+            ),
+    );
+    const objectOf = (key: string) => present(objects().get(key), `the object '${key}'`);
+    const reference = (key: string) => {
+        const { placement, row } = objectOf(key);
 
-    // move an object by one update of its period, else its field by its setter
+        return placement.type.reference(row.scope, row.id);
+    };
+    const events = createMemo((): CalendarEvent[] =>
+        [...objects().values()].flatMap(({ placement, row, looks }) =>
+            placement.event(row, looks, moment()),
+        ),
+    );
+
+    // move an object to a time, or plan a time for one of whole days
     let element: HTMLDivElement | undefined;
-    const updater = () => {
-        const times = timed();
-        const inputs = [
-            ...(times?.inputs ?? []),
-            ...(times?.repeat === undefined ? [] : [times.repeat]),
-        ];
-
-        return times === undefined ? undefined : object.updater(inputs);
-    };
-    const isMovable = () =>
-        timed() === undefined ? object.isSettable(by()) : updater() !== undefined;
     const onEventChange = (event: CalendarEvent) => {
-        // move a period and its repeat, a day's end through its last instant
-        const times = timed();
-        const update = updater();
-        if (times !== undefined && update !== undefined) {
-            const { timeZone } = moment();
-            const period = CalendarEvent.isTimed(event)
-                ? { start: event.start, end: event.end }
-                : {
-                      start: TimeZone.instant(timeZone, event.start, "00:00"),
-                      end: TimeZone.instant(
-                          timeZone,
-                          PlainDate.add(event.end, { days: 1 }),
-                          "00:00",
-                      ),
-                  };
-            const { repeat } = times;
-            actions.start(update, element ?? null, {
-                ...update.on([reference(event.key)]),
-                ...times.values(rowOf(event.key), period, moment()),
-                ...(repeat === undefined || event.repeat === undefined
-                    ? {}
-                    : { [repeat]: event.repeat }),
-            });
-        }
-        // move a value by its setter
-        else {
-            const setter = object.setter(by());
-            actions.start(setter, element ?? null, {
-                ...setter.on([reference(event.key)]),
-                [by()]: event.start,
-            });
+        const { placement, row, looks } = objectOf(event.key);
+        const { onPlan } = properties;
+        if (CalendarEvent.isTimed(event) && placement.isDaily && onPlan !== undefined) {
+            const { start, end } = event;
+            onPlan({ reference: reference(event.key), title: looks.title, period: { start, end } });
+        } else {
+            const { action, values } = placement.change(row, event, moment());
+            actions.start(action, element ?? null, values);
         }
     };
 
-    // ask how many repeats a move takes, and split the series or move all of it
-    const [change, setChange] = createSignal<CalendarRepeatChange | undefined>(undefined);
-    const canSplit = () => isMovable() && object.methods["split"] !== undefined;
-    const choose = (extent: CalendarRepeatExtent, chosen: CalendarRepeatChange) => {
-        // move the whole series
+    // delete an object by its type's deletion
+    const onEventRemove = (event: CalendarEvent) => {
+        // take the deletion of the object's own type
+        const { placement } = objectOf(event.key);
+        const { name } = placement.type;
+        const action = present(placement.deletion, `the deletion of ${name}`);
+
+        // start it on the object
+        actions.start(action, element ?? null, action.on([reference(event.key)]));
+    };
+
+    // ask how many repeats a move or a removal takes
+    const [change, setChange] = createSignal<
+        CalendarRepeatChange | CalendarRepeatRemoval | undefined
+    >(undefined);
+    const choose = (
+        extent: CalendarRepeatExtent,
+        chosen: CalendarRepeatChange | CalendarRepeatRemoval,
+    ) => {
+        // delete the object, or leave the removed dates out of its repeat
         setChange(undefined);
-        if (extent === "all") {
+        if (chosen instanceof CalendarRepeatRemoval) {
+            if (extent === "all") {
+                onEventRemove(chosen.all());
+            } else {
+                onEventChange(extent === "one" ? chosen.only() : chosen.following());
+            }
+            return;
+        }
+        // move the whole series
+        else if (extent === "all") {
             onEventChange(chosen.all());
             return;
         }
 
         // split the series at the repeat, where the person left it
-        const action = object.action("split");
+        const action = objectOf(chosen.event.key).placement.type.action("split");
         const { start, end } = chosen.moved;
         actions.start(action, element ?? null, {
             ...action.on([reference(chosen.event.key)]),
@@ -1128,19 +1334,22 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
     const onCreate = (span: TimeScale) => {
         // write the period, else the day or the time it starts
         const { timeZone } = moment();
-        const start = isDate() ? TimeZone.date(timeZone, span.start) : span.start;
-        const values = timed()?.place(span, moment()) ?? { [by()]: start };
+        const placement = placed();
+        const start = placement.isDaily ? TimeZone.date(timeZone, span.start) : span.start;
+        const values = placement.times?.place(span, moment()) ?? { [by()]: start };
         actions.start(present(creation, "the creation"), element ?? null, values);
     };
 
     // open the card beside the pressed object, else the object's page
-    const card = new PopoverState<string>();
-    const carded = () => display.rows().find((row) => row.id === card.state.payload());
-    const onAction = (key: string, _date: PlainDate | undefined, pressed: HTMLElement | null) => {
-        if (properties.children === undefined || pressed === null) {
-            navigation.open(object.page(rowOf(key)), "here");
+    const card = new PopoverState<{ readonly key: string; readonly date: PlainDate | undefined }>();
+    const carded = () => display.rows().find((row) => row.id === card.state.payload()?.key);
+    const onAction = (key: string, date: PlainDate | undefined, pressed: HTMLElement | null) => {
+        const { placement, row } = objectOf(key);
+        const isOwn = placement.type === object;
+        if (!isOwn || properties.children === undefined || pressed === null) {
+            navigation.open(placement.type.page(row), "here");
         } else {
-            const trigger = { element: pressed, payload: key };
+            const trigger = { element: pressed, payload: { key, date } };
             card.open(new OpenChange("trigger-press", undefined, trigger));
         }
     };
@@ -1155,10 +1364,12 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
                 reference={reference}
                 onAction={onAction}
                 {...(creation === undefined ? {} : { onCreate })}
-                {...(isMovable() ? { onEventChange } : {})}
-                {...(canSplit() ? { onRepeatChange: setChange } : {})}
+                onEventChange={onEventChange}
+                onRepeatChange={setChange}
+                onEventRemove={onEventRemove}
+                onRepeatRemove={setChange}
             >
-                <ObjectLayoutCalendarWindow />
+                <ObjectLayoutCalendarWindow onChange={setShown} />
                 <EventCalendarHeader />
                 <EventCalendarBody>
                     <EventCalendarMonth />
@@ -1173,11 +1384,13 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
             {/* The pressed object's card */}
             <Popover state={card}>
                 <PopoverContent side="right" align="start">
-                    <Show when={carded()}>{(row) => properties.children?.(row)}</Show>
+                    <Show when={carded()}>
+                        {(row) => properties.children?.(row, () => card.state.payload()?.date)}
+                    </Show>
                 </PopoverContent>
             </Popover>
 
-            {/* How many repeats a move takes */}
+            {/* How many repeats a move or a removal takes */}
             <EventCalendarRepeatDialog
                 change={change()}
                 timeZone={locale().timeZone}
@@ -1189,17 +1402,23 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
 }
 
 /** Report the days the calendar shows to the query, which reads their objects alone. */
-function ObjectLayoutCalendarWindow(): JSX.Element {
+function ObjectLayoutCalendarWindow(properties: {
+    /** Take the days the calendar shows, from the first one's start to the last one's end. */
+    readonly onChange: (window: TimeScale) => void;
+}): JSX.Element {
     // read from the first day's start to the start of the day after the last
     const display = useDisplay();
     const calendar = useEventCalendar();
     createEffect(
         () => ({ range: calendar.range(), zone: calendar.timeZone() }),
-        ({ range, zone }) =>
-            display.query.setWindow({
+        ({ range, zone }) => {
+            const window = {
                 start: TimeZone.instant(zone, range.from, "00:00"),
                 end: TimeZone.instant(zone, PlainDate.add(range.to, { days: 1 }), "00:00"),
-            }),
+            };
+            display.query.setWindow(window);
+            properties.onChange(window);
+        },
     );
 
     return <></>;
