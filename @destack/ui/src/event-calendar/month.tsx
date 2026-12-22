@@ -700,7 +700,7 @@ function MonthEvent(properties: {
         },
         calendar.manager,
     );
-    const draggable = untrack(() => calendar.isBusy(event())) ? {} : lifted.attributes([" "]);
+    const draggable = untrack(() => calendar.isMovable(event())) ? lifted.attributes([" "]) : {};
     const columns = () => Segment.columns(properties.segment, properties.days);
 
     // forward the drag and the element to the event the caller renders

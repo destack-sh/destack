@@ -188,6 +188,9 @@ const styles = style.create({
         height: icon.dot,
         borderRadius: radius.full,
     },
+    icon: {
+        flexShrink: 0,
+    },
     time: {
         overflow: "hidden",
         color: color.mutedForeground,
@@ -408,6 +411,11 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
                                         </span>
                                     </>
                                 )}
+                            </Show>
+
+                            {/* Icon */}
+                            <Show when={isBusy() ? undefined : properties.event.icon}>
+                                {(shown) => <Icon icon={shown()} xstyle={styles.icon} />}
                             </Show>
 
                             {/* Title */}

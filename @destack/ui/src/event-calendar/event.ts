@@ -1,3 +1,4 @@
+import type { IconName } from "@destack/icon";
 import type { Hue } from "@destack/style";
 import { type DateSpan, Duration, PlainDate, PlainTime, Repeat, TimeZone } from "@destack/schema";
 
@@ -34,6 +35,12 @@ interface CalendarEventFields<Time> {
     readonly end: Time;
     /** The event's color, blue by default. */
     readonly color?: Hue;
+    /** The icon before its title, such as a task's status, none by default. */
+    readonly icon?: IconName;
+    /** Whether the person may move and resize the event, true by default. */
+    readonly isMovable?: boolean;
+    /** Whether the person may remove the event, true by default. */
+    readonly isRemovable?: boolean;
     /** How the event shows, as an event by default. */
     readonly display?: CalendarEventDisplay;
     /** When it repeats from its first day, once when absent. */

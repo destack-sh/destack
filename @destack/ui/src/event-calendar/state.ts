@@ -624,6 +624,11 @@ export class EventCalendarState {
         return this.sourceOf(event)?.display === "busy";
     }
 
+    /** Report whether the person may pick an event up: one of theirs to move, shown in full. */
+    isMovable(event: CalendarEvent): boolean {
+        return event.isMovable !== false && !this.isBusy(event);
+    }
+
     /** Show or hide a calendar. */
     toggleSource(key: string): void {
         const hidden = this.hiddenSources();
@@ -738,6 +743,7 @@ export class EventCalendarState {
 
         return (
             keys.length > 0 &&
+            keys.every((key) => this.isMovable(this.eventOf(key))) &&
             (!hasOnce || options.onEventChange !== undefined) &&
             (!hasRepeat || canRepeat)
         );
@@ -756,6 +762,7 @@ export class EventCalendarState {
 
         return (
             keys.length > 0 &&
+            keys.every((key) => this.eventOf(key).isRemovable !== false) &&
             (!hasOnce || options.onEventRemove !== undefined) &&
             (!hasRepeat || canRepeat)
         );

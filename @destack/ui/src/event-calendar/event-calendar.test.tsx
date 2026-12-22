@@ -2383,3 +2383,49 @@ test("remove repeats by handler", () => {
         repeat: repeating({ frequency: "daily", until: "2026-11-17" }),
     });
 });
+
+test("leave events in place that the person may not move or remove", () => {
+    // a holiday that stays, beside a meeting that does not
+    const changes: string[] = [];
+    const removed: string[] = [];
+    const at = { start: zurich("2026-11-18", "09:00"), end: zurich("2026-11-18", "10:00") };
+    const { container } = render(() => (
+        <LocaleContext
+            value={() => Localization.of(Locale.parse("en-GB"), [], { timeZone: "UTC" })}
+        >
+            <EventCalendar
+                events={[
+                    {
+                        key: "holiday",
+                        title: "Holiday",
+                        ...at,
+                        isMovable: false,
+                        isRemovable: false,
+                    },
+                    { key: "meeting", title: "Meeting", ...at },
+                ]}
+                defaultDate="2026-11-18"
+                defaultView="day"
+                timeZone={ZONE}
+                onEventChange={({ key }) => changes.push(key)}
+                onEventRemove={({ key }) => removed.push(key)}
+            >
+                <EventCalendarBody>
+                    <EventCalendarTime />
+                </EventCalendarBody>
+            </EventCalendar>
+        </LocaleContext>
+    ));
+
+    // move each a step later, then delete it
+    for (const chip of container.querySelectorAll<HTMLElement>(
+        "[data-slot=event-calendar-event]",
+    )) {
+        chip.focus();
+        for (const key of [" ", "ArrowDown", " ", "Delete"]) {
+            press(container, key);
+        }
+    }
+
+    expect({ changes, removed }).toEqual({ changes: ["meeting"], removed: ["meeting"] });
+});

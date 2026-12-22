@@ -1487,8 +1487,8 @@ function TimedEvent(properties: {
         },
         calendar.manager,
     );
-    const isBusy = untrack(() => calendar.isBusy(properties.event));
-    const move = isBusy ? {} : body.attributes([" "]);
+    const isMovable = untrack(() => calendar.isMovable(properties.event));
+    const move = isMovable ? body.attributes([" "]) : {};
 
     // move the event's start from the part that shows it, and its end from the part with it
     const edge = (kind: "resize-start" | "resize-end", target: () => HTMLElement | undefined) =>
@@ -1510,11 +1510,11 @@ function TimedEvent(properties: {
             calendar.manager,
         );
     const start =
-        !isBusy && untrack(() => properties.segment.isStart)
+        isMovable && untrack(() => properties.segment.isStart)
             ? edge("resize-start", () => startHandle)
             : undefined;
     const end =
-        !isBusy && untrack(() => properties.segment.isEnd)
+        isMovable && untrack(() => properties.segment.isEnd)
             ? edge("resize-end", () => handle)
             : undefined;
     const box = () => calendar.wallBox(properties.segment);
@@ -1622,7 +1622,7 @@ function AllDayEvent(properties: {
         },
         calendar.manager,
     );
-    const draggable = untrack(() => calendar.isBusy(event())) ? {} : lifted.attributes([" "]);
+    const draggable = untrack(() => calendar.isMovable(event())) ? lifted.attributes([" "]) : {};
     const columns = () => Segment.columns(properties.segment, properties.days);
 
     // forward the drag and the element to the event the caller renders
