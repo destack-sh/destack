@@ -518,11 +518,31 @@ export class Authorization extends access.Authorization {
             { data: access.PermissionReference.denial(permission, target) },
         );
         if (!isReadable) {
-            throw CallError.conceal(denial, object.name, id);
+            const isAskable = await this.#isAskable(object, id, context.caller.subject);
+            throw isAskable ? denial : CallError.conceal(denial, object.name, id);
         }
 
         // refuse a reader waiting for approvals, else deny it
         return await this.refuse(permission, object, target, governing, select, denial);
+    }
+
+    /**
+     * Report whether a person may learn that an object they cannot read exists, to ask for access.
+     *
+     * Its random identifier shows that they have a link to it.
+     */
+    async #isAskable(object: ObjectType, id: string, subject: Subject): Promise<boolean> {
+        // leave out callers who are no person, and types without requests
+        if (!access.principal.user.is(subject) || !this.#isRequested(object)) {
+            return false;
+        }
+
+        // find the object in use
+        const row = await this.snapshot
+            .read(object.table)
+            .findFirst({ where: { AND: [{ id }, object.lifecycle.where(["live"])] } });
+
+        return row !== undefined;
     }
 
     /** Decide whether people request access to a type's objects here: a space's, shared by role. */
