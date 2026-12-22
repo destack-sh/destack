@@ -461,11 +461,10 @@ export function ObjectAccess(properties: {
     const inheritance = () =>
         isLimitable() ? properties.object.fields?.["inheritance"] : undefined;
     const inherit = (value: string) => {
-        // update the object's inheritance at its revision
+        // update the object's inheritance
         const action = properties.object.action("update");
         const target = action.on([reference()]);
-        const given = { ...target, revision: properties.row["revision"], inheritance: value };
-        actions.start(action, anchor(), JsonValue.object(given));
+        actions.start(action, anchor(), { ...target, inheritance: value });
     };
 
     return (
