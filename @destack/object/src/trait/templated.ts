@@ -106,6 +106,7 @@ export const Templated = {
                 source: "picked",
                 where: { of: object.typeReference },
                 within: undefined,
+                typesByChoice: undefined,
                 under: undefined,
                 initial: { of: object.typeReference, isDefault: true },
             },

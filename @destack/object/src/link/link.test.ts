@@ -8,6 +8,7 @@ import { Scope, Subject } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { DeviceReplica } from "../device/index.ts";
 import {
+    ActionInput,
     comment,
     defineObject,
     definePackage,
@@ -279,6 +280,19 @@ test("relate contacts by the kinds their type adds", async () => {
         ],
         remaining: ["direct note", "manager contact"],
     });
+});
+
+test("offer contacts alone as a manager", () => {
+    // read the types the target takes for each kind given
+    const input = link.action("create", contact).call?.inputs.find(({ name }) => name === "target");
+    const target = input === undefined ? undefined : ActionInput.from(input.describe());
+    const types = [{}, { kind: "direct" }, { kind: "manager" }].map((values) => {
+        const given = target?.objectTypes(values);
+
+        return given === "any" ? given : given?.map((each) => each.type);
+    });
+
+    expect(types).toEqual(["any", "any", ["contact"]]);
 });
 
 test("offer the kinds a type adds in its link form", () => {

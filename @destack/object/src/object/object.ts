@@ -2666,6 +2666,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     source: "picked",
                     where: undefined,
                     within: undefined,
+                    typesByChoice: undefined,
                     under: undefined,
                     initial: undefined,
                 },
@@ -3267,6 +3268,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 source: "selected",
                 where: undefined,
                 within: undefined,
+                typesByChoice: undefined,
                 under: undefined,
                 initial: undefined,
             },
@@ -3293,7 +3295,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }
             // narrow any other input
             else {
-                return [input.narrow(this.narrowed(attachment, input.name))];
+                const types = Object.fromEntries(
+                    (kinds ?? []).flatMap(({ value }) => {
+                        const each = this.narrowed(attachment, input.name, String(value));
+
+                        return each === undefined ? [] : [[String(value), each]];
+                    }),
+                );
+                const isSame = Object.keys(types).length === 0;
+                const typesByChoice = isSame ? undefined : { input: KIND_FIELD, types };
+
+                return [input.narrow(this.narrowed(attachment, input.name), typesByChoice)];
             }
         });
         const template = Template.of(
@@ -3324,6 +3336,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 source: "picked",
                 where: undefined,
                 within: undefined,
+                typesByChoice: undefined,
                 under: host,
                 initial: undefined,
             },
@@ -4968,6 +4981,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             source: "picked",
             where: undefined,
             within: undefined,
+            typesByChoice: undefined,
             under: undefined,
             initial: undefined,
         } as const;

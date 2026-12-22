@@ -145,6 +145,14 @@ export interface ActionWithin {
     readonly as: string;
 }
 
+/** The types an input takes by the choice of another input, such as only contacts as a manager. */
+export interface ActionTypes {
+    /** The other input. */
+    readonly input: string;
+    /** The types for each of its values that narrows them. */
+    readonly types: Readonly<Record<string, readonly ObjectTypeReference[]>>;
+}
+
 /** Where an input's objects come from, and which of them it takes. */
 export interface ActionObjects {
     /** Where they come from. */
@@ -153,6 +161,8 @@ export interface ActionObjects {
     readonly where: JsonCondition | undefined;
     /** The field they share with the objects the action is on, absent for none. */
     readonly within: ActionWithin | undefined;
+    /** The types they have by the choice of another input, absent for the same types always. */
+    readonly typesByChoice: ActionTypes | undefined;
     /** The field referring to the objects the action is on, absent for none. */
     readonly under: string | undefined;
     /** The condition of the object a form starts at, absent for none. */
@@ -218,11 +228,31 @@ export class ActionInput {
         return this.#with({ label });
     }
 
-    /** Narrow an input of objects to some types, unchanged for undefined. */
-    narrow(types: readonly ObjectTypeReference[] | undefined): ActionInput {
-        return types === undefined || this.type.kind !== "object"
-            ? this
-            : this.#with({ type: { ...this.type, types } });
+    /** Narrow an input of objects to some types, and to others by the choice of another input. */
+    narrow(
+        types: readonly ObjectTypeReference[] | undefined,
+        typesByChoice?: ActionTypes,
+    ): ActionInput {
+        const { type } = this;
+
+        return type.kind === "object"
+            ? this.#with({ type: { ...type, types: types ?? type.types, typesByChoice } })
+            : this;
+    }
+
+    /** Read the types of the objects the input takes beside the values other inputs have. */
+    objectTypes(values: JsonObject): readonly ObjectTypeReference[] | "any" {
+        // refuse an input of values
+        const { type } = this;
+        if (type.kind !== "object") {
+            throw new TypeError(`input '${this.name}' takes no objects`);
+        }
+        const given =
+            type.typesByChoice === undefined ? undefined : values[type.typesByChoice.input];
+
+        return (
+            (typeof given === "string" ? type.typesByChoice?.types[given] : undefined) ?? type.types
+        );
     }
 
     /** Take one of some choices. */
@@ -324,6 +354,7 @@ export class ActionInput {
                     source,
                     where: where === undefined ? undefined : type.condition(where),
                     within: undefined,
+                    typesByChoice: undefined,
                     under: undefined,
                     initial: undefined,
                 },
@@ -339,6 +370,7 @@ export class ActionInput {
                     source: definition.source,
                     where: undefined,
                     within: undefined,
+                    typesByChoice: undefined,
                     under: undefined,
                     initial: undefined,
                 },
@@ -601,12 +633,24 @@ export class ActionInput {
 
             return { ...shared, tag: type.tag, kinds };
         } else if (type.kind === "object") {
+            const by = Object.entries(type.typesByChoice?.types ?? {}).map(
+                ([value, types]): [string, ObjectTypeReference[]] => [value, [...types]],
+            );
+
             return {
                 ...shared,
                 types: type.types === "any" ? "any" : [...type.types],
                 source: type.source,
                 ...(type.where === undefined ? {} : { where: type.where }),
                 ...(type.within === undefined ? {} : { within: type.within }),
+                ...(type.typesByChoice === undefined
+                    ? {}
+                    : {
+                          typesByChoice: {
+                              input: type.typesByChoice.input,
+                              types: Object.fromEntries(by),
+                          },
+                      }),
                 ...(type.under === undefined ? {} : { under: type.under }),
                 ...(type.initial === undefined ? {} : { initial: type.initial }),
             };
@@ -662,6 +706,7 @@ export class ActionInput {
                 source: present(description.source, `the source of input '${name}'`),
                 where: description.where,
                 within: description.within,
+                typesByChoice: description.typesByChoice,
                 under: description.under,
                 initial: description.initial,
             };
@@ -932,6 +977,13 @@ export const ActionInputDescription = schema.object({
     where: Condition.schema.exactOptional(),
     /** The field an object shares with the objects the action is on. */
     within: schema.object({ field: schema.string(), as: schema.string() }).exactOptional(),
+    /** The types an object has by the choice of another input. */
+    typesByChoice: schema
+        .object({
+            input: schema.string(),
+            types: schema.record(schema.string(), schema.array(ObjectTypeReference)),
+        })
+        .exactOptional(),
     /** The field of an object referring to the objects the action is on. */
     under: schema.string().exactOptional(),
     /** The condition of the object a form starts at. */
