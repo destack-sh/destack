@@ -174,9 +174,7 @@ export interface NotificationStateDefinition<
 }
 ```
 
-A state starts from the object its notice is about.
-Its `rows` make the state while any of them is left, and the notice counts the people who created them.
-
+A state's `rows` make it while any of them is left, and its notice counts the people who created them.
 A condition may compare a field of the object to `now`, so the time alone starts or ends the state:
 
 ```ts excerpt src/test/notes.ts
