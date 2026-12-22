@@ -1,3 +1,4 @@
+import { RelationGraph } from "../query/query.ts";
 import {
     TestObjectStore,
     testSimulation,
@@ -354,6 +355,15 @@ const folder = defineObject(
     },
     (method) => ({ create: method.create({ permission: "manage" }) }),
 );
+
+test("order live folders without their deletion time", () => {
+    const sorts = folder.sorts({}, new RelationGraph([])).map(({ name }) => name);
+
+    expect({ sorts, times: folder.recordTimes().map(({ name }) => name) }).toEqual({
+        sorts: ["inheritance", "createdAt", "updatedAt"],
+        times: ["createdAt", "updatedAt", "deletedAt"],
+    });
+});
 
 /** A page of a folder, going to the trash with its folder. */
 const page = defineObject(

@@ -2686,36 +2686,42 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return [...fields, ...attached, ...searched];
     }
 
-    /** List the fields people sort the objects by, named by the columns orders take. */
+    /** List the fields people see and sort the objects by, named by the columns orders take. */
     sorts(
         this: ObjectType,
         properties: Readonly<Record<string, Field>>,
         relations: RelationGraph,
     ): ActionInput[] {
-        const fields = Object.entries({ ...this.fields, ...properties }).flatMap(
-            ([name, field]) => {
-                // order by stored values people read in that order, choices by number or in declared order
-                if (field.label === undefined || field.type === "text") {
-                    return [];
-                }
-                const input = this.#input(name, field, properties, relations);
-                const { type } = input;
-                const isDeclared =
-                    this.table[TABLE].columns[name]?.definition.enumValues !== undefined;
-                const isOrdered =
-                    type.kind === "text" ||
-                    type.kind === "number" ||
-                    type.kind === "time" ||
-                    type.kind === "date" ||
-                    (type.kind === "choice" &&
-                        (isDeclared ||
-                            type.choices.every((choice) => typeof choice.value === "number")));
+        // read the fields people see, and the number
+        const { number } = this.numbering === undefined ? {} : this.fields;
+        const seen = {
+            ...this.#seenFields(properties),
+            ...(number === undefined ? {} : { number }),
+        };
+        const fields = Object.entries(seen).flatMap(([name, field]) => {
+            // order by stored values people read in that order, choices by number or in declared order
+            if (field.label === undefined || field.type === "text") {
+                return [];
+            }
+            const input = this.#input(name, field, properties, relations);
+            const { type } = input;
+            const isDeclared = this.table[TABLE].columns[name]?.definition.enumValues !== undefined;
+            const isOrdered =
+                type.kind === "text" ||
+                type.kind === "number" ||
+                type.kind === "time" ||
+                type.kind === "date" ||
+                (type.kind === "choice" &&
+                    (isDeclared ||
+                        type.choices.every((choice) => typeof choice.value === "number")));
 
-                return isOrdered ? [input] : [];
-            },
-        );
+            return isOrdered ? [input] : [];
+        });
 
-        return [...fields, ...this.recordTimes()];
+        // add the times of live records, as the trash alone orders by a deletion's
+        const times = this.recordTimes().filter((time) => time !== DELETED_TIME);
+
+        return [...fields, ...times];
     }
 
     /** List the fields people group the objects by, named as layouts group by them. */
@@ -2725,7 +2731,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         relations: RelationGraph,
     ): ActionInput[] {
         // build an input for each field that groups
-        return Object.entries(this.#groupingFields(properties)).flatMap(([name, field]) =>
+        return Object.entries(this.#seenFields(properties)).flatMap(([name, field]) =>
             field.label === undefined || !field.isGrouping
                 ? []
                 : [this.#input(name, field, properties, relations)],
@@ -2796,8 +2802,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
     }
 
-    /** Read the own, shown and custom fields of a layout's grouping. */
-    #groupingFields(properties: Readonly<Record<string, Field>>): Readonly<Record<string, Field>> {
+    /** Read the own, shown and custom fields, which layouts group and sort by. */
+    #seenFields(properties: Readonly<Record<string, Field>>): Readonly<Record<string, Field>> {
         const { fields = {} } = this.declared.source;
         const shown = this.properties.flatMap((name) => {
             const field = this.fields[name];
@@ -2819,7 +2825,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         readonly kind: "value" | "initial";
     } {
         // require a declared field or a property that groups objects by its value
-        const field = this.#groupingFields(properties)[by];
+        const field = this.#seenFields(properties)[by];
         if (field?.isGrouping === true) {
             return { field, name: by, kind: "value" };
         }

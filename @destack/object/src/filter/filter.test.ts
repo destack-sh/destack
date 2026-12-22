@@ -3,7 +3,15 @@ import { principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { defineObject, field, RICH_TEXT, tagging } from "../index.ts";
+import {
+    defineObject,
+    field,
+    numbered,
+    presentable,
+    RICH_TEXT,
+    shareable,
+    tagging,
+} from "../index.ts";
 
 /** Lists, which tasks are on. */
 const list = defineObject({
@@ -183,6 +191,21 @@ test("derive sorts from fields", () => {
         ["createdAt", "time"],
         ["updatedAt", "time"],
     ]);
+});
+
+test("sort by the fields people see and the number", () => {
+    // share numbered plans, whose access people see in a dialog of its own
+    const plan = defineObject({
+        name: "plan",
+        plural: "plans",
+        title: t`${plural(argument("count"), { one: "plan", other: "plans" })}`,
+        scope: [principal.space],
+        fields: { title: field.string().labeled(t.context("label")`title`) },
+        traits: [presentable({ properties: ["owner"] }), numbered({ prefix: "#" }), shareable({})],
+    });
+    const sorts = plan.sorts({}, new RelationGraph([])).map(({ name }) => name);
+
+    expect(sorts).toEqual(["title", "number", "createdAt", "updatedAt"]);
 });
 
 test("derive groupings from fields", () => {
