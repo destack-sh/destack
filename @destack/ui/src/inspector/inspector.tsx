@@ -219,17 +219,11 @@ export interface InspectorObjectProperties {
 
 /** Render what the inspector shows of objects of one type, set through their place. */
 export function InspectorObject(properties: InspectorObjectProperties): JSX.Element {
-    // set one object as the current one, several as a selection
-    const placed = () => {
-        const [first] = properties.references;
-
-        return properties.references.length === 1 && first !== undefined
-            ? Place.current(first)
-            : Place.selected(properties.references);
-    };
-
     return (
-        <div ref={place(placed)} {...style.attrs(styles.object)}>
+        <div
+            ref={place(() => Place.objects(properties.references))}
+            {...style.attrs(styles.object)}
+        >
             {properties.children}
         </div>
     );
