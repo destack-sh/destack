@@ -5,5 +5,6 @@ export * from "./reminder.ts";
 export * from "./summary.ts";
 export * from "./change.ts";
 export * from "./mention.ts";
+export * from "./reaction.ts";
 export * from "./share.ts";
 export * from "./thread.ts";

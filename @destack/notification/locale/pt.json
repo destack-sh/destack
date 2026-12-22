@@ -154,6 +154,16 @@
             "locations": ["src/object/notice.ts"],
             "translation": "interrupção"
         },
+        "1v3cvp84o480q": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} reaction}}",
+                "* {{{$count} reactions}}"
+            ],
+            "locations": ["src/object/reaction.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$count} reação}} * {{{$count} reações}}"
+        },
         "1xtu0pasq4lsa": {
             "source": "person",
             "context": "label",
@@ -309,6 +319,11 @@
             "locations": ["src/object/thread.ts"],
             "translation": "{$actor} comentou em {$title}"
         },
+        "38n3rbnkk58gt": {
+            "source": "{$actor} reacted in {$title}",
+            "locations": ["src/object/reaction.ts"],
+            "translation": "{$actor} reagiu em {$title}"
+        },
         "3aes35ykw49rx": {
             "source": "After 15 minutes",
             "context": "option",
@@ -459,6 +474,12 @@
             "locations": ["src/object/thread.ts"],
             "translation": ".input {$count :number} .match $count one {{{$count} conversa}} * {{{$count} conversas}}"
         },
+        "9cnr8qwd9tg1": {
+            "source": "Reactions",
+            "context": "title",
+            "locations": ["src/object/reaction.ts"],
+            "translation": "Reações"
+        },
         "ay56bf8ka9ts": {
             "source": "text",
             "context": "label",
@@ -486,6 +507,11 @@
             "context": "title",
             "locations": ["src/setting/setting.ts"],
             "translation": "Permitir notificações"
+        },
+        "eo8j1856vms4": {
+            "source": "Someone reacts to something you wrote.",
+            "locations": ["src/object/reaction.ts"],
+            "translation": "Alguém reage a algo que você escreveu."
         },
         "gqe7kkv266me": {
             "source": [
