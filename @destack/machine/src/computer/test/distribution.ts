@@ -371,7 +371,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         if (commit === undefined || commit === "") {
             return false;
         }
-        const directory = join(await host.files.cacheDirectory(), "distribution");
+        const directory = join(await LocalBuildStore.cacheDirectory(host), "distribution");
         if (!(await host.files.exists(directory))) {
             return false;
         }
@@ -565,7 +565,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         );
         const key = await Digest.json({ commit, fixtures: entries }, host.crypto);
         const path = join(
-            await host.files.cacheDirectory(),
+            await LocalBuildStore.cacheDirectory(host),
             "distribution",
             `${commit}-${key}.json`,
         );
