@@ -260,6 +260,10 @@ async function notify(
             else if (date !== null) {
                 return starting(locale) ?? "";
             }
+            // leave a creation to the headline
+            else if (session.kind === "create") {
+                return "";
+            }
             // list the change's lines
             else {
                 return lines
