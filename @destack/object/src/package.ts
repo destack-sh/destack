@@ -34,6 +34,7 @@ import { favorite } from "./favorite/favorite.ts";
 import { file } from "./file/object.ts";
 import { review } from "./review/review.ts";
 import { presence } from "./presence/presence.ts";
+import { availability } from "./presence/availability.ts";
 
 /** The handle a space and a machine serve their call log and access objects through. */
 export default definePackage({
@@ -69,6 +70,7 @@ export default definePackage({
         file,
         review,
         presence,
+        availability,
         link,
         textChunk,
         textNode,

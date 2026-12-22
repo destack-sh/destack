@@ -313,6 +313,12 @@
             "locations": ["src/display/display.ts"],
             "translation": "Feed"
         },
+        "1hlrox244dli7": {
+            "source": "Do not disturb",
+            "context": "option",
+            "locations": ["src/presence/availability.ts"],
+            "translation": "Niet storen"
+        },
         "1ho2mbolshu9x": {
             "source": "Move to {$p0}",
             "locations": ["src/object/object.ts"],
@@ -549,13 +555,19 @@
         "1ukyvuso7k60h": {
             "source": "until",
             "context": "label",
-            "locations": ["src/trait/verifiable.ts"],
+            "locations": ["src/presence/availability.ts", "src/trait/verifiable.ts"],
             "translation": "tot"
         },
         "1v4i4s3u8ib7t": {
             "source": "Could not move {$objects} to trash",
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} kon niet naar de prullenbak worden verplaatst"
+        },
+        "1vak460upjtip": {
+            "source": "status",
+            "context": "label",
+            "locations": ["src/presence/availability.ts"],
+            "translation": "status"
         },
         "1w93h9yvzifug": {
             "source": "Phone",
@@ -572,6 +584,12 @@
             "source": "is any of",
             "locations": ["src/filter/comparison.ts"],
             "translation": "is een van"
+        },
+        "1x4kp2y3elxpq": {
+            "source": "Away",
+            "context": "option",
+            "locations": ["src/presence/availability.ts"],
+            "translation": "Afwezig"
         },
         "1x9n3555lig8j": {
             "source": "Could not delete {$objects} forever",
@@ -822,6 +840,16 @@
             "source": "shared with {$subject} as {$role}",
             "locations": ["src/history/line.ts"],
             "translation": "heeft gedeeld met {$subject} als {$role}"
+        },
+        "2eb1ai2c3hiox": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{status}}",
+                "* {{statuses}}"
+            ],
+            "locations": ["src/presence/availability.ts"],
+            "translation": ".input {$count :number} .match $count one {{status}} * {{statussen}}"
         },
         "2eld37waqf0ll": {
             "source": "Edit",
@@ -1464,6 +1492,12 @@
             "locations": ["src/trait/provisioned.ts"],
             "translation": "Specificeren"
         },
+        "3k3hdjatykwov": {
+            "source": "Available",
+            "context": "option",
+            "locations": ["src/presence/availability.ts"],
+            "translation": "Beschikbaar"
+        },
         "3kh4blb7tq2qg": {
             "source": "author",
             "context": "label",
@@ -1505,6 +1539,12 @@
             "context": "action",
             "locations": ["src/template/template.ts"],
             "translation": "Niet meer als standaard gebruiken"
+        },
+        "3p0fmkarknpsz": {
+            "source": "Set status",
+            "context": "action",
+            "locations": ["src/presence/availability.ts"],
+            "translation": "Status instellen"
         },
         "3pahpf30r1b0c": {
             "source": "Edit text",
@@ -1698,7 +1738,11 @@
         "ay56bf8ka9ts": {
             "source": "text",
             "context": "label",
-            "locations": ["src/object/object.ts", "src/review/review.ts"],
+            "locations": [
+                "src/object/object.ts",
+                "src/presence/availability.ts",
+                "src/review/review.ts"
+            ],
             "translation": "tekst"
         },
         "b9bjf9nrk1x2": {
