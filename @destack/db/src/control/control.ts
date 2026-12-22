@@ -353,6 +353,8 @@ export class ControlLoop {
     readonly #retry: RetryPolicy;
     /** Whether the loop is stopping. */
     #isStopping = false;
+    /** Monotonic enqueue sequence for deterministic tie-breaking across jobs. */
+    #order = 0;
     /** The instant the pass counts are for. */
     #instant = -Infinity;
     /** The wakes of each key's passes at that instant since its progress, by controller and key. */
@@ -1394,27 +1396,36 @@ export class ControlLoop {
         // leave an observation to the jobs reading observations, as they alone wait for it
         const isObservation = Change.isObservation(change);
 
-        // wake each active job that watches the changed table
+        // take a read table's change for matching cursors synchronously before awaiting any job
         for (const job of this.#jobs) {
-            if (job.status !== "active" || !job.watchedTables.has(name)) {
+            if (
+                job.status !== "active" ||
+                !job.watchedTables.has(name) ||
+                !ControlLoop.#isCursor(job.definition)
+            ) {
                 continue;
             }
             const cursor = job.definition;
-            // take a read table's change once the cursor's batch passed or its size filled
-            if (ControlLoop.#isCursor(cursor)) {
-                const isRead = (tables: readonly Table[]) =>
-                    tables.some((table) => table[TABLE].sqlName === name);
-                if (!isObservation || isRead(cursor.observed ?? [])) {
-                    const untaken = (job.due.get(ONE_CHECKPOINT)?.changes ?? 0) + 1;
-                    const isFull = untaken >= (cursor.batch?.size ?? Infinity);
-                    const wait = isFull ? 0 : (cursor.batch?.age ?? 0);
-                    this.#enqueue(job, ONE_CHECKPOINT, at + wait, change);
-                }
+            const isRead = (tables: readonly Table[]) =>
+                tables.some((table) => table[TABLE].sqlName === name);
+            if (!isObservation || isRead(cursor.observed ?? [])) {
+                const untaken = (job.due.get(ONE_CHECKPOINT)?.changes ?? 0) + 1;
+                const isFull = untaken >= (cursor.batch?.size ?? Infinity);
+                const wait = isFull ? 0 : (cursor.batch?.age ?? 0);
+                this.#enqueue(job, ONE_CHECKPOINT, at + wait, change);
             }
-            // wake an active controller or projection
-            else {
-                await this.#wakeJob(job, change, at);
+        }
+
+        // wake matching active controllers and projections
+        for (const job of this.#jobs) {
+            if (
+                job.status !== "active" ||
+                !job.watchedTables.has(name) ||
+                ControlLoop.#isCursor(job.definition)
+            ) {
+                continue;
             }
+            await this.#wakeJob(job, change, at);
         }
     }
 
@@ -2112,7 +2123,8 @@ export class ControlLoop {
         if (at < entry.at) {
             entry.at = at;
             entry.wake = typeof by === "string" ? by : "change";
-            controller.queue.push({ controller, key, at });
+            this.#order += 1;
+            controller.queue.push({ controller, key, at, order: this.#order });
             if (typeof by !== "string") {
                 this.#metrics.wakes.add(1, {
                     "destack.controller.name": controller.name,
@@ -2503,7 +2515,11 @@ export class ControlLoop {
                         earliestSkipped = next.at;
                     }
                 } else {
-                    if (earliestRunnable === undefined || next.at < earliestRunnable.at) {
+                    if (
+                        earliestRunnable === undefined ||
+                        next.at < earliestRunnable.at ||
+                        (next.at === earliestRunnable.at && next.order < earliestRunnable.order)
+                    ) {
                         if (earliestRunnable !== undefined) {
                             earliestRunnable.controller.queue.push(earliestRunnable);
                         }
@@ -3161,6 +3177,8 @@ interface Due {
     readonly key: string;
     /** The time the key is due at, in UTC epoch milliseconds. */
     readonly at: number;
+    /** The monotonic enqueue order for deterministic tie-breaking across jobs. */
+    readonly order: number;
 }
 
 /** One pass of a job over a key taken from the due keys, with what made the key due. */
