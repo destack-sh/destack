@@ -82,19 +82,27 @@ export const Recurrence = {
         date: PlainDate,
         week: Week,
     ): { readonly before: RecurrenceRule[]; readonly after: RecurrenceRule[] } {
-        // end each rule the day before, its count giving way to the date
+        // find the rules whose last date comes before the split
+        const isOver = (rule: RecurrenceRule) =>
+            rule.until !== undefined && PlainDate.compare(rule.until, date) < 0;
+
+        // end each other rule the day before in place of its count
         const eve = PlainDate.add(date, { days: -1 });
         const before = rules.map((rule) => {
             const { count: _count, ...rest } = rule;
 
-            return { ...rest, until: eve };
+            return isOver(rule) ? rule : { ...rest, until: eve };
         });
 
         // go on from the date with each rule's repeats left, leaving out a rule with none left
         const after = rules.flatMap((rule) => {
-            // keep a rule without a count as it is
+            // leave out a rule that is over
             const count = rule.count;
-            if (count === undefined) {
+            if (isOver(rule)) {
+                return [];
+            }
+            // go on with a rule without a count
+            else if (count === undefined) {
                 return [rule];
             }
 

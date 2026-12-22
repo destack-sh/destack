@@ -187,3 +187,13 @@ test("roundtrip rules as JSON Schema", () => {
         ],
     });
 });
+
+test("split rules after one of them is over", () => {
+    const over = { frequency: "weekly", until: "2027-01-18" } as const;
+    const open = { frequency: "monthly" } as const;
+
+    expect(Recurrence.split([over, open], "2027-01-04", "2027-02-01", ISO)).toEqual({
+        before: [over, { ...open, until: "2027-01-31" }],
+        after: [open],
+    });
+});
