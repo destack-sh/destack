@@ -1260,14 +1260,6 @@ export class CanvasState {
         before: readonly [CanvasPoint, CanvasPoint],
         after: readonly [CanvasPoint, CanvasPoint],
     ): void {
-        // read the middle between the fingers, and how far they spread
-        const middleOf = ([one, other]: readonly [CanvasPoint, CanvasPoint]): CanvasPoint => ({
-            x: (one.x + other.x) / 2,
-            y: (one.y + other.y) / 2,
-        });
-        const spreadOf = ([one, other]: readonly [CanvasPoint, CanvasPoint]): number =>
-            Math.hypot(other.x - one.x, other.y - one.y);
-
         // follow the middle, and zoom around it by the spread
         const [from, to] = [middleOf(before), middleOf(after)];
         const [near, far] = [spreadOf(before), spreadOf(after)];
@@ -3324,4 +3316,14 @@ export function useCanvas(): CanvasState {
     }
 
     return canvas;
+}
+
+/** Read the middle between two points. */
+function middleOf([one, other]: readonly [CanvasPoint, CanvasPoint]): CanvasPoint {
+    return { x: (one.x + other.x) / 2, y: (one.y + other.y) / 2 };
+}
+
+/** Read the distance between two points. */
+function spreadOf([one, other]: readonly [CanvasPoint, CanvasPoint]): number {
+    return Math.hypot(other.x - one.x, other.y - one.y);
 }
