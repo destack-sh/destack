@@ -25,13 +25,18 @@ export class Place {
         return new Place(map, new Set(map.keys()));
     }
 
-    /** Create a place with current objects, whatever their types. */
+    /** Create a place with current objects, the last one of each type. */
     static current(...references: readonly ObjectReference[]): Place {
         const values = references.map(
             (reference) => [ObjectInput.keyOf("current", reference), reference] as const,
         );
 
         return new Place(new Map(values));
+    }
+
+    /** Create a place with the objects a part shows: a lone one current, several selected. */
+    static showing(references: readonly ObjectReference[]): Place {
+        return references.length === 1 ? Place.current(...references) : Place.selected(references);
     }
 
     /** Create a place with selected objects, each with those of its type. */
