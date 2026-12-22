@@ -154,7 +154,8 @@ function contextOf(options: Partial<FlagContext> = {}): FlagContext {
         timeZone: "UTC",
         find: async () => BEN,
         identify: async (word, identity) => `${identity}-${word}`,
-        word: (subject) => (Subject.same(subject, BEN) ? "@ben" : subject.id),
+        word: (subject, type) =>
+            Subject.same(subject, BEN) ? (type === "mention" ? "ben" : "@ben") : subject.id,
         send: async (path) => ({ name: path }),
         localization: Localization.of(SOURCE_LOCALE, [], {
             timeZone: "UTC",
@@ -636,6 +637,59 @@ test("take text as Markdown with linked and typed mentions", async () => {
         },
         asked: ["TASK-1"],
     });
+});
+
+test("write a mention and an embed as Markdown that reads back", async () => {
+    // embed an object, which no typed word can
+    const flags = FlagSet.method(note, "create");
+    const body = [
+        { node: { type: "paragraph", value: null, depth: 0 } },
+        { text: "Ask " },
+        { node: { type: "mention", value: BEN } },
+        {
+            node: {
+                type: "embed",
+                value: {
+                    object: task.reference("space-1", "task-1"),
+                    layout: null,
+                    width: null,
+                    align: "start",
+                },
+                depth: 0,
+            },
+        },
+    ];
+    const context = contextOf({ find: async () => BEN });
+
+    expect(await roundTrip(flags, { title: "Seeds", body }, context)).toEqual({
+        title: "Seeds",
+        body,
+    });
+});
+
+test("take the key of a type", () => {
+    // key a team by a field its properties leave out
+    const team = defineObject(
+        {
+            name: "team",
+            plural: "teams",
+            title: t`${plural(argument("count"), { one: "team", other: "teams" })}`,
+            scope: space,
+            fields: { title: field.string(), key: field.string().labeled(t`Key`) },
+            key: { on: "key" },
+            traits: [presentable({ title: "title", properties: ["title"] })],
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ create: method.create() }),
+    );
+
+    expect({
+        create: FlagSet.method(team, "create").flags.map(({ name }) => name),
+        filter: FlagSet.filter(team, new RelationGraph([team])).flags.map(({ name }) => name),
+    }).toEqual({ create: ["title", "key"], filter: ["title", "key"] });
 });
 
 test("take a parent and nested values by their labels", async () => {

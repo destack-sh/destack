@@ -17,6 +17,8 @@ import {
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { ActionInput } from "../declare/input.ts";
 import { ObjectError } from "../error/error.ts";
+import type { FieldChoice } from "../field/choice.ts";
+import type { Field } from "../field/field.ts";
 import { TimeUnit } from "../field/unit.ts";
 import { Markdown } from "../markdown/markdown.ts";
 import { Casing } from "../object/name.ts";
@@ -93,7 +95,7 @@ export interface FlagUsage {
 
 /** One field or input as a command-line option. */
 export class Flag {
-    /** The flag's name in kebab case: its path joined by dashes. */
+    /** The flag's name: its path in kebab case, or a property's option and name. */
     readonly name: string;
     /** The path of the input property it sets, nested for a struct's member. */
     readonly path: readonly string[];
@@ -107,14 +109,28 @@ export class Flag {
     readonly isRequired: boolean;
 
     /** Create a flag. */
-    constructor(definition: Pick<Flag, "path" | "type" | "label" | "isNullable" | "isRequired">) {
-        // name the flag by its path in kebab case
-        this.name = definition.path.map((segment) => Casing.kebab(segment)).join("-");
+    constructor(
+        definition: Pick<Flag, "name" | "path" | "type" | "label" | "isNullable" | "isRequired">,
+    ) {
+        // copy the definition
+        this.name = definition.name;
         this.path = definition.path;
         this.type = definition.type;
         this.label = definition.label;
         this.isNullable = definition.isNullable;
         this.isRequired = definition.isRequired;
+    }
+
+    /** Create the flag of a property people add, from its path in queries and its name. */
+    static property(path: string, name: string, field: Field): Flag {
+        return new Flag({
+            name: `property ${name}`,
+            path: path.split("."),
+            type: field.valueType,
+            label: field.label,
+            isNullable: true,
+            isRequired: false,
+        });
     }
 
     /** Read a flag's text as its value. */
@@ -180,7 +196,7 @@ export class Flag {
             return Markdown.stringify(
                 blocks,
                 (subject) => context.word(subject, "mention"),
-                "text",
+                "word",
             );
         }
         // write a time as its date at midnight, else as an instant
@@ -212,17 +228,11 @@ export class Flag {
         if (type.kind === "boolean") {
             return { description: `Set ${this.name.replaceAll("-", " ")}`, argument: undefined };
         } else if (type.kind === "choice") {
-            const titled = type.choices.map(({ value, title: each }) => {
-                const read = each === undefined ? undefined : localization.render(each);
-                const isSame =
-                    read === undefined || read.toLowerCase() === String(value).toLowerCase();
-
-                return isSame ? String(value) : `${String(value)} (${read})`;
-            });
+            const titles = choiceTitles(type.choices, localization);
             const values = type.choices.map(({ value }) => String(value)).join("|");
 
             return {
-                description: `${title}: ${titled.join(", ")}`,
+                description: `${title}: ${titles.join(", ")}`,
                 argument: `${values}${nullable}`,
             };
         } else if (type.kind === "object" || (type.kind === "text" && type.form === "identifier")) {
@@ -315,10 +325,10 @@ export class Flag {
                         wordsOf(context.localization.render(title)) === wordsOf(text)),
             );
             if (found === undefined) {
-                const values = type.choices.map(({ value }) => String(value));
+                const titles = choiceTitles(type.choices, context.localization);
                 throw ObjectError.of(
                     "FLAG_INVALID",
-                    `option '--${this.name}' is invalid: takes '${values.join("', '")}'`,
+                    `option '--${this.name}' is invalid: takes '${titles.join("', '")}'`,
                 );
             }
 
@@ -462,7 +472,7 @@ export class FlagSet {
         }
 
         // take the inputs of fields people see, a creation's parent, the required ones, and the others
-        const shown = new Set([...type.properties, ...Presentation.fields(type.presentation)]);
+        const shown = visibleFields(type);
         const inputs = type
             .inputs(method)
             .filter(
@@ -486,7 +496,7 @@ export class FlagSet {
 
     /** Read a list's flags, one per scalar field people see. */
     static filter(type: ObjectType, relations: RelationGraph): FlagSet {
-        const shown = new Set([...type.properties, ...Presentation.fields(type.presentation)]);
+        const shown = visibleFields(type);
         const inputs = Object.entries(type.fields)
             .filter(([name, field]) => shown.has(name) && field.textSchema === undefined)
             .map(([name, field]) =>
@@ -655,6 +665,17 @@ export class FlagSet {
     }
 }
 
+/** Read the fields people see: the properties, the presentation's fields and the key. */
+function visibleFields(type: ObjectType): ReadonlySet<string> {
+    const { keyed } = type;
+
+    return new Set([
+        ...type.properties,
+        ...Presentation.fields(type.presentation),
+        ...(keyed === undefined ? [] : [keyed]),
+    ]);
+}
+
 /** Read the flags of an input's value at a path: a scalar's, or each member's. */
 function flagsOf(input: ActionInput, path: readonly string[], isRequired: boolean): Flag[] {
     // take each member of a struct, and a variant's kind beside its kinds' members
@@ -664,8 +685,10 @@ function flagsOf(input: ActionInput, path: readonly string[], isRequired: boolea
             flagsOf(member, [...path, member.name], isRequired && member.presence === "required"),
         );
     } else if (type.kind === "variant") {
+        const tag = [...path, type.tag];
         const kind = new Flag({
-            path: [...path, type.tag],
+            name: flagName(tag),
+            path: tag,
             type: { kind: "choice", choices: type.kinds, machine: undefined },
             label: undefined,
             isNullable: false,
@@ -697,7 +720,22 @@ function flagsOf(input: ActionInput, path: readonly string[], isRequired: boolea
         return [];
     }
 
-    return [new Flag({ path, type, label, isNullable, isRequired })];
+    return [new Flag({ name: flagName(path), path, type, label, isNullable, isRequired })];
+}
+
+/** Name the flag of an input's path in kebab case, joined by dashes. */
+function flagName(path: readonly string[]): string {
+    return path.map((segment) => Casing.kebab(segment)).join("-");
+}
+
+/** Write each choice as its value, with the title people read where it differs. */
+function choiceTitles(choices: readonly FieldChoice[], localization: Localization): string[] {
+    return choices.map(({ value, title }) => {
+        const read = title === undefined ? undefined : localization.render(title);
+        const isSame = read === undefined || read.toLowerCase() === String(value).toLowerCase();
+
+        return isSame ? String(value) : `${String(value)} (${read})`;
+    });
 }
 
 /** Report whether a value type takes a stored file, by its schema's name. */

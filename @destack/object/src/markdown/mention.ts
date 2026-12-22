@@ -4,8 +4,8 @@ import type { TextNode } from "../sequence/index.ts";
 /** The scheme of a mention's address, which a Markdown link to a subject carries. */
 const MENTION_SCHEME = "destack:";
 
-/** How Markdown writes a mention: a link to its subject that reads back, or its label as text. */
-export type MentionForm = "link" | "text";
+/** How Markdown writes a mention: as a link, as the word people type, or as text with embeds. */
+export type MentionForm = "link" | "word" | "text";
 
 /** A mention node of rich text, and its Markdown form: a link from its label to its subject. */
 export const Mention = {

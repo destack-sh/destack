@@ -188,11 +188,11 @@ class BlockWriter {
             case "table":
                 return this.#table(block);
             case "embed": {
-                // write its object's label, linked to the object where the form links
+                // write its object's label, linked to the object unless as text
                 const { object } = TextValue.embed.parse(block.value);
                 const label = this.label(object);
 
-                return [this.form === "link" ? Embed.markdown(object, label) : label];
+                return [this.form === "text" ? label : Embed.markdown(object, label)];
             }
             default:
                 return [
