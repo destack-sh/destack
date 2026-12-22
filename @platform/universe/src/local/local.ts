@@ -640,7 +640,7 @@ export class LocalUniverse {
     async #publishApps(): Promise<void> {
         // read the main universe's app checkouts
         const main = LocalUniverse.#main(this.environment);
-        const apps = await LocalUniverse.#apps(this.environment);
+        const apps = await LocalUniverse.apps(this.environment);
 
         // open the signed-in operator's device
         await using device = await ComputerDevice.open({
@@ -651,7 +651,15 @@ export class LocalUniverse {
 
         // publish each app's HEAD against the serving platform
         await Promise.all(
-            apps.map(async (name) => {
+            apps.map(async ({ name, commit }) => {
+                // skip a new app before its first commit
+                if (commit === undefined) {
+                    this.print("apps", `skipped ${name}: has no commit`);
+
+                    return;
+                }
+
+                // publish the commit from a clone
                 const head = await this.#clone(main.checkout(`/${name}.git`));
                 await this.cli(["publish", head, "--yes"], device);
                 this.print("apps", `published ${name}`);
@@ -666,15 +674,29 @@ export class LocalUniverse {
         return new MachineHome(release, release.universe, environment.host.home);
     }
 
-    /** List the apps checked out in the main universe, which a fresh universe publishes. */
-    static async #apps(environment: Environment<HostCapability>): Promise<readonly string[]> {
-        const directory = LocalUniverse.#main(environment).checkout(`/${APP_SCOPE}`);
-        const entries = await environment.files.readDirectory(directory);
-
-        return entries
+    /** Read the main universe's app checkouts, each with its HEAD commit if any. */
+    static async apps(
+        environment: Environment<HostCapability>,
+    ): Promise<readonly { readonly name: string; readonly commit: string | undefined }[]> {
+        // list the folders of the apps' scope
+        const main = LocalUniverse.#main(environment);
+        const entries = await environment.files.readDirectory(main.checkout(`/${APP_SCOPE}`));
+        const names = entries
             .filter((entry) => entry.kind === "directory")
             .map((entry) => `${APP_SCOPE}/${entry.name}`)
             .toSorted();
+
+        // read each commit, none in a folder without a repository or a first commit
+        return await Promise.all(
+            names.map(async (name) => {
+                // ask git, which exits with 128 without one
+                const repository = join(main.checkout(`/${name}.git`), ".git");
+                const read = ["git", "--git-dir", repository, "rev-parse", "--verify", "HEAD"];
+                const { code, output } = await Command.run(environment, read, { outcomes: [128] });
+
+                return { name, commit: code === 0 ? output.trim() : undefined };
+            }),
+        );
     }
 
     /** Clone a checkout's committed HEAD into the universe's releases, or update its clone. */
@@ -1120,13 +1142,9 @@ export class LocalUniverse {
         );
 
         // read each seeded app's HEAD commit
-        const main = LocalUniverse.#main(environment);
-        const apps = await LocalUniverse.#apps(environment);
-        const commits = await Promise.all(
-            apps.map(
-                async (name) =>
-                    [name, await readCommit(main.checkout(`/${name}.git`), environment)] as const,
-            ),
+        const apps = await LocalUniverse.apps(environment);
+        const commits = apps.flatMap(({ name, commit }) =>
+            commit === undefined ? [] : [[name, commit] as const],
         );
 
         // include the clean checkout commit so warm restores skip publishes only without local edits
