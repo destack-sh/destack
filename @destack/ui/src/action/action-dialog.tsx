@@ -3,7 +3,13 @@ import { media } from "@destack/style/media.stylex";
 import { color, space, text, weight } from "@destack/theme/tokens.stylex";
 import * as typography from "@destack/theme/text";
 import { type Localization, plural, t } from "@destack/locale";
-import { Choice, type ActionInput, type ObjectType, type Presentation } from "@destack/object";
+import {
+    type ActionInput,
+    type ActionType,
+    Choice,
+    type ObjectType,
+    type Presentation,
+} from "@destack/object";
 import { present, schema, type JsonObject, type JsonValue } from "@destack/schema";
 import { Hue } from "@destack/style";
 import { ObjectReference } from "@destack/sync";
@@ -104,6 +110,7 @@ import {
     FilesContext,
     GlyphInput,
     RichTextInput,
+    type RichTextType,
     type InputProperties,
     ValueInput,
 } from "../value-field/index.ts";
@@ -993,7 +1000,7 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                 <For each={notes}>
                     {(input) => (
                         <Show
-                            when={input.type.kind === "text" && input.type.form === "spans"}
+                            when={richTextOf(input.type)}
                             fallback={
                                 <textarea
                                     {...style.attrs(typography.text.sm, styles.note)}
@@ -1004,17 +1011,19 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                                 />
                             }
                         >
-                            <RichTextInput
-                                mixed={false}
-                                type={input.type}
-                                aria-label={input.title(locale())}
-                                placeholder={input.title(locale())}
-                                required={false}
-                                disabled={false}
-                                value={values()[input.name]}
-                                onValueChange={(value) => onValueChange(input.name, value)}
-                                xstyle={[typography.text.sm, styles.rich]}
-                            />
+                            {(rich) => (
+                                <RichTextInput
+                                    mixed={false}
+                                    type={rich()}
+                                    aria-label={input.title(locale())}
+                                    placeholder={input.title(locale())}
+                                    required={false}
+                                    disabled={false}
+                                    value={values()[input.name]}
+                                    onValueChange={(value) => onValueChange(input.name, value)}
+                                    xstyle={[typography.text.sm, styles.rich]}
+                                />
+                            )}
                         </Show>
                     )}
                 </For>
@@ -1360,6 +1369,11 @@ function ActionChipObjects(properties: {
             )}
         </Show>
     );
+}
+
+/** Read the type of a text stored as spans, none for another type. */
+function richTextOf(type: ActionType): RichTextType | undefined {
+    return type.kind === "text" && type.form === "spans" ? type : undefined;
 }
 
 /** Pick the choice of a digit typed into an empty search, while a list is short. */

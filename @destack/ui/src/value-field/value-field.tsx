@@ -374,7 +374,7 @@ function KindInput(
     switch (type.kind) {
         case "text":
             return type.form === "spans" ? (
-                <RichTextInput {...properties} />
+                <RichTextInput {...properties} type={type} />
             ) : (
                 <TextInput {...properties} />
             );

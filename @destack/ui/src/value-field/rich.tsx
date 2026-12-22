@@ -1,6 +1,6 @@
 import { TaskGroup } from "@destack/environment";
 import { t } from "@destack/locale";
-import { LocalTextBuffer, TextSchema, TextSpan, TextState } from "@destack/object";
+import { type ActionType, LocalTextBuffer, TextSpan, TextState } from "@destack/object";
 import { schema } from "@destack/schema";
 import { createEffect, createSignal, type JSX, onCleanup, untrack, useLocale } from "@destack/view";
 import * as style from "@destack/style";
@@ -22,6 +22,7 @@ import type { ValueInputProperties } from "./value-field.tsx";
 const styles = style.create({
     text: {
         minBlockSize: `calc(${space[6]} * 3)`,
+        marginInline: 0,
         paddingBlock: space[2],
         paddingInline: space[3],
         borderWidth: stroke.border,
@@ -31,8 +32,11 @@ const styles = style.create({
     },
 });
 
+/** The type of a text stored as spans. */
+export type RichTextType = Extract<ActionType, { readonly form: "spans" }>;
+
 /** The properties of a rich text input. */
-export interface RichTextInputProperties extends ValueInputProperties {
+export interface RichTextInputProperties extends ValueInputProperties<RichTextType> {
     /** What the empty text asks for, "Write" by default. */
     readonly placeholder?: string | undefined;
     /** Styles of the text, such as to draw it without its box. */
@@ -43,7 +47,7 @@ export interface RichTextInputProperties extends ValueInputProperties {
 export function RichTextInput(properties: RichTextInputProperties): JSX.Element {
     // start the text at the given spans
     const locale = useLocale();
-    const text = new LocalTextBuffer(TextSchema.of());
+    const text = new LocalTextBuffer(untrack(() => properties.type.schema));
     const given = untrack(() => properties.value);
     if (given !== undefined && given !== null) {
         new TextState(text).insert(schema.array(TextSpan).parse(given));
