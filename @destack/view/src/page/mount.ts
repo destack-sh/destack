@@ -8,7 +8,7 @@ import { Loading } from "../solid/loading.ts";
 import type { Localization } from "@destack/locale";
 import { DEFAULT_DISPLAY, type Display, Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
-import { type Accessor, createMemo, onCleanup, useContext } from "solid-js";
+import { type Accessor, createMemo, onCleanup, useContext, untrack } from "solid-js";
 import { Subscription } from "@destack/object/client";
 import type { schema } from "@destack/schema";
 import type { Setting } from "@destack/setting";
@@ -131,23 +131,28 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
             return true;
         });
 
-        return createComponent(ThemeContext, {
-            value: current,
-            get children() {
-                return createComponent(DisplayContext, {
-                    value: display,
-                    get children() {
-                        return isReady() && properties.children;
-                    },
-                });
-            },
-        });
+        return styled(current, display, () => isReady() && properties.children);
     };
+
+    // draw the components in the package's theme once the person's style fails, as they show the failure
     const localized = () =>
         createComponent(LocaleContext, {
             value: properties.localization,
             get children() {
-                return style();
+                return createComponent(Errored, {
+                    fallback: (thrown: () => unknown) => {
+                        ViewState.record(untrack(thrown), telemetry);
+
+                        return styled(
+                            () => properties.theme,
+                            () => DEFAULT_DISPLAY,
+                            () => properties.children,
+                        );
+                    },
+                    get children() {
+                        return style();
+                    },
+                });
             },
         });
 
@@ -176,6 +181,25 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
         sprite: properties.sprite,
         get children() {
             return outdated();
+        },
+    });
+}
+
+/** Render components in a theme and display. */
+function styled(
+    current: Accessor<Theme>,
+    display: Accessor<Display>,
+    children: () => JSX.Element,
+): JSX.Element {
+    return createComponent(ThemeContext, {
+        value: current,
+        get children() {
+            return createComponent(DisplayContext, {
+                value: display,
+                get children() {
+                    return children();
+                },
+            });
         },
     });
 }

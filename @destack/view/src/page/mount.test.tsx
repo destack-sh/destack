@@ -13,7 +13,7 @@ import { ViewContext } from "../declare/context.ts";
 import { ViewState } from "../declare/state.ts";
 import { useNow } from "./now.ts";
 import { mountPackages, usePackage } from "./view.ts";
-import { CallError, definePackage } from "@destack/object";
+import { CallError, definePackage, ObjectError } from "@destack/object";
 import { defineObject, method } from "@destack/object";
 import { none } from "@destack/access";
 import { PackageVersion } from "@destack/package";
@@ -162,6 +162,43 @@ function Count() {
 
     return <p>{`notes: ${notes() ?? "…"}`}</p>;
 }
+
+test("draw a view for a person whose style cannot be read", async () => {
+    // mount the status for a person whose own scope does not open
+    await using simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("view");
+    const element = document.createElement("div");
+    const person = principal.user.reference(
+        Scope.universe.id,
+        "user-01996ab0-0000-7000-8000-00000000f004",
+    );
+    const dispose = renderView(Status, element, {
+        package: import.meta.destack.package,
+        actions: new ActionRegistry(),
+        theme: destackTheme,
+        sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+        mount: ViewMount.of({
+            context: { ...CONTEXT, user: person },
+            clients: () => new Map(),
+            signal: new AbortController().signal,
+            open: () =>
+                Promise.reject(
+                    ObjectError.of(
+                        "DATABASE_UNAVAILABLE",
+                        "database 'notes' is unavailable: its worker failed",
+                    ),
+                ),
+        }),
+        localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+        environment,
+    });
+
+    // expect the status in the default theme, not a blank page
+    await changed(element, () => element.textContent !== "", RENDER_MILLISECONDS);
+    const { textContent } = element;
+    dispose();
+    expect(textContent).toBe(`en: Saved ${OPEN}3${CLOSE} notes`);
+});
 
 test("call declared packages only", async () => {
     // mount the counter below the view's space path, answering from a fetch recording the path
