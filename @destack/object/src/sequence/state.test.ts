@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { nth, present } from "@destack/schema";
-import { RICH_TEXT, TextType } from "./rich.ts";
+import { RICH_TEXT, TextType, TextValue } from "./rich.ts";
 import { Markdown } from "../markdown/markdown.ts";
 import type { TextBlock } from "./block.ts";
 import type { TextSpan } from "./mark.ts";
@@ -1001,7 +1001,7 @@ test("paint whole selected rows and columns", () => {
     state.table()?.paint("blue", state);
     const painted = present(state.table(), "a table");
 
-    // expect the row and the column painted, and their cells left as they were
+    // expect the row and the column painted, and no cell storing a background of its own
     expect([
         painted.rows.map((row) => nth(state.current(), row.index).value),
         painted.value.columns.map(({ background }) => background),
@@ -1015,6 +1015,63 @@ test("paint whole selected rows and columns", () => {
         Array.from({ length: 3 }, () =>
             ["a", "b", "c"].map((column) => ({ column, background: null })),
         ).flat(),
+    ]);
+
+    // clear one cell of the column, which leaves the others blue
+    select([1, 0], [1, 1]);
+    const mixed = state.table()?.backgrounds(state);
+    state.table()?.paint(null, state);
+    const cleared = present(state.table(), "a table");
+    expect([
+        mixed,
+        cleared.backgrounds(state),
+        cleared.value.columns.map(({ background }) => background),
+        cleared.rows.map((row) =>
+            [...row.cells.values()].map(
+                (index) => TextValue.tableCell.parse(nth(state.current(), index).value).background,
+            ),
+        ),
+    ]).toEqual([
+        new Set([null, "blue"]),
+        new Set([null]),
+        [null, null, null],
+        [
+            [null, "blue", null],
+            [null, null, null],
+            [null, "blue", null],
+        ],
+    ]);
+});
+
+test("mark the text of the selected cells alone", () => {
+    // fill the first two rows, then toggle bold on the first column
+    const { state } = edit();
+    state.insert(TABLE);
+    const grid = [
+        ["Item", "Cost"],
+        ["Venue", "4,000"],
+    ];
+    state.table()?.fill(grid, state);
+    const table = present(state.table(), "a table");
+    const start = (row: number) =>
+        state.start(nth(state.current(), present(table.cell(row, 0), "the first cell")));
+    const marked = () =>
+        state
+            .current()
+            .filter((line) =>
+                line.spans.some((span) => "text" in span && span.marks?.["bold"] === true),
+            )
+            .map((line) => line.spans.map((span) => ("text" in span ? span.text : "")).join(""));
+    state.select(start(0), start(2));
+    state.toggle(TextType.bold);
+    const on = [marked(), state.isMarkedThroughout("bold")];
+    state.toggle(TextType.bold);
+
+    // expect the column bold, its empty cell aside, then plain
+    expect([on, marked(), state.isMarkedThroughout("bold")]).toEqual([
+        [["Item", "Venue"], true],
+        [],
+        false,
     ]);
 });
 

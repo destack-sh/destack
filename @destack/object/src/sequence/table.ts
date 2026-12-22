@@ -7,6 +7,9 @@ import type { TextState } from "./state.ts";
 /** A table's value: its columns and header flags. */
 export type TextTableValue = schema.Infer<typeof TextValue.table>;
 
+/** A table's column. */
+export type TextTableColumn = TextTableValue["columns"][number];
+
 /** A table row read from lines. */
 export interface TextTableRow {
     /** The row's line index. */
@@ -312,40 +315,111 @@ export class TextTable {
         });
     }
 
-    /** Paint the background of whole selected rows, else whole selected columns, else each cell. */
-    paint(background: Hue | null, state: TextState): void {
-        // read whether the selected cells span whole rows or whole columns
+    /** Report whether the selected cells span whole rows, and whether whole columns. */
+    extent(state: TextState): { readonly isRows: boolean; readonly isColumns: boolean } {
+        // compare the selected stretch with the table's first and last row and column
         const rows = this.rowsSelected(state);
         const columns = this.columnsSelected(state);
-        const isSelected = state.selectedCells().size > 0;
-        const isRows =
-            isSelected && columns.first === 0 && columns.last === this.value.columns.length - 1;
-        const isColumns = isSelected && rows.first === 0 && rows.last === this.rows.length - 1;
+        const isCells = state.selectedCells().size > 0;
+        const isRows = columns.first === 0 && columns.last === this.value.columns.length - 1;
+        const isColumns = rows.first === 0 && rows.last === this.rows.length - 1;
 
-        // paint the rows, else the columns, else the cells
+        return { isRows: isCells && isRows, isColumns: isCells && isColumns };
+    }
+
+    /** Read a cell's shown background: its own, else its column's, else its row's. */
+    #background(row: TextTableRow, column: TextTableColumn, state: TextState): Hue | null {
+        // read the cell's own, none for a missing cell
+        const index = row.cells.get(column.id);
+        const lines = state.current();
+        const own =
+            index === undefined
+                ? null
+                : TextValue.tableCell.parse(nth(lines, index).value).background;
+
+        return (
+            own ??
+            column.background ??
+            TextValue.tableRow.parse(nth(lines, row.index).value).background
+        );
+    }
+
+    /** Read the shown backgrounds of the selected cells, each once. */
+    backgrounds(state: TextState): ReadonlySet<Hue | null> {
+        return new Set(
+            this.cells(state).map((index) => {
+                const { row, column } = present(this.place(index), "a cell");
+
+                return this.#background(
+                    nth(this.rows, row),
+                    nth(this.value.columns, column),
+                    state,
+                );
+            }),
+        );
+    }
+
+    /** Paint the selected cells, storing whole rows and columns once for cells added later. */
+    paint(background: Hue | null, state: TextState): void {
+        // read the background each cell shows after
+        const { isRows, isColumns } = this.extent(state);
+        const selected = new Set(this.cells(state));
+        const shown = new Map(
+            this.rows.flatMap((row) =>
+                this.value.columns.flatMap((column) => {
+                    const index = row.cells.get(column.id);
+                    const hue = this.#background(row, column, state);
+
+                    return index === undefined
+                        ? []
+                        : [[index, selected.has(index) ? background : hue] as const];
+                }),
+            ),
+        );
+
+        // paint whole columns, and clear one around a cell that shows none
+        const columns = this.value.columns.map((column) => {
+            // read the column's cells
+            const cells = this.rows.flatMap((row) => row.cells.get(column.id) ?? []);
+            const isWhole = isColumns && !isRows && cells.some((index) => selected.has(index));
+            const isCleared = cells.some((index) => shown.get(index) === null);
+
+            return isWhole
+                ? { ...column, background }
+                : isCleared
+                  ? { ...column, background: null }
+                  : column;
+        });
+
+        // write the columns, then each row and its cells
         state.edit(() => {
-            // paint each selected row
-            if (isRows) {
-                for (const row of this.rows.slice(rows.first, rows.last + 1)) {
-                    state.change(row.index, { background });
+            state.change(this.index, { ...this.value, columns });
+
+            // paint whole rows, and clear one around a cell that shows none
+            for (const row of this.rows) {
+                // read the row's cells and its next background
+                const cells = [...row.cells.values()];
+                const line = TextValue.tableRow.parse(nth(state.current(), row.index).value);
+                const isWhole = isRows && cells.some((index) => selected.has(index));
+                const isCleared = cells.some((index) => shown.get(index) === null);
+                const hue = isWhole ? background : isCleared ? null : line.background;
+
+                // write the row where it changes
+                if (hue !== line.background) {
+                    state.change(row.index, { background: hue });
                 }
-            }
-            // paint each selected column
-            else if (isColumns) {
-                state.change(this.index, {
-                    ...this.value,
-                    columns: this.value.columns.map((column, place) =>
-                        place >= columns.first && place <= columns.last
-                            ? { ...column, background }
-                            : column,
-                    ),
-                });
-            }
-            // paint each selected cell
-            else {
-                for (const index of this.cells(state)) {
+
+                // paint each cell that shows another background than its column and row
+                for (const column of columns.filter(({ id }) => row.cells.has(id))) {
+                    const index = present(row.cells.get(column.id), "the column's cell");
                     const cell = TextValue.tableCell.parse(nth(state.current(), index).value);
-                    state.change(index, { ...cell, background });
+                    const next = shown.get(index) ?? null;
+                    const own = next === (column.background ?? hue) ? null : next;
+
+                    // write the cell where it changes
+                    if (own !== cell.background) {
+                        state.change(index, { ...cell, background: own });
+                    }
                 }
             }
         });
