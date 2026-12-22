@@ -306,13 +306,17 @@ export const Presentable = {
     },
 
     /** Resolve a definition's presentation to its fields, a title for every type. */
-    of(definition: Pick<ObjectDefinition, "name" | "presentable" | "fields">): Presentation {
+    of(
+        definition: Pick<ObjectDefinition, "name" | "presentable" | "fields" | "nested">,
+    ): Presentation {
         // title by the given field or the first title field, decorating only a presentable type
         const options = Presentable.options(definition) ?? {};
         const fields = definition.fields ?? {};
         const title = options.title ?? TITLE_FIELDS.find((name) => Object.hasOwn(fields, name));
+        const isParent = title === "parent" && definition.nested !== undefined;
         if (
             title !== undefined &&
+            !isParent &&
             !Presentable.isText(fields[title]) &&
             fields[title]?.isObjectReference !== true
         ) {
