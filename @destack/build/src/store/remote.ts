@@ -9,6 +9,7 @@ import {
     BuildReader,
     MANIFEST_FORMAT,
 } from "@destack/package/manifest";
+import { BuildBundle } from "../bundle/bundle.ts";
 import { BuildError } from "../error/index.ts";
 import { type BuildStore, FileParts, MAX_WRITE_BYTES, PACK_BYTES } from "./store.ts";
 import { BuildAttachment, BuildObject } from "./object.ts";
@@ -151,9 +152,21 @@ export class RemoteBuildStore {
         const subjects = objects.filter((object) => BuildObject.isSubject(object));
         const attachments = new Map(
             await Promise.all(
-                subjects.map(
-                    async ({ digest }) => [digest, await store.attachments(digest)] as const,
-                ),
+                subjects.map(async ({ kind, digest }) => {
+                    // keep non-bundle attachments and only this image's own single-image dynamic bundles
+                    const listed = await store.attachments(digest);
+                    if (kind !== "image") {
+                        return [digest, listed] as const;
+                    }
+                    const own = await BuildBundle.ownDirectories(digest, store.environment.crypto);
+                    const filtered = listed.filter(
+                        (file) =>
+                            !BuildBundle.isKeyedPath(file.path) ||
+                            own.some((directory) => file.path.startsWith(directory)),
+                    );
+
+                    return [digest, filtered] as const;
+                }),
             ),
         );
         // deduplicate attached files against each other and the build objects

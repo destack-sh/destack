@@ -14,10 +14,13 @@ export async function universeLocal(
 ): Promise<void> {
     // run directly as a supervised worker when --worker is passed
     if (arguments_.includes("--worker")) {
-        const flags = arguments_.filter((argument) => argument !== "--worker");
+        const isRestored = arguments_.includes("--restored");
+        const flags = arguments_.filter(
+            (argument) => argument !== "--worker" && argument !== "--restored",
+        );
         const local = await LocalUniverse.of(flags, environment);
         using listening = new DisposableStack();
-        const served = local.serve(interruption(environment, listening), true);
+        const served = local.serve(interruption(environment, listening), true, isRestored);
         while ((await served.next()).done !== true) {
             local.printReady();
         }
@@ -27,7 +30,9 @@ export async function universeLocal(
     }
 
     // supervise a Bun worker process so `local publish` and `local restart` reload fresh engine code
-    const local = await LocalUniverse.of(arguments_, environment);
+    let isFirstRestored = arguments_.includes("--restored");
+    const flags = arguments_.filter((argument) => argument !== "--restored");
+    const local = await LocalUniverse.of(flags, environment);
     const pidPath = join(local.directory, SUPERVISOR_PID_FILE);
     await environment.files.mkdir(local.directory, { recursive: true });
     await environment.files.writeTextFile(pidPath, `${String(environment.process.id)}\n`);
@@ -50,6 +55,8 @@ export async function universeLocal(
         while (!stopping.aborted) {
             // spawn a fresh Bun child importing the latest workspace engine source
             isRestarting = false;
+            const workerFlags = isFirstRestored ? ["--restored", ...flags] : flags;
+            isFirstRestored = false;
             const child = environment.process.spawn(
                 [
                     environment.process.executable,
@@ -57,7 +64,7 @@ export async function universeLocal(
                     "local",
                     "universe",
                     "--worker",
-                    ...arguments_,
+                    ...workerFlags,
                 ],
                 { stdin: "inherit", stdout: "inherit", stderr: "inherit" },
             );
@@ -165,12 +172,12 @@ export async function resetLocal(
     const isFresh = arguments_.includes("--fresh");
     const flags = arguments_.filter((argument) => argument !== "--fresh");
     const local = await LocalUniverse.of(flags, environment);
-    await local.reset(isFresh);
+    const isRestored = await local.reset(isFresh);
     local.scope.log.info("platform.universe.reset", {
         "db.namespace": local.database,
         "file.path": local.directory,
     });
 
-    // serve it, which sets the fresh universe up
-    await universeLocal(environment, flags);
+    // serve it, skipping redundant publishes when a matching snapshot was restored
+    await universeLocal(environment, isRestored ? ["--restored", ...flags] : flags);
 }

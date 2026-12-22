@@ -55,6 +55,8 @@ export class NpmInstallation {
     readonly #environment: Environment<"files">;
     /** The copies opened so far, by their directory in Bun's store. */
     readonly #opened = new Map<string, NpmCopy>();
+    /** The copies stored so far, by directory and build mode. */
+    readonly #stored = new Map<string, Promise<NpmDependency>>();
     /** The releases each linked checkout locks, by its lockfile's directory. */
     readonly #linked = new Map<string, Promise<Readonly<Record<string, NpmRelease>>>>();
     /** The last open, which the next one waits for, so each copy opens once. */
@@ -232,7 +234,22 @@ export class NpmInstallation {
     }
 
     /** Store a copy's build in a mode once, keyed by release, closure and mode. */
-    async store(npmPackage: NpmCopy, mode: BuildMode): Promise<NpmDependency> {
+    store(npmPackage: NpmCopy, mode: BuildMode): Promise<NpmDependency> {
+        // reuse an in-flight or completed store for this immutable npm copy and mode
+        const cacheKey = `${npmPackage.directory}\0${mode}`;
+        const existing = this.#stored.get(cacheKey);
+        if (existing !== undefined) {
+            return existing;
+        }
+        const storing = this.#storePackage(npmPackage, mode);
+        this.#stored.set(cacheKey, storing);
+        storing.catch(() => this.#stored.delete(cacheKey));
+
+        return storing;
+    }
+
+    /** Compute the cache key and build or read a copy's stored build. */
+    async #storePackage(npmPackage: NpmCopy, mode: BuildMode): Promise<NpmDependency> {
         // key the build by what decides its bytes
         const { package: released, integrity } = npmPackage.release;
         const key = await Digest.json(
