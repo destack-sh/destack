@@ -835,6 +835,9 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         // select what the secondary button is on, unless it is on the selection or its handles
         else if (event.button === 2 && !(id !== undefined && canvas.selection().includes(id))) {
             canvas.select(id === undefined ? [] : [id]);
+
+            // let the menu that opens with this press read the selection
+            flush();
         }
     };
 
