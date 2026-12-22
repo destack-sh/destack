@@ -119,8 +119,7 @@ export class ObjectLookup {
         // read the row by id in the type's scope, in any phase
         const replica = await openTypes(this.mount, reference.scope, [reference], signal);
         const type = replica.$type(reference);
-        const where = { id: reference.id };
-        const read = { ...type.lifecycle.everyPhase, where, with: type.extended, limit: 1 };
+        const read = { ...readOf(type, reference.scope), where: { id: reference.id }, limit: 1 };
         const rows = await abortable(replica.$collection(type).findMany(read), signal);
 
         // fail loudly on a missing object
@@ -137,7 +136,11 @@ export class ObjectLookup {
         // take an identifier as it is
         const scope = scopeOf(this.mount.context, type, {});
         if (type.identifies(text)) {
-            return type.reference(scope, text);
+            // take a predefined row in its own scope
+            const predefined = type.predefined.find((row) => row["id"] === text);
+            const home = schema.string().parse(predefined?.["scope"] ?? scope);
+
+            return type.reference(home, text);
         }
 
         // read the rows a key names in the type's scope of the view
@@ -412,8 +415,7 @@ async function* follow(
     }
     // follow the objects live by id, in any phase
     else {
-        const where = { id: { in: [...ids] } };
-        const read = { ...type.lifecycle.everyPhase, where, with: type.extended };
+        const read = { ...readOf(type, reference.scope), where: { id: { in: [...ids] } } };
         const query = replica.$collection(type).findMany(read);
         const live = query.subscribe();
         try {
@@ -468,6 +470,11 @@ async function* follow(
             await live.close();
         }
     }
+}
+
+/** Read a type's objects in any phase, with their extensions, where a reference's scope leads. */
+function readOf(type: ObjectType, scope: string) {
+    return { ...type.lifecycle.everyPhase, with: type.extended, ...type.scopeRead(scope) };
 }
 
 /** Read a stored row's id and scope, which every stored object has. */

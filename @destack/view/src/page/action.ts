@@ -1501,18 +1501,19 @@ export class ActionRegistry {
             references: readonly ObjectReference[],
             stopping: AbortSignal,
         ) => {
-            // follow the rows until the caller stops, refusing a space the page does not open
-            const client = present(
-                this.#host?.clients.get(scope),
-                `the page's client of scope '${scope}'`,
-            );
+            // open the scope, such as the universe's of a predefined role
+            const host = present(this.#host, "the page's host");
+            const client = host.clients.get(scope) ?? (await host.open(scope, stopping));
+            await client.$declare([call.object.typeReference]);
+
             // pick the targets' type, else the parents' type
             const type =
                 call.target === undefined
                     ? client.$type(ActionRegistry.#parentType(call))
                     : call.object;
             const where = { id: { in: references.map(({ id }) => id) } };
-            const followed = client.$collection(type).findMany({ where }).subscribe();
+            const query = { where, ...type.scopeRead(scope) };
+            const followed = client.$collection(type).findMany(query).subscribe();
             const live = Subscription.counted(followed, client.$environment.scheduler);
             try {
                 for await (const rows of Subscription.values(live, stopping)) {
@@ -2624,15 +2625,21 @@ export class ActionRegistry {
         return results.flat();
     }
 
-    /** Perform a call, answering its prediction, and tell the person once it is refused. */
+    /** Perform a call, answering its prediction if any, and tell the person once it is refused. */
     #predicted(
         action: Action,
         client: ObjectReplica,
         resolved: ActionResolution,
         change: ActionChange,
     ): Promise<readonly unknown[]> {
-        // tell of a refusal after the prediction, whose own failure the caller takes
+        // wait for the home's answer of a call only the home decides
         const submission = client.$perform(action, resolved);
+        const { call } = action;
+        if (call?.object.method(call.method).isPredicted === false) {
+            return Promise.resolve(submission);
+        }
+
+        // tell of a refusal after the prediction, whose own failure the caller takes
         const { predicted } = submission;
         const refuse = (error: unknown): void => {
             // ask the person to lift a refusal of their own change, else tell it

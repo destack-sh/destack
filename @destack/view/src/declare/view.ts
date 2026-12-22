@@ -427,9 +427,7 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
             const text = present(texts[name], `the parameter '${name}' of '${this.path}'`);
             if (parameter instanceof ObjectType) {
                 const object = objects[name];
-                const isOfType =
-                    object?.packageId === parameter.package.id && object.type === parameter.name;
-                if (!isOfType) {
+                if (object === undefined || !parameter.isTypeOf(object)) {
                     return null;
                 }
                 values[name] = object;
@@ -759,9 +757,7 @@ export class View<State extends schema.Object = schema.Object> {
         // find the routes with a parameter taking an object of the type
         const found = this.routes.flatMap((route) =>
             Object.entries(route.parameters).flatMap(([name, parameter]) =>
-                parameter instanceof ObjectType &&
-                parameter.package.id === object.packageId &&
-                parameter.name === object.type
+                parameter instanceof ObjectType && parameter.isTypeOf(object)
                     ? [{ route, name }]
                     : [],
             ),
@@ -861,8 +857,8 @@ export class View<State extends schema.Object = schema.Object> {
     }
 
     /** Find an object type the view opens, absent for one it does not. */
-    object({ packageId, type }: ObjectTypeReference): ObjectType | undefined {
-        return this.objects.find((each) => each.package.id === packageId && each.name === type);
+    object(reference: ObjectTypeReference): ObjectType | undefined {
+        return this.objects.find((each) => each.isTypeOf(reference));
     }
 
     /** List the actions the view offers: its types' setters and attachers, and its own. */

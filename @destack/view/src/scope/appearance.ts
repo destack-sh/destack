@@ -31,10 +31,7 @@ export function useObjectAppearance(
     const mount = useMount();
     const isContact = () => principal.contact.is(reference());
     const isOwn = () =>
-        shell === null ||
-        mount().relations.objects.some(
-            (type) => type.package.id === reference().packageId && type.name === reference().type,
-        );
+        shell === null || mount().relations.objects.some((type) => type.isTypeOf(reference()));
     const found = useObject(() => (isOwn() && !isContact() ? reference() : undefined));
 
     // follow the object that titles it, such as a tagging's tag
