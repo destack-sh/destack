@@ -118,7 +118,7 @@ test("build a list's query from flags, --where, --search, --sort and --fields", 
             where: "due < @friday",
             search: "ship",
         }).condition(),
-        order: listOptions({ sort: "-due,title" }).order(),
+        order: await listOptions({ sort: "-due,title" }).order(),
         columns: await listOptions({ fields: "title,status" }).columns(),
         refused: await refusal(() => listOptions({ fields: "title,mood" }).columns()),
     }).toEqual({
@@ -131,6 +131,21 @@ test("build a list's query from flags, --where, --search, --sort and --fields", 
         },
         order: { due: "desc", title: "asc" },
         columns: ["title", "status"],
+        refused: ["BAD_REQUEST", "USAGE_INVALID", "field 'mood' is invalid: unknown to 'tasks'"],
+    });
+});
+
+test("name fields as people read them in --fields, --sort and --group", async () => {
+    // name a field in any case, and a property by the name people gave it
+    expect({
+        columns: await listOptions({ fields: "Title,cost" }).columns(),
+        order: await listOptions({ sort: "-Cost,Due" }).order(),
+        groups: await listOptions({ group: "stage,priority" }).groups(),
+        refused: await refusal(() => listOptions({ sort: "mood" }).order()),
+    }).toEqual({
+        columns: ["title", "properties.pCost"],
+        order: { "properties.pCost": "desc", due: "asc" },
+        groups: ["properties.pStage", "priority"],
         refused: ["BAD_REQUEST", "USAGE_INVALID", "field 'mood' is invalid: unknown to 'tasks'"],
     });
 });

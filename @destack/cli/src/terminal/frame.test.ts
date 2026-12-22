@@ -270,6 +270,11 @@ test("show what an object has: its project, rank and tags", () => {
             { name: "list", title: "List", display: { kind: "list" } },
             chore,
         ),
+        new Frame(TestCli.terminal(), CONTEXT, references, relations, {}, attached).table(
+            [plant, water],
+            ["title", "taggings"],
+            chore,
+        ),
     ]).toEqual([
         [
             "  Plant  chore-1",
@@ -285,6 +290,7 @@ test("show what an object has: its project, rank and tags", () => {
             "",
             "  2 chores",
         ].join("\n"),
+        "Plant\tSoon\nWater\t-",
     ]);
 });
 

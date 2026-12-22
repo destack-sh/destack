@@ -35,7 +35,7 @@ import { Embed, Mention } from "@destack/object/markdown";
 import type { CommandContext } from "../command/context.ts";
 import type { Terminal } from "./index.ts";
 import type { DiscoveryType } from "../catalog/type.ts";
-import { ABSENT, Cell } from "./cell.ts";
+import { ABSENT, ABSENT_PROGRAM, Cell } from "./cell.ts";
 import { Grid } from "./grid.ts";
 import { Page, type PageLine } from "./page.ts";
 import { BoardPage } from "./display/board.ts";
@@ -194,21 +194,26 @@ export class Frame {
         this.attached = attached;
     }
 
-    /** Open a frame for some rows, with the objects they reference for a person. */
+    /** Open a frame for some rows, with the objects their columns and a person need. */
     static async of(
         context: CommandContext,
         noun: DiscoveryType,
         rows: readonly JsonObject[],
         acting: ActionContext,
+        columns: readonly string[] = [],
     ): Promise<Frame> {
         // read the properties the rows have values of or the columns show
         const { terminal } = context;
         const properties = await noun.rowProperties(rows, context);
 
-        // read what is attached to them for a person, and each referenced type's objects
-        const attached = terminal.isTerminal
-            ? await (await Frame.#format(context, noun)).attached(noun.type, rows)
-            : [];
+        // read what is attached to them for a person or a column, and each referenced type's objects
+        const isAttached = noun.type.attachments.some(({ object }) =>
+            columns.includes(object.plural),
+        );
+        const attached =
+            terminal.isTerminal || isAttached
+                ? await (await Frame.#format(context, noun)).attached(noun.type, rows)
+                : [];
         const references = await References.read(context, [
             ...References.rows(noun.type, rows, noun.relations),
             ...attached.flatMap(({ name, byParent }) =>
@@ -355,6 +360,12 @@ export class Frame {
                 const id = ObjectAppearance.word(type, row);
 
                 return { ...Cell.plain(id), paint: (text: string) => terminal.style("dim", text) };
+            }
+
+            // write what is attached by its titles
+            const attached = this.attached.find(({ attachment }) => attachment === column);
+            if (attached !== undefined) {
+                return this.attachedCell(attached, row);
             }
 
             // write a reference as its object's label, any other value by its meaning
@@ -518,6 +529,11 @@ export class Frame {
                     : terminal.style("dim", dot);
             });
         };
+
+        // separate the titles by commas for a program
+        if (!terminal.isTerminal) {
+            return Cell.plain(looks.map(({ title }) => title).join(", ") || ABSENT_PROGRAM);
+        }
 
         return {
             ...Cell.plain(looks.map(({ title }) => `${ACCENT_DOT} ${title}`).join("  ")),
@@ -690,7 +706,7 @@ export class Frame {
         // list each field's choices, else the objects it references, in their own order
         const { localization } = this.terminal;
         const levels = (layout.groupBy ?? []).map((by) => {
-            const { field, name } = type.grouping(layout, by);
+            const { field, name } = type.grouping(layout, by, this.properties);
             const choices =
                 field.choices === undefined
                     ? this.#referenced(type, name, rows)
@@ -719,7 +735,7 @@ export class Frame {
             };
         };
 
-        return type.groups(layout, rows, listings).map(headed);
+        return type.groups(layout, rows, listings, this.properties).map(headed);
     }
 
     /** List the objects a column's references point to as choices, in their own order. */

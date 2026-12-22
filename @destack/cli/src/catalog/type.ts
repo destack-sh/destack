@@ -612,7 +612,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
 
             // build the query from the filter words, the flags, --where and --search
             const where = await list.condition();
-            const orderBy = list.order();
+            const orderBy = await list.order();
             const limit = CommandOption.count(options["limit"], "limit");
             const phase = listPhase(CommandOption.string(options["phase"], "phase"));
             const query = {
@@ -624,6 +624,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
 
             // shape a layout: its fields from --fields, its query and its window bound to now
             const named = await list.columns();
+            const groupBy = await list.groups();
             const shape = (shown: Layout): Shaped => {
                 // draw the named fields as a table, or in a feed's lines
                 const isTable = named !== undefined && shown.display.kind !== "feed";
@@ -654,13 +655,13 @@ function listCommand(noun: DiscoveryType): CommandBody {
                     noun,
                     chosen,
                     CommandOption.string(options["display"], "display"),
-                    CommandOption.string(options["group"], "group"),
+                    groupBy,
                 ),
             );
             const draw = async (rows: readonly JsonObject[]) =>
                 json
                     ? JSON.stringify(rows)
-                    : (await Frame.of(context, noun, rows, acting)).draw(
+                    : (await Frame.of(context, noun, rows, acting, named)).draw(
                           rows,
                           shaped.layout,
                           noun.type,
@@ -672,7 +673,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
                           .map((row) => JSON.stringify(row))
                           .join("\n")
                     : FeedPage.draw(
-                          await Frame.of(context, noun, rows, acting),
+                          await Frame.of(context, noun, rows, acting, named),
                           rows,
                           shaped.layout,
                           noun.type,
@@ -1065,7 +1066,7 @@ function arrangedLayout(
     noun: DiscoveryType,
     chosen: Layout,
     asked: string | undefined,
-    group: string | undefined,
+    groups: readonly string[] | undefined,
 ): Layout {
     // take the type's display of the kind asked, refusing one it does not offer
     const display =
@@ -1081,7 +1082,7 @@ function arrangedLayout(
     // group a board by its type's state where nothing else groups it
     const state = Frame.state(noun.type);
     const isUngrouped = display?.kind === "board" && (chosen.groupBy ?? []).length === 0;
-    const groupBy = group?.split(",") ?? (isUngrouped && state !== undefined ? [state] : undefined);
+    const groupBy = groups ?? (isUngrouped && state !== undefined ? [state] : undefined);
 
     // apply both, refusing a board left without a field grouping it
     const arranged = Layout.safeParse({

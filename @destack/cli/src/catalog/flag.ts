@@ -1,6 +1,5 @@
 import { type JsonCondition, type OrderBy, TABLE } from "@destack/db";
 import {
-    customizable,
     type Field,
     Flag,
     type FlagContext,
@@ -416,13 +415,9 @@ export class ListOptions {
     }
 
     /** Read a filter, written or as a JSON object, with the properties people added. */
-    async #where(
-        filter: string,
-        { context, properties }: CommandFlagSet,
-    ): Promise<JsonCondition[]> {
+    async #where(filter: string, { context }: CommandFlagSet): Promise<JsonCondition[]> {
         // name a field in a refusal as the filter does
-        const fields = FlagSet.fields(this.type, this.relations);
-        const set = fields.adding(await properties(), context.localization);
+        const set = await this.#fields();
         const written = filter.trimStart().startsWith("{")
             ? CommandOption.object(filter, "where")
             : filter;
@@ -430,42 +425,81 @@ export class ListOptions {
         return await set.where(written, { ...context, option: ({ key }) => key.join(".") });
     }
 
-    /** Read the order --sort gives, fields separated by commas, a minus first for descending. */
-    order(): OrderBy | undefined {
-        const sort = CommandOption.string(this.options["sort"], "sort");
+    /** Read the fields filters and columns name, with the properties people added. */
+    async #fields(): Promise<FlagSet> {
+        const { context, properties } = this.flags;
+        const fields = FlagSet.fields(this.type, this.relations);
 
-        return sort === undefined
-            ? undefined
-            : Object.fromEntries(
-                  sort
-                      .split(",")
-                      .filter((field) => field !== "")
-                      .map((field) =>
-                          field.startsWith("-") ? [field.slice(1), "desc"] : [field, "asc"],
-                      ),
-              );
+        return fields.adding(await properties(), context.localization);
     }
 
-    /** Read the columns --fields names, a property by the name people gave it. */
+    /** Read the order --sort gives, fields separated by commas, a minus first for descending. */
+    async order(): Promise<OrderBy | undefined> {
+        // read each field without its minus
+        const sort = CommandOption.string(this.options["sort"], "sort");
+        const sorted = (sort ?? "").split(",").filter((field) => field !== "");
+        const order = await Promise.all(
+            sorted.map(async (field) => {
+                const isDescending = field.startsWith("-");
+                const name = await this.#ordered(isDescending ? field.slice(1) : field);
+
+                return [name, isDescending ? "desc" : "asc"] as const;
+            }),
+        );
+
+        return sort === undefined ? undefined : Object.fromEntries(order);
+    }
+
+    /** Read the fields --group gives, separated by commas, the outer one first. */
+    async groups(): Promise<string[] | undefined> {
+        const group = CommandOption.string(this.options["group"], "group");
+        const fields = group?.split(",").filter((field) => field !== "");
+
+        return fields && (await Promise.all(fields.map((field) => this.#ordered(field))));
+    }
+
+    /** Read the columns --fields gives, separated by commas. */
     async columns(): Promise<string[] | undefined> {
-        // read the named columns
-        const fields = CommandOption.string(this.options["fields"], "fields");
-        if (fields === undefined) {
-            return undefined;
-        }
+        const given = CommandOption.string(this.options["fields"], "fields");
+        const fields = given?.split(",").filter((field) => field !== "");
+
+        return fields && (await Promise.all(fields.map((field) => this.#column(field))));
+    }
+
+    /** Find the column of a name people give a field, an attachment or a property. */
+    async #column(name: string): Promise<string> {
+        // take a field by its own name, else as filters name it
         const { type } = this;
-        const named = fields.split(",").filter((field) => field !== "");
-        const isField = (field: string) => type.table[TABLE].fields.includes(field);
-        const unknown = named.find((field) => !isField(field));
-        if (unknown !== undefined && !type.has(customizable)) {
+        if (type.table[TABLE].fields.includes(name)) {
+            return name;
+        }
+        const flag = (await this.#fields()).find(name, this.flags.context.localization);
+
+        // refuse an unknown name
+        if (flag === undefined) {
             throw CliError.of(
                 "USAGE_INVALID",
-                `field '${unknown}' is invalid: unknown to '${type.plural}'`,
+                `field '${name}' is invalid: unknown to '${type.plural}'`,
             );
         }
 
-        return await Promise.all(
-            named.map(async (field) => (isField(field) ? field : await this.flags.property(field))),
-        );
+        return flag.path.join(".");
+    }
+
+    /** Find the column of a field rows sort and group by, refusing an attachment. */
+    async #ordered(name: string): Promise<string> {
+        // find it as a column is found
+        const { type } = this;
+        const column = await this.#column(name);
+
+        // refuse an attachment, as an object may have several
+        if (type.attachments.some(({ object }) => object.plural === column)) {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `field '${name}' is invalid: '${type.plural}' may have several`,
+            );
+        }
+
+        return column;
     }
 }

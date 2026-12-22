@@ -543,6 +543,7 @@ test("read and write a card's property by its name", async () => {
     const others = await line(terminal, [...list, "--where", "cost != 12", "--sort", "number"]);
     const word = await line(terminal, ["archive:cards", "cost:12", "--fields", "title,Cost"]);
     const all = await line(terminal, [...list, "--sort", "number"]);
+    const sorted = await line(terminal, [...list, "--sort=-cost"]);
     const refused = await line(terminal, [...add, "Bad", "--property", "Budget=1"]);
 
     // expect the property by its name everywhere
@@ -552,6 +553,7 @@ test("read and write a card's property by its name", async () => {
         shown: shown.output.split("\n").filter((each) => /cost|propert/iu.test(each)),
         filtered: filtered.output,
         all: all.output,
+        sorted: [sorted.output, sorted.error],
         compared: compared.output,
         json: [json.output, json.error],
         others: [others.output, others.error],
@@ -561,6 +563,7 @@ test("read and write a card's property by its name", async () => {
         added: [0, ""],
         listed: [0, "Cost\n"],
         shown: ["Cost\t12"],
+        sorted: ["Review\t30\nLaunch\t12\nPlan\t-\n", ""],
         compared: "Launch\t12\n",
         json: ["Launch\t12\n", ""],
         others: ["Plan\t-\nReview\t30\n", ""],

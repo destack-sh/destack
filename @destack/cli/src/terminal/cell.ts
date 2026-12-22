@@ -48,7 +48,7 @@ const ICON_MARKS: Readonly<Record<string, string>> = {
 export const ABSENT = "";
 
 /** What a program reads for an absent value. */
-const ABSENT_PROGRAM = "-";
+export const ABSENT_PROGRAM = "-";
 
 /** The styles, zone and locale a cell writes its value in. */
 type Surface = Pick<
