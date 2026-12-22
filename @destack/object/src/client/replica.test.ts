@@ -2994,6 +2994,117 @@ test("fail the live queries of a refused follow", async () => {
     ]).toEqual([[[message], [message]], [message]]);
 });
 
+/** Open a device whose home answers each push as given, in a simulated world. */
+async function openPushing(answer: () => Promise<void>) {
+    // serve the notes, and migrate the device
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
+    const { connection, database, environment } = await serveNotes({ simulation });
+    const storage = await TestDatabase.create(DeviceReplica.tables({ note }), {
+        environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { note });
+    const home = connection(users.alice).at(spaceId);
+    const remote = {
+        ...holdRemote(home, Promise.resolve(), new Set()),
+        push: async (...given: Parameters<typeof home.push>) => {
+            await answer();
+
+            return home.push(...given);
+        },
+    };
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote,
+        objects: { note },
+    });
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
+    onTestFinished(async () => {
+        await tasks.close();
+        await client.$close();
+    });
+    const pass = (duration: number) =>
+        simulation.wait(environment.clock.sleep(duration, new AbortController().signal));
+
+    return { client, database, environment, simulation, tasks, pass };
+}
+
+/** Fail as a home with a defect does. */
+function breakHome(): never {
+    throw Failure.error(Failure.http("INTERNAL_SERVER_ERROR", "the home is broken"));
+}
+
+test("tell of a change whose pushes keep failing, until it passes or is dropped", async () => {
+    // open a device whose home fails every push while it is broken
+    let isBroken = true;
+    const { client, database, environment, simulation, pass } = await openPushing(async () =>
+        isBroken ? breakHome() : undefined,
+    );
+
+    // stay calm for the first failures, then tell of the change the later one waits for
+    const sync = () => client.$sync.value.push;
+    const first = client.note.create({ title: "First" });
+    await first.predicted;
+    const second = client.note.create({ title: "Second" });
+    await second.predicted;
+    await pass(2_000);
+    const early = sync().failing;
+    await pass(10_000);
+    expect([early, sync().failing?.error.code, sync().waiting.length]).toEqual([
+        null,
+        "INTERNAL_SERVER_ERROR",
+        2,
+    ]);
+
+    // drop the first change, then let the second pass at once
+    const dropped = refusal(first);
+    await simulation.wait(client.$dismiss(present(sync().failing, "the failing change").id));
+    isBroken = false;
+    await client.$retry();
+    await simulation.wait(second);
+    expect([await dropped, await titles(database), sync()]).toEqual([
+        ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "the home is broken"],
+        ["Second"],
+        { waiting: [], refusals: [], failing: null },
+    ]);
+
+    // log each failed push, whose message the person does not read
+    const messages = worldTelemetry(environment).take();
+    expect(new Set(messages.map(({ message }) => message))).toEqual(
+        new Set(["the home is broken"]),
+    );
+});
+
+test("fail a drop the device closes before", async () => {
+    // hold the push after three failures, and drop its change meanwhile
+    let count = 0;
+    const held = Promise.withResolvers<void>();
+    const { client, environment, tasks, pass } = await openPushing(async () => {
+        count += 1;
+        await (count > 3 ? held.promise : breakHome());
+    });
+    const created = client.note.create({ title: "First" });
+    await created.predicted;
+    await pass(30_000);
+    const { id } = present(client.$sync.value.push.failing, "the failing change");
+    const dropped = client.$dismiss(id);
+    const failure = expect(dropped).rejects.toThrow(
+        new DOMException("the outbox stopped before it dropped the change", "AbortError"),
+    );
+
+    // close the device, which answers the drop
+    const closing = tasks.close();
+    held.resolve();
+    await failure;
+    await closing;
+    worldTelemetry(environment).take();
+});
+
 test("push a change while a followed type is undeclared", async () => {
     // follow notebooks and notes on a device, then close it
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });

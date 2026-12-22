@@ -379,6 +379,7 @@ export class DeviceReplica<
             this.#connections.connection.listen(publish);
             this.#outbox.waiting.listen(publish);
             this.#outbox.refusals.listen(publish);
+            this.#outbox.failing.listen(publish);
         }
 
         // read over the local replica and call the client's methods, for collections and tabs
@@ -2399,17 +2400,20 @@ export class DeviceReplica<
 
     /** Read the store's sync: its connection, the changes it pushes and the queries it pulls. */
     #readSync(): ObjectSync {
+        const failing = this.#outbox.failing.value;
+
         return {
             connection: this.#connections.connection.value,
             push: {
                 waiting: [...this.#outbox.waiting.value],
                 refusals: this.#outbox.refusals.value.map((refusal) => this.#title(refusal)),
+                failing: failing === null ? null : this.#title(failing),
             },
             pull: { isPending: this.#pending.size > 0 },
         };
     }
 
-    /** Title a refused change by its leading call. */
+    /** Title a refused or a failing change by its leading call. */
     #title(refusal: sync.Refusal): ObjectRefusal {
         // find the leading call's type among the store's
         const call = present(refusal.calls[0], `the leading call of refusal '${refusal.id}'`);
@@ -2488,9 +2492,16 @@ export class DeviceReplica<
         await this.#outbox.outcome(id);
     }
 
-    /** Remove a refused change once its person dismisses it. */
+    /** Remove a refused or a failing change once its person dismisses it. */
     async $dismiss(id: string): Promise<void> {
         await this.#outbox.dismiss(id);
+    }
+
+    /** Push a failing change again at once. */
+    $retry(): Promise<void> {
+        this.#outbox.retry();
+
+        return Promise.resolve();
     }
 
     /** Follow a live union of several queries in one order and limit, with each entry's member. */

@@ -167,6 +167,7 @@ const Send = schema.discriminatedUnion("verb", [
         scope: schema.string(),
         mutation: schema.string(),
     }),
+    schema.object({ verb: schema.literal("retry"), scope: schema.string() }),
     schema.object({ verb: schema.literal("chain"), scope: schema.string(), of: schema.string() }),
 
     // a party's telemetry, stored at the serving node until delivered
@@ -311,6 +312,7 @@ const EFFECTS = {
     history: "read",
     ready: "read",
     dismiss: "write",
+    retry: "write",
     chain: "read",
     export: "write",
 } as const satisfies Record<Send["verb"], "read" | "write">;
@@ -325,7 +327,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 9, oldest: 9 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 10, oldest: 10 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -941,9 +943,14 @@ export class ObjectChannel implements ObjectRemote {
         return pending;
     }
 
-    /** Remove a refused change at the scope's node once its person dismisses it. */
+    /** Remove a refused or a failing change at the scope's node once its person dismisses it. */
     async dismiss(scope: string, mutation: string): Promise<void> {
         await this.#send({ verb: "dismiss", scope, mutation });
+    }
+
+    /** Push a failing change of the scope's node again at once. */
+    async retry(scope: string): Promise<void> {
+        await this.#send({ verb: "retry", scope });
     }
 
     /** Store an OTLP/JSON export at the node until it delivers it. */
@@ -1663,6 +1670,11 @@ export class ObjectChannel implements ObjectRemote {
             // remove a refused change at the scope's node
             else if (send.verb === "dismiss") {
                 await (await replicas(send.scope)).$dismiss(send.mutation);
+                channel.notify({ kind: "answer", to, id, value: null });
+            }
+            // push a failing change again at the scope's node
+            else if (send.verb === "retry") {
+                await (await replicas(send.scope)).$retry();
                 channel.notify({ kind: "answer", to, id, value: null });
             }
             // store a party's telemetry at the node until delivered

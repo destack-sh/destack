@@ -184,9 +184,14 @@ export class ChannelReplica<
         return this.#remote.mutation(this.$scope, run, RequestId.create(this.$environment));
     }
 
-    /** Remove a refused change at the device once its person dismisses it. */
+    /** Remove a refused or a failing change at the device once its person dismisses it. */
     async $dismiss(id: string): Promise<void> {
         await this.#remote.dismiss(this.$scope, id);
+    }
+
+    /** Push a failing change again at once, from the device. */
+    async $retry(): Promise<void> {
+        await this.#remote.retry(this.$scope);
     }
 
     /** Store an OTLP/JSON export at the device until it delivers it. */
