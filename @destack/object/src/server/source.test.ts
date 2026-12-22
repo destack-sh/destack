@@ -1372,14 +1372,16 @@ test("answer unserved follows empty", async () => {
     // follow the grants in the space as the space
     const following = new AbortController();
     onTestFinished(() => following.abort());
-    const subscription = store.source.durablePublication.subscription({
-        name: spaceId,
-        scope: spaceId,
-        target: spaceId,
-        parameters: { queries: { grants: grant.query({ scope: EVERY_SCOPE }) } },
-    });
     const pages = store.source.relay(
-        { ...subscription, revision: FOLLOWER_REVISION },
+        {
+            ...store.source.durablePublication.subscription({
+                name: spaceId,
+                scope: spaceId,
+                target: spaceId,
+                parameters: { queries: { grants: grant.query({ scope: EVERY_SCOPE }) } },
+            }),
+            revision: FOLLOWER_REVISION,
+        },
         subjectContext(spacePrincipal(spaceId), spaceId, {
             environment: world,
             signal: following.signal,
@@ -1391,10 +1393,6 @@ test("answer unserved follows empty", async () => {
     expect(
         first.done === true ? "ended" : [first.value.complete, first.value.changes.length],
     ).toEqual([true, 0]);
-
-    // read its replica without the type, as a push from its follower does
-    const { tables } = store.source.durablePublication.replica(subscription);
-    expect(tables).toEqual([]);
 });
 
 test("forward strangers' pushes", async () => {

@@ -483,12 +483,13 @@ export class Outbox {
             for (const entry of mutations) {
                 this.#pushing.set(entry.id, "pushing");
             }
-            let isAnswered = false;
+            let [isRouted, isAnswered] = [false, false];
             try {
                 const { remote, chain } = present(
                     await this.#store.remoteOf(nth(nth(mutations, 0).calls, 0)),
                     `the remote reaching '${home}'`,
                 );
+                isRouted = true;
                 await this.#instruments.span(
                     "destack.outbox.push",
                     {
@@ -515,8 +516,9 @@ export class Outbox {
                 const isConflict = failure?.code === "CONFLICT";
                 const refusal = failure === undefined ? undefined : Failure.of(failure);
                 const isRefused =
-                    Replay.failure(error) !== undefined ||
-                    (refusal !== undefined && PERSON_REFUSALS.has(refusal.reason));
+                    isRouted &&
+                    (Replay.failure(error) !== undefined ||
+                        (refusal !== undefined && PERSON_REFUSALS.has(refusal.reason)));
                 // stop on abort
                 if (signal.aborted) {
                     throw signal.reason;
