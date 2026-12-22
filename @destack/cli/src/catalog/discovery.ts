@@ -165,6 +165,11 @@ export class DiscoveryEntry {
         return name ?? packageName.slice(packageName.lastIndexOf("/") + 1);
     }
 
+    /** Report whether the noun is of a type. */
+    isOf({ packageId, type }: ObjectTypeReference): boolean {
+        return this.entry.packageId === packageId && this.entry.type === type;
+    }
+
     /** Read the noun's qualified plural. */
     get word(): string {
         return this.qualify(this.plural);
@@ -191,18 +196,6 @@ export class DiscoveryEntry {
         const { levels } = this.entry;
 
         return levels.length === 0 || levels.some((level) => own.includes(level));
-    }
-
-    /** Report whether the store has the objects of a scope, by the scope's identifier. */
-    stores(scope: string): boolean {
-        const own: readonly string[] = OWN_LEVELS[this.store];
-
-        const level =
-            scope === Scope.universe.id
-                ? scope
-                : Identifier.prefix(schema.anyIdentifier().parse(scope));
-
-        return own.includes(level);
     }
 
     /** Open the noun a word refers to, as its store describes it now. */
@@ -747,9 +740,23 @@ export class Discovery {
 
     /** Find the noun of an object type. */
     noun({ packageId, type: name }: ObjectTypeReference): DiscoveryEntry | undefined {
-        return this.entries.find(
-            (noun) => noun.entry.packageId === packageId && noun.entry.type === name,
-        );
+        return this.entries.find((noun) => noun.isOf({ packageId, type: name }));
+    }
+
+    /** Find a type's noun at the store of a scope, starting from the noun a command is on. */
+    at(scope: string, type: ObjectTypeReference, from: DiscoveryEntry): DiscoveryEntry {
+        // read the level of the scope, which each store has its own of
+        const level =
+            scope === Scope.universe.id
+                ? scope
+                : Identifier.prefix(schema.anyIdentifier().parse(scope));
+        const isAt = ({ store }: DiscoveryEntry) =>
+            OWN_LEVELS[store].some((own: string) => own === level);
+
+        // take the command's own store, else the store listing the type at that level
+        const found = [from, ...this.entries.filter((noun) => noun.isOf(type))].find(isAt);
+
+        return present(found, `the store of '${type.type}' in '${scope}'`);
     }
 
     /** Find the noun of an object by its identifier's prefix, the longest prefix first. */

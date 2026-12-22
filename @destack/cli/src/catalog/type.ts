@@ -763,17 +763,12 @@ async function invoke(
     let result: JsonValue = null;
     for (const { scope, input } of calls) {
         // run each call at the store of its scope, such as a space's own relationships
-        const source =
-            scope === undefined || noun.entry.stores(scope)
-                ? noun
-                : present(
-                      discovery.noun(call.object.typeReference),
-                      `the noun of ${call.object.name}`,
-                  );
         const called =
             scope === undefined || scope === remote.scope
                 ? remote
-                : await source.client(context, scope);
+                : await discovery
+                      .at(scope, call.object.typeReference, noun.entry)
+                      .client(context, scope);
         result = await called.run(call.object, call.method, { ...input, ...required });
     }
 
