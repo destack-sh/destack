@@ -476,6 +476,17 @@ test("run several calls as one change", async () => {
         ),
     );
     expect(await find({ title: "Lost" })).toEqual([]);
+
+    // refuse a field the method does not take, naming those it takes
+    const unknown = callTool(server, "call", {
+        calls: [{ object: "card", method: "create", input: { title: "Lost", mood: "calm" } }],
+    });
+    await expect(unknown).rejects.toThrow(
+        new TypeError(
+            "NOT_FOUND: field 'mood' not found: 'create' of 'card' takes " +
+                "'title', 'priority', 'due', 'assignee', 'board', 'body', 'tags', 'labels'",
+        ),
+    );
 });
 
 test("write and find tags and custom properties by name, and undo a change", async () => {

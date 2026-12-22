@@ -418,8 +418,7 @@ export class ObjectStoreBackend implements McpBackend {
                 `method '${input.method}' on '${type.name}' is invalid: mutating methods require 'call'`,
             );
         }
-        const flags = await this.#flags(type, input.method);
-        const read = await flags.read(input.input ?? {}, this.#context(new Map()));
+        const { read } = await this.#read(type, input, new Map());
         const target = input.id === undefined ? undefined : await this.#locate(type, input.id);
         const given = { ...input, ...(target === undefined ? {} : { id: target.id }) };
         const call = type.call(input.method, this.#arguments(type, given, read));
@@ -611,8 +610,7 @@ export class ObjectStoreBackend implements McpBackend {
         const id = target?.id ?? this.#named(type, input);
 
         // read its words, and write each text beside the other fields
-        const flags = await this.#flags(type, input.method);
-        const read = await flags.read(input.input ?? {}, this.#context(created));
+        const { flags, read } = await this.#read(type, input, created);
         const calls = flags
             .calls(input.method, read, () => Uuid.v7(environment))
             .map((each) => {
@@ -629,6 +627,31 @@ export class ObjectStoreBackend implements McpBackend {
         }
 
         return { type, id, calls };
+    }
+
+    /** Read a call's input with its method's flags, refusing a field the method does not take. */
+    async #read(
+        type: ObjectType,
+        { method, input = {} }: McpCallInput,
+        created: ReadonlyMap<string, ObjectReference>,
+    ): Promise<{ readonly flags: FlagSet; readonly read: JsonObject }> {
+        // find a field neither a flag nor the method takes
+        const flags = await this.#flags(type, method);
+        const read = await flags.read(input, this.#context(created));
+        const { shape } = InputSchema.fields(type.input(method));
+        const taken = new Set([...Object.keys(shape), ...flags.flags.map(({ path }) => path[0])]);
+        const unknown = Object.keys(read).find((name) => !taken.has(name));
+
+        // refuse it with those the method takes
+        if (unknown !== undefined) {
+            const names = Object.keys(this.#inputs(type, method, flags));
+            throw McpError.of(
+                "FIELD_NOT_FOUND",
+                `field '${unknown}' not found: '${method}' of '${type.name}' takes '${names.join("', '")}'`,
+            );
+        }
+
+        return { flags, read };
     }
 
     /** Create the identifier of an object a call names, absent for a call without a name. */
