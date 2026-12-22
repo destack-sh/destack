@@ -73,7 +73,7 @@ const SPLIT_INPUT = {
             following: { title: t.context("option")`This and following` },
         })
         .labeled(t.context("label")`change`),
-    /** Where the repeat moves: instants, or its first and last day. */
+    /** Where the repeat moves, its own time by default: instants, or its first and last day. */
     period: field
         .json(
             schema.union([
@@ -81,6 +81,7 @@ const SPLIT_INPUT = {
                 schema.object({ start: PlainDate, end: PlainDate }),
             ]),
         )
+        .optional()
         .labeled(t.context("label")`time`, "clock"),
 };
 
@@ -440,13 +441,8 @@ export class Timed {
             .filter((each) => meets(each, window));
     }
 
-    /** Write when an object takes place on one of its dates, absent when it does not. */
-    text(
-        row: JsonObject,
-        date: PlainDate,
-        locale: Localization,
-        moment: Moment,
-    ): string | undefined {
+    /** Read when an object takes place on one of its dates, absent when it does not. */
+    on(row: JsonObject, date: PlainDate, moment: Moment): TimedOccurrence | undefined {
         // find the time that starts on the date in the object's own time zone
         const zone = this.zone(row, moment.timeZone);
         const next = PlainDate.add(date, { days: 1 });
@@ -454,7 +450,20 @@ export class Timed {
             start: TimeZone.instant(zone, date, "00:00"),
             end: TimeZone.instant(zone, next, "00:00"),
         };
-        const found = this.occurrences(row, window, moment).find((each) => each.date === date);
+
+        return this.occurrences(row, window, moment).find((each) => each.date === date);
+    }
+
+    /** Write when an object takes place on one of its dates, absent when it does not. */
+    text(
+        row: JsonObject,
+        date: PlainDate,
+        locale: Localization,
+        moment: Moment,
+    ): string | undefined {
+        // read its time on the date
+        const zone = this.zone(row, moment.timeZone);
+        const found = this.on(row, date, moment);
         const day = { weekday: "short", day: "numeric", month: "short" } as const;
         if (found === undefined) {
             return undefined;
@@ -506,7 +515,7 @@ export class Timed {
     /** Write the values that split an object at a repeat: its series', and the new object's. */
     split(
         row: JsonObject,
-        { date, take, period }: TimedSplit,
+        { date, take, period: given }: TimedSplit,
     ): { readonly series: JsonObject; readonly object: JsonObject } {
         // read the series, its whole days alike in every time zone
         const { repeat: name, replaces } = this;
@@ -523,22 +532,24 @@ export class Timed {
 
         // refuse a date the object does not happen on, and a period of the other kind
         const isWholeDay = this.isWholeDay(row);
-        const { start, end } = period;
-        if (Repeat.dates(repeat, since, date, date).length === 0) {
+        const occurrence = this.on(row, date, moment);
+        const period = given ?? undefined;
+        if (occurrence === undefined) {
             throw refuseInput({ date }, [
                 { path: ["date"], message: "a date the object repeats on" },
             ]);
-        } else if (isWholeDay !== (typeof start === "string")) {
+        } else if (period !== undefined && isWholeDay !== (typeof period.start === "string")) {
             throw refuseInput({ period }, [
                 { path: ["period"], message: isWholeDay ? "whole days" : "instants" },
             ]);
-        } else if (end < start) {
+        } else if (period !== undefined && period.end < period.start) {
             throw refuseInput({ period }, [
                 { path: ["period"], message: "an end at or after the start" },
             ]);
         }
 
-        // place the new object
+        // place the new object, where the repeat stands by default
+        const { start, end } = period ?? occurrence;
         const placed = this.values(
             row,
             typeof start === "string" || typeof end === "string"

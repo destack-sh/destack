@@ -484,6 +484,32 @@ test("split one repeat off its series, then the following ones", async () => {
     ]);
 });
 
+test("split a repeat at its own time by default", () => {
+    // repeat a weekly call over the end of summer time, and weekly days
+    const zone = "Europe/Zurich";
+    const times = present(meeting.timed, "the meeting times");
+    const at = (date: string, time: string) => TimeZone.instant(zone, date, time);
+    const repeat = { rules: [{ frequency: "weekly" }], firstDay: 1, added: [], skipped: [] };
+    const startsAt = at("2026-10-19", "09:00");
+    const call = { kind: "timed", startsAt, endsAt: startsAt + HOUR, zone };
+    const days = { kind: "days", startsOn: "2026-10-19", endsOn: "2026-10-20" };
+    const split = (when: typeof call | typeof days, take: "one" | "following") =>
+        times.split({ id: "x", when, repeat }, { date: "2026-10-26", take }).object["when"];
+
+    // keep the wall time, and both days
+    const kept = at("2026-10-26", "09:00");
+    const keptDays = { kind: "days", startsOn: "2026-10-26", endsOn: "2026-10-27" };
+    expect({
+        call: split(call, "one"),
+        calls: split(call, "following"),
+        days: split(days, "one"),
+    }).toEqual({
+        call: { kind: "timed", startsAt: kept, endsAt: kept + HOUR, zone },
+        calls: { kind: "timed", startsAt: kept, endsAt: kept + HOUR, zone },
+        days: keptDays,
+    });
+});
+
 test("refuse splits a series does not allow, and leave it as it was", async () => {
     // serve a call each Monday at nine, one of them skipped, which Bob may read
     await using objects = await TestObjectStore.open({
