@@ -1,4 +1,4 @@
-import { Contact, type PredefinedRole, principal, Role } from "@destack/access";
+import { Contact, type RoleName, principal, Role } from "@destack/access";
 import { Table, TABLE } from "@destack/db";
 import { argument, type Localization, type Message, SOURCE_LOCALIZATION, t } from "@destack/locale";
 import {
@@ -26,11 +26,11 @@ const PASSAGE_LENGTH = 280;
 const HOSTED_TITLE = t`${argument("type")} on ${argument("host")}`;
 
 /** What a share's recipient may do, as each predefined role tells them. */
-const ROLE_TITLES: { readonly [Name in PredefinedRole["name"]]: Message } = {
-    owner: t.context("label")`Owner`,
-    editor: t.context("label")`Can edit`,
-    commenter: t.context("label")`Can comment`,
-    viewer: t.context("label")`Can view`,
+const ROLE_TITLES: { readonly [Name in RoleName]: Message } = {
+    Owner: t.context("label")`Owner`,
+    Editor: t.context("label")`Can edit`,
+    Commenter: t.context("label")`Can comment`,
+    Viewer: t.context("label")`Can view`,
 };
 
 /** Implement notices. */
