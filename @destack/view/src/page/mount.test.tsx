@@ -27,7 +27,10 @@ import { Failure } from "@destack/error";
 import { defineRoute, defineView } from "../declare/view.ts";
 import { Outlet } from "../location/index.ts";
 import type { JSX } from "../solid/component.ts";
-import { renderView, ViewContent } from "./mount.ts";
+import { renderView, ViewBoundary, ViewContent } from "./mount.ts";
+import { ViewError } from "../error/error.ts";
+import { TestStates } from "../test/declared.tsx";
+import { testBrowser } from "../test/browser.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
@@ -476,4 +479,39 @@ test("hold the place while pending", async () => {
 
     // expect the loading component
     expect([busy, container.textContent]).toEqual(["true", "Ready"]);
+});
+
+test("draw why children failed, then the children once they succeed", async () => {
+    // fail as missing until the note is shared, which the note's home explains as refused
+    const [isShared, setShared] = createSignal(false);
+    const read = () => {
+        if (!isShared()) {
+            throw ViewError.of("OBJECT_NOT_FOUND", "note 'groceries' not found");
+        }
+
+        return "Groceries";
+    };
+    const explained: string[] = [];
+    const explain = async (thrown: unknown) => {
+        explained.push(Failure.of(thrown).reason ?? "");
+
+        return ObjectError.of("WRITE_DENIED", "note 'groceries' is forbidden: you cannot read");
+    };
+    const { container } = render(
+        () => (
+            <TestStates>
+                <ViewBoundary explain={explain}>
+                    <p>{read()}</p>
+                </ViewBoundary>
+            </TestStates>
+        ),
+        { environment: testBrowser() },
+    );
+    const shown = () => container.textContent;
+    await expect.poll(shown).toBe("FORBIDDEN");
+
+    // share it
+    setShared(true);
+    await expect.poll(shown).toBe("Groceries");
+    expect(explained).toEqual(["OBJECT_NOT_FOUND"]);
 });

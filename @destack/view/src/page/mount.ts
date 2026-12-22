@@ -298,24 +298,26 @@ export function ViewContent(properties: {
 export function ViewBoundary(properties: {
     /** The children. */
     readonly children: JSX.Element;
+    /** Read why the children failed from who knows more than their failure, absent for no one. */
+    readonly explain?: (thrown: unknown, retry: () => void) => Promise<unknown> | undefined;
 }): JSX.Element {
     // wait in the kit's wait part, none outside the kit
     const loading = useContext(ViewLoadingContext);
     const failed = useContext(ViewErroredContext);
     const shell = useContext(ShellContext);
-    const waiting = () =>
+    const waiting = (children: () => JSX.Element) =>
         createComponent(Loading, {
             get fallback() {
                 return loading === null ? null : createComponent(loading, {});
             },
             get children() {
-                return properties.children;
+                return children();
             },
         });
 
     // pass a failure up without the kit's failure part
     if (failed === null) {
-        return waiting();
+        return waiting(() => properties.children);
     }
 
     // build the children anew on a retry, as a reset alone reruns only what failed
@@ -329,19 +331,26 @@ export function ViewBoundary(properties: {
                 throw thrown();
             }
 
-            // draw the failure in place
+            // draw the failure in place, where no one knows more
             const retry = () => {
                 setDraw((count) => count + 1);
                 reset();
             };
+            const explained = properties.explain?.(thrown(), retry);
+            if (explained === undefined) {
+                return createComponent(failed, { failure: Failure.of(thrown()), retry });
+            }
 
-            return createComponent(failed, { failure: Failure.of(thrown()), retry });
+            // draw why it failed, once known
+            const reason = createMemo(async () => Failure.of(await explained));
+
+            return waiting(() => createComponent(failed, { failure: reason(), retry }));
         },
         get children() {
             const drawn = createMemo(() => {
                 draw();
 
-                return waiting();
+                return waiting(() => properties.children);
             });
 
             return drawn();

@@ -131,6 +131,38 @@ export class ObjectLookup {
         return { type, row: objectRow(row) };
     }
 
+    /** Read why the page lacks one of some objects: the first refusal of their homes. */
+    async absence(references: readonly [ObjectReference, ...ObjectReference[]]): Promise<unknown> {
+        // ask each home in turn
+        const [first] = references;
+        for (const reference of references) {
+            // read each at its home, whose refusal tells whether it exists
+            const { signal } = this.mount;
+            const replica = await openTypes(this.mount, reference.scope, [reference], signal);
+            const type = replica.$type(reference);
+            const { field } = type.route;
+            const target = {
+                id: reference.id,
+                ...(field === undefined ? {} : { [field]: reference.scope }),
+            };
+            const refusal = await replica.$ask(type, "get", target).then(
+                () => undefined,
+                (error: unknown) => error,
+            );
+            if (refusal !== undefined) {
+                return refusal;
+            }
+        }
+
+        // tell that the page alone lacks them where their homes have each
+        const { type, id } = first;
+
+        return ViewError.of(
+            "QUERY_UNAVAILABLE",
+            `${type} '${id}' is unavailable: only its home has it`,
+        );
+    }
+
     /** Reference the object a text addresses in a scope, by its id, key or number. */
     async resolve(
         type: ObjectType,

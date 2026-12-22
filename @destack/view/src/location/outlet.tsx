@@ -1,4 +1,5 @@
 import { TelemetryScope } from "@destack/telemetry";
+import { Failure } from "@destack/error";
 import { ViewState } from "../declare/state.ts";
 import type { JSX } from "@solidjs/web";
 import { creating, ObjectType, Place, presence, TITLE_LINE } from "@destack/object";
@@ -10,6 +11,7 @@ import {
     type Component,
     createComponent,
     createMemo,
+    createSignal,
     onCleanup,
     onSettled,
     untrack,
@@ -117,11 +119,55 @@ export function Outlet<State extends schema.Object>(
         });
     });
 
+    // ask the homes of the route's objects why the page misses one, for its tab too
+    const lookup = useContext(ObjectLookupContext);
+    const [absence, setAbsence] = createSignal<ViewState>("not-found", { ownedWrite: true });
+    const [missing, setMissing] = createSignal<Missing | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const explain = (thrown: unknown, retry: () => void) => {
+        // leave another failure as it is, and one without an object to ask for
+        const [first, ...others] = untrack(objects);
+        const isMissing = Failure.of(thrown).reason === "OBJECT_NOT_FOUND";
+        if (!isMissing || first === undefined || lookup === null) {
+            return undefined;
+        }
+
+        // retry once they arrive, and keep the answer for the tab
+        setMissing({ objects: [first, ...others], retry });
+
+        return lookup.absence([first, ...others]).then((failure) => {
+            setAbsence(ViewState.of(Failure.of(failure)));
+
+            return failure;
+        });
+    };
+
+    // show the route again once the objects the page missed arrive, as when they are shared
+    if (lookup !== null) {
+        const arrived = useObjects(() => missing()?.objects ?? []);
+        const found = () => {
+            const missed = missing();
+
+            return missed !== undefined && arrived().length === missed.objects.length
+                ? missed
+                : undefined;
+        };
+        onBrowser(() => {
+            createEffect(found, (missed) => {
+                if (missed !== undefined) {
+                    setMissing(undefined);
+                    missed.retry();
+                }
+            });
+        });
+    }
+
     // tell the shell framing the app what it shows, and show the objects it asks for
     const shell = useShell();
     onBrowser(() => {
         if (shell !== null) {
-            followShell(properties.view, location, objects, shell);
+            followShell(properties.view, location, { objects, absence }, shell);
         }
     });
 
@@ -146,30 +192,34 @@ export function Outlet<State extends schema.Object>(
                 },
             );
             let isFirst = true;
-            const shown = createMemo(() => {
-                // move a lost focus into each route moved to, once it settles
-                shownKey();
-                const isMoved = !isFirst;
-                isFirst = false;
+            const Shown = () => {
+                const drawn = createMemo(() => {
+                    // move a lost focus into each route moved to, once it settles
+                    shownKey();
+                    const isMoved = !isFirst;
+                    isFirst = false;
 
-                // log the route shown, then build its component
-                const path = untrack(location).path;
-                const component = routeComponent(untrack(location).route.component);
-                log.info("destack.view.route.show", { "url.path": path });
+                    // log the route shown, then build its component
+                    const path = untrack(location).path;
+                    const component = routeComponent(untrack(location).route.component);
+                    log.info("destack.view.route.show", { "url.path": path });
 
-                return createComponent(RouteFocus, {
-                    restore: () => {
-                        // log the route settled, then move a lost focus into it
-                        log.info("destack.view.route.settle", { "url.path": path });
-                        if (isMoved) {
-                            restoreFocus(present(root, "the outlet's route"));
-                        }
-                    },
-                    get children() {
-                        return createComponent(component, { parameters: parameters() });
-                    },
+                    return createComponent(RouteFocus, {
+                        restore: () => {
+                            // log the route settled, then move a lost focus into it
+                            log.info("destack.view.route.settle", { "url.path": path });
+                            if (isMoved) {
+                                restoreFocus(present(root, "the outlet's route"));
+                            }
+                        },
+                        get children() {
+                            return createComponent(component, { parameters: parameters() });
+                        },
+                    });
                 });
-            });
+
+                return <>{drawn()}</>;
+            };
 
             return (
                 <div
@@ -179,14 +229,23 @@ export function Outlet<State extends schema.Object>(
                     {...style.attrs(styles.route)}
                 >
                     {createComponent(ViewBoundary, {
+                        explain,
                         get children() {
-                            return shown();
+                            return createComponent(Shown, {});
                         },
                     })}
                 </div>
             );
         },
     });
+}
+
+/** The objects of a route the page misses. */
+interface Missing {
+    /** The objects. */
+    readonly objects: readonly ObjectReference[];
+    /** Show the route again. */
+    readonly retry: () => void;
 }
 
 /** The route and objects an outlet shows. */
@@ -204,8 +263,11 @@ export function useRouteObjects(): Accessor<readonly ObjectReference[]> {
     return () => (outlet === null ? [] : Object.values(outlet[0]().objects));
 }
 
-/** Fail the route as missing its object. */
-export function NotFound(properties: { readonly object: ObjectReference }): JSX.Element {
+/** Fail the route as missing its object, by its identifier or the address's word for it. */
+export function NotFound(properties: {
+    /** The object's type, and its identifier or the word. */
+    readonly object: Pick<ObjectReference, "type" | "id">;
+}): JSX.Element {
     const { type, id } = properties.object;
     throw ViewError.of("OBJECT_NOT_FOUND", `${type} '${id}' not found`);
 }
@@ -318,14 +380,21 @@ function routeComponent(
 function followShell<State extends schema.Object>(
     view: View<State>,
     location: Accessor<ViewLocation<State>>,
-    objects: Accessor<readonly ObjectReference[]>,
+    shown: {
+        /** The objects the route opens. */
+        readonly objects: Accessor<readonly ObjectReference[]>;
+        /** Why the page lacks one. */
+        readonly absence: Accessor<ViewState>;
+    },
     shell: Shell,
 ): void {
     // read the route, then the innermost object it shows, else the page's current one
     const route = () => location().route;
     const actions = useActions();
     const current = createMemo(() =>
-        route().types.length > 0 ? objects().at(-1) : Place.currents(actions.places(null)).at(0),
+        route().types.length > 0
+            ? shown.objects().at(-1)
+            : Place.currents(actions.places(null)).at(0),
     );
 
     // tell the shown title and icon once each changes
@@ -351,7 +420,7 @@ function followShell<State extends schema.Object>(
             }
             // title a missing object as its route's content shows it
             else if (found === undefined) {
-                const { title } = ViewState.describe("not-found");
+                const { title } = ViewState.describe(shown.absence());
 
                 return { title: localization().render(title), icon: null, object: null };
             }

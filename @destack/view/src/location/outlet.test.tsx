@@ -9,6 +9,8 @@ import { render } from "../test/dom.ts";
 import { testBrowser } from "../test/browser.ts";
 import { NotFound, Outlet } from "./outlet.tsx";
 import { useLink } from "./link.tsx";
+import { Failure } from "@destack/error";
+import { TestStates } from "../test/declared.tsx";
 import { ViewContent } from "../page/mount.ts";
 
 test("hold the shown route while the next one loads", async () => {
@@ -309,4 +311,50 @@ test("focus the next route where it has no autofocus element", async () => {
     const route = container.querySelector("p")?.closest("[tabindex='-1']");
 
     await expect.poll(() => document.activeElement).toBe(route);
+});
+
+test("build a failed route again on retry", async () => {
+    // fail the read of the route's first draw, then read
+    let draws = 0;
+    const Flaky = () => {
+        draws += 1;
+        const draw = draws;
+        const title = createMemo(async () => {
+            if (draw === 1) {
+                throw Failure.error(Failure.http("SERVICE_UNAVAILABLE", "app 'notes' is starting"));
+            }
+
+            return "Groceries";
+        });
+
+        return <p>{title()}</p>;
+    };
+    const notes = defineView({
+        name: "notes",
+        title: t`Notes`,
+        routes: [
+            defineRoute("/", { title: t`Start`, component: async () => ({ default: Flaky }) }),
+        ],
+        component: async () => ({ default: () => <Outlet view={notes} /> }),
+        render: {
+            mode: "static",
+            origin: "https://example.test",
+            pages: async () => ({ paths: ["/"] }),
+        },
+    });
+    await notes.preload();
+    const { container } = render(
+        () => (
+            <TestStates>
+                <ViewContent view={notes} />
+            </TestStates>
+        ),
+        { environment: testBrowser() },
+    );
+    const shown = () => container.textContent;
+    await expect.poll(shown).toBe("SERVICE_UNAVAILABLE");
+
+    // retry from the failure
+    container.querySelector("button")?.click();
+    await expect.poll(shown).toBe("Groceries");
 });
