@@ -178,6 +178,7 @@
         "./content": "./src/content/index.ts",
         "./number-field": "./src/number-field/index.ts",
         "./object-group": "./src/object-group/index.ts",
+        "./object-item": "./src/object-item/index.ts",
         "./object-list": "./src/object-list/index.ts",
         "./object-picker": "./src/object-picker/index.ts",
         "./object-layout-options": "./src/object-layout-options/index.ts",
