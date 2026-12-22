@@ -19,7 +19,7 @@ const grantPermissionSchema = schema
         objectId: schema.string().min(1).exactOptional(),
         /** The one method the permission is used through, absent for every method. */
         method: schema.string().min(1).exactOptional(),
-        /** How each use runs: at once by default, or once its delegator approves the call. */
+        /** Whether it holds at once, the default, or once its delegator approves a request. */
         mode: schema.enum(PERMISSION_MODES).exactOptional(),
         /** When the permission lapses. */
         until: Instant.exactOptional(),
@@ -273,7 +273,7 @@ export const GrantPermission = {
         );
     },
 
-    /** Report whether grant permissions give a permission on an object, each use once approved. */
+    /** Report whether grant permissions give a permission on an object once approved. */
     allowsOnApproval(
         permission: PermissionReference,
         object: GrantObject,
@@ -288,7 +288,7 @@ export const GrantPermission = {
         );
     },
 
-    /** Report whether an entry's uses each wait for its delegator's approval. */
+    /** Report whether an entry waits for its delegator's approval. */
     isOnApproval(entry: GrantPermission): boolean {
         return entry.mode === "approval";
     },

@@ -27,7 +27,7 @@ const rolePermissionSchema = PermissionReference.extend({
     packageId: PermissionReference.shape.packageId.nullable(),
     /** The object type, every type of the package when null. */
     type: PermissionReference.shape.type.nullable(),
-    /** How each use runs: at once by default, or once the scope's managers approve it. */
+    /** Whether it holds at once, the default, or once the scope's managers approve a request. */
     mode: schema.enum(PERMISSION_MODES).exactOptional(),
 });
 /** A permission a role grants, at once or on approval. */

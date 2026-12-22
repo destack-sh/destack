@@ -178,7 +178,7 @@ export const accessRolePermission = defineTable(
         type: text("type"),
         /** The permission name within the object type. */
         name: text("name").notNull(),
-        /** How each use runs: at once, or once the scope's managers approve it. */
+        /** Whether it holds at once, or once the scope's managers approve a request. */
         mode: textEnum("mode", PERMISSION_MODES).notNull().default("allowed"),
     },
     {

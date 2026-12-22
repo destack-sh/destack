@@ -2,7 +2,7 @@ import { schema } from "@destack/schema";
 import { PackageId } from "@destack/package";
 import { AccessName, type ObjectReference, type Subject } from "@destack/sync";
 
-/** How a granted permission's uses run: at once, or each once its delegator approves it. */
+/** When a granted permission holds: at once, or once its delegator approves a request. */
 export const PERMISSION_MODES = ["allowed", "approval"] as const;
 
 /** How a granted permission's uses run. */

@@ -15,7 +15,7 @@ const narrowing = schema.object({
     identifier: schema.string().min(1).exactOptional(),
     /** The one method the actions are used through, absent for every method. */
     method: schema.string().min(1).exactOptional(),
-    /** How each use runs: at once by default, or once its delegator approves the call. */
+    /** Whether it holds at once, the default, or once its delegator approves a request. */
     mode: schema.enum(PERMISSION_MODES).exactOptional(),
     /** When the actions lapse. */
     until: Instant.exactOptional(),
