@@ -1474,6 +1474,45 @@ test("report whether the replica pulls a query", async () => {
     expect([offline, open, kept]).toEqual([true, true, true]);
 });
 
+/** Read the title of the first note a query shows and whether its home answered. */
+async function firstTitle(
+    live: Subscription<{ readonly title: string }>,
+): Promise<readonly [string, boolean] | undefined> {
+    const signal = AbortSignal.timeout(1000);
+    for await (const { value, isComplete } of Subscription.watch(live, signal)) {
+        await live.close();
+
+        return [value.title, isComplete];
+    }
+
+    return undefined;
+}
+
+test("get an object the device has before its home answers", async () => {
+    const { connect, openDevice } = await serveNotes();
+    const alice = connect(users.alice);
+    const travel = await alice.notebook.create({ spaceId, name: "Travel" });
+    const parent = parentOf(travel.id);
+    const packing = await alice.note.create({ spaceId, parent, title: "Packing" });
+
+    // replicate every note with its notebook, then go offline
+    const device = await openDevice(users.alice, []);
+    const every = device.client.note.findMany({ with: { parent: true } }).subscribe();
+    device.online();
+    await every.ready;
+    await device.offline();
+
+    // get the note alone and with its notebook
+    const reference = { scope: spaceId, id: packing.id };
+    const alone = await firstTitle(device.client.note.get(reference).subscribe());
+    const related = await firstTitle(
+        device.client.note.get(reference, { with: { parent: true } }).subscribe(),
+    );
+    await every.close();
+
+    expect({ alone, related }).toEqual({ alone: ["Packing", false], related: ["Packing", false] });
+});
+
 test("read a narrower query offline through the followed query that contains it", async () => {
     const { connect, openDevice, simulation } = await serveNotes();
     const alice = connect(users.alice);
@@ -2116,6 +2155,112 @@ test("give a tab's reopened query the rows written while it was closed", async (
     await tab.$close();
 
     expect({ before, after }).toEqual({ before: [], after: ["Travel"] });
+});
+
+test("refuse a tab a notebook after its access is revoked", async () => {
+    const simulation = testSimulation();
+    const { access, connect, connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = connect(users.alice);
+    const travel = await alice.notebook.create({ spaceId, name: "Travel" });
+    const granted = await access(users.alice).relationship.create({
+        object: notebook.reference(spaceId, travel.id),
+        role: Role.EDITOR,
+        subject: principal.user.reference("universe", users.bob),
+    });
+
+    // open a tab of bob over a device
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note };
+    const caller = principal.user.reference("universe", users.bob);
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device: principal.device.reference("universe", "device-browser"),
+        remote: (scope: string) => connection(users.bob).at(scope),
+        environment,
+    });
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    await tab.$ready;
+
+    // list the notebooks, then revoke the access
+    const listed = tab.notebook.findMany().subscribe();
+    await listed.ready;
+    const before = (await listed.read()).map((each) => each.name);
+    await access(users.alice).relationship.delete({ scope: spaceId, id: granted.id });
+
+    // open the notebook for the first time, noting each value until the home refuses it
+    const seen: (readonly [string, boolean])[] = [];
+    const opened = tab.notebook.get({ scope: spaceId, id: travel.id }).subscribe();
+    const refused = await refusal(
+        (async () => {
+            for await (const { value, isComplete } of Subscription.watch(
+                opened,
+                AbortSignal.timeout(3000),
+            )) {
+                seen.push([value.name, isComplete]);
+            }
+        })(),
+    );
+    await opened.close();
+    await expect.poll(async () => (await listed.read()).length).toBe(0);
+    await listed.close();
+    await tab.$close();
+
+    expect({ before, seen, refused }).toEqual({
+        before: ["Travel"],
+        seen: [],
+        refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", `notebook '${travel.id}' not found`],
+    });
+});
+
+test("drop a notebook revoked while the device was offline", async () => {
+    // share a notebook with bob, whose device lists it and goes offline
+    const { access, connect, openDevice } = await serveNotes();
+    const travel = await connect(users.alice).notebook.create({ spaceId, name: "Travel" });
+    const granted = await access(users.alice).relationship.create({
+        object: notebook.reference(spaceId, travel.id),
+        role: Role.EDITOR,
+        subject: principal.user.reference("universe", users.bob),
+    });
+    const device = await openDevice(users.bob, []);
+    const listed = device.client.notebook.findMany().subscribe();
+    device.online();
+    await listed.ready;
+    await device.offline();
+
+    // revoke it, open it for the first time, and note what shows around the reconnection
+    await access(users.alice).relationship.delete({ scope: spaceId, id: granted.id });
+    const seen: (readonly [string, boolean])[] = [];
+    const opened = device.client.notebook.get({ scope: spaceId, id: travel.id }).subscribe();
+    const refused = refusal(
+        (async () => {
+            for await (const { value, isComplete } of Subscription.watch(
+                opened,
+                AbortSignal.timeout(3000),
+            )) {
+                seen.push([value.name, isComplete]);
+            }
+        })(),
+    );
+    await expect.poll(() => seen.length).toBe(1);
+    device.online();
+    const error = await refused;
+    await expect.poll(async () => (await listed.read()).length).toBe(0);
+    await opened.close();
+    await listed.close();
+
+    expect({ seen, error }).toEqual({
+        seen: [["Travel", false]],
+        error: ["NOT_FOUND", "OBJECT_NOT_FOUND", `notebook '${travel.id}' not found`],
+    });
 });
 
 test("reject a refused queued write", async () => {

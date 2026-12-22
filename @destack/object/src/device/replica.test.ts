@@ -530,6 +530,33 @@ test("deliver a tab's telemetry through the device", async () => {
     expect({ sent, spans }).toEqual({ sent: ["logs traced", "logs untraced"], spans: [] });
 });
 
+test("show a party the rows its device has before their home answers", async () => {
+    // list the notebooks with one through a party
+    const { party, query } = await openParty();
+    await party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    const listed = query.notebook.findMany().subscribe();
+    await listed.ready;
+    const { id } = nth(await listed.read(), 0);
+
+    // get the notebook, noting each value until its home answers
+    const seen: (readonly [string, boolean])[] = [];
+    const found = query.notebook.get({ scope: spaceId, id }).subscribe();
+    const stop = found.listen({
+        next: ({ value, isComplete }) => void seen.push([value.name, isComplete]),
+        error: reportError,
+        complete: () => undefined,
+    });
+    await found.ready;
+    stop();
+    await found.close();
+    await listed.close();
+
+    expect(seen).toEqual([
+        ["Travel", false],
+        ["Travel", true],
+    ]);
+});
+
 test("cancel a closed follow's call", async () => {
     // follow the space's notebooks through a party, then close the follow
     const { simulation, query } = await openParty();

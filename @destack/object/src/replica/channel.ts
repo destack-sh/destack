@@ -240,7 +240,7 @@ export const ChannelFrame = schema.discriminatedUnion("kind", [
         id: schema.number().int(),
         position: LogPosition,
         value: schema.unknown().exactOptional(),
-        /** Whether the value is whole, not a search's hits before every home answered. */
+        /** Whether the value is whole, not rows or hits before every home answered. */
         isComplete: schema.boolean(),
     }),
     schema.object({
@@ -1980,14 +1980,21 @@ export class ObjectChannel implements ObjectRemote {
         const { channel, frame, party, positions, replica, scope, signal } = followed;
         const { from: to, id } = frame;
         const beat: Beat = (position, beaten) => replica.$beat(position, beaten);
+        const { verb } = frame.send;
+        const isEarly = verb === "rows" || verb === "hits";
         try {
-            await live.ready;
+            // wait until a measure or a check is whole, as a part of one misleads
+            if (!isEarly) {
+                await live.ready;
+            }
+
+            // send rows and hits as they arrive
             party.add(beat);
             let last: { readonly value: Value } | undefined;
             for await (const { value, position, isComplete } of Subscription.watch(live, signal)) {
-                // skip an incomplete value, but the hits of a search, which show as they arrive
+                // skip an incomplete measure or check
                 const latest = positions.get(to);
-                if (!isComplete && frame.send.verb !== "hits") {
+                if (!isComplete && !isEarly) {
                     continue;
                 }
                 // decide again at the party's latest position when the read stands before it
