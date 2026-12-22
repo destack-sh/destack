@@ -20,8 +20,11 @@ const Candidate = schema.object({ build: schema.string(), start: schema.number()
 /** The browser effects a tab takes: the origin's locks, broadcast channels and storage. */
 export type BrowserTabEnvironment = Environment<"locks" | "broadcast" | "storage">;
 
-/** Start the device worker, returning how to stop it, and telling of its failure once it serves. */
-export type BrowserTabWorker = (fail: (error: unknown) => void) => Promise<() => Promise<void>>;
+/** Start the device worker until a signal, telling of its failure, and return how to stop it. */
+export type BrowserTabWorker = (
+    fail: (error: unknown) => void,
+    signal: AbortSignal,
+) => Promise<() => Promise<void>>;
 
 /** A page's election to lead its device, running its worker while the page leads. */
 export class DeviceElection {
@@ -84,7 +87,7 @@ export class DeviceElection {
             if (!signal.aborted) {
                 const working = Promise.withResolvers<never>();
                 working.promise.catch(() => undefined);
-                const stop = await worker(working.reject);
+                const stop = await worker(working.reject, signal);
                 try {
                     await Promise.race([waitAborted(signal), working.promise]);
                 } finally {
@@ -111,7 +114,7 @@ export class DeviceElection {
         environment: Environment<"storage" | "workers">,
         takePreloaded?: () => ReturnType<Environment<"workers">["workers"]["start"]> | undefined,
     ): BrowserTabWorker {
-        return async (fail) => {
+        return async (fail, signal) => {
             // ask to persist the storage beside the start, as a browser may wait for the person's answer
             const instruments = TelemetryScope.of(
                 import.meta.destack.package,
@@ -155,12 +158,14 @@ export class DeviceElection {
             });
             worker.addEventListener("error", (event) => refuse(event.message));
 
+            // stop waiting for it once the page leaves the election
+            const leaving = waitAborted(signal).then(() => signal.throwIfAborted());
+            leaving.catch(() => undefined);
+
             // ask for the device once the page knows its request, stopping the worker if it never does
             const asked = await instruments
-                .span(
-                    "destack.device.election.request",
-                    { "destack.device.name": name },
-                    () => request,
+                .span("destack.device.election.request", { "destack.device.name": name }, () =>
+                    Promise.race([request, leaving.then(() => request)]),
                 )
                 .catch((error: unknown) => {
                     worker.terminate();
@@ -170,10 +175,8 @@ export class DeviceElection {
 
             // wait until the worker serves the device, stopping one that fails
             await instruments
-                .span(
-                    "destack.device.election.serve",
-                    { "destack.device.name": name },
-                    () => serving.promise,
+                .span("destack.device.election.serve", { "destack.device.name": name }, () =>
+                    Promise.race([serving.promise, leaving]),
                 )
                 .catch((error: unknown) => {
                     worker.terminate();

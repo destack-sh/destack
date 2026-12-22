@@ -1,3 +1,4 @@
+import { schema } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { testSimulation } from "../test/index.ts";
@@ -27,7 +28,7 @@ test("start the worker before persistence", async () => {
         "device",
         Promise.resolve({ kind: "open" }),
         tab,
-    )(() => undefined);
+    )(() => undefined, new AbortController().signal);
     await stop();
 
     // expect the device served the tab's request, the storage not persisted yet
@@ -53,7 +54,7 @@ test("stop the started worker when its request fails", async () => {
         "device",
         Promise.reject(failure),
         tab,
-    )(() => undefined);
+    )(() => undefined, new AbortController().signal);
 
     // expect the request's failure, and the worker stopped
     await expect(starting).rejects.toBe(failure);
@@ -128,6 +129,41 @@ test("leave a device for a later page of another build", async () => {
         ),
     );
     expect(served).toEqual(["earlier started", "earlier stopped", "later started"]);
+});
+
+test("leave a device whose worker never starts for a later page", async () => {
+    // define a device worker that answers the later page alone
+    await using simulation = testSimulation();
+    const served: string[] = [];
+    simulation.workers.define(DEVICE, (scope, _environment, signal) => {
+        scope.addEventListener("message", (event) => {
+            const { page } = schema.object({ page: schema.string() }).parse(event.data);
+            served.push(`${page} asked`);
+            signal.addEventListener("abort", () => served.push(`${page} stopped`));
+            if (page === "later") {
+                scope.postMessage({ kind: "serving" });
+            }
+        });
+    });
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const stand = (page: string, build: string) =>
+        DeviceElection.start(
+            "notes",
+            build,
+            DeviceElection.worker(DEVICE, "notes", Promise.resolve({ page }), environment),
+            environment,
+        );
+
+    // open a page whose worker hangs, then a later page of another build
+    const earlier = stand("earlier", "build-1");
+    onTestFinished(() => earlier.close());
+    await simulation.sleep(1);
+    const later = stand("later", "build-2");
+    onTestFinished(() => later.close());
+    await simulation.idle();
+
+    // expect the hanging worker stopped before the later page's one starts
+    expect(served).toEqual(["earlier asked", "earlier stopped", "later asked"]);
 });
 
 test("leave a device for the greater build of pages that start at once", async () => {

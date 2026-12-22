@@ -862,7 +862,7 @@ test("read through a device restart", async () => {
             device: principal.device.reference("universe", Identifier.create("device", world)),
             remote: (scope: string) => connection(alice).at(scope),
             environment,
-        })(() => undefined);
+        })(() => undefined, new AbortController().signal);
     const stop = await serve();
 
     // declare notebooks and follow them
@@ -914,7 +914,7 @@ test("reopen a device with waiting and refused changes of another scope's type",
             remote: (scope: string) => connection(alice).at(scope),
             served: (opened) => served.push(opened),
             environment,
-        })(() => undefined);
+        })(() => undefined, new AbortController().signal);
 
         return { client: nth(served, 0).client, stop };
     };
@@ -984,7 +984,7 @@ test("open a device with a refused change of a type nothing describes", async ()
             remote: (scope: string) => connection(alice).at(scope),
             served: (opened) => served.push(opened),
             environment,
-        })(() => undefined);
+        })(() => undefined, new AbortController().signal);
 
         return { client: nth(served, 0).client, stop };
     };
