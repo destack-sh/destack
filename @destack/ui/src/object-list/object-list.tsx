@@ -24,6 +24,7 @@ import {
     createContext,
     createMemo,
     type JSX,
+    Loading,
     merge,
     omit,
     onCleanup,
@@ -1053,13 +1054,15 @@ export function ObjectListGroupTotal(properties: {
     const heading = useHeading();
     const value = () => properties.totals.value(properties.name, heading.group);
 
-    // leave out a total the group has no value for
+    // load the total without holding back the rows, and leave out one the group has no value for
     return (
-        <Show when={value() !== undefined}>
-            <span data-slot="object-list-group-total" {...style.attrs(styles.count)}>
-                <Value type={properties.totals.type(properties.name)} value={value()} />
-            </span>
-        </Show>
+        <Loading>
+            <Show when={value() !== undefined}>
+                <span data-slot="object-list-group-total" {...style.attrs(styles.count)}>
+                    <Value type={properties.totals.type(properties.name)} value={value()} />
+                </span>
+            </Show>
+        </Loading>
     );
 }
 
