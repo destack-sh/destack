@@ -29,8 +29,8 @@ import {
     PaletteField,
     PaletteHints,
     PaletteList,
-    PaletteScope,
     PaletteStatus,
+    PaletteTabs,
 } from "./palette.tsx";
 import { viewInteraction } from "@destack/view/scenario";
 
@@ -247,7 +247,7 @@ export const commandPaletteNavigate = defineScenario({
         { click: { role: "button", name: "Open palette" }, then: [{ visible: dialog, is: true }] },
         { fill: search, value: "assign", then: [{ count: chips, is: 0 }] },
         {
-            press: "Tab",
+            press: "Enter",
             target: search,
             then: [
                 { count: chips, is: 1 },
@@ -417,12 +417,12 @@ export const commandPaletteSearch = defineScenario({
     },
 });
 
-/** A search opened in an app. */
-export const commandPaletteScoped = defineScenario({
+/** A search with a tab of every app and one for each. */
+export const commandPaletteTabs = defineScenario({
     of: CommandPalette,
-    name: "scoped",
+    name: "tabs",
     render: () => {
-        // open inside the Garden app, before the person types
+        // open on every app, before the person types
         const [isOpen, setOpen] = createSignal(true);
         const [uses, setUses] = createSignal<readonly PaletteUse[]>([]);
         const [typed, setTyped] = createSignal("");
@@ -444,7 +444,7 @@ export const commandPaletteScoped = defineScenario({
             id,
             title,
             icon,
-            placeholder: `Search ${title}`,
+            ...(id === "all" ? {} : { placeholder: `Search ${title}` }),
             groups: [
                 {
                     id: "results",
@@ -457,26 +457,36 @@ export const commandPaletteScoped = defineScenario({
                 },
             ],
         });
-        const root = pageOf("root", "Command palette", "command", FOUND);
+        const every = pageOf("all", "All", "command", FOUND);
         const garden = pageOf(
-            "app",
+            "garden",
             "Garden",
             "flower",
             FOUND.filter((found) => found.type === "Task"),
         );
+        const travel = pageOf(
+            "travel",
+            "Travel",
+            "plane",
+            FOUND.filter((found) => found.type === "Page"),
+        );
+        const tabs = [every, garden, travel];
+        const [tab, setTab] = createSignal(every.id);
 
         return (
             <CommandDialog open={isOpen()} onOpenChange={setOpen} shouldFilter={false} loop>
                 <Palette
                     uses={uses()}
                     onUsesChange={setUses}
-                    root={root}
+                    root={tabs.find((page) => page.id === tab()) ?? every}
+                    tabs={tabs}
+                    onTabChange={setTab}
                     close={() => setOpen(false)}
                     search={typed()}
                     onSearchChange={setTyped}
                 >
-                    <PaletteScope page={garden} />
                     <PaletteField />
+                    <PaletteTabs />
                     <PaletteList />
                     <CommandFooter>
                         <PaletteStatus />
@@ -487,6 +497,21 @@ export const commandPaletteScoped = defineScenario({
             </CommandDialog>
         );
     },
+});
+
+/** Switch tabs with Tab, a digit and Backspace. */
+export const commandPaletteSwitch = defineScenario({
+    of: CommandPalette,
+    interaction: viewInteraction,
+    name: "switch",
+    from: commandPaletteTabs,
+    parameters: {},
+    when: [
+        { press: "Tab", target: search, then: [{ count: { role: "option" }, is: 1 }] },
+        { press: "ControlOrMeta+3", target: search, then: [{ count: { role: "option" }, is: 2 }] },
+        { press: "Shift+Tab", target: search, then: [{ count: { role: "option" }, is: 1 }] },
+        { press: "Backspace", target: search, then: [{ count: { role: "option" }, is: 3 }] },
+    ],
 });
 
 /** The filters of a search across apps. */

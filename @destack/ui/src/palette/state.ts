@@ -78,7 +78,7 @@ export interface PaletteItem {
     readonly accessories?: readonly Accessory[];
     /** What it does, the first on Enter and the second on Command or Control with Enter. */
     readonly actions: readonly PaletteAction[];
-    /** The page Tab or the right arrow opens, such as the people an assignment picks from. */
+    /** The page an entry without actions opens, such as the people to assign to. */
     readonly page?: () => PalettePage;
     /** Render the entry's detail beside the list. */
     readonly detail?: () => JSX.Element;
@@ -144,6 +144,10 @@ export class PaletteState {
     readonly #onUsesChange: (uses: Uses) => void;
     /** The root page. */
     readonly #root: () => PalettePage;
+    /** The root pages a person switches between. */
+    readonly tabs: Accessor<readonly PalettePage[]>;
+    /** Handle a person switching to another root page. */
+    readonly #onTabChange: (id: string) => void;
     /** The pages opened over the root, by name. */
     readonly #opened = new Map<string, PalettePage>();
     /** Close the palette. */
@@ -157,6 +161,8 @@ export class PaletteState {
     constructor(options: {
         readonly command: CommandState;
         readonly root: () => PalettePage;
+        readonly tabs: Accessor<readonly PalettePage[]>;
+        readonly onTabChange: (id: string) => void;
         readonly uses: Accessor<Uses>;
         readonly onUsesChange: (uses: Uses) => void;
         readonly close: () => void;
@@ -172,6 +178,8 @@ export class PaletteState {
         this.#setActing = setActing;
         this.#onUsesChange = options.onUsesChange;
         this.#root = options.root;
+        this.tabs = options.tabs;
+        this.#onTabChange = options.onTabChange;
         this.#close = options.close;
         this.#now = () => environment.clock.now();
 
@@ -194,6 +202,36 @@ export class PaletteState {
         }
 
         return page;
+    }
+
+    /** Read the root page's id, the chosen tab. */
+    tab(): string {
+        return this.#root().id;
+    }
+
+    /** Report whether a person can switch the root page: there are several, and none is left. */
+    isSwitching(): boolean {
+        return this.tabs().length > 1 && this.command.pages().length === 0;
+    }
+
+    /** Switch to a root page. */
+    select(id: string): void {
+        if (id !== this.tab()) {
+            this.#onTabChange(id);
+        }
+    }
+
+    /** Switch to the root page some places after the chosen one, around the ends. */
+    step(offset: number): void {
+        // find the tab that many places on
+        const tabs = this.tabs();
+        const index = tabs.findIndex((page) => page.id === this.tab());
+        const next = tabs.at((index + offset) % tabs.length);
+
+        // switch to it
+        if (next !== undefined) {
+            this.select(next.id);
+        }
     }
 
     /** Open an entry's page over the shown one. */

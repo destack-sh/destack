@@ -55,6 +55,8 @@ function openPalette(uses = createSignal<readonly PaletteUse[]>([])) {
         return new PaletteState({
             command,
             root: () => root,
+            tabs: () => [root],
+            onTabChange: () => undefined,
             uses: uses[0],
             onUsesChange: uses[1],
             close: () => (closes += 1),
@@ -146,6 +148,8 @@ test("limit long groups", () => {
         return new PaletteState({
             command,
             root: () => root,
+            tabs: () => [root],
+            onTabChange: () => undefined,
             uses: () => [],
             onUsesChange: () => undefined,
             close: () => undefined,
@@ -187,6 +191,8 @@ test("list once per change", () => {
         const palette = new PaletteState({
             command: new CommandState(new AutocompleteState({})),
             root: () => root,
+            tabs: () => [root],
+            onTabChange: () => undefined,
             uses: () => [],
             onUsesChange: () => undefined,
             close: () => undefined,

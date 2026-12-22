@@ -51,7 +51,9 @@ import { Icon } from "../icon/index.ts";
 import { Accessory } from "../accessory/index.ts";
 import { Excerpt } from "../excerpt/index.ts";
 import { OpenContext } from "../layer/index.ts";
+import { KbdShortcut } from "../kbd/index.ts";
 import { useListBox } from "../list-box/index.ts";
+import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { type PaletteItem, PaletteState, type PalettePage, type PaletteResults } from "./state.ts";
 
 /** The styles of a palette's actions panel and its entries' marks. */
@@ -82,7 +84,29 @@ const styles = style.create({
     drill: {
         color: color.mutedForeground,
     },
+    tabs: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[2],
+        paddingInline: space[3],
+        paddingBlock: space[2],
+        borderBlockEndWidth: stroke.border,
+        borderBlockEndStyle: "solid",
+        borderBlockEndColor: color.border,
+    },
+    tabEnd: {
+        marginInlineStart: "auto",
+    },
+    // scroll the tabs that do not fit
+    tabList: {
+        minWidth: 0,
+        overflowX: "auto",
+        scrollbarWidth: "none",
+    },
 });
+
+/** The most tabs with a key of their own: the digits from 1 to 9. */
+const TAB_KEYS = 9;
 
 /** How many entries a palette lists. */
 const RESULTS = t.context(
@@ -175,8 +199,12 @@ export interface PaletteProperties {
     readonly uses: readonly PaletteUse[];
     /** Handle a use of an entry. */
     readonly onUsesChange: (uses: readonly PaletteUse[]) => void;
-    /** The root page. */
+    /** The root page, the chosen one of several. */
     readonly root: PalettePage;
+    /** The root pages a person switches between, the root alone by default. */
+    readonly tabs?: readonly PalettePage[];
+    /** Handle a person switching to another root page. */
+    readonly onTabChange?: (id: string) => void;
     /** Close the palette. */
     readonly close: () => void;
     /** The typed text, which an owner that searches itself controls. */
@@ -197,6 +225,8 @@ export function Palette(properties: PaletteProperties): JSX.Element {
     const state = new PaletteState({
         command,
         root: () => properties.root,
+        tabs: () => properties.tabs ?? [properties.root],
+        onTabChange: (id) => properties.onTabChange?.(id),
         uses: () => properties.uses,
         onUsesChange: (uses) => properties.onUsesChange(uses),
         close: properties.close,
@@ -217,7 +247,39 @@ export function Palette(properties: PaletteProperties): JSX.Element {
         return entries().find((item) => item.id === value);
     });
 
-    // open the actions on Command or Control with K, run the second action with Enter, drill with Tab
+    // switch tabs on Tab, on their digits, and back to the first on Backspace in an empty search
+    const switchTab = (event: KeyboardEvent): boolean => {
+        // find the tab the keys ask for
+        const keyboard = actions.keyboard();
+        const tabs = state.tabs();
+        const first = tabs[0];
+        const digit = tabs
+            .slice(0, TAB_KEYS)
+            .find((_page, index) => keyboard.matches(tabKeys(index), event));
+        if (!state.isSwitching()) {
+            return false;
+        } else if (event.key === "Tab") {
+            state.step(event.shiftKey ? -1 : 1);
+        } else if (digit !== undefined) {
+            state.select(digit.id);
+        } else if (
+            event.key === "Backspace" &&
+            command.search.value() === "" &&
+            first !== undefined &&
+            first.id !== state.tab()
+        ) {
+            state.select(first.id);
+        } else {
+            return false;
+        }
+
+        // end the key here
+        event.preventDefault();
+
+        return true;
+    };
+
+    // open the actions on Command or Control with K, and run the second action with Enter
     const keys = (event: KeyboardEvent) => {
         // read the highlighted entry, its second action and the action whose keys were pressed
         const item = highlighted();
@@ -229,17 +291,14 @@ export function Palette(properties: PaletteProperties): JSX.Element {
         if (state.acting() !== undefined && event.key === "Escape") {
             event.preventDefault();
             state.act(undefined);
-        } else if (item === undefined) {
+        } else if (switchTab(event) || item === undefined) {
             return;
         } else if (keyboard.matches("mod+k", event)) {
             event.preventDefault();
-            state.act(state.acting() === undefined ? item : undefined);
+            state.act(state.acting() === undefined && hasPanel(item) ? item : undefined);
         } else if (second !== undefined && keyboard.matches("mod+enter", event)) {
             event.preventDefault();
             state.run(item, second).catch(reportError);
-        } else if (event.key === "Tab" && !event.shiftKey && item.page !== undefined) {
-            event.preventDefault();
-            state.drill(item);
         } else if (shortcut !== undefined) {
             event.preventDefault();
             state.run(item, shortcut).catch(reportError);
@@ -297,6 +356,50 @@ export function PaletteScope(properties: {
     onSettled(() => content.state.open(untrack(() => properties.page)));
 
     return undefined;
+}
+
+/** Render the root pages a person switches between, with what stands at the row's end. */
+export function PaletteTabs(properties: {
+    /** What stands at the row's end, such as a filter's button. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
+    const content = usePaletteContent();
+    const actions = useActions();
+
+    return (
+        <Show when={content.state.isSwitching()}>
+            <div data-slot="palette-tabs" {...style.attrs(styles.tabs)}>
+                <ToggleGroup
+                    size="sm"
+                    disallowEmptySelection
+                    xstyle={styles.tabList}
+                    value={content.state.tab()}
+                    onValueChange={(id: string) => {
+                        content.state.select(id);
+                        content.focus();
+                    }}
+                >
+                    <For each={content.state.tabs()} keyed={(page) => page.id}>
+                        {(page, index) => (
+                            <ToggleGroupItem
+                                value={untrack(() => page().id)}
+                                aria-keyshortcuts={
+                                    index() < TAB_KEYS
+                                        ? actions.keyboard().aria(tabKeys(index()))
+                                        : undefined
+                                }
+                            >
+                                {drawIcon(page().icon)}
+                                {page().title}
+                            </ToggleGroupItem>
+                        )}
+                    </For>
+                </ToggleGroup>
+                <KbdShortcut keys="tab" />
+                <div {...style.attrs(styles.tabEnd)}>{properties.children}</div>
+            </div>
+        </Show>
+    );
 }
 
 /** Render a palette's recent entries and groups, and the highlighted entry's detail. */
@@ -399,14 +502,16 @@ export function PaletteHints(): JSX.Element {
                                 <CommandHint keys="mod+enter">{action().title}</CommandHint>
                             )}
                         </Show>
-                        <Show when={item().page !== undefined}>
-                            <CommandHint keys="tab">
+                        <Show when={item().actions.length === 0 && item().page !== undefined}>
+                            <CommandHint keys="enter">
                                 {locale().render(t.context("action")`Show`)}
                             </CommandHint>
                         </Show>
-                        <CommandHint keys="mod+k">
-                            {locale().render(t.context("title")`Actions`)}
-                        </CommandHint>
+                        <Show when={hasPanel(item())}>
+                            <CommandHint keys="mod+k">
+                                {locale().render(t.context("title")`Actions`)}
+                            </CommandHint>
+                        </Show>
                     </>
                 )}
             </Show>
@@ -635,4 +740,14 @@ function ObjectActions(properties: {
             </For>
         </CommandGroup>
     );
+}
+
+/** Read the keys that switch to a tab by its place. */
+function tabKeys(index: number): string {
+    return `mod+${String(index + 1)}`;
+}
+
+/** Report whether an entry's panel offers more than its first action. */
+function hasPanel(item: PaletteItem): boolean {
+    return item.actions.length > 1 || item.object !== undefined;
 }
