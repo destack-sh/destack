@@ -45,6 +45,8 @@ export const Step = schema.union([
         click: Locator,
         /** The button, the primary one when absent. */
         button: Button.exactOptional(),
+        /** The clicks in a row, one when absent, two for a double click. */
+        clickCount: schema.number().int().min(1).exactOptional(),
         /** The point on the element, its center by default. */
         position: Position.exactOptional(),
         /** The person. */

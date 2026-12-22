@@ -266,8 +266,10 @@ export class SyntheticScreen {
             (await this.screen.find(step.focus)).focus();
         } else if ("click" in step) {
             this.#pointer.move(await this.screen.find(step.click), step.position);
-            this.#pointer.press(step.button);
-            this.#pointer.release();
+            for (let count = 1; count <= (step.clickCount ?? 1); count += 1) {
+                this.#pointer.press(step.button);
+                this.#pointer.release(count);
+            }
         } else if ("pointerMove" in step) {
             this.#pointer.move(await this.screen.find(step.pointerMove), step.position);
         } else if ("pointerDown" in step) {

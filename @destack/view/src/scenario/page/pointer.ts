@@ -120,8 +120,8 @@ export class PointerDriver {
         }
     }
 
-    /** Release the button and click. */
-    release(): void {
+    /** Release the button and click, the last of some clicks in a row. */
+    release(count = 1): void {
         // release on the pointer's target
         const pressed = this.pressed;
         if (pressed === undefined) {
@@ -152,9 +152,12 @@ export class PointerDriver {
                 }),
             );
         }
-        // click as a pointer does, one press counted in its detail
+        // click as a pointer does, the clicks in a row counted in its detail
         else if (this.element === pressed.element) {
-            pressed.element.dispatchEvent(this.#event("click", pressed.button, true, 1));
+            pressed.element.dispatchEvent(this.#event("click", pressed.button, true, count));
+            if (count === 2) {
+                pressed.element.dispatchEvent(this.#event("dblclick", pressed.button, true, count));
+            }
         }
     }
 

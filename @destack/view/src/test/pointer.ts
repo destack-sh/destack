@@ -23,8 +23,8 @@ export interface BrowserPointer {
     readonly point: ViewportPoint;
     /** Move to a point in steps. */
     readonly move: (to: ViewportPoint) => Promise<void>;
-    /** Click a point directly without intermediate drag steps. */
-    readonly click: (to: ViewportPoint, button: PointerButton) => Promise<void>;
+    /** Click a point some times in a row, without intermediate drag steps. */
+    readonly click: (to: ViewportPoint, button: PointerButton, count: number) => Promise<void>;
     /** Press a button where the pointer is. */
     readonly down: (button: PointerButton) => Promise<void>;
     /** Release the button it pressed, where the pointer is. */
@@ -74,11 +74,11 @@ class MousePointer implements BrowserPointer {
         await this.#page.mouse.move(to.x, to.y, { steps: MOVE_STEPS });
     }
 
-    /** Click a point directly with one move, press and release. */
-    async click(to: ViewportPoint, button: PointerButton): Promise<void> {
+    /** Click a point some times in a row, after one move. */
+    async click(to: ViewportPoint, button: PointerButton, count: number): Promise<void> {
         this.#point = to;
         this.#button = buttonOf(button);
-        await this.#page.mouse.click(to.x, to.y, { button: this.#button });
+        await this.#page.mouse.click(to.x, to.y, { button: this.#button, clickCount: count });
     }
 
     /** Press a mouse button. */
@@ -130,11 +130,13 @@ class TouchPointer implements BrowserPointer {
         }
     }
 
-    /** Tap a point directly. */
-    async click(to: ViewportPoint): Promise<void> {
+    /** Tap a point some times in a row. */
+    async click(to: ViewportPoint, _button: PointerButton, count: number): Promise<void> {
         await this.move(to);
-        await this.down();
-        await this.up();
+        for (let tap = 1; tap <= count; tap += 1) {
+            await this.down();
+            await this.up();
+        }
     }
 
     /** Land the finger where it is. */
@@ -182,13 +184,17 @@ class PenPointer implements BrowserPointer {
         }
     }
 
-    /** Click a point directly with the pen. */
-    async click(to: ViewportPoint, button: PointerButton): Promise<void> {
-        // move directly to the target point, then press and release
+    /** Click a point some times in a row with the pen. */
+    async click(to: ViewportPoint, button: PointerButton, count: number): Promise<void> {
+        // move directly to the target point, then press and release each time
         this.#point = to;
         await this.#send("mouseMoved", to);
-        await this.down(button);
-        await this.up();
+        this.#button = buttonOf(button);
+        for (let click = 1; click <= count; click += 1) {
+            await this.#send("mousePressed", to, click);
+            await this.#send("mouseReleased", to, click);
+        }
+        this.#button = "none";
     }
 
     /** Press the pen where it is. */
@@ -207,13 +213,14 @@ class PenPointer implements BrowserPointer {
     async #send(
         type: "mouseMoved" | "mousePressed" | "mouseReleased",
         point: ViewportPoint,
+        count = 1,
     ): Promise<void> {
         await this.#session.send("Input.dispatchMouseEvent", {
             type,
             ...point,
             button: this.#button,
             buttons: BUTTONS[this.#button],
-            clickCount: type === "mouseMoved" ? 0 : 1,
+            clickCount: type === "mouseMoved" ? 0 : count,
             pointerType: "pen",
         });
     }

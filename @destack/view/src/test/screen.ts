@@ -280,7 +280,8 @@ export class BrowserScreen {
         if ("focus" in step) {
             await this.#focus(step.focus, false);
         } else if ("click" in step) {
-            await this.#pointerClick(step.click, step.position, step.button ?? "primary");
+            const { button = "primary", clickCount = 1 } = step;
+            await this.#pointerClick(step.click, step.position, button, clickCount);
         } else if ("pointerMove" in step) {
             await this.#pointerMove(step.pointerMove, step.position);
         } else if ("pointerDown" in step) {
@@ -656,9 +657,10 @@ export class BrowserScreen {
         target: Locator,
         position: { readonly x: number; readonly y: number } | undefined,
         button: "primary" | "secondary",
+        count: number,
     ): Promise<void> {
         const to = await this.#locate(target, position);
-        await this.#pointer.click(to, button);
+        await this.#pointer.click(to, button, count);
     }
 
     /** Focus the element of a locator. */
