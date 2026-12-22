@@ -1106,13 +1106,19 @@ export class BoardState {
         }
     }
 
-    /** List the cards a person is on at an element: a card's selection, else the selection. */
+    /** List the cards an action takes at an element: the selection, else the card around it. */
     targets(element: Element | null): readonly string[] {
-        const key = this.keyAt(element);
+        // find the card around the element
+        const around = this.#itemAt(element);
+        const value = this.keyAt(element);
+        const item =
+            around === undefined || value === undefined || !this.collection.has(value)
+                ? undefined
+                : { value, element: around };
 
-        return key === undefined || !this.collection.has(key)
-            ? this.selection.values().filter((each) => this.isShown(each))
-            : this.targetsOf(key);
+        return this.selection
+            .targetsAt(element, item, this.collection)
+            .filter((each) => each === value || this.isShown(each));
     }
 
     /** List the cards an action on a card takes: its selection's shown ones, else it. */
@@ -1134,9 +1140,12 @@ export class BoardState {
 
     /** Read the key of the card around an element, absent outside one. */
     keyAt(element: Element | null): string | undefined {
-        const item = element?.closest<HTMLElement>("[data-slot=board-item]") ?? null;
+        return this.#itemAt(element)?.dataset["item"];
+    }
 
-        return item?.dataset["item"];
+    /** Find the card around an element, absent outside one. */
+    #itemAt(element: Element | null): HTMLElement | undefined {
+        return element?.closest<HTMLElement>("[data-slot=board-item]") ?? undefined;
     }
 
     /** List what handles the actions on the board and its cards, for its element's `ref`. */
@@ -1170,6 +1179,9 @@ export class BoardState {
                 targets: (element) => this.targets(element),
                 reference: (key) => properties.reference?.(key),
             }),
+
+            // drop the selection for a menu on a card outside it
+            this.selection.dropOutside((element) => this.keyAt(element)),
 
             // select all the shown cards, some of them, or none
             handle(selectAll, {

@@ -7,6 +7,7 @@ import {
     untrack,
 } from "@destack/view";
 import type { Collection } from "../collection/index.ts";
+import { focusableAround } from "../focus/index.ts";
 
 /** How a plain press selects. */
 export type SelectionBehavior = "toggle" | "replace";
@@ -154,14 +155,48 @@ export class Selection {
         return anchor !== undefined && this.isSelected(anchor) ? anchor : undefined;
     }
 
-    /** List what an action on an item takes: the selection it is in, in order, else the item. */
-    targets<Item>(value: string, collection: Collection<Item>): readonly string[] {
-        if (!this.isSelected(value)) {
-            return [value];
-        }
+    /** List the selected values in the collection's order. */
+    ordered<Item>(collection: Collection<Item>): readonly string[] {
         const selected = new Set(this.values());
 
         return collection.keys().filter((key) => selected.has(key));
+    }
+
+    /** List what a drag of an item takes: the selection it is in, in order, else the item. */
+    targets<Item>(value: string, collection: Collection<Item>): readonly string[] {
+        return this.isSelected(value) ? this.ordered(collection) : [value];
+    }
+
+    /** List what an action takes at an element: the selection, else the item around it. */
+    targetsAt<Item>(
+        element: Element | null,
+        item: { readonly value: string; readonly element: HTMLElement } | undefined,
+        collection: Collection<Item>,
+    ): readonly string[] {
+        // take an item for a control in it, such as a field's button, with the selection it is in
+        const selected = this.ordered(collection);
+        const isControl =
+            item !== undefined && focusableAround(element, item.element) !== item.element;
+        if (item !== undefined && (selected.length === 0 || isControl)) {
+            return this.targets(item.value, collection);
+        }
+
+        return selected;
+    }
+
+    /** Drop the selection as a pointer opens a menu on an item outside it, for a list's `ref`. */
+    dropOutside(valueAt: (element: Element) => string | undefined): (element: Element) => void {
+        return (root) => {
+            root.addEventListener("contextmenu", (event) => {
+                // leave the selection to a menu a key opens, whose event has no pointer
+                const { target } = event;
+                const isPointed = event instanceof PointerEvent && event.pointerType !== "";
+                const value = target instanceof Element ? valueAt(target) : undefined;
+                if (isPointed && value !== undefined && !untrack(() => this.isSelected(value))) {
+                    this.clear();
+                }
+            });
+        };
     }
 
     /** Report whether a press selects: with a modifier, or always where no press opens. */
