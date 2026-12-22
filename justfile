@@ -222,13 +222,14 @@ local *arguments:
             cd @destack/cli
             exec bun run src/main.ts "${arguments[@]:index}"
         fi
-        # reuse a compiled local cli binary, rebuilding whenever HEAD or @destack sources change
+        # reuse a compiled local cli binary, rebuilding only when runtime CLI sources or version change
         cli_dir="$PWD/target/cli"
         cli_bin="$cli_dir/destack"
         cli_stamp="$cli_dir/stamp"
-        head="$(git rev-parse HEAD)"
-        dirty="$(git status --porcelain -- @destack bun.lock)"
-        key="$head"
+        cli_exclude='(^|[[:space:]])(@destack/(ui|view|theme|shader|icon|check|test)/|.*/(tests/|.*\.(test|scenario|bench)\.|.*\.md$))'
+        tree="$(git ls-tree -r HEAD -- @destack @platform/distribution/src/distribution/cli.ts bun.lock | grep -Ev "$cli_exclude" | shasum -a 256 | awk '{print $1}')"
+        dirty="$(git status --porcelain -- @destack @platform/distribution/src/distribution/cli.ts bun.lock | grep -Ev "$cli_exclude" || true)"
+        key="${DESTACK_VERSION:-}"$'\n'"$tree"
         if [ -n "$dirty" ]; then
             paths=()
             while IFS= read -r line; do
@@ -240,7 +241,7 @@ local *arguments:
             if [ "${#paths[@]}" -gt 0 ]; then
                 stats="$(stat -f '%m:%z %N' "${paths[@]}" 2>/dev/null || stat -c '%Y:%s %n' "${paths[@]}" 2>/dev/null || true)"
             fi
-            key="$head"$'\n'"$dirty"$'\n'"$stats"
+            key="$key"$'\n'"$dirty"$'\n'"$stats"
         fi
         if [ ! -x "$cli_bin" ] || [ ! -f "$cli_stamp" ] || [ "$(cat "$cli_stamp")" != "$key" ]; then
             mkdir -p "$cli_dir"
