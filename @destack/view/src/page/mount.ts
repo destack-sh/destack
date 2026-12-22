@@ -8,7 +8,7 @@ import { Loading } from "../solid/loading.ts";
 import type { Localization } from "@destack/locale";
 import { DEFAULT_DISPLAY, type Display, Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
-import { type Accessor, createMemo, onCleanup, useContext } from "solid-js";
+import { type Accessor, createMemo, createSignal, onCleanup, useContext } from "solid-js";
 import { Subscription } from "@destack/object/client";
 import type { schema } from "@destack/schema";
 import type { Setting } from "@destack/setting";
@@ -318,6 +318,9 @@ export function ViewBoundary(properties: {
         return waiting();
     }
 
+    // build the children anew on a retry, as a reset alone reruns only what failed
+    const [draw, setDraw] = createSignal(0, { ownedWrite: true });
+
     return createComponent(Errored, {
         fallback: (thrown: () => unknown, reset: () => void) => {
             // pass a page-wide failure to the shell
@@ -327,12 +330,21 @@ export function ViewBoundary(properties: {
             }
 
             // draw the failure in place
-            const failure = Failure.of(thrown());
+            const retry = () => {
+                setDraw((count) => count + 1);
+                reset();
+            };
 
-            return createComponent(failed, { failure, retry: reset });
+            return createComponent(failed, { failure: Failure.of(thrown()), retry });
         },
         get children() {
-            return waiting();
+            const drawn = createMemo(() => {
+                draw();
+
+                return waiting();
+            });
+
+            return drawn();
         },
     });
 }
