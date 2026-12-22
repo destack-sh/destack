@@ -120,11 +120,20 @@ export const objectShareInvite = defineScenario({
     from: objectShareRoles,
     parameters: {},
     when: [
+        {
+            fill: { role: "combobox" },
+            value: "nobody",
+            then: [
+                { count: { role: "option" }, is: 1 },
+                { count: { role: "option", name: "Enter a person or an email" }, is: 1 },
+            ],
+        },
         { fill: { role: "combobox" }, value: "grace@example.test" },
         {
             press: "Enter",
             then: [{ count: { role: "button", name: "Can view" }, is: 1 }],
         },
+        { press: "Escape", then: [{ count: { role: "dialog" }, is: 0 }] },
     ],
 });
 

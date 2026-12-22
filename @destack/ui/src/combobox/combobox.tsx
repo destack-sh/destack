@@ -331,7 +331,7 @@ export class ComboboxState {
     isNew(typed: string): boolean {
         // reject empty input and any mounted option matching ignoring case
         const lowered = typed.toLowerCase();
-        if (lowered === "") {
+        if (lowered === "" || this.properties.isCreatable?.(typed) === false) {
             return false;
         }
         if (this.items.items().some((item) => item.toLowerCase() === lowered)) {
@@ -363,6 +363,8 @@ export type ComboboxProperties = {
     readonly onInputValueChange?: (text: string) => void;
     /** Handle the person creating an option from the typed text through `ComboboxCreate`. */
     readonly onCreate?: (text: string) => void;
+    /** Whether typed text can become an option, any text by default. */
+    readonly isCreatable?: (text: string) => boolean;
     /** The input and list. */
     readonly children?: JSX.Element;
 } & OpenProperties &
@@ -705,14 +707,15 @@ function steer(event: KeyboardEvent, combobox: ComboboxState, direction: Directi
     } else if ((isVertical || event.key === "Enter") && combobox.isOpen()) {
         combobox.autocomplete.steer(event, direction);
     }
-    // close the list, or clear the input when it is closed
-    else if (event.key === "Escape") {
+    // close the list
+    else if (event.key === "Escape" && combobox.isOpen()) {
         event.preventDefault();
-        if (combobox.isOpen()) {
-            combobox.open(false, new OpenChange("escape-key", event));
-        } else {
-            combobox.autocomplete.type("");
-        }
+        combobox.open(false, new OpenChange("escape-key", event));
+    }
+    // clear the input, leaving the key to the overlay around an empty one
+    else if (event.key === "Escape" && combobox.autocomplete.value() !== "") {
+        event.preventDefault();
+        combobox.autocomplete.type("");
     }
     // drop the last chip of a multiple combobox from an empty input
     else if (

@@ -2969,12 +2969,6 @@
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Mostrar dia"
         },
-        "2aaxk0bsnr0hn": {
-            "source": "No people to add",
-            "context": "title",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Não há pessoas para adicionar"
-        },
         "2ag7v2qhjk1wg": {
             "source": "Reopen",
             "context": "action",

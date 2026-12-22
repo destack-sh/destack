@@ -133,6 +133,11 @@ const ROLE_TITLES: { readonly [Name in RoleName]: Message } = {
     Viewer: t.context("label")`Can view`,
 };
 
+/** Report whether typed text is an email address. */
+function isEmail(typed: string): boolean {
+    return schema.email().safeParse(typed).success;
+}
+
 /** Read the icon of a role, a shield for one people define. */
 function iconOf(roleId: RoleId): IconName {
     return Role.predefined(roleId)?.icon.icon ?? "shield";
@@ -430,17 +435,9 @@ export function ObjectAccess(properties: {
         }
     };
 
-    // grant a typed email
+    // let the person of a typed email view
     const addEmail = (typed: string) => {
-        // refuse text that is no email
-        const email = schema.email().safeParse(typed.trim());
-        if (!email.success) {
-            toaster.info(locale().render(t.context("title")`Enter a person or an email`), {});
-            return;
-        }
-
-        // let them view
-        const subject = Contact.subject(Contact.email(email.data));
+        const subject = Contact.subject(Contact.email(schema.email().parse(typed)));
         grant(Role.VIEWER.id, { subject });
     };
 
@@ -476,7 +473,12 @@ export function ObjectAccess(properties: {
             <Stack space="4">
                 {/* Invite, for a manager */}
                 <Show when={isEditable()}>
-                    <Combobox value={chosenKey()} onValueChange={add} onCreate={addEmail}>
+                    <Combobox
+                        value={chosenKey()}
+                        onValueChange={add}
+                        onCreate={addEmail}
+                        isCreatable={isEmail}
+                    >
                         <ComboboxInput
                             aria-label={locale().render(t.context("label")`Person`)}
                             placeholder={locale().render(
@@ -485,7 +487,7 @@ export function ObjectAccess(properties: {
                         />
                         <ComboboxContent>
                             <ComboboxEmpty>
-                                {locale().render(t.context("title")`No people to add`)}
+                                {locale().render(t.context("title")`Enter a person or an email`)}
                             </ComboboxEmpty>
                             <ComboboxCreate>
                                 {(typed) =>
