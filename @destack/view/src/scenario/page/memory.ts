@@ -377,7 +377,7 @@ export class MemorySpace {
         // serve the universe's home to the person's device, for the universe and the person's scope
         else {
             this.machine = new MemoryMachine(person, environment, null);
-            this.machine.serve(universe, [Scope.universe.id, person.id]);
+            this.machine.serve(universe, [Scope.universe.id, person.id, MemorySpace.#account]);
             lifetime.resources.defer(async () => this.machine.close());
             this.channel = `memory:${RequestId.create(environment)}`;
             this.#tab = null;
@@ -400,7 +400,11 @@ export class MemorySpace {
         return await lifetime.open(async () => {
             // serve the settings, the account package and the view's universe types
             const always = [...Object.values(accountPackage.objects), grant];
-            const served = MemorySpace.#universal(objects).filter(
+            const lives = [
+                ...MemorySpace.#universal(objects),
+                ...Object.values(DeviceRole.objects(objects, ["account"])),
+            ];
+            const served = [...new Set(lives)].filter(
                 (object) =>
                     object.package.id !== settingPackage.id &&
                     !always.some((other) => other.same(object)),
@@ -694,7 +698,14 @@ export class MemorySpace {
         // open the home on this page, then the person's replica
         const { universe } = this;
         if (!(universe instanceof MemoryPort)) {
-            this.homes.set(scope, await this.#home(universe, scope, lives, opened, this.#lifetime));
+            // home an account at the universe, which stores what lives in it
+            if (lives.same(account)) {
+                this.homes.set(scope, universe);
+            }
+            // home a space on a store of its own
+            else {
+                this.homes.set(scope, await this.#home(universe, scope, opened, this.#lifetime));
+            }
         }
 
         // bind a space as `$space`, so calls can refer to it
@@ -738,7 +749,7 @@ export class MemorySpace {
             const opened = Object.values(DeviceRole.objects(this.objects, ["space", "device"]));
             const { universe } = this;
             if (!(universe instanceof MemoryPort)) {
-                await this.#home(universe, scope, space, opened, this.#lifetime);
+                await this.#home(universe, scope, opened, this.#lifetime);
             }
 
             return await this.#replica(scope, opened, this.#lifetime);
@@ -1120,7 +1131,6 @@ export class MemorySpace {
     async #home(
         universe: ObjectStore,
         scope: string,
-        lives: ObjectType,
         objects: readonly ObjectType[],
         lifetime: MemoryLifetime,
     ): Promise<ObjectStore> {
@@ -1128,37 +1138,32 @@ export class MemorySpace {
         return await lifetime.open(async () => {
             // read the scope's parent and its reference below it
             const { environment } = universe;
-            const parent = lives.same(space)
-                ? (await Space.read(universe.database.snapshot(), scope)).scope
-                : Scope.universe.id;
-            const reference = lives.reference(parent, scope);
+            const { scope: parent } = await Space.read(universe.database.snapshot(), scope);
+            const reference = space.reference(parent, scope);
 
             // serve the scope's shared types and its settings
             const served = objects.filter(
                 (object) => object.package.id !== settingPackage.id && object.storage !== "local",
             );
-            // act as the principal the scope's type represents, as a machine's store does
-            const represented = lives.represents ?? lives;
-            const principalOf = Subject.parse(represented.reference(Scope.universe.id, scope));
+            // act as the space, as a machine's store does
+            const principalOf = Subject.parse(principal.space.reference(Scope.universe.id, scope));
 
-            // follow a space's own row, as a machine's space store does
-            const follow: Pick<ImplementationInput, "follows" | "shapes"> = lives.same(space)
-                ? {
-                      follows: [space],
-                      shapes: [
-                          {
-                              scope: Scope.universe.id,
-                              subject: principalOf,
-                              queries: [
-                                  space.query({
-                                      scope: EVERY_SCOPE,
-                                      where: { id: schema.identifier("space").parse(scope) },
-                                  }),
-                              ],
-                          },
-                      ],
-                  }
-                : { follows: [], shapes: [] };
+            // follow the space's own row, as a machine's space store does
+            const follow: Pick<ImplementationInput, "follows" | "shapes"> = {
+                follows: [space],
+                shapes: [
+                    {
+                        scope: Scope.universe.id,
+                        subject: principalOf,
+                        queries: [
+                            space.query({
+                                scope: EVERY_SCOPE,
+                                where: { id: schema.identifier("space").parse(scope) },
+                            }),
+                        ],
+                    },
+                ],
+            };
             const memory = await MemorySpace.#memory(
                 scope,
                 [settingPackage, ...MemorySpace.#packages(served)],
