@@ -219,6 +219,16 @@ export const FrameSync = ObjectSync.extend({
 /** A frame's sync. */
 export type FrameSync = schema.Infer<typeof FrameSync>;
 
+/** The room a shell's controls take from an app's header at each end, in CSS pixels. */
+export const HeaderInset = schema.object({
+    /** The room at its start. */
+    start: schema.number().min(0),
+    /** The room at its end. */
+    end: schema.number().min(0),
+});
+/** The room a shell's controls take from an app's header. */
+export type HeaderInset = schema.Infer<typeof HeaderInset>;
+
 /** The methods of the frame protocol, by noun and verb. */
 export const FRAME_METHODS = {
     // ================================================================================
@@ -273,10 +283,10 @@ export const FRAME_METHODS = {
         from: "shell",
         parameters: schema.object({ state: schema.enum(FRAME_LIFECYCLES) }),
     }),
-    /** Set the start of the app's header the shell draws its controls over, in CSS pixels. */
+    /** Set the room the shell's controls take from the app's header. */
     "header.set": FrameMethod.define({
         from: "shell",
-        parameters: schema.object({ inset: schema.number().min(0) }),
+        parameters: HeaderInset,
     }),
     /** Follow the input of an entry of the app's open menu by a text, or stop at null. */
     "menu.follow": FrameMethod.define({

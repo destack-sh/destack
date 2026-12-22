@@ -33,6 +33,7 @@ import {
     type FrameLifecycle,
     type FramePlacement,
     type FrameLocation,
+    type HeaderInset,
     type FrameQuestion,
 } from "./method.ts";
 
@@ -162,7 +163,7 @@ function connect(
     window.dispatchEvent(new MessageEvent("message", { data, source, origin, ports: [port2] }));
     const keys: string[][] = [];
     const lifecycles: FrameLifecycle[] = [];
-    const insets: number[] = [];
+    const insets: HeaderInset[] = [];
     const entries: { path: string; index: number }[] = [];
     const navigated: ObjectReference[] = [];
     const dismissed: string[] = [];
@@ -202,7 +203,7 @@ function connect(
             "menu.preview": () => undefined,
             "menu.command": () => "",
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
-            "header.set": ({ inset }) => void called.insets.push(inset),
+            "header.set": (inset) => void called.insets.push(inset),
             "app.set": (shown) => void called.apps.push(shown),
             "appearance.set": () => undefined,
             "appearance.fail": () => undefined,
@@ -311,7 +312,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             called: {
                 keys: [["mod+k"]],
                 lifecycles: ["active"],
-                insets: [0],
+                insets: [{ start: 0, end: 0 }],
                 entries: [],
                 navigated: [],
                 dismissed: [REFUSED],
@@ -550,15 +551,15 @@ test("move the app and set its lifecycle, header inset and presentation once it 
     const { element, frame, closing } = frameApp();
     const navigated = frame.navigate(TASK);
     frame.setLifecycle("hidden");
-    frame.setHeaderInset(96);
+    frame.setHeaderInset({ start: 96, end: 0 });
     frame.setApp({ title: "Tasks", icon: { icon: "app/tasks" } });
     const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
     await navigated;
     frame.setLifecycle("active");
 
     // tell a changed inset once, the same inset again not at all
-    frame.setHeaderInset(0);
-    frame.setHeaderInset(0);
+    frame.setHeaderInset({ start: 96, end: 32 });
+    frame.setHeaderInset({ start: 96, end: 32 });
 
     // tell a renamed app once, the same app again not at all
     frame.setApp({ title: "Launch", icon: { emoji: "🚀" } });
@@ -569,7 +570,10 @@ test("move the app and set its lifecycle, header inset and presentation once it 
         .toEqual({
             keys: [["mod+k"]],
             lifecycles: ["hidden", "active"],
-            insets: [96, 0],
+            insets: [
+                { start: 96, end: 0 },
+                { start: 96, end: 32 },
+            ],
             entries: [],
             navigated: [TASK],
             dismissed: [],

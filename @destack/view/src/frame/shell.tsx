@@ -36,7 +36,7 @@ import { ObjectPath } from "../declare/address.ts";
 import { writeClipboard } from "../primitives/clipboard.ts";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameNavigation } from "./navigation.ts";
-import type { FrameLocation, FrameResult } from "./method.ts";
+import type { FrameLocation, FrameResult, HeaderInset } from "./method.ts";
 import { type SettingPreview, useSettingPreview } from "../setting/preview.ts";
 import type {
     FrameAction,
@@ -49,6 +49,9 @@ import type {
     FrameRect,
     FrameToast,
 } from "./method.ts";
+
+/** The room no controls take from a header. */
+const NO_INSET: HeaderInset = { start: 0, end: 0 };
 
 /** The elements a person tabs to, as the browser's sequential focus navigation takes them. */
 const TABBABLE = [
@@ -90,8 +93,8 @@ export class Shell {
     readonly app: Accessor<FrameApp | null>;
     /** How present the shell shows the app. */
     readonly lifecycle: Accessor<FrameLifecycle>;
-    /** The start of the app's header the shell draws its controls over, in CSS pixels. */
-    readonly headerInset: Accessor<number>;
+    /** The room the shell's controls take from the app's header. */
+    readonly headerInset: Accessor<HeaderInset>;
     /** The app's session history, whose entries the shell keeps. */
     readonly navigation: FrameNavigation;
     /** The channel to the shell. */
@@ -135,7 +138,7 @@ export class Shell {
             ownedWrite: true,
             name: "shell lifecycle",
         });
-        const [headerInset, setHeaderInset] = createSignal(0, {
+        const [headerInset, setHeaderInset] = createSignal<HeaderInset>(NO_INSET, {
             ownedWrite: true,
             name: "shell header inset",
         });
@@ -196,7 +199,7 @@ export class Shell {
             "menu.command": async ({ action, value }) =>
                 await present(this.#menu, "the app's open menu").command(action, value),
             "lifecycle.set": ({ state }) => void setLifecycle(state),
-            "header.set": ({ inset }) => void setHeaderInset(inset),
+            "header.set": (inset) => void setHeaderInset(inset),
             "setting.preview": ({ values }) => preview.replace(values),
             "sync.dismiss": async ({ id }) => {
                 // dismiss through the app's sync, once it follows
@@ -712,11 +715,11 @@ export function useApp(): Accessor<FrameApp | null> {
     return useContext(AppContext);
 }
 
-/** Read the start of the view's header under its shell's controls, in CSS pixels. */
-export function useHeaderInset(): Accessor<number> {
+/** Read the room the shell's controls take from the view's header, none outside a shell. */
+export function useHeaderInset(): Accessor<HeaderInset> {
     const shell = useShell();
 
-    return () => shell?.headerInset() ?? 0;
+    return () => shell?.headerInset() ?? NO_INSET;
 }
 
 /** Read the page hosting the view, the same on the server and in the browser, null for none. */

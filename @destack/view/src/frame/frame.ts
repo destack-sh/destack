@@ -37,6 +37,7 @@ import type {
     FrameLifecycle,
     FrameSync,
     FramePlacement,
+    HeaderInset,
     FrameQuestion,
     FrameLocation,
     FrameRect,
@@ -127,8 +128,8 @@ export class Frame {
     #app: FrameApp | null = null;
     /** How present the shell shows the app, sent to each new channel. */
     #lifecycle: FrameLifecycle = "active";
-    /** The start of the app's header under the shell's controls, sent to each new channel. */
-    #headerInset = 0;
+    /** The room the shell's controls take from the app's header, sent to each new channel. */
+    #headerInset: HeaderInset = { start: 0, end: 0 };
     /** The shell's keybindings, sent to each new channel. */
     #keybindings: readonly Keybinding[] = [];
     /** The setting values the shell previews, which the app shows once it opens a channel. */
@@ -391,7 +392,7 @@ export class Frame {
         channel.notify("keybindings.forward", { keybindings: [...this.#keybindings] });
         channel.notify("setting.preview", { values: this.#preview });
         channel.notify("lifecycle.set", { state: this.#lifecycle });
-        channel.notify("header.set", { inset: this.#headerInset });
+        channel.notify("header.set", this.#headerInset);
         if (this.#app !== null) {
             channel.notify("app.set", this.#app);
         }
@@ -561,14 +562,15 @@ export class Frame {
         }
     }
 
-    /** Set the start of the app's header under the shell's controls, telling it once open. */
-    setHeaderInset(inset: number): void {
+    /** Set the room the shell's controls take from the app's header, telling it once open. */
+    setHeaderInset(inset: HeaderInset): void {
         // tell the open channel a changed inset
-        const isSame = inset === this.#headerInset;
+        const isSame =
+            inset.start === this.#headerInset.start && inset.end === this.#headerInset.end;
         this.#headerInset = inset;
         if (!isSame && this.#isOpen) {
             this.#channel.promise
-                .then((channel) => channel.notify("header.set", { inset }))
+                .then((channel) => channel.notify("header.set", inset))
                 .catch(reportError);
         }
     }
