@@ -306,11 +306,6 @@
             "locations": ["src/object/installation.ts"],
             "translation": "salvo"
         },
-        "32be5bbi8ncvq": {
-            "source": "Read and change everything you can here.",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Ler e alterar tudo o que você pode aqui."
-        },
         "33beocrl1fl6n": {
             "source": "updates",
             "context": "label",
@@ -526,11 +521,6 @@
             ],
             "locations": ["src/object/revision.ts"],
             "translation": ".input {$count :number} .match $count one {{revisão de instalação}} * {{revisões de instalação}}"
-        },
-        "l2d4hz2ynpd1": {
-            "source": "See the titles of everything you can read here.",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Ver os títulos de tudo o que você pode ler aqui."
         },
         "lyxifwc8btbw": {
             "source": "Open apps",

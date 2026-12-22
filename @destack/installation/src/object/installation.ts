@@ -11,9 +11,7 @@ import {
     through,
     union,
     type GrantContext,
-    WILDCARD,
     PermissionSet,
-    PRESENT,
 } from "@destack/access";
 import {
     and,
@@ -81,12 +79,6 @@ import { MAIN_DATABASE } from "../declare/definition.ts";
 import { argument, Message, plural, t } from "@destack/locale";
 import { IconName } from "@destack/icon/name";
 import { Hue } from "@destack/style";
-
-/** The description of a wildcard. */
-const WILDCARD_DESCRIPTION = t`Read and change everything you can here.`;
-
-/** The consent text for PRESENT. */
-const DESCRIBE_DESCRIPTION = t`See the titles of everything you can read here.`;
 
 /** The milliseconds a caller waits for an installation not served yet: a deploy takes seconds. */
 const NOT_SERVED_RETRY_MILLISECONDS = 1000;
@@ -864,24 +856,9 @@ export const Installation = {
 
         // encode each type's description once, on its first permission
         const described = new Map<string, ObjectDescription>();
-
-        // describe each by its type's policy, refusing one of a policy no known type keys
-        return PermissionSet.grant(set, context).map(({ within, permission: entry }) => {
-            // describe a wildcard
-            const { permission } = entry;
-            if (permission === WILDCARD) {
-                return { entry, within, description: WILDCARD_DESCRIPTION };
-            }
-            // explain PRESENT
-            else if (permission === PRESENT) {
-                return { entry, within, description: DESCRIBE_DESCRIPTION };
-            }
-
+        const find = (reference: ObjectTypeReference): ObjectDescription => {
             // find the type keyed by the permission's policy
-            const key = ObjectTypeReference.key({
-                packageId: permission.packageId,
-                type: permission.type,
-            });
+            const key = ObjectTypeReference.key(reference);
             const declaring = types.get(key);
             if (declaring === undefined) {
                 throw InstallationError.of(
@@ -889,17 +866,21 @@ export const Installation = {
                     `type '${key}' is invalid: unknown to the space`,
                 );
             }
-
-            // describe the permission from its type's description
             const description = described.get(key) ?? ObjectDescription.of(declaring);
             described.set(key, description);
 
-            return {
-                entry,
-                within,
-                description: ObjectDescription.describe(description, permission.name),
-            };
-        });
+            return description;
+        };
+
+        // describe each by its type's policy, refusing one of a policy no known type keys
+        return PermissionSet.grant(set, context).map(({ within, permission: entry }) => ({
+            entry,
+            within,
+            description: present(
+                ObjectDescription.explain(entry.permission, find),
+                "the description of a permission",
+            ),
+        }));
     },
 
     /** Read a space's installations. */
