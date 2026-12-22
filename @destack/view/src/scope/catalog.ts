@@ -130,20 +130,26 @@ export class LayoutCatalog {
             }));
             const names = new Set(declared.map((each) => each.name));
             const listed = [
-                ...declared.map((each) => stored.find((own) => own.name === each.name) ?? each),
-                ...stored.filter((own) => !names.has(own.name)),
+                ...declared.map((each) => stored.find((row) => row.name === each.name) ?? each),
+                ...stored.filter((row) => !names.has(row.name)),
             ];
 
             // arrange each as the person did, else as it is
-            const arranged = this.#arrangements();
-
-            return listed.map((each) => {
-                const arrangement = arranged[this.#keyOf(each.name)];
+            const own = this.#arrangements();
+            const arranged = listed.map((each) => {
+                const arrangement = own[this.#keyOf(each.name)];
 
                 return arrangement === undefined
                     ? each
                     : LayoutArrangement.apply(each, arrangement);
             });
+
+            // list the objects of a layout whose display the type no longer offers
+            const offered = new Set(type.displays.map((each) => each.kind));
+
+            return arranged.map((each) =>
+                offered.has(each.display.kind) ? each : { ...each, display: { kind: "list" } },
+            );
         });
     }
 

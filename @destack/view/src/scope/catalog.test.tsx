@@ -88,7 +88,7 @@ function Layouts() {
         rows()
             .map((row) => `${row.layout.display.kind}:${row.layout.groupBy?.join(",") ?? ""}`)
             .join(" ");
-    const arrange = (kind: "list" | "board") =>
+    const arrange = (kind: "list" | "board" | "timeline") =>
         void catalog.arrange({ ...catalog.layout("open"), display: { kind } });
     const properties = () => `${described(catalog.properties())} | ${described(catalog.active())}`;
     const saved = () => {
@@ -108,6 +108,9 @@ function Layouts() {
             </button>
             <button type="button" name="board" onClick={() => arrange("board")}>
                 Board
+            </button>
+            <button type="button" name="timeline" onClick={() => arrange("timeline")}>
+                Timeline
             </button>
             <button type="button" name="share" onClick={() => void catalog.share("open")}>
                 Share
@@ -206,10 +209,11 @@ test("list declared, saved and arranged layouts, sharing and resetting them", as
     await Promise.resolve();
     const arranged = output();
 
-    // share the person's list with the space, then arrange a board and reset it
+    // share the person's list with the space, then arrange a board and a timeline and reset it
     const shared = await press("share");
     const rows = element.querySelector("samp")?.textContent;
     const boarded = await press("board");
+    const listed = await press("timeline");
     const reset = await press("reset");
 
     // define a priority property of cards, which the catalog follows live
@@ -227,13 +231,15 @@ test("list declared, saved and arranged layouts, sharing and resetting them", as
     await space.property.archive({ id: priority.id }).predicted;
     await changed(element, () => data() !== defined, RENDER_MILLISECONDS);
 
-    // list the declared layout, the saved board, the person's list, shared, a board again, and reset
-    expect([declared, saved, arranged, shared, boarded, reset]).toEqual([
+    // list the declared layout, the saved board, the person's list, shared, a board again,
+    //  a timeline cards do not offer, and reset
+    expect([declared, saved, arranged, shared, boarded, listed, reset]).toEqual([
         "open:list:",
         "open:board:state",
         "*open:list:state",
         "open:list:state",
         "*open:board:state",
+        "*open:list:state",
         "open:list:state",
     ]);
 
