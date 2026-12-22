@@ -12,7 +12,7 @@ import { mapValues, Version } from "@destack/schema";
 import type { Message } from "@destack/locale";
 import { IconName } from "@destack/icon/name";
 import { Hue } from "@destack/style";
-import { MountPath, Capability, MAIN_CAPABILITY } from "./description.ts";
+import { Capability, MAIN_CAPABILITY, MountPath, type PackageCategory } from "./description.ts";
 import type { Action } from "./action.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { GrantDeclaration, type PermissionSet, type Policy } from "@destack/access";
@@ -78,6 +78,8 @@ export interface PackageIdentity {
     readonly icon: IconName;
     /** The hue its app's tile draws on, by the kind of app, such as `blue` for work. */
     readonly color: Hue;
+    /** The kind of app people browse it under, absent for a service. */
+    readonly category?: PackageCategory;
 }
 
 /** What a package declares: its objects, views and mounts, and what its installations bind. */
@@ -189,6 +191,7 @@ export function definePackage<const Options extends PackageOptions>(
         description: options.description,
         icon: IconName.parse(options.icon),
         color: Hue.parse(options.color),
+        ...(options.category === undefined ? {} : { category: options.category }),
     });
 }
 

@@ -80,6 +80,12 @@
             "locations": ["src/package.ts"],
             "translation": "Objecten"
         },
+        "14xgafaubtc6d": {
+            "source": "Development",
+            "context": "option",
+            "locations": ["src/declare/description.ts"],
+            "translation": "Ontwikkeling"
+        },
         "14xzgohre84h7": {
             "source": "Change the state of {$objects}?",
             "locations": ["src/method/message.ts"],
@@ -317,6 +323,12 @@
             "context": "action",
             "locations": ["src/access/relationship.ts", "src/access/role.ts"],
             "translation": "Ophalen"
+        },
+        "1irvmshwpcx64": {
+            "source": "Writing",
+            "context": "option",
+            "locations": ["src/declare/description.ts"],
+            "translation": "Schrijven"
         },
         "1j5wkioasyh1a": {
             "source": "ends with",
@@ -615,6 +627,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} koppelen?"
         },
+        "22hsnk1e6zcme": {
+            "source": "Life",
+            "context": "option",
+            "locations": ["src/declare/description.ts"],
+            "translation": "Leven"
+        },
         "23milrlqum0fq": {
             "source": "is after",
             "context": "option",
@@ -625,6 +643,12 @@
             "source": "The space has no storage left.",
             "locations": ["src/error/error.ts"],
             "translation": "De space heeft geen opslag meer."
+        },
+        "23urlgmwpjrnt": {
+            "source": "Work",
+            "context": "option",
+            "locations": ["src/declare/description.ts"],
+            "translation": "Werk"
         },
         "24oad87v39soc": {
             "source": "Verify",
@@ -1209,6 +1233,12 @@
             "locations": ["src/link/link.ts"],
             "translation": "Koppelen"
         },
+        "38zv04xhzzb0g": {
+            "source": "Communication",
+            "context": "option",
+            "locations": ["src/declare/description.ts"],
+            "translation": "Communicatie"
+        },
         "390yezidyv8yy": {
             "source": [
                 ".input {$count :number}",
@@ -1685,6 +1715,12 @@
             "locations": ["src/property/property.ts"],
             "translation": "Datum"
         },
+        "degm31ui1u9w": {
+            "source": "Data",
+            "context": "option",
+            "locations": ["src/declare/description.ts"],
+            "translation": "Gegevens"
+        },
         "do9lexzvgfm0": {
             "source": "{$repeat} on {$days}",
             "locations": ["src/presentation/value.ts"],
@@ -1812,6 +1848,12 @@
             "context": "action",
             "locations": ["src/branch/object.ts"],
             "translation": "Opnieuw opbouwen"
+        },
+        "mgvjs1w4rqfm": {
+            "source": "Design",
+            "context": "option",
+            "locations": ["src/declare/description.ts"],
+            "translation": "Ontwerp"
         },
         "no4oz3ygmnbe": {
             "source": [".input {$count :number}", ".match $count", "one {{link}}", "* {{links}}"],
