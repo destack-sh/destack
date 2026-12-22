@@ -292,6 +292,7 @@ export class ComboboxState {
                 content,
                 () => {
                     // attach the list, show it, then place it once it has a size
+                    this.#unplace();
                     const detach = Position.attach(content, anchor, this.list.id);
                     content.showPopover({ source: input });
                     const unplace = Position.place(content, anchor);
@@ -302,9 +303,12 @@ export class ComboboxState {
                 },
                 () => untrack(this.isOpen),
             );
-        } else {
-            this.#unplace();
-            TopLayer.of(this.#content).hidePopover(this.#content);
+        }
+        // hide it, and let go of its place once it is gone
+        else {
+            const layer = TopLayer.of(this.#content);
+            layer.hidePopover(this.#content);
+            layer.leave(this.#content, () => this.#unplace());
         }
     }
 

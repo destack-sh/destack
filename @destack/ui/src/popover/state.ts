@@ -272,6 +272,7 @@ export class PopoverState<Payload = unknown> {
         if (this.#isShown) {
             const content = this.#content;
             const anchor = this.#beside();
+            this.#unplace();
             this.#unplace =
                 content === undefined || anchor === undefined
                     ? () => undefined
@@ -282,10 +283,15 @@ export class PopoverState<Payload = unknown> {
                 this.enter(content);
             }
         }
-        // detach it, then close it, or show it again where its owner refuses
+        // detach it once it is gone, and close it, or show it again where its owner refuses
         else {
-            this.#unplace();
-            this.#release();
+            const content = this.#content;
+            if (content !== undefined) {
+                TopLayer.of(content).leave(content, () => {
+                    this.#unplace();
+                    this.#release();
+                });
+            }
             if (this.#dismiss()) {
                 this.#focused = undefined;
                 this.exit();
@@ -398,9 +404,8 @@ export class PopoverState<Payload = unknown> {
         }
         // hide it the way it shows
         else {
-            this.#unplace();
             if (content instanceof HTMLDialogElement) {
-                TopLayer.of(content).close(content);
+                this.#unplace();
             } else {
                 TopLayer.of(content).hidePopover(content);
             }
@@ -412,13 +417,15 @@ export class PopoverState<Payload = unknown> {
     #holdModal(content: HTMLDialogElement): () => void {
         // anchor to the trigger, or to the anchor set in its place
         const anchor = this.#beside();
+        this.#unplaceModal();
         this.#unplaceModal =
             anchor === undefined ? () => undefined : Position.anchor(content, anchor);
 
         return () => {
-            // release the anchor and the layer, and hand the focus back to the trigger
-            this.#unplaceModal();
-            TopLayer.of(content).close(content);
+            // close it, let go of its anchor once it is gone, and focus the trigger
+            const layer = TopLayer.of(content);
+            layer.close(content);
+            layer.leave(content, () => this.#unplaceModal());
             untrack(this.state.trigger)?.element.focus();
         };
     }

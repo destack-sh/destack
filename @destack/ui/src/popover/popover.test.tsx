@@ -96,7 +96,7 @@ test("return focus on close", () => {
     expect([back, toggle("closed")]).toEqual(["Share", "Elsewhere"]);
 });
 
-test("anchor a popover only while it shows", () => {
+test("anchor a popover until it is gone", async () => {
     // render a closed popover, then let the platform open, close, open it again, and unmount it
     const { container, unmount } = render(() => (
         <Popover>
@@ -122,16 +122,26 @@ test("anchor a popover only while it shows", () => {
     toggle("toggle", "open");
     toggle("beforetoggle", "closed");
     toggle("toggle", "closed");
+    const leaving = state();
+    await Promise.resolve();
+    await Promise.resolve();
     const hidden = state();
     toggle("beforetoggle", "open");
     toggle("toggle", "open");
     unmount();
 
-    // add the rule as the platform opens it, before its first frame, and drop it as it hides or goes
+    // add the rule as the platform opens it, before its first frame, and drop it once it is gone
     const name = `--${String(content?.id)}`;
-    expect({ closed, opening, hidden, unmounted: document.adoptedStyleSheets.length }).toEqual({
+    expect({
+        closed,
+        opening,
+        leaving,
+        hidden,
+        unmounted: document.adoptedStyleSheets.length,
+    }).toEqual({
         closed: { anchor: null, anchored: null, sheets: 0 },
         opening: { anchor: name, anchored: name, sheets: 1 },
+        leaving: { anchor: name, anchored: name, sheets: 1 },
         hidden: { anchor: null, anchored: null, sheets: 0 },
         unmounted: 0,
     });

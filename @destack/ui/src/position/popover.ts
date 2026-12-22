@@ -38,9 +38,10 @@ export class PositionPopover {
         );
     }
 
-    /** Hide it and stop placing it. */
+    /** Hide it, and stop placing it once it is gone. */
     hide(): void {
-        this.#unplace();
-        TopLayer.of(this.content).hidePopover(this.content);
+        const layer = TopLayer.of(this.content);
+        layer.hidePopover(this.content);
+        layer.leave(this.content, () => this.#unplace());
     }
 }

@@ -551,10 +551,13 @@ export class MenuState<Payload = unknown> {
                 () => this.#show(content),
                 () => untrack(this.isOpen),
             );
-        } else {
+        }
+        // hide it, and let go of its place once it is gone
+        else {
             this.#dismissal.stop();
-            this.#unplace();
-            TopLayer.of(content).hidePopover(content);
+            const layer = TopLayer.of(content);
+            layer.hidePopover(content);
+            layer.leave(content, () => this.#unplace());
 
             // move the focus where the owner asks
             const finalFocus = untrack(() => this.#options.finalFocus);
@@ -571,7 +574,8 @@ export class MenuState<Payload = unknown> {
 
     /** Show the menu element beside its trigger, or at its point, and focus the item asked for. */
     #show(content: HTMLElement): void {
-        // place it beside its anchor, or fit it at its point
+        // leave its last place, then place it beside its anchor, or fit it at its point
+        this.#unplace();
         const trigger = untrack(this.state.trigger)?.element;
         const point = untrack(this.point);
         const anchor = this.#anchor ?? trigger;

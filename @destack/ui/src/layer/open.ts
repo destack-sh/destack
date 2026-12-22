@@ -12,6 +12,7 @@ import {
 } from "@destack/view";
 import { CollectionBuilder } from "../collection/collection.ts";
 import { LOADING_DELAY } from "../loader/loader.tsx";
+import { TopLayer } from "./layer.ts";
 
 /** Why an overlay opens or closes. */
 export type OpenReason =
@@ -185,13 +186,11 @@ export class OpenState<Payload = unknown> {
 
     /** Take the content off the page once its exit motion ends, unless it opened again. */
     unmount(content: HTMLElement): void {
-        Promise.allSettled(content.getAnimations().map((motion) => motion.finished))
-            .then(() => {
-                if (!untrack(this.isOpen)) {
-                    this.#setExited(untrack(this.#opens));
-                }
-            })
-            .catch(reportError);
+        TopLayer.of(content).leave(content, () => {
+            if (!untrack(this.isOpen)) {
+                this.#setExited(untrack(this.#opens));
+            }
+        });
     }
 
     /** Hide the overlay until the content is ready. */

@@ -102,6 +102,29 @@ export class TopLayer {
         }
     }
 
+    /** Act once a hidden overlay's exit motion ends, unless it shows again. */
+    leave(element: HTMLElement, act: () => void): void {
+        // wait out its motions, those of a later opening and closing included
+        const exit = async (): Promise<void> => {
+            for (
+                let motions = element.getAnimations();
+                motions.length > 0;
+                motions = element.getAnimations()
+            ) {
+                await Promise.allSettled(motions.map((motion) => motion.finished));
+            }
+        };
+
+        // leave one that shows again alone
+        exit()
+            .then(() => {
+                if (!element.matches(":popover-open, dialog[open]")) {
+                    act();
+                }
+            })
+            .catch(reportError);
+    }
+
     /** Follow a popover's toggles, holding other shows while the platform shows or hides it. */
     watch(element: HTMLElement, scheduler: Scheduler): void {
         // follow each popover once, its listeners going with it
