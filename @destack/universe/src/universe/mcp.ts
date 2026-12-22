@@ -8,6 +8,8 @@ import {
     MCP_PACKAGE_ID,
     type McpBackend,
     type McpCallInput,
+    type McpCallsInput,
+    type McpCallsResult,
     type McpDescribeInput,
     type McpFindInput,
     type McpGetInput,
@@ -48,6 +50,12 @@ const RPC_REPLY = schema.looseObject({
 const TOOL_REPLY = schema.looseObject({
     isError: schema.boolean().exactOptional(),
     content: schema.tuple([schema.looseObject({ text: schema.string() })]),
+});
+
+/** The answer of a space's `call` tool given several calls. */
+const CALLS_REPLY = schema.object({
+    request: schema.string(),
+    results: schema.array(schema.json()),
 });
 
 /** Minimal MCP `resources/read` result shape returned by a space's `/mcp` endpoint. */
@@ -109,7 +117,7 @@ export class UniverseMcpBackend implements McpBackend {
         const listing =
             accessible.length === 0 ? "none" : accessible.map((entry) => entry.address).join(", ");
 
-        return `Destack universe MCP. Accessible spaces: ${listing}. Pass 'space' (e.g. '${accessible[0]?.address ?? "@handle/home"}') or omit it for your default space. Call 'objects' and 'describe' before 'query' or 'call'.`;
+        return `Destack universe MCP. Accessible spaces: ${listing}. Pass 'space' (e.g. '${accessible[0]?.address ?? "@handle/space"}') or omit it for your default space. Call 'describe' before 'query' or 'call'.`;
     }
 
     /** List the spaces the caller can open. */
@@ -151,11 +159,6 @@ export class UniverseMcpBackend implements McpBackend {
                 space: row.name,
             }),
         }));
-    }
-
-    /** List the names of the object types of the target space, by package. */
-    async objects(targetSpace?: string): Promise<JsonObject> {
-        return await this.#forwardTool("objects", {}, targetSpace);
     }
 
     /** Describe an object type or one of its methods in the target space. */
@@ -223,20 +226,17 @@ export class UniverseMcpBackend implements McpBackend {
         return structured["result"] ?? null;
     }
 
-    /** Run a mutating object method in the target space. */
-    async call(input: McpCallInput): Promise<JsonValue> {
-        const structured = await this.#forwardTool(
-            "call",
-            {
-                object: input.object,
-                method: input.method,
-                ...(input.id === undefined ? {} : { id: input.id }),
-                ...(input.input === undefined ? {} : { input: input.input }),
-            },
-            input.space,
-        );
+    /** Run mutating object methods as one change in the target space. */
+    async call({ space: targetSpace, calls }: McpCallsInput): Promise<McpCallsResult> {
+        const written = calls.map(({ object, method, id, input, as: name }) => ({
+            object,
+            method,
+            ...(id === undefined ? {} : { id }),
+            ...(input === undefined ? {} : { input }),
+            ...(name === undefined ? {} : { as: name }),
+        }));
 
-        return structured["result"] ?? null;
+        return CALLS_REPLY.parse(await this.#forwardTool("call", { calls: written }, targetSpace));
     }
 
     /** Read one `destack://<space>/<package>/<object>/<id>` resource from its space's machine. */

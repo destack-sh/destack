@@ -15,6 +15,7 @@ import { ObjectCollection } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import registryPackage from "@destack/registry/package";
 import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
+import { MCP_PATH } from "@destack/mcp/http";
 import { Account, Placement, space } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import { TEST_UNIVERSE } from "../test/universe.ts";
@@ -360,6 +361,72 @@ test("forward npm requests by handle", async () => {
             }),
         ],
     });
+});
+
+test("forward several MCP calls to a space", async () => {
+    // sign ada up, and answer as her home's machine, recording what arrives
+    await using started = await TestUniverse.open();
+    const ada = await started.signIn("ada@example.test");
+    const machine = await started.machine();
+    await started.simulation.idle();
+    const url = new URL(await machine.directory.answering(machine.id, started.clock.now()));
+    const answer = { request: "request-1", results: [{ id: "task-1" }, null] };
+    const received: { readonly path: string; readonly body: unknown }[] = [];
+    started.simulation.network.server("space-machine").http({
+        hostname: url.hostname,
+        port: Number(url.port || "443"),
+        fetch: async (request) => {
+            received.push({ path: new URL(request.url).pathname, body: await request.json() });
+            const content = [{ type: "text", text: JSON.stringify(answer) }];
+
+            return Response.json({ jsonrpc: "2.0", id: 1, result: { content } });
+        },
+    });
+
+    // create a task and complete it by its name in the change, in her home
+    const parameters = {
+        name: "call",
+        arguments: {
+            calls: [
+                { object: "task", method: "create", input: { title: "Launch" }, as: "launch" },
+                { object: "task", method: "complete", id: "$launch" },
+            ],
+        },
+    };
+    const { token } = await ada.token();
+    const response = await started.universe.fetch(
+        new Request(`${TEST_UNIVERSE.origin}${MCP_PATH}`, {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+            body: JSON.stringify({
+                jsonrpc: "2.0",
+                id: 7,
+                method: "tools/call",
+                params: {
+                    ...parameters,
+                    arguments: { ...parameters.arguments, space: `@${ada.handle}` },
+                },
+            }),
+        }),
+    );
+    const { result } = schema
+        .looseObject({
+            result: schema.looseObject({
+                content: schema.tuple([schema.looseObject({ text: schema.string() })]),
+            }),
+        })
+        .parse(await response.json());
+
+    // forward the calls unchanged, and answer the space's results
+    expect([received, result.content[0].text]).toEqual([
+        [
+            {
+                path: `/spaces/${ada.home}${MCP_PATH}`,
+                body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: parameters },
+            },
+        ],
+        JSON.stringify(answer),
+    ]);
 });
 
 test("enroll a person's machine", async () => {
