@@ -29,7 +29,7 @@ import { Provisioned } from "../trait/provisioned.ts";
 import { ResourceController, type ResourceControllerOptions } from "./provisioned.ts";
 import { TrackedHistory } from "./tracked.ts";
 import type { Isolate } from "../hook/isolate.ts";
-import type { PackageServer, ObjectPackage, ImplementationInput } from "./implementation.ts";
+import type { PackageSource, ObjectPackage, PackageImplementation } from "./implementation.ts";
 import { mapInstalledPackages } from "../installation/package.ts";
 
 /** A policy a store authorizes beside its objects: a policy, a type, or a table mapping. */
@@ -68,7 +68,7 @@ type CatalogStores = Pick<
 /** What a catalog compiles from: a store's servers and isolates over its database. */
 export interface CatalogOptions {
     /** The packages the store serves, as builtins, installations or local code. */
-    readonly servers: readonly PackageServer[];
+    readonly servers: readonly PackageSource[];
     /** The isolates of the installations whose packages run here without a workload. */
     readonly isolates?: readonly Isolate[];
     /** The principal of the store's work. */
@@ -99,8 +99,8 @@ export interface CatalogOptions {
 
 /** The packages a store serves, with their types, routes, tables and access rules. */
 export class Catalog {
-    /** The package servers it compiled from. */
-    readonly servers: readonly PackageServer[];
+    /** The package sources it compiled from. */
+    readonly servers: readonly PackageSource[];
     /** The isolates it compiled from. */
     readonly isolates: readonly Isolate[];
     /** The served packages, each with its code, its types and the installation serving it. */
@@ -108,13 +108,13 @@ export class Catalog {
         /** The package. */
         readonly package: ObjectPackage;
         /** The package's code. */
-        readonly definition: ImplementationInput;
+        readonly definition: PackageImplementation;
         /** The package's types, its handled ones in place of their declared defaults. */
         readonly objects: readonly ObjectType[];
         /** The installation serving the package, absent for a builtin. */
         readonly server: ServerContext | undefined;
         /** The server or isolate the package was read from, which a later compile reuses it for. */
-        readonly source: PackageServer | Isolate;
+        readonly source: PackageSource | Isolate;
     }[];
     /** The types the packages declare, without the text types serving their text. */
     readonly declared: readonly ObjectType[];
@@ -261,7 +261,7 @@ export class Catalog {
     ): Catalog {
         // read each server's package, reusing a previous catalog's read of the same server
         const { servers, isolates = [], machine, database } = given;
-        const reused = (source: PackageServer | Isolate) =>
+        const reused = (source: PackageSource | Isolate) =>
             previous?.served.filter((entry) => entry.source === source) ?? [];
         const implementations = servers.map(
             (each) => reused(each)[0] ?? Catalog.#packageOf(each, given.blobs),
@@ -784,7 +784,7 @@ export class Catalog {
     }
 
     /** Read a server's package for an installation, its handled types over their defaults. */
-    static #packageOf(source: PackageServer, blobs: BlobStore): Served {
+    static #packageOf(source: PackageSource, blobs: BlobStore): Served {
         // read the package's code as its installation's, else as a builtin's
         const server = source.implementation;
         const context = source.kind === "installation" ? source.server : undefined;

@@ -1,5 +1,5 @@
 import type { UniverseOrigin } from "../address/address.ts";
-import { implementPackage, type PackageImplementation } from "@destack/object/server";
+import { implementPackage, type PackageServer } from "@destack/object/server";
 import type { BetterAuthAuthenticator } from "../better-auth/authenticator.ts";
 import type { Watch } from "@destack/db/database";
 import type { Identifier } from "@destack/schema";
@@ -45,7 +45,7 @@ export interface AccountOptions {
 }
 
 /** Serve the account package in the universe's store, its oauth mount answering sign-in. */
-export function accountServer(options: AccountOptions): PackageImplementation {
+export function accountServer(options: AccountOptions): PackageServer {
     return implementPackage(accountPackage, {
         objects: [
             implementUser(),

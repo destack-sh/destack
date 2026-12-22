@@ -48,7 +48,7 @@ import {
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { distribution } from "@destack/update/object";
-import type { ObjectStore, PackageImplementation, PackageServer } from "@destack/object/server";
+import type { ObjectStore, PackageServer, PackageSource } from "@destack/object/server";
 import {
     ObjectRemote,
     Bookmark,
@@ -479,7 +479,7 @@ export class ComputerDevice<
     }
 
     /** Implement local types of other packages at the device's store, one per package. */
-    async implementations(objects: readonly ObjectType[]): Promise<PackageImplementation[]> {
+    async implementations(objects: readonly ObjectType[]): Promise<PackageServer[]> {
         const { implementPackage } = await import("@destack/object/server");
 
         return [...Map.groupBy(objects, (type) => type.package.id).values()].map((types) => {
@@ -492,7 +492,7 @@ export class ComputerDevice<
 
     /** Open the device's own store over its servers, home of its partition. */
     async store(
-        servers: readonly PackageServer[],
+        servers: readonly PackageSource[],
         callKey: CallKey,
         events: EventStore,
     ): Promise<ObjectStore> {

@@ -4,10 +4,10 @@ import { nth } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
 import {
     implementPackage,
-    type PackageImplementation,
     type PackageServer,
+    type PackageSource,
     ObjectPackage,
-    type ImplementationInput,
+    type PackageImplementation,
 } from "../server/implementation.ts";
 import type { BuildReader } from "@destack/package/manifest";
 import type { ServerContext } from "../workload/workload.ts";
@@ -15,8 +15,8 @@ import type { ServerContext } from "../workload/workload.ts";
 /** Serve object types through one server per package, the first one taking the other options. */
 export function serversOf(
     objects: readonly ObjectType[],
-    definition: Omit<ImplementationInput, "objects"> = {},
-): PackageServer[] {
+    definition: Omit<PackageImplementation, "objects"> = {},
+): PackageSource[] {
     // refuse options no package's server would take
     if (objects.length === 0 && Object.keys(definition).length > 0) {
         throw new TypeError("a server needs a package of object types");
@@ -42,18 +42,18 @@ export function serversOf(
 /** Serve packages as an installation, the one a test store runs as. */
 export function testInstalled(
     server: ServerContext,
-    servers: readonly PackageServer[],
-): PackageServer[] {
+    servers: readonly PackageSource[],
+): PackageSource[] {
     return servers.map(({ implementation }) => ({ kind: "installation", implementation, server }));
 }
 
 /** Serve a package's code alone, in a test store describing no builds. */
-export function testLocal(implementation: PackageImplementation): PackageServer {
+export function testLocal(implementation: PackageServer): PackageSource {
     return { kind: "local", implementation };
 }
 
 /** Serve a package's code as a builtin, from the build its compiler would write. */
-export async function testBuiltin(implementation: PackageImplementation): Promise<PackageServer> {
+export async function testBuiltin(implementation: PackageServer): Promise<PackageSource> {
     return {
         kind: "builtin",
         implementation,

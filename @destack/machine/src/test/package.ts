@@ -1,5 +1,5 @@
 import type { Package } from "@destack/object";
-import type { PackageImplementation } from "@destack/object/server";
+import type { PackageServer } from "@destack/object/server";
 import type { BuildReader } from "@destack/package/manifest";
 import type { Connector } from "@destack/resource";
 import type { TestSpaceOptions } from "./space.ts";
@@ -11,7 +11,7 @@ export interface TestPackage {
     /** The build the machine links and the space installs. */
     readonly build: BuildReader;
     /** The server the machine runs the package with in process. */
-    readonly server: PackageImplementation;
+    readonly server: PackageServer;
     /** The connectors its bound resources call. */
     readonly connectors: readonly Connector[];
     /** The providers the space offers it, such as a mail provider, served ones in process. */

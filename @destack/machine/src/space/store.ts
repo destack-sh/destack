@@ -23,8 +23,8 @@ import {
 import {
     implementPackage,
     ObjectStore,
-    type PackageImplementation,
     type PackageServer,
+    type PackageSource,
 } from "@destack/object/server";
 import { bucketProvider } from "@destack/bucket/provider";
 import { implementBucket } from "../resource/bucket.ts";
@@ -82,7 +82,7 @@ export class SpaceStore {
     }
 
     /** Open the partition's store over its servers and isolates. */
-    open(servers: readonly PackageServer[], isolates: readonly Isolate[]): ObjectStore {
+    open(servers: readonly PackageSource[], isolates: readonly Isolate[]): ObjectStore {
         // open the partition's object store over its servers, volume and machine config
         const space = this.#space;
         const start = this.#start;
@@ -201,10 +201,10 @@ export class SpaceStore {
 
     /** Build the stack, access and settings servers over the installed packages. */
     servers(
-        installed: readonly PackageImplementation[],
+        installed: readonly PackageServer[],
         packages: ConstructorParameters<typeof ProviderIndex>[2],
     ): {
-        readonly servers: readonly PackageServer[];
+        readonly servers: readonly PackageSource[];
         readonly control: (store: ObjectStore) => readonly ControllerSet[];
     } {
         // index the machine's providers and bindable kinds, which the stack and the installations bind with
@@ -221,7 +221,7 @@ export class SpaceStore {
 
         // serve the space's own packages on a standby: the stack with its access objects
         const standby: {
-            readonly [Name in Exclude<BootstrapPackageName, "setting">]: PackageImplementation;
+            readonly [Name in Exclude<BootstrapPackageName, "setting">]: PackageServer;
         } = {
             stack: this.#stackServer(providers, binder, transfers),
             object: implementPackage(objectPackage, {
@@ -233,14 +233,14 @@ export class SpaceStore {
         };
 
         // serve every own package on a primary, its settings after installations
-        const primary: { readonly [Name in BootstrapPackageName]: PackageImplementation } = {
+        const primary: { readonly [Name in BootstrapPackageName]: PackageServer } = {
             ...standby,
             setting: settingServer({ after: [installation] }),
         };
 
         // serve each from the build of the distribution's release
         const served = Object.values(start.role === "primary" ? primary : standby);
-        const servers = served.map((implementation): PackageServer => ({
+        const servers = served.map((implementation): PackageSource => ({
             kind: "builtin",
             implementation,
             build: present(
@@ -273,7 +273,7 @@ export class SpaceStore {
         providers: ProviderIndex,
         binder: Binder,
         transfers: TransferOptions,
-    ): PackageImplementation {
+    ): PackageServer {
         // serve the objects of the space's role
         const space = this.#space;
         const start = this.#start;

@@ -14,7 +14,7 @@ import {
     InstallationBindingSpec,
     InstallationKind,
 } from "@destack/object";
-import { ResourceController, type ImplementationInput } from "@destack/object/server";
+import { ResourceController, type PackageImplementation } from "@destack/object/server";
 import { EGRESS_PROVIDER, ResourceRecord, type Provider, type Rewrapper } from "@destack/resource";
 import { InstallationError } from "@destack/installation/error";
 import type { Kind, Provisioning } from "@destack/package";
@@ -68,7 +68,7 @@ export class ProviderIndex {
         providers: readonly SpaceProvider[],
         packages: readonly {
             readonly objects: readonly ObjectType[];
-            readonly providers?: ImplementationInput["providers"];
+            readonly providers?: PackageImplementation["providers"];
         }[] = [],
     ) {
         // take the other packages' provisioned objects and their providers

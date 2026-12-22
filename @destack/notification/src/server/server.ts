@@ -19,7 +19,7 @@ import { principal } from "@destack/access";
 import { Account, account, agent, space, user } from "@destack/account/object";
 import { notice } from "../object/notice.ts";
 import { subscription } from "../object/subscription.ts";
-import type { ImplementationInput } from "@destack/object/server";
+import type { PackageImplementation } from "@destack/object/server";
 import type { PackageId } from "@destack/package";
 import { NotificationError } from "../error/error.ts";
 import { Localization } from "@destack/locale";
@@ -161,7 +161,7 @@ export class NotificationServer {
     }
 
     /** Define the package's server: its types, their delivery and summaries, and home follows. */
-    definition(): ImplementationInput<typeof notificationPackage> {
+    definition(): PackageImplementation<typeof notificationPackage> {
         return {
             objects: [
                 implementNotice(this),

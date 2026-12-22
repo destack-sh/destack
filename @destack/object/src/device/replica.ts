@@ -116,7 +116,7 @@ import { type NestedCall, ObjectStore } from "../server/store.ts";
 import { STORE_TABLES } from "../stack/db.ts";
 import { Outbox } from "../server/outbox.ts";
 import { Shape, QUERY_TTL } from "../replica/shape.ts";
-import { implementPackage, type PackageServer } from "../server/implementation.ts";
+import { implementPackage, type PackageSource } from "../server/implementation.ts";
 import { Package } from "../declare/package.ts";
 import type { ClientInspection } from "../client/inspection.ts";
 import type { MemberItem, QuerySource, UnionEntry, UnionOptions } from "../client/union.ts";
@@ -492,7 +492,7 @@ export class DeviceReplica<
         objects: readonly ObjectType[],
         followed: readonly ObjectType[],
         options: { readonly isLocalServed: boolean },
-    ): PackageServer[] {
+    ): PackageSource[] {
         // group the served local types by their package, the first following the replicated ones
         const local = Map.groupBy(
             objects.filter((object) => object.storage === "local" && options.isLocalServed),

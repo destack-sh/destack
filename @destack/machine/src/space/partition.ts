@@ -32,13 +32,13 @@ import {
     type Voucher,
     Health,
     type HealthState,
-    type ImplementationInput,
+    type PackageImplementation,
     implementPackage,
     ObjectSink,
     type ObjectStore,
     type PackageHandler,
-    type PackageImplementation,
     type PackageServer,
+    type PackageSource,
     RemoteStore,
 } from "@destack/object/server";
 import {
@@ -214,14 +214,14 @@ interface InstallationRun {
     readonly connections: DisposableStack;
     /** Its build's load: a trusted server or none, an isolate, or why it failed. */
     readonly load:
-        | { readonly kind: "host"; readonly server: PackageImplementation | undefined }
+        | { readonly kind: "host"; readonly server: PackageServer | undefined }
         | { readonly kind: "isolate" }
         | { readonly kind: "failed"; readonly error: unknown };
     /** The server or isolate running it, or why it failed to load or start. */
     readonly outcome:
         | {
               readonly kind: "server";
-              readonly server: PackageServer;
+              readonly server: PackageSource;
               /** Starts what renders its views in the store's process. */
               readonly views: () => Promise<WorkloadImplementation["view"]>;
           }
@@ -283,10 +283,10 @@ interface ServerRead {
     /** The package's types, the handled ones in place, and the providers it serves. */
     readonly package: {
         readonly objects: readonly ObjectType[];
-        readonly providers: ImplementationInput["providers"];
+        readonly providers: PackageImplementation["providers"];
     };
     /** The resolved server. */
-    readonly server: PackageServer;
+    readonly server: PackageSource;
     /** Whether the server provides, binds or provisions what the space's own servers read. */
     readonly isProviding: boolean;
 }
@@ -331,12 +331,12 @@ export class SpacePartition {
     /** The workload's current start. */
     #start: SpacePartitionStart | undefined;
     /** Each installed server the current start read, by the server. */
-    #reads = new Map<PackageServer, ServerRead>();
+    #reads = new Map<PackageSource, ServerRead>();
     /** The current start's own servers, with the installed servers they read. */
     #own:
         | {
-              readonly over: readonly PackageServer[];
-              readonly servers: readonly PackageServer[];
+              readonly over: readonly PackageSource[];
+              readonly servers: readonly PackageSource[];
               readonly control: (store: ObjectStore) => readonly ControllerSet[];
           }
         | undefined;
@@ -622,7 +622,7 @@ export class SpacePartition {
     }
 
     /** List the start's servers: the stack's, access's and settings', then the installed ones. */
-    #storeServers(installed: readonly PackageServer[]): readonly PackageServer[] {
+    #storeServers(installed: readonly PackageSource[]): readonly PackageSource[] {
         // read each installed server once, serving its definition as a static one
         const start = this.#current();
         const reads = installed.map(
@@ -653,7 +653,7 @@ export class SpacePartition {
     }
 
     /** Read an installed server: its types, the handled ones in place, and its resolved server. */
-    #readServer(served: PackageServer): ServerRead {
+    #readServer(served: PackageSource): ServerRead {
         // read the package's definition once, serving it as a static one
         const { implementation: server } = served;
         const context = served.kind === "installation" ? served.server : undefined;
@@ -1468,12 +1468,12 @@ export class SpacePartition {
         installed: readonly InstallationBuild[],
         start: SpacePartitionStart,
         serve?: (
-            servers: readonly PackageServer[],
+            servers: readonly PackageSource[],
             isolates: readonly Isolate[],
             started: ReadonlySet<Identifier<"installation">>,
         ) => void,
     ): Promise<{
-        readonly servers: readonly PackageServer[];
+        readonly servers: readonly PackageSource[];
         readonly isolates: readonly Isolate[];
         readonly serving: ReadonlyMap<Identifier<"installation">, Serving>;
     }> {
@@ -1634,7 +1634,7 @@ export class SpacePartition {
 
     /** Split started installations into the store's servers and the isolates, in order. */
     static #collect(started: readonly { readonly outcome: InstallationRun["outcome"] }[]): {
-        readonly servers: readonly PackageServer[];
+        readonly servers: readonly PackageSource[];
         readonly isolates: readonly Isolate[];
     } {
         return {
@@ -2058,7 +2058,7 @@ export class SpacePartition {
         load: InstallationRun["load"],
         run: {
             readonly signal: AbortSignal;
-            readonly trusted: readonly PackageImplementation[];
+            readonly trusted: readonly PackageServer[];
             readonly connections: DisposableStack;
             readonly context: WorkloadContext;
         },
@@ -2213,7 +2213,7 @@ export class SpacePartition {
         row: Installation,
         handle: Pick<Package, "resources" | "secrets">,
         caller: () => Promise<EgressCaller>,
-        trusted: readonly PackageImplementation[],
+        trusted: readonly PackageServer[],
         bindings: readonly Binding[],
     ): Promise<ResourceContext> {
         const bound = new ResourceContext();
@@ -2238,7 +2238,7 @@ export class SpacePartition {
         row: Installation,
         declaration: ResourceDeclaration<unknown>,
         caller: () => Promise<EgressCaller>,
-        trusted: readonly PackageImplementation[],
+        trusted: readonly PackageServer[],
         bindings: readonly Binding[],
     ): Promise<unknown> {
         // take the target the served revision binds the declaration to

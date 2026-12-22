@@ -23,8 +23,8 @@ import { PackageVersion } from "@destack/package";
 import objectServer, {
     implementPackage,
     ObjectStore,
-    type PackageImplementation,
     type PackageServer,
+    type PackageSource,
 } from "@destack/object/server";
 import type { WorkloadContext, WorkloadImplementation } from "@destack/object/workload";
 import type { EventStore } from "@destack/event/store";
@@ -142,7 +142,7 @@ export class ComputerServer {
     }
 
     /** Serve packages as builtins, each from the build of the distribution's release. */
-    #builtins(implementations: readonly PackageImplementation[]): Promise<PackageServer[]> {
+    #builtins(implementations: readonly PackageServer[]): Promise<PackageSource[]> {
         return Promise.all(
             implementations.map(async (implementation) => ({
                 kind: "builtin",
@@ -264,7 +264,7 @@ export class ComputerServer {
     }
 
     /** Serve the computer's record in its device, beside this package's local objects. */
-    #implementDevice(objects: readonly ObjectType[]): PackageImplementation {
+    #implementDevice(objects: readonly ObjectType[]): PackageServer {
         // declare the record beside the device's local types under this package
         const handle = Package.of(PackageVersion.of(machinePackage), {
             objects: [computer, ...objects],
@@ -281,7 +281,7 @@ export class ComputerServer {
     }
 
     /** Serve the machine's partition once enrolled: checkouts, replicas, jobs and builds. */
-    #implementMachine(checkouts: CheckoutServer): PackageImplementation {
+    #implementMachine(checkouts: CheckoutServer): PackageServer {
         // follow the machine's replicas, jobs and builds, and serve its checkouts
         const { id } = this.machine;
         const { hasJobs } = this.runner;

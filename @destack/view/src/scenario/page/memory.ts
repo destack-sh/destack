@@ -28,11 +28,11 @@ import { LocalKeyring } from "@destack/identity";
 import objectPackage from "@destack/object/package";
 import {
     EphemeralStorage,
-    type ImplementationInput,
+    type PackageImplementation,
     implementPackage,
     ObjectPackage,
     ObjectStore,
-    type PackageServer,
+    type PackageSource,
     RemoteStore,
 } from "@destack/object/server";
 import { type Entitlement, implementAccount, implementSpace } from "@destack/account/server";
@@ -1232,7 +1232,7 @@ export class MemorySpace {
     async #serve(home: ObjectStore, objects: readonly ObjectType[]): Promise<void> {
         // build the server of the package
         const served = nth(MemorySpace.#packages(objects), 0);
-        const server: PackageServer = {
+        const server: PackageSource = {
             kind: "builtin",
             implementation: implementPackage(served, {}),
             build: await MemorySpace.#packageBuild(served, home.environment.crypto),
@@ -1376,7 +1376,7 @@ export class MemorySpace {
             const principalOf = Subject.parse(principal.space.reference(Scope.universe.id, scope));
 
             // follow the space's own row, as a machine's space store does
-            const follow: Pick<ImplementationInput, "follows" | "shapes"> = {
+            const follow: Pick<PackageImplementation, "follows" | "shapes"> = {
                 follows: [space],
                 shapes: [
                     {
@@ -1526,13 +1526,13 @@ export class MemorySpace {
     static async #memory(
         scope: string,
         packages: readonly ObjectPackage[],
-        follow: Pick<ImplementationInput, "follows" | "shapes">,
+        follow: Pick<PackageImplementation, "follows" | "shapes">,
         dependencies: () => Promise<readonly BuildReader[]>,
         environment: Environment,
         lifetime: MemoryLifetime,
         restored?: HomeSnapshot,
     ): Promise<{
-        readonly servers: readonly PackageServer[];
+        readonly servers: readonly PackageSource[];
         readonly events: EventStore;
         readonly callKey: CallKey;
         readonly ephemeral?: EphemeralStorage;
@@ -1543,7 +1543,7 @@ export class MemorySpace {
     }> {
         // serve each package with its build, the first following the scope's rows
         const servers = await Promise.all(
-            packages.map(async (each, index): Promise<PackageServer> => ({
+            packages.map(async (each, index): Promise<PackageSource> => ({
                 kind: "builtin",
                 implementation: implementPackage(each, {
                     objects: MemorySpace.#accounts().filter((implemented) =>

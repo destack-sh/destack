@@ -3,7 +3,7 @@ import type { Row, Table } from "@destack/db";
 import type { Controller, DatabaseHandle } from "@destack/db/database";
 import type { BindingKind, MethodCall, ObjectType, ResourceType } from "@destack/object";
 import type { AccessContext } from "@destack/access";
-import type { ObjectStore, PackageImplementation } from "@destack/object/server";
+import type { ObjectStore, PackageServer } from "@destack/object/server";
 import type { Kind, Provisioning } from "@destack/package";
 import type { Provider } from "@destack/resource";
 import type { JsonObject, schema } from "@destack/schema";
@@ -35,7 +35,7 @@ export type StoreProvider<Client = unknown> = Pick<SpaceProvider, "kind" | "code
 /** The providers the servers a machine runs serve their resources through. */
 export const StoreProvider = {
     /** Read the providers some servers declare that installations open through the store. */
-    of(servers: readonly PackageImplementation[]): StoreProvider[] {
+    of(servers: readonly PackageServer[]): StoreProvider[] {
         return servers
             .flatMap((server) => server.providers)
             .filter(
@@ -82,7 +82,7 @@ export interface ObjectBindingKind<
 /** The kinds of objects the servers a machine runs serve to workloads. */
 export const ObjectBindingKind = {
     /** Read the object kinds some servers declare, refusing one without a connection. */
-    of(servers: readonly PackageImplementation[]): ObjectBindingKind[] {
+    of(servers: readonly PackageServer[]): ObjectBindingKind[] {
         return servers
             .flatMap((server) => server.bindingKinds)
             .map((bindable) => {

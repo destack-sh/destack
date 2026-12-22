@@ -18,7 +18,7 @@ import {
     PackageMount,
     CallError,
 } from "@destack/object";
-import type { ObjectStore, ImplementationInput, RequestContext } from "@destack/object/server";
+import type { ObjectStore, PackageImplementation, RequestContext } from "@destack/object/server";
 import { type Distribution, PackageName } from "@destack/package";
 import { type Digest, type Identifier, present, schema, Version } from "@destack/schema";
 import { RequestId, type ObjectReference, Scope } from "@destack/sync";
@@ -147,7 +147,7 @@ export class Forge {
     }
 
     /** Define the forge's server: its objects, follows and mounts. */
-    definition(): ImplementationInput<typeof forgePackage> {
+    definition(): PackageImplementation<typeof forgePackage> {
         return {
             objects: this.handled,
             follows: [claim, space],

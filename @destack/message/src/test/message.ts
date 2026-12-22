@@ -5,7 +5,7 @@ import accountPackage from "@destack/account/package";
 import type { TestPerson } from "@destack/account/test";
 import { eq } from "@destack/db";
 import type { Simulation, SimulatedClock } from "@destack/environment/simulation";
-import type { ObjectStore, PackageImplementation } from "@destack/object/server";
+import type { ObjectStore, PackageServer } from "@destack/object/server";
 import type { TestCaller } from "@destack/object/test";
 import { testBuild } from "@destack/object/test";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -220,7 +220,7 @@ export class TestMessage {
             /** The statuses the push service answers in turn, 204 when absent. */
             readonly pushes?: readonly number[];
             /** The message server the machine ships, the package's own by default. */
-            readonly server?: PackageImplementation;
+            readonly server?: PackageServer;
         } = {},
     ): Promise<TestMessage> {
         // copy the space with message and documents installed, its mail bound to the transport

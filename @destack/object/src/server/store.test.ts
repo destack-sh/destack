@@ -47,7 +47,7 @@ import {
     ObjectStore,
     type MountFetch,
     ObjectPackage,
-    type PackageServer,
+    type PackageSource,
 } from "./index.ts";
 import { spaceId } from "../../tests/fixture/device.ts";
 import { Environment, TaskGroup } from "@destack/environment";
@@ -2169,7 +2169,7 @@ test("run the jobs of each served build's declarations", async () => {
     const serve = async (
         served: ReturnType<typeof implementPackage>,
         word: string,
-    ): Promise<PackageServer> => ({
+    ): Promise<PackageSource> => ({
         kind: "builtin",
         implementation: served,
         build: await MemoryBuild.of(

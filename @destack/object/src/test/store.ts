@@ -31,8 +31,8 @@ import { Health } from "../server/health.ts";
 import { type PackageHandler, Server } from "../server/http.ts";
 import {
     implementPackage,
-    type PackageImplementation,
     type PackageServer,
+    type PackageSource,
     type ObjectPackage,
 } from "../server/implementation.ts";
 import { testLocal } from "./server.ts";
@@ -82,7 +82,7 @@ export interface TestCredential {
 /** What a test store serves: its packages, its host's tables, its world and its space. */
 export interface TestObjectStoreOptions {
     /** The packages it serves: as declared, as implemented, or as served. */
-    readonly packages: readonly (ObjectPackage | PackageImplementation | PackageServer)[];
+    readonly packages: readonly (ObjectPackage | PackageServer | PackageSource)[];
     /** The tables its host stores beside them. */
     readonly tables?: readonly Table[];
     /** The simulated world it runs in and drives, its own paused at a fixed start by default. */
@@ -187,8 +187,8 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         SimulatedScheduler.of(this.environment).fail(error);
     }
 
-    /** Serve installed package servers as a host applies them, closing the dropped ones. */
-    apply(servers: readonly PackageServer[]): void {
+    /** Serve installed package sources as a host applies them, closing the dropped ones. */
+    apply(servers: readonly PackageSource[]): void {
         this.serve(this.store.apply(servers, this.store.isolates));
     }
 

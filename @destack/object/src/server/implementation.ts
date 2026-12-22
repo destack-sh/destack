@@ -59,7 +59,7 @@ export const ObjectPackage = {
 };
 
 /** The code behind what a package's handle declares, mirroring the handle key for key. */
-export type ImplementationInput<Handle extends ObjectPackage = ObjectPackage> = {
+export type PackageImplementation<Handle extends ObjectPackage = ObjectPackage> = {
     /** The handle's object types with handlers; the others serve their declared defaults. */
     readonly objects?: readonly ObjectType[];
     /** The providers of the resource kinds the package provides to every space serving it. */
@@ -99,21 +99,21 @@ export type ImplementationInput<Handle extends ObjectPackage = ObjectPackage> = 
         });
 
 /** A package's server code, as its module exports it by default. */
-export interface PackageImplementation {
+export interface PackageServer {
     /** The implemented package. */
     readonly package: ObjectPackage;
     /** Read the package's code for an installation, or without one as a builtin or local code. */
-    readonly definition: (context: PackageContext | undefined) => ImplementationInput;
+    readonly definition: (context: PackageContext | undefined) => PackageImplementation;
     /** The providers of the resource kinds the package provides to every installation. */
-    readonly providers: NonNullable<ImplementationInput["providers"]>;
+    readonly providers: NonNullable<PackageImplementation["providers"]>;
     /** The kinds of objects the package lets every installation bind. */
     readonly bindingKinds: readonly BindingKind[];
 }
 
-/** Package implementations, as a module exports one by default. */
-export const PackageImplementation = {
-    /** Report whether a value is a package implementation, as server modules export. */
-    is(value: unknown): value is PackageImplementation {
+/** Package servers, as a module exports one by default. */
+export const PackageServer = {
+    /** Report whether a value is a package server, as server modules export. */
+    is(value: unknown): value is PackageServer {
         return (
             typeof value === "object" &&
             value !== null &&
@@ -125,12 +125,12 @@ export const PackageImplementation = {
 };
 
 /** A package's code as a store serves it: as a builtin, an installation, or local code. */
-export type PackageServer =
+export type PackageSource =
     | {
           /** Serve the package as the store's builtin. */
           readonly kind: "builtin";
           /** The package's code. */
-          readonly implementation: PackageImplementation;
+          readonly implementation: PackageServer;
           /** The build of the package. */
           readonly build: BuildReader;
           /** Open the dependency builds of its image. */
@@ -140,7 +140,7 @@ export type PackageServer =
           /** Serve the package as an installation. */
           readonly kind: "installation";
           /** The package's code. */
-          readonly implementation: PackageImplementation;
+          readonly implementation: PackageServer;
           /** The installation, with its build. */
           readonly server: ServerContext;
       }
@@ -148,18 +148,18 @@ export type PackageServer =
           /** Serve the package from its code alone, in a store describing no builds. */
           readonly kind: "local";
           /** The package's code. */
-          readonly implementation: PackageImplementation;
+          readonly implementation: PackageServer;
       };
 
 /** Implement a package from its code, or per installation from its context. */
 export function implementPackage<const Handle extends ObjectPackage>(
     handle: Handle,
     definition:
-        | ImplementationInput<Handle>
-        | ((context: PackageContext) => ImplementationInput<Handle>),
-): PackageImplementation {
+        | PackageImplementation<Handle>
+        | ((context: PackageContext) => PackageImplementation<Handle>),
+): PackageServer {
     // serve a static definition, else build an installation's from its context
-    const read = (context: PackageContext | undefined): ImplementationInput => {
+    const read = (context: PackageContext | undefined): PackageImplementation => {
         // serve a static definition as it is
         if (typeof definition !== "function") {
             return definition;

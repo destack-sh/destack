@@ -18,7 +18,7 @@ import {
     ReleaseSource,
     SERVER_EXPORT,
 } from "@destack/object";
-import { PackageImplementation } from "@destack/object/server";
+import { PackageServer } from "@destack/object/server";
 import { Workload } from "@destack/object/workload";
 import {
     Distribution,
@@ -237,8 +237,8 @@ export class BuildCache {
     readonly #pulling = new Map<string, Promise<void>>();
     /** Resolved release versions by package and version. */
     readonly #releases = new Map<string, Promise<Digest>>();
-    /** Loaded server package implementations, cached by immutable image digest. */
-    readonly #servers = new Map<Digest, Promise<PackageImplementation | undefined>>();
+    /** Loaded package servers, cached by immutable image digest. */
+    readonly #servers = new Map<Digest, Promise<PackageServer | undefined>>();
     /** Loaded view workloads, cached by immutable image digest. */
     readonly #views = new Map<Digest, Promise<Workload | undefined>>();
     /** Protocol-to-release index of the distribution, loaded once. */
@@ -351,7 +351,7 @@ export class BuildCache {
     }
 
     /** Load the server an image's root exports into this process, absent for none. */
-    server(image: Digest): Promise<PackageImplementation | undefined> {
+    server(image: Digest): Promise<PackageServer | undefined> {
         // reuse a previously loaded server for this immutable image
         const cached = this.#servers.get(image);
         if (cached !== undefined) {
@@ -367,20 +367,17 @@ export class BuildCache {
     }
 
     /** Load and validate the server an image's root exports, absent for none. */
-    async #loadServer(image: Digest): Promise<PackageImplementation | undefined> {
+    async #loadServer(image: Digest): Promise<PackageServer | undefined> {
         // skip images without a server export
         const module = await this.#options.importModule(image, SERVER_EXPORT);
         if (module === undefined) {
             return undefined;
         }
 
-        // validate the default export is a package implementation
+        // validate the default export is a package server
         const exported = BuildCache.#default(module);
-        if (!PackageImplementation.is(exported)) {
-            throw MachineError.of(
-                "SERVER_BROKEN",
-                `image '${image}' must export a package implementation as its server`,
-            );
+        if (!PackageServer.is(exported)) {
+            throw MachineError.of("SERVER_BROKEN", `image '${image}' must export a package server`);
         }
 
         return exported;

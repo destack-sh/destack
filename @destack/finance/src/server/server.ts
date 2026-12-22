@@ -12,7 +12,7 @@ import { account, machine } from "@destack/account/object";
 import { Scope } from "@destack/sync";
 import { Billing } from "./billing.ts";
 import type { Metering } from "./metering.ts";
-import type { ImplementationInput } from "@destack/object/server";
+import type { PackageImplementation } from "@destack/object/server";
 import type { ServerContext } from "@destack/object/workload";
 import { stripeWebhook } from "../declare/webhook.ts";
 import financePackage from "../package.ts";
@@ -25,7 +25,7 @@ export function implementFinance(
     metering: Metering,
     charging: PaymentProvider | undefined,
     server: Pick<ServerContext, "resources">,
-): ImplementationInput<typeof financePackage> {
+): PackageImplementation<typeof financePackage> {
     // take the provider's verified deliveries, and refuse them without a provider
     const billing = new Billing(charging, home);
     const webhook =

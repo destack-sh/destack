@@ -60,7 +60,7 @@ import { ObjectConnectionHost, Health, Server } from "@destack/object/server";
 import objectServer, {
     implementPackage,
     ObjectStore,
-    type PackageServer,
+    type PackageSource,
 } from "@destack/object/server";
 import { PackageVersion, PackageId, PackageRelease } from "@destack/package";
 import { ResourceContext } from "@destack/resource/context";
@@ -357,7 +357,7 @@ export class Universe implements AsyncDisposable {
 
         // serve each as a builtin, from a build
         const builtins = await Promise.all(
-            implementations.map(async (implementation): Promise<PackageServer> => {
+            implementations.map(async (implementation): Promise<PackageSource> => {
                 // open the build of the newest release the distribution ships
                 const { package: builtin } = implementation;
                 const shipped = present(

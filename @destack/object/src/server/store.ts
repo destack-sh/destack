@@ -184,7 +184,7 @@ import { Settlement } from "./settlement.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Execution } from "../method/execution.ts";
 import type { Isolate } from "../hook/isolate.ts";
-import type { MountFetch, ObjectPackage, PackageServer } from "./implementation.ts";
+import type { MountFetch, ObjectPackage, PackageSource } from "./implementation.ts";
 import { rollupValue } from "../query/list.ts";
 import { ObjectFile } from "../file/file.ts";
 import { ObjectFileServer } from "../file/server.ts";
@@ -434,7 +434,7 @@ export interface PendingChain {
     readonly kind: "pending";
 }
 
-/** The options of an object store: its package servers over one database, and its call log. */
+/** The options of an object store: its package sources over one database, and its call log. */
 export type ObjectStoreOptions = Omit<
     StoreComposition,
     | "objects"
@@ -447,8 +447,8 @@ export type ObjectStoreOptions = Omit<
     | "blobs"
 > &
     CallLog & {
-        /** The package servers, the first one running the store's controllers. */
-        readonly servers: readonly PackageServer[];
+        /** The package sources, the first one running the store's controllers. */
+        readonly servers: readonly PackageSource[];
         /** The isolates of the installations whose packages run here without a workload. */
         readonly isolates?: readonly Isolate[];
         /** Open a package's release a scope runs, or a given version, absent for none. */
@@ -914,7 +914,7 @@ export class ObjectStore {
 
     /** Compile a catalog of some servers and isolates, with the established policies they leave. */
     #compile(
-        servers: readonly PackageServer[],
+        servers: readonly PackageSource[],
         isolates: readonly Isolate[],
         established: readonly Policy[],
         cause: CatalogCause,
@@ -985,7 +985,7 @@ export class ObjectStore {
 
     /** Serve other servers and isolates, keeping the handlers of the packages read before. */
     apply(
-        servers: readonly PackageServer[],
+        servers: readonly PackageSource[],
         isolates: readonly Isolate[],
     ): readonly (PackageHandler & { readonly objects: ObjectStore })[] {
         // skip recompilation when the servers and isolates are unchanged
@@ -1019,8 +1019,8 @@ export class ObjectStore {
         return this.packages;
     }
 
-    /** The package servers the store serves, in order. */
-    get servers(): readonly PackageServer[] {
+    /** The package sources the store serves, in order. */
+    get servers(): readonly PackageSource[] {
         return this.#catalog.servers;
     }
 
@@ -1554,7 +1554,7 @@ export class ObjectStore {
     }
 
     /** Read the dependency builds of a served package or isolate. */
-    static async #dependenciesOf(source: PackageServer | Isolate): Promise<readonly BuildReader[]> {
+    static async #dependenciesOf(source: PackageSource | Isolate): Promise<readonly BuildReader[]> {
         // open an isolate's, then a builtin's or an installation's
         if (!("kind" in source)) {
             return await source.server.dependencies();
@@ -1570,7 +1570,7 @@ export class ObjectStore {
     }
 
     /** Read the build a served package runs from, refusing local code, which has none. */
-    static #build(source: PackageServer | Isolate): BuildReader {
+    static #build(source: PackageSource | Isolate): BuildReader {
         // read an isolate's build, then a builtin's or an installation's
         if (!("kind" in source)) {
             return source.server.build;

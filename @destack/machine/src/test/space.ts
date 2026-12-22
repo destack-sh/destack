@@ -74,7 +74,7 @@ import {
     SERVER_EXPORT,
     SpaceMount,
 } from "@destack/object";
-import { ObjectStore, type PackageImplementation } from "@destack/object/server";
+import { ObjectStore, type PackageServer } from "@destack/object/server";
 import { BunSqliteDatabaseHost, connectBunSqlite } from "@destack/db/bun";
 import {
     Distribution,
@@ -433,7 +433,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     /** The failures the world captured, refused at disposal when untaken. */
     readonly telemetry: TestTelemetry;
     /** The servers the world's spaces run in process, loaded by builtin image. */
-    readonly servers: PackageImplementation[];
+    readonly servers: PackageServer[];
     /** The function stopping each running machine's follow of its directory, by machine. */
     readonly stops: Map<Identifier<"machine">, () => Promise<void>>;
     /** The images of the builds the world ships beside the platform, in the run's store. */
@@ -469,7 +469,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             ) => Promise<Machine>
         >;
         readonly telemetry: TestTelemetry;
-        readonly servers: PackageImplementation[];
+        readonly servers: PackageServer[];
         readonly stops: Map<Identifier<"machine">, () => Promise<void>>;
         readonly images: SpaceWorld<null>["images"];
         readonly defer: Defer;
@@ -2772,7 +2772,7 @@ export interface TestSpaceOptions {
     /** The machine hosting the space, the managed machine by default. */
     readonly machine?: TestMachine;
     /** The servers the store runs, with their packages' installations in its process. */
-    readonly servers?: readonly PackageImplementation[];
+    readonly servers?: readonly PackageServer[];
     /** The builds the machine links of its servers' packages, fixed before the space serves. */
     readonly builtins?: readonly BuildReader[];
     /** The providers the machine's volumes offer beside its database host. */
