@@ -290,6 +290,25 @@ export const duplicateColumns = defineAction({
     focus: "any",
 });
 
+/** Align the text of the selected cells' columns. */
+export const alignCells = defineAction({
+    name: "text.alignCells",
+    title: t.context("action")`Align`,
+    icon: "text-align-start",
+    category: t.context("title")`Table`,
+    input: {
+        items: items.exactOptional(),
+        align: field
+            .enum({
+                start: { title: t.context("option")`Start`, icon: "text-align-start" },
+                center: { title: t.context("option")`Center`, icon: "text-align-center" },
+                end: { title: t.context("option")`End`, icon: "text-align-end" },
+            })
+            .labeled(t.context("label")`align`),
+    },
+    focus: "any",
+});
+
 /** Clear the content of the selected cells. */
 export const clearCells = defineAction({
     name: "text.clearCells",

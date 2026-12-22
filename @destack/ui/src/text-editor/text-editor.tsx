@@ -45,6 +45,7 @@ import {
     removeRows,
     duplicateRows,
     duplicateColumns,
+    alignCells,
     clearCells,
     duplicateBlock,
     indentLine,
@@ -830,62 +831,98 @@ function tableHandlers(editor: TextEditorState): ((element: Element) => void)[] 
     // make new column identifiers from the page's randomness
     const { random } = useEnvironment();
     const column = () => Uuid.v4(random);
-    const isTable = () => editor.state.table() !== undefined;
-    const header = (edge: "row" | "column") => {
-        // flip the edge's header on the caret's table
-        const table = editor.state.table();
-        if (table !== undefined) {
-            const isHeader =
-                edge === "row" ? table.value.hasHeaderRow : table.value.hasHeaderColumn;
-            table.header(edge, !isHeader, editor.state);
-        }
+    const table = () => {
+        // read it anew as the text or the selection changes
+        editor.lines();
+        editor.selection();
+
+        return editor.state.table();
     };
+    const isTable = () => table() !== undefined;
+
+    // act on rows and columns from a cell, and on one of them where the cells span the other
+    const isCell = () => isTable() && editor.selection().kind !== "blocks";
+    const extent = () => table()?.extent(editor.state) ?? { isRows: false, isColumns: false };
+    const isRow = () => isCell() && (extent().isRows || !extent().isColumns);
+    const isColumn = () => isCell() && (extent().isColumns || !extent().isRows);
 
     return [
-        handle(addRowAbove, {
-            run: () => editor.state.table()?.addRow("before", editor.state),
+        handle(toggleHeaderRow, {
+            run: () => {
+                const { hasHeaderRow } = present(table(), "the table").value;
+                table()?.header("row", !hasHeaderRow, editor.state);
+            },
+            isOn: () => table()?.value.hasHeaderRow === true,
             isEnabled: isTable,
+        }),
+        handle(toggleHeaderColumn, {
+            run: () => {
+                const { hasHeaderColumn } = present(table(), "the table").value;
+                table()?.header("column", !hasHeaderColumn, editor.state);
+            },
+            isOn: () => table()?.value.hasHeaderColumn === true,
+            isEnabled: isTable,
+        }),
+        handle(alignCells, {
+            run: ({ values }) => table()?.align(values.align, editor.state),
+            current: () => {
+                // read the selected columns' alignments
+                const shown = table();
+                if (shown === undefined || !isCell()) {
+                    return [];
+                }
+                const { first, last } = shown.columnsSelected(editor.state);
+
+                return [
+                    ...new Set(
+                        shown.value.columns.slice(first, last + 1).map(({ align }) => align),
+                    ),
+                ];
+            },
+            isEnabled: isCell,
+        }),
+        handle(addRowAbove, {
+            run: () => table()?.addRow("before", editor.state),
+            isEnabled: isRow,
         }),
         handle(addRowBelow, {
-            run: () => editor.state.table()?.addRow("after", editor.state),
-            isEnabled: isTable,
+            run: () => table()?.addRow("after", editor.state),
+            isEnabled: isRow,
         }),
         handle(addColumnBefore, {
-            run: () => editor.state.table()?.addColumn("before", column(), editor.state),
-            isEnabled: isTable,
+            run: () => table()?.addColumn("before", column(), editor.state),
+            isEnabled: isColumn,
         }),
         handle(addColumnAfter, {
-            run: () => editor.state.table()?.addColumn("after", column(), editor.state),
-            isEnabled: isTable,
+            run: () => table()?.addColumn("after", column(), editor.state),
+            isEnabled: isColumn,
         }),
         handle(duplicateRows, {
-            run: () => editor.state.table()?.duplicateRows(editor.state),
-            isEnabled: isTable,
+            run: () => table()?.duplicateRows(editor.state),
+            isEnabled: isRow,
         }),
         handle(duplicateColumns, {
             run: () => {
                 // name each copied column anew
-                const table = editor.state.table();
-                const columns = table?.columnsSelected(editor.state);
-                const count = columns === undefined ? 0 : columns.last - columns.first + 1;
-                table?.duplicateColumns(Array.from({ length: count }, column), editor.state);
+                const shown = present(table(), "the table");
+                const { first, last } = shown.columnsSelected(editor.state);
+                const names = Array.from({ length: last - first + 1 }, column);
+                shown.duplicateColumns(names, editor.state);
             },
-            isEnabled: isTable,
+            isEnabled: isColumn,
         }),
         handle(clearCells, {
-            run: () => editor.state.table()?.clear(editor.state),
-            isEnabled: isTable,
+            run: () => table()?.clear(editor.state),
+            isEnabled: isCell,
         }),
         handle(removeRows, {
-            run: () => editor.state.table()?.removeRows(editor.state),
-            isEnabled: isTable,
+            run: () => table()?.removeRows(editor.state),
+            isEnabled: isRow,
         }),
         handle(removeColumns, {
-            run: () => editor.state.table()?.removeColumns(editor.state),
-            isEnabled: isTable,
+            run: () => table()?.removeColumns(editor.state),
+            isEnabled: isColumn,
         }),
-        handle(toggleHeaderRow, { run: () => header("row"), isEnabled: isTable }),
-        handle(toggleHeaderColumn, { run: () => header("column"), isEnabled: isTable }),
     ];
 }
 
@@ -950,14 +987,29 @@ function onColor(
     type: TextMarkType,
     editor: TextEditorState,
 ): (element: Element) => void {
+    // read the table whose selected cells it paints, undefined where it marks text
+    const painted = () => {
+        editor.lines();
+        const isCells = editor.selection().kind === "cells";
+
+        return isCells && type === TextType.background ? editor.state.table() : undefined;
+    };
+
     return handle(action, {
         isEnabled: () => editor.text.schema.marks.has(type.name),
         current: () => {
-            editor.lines();
+            const hues = painted()?.backgrounds(editor.state) ?? [
+                editor.state.markAt(type.name, editor.state.from()),
+            ];
 
-            return [editor.state.markAt(type.name, editor.state.from()) ?? "default"];
+            return [...hues].map((hue) => hue ?? "default");
         },
         preview: ({ color: picked }) => {
+            // leave cells as they are, as only text previews
+            if (painted() !== undefined) {
+                return () => undefined;
+            }
+
             // paint the text as the mark would, the default as plain text
             const hue = picked === undefined || picked === "default" ? undefined : swatches[picked];
             const isText = type === TextType.color;
@@ -970,9 +1022,8 @@ function onColor(
         run: ({ values }) => {
             // paint cells in a table, else mark the text
             const hue = values.color === "default" ? null : values.color;
-            const table = editor.state.table();
-            const isCells = editor.state.selected().kind === "cells";
-            if (type === TextType.background && isCells && table !== undefined) {
+            const table = painted();
+            if (table !== undefined) {
                 table.paint(hue, editor.state);
             } else {
                 editor.state.mark(type, hue);
@@ -986,13 +1037,9 @@ function onMark(mark: TextEditorMark, editor: TextEditorState): (element: Elemen
     return handle(mark.action, {
         isOn: () => {
             editor.lines();
-            const { anchor, head } = editor.selection();
+            editor.selection();
 
-            return editor.state.isMarked(
-                mark.type.name,
-                Math.min(anchor, head),
-                Math.max(anchor, head),
-            );
+            return editor.state.isMarkedThroughout(mark.type.name);
         },
         run: () => editor.apply(mark),
     });

@@ -371,7 +371,7 @@ export const textEditorEditTable = defineScenario({
         { pointerMove: { text: "Venue" } },
         { click: { role: "button", name: "Open column menu" } },
         {
-            click: { role: "menuitem", name: "Header column" },
+            click: { role: "menuitemcheckbox", name: "Header column" },
             then: [{ count: { css: "th[scope=row]" }, is: 3 }],
         },
         { pointerMove: { text: "Linus" } },
@@ -387,6 +387,42 @@ export const textEditorEditTable = defineScenario({
         {
             pointerUp: {},
             then: [{ texts: { css: "th[scope=row]" }, is: ["Food", "Venue", ""] }],
+        },
+    ],
+});
+
+/** Select cells of two rows, then bold and color them together from the bubble. */
+export const textEditorFormatCells = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "formatCells",
+    from: textEditorDocument,
+    parameters: {},
+    when: [
+        { pointerMove: { role: "heading", name: "Budget" } },
+        { wheel: { deltaY: 700 } },
+        { pointerMove: { text: "Venue" } },
+        { pointerDown: {} },
+        { pointerMove: { text: "4,000" } },
+        { pointerMove: { text: "1,200" } },
+        {
+            pointerUp: {},
+            then: [{ count: { css: "td[data-slot=table-cell] [data-selected]" }, is: 4 }],
+        },
+        {
+            click: { role: "button", name: "Bold" },
+            then: [
+                {
+                    texts: { css: "td :is(strong, b)" },
+                    is: ["Venue", "4,000", "Food", "1,200"],
+                },
+            ],
+        },
+        { click: { role: "button", name: "Background: Mixed" } },
+        { click: { role: "menuitemradio", name: "Green" } },
+        {
+            click: { role: "button", name: "Header column" },
+            then: [{ count: { css: "th[scope=row]" }, is: 2 }],
         },
     ],
 });

@@ -258,7 +258,9 @@ export class TextEditorState {
 
     /** Report whether the selection can get a link. */
     isLinkable(): boolean {
-        return this.state.from() !== this.state.to() && this.#bubble !== undefined;
+        const isText = this.state.selected().kind === "text";
+
+        return isText && this.state.from() !== this.state.to() && this.#bubble !== undefined;
     }
 
     /** Ask for a link in the bubble over the selection. */
@@ -595,20 +597,49 @@ export class TextEditorState {
         return { x, y, width, height };
     }
 
+    /** Measure the box around the selected cells, undefined without any. */
+    cellsBox(): AnchorBox | undefined {
+        // read each selected cell's box
+        const element = untrack(this.content);
+        const boxes = [...this.state.selectedCells()].flatMap((key) => {
+            const cell = element
+                ?.querySelector(`[data-line="${CSS.escape(key)}"]`)
+                ?.closest("td, th");
+
+            return cell === null || cell === undefined ? [] : [cell.getBoundingClientRect()];
+        });
+        if (boxes.length === 0) {
+            return undefined;
+        }
+
+        // cover them all
+        const x = Math.min(...boxes.map((box) => box.left));
+        const y = Math.min(...boxes.map((box) => box.top));
+        const right = Math.max(...boxes.map((box) => box.right));
+        const bottom = Math.max(...boxes.map((box) => box.bottom));
+
+        return { x, y, width: right - x, height: bottom - y };
+    }
+
     /** Paint the selected text in a text color or a tint without marking it, until the stop. */
     preview(colors: { readonly text: string; readonly tint: string }): () => void {
-        // cover the selection's DOM range by the preview highlight
+        // cover the selection's DOM ranges, one for each selected cell, by the preview highlight
         const element = untrack(this.content);
         const { anchor, head } = untrack(this.selection);
         if (element === undefined || anchor === head) {
             return () => undefined;
         }
-        const start = this.pointAt(element, Math.min(anchor, head));
-        const end = this.pointAt(element, Math.max(anchor, head));
-        const range = element.ownerDocument.createRange();
-        range.setStart(start.node, start.offset);
-        range.setEnd(end.node, end.offset);
-        CSS.highlights.set(PREVIEW, new Highlight(range));
+        const ranges = this.state.ranges().map(([from, to]) => {
+            // find the range's DOM points
+            const start = this.pointAt(element, from);
+            const end = this.pointAt(element, to);
+            const range = element.ownerDocument.createRange();
+            range.setStart(start.node, start.offset);
+            range.setEnd(end.node, end.offset);
+
+            return range;
+        });
+        CSS.highlights.set(PREVIEW, new Highlight(...ranges));
 
         // color it, the selection hidden meanwhile
         element.style.setProperty("--destack-preview-text", colors.text);

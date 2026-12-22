@@ -54,7 +54,7 @@ export interface ActionSelectProperties<Inputs extends ActionInputs = ActionInpu
     readonly placeholder?: string;
     /** The icon before a value without its own and before the placeholder, none by default. */
     readonly icon?: IconName | undefined;
-    /** Render the values it has, each with its icon and title by default. */
+    /** Render the values it has, several where they differ, by default as icon and title. */
     readonly children?: (chosen: readonly Choice[]) => JSX.Element;
     /** Move the focus once its menu closes, to the button without one. */
     readonly finalFocus?: (() => void) | undefined;
@@ -154,7 +154,7 @@ export function ActionSelect<Inputs extends ActionInputs>(
                         }
                     >
                         {/* Mixed */}
-                        <Match when={isMixed()}>
+                        <Match when={isMixed() && properties.children === undefined}>
                             {mark()}
                             <span {...style.attrs(styles.text)}>
                                 {locale().render(t.context("option")`Mixed`)}

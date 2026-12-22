@@ -17,6 +17,7 @@ import {
     useLocale,
     For,
 } from "@destack/view";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import { CopyButton } from "../copy-button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Input } from "../input/index.ts";
@@ -25,7 +26,16 @@ import type { AnchorBox } from "../position/index.ts";
 import { TextLinkMark } from "../text/index.ts";
 import { Toolbar, ToolbarButton, ToolbarSeparator } from "../toolbar/index.ts";
 import { ActionButton, ActionSelect } from "../action/index.ts";
-import { colorBackground, colorText, linkText, turnBlock } from "./actions.ts";
+import {
+    alignCells,
+    clearCells,
+    colorBackground,
+    colorText,
+    linkText,
+    toggleHeaderColumn,
+    toggleHeaderRow,
+    turnBlock,
+} from "./actions.ts";
 import { TextEditorSwatch } from "./color.tsx";
 import { type TextEditorState, useTextEditor } from "./state.ts";
 
@@ -106,7 +116,7 @@ export class TextEditorBubbleState {
         if (
             element === undefined ||
             (anchor === head && link === undefined) ||
-            kind !== "text" ||
+            kind === "blocks" ||
             this.#isPressing ||
             (!isFocused && !isLinking)
         ) {
@@ -117,10 +127,10 @@ export class TextEditorBubbleState {
             return;
         }
 
-        // place over the selected text, or the link
+        // place over the selected text, the link or the selected cells
         const { from, to } = link ?? { from: editor.state.from(), to: editor.state.to() };
         this.#setHref(link?.href);
-        this.#setBox(editor.box(from, to));
+        this.#setBox(kind === "cells" ? editor.cellsBox() : editor.box(from, to));
     }
 
     /** Ask for a link over a shown selection. */
@@ -380,17 +390,48 @@ export function TextEditorBubbleColors(): JSX.Element {
     );
 }
 
-/** Render the bubble's actions: turn into, the offered marks, colors and the link. */
+/** Render the table's actions on the selected cells: alignment, headers and clearing. */
+function TextEditorBubbleCells(): JSX.Element {
+    const editor = useTextEditorBubble().editor;
+
+    return (
+        <>
+            {/* Alignment, as an icon alone */}
+            <ToolbarSeparator />
+            <ActionSelect action={alignCells} finalFocus={() => editor.focus()}>
+                {([only, ...others]) => (
+                    <Show
+                        when={others.length === 0 ? only : undefined}
+                        fallback={<Icon icon="text-align-start" />}
+                    >
+                        {(choice) => <ChoiceIcon choice={choice()} />}
+                    </Show>
+                )}
+            </ActionSelect>
+            <ToolbarSeparator />
+
+            {/* Headers and clearing */}
+            <For each={[toggleHeaderRow, toggleHeaderColumn, clearCells]}>
+                {(action) => <ActionButton action={action} isIconOnly size="sm" variant="ghost" />}
+            </For>
+        </>
+    );
+}
+
+/** Render the bubble's actions: turn into, the offered marks, colors, the link, and a table's. */
 export function TextEditorBubbleActions(): JSX.Element {
-    // run each on the selected text
+    // run each on the selected text or cells
     const editor = useTextEditorBubble().editor;
     const marks = editor.text.schema.marks;
+    const isCells = () => editor.selection().kind === "cells";
 
     return (
         <>
             {/* Turn into */}
-            <ActionSelect action={turnBlock} finalFocus={() => editor.focus()} />
-            <ToolbarSeparator />
+            <Show when={!isCells()}>
+                <ActionSelect action={turnBlock} finalFocus={() => editor.focus()} />
+                <ToolbarSeparator />
+            </Show>
 
             {/* Marks */}
             <For each={editor.marks}>
@@ -410,16 +451,21 @@ export function TextEditorBubbleActions(): JSX.Element {
             <Show when={marks.has(TextType.color.name) && marks.has(TextType.background.name)}>
                 <TextEditorBubbleColors />
             </Show>
-            <Show when={marks.has(TextType.link.name)}>
+            <Show when={marks.has(TextType.link.name) && !isCells()}>
                 <ActionButton action={linkText} icon="link" isIconOnly size="sm" variant="ghost" />
+            </Show>
+
+            {/* Table */}
+            <Show when={isCells()}>
+                <TextEditorBubbleCells />
             </Show>
         </>
     );
 }
 
-/** Read the hue of a color choice, undefined for the default. */
+/** Read the hue of a color choice, undefined for the default or several. */
 function hueOf(chosen: readonly Choice[]): Hue | undefined {
-    const value = chosen[0]?.value;
+    const value = chosen.length === 1 ? chosen[0]?.value : undefined;
 
     return value === undefined || value === "default" ? undefined : Hue.parse(value);
 }

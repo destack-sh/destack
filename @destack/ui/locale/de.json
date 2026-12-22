@@ -1002,6 +1002,7 @@
                 "src/message-scroller/message-scroller.tsx",
                 "src/message/message.tsx",
                 "src/position/position.ts",
+                "src/text-editor/actions.ts",
                 "src/timeline/bar.tsx",
                 "src/timeline/marker.tsx"
             ],
@@ -1500,7 +1501,8 @@
                 "src/canvas/canvas.tsx",
                 "src/cluster/cluster.tsx",
                 "src/data-list/data-list.tsx",
-                "src/position/position.ts"
+                "src/position/position.ts",
+                "src/text-editor/actions.ts"
             ],
             "translation": "Mitte"
         },
@@ -3967,6 +3969,7 @@
                 "src/message-scroller/message-scroller.tsx",
                 "src/message/message.tsx",
                 "src/position/position.ts",
+                "src/text-editor/actions.ts",
                 "src/timeline/bar.tsx",
                 "src/timeline/marker.tsx"
             ],
@@ -6019,6 +6022,7 @@
                 "src/input-group/input-group.tsx",
                 "src/message/message.tsx",
                 "src/position/position.ts",
+                "src/text-editor/actions.ts",
                 "src/timeline/bar.tsx"
             ],
             "translation": "Ausrichtung"
@@ -6867,7 +6871,7 @@
         "3scmvnplhj806": {
             "source": "Align",
             "context": "action",
-            "locations": ["src/canvas/action.ts"],
+            "locations": ["src/canvas/action.ts", "src/text-editor/actions.ts"],
             "translation": "Ausrichten"
         },
         "3sidx0g38xopr": {
