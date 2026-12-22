@@ -59,6 +59,8 @@ type Token =
 export interface FilterOptions {
     /** The fields a filter may use, any when absent. */
     readonly fields?: ReadonlySet<string>;
+    /** The fields people named themselves, by each name in lower case, such as `cost`. */
+    readonly names?: ReadonlyMap<string, string>;
     /** The values or variables `@name` stands for, such as `@me` for the person. */
     readonly values?: Readonly<Record<string, Comparable | Placeholder>>;
     /** Convert a field's literal, such as a date for a time field, leaving it when absent. */
@@ -270,9 +272,10 @@ class FilterReader {
         if (field?.kind !== "word" || KEYWORDS.has(field.text) || field.text.startsWith("@")) {
             throw this.#refuse("expected a field", field?.start ?? this.#filter.length);
         }
-        const path = this.#path(field.text);
+        const written = this.#options.names?.get(field.text.toLowerCase()) ?? field.text;
+        const path = this.#path(written);
         const isRelational = this.#options.isRelational !== false;
-        const segments = isRelational ? field.text.split(".") : path;
+        const segments = isRelational ? written.split(".") : path;
         const [name] = segments;
 
         // refuse an empty segment or a field the caller does not take

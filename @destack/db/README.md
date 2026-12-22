@@ -311,6 +311,8 @@ A filter a person writes should list its `fields`: the columns the view shows.
 export interface FilterOptions {
     /** The fields a filter may use, any when absent. */
     readonly fields?: ReadonlySet<string>;
+    /** The fields people named themselves, by each name in lower case, such as `cost`. */
+    readonly names?: ReadonlyMap<string, string>;
     /** The values or variables `@name` stands for, such as `@me` for the person. */
     readonly values?: Readonly<Record<string, Comparable | Placeholder>>;
     /** Convert a field's literal, such as a date for a time field, leaving it when absent. */
