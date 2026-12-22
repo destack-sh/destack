@@ -85,7 +85,13 @@ export function TextCodeBlock(properties: TextBlockProperties): JSX.Element {
         tag() !== null && tag() !== DIAGRAM_LANGUAGE && language() === undefined;
 
     return (
-        <CodeBlock data-framed="" xstyle={isNew && textStyles.fading}>
+        <CodeBlock
+            data-framed=""
+            xstyle={[
+                isNew && textStyles.fading,
+                editing.isSelected(properties.block) && textStyles.selected,
+            ]}
+        >
             <CodeBlockHeader data-decoration="" contenteditable="false">
                 {/* Language picker, if the owner handles changes */}
                 <Show when={onValueChange()} fallback={<CodeBlockTitle>{title()}</CodeBlockTitle>}>

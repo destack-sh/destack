@@ -103,7 +103,7 @@ export class TextEditorBubbleState {
         this.update();
     }
 
-    /** Update the box from the selection, hiding it without text or focus. */
+    /** Update the box from the selection, hiding it over one block and without text or focus. */
     update(): void {
         // show while the text or the bubble and its menus are focused, or it asks for a link
         const editor = this.editor;
@@ -112,11 +112,13 @@ export class TextEditorBubbleState {
         const isLinking = untrack(this.isLinking);
         const active = element?.ownerDocument.activeElement ?? null;
         const link = anchor === head ? editor.state.linkAt(head) : undefined;
+        const isBlock =
+            kind === "blocks" && editor.state.lineAt(anchor) === editor.state.lineAt(head);
         const isFocused = [element, this.#content].some((each) => each?.contains(active) === true);
         if (
             element === undefined ||
             (anchor === head && link === undefined) ||
-            kind === "blocks" ||
+            isBlock ||
             this.#isPressing ||
             (!isFocused && !isLinking)
         ) {
@@ -127,10 +129,10 @@ export class TextEditorBubbleState {
             return;
         }
 
-        // place over the selected text, the link or the selected cells
+        // place over the selected text or the link, else over the selected blocks or cells
         const { from, to } = link ?? { from: editor.state.from(), to: editor.state.to() };
         this.#setHref(link?.href);
-        this.#setBox(kind === "cells" ? editor.cellsBox() : editor.box(from, to));
+        this.#setBox(kind === "text" ? editor.box(from, to) : editor.selectedBox());
     }
 
     /** Ask for a link over a shown selection. */

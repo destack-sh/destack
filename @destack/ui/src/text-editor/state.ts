@@ -597,16 +597,15 @@ export class TextEditorState {
         return { x, y, width, height };
     }
 
-    /** Measure the box around the selected cells, undefined without any. */
-    cellsBox(): AnchorBox | undefined {
-        // read each selected cell's box
+    /** Measure the box around the selected blocks or cells, undefined without any. */
+    selectedBox(): AnchorBox | undefined {
+        // read each block's box, or the box of the cell around its line
         const element = untrack(this.content);
-        const boxes = [...this.state.selectedCells()].flatMap((key) => {
-            const cell = element
-                ?.querySelector(`[data-line="${CSS.escape(key)}"]`)
-                ?.closest("td, th");
+        const boxes = [...untrack(this.selectedKeys)].flatMap((key) => {
+            const line = element?.querySelector(`[data-line="${CSS.escape(key)}"]`);
+            const shown = line?.closest("td, th") ?? line;
 
-            return cell === null || cell === undefined ? [] : [cell.getBoundingClientRect()];
+            return shown === null || shown === undefined ? [] : [shown.getBoundingClientRect()];
         });
         if (boxes.length === 0) {
             return undefined;

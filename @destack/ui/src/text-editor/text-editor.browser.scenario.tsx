@@ -190,6 +190,33 @@ export const textEditorTapAndWrite = defineScenario({
     ],
 });
 
+/** Select two lines as blocks, then make both bold from the toolbar. */
+export const textEditorFormatBlocks = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "formatBlocks",
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        { press: "A" },
+        { press: "Enter" },
+        { press: "B" },
+        {
+            press: "Escape",
+            then: [{ count: { role: "toolbar", name: "Format" }, is: 0 }],
+        },
+        {
+            press: "Shift+ArrowUp",
+            then: [{ count: { role: "toolbar", name: "Format" }, is: 1 }],
+        },
+        {
+            click: { role: "button", name: "Bold" },
+            then: [{ texts: { css: "[data-type=paragraph] strong" }, is: ["A", "B"] }],
+        },
+    ],
+});
+
 /** Correct a typed word with a keyboard that composes over it, as phone keyboards do. */
 export const textEditorCorrect = defineScenario({
     of: TextEditor,

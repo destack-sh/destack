@@ -99,6 +99,10 @@ export const textStyles = style.create({
         borderRadius: radius[2],
         backgroundImage: SELECTED,
     },
+    // a block with no text, whose selected look fills its margins too
+    unit: {
+        display: "flow-root",
+    },
 });
 
 /** A single block, or the items of one list. */
@@ -408,7 +412,10 @@ export function TextVoid(properties: {
             <div
                 {...editing.attributes(properties.block)}
                 contenteditable="false"
-                {...style.attrs(editing.isSelected(properties.block) && textStyles.selected)}
+                {...style.attrs(
+                    textStyles.unit,
+                    editing.isSelected(properties.block) && textStyles.selected,
+                )}
             >
                 {properties.children}
             </div>
