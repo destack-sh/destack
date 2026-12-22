@@ -158,6 +158,12 @@
             "locations": ["src/declare/state.ts"],
             "translation": "A app abre daqui a pouco."
         },
+        "20helcmhtz7zy": {
+            "source": "No access",
+            "context": "label",
+            "locations": ["src/page/action.ts"],
+            "translation": "Sem acesso"
+        },
         "234g2p5d7nvp3": {
             "source": "Starting",
             "context": "title",
@@ -321,6 +327,12 @@
             "source": "Reduced stops animations.",
             "locations": ["src/setting/display.ts"],
             "translation": "Reduzido para as animações."
+        },
+        "3cdsfti3wj8tm": {
+            "source": "{$name} cannot see this",
+            "context": "title",
+            "locations": ["src/page/action.ts"],
+            "translation": "{$name} não pode ver isto"
         },
         "3ch9gihenslde": {
             "source": "Keyboard",

@@ -27,6 +27,7 @@ import {
     KeyPress,
     type Localization,
     Message,
+    SOURCE_LOCALIZATION,
     type Shortcut,
     t,
 } from "@destack/locale";
@@ -58,6 +59,7 @@ import {
     Place,
     relationship,
     selected,
+    Shareable,
     StateMachine,
     type ValuesOf,
     ValueType,
@@ -82,6 +84,15 @@ import { type JsonCondition, Moment, Search } from "@destack/db";
 import { ActionRegistryContext, unmounted } from "./context.ts";
 import { ShortcutSequence } from "./sequence.ts";
 import type { MenuEntry, MenuEntryOrigin, MenuEntryState } from "./menu.ts";
+
+/** What a person reads once they name someone on an object who cannot see it. */
+const CANNOT_SEE = t.context("title")`${argument("name")} cannot see this`;
+
+/** The principals a person shares an object with by naming them on it. */
+const NAMED = [principal.user, principal.agent];
+
+/** What a person who does not read an object says beside their name. */
+const NO_ACCESS = t.context("label")`No access`;
 
 /** The roles of widgets whose keys type text, after ARIA. */
 const FIELD_ROLES: ReadonlySet<string> = new Set(["textbox", "searchbox", "combobox"]);
@@ -463,7 +474,7 @@ export interface ActionChange {
     readonly message: (which: MethodMessage) => Message;
 }
 
-/** How a change a person made ended: failed for a declared reason, or succeeded. */
+/** How a change a person made ended: failed, succeeded, or left an object unshared. */
 export type ActionResult = ActionChange &
     (
         | {
@@ -479,6 +490,15 @@ export type ActionResult = ActionChange &
               readonly run: ActionRun;
               /** The object the person goes on to, made by their own unasked creation. */
               readonly next: ObjectReference | null;
+          }
+        | {
+              readonly kind: "unshared";
+              /** The object. */
+              readonly object: ObjectReference;
+              /** The principal named on it who cannot see it. */
+              readonly subject: Subject;
+              /** Whether the person may share the object with them. */
+              readonly isSharer: boolean;
           }
     );
 
@@ -1175,7 +1195,7 @@ export class ActionRegistry {
         return others.reduce((shared, each) => shared.intersection(each), offered);
     }
 
-    /** List the people a person input takes who may read the objects an action is on. */
+    /** List the people a person input takes: who reads the object, then the space's others. */
     async #people(
         action: Action,
         input: ActionInput,
@@ -1192,15 +1212,25 @@ export class ActionRegistry {
             throw new TypeError(`input '${input.name}' of '${action.name}' writes no person field`);
         }
 
-        // ask about the first object the action is on, or the space a new one goes to
-        const [target] = this.#on(action, element);
+        // list who reads the space, for a new object
         const host = present(this.#host, `the host of ${action.name}`);
-        const found =
-            target === undefined
-                ? await host.subjects(await host.space(), "read", kinds)
-                : await host.subjects(target, reading.name, kinds);
+        const members = await host.subjects(await host.space(), "read", kinds);
+        const [target] = this.#on(action, element);
+        if (target === undefined) {
+            return await host.choices(members, localization);
+        }
 
-        return await host.choices(found, localization);
+        // list who reads the first object the action is on, then the space's others without access
+        const readers = await host.subjects(target, reading.name, kinds);
+        const keys = new Set(readers.map((reader) => ObjectReference.key(reader)));
+        const others = members.filter((member) => !keys.has(ObjectReference.key(member)));
+        const [offered, denied] = await Promise.all([
+            host.choices(readers, localization),
+            host.choices(others, localization),
+        ]);
+        const description = localization.render(NO_ACCESS);
+
+        return [...offered, ...denied.map((choice) => ({ ...choice, description }))];
     }
 
     /** List the objects under those an action is on, each titled as its type presents it. */
@@ -2527,6 +2557,11 @@ export class ActionRegistry {
                 const isEntered =
                     called.object.titledBy === undefined && !called.object.isAttachment;
 
+                // offer to share the object with a principal it set who cannot see it
+                this.#checkAccess(called, resolved.values, results).catch((error: unknown) =>
+                    globalThis.reportError(error),
+                );
+
                 // tell the person what it did, and the one object their own unasked creation made
                 const [made, ...others] = called.created(results);
                 const isOne = !isAsked && !isNested && others.length === 0 && isEntered;
@@ -2831,6 +2866,76 @@ export class ActionRegistry {
                 await environment.display.frame();
                 report();
             });
+        }
+    }
+
+    /** Offer to share an object with a principal named on it who cannot see it. */
+    async offerShare(object: ObjectReference, subject: Subject, title: string): Promise<void> {
+        // check whether the person may share the object, which its type's roles decide
+        const host = present(this.#host, "the host of the named principal");
+        const opening = new AbortController();
+        let isSharer = false;
+        try {
+            const client = await host.client(object.scope, opening.signal);
+            const type = client.$type(object);
+            const permission = type.policy.definition.grantedBy;
+            isSharer =
+                Shareable.of(type.declared) !== undefined &&
+                permission !== undefined &&
+                (await client.$check(type, object.id, permission).read());
+        } finally {
+            opening.abort();
+        }
+
+        // report the offer
+        this.#reports.at(-1)?.({
+            key: `unshared-${ObjectReference.key(object)}`,
+            message: () => ({ ...CANNOT_SEE, values: { name: title } }),
+            kind: "unshared",
+            object,
+            subject,
+            isSharer,
+        });
+    }
+
+    /** Offer to share the one object a call sets a person or agent on, where they cannot see it. */
+    async #checkAccess(
+        call: ActionCall,
+        values: JsonObject,
+        results: readonly unknown[],
+    ): Promise<void> {
+        // find the principal the call sets in a field
+        const subject = Object.entries(values).flatMap(([input, value]) => {
+            const field = call.template.fieldOf(input);
+            const isSubject = field !== undefined && call.object.fields[field]?.type === "subject";
+
+            return isSubject ? (Subject.safeParse(value).data ?? []) : [];
+        })[0];
+
+        // leave out other principals, and types nobody shares by role
+        const isNamed = NAMED.some((kind) => subject !== undefined && kind.is(subject));
+        if (subject === undefined || !isNamed || Shareable.of(call.object.declared) === undefined) {
+            return;
+        }
+
+        // find the one object the call created or changed
+        const given = call.target === undefined ? undefined : values[call.target];
+        const [object, ...others] =
+            call.target === undefined
+                ? call.created(results)
+                : (schema.array(ObjectReference).safeParse([given].flat()).data ?? []);
+        if (object === undefined || others.length > 0) {
+            return;
+        }
+
+        // offer it for one who does not read it
+        const host = present(this.#host, "the host of the named principal");
+        const kinds = NAMED.map((kind) => kind.typeReference);
+        const readers = await host.subjects(object, "read", kinds);
+        if (!readers.some((reader) => reader.id === subject.id)) {
+            const named = [Subject.object(subject)];
+            const [choice] = await host.choices(named, SOURCE_LOCALIZATION);
+            await this.offerShare(object, subject, present(choice, "the named principal").title);
         }
     }
 
