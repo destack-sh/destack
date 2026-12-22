@@ -107,8 +107,11 @@ const nestedTrait: TraitBehavior<NestedDefinition & { readonly on?: AttachmentOn
             };
         }
 
-        // refer to the owner type, or to the type itself in a tree, cascading a purge of the parent unless restricted
+        // refer to the owner type by its title, or to the type itself in a tree,
+        //  cascading a purge of the parent unless restricted
         const target = options.in === "self" ? object.type : options.in;
+        const label =
+            options.in === "self" ? PARENT : { ...options.in.declared.title, values: { count: 1 } };
         const action = { delete: options.delete === "restrict" ? "restrict" : "cascade" } as const;
 
         return {
@@ -117,8 +120,8 @@ const nestedTrait: TraitBehavior<NestedDefinition & { readonly on?: AttachmentOn
                       .reference(target, action)
                       .local()
                       .optional()
-                      .labeled(PARENT, "corner-left-up")
-                : field.reference(target, action).local().labeled(PARENT, "corner-left-up"),
+                      .labeled(label, "corner-left-up")
+                : field.reference(target, action).local().labeled(label, "corner-left-up"),
         };
     },
     columns: (options): Record<string, ColumnBuilder> =>
