@@ -1,6 +1,6 @@
 import { IconName } from "@destack/icon/name";
 import { Hue } from "@destack/style";
-import { Message } from "@destack/locale";
+import { Message, t } from "@destack/locale";
 import { ReasonDescription } from "@destack/error";
 import { schema, Version } from "@destack/schema";
 import { GrantDeclaration } from "@destack/access";
@@ -123,6 +123,30 @@ export const PACKAGE_EXPORT = "default";
 /** The subpath of a package's server code. */
 export const SERVER_EXPORT = "./server";
 
+/** A kind of app, as people browse them. */
+export const PackageCategory = schema.enum([
+    "work",
+    "writing",
+    "design",
+    "communication",
+    "development",
+    "data",
+    "life",
+]);
+/** A kind of app, as people browse them. */
+export type PackageCategory = schema.Infer<typeof PackageCategory>;
+
+/** What each kind of app is called, in the order people browse them. */
+export const PACKAGE_CATEGORIES = {
+    work: { title: t.context("option")`Work` },
+    writing: { title: t.context("option")`Writing` },
+    design: { title: t.context("option")`Design` },
+    communication: { title: t.context("option")`Communication` },
+    development: { title: t.context("option")`Development` },
+    data: { title: t.context("option")`Data` },
+    life: { title: t.context("option")`Life` },
+} as const satisfies Readonly<Record<PackageCategory, { readonly title: Message }>>;
+
 /** A declared package: its identity, the API its objects derive, its mounts and its views. */
 const packageDescription = schema.object({
     /** The package's name as people read it. */
@@ -133,6 +157,8 @@ const packageDescription = schema.object({
     icon: IconName,
     /** The hue its app's tile draws on. */
     color: Hue,
+    /** The kind of app it is, absent for a service. */
+    category: PackageCategory.exactOptional(),
     /** The oldest caller release the package serves, every release when absent. */
     since: Version.exactOptional(),
     /** The object types it serves with its code's phases, by route name. */
