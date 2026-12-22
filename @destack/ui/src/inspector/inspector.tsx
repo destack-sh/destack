@@ -56,6 +56,7 @@ import {
     ObjectCustomProperties,
     ObjectFieldLabel,
     ObjectProperties,
+    ObjectPropertiesHeader,
     ObjectPropertiesTitle,
     ObjectPropertiesValues,
     ObjectPropertyAdd,
@@ -363,10 +364,12 @@ function InspectorPropertiesValues(properties: {
 
     return (
         <ObjectProperties>
-            <ObjectPropertiesTitle>
-                {locale().render(t.context("title")`Properties`)}
+            <ObjectPropertiesHeader>
+                <ObjectPropertiesTitle>
+                    {locale().render(t.context("title")`Properties`)}
+                </ObjectPropertiesTitle>
                 <InspectorType object={type()} />
-            </ObjectPropertiesTitle>
+            </ObjectPropertiesHeader>
             {/* The type's own properties */}
             <ObjectPropertiesValues>
                 <ObjectPropertyLines object={type()} rows={rows()} />
@@ -581,10 +584,12 @@ export function InspectorActivity(properties: {
                 <ObjectReactionProvider object={object().type} ids={[object().row.id]}>
                     <ObjectProperties>
                         {/* Title, with a button to react to the object */}
-                        <ObjectPropertiesTitle>
-                            {locale().render(t.context("title")`Activity`)}
+                        <ObjectPropertiesHeader>
+                            <ObjectPropertiesTitle>
+                                {locale().render(t.context("title")`Activity`)}
+                            </ObjectPropertiesTitle>
                             <ObjectReactionButton reference={referenceOf(object())} isFirst />
-                        </ObjectPropertiesTitle>
+                        </ObjectPropertiesHeader>
                         <ObjectReactions reference={referenceOf(object())} />
                         <ObjectActivity object={object().type} row={object().row} />
                     </ObjectProperties>

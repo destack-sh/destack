@@ -156,13 +156,15 @@ const styles = style.create({
         flexDirection: "column",
         gap: space[2],
     },
-    // set an action the title has at its end, such as adding one
-    title: {
+    // set an action beside the title at the end, such as adding one
+    heading: {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
         // stay a line tall, an action in it standing over both edges
         height: "1lh",
+    },
+    title: {
         margin: 0,
         color: color.mutedForeground,
         fontWeight: weight.medium,
@@ -328,6 +330,13 @@ export function ObjectProperties(properties: ObjectPropertiesElementProperties):
             </AddedContext>
         </TitleContext>
     );
+}
+
+/** Render a group's title with what stands beside it, such as an action, apart from its name. */
+export function ObjectPropertiesHeader(
+    properties: ObjectPropertiesElementProperties<HTMLDivElement>,
+): JSX.Element {
+    return renderElement("div", "object-properties-header", properties, styles.heading);
 }
 
 /** Render the title of a group of properties, such as "Properties". */
