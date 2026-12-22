@@ -1,5 +1,5 @@
 import { principal, relation, union } from "@destack/access";
-import { Filter } from "@destack/db";
+import { Condition } from "@destack/db";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { type JsonObject, present, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
@@ -8,6 +8,7 @@ import { Mention } from "../markdown/mention.ts";
 import { defineObject } from "../object/object.ts";
 import { field } from "../field/field.ts";
 import { customizable } from "../trait/customizable.ts";
+import { Comparison } from "../filter/comparison.ts";
 import { mergeable } from "../trait/mergeable.ts";
 import { nested } from "../trait/nested.ts";
 import { orderable } from "../trait/orderable.ts";
@@ -488,19 +489,20 @@ test("filter lists by flags", async () => {
     ).toEqual([
         { title: "Ship it" },
         { assignee: { id: "user-1" } },
-        { due: day(10, 9) },
-        { OR: [{ status: "open" }, { status: "done" }] },
+        { due: { gte: day(10, 9), lt: day(10, 10) } },
+        { status: { in: ["open", "done"] } },
     ]);
 
     // read a filter's weekdays as the coming ones, today included
-    expect(
-        Filter.parse(
-            "due < @friday OR due = @tuesday OR due > @monday",
-            FlagSet.options(task, relations, context),
-        ),
-    ).toEqual({
-        OR: [{ due: { lt: day(10, 9) } }, { due: day(10, 6) }, { due: { gt: day(10, 12) } }],
-    });
+    expect(await flags.where("due < @friday OR due = @tuesday OR due > @monday", context)).toEqual([
+        {
+            OR: [
+                { due: { lt: day(10, 9) } },
+                { due: { gte: day(10, 6), lt: day(10, 7) } },
+                { due: { gte: day(10, 13) } },
+            ],
+        },
+    ]);
 });
 
 test("keep @me and named days as variables in a stored condition", async () => {
@@ -508,35 +510,41 @@ test("keep @me and named days as variables in a stored condition", async () => {
     const relations = new RelationGraph([task]);
     const flags = FlagSet.filter(task, relations);
     const context = contextOf({ names: "variable" });
-    const options = FlagSet.options(task, relations, context);
+    const tomorrow = {
+        gte: { placeholder: "now1_86400000_day" },
+        lt: { placeholder: "now1_172800000_day" },
+    };
     const mine = { assignee: { id: { placeholder: "me.id" } } };
 
     expect({
         flags: await flags.condition({ assignee: "@me", due: "@tomorrow" }, context),
-        filters: ["assignee:@me", "assignee != @me", "due < @today", "due:@today,@tomorrow"].map(
-            (filter) => Filter.parse(filter, options),
+        filters: await Promise.all(
+            ["assignee:@me", "assignee != @me", "due < @today", "due:today,@tomorrow"].map(
+                async (filter) => await flags.where(filter, context),
+            ),
         ),
     }).toEqual({
-        flags: [mine, { due: { placeholder: "now1_86400000_day" } }],
+        flags: [mine, { due: tomorrow }],
         filters: [
-            mine,
-            { assignee: { id: { ne: { placeholder: "me.id" } } } },
-            { due: { lt: { placeholder: "now1_0_day" } } },
-            {
-                due: {
-                    OR: [
-                        { eq: { placeholder: "now1_0_day" } },
-                        { eq: { placeholder: "now1_86400000_day" } },
-                    ],
+            [mine],
+            [{ assignee: { id: { OR: [{ ne: { placeholder: "me.id" } }, { isNull: true }] } } }],
+            [{ due: { lt: { placeholder: "now1_0_day" } } }],
+            [
+                {
+                    due: {
+                        OR: [{ gte: { placeholder: "now1_0_day" }, lt: tomorrow.gte }, tomorrow],
+                    },
                 },
-            },
+            ],
         ],
     });
 
     // refuse a weekday, which would stay this week's
-    expect(() => Filter.parse("due < @friday", options)).toThrow(
+    expect(await refusal(flags.where("due < @friday", context))).toEqual([
+        "BAD_REQUEST",
+        "FLAG_INVALID",
         "'due' value '@friday' is invalid: save @today, @tomorrow or a date",
-    );
+    ]);
 });
 
 test("build input from flags", async () => {
@@ -594,12 +602,16 @@ test("read relative days in the person's time zone", async () => {
     // set the clock to 23:30 UTC on 24 October 2026, the 25th in Zurich, whose offset falls from +2 to +1 that night
     const context = contextOf({ now: Date.UTC(2026, 9, 24, 23, 30), timeZone: "Europe/Zurich" });
     const relations = new RelationGraph([task]);
-    const { values } = FlagSet.options(task, relations, context);
     const flags = FlagSet.method(task, "create");
+    const days = await Promise.all(
+        ["today", "tomorrow", "sunday"].map((name) =>
+            FlagSet.filter(task, relations).where({ due: name }, context),
+        ),
+    );
 
     // start each day at Zurich's midnight, and read a day as its local date
     expect({
-        days: [values?.["today"], values?.["tomorrow"], values?.["sunday"]],
+        days: days.flat(),
         dates: [
             await flags.parse({ start: "@today" }, context),
             await flags.parse({ start: "@tomorrow" }, context),
@@ -608,9 +620,9 @@ test("read relative days in the person's time zone", async () => {
         refused: await refusal(() => flags.parse({ start: "2026-13-40" }, context)),
     }).toEqual({
         days: [
-            Date.UTC(2026, 9, 24, 22, 0),
-            Date.UTC(2026, 9, 25, 23, 0),
-            Date.UTC(2026, 9, 24, 22, 0),
+            { due: { gte: Date.UTC(2026, 9, 24, 22, 0), lt: Date.UTC(2026, 9, 25, 23, 0) } },
+            { due: { gte: Date.UTC(2026, 9, 25, 23, 0), lt: Date.UTC(2026, 9, 26, 23, 0) } },
+            { due: { gte: Date.UTC(2026, 9, 24, 22, 0), lt: Date.UTC(2026, 9, 25, 23, 0) } },
         ],
         dates: [{ start: "2026-10-25" }, { start: "2026-10-26" }, { start: "2026-11-02" }],
         refused: [
@@ -674,15 +686,15 @@ test("filter by the health of the last report", async () => {
     expect({
         usage: usages(flags).find(([name]) => name === "health"),
         condition: await flags.condition({ health: "offTrack" }, contextOf()),
-        filter: Filter.parse("health:offTrack", FlagSet.options(project, relations, contextOf())),
+        filter: await flags.where("health:off-track", contextOf()),
     }).toEqual({
         usage: ["health", "Health: onTrack, offTrack", "onTrack|offTrack|null"],
         condition: [{ health: "offTrack" }],
-        filter: { health: "offTrack" },
+        filter: [{ health: "offTrack" }],
     });
 });
 
-test("filter by a property's name", () => {
+test("filter by a property's name", async () => {
     // name two properties as people do, one with a space
     const report = defineObject({
         name: "report",
@@ -698,12 +710,13 @@ test("filter by a property's name", () => {
         "properties.p1": field.number().labeled(t`Cost`),
         "properties.p2": field.string().labeled(t`Review state`),
     };
-    const options = FlagSet.options(report, relations, contextOf(), properties);
+    const { localization } = contextOf();
+    const flags = FlagSet.fields(report, relations).adding(properties, localization);
 
     expect([
-        Filter.parse("cost > 10", options),
-        Filter.parse("review-state:open", options),
-    ]).toEqual([{ "properties.p1": { gt: 10 } }, { "properties.p2": { ilike: "%open%" } }]);
+        await flags.where("cost > 10", contextOf()),
+        await flags.where("review-state:open", contextOf()),
+    ]).toEqual([[{ "properties.p1": { gt: 10 } }], [{ "properties.p2": { ilike: "%open%" } }]]);
 });
 
 test("read short and ISO 8601 durations", async () => {
@@ -718,14 +731,14 @@ test("read short and ISO 8601 durations", async () => {
         await flags.parse({ estimate: "PT45S" }, context),
         flags.format({ estimate: 5_400_000 }, context),
         await roundTrip(flags, { estimate: 172_845_000 }, context),
-        Filter.parse("estimate > 1h", FlagSet.options(chore, relations, context)),
+        await FlagSet.filter(chore, relations).where("estimate > 1h", context),
     ]).toEqual([
         { estimate: 5_400_000 },
         { estimate: 5_400_000 },
         { estimate: 45_000 },
         ["--estimate", "1h 30m"],
         { estimate: 172_845_000 },
-        { estimate: { gt: 3_600_000 } },
+        [{ estimate: { gt: 3_600_000 } }],
     ]);
 
     // refuse text that is no duration
@@ -766,11 +779,7 @@ test("take a person by handle, @me or null", async () => {
         words: ["--owner", "@me"],
         conditions: [
             {
-                OR: [
-                    { owner: { id: "user-2" } },
-                    { owner: { id: "user-1" } },
-                    { owner: { id: { isNull: true } } },
-                ],
+                owner: { id: { OR: [{ in: ["user-2", "user-1"] }, { isNull: true }] } },
             },
         ],
     });
@@ -814,14 +823,92 @@ test("read a JSON filter with the words objects read in", async () => {
         otherwise: await errands.where({ tags: { ne: "home" } }, context),
     }).toEqual({
         value: [{ assignee: { id: "user-2" } }, { status: "done" }],
-        list: [{ OR: [{ priority: "low" }, { priority: "high" }] }],
+        list: [{ priority: { in: ["low", "high"] } }],
         none: [{ assignee: { id: { isNull: true } } }],
         day: [{ due: { gte: Date.UTC(2026, 9, 6) } }, { due: { lt: Date.UTC(2026, 9, 9) } }],
-        other: [{ OR: [{ NOT: { priority: "low" } }, { priority: { isNull: true } }] }],
+        other: [{ priority: { OR: [{ ne: "low" }, { isNull: true }] } }],
         stored: [{ assignee: { id: "user-9" } }, { OR: [{ title: "Ship" }] }],
         tagged: [tagged],
         untagged: [{ NOT: { taggings: true } }],
-        otherwise: [{ OR: [{ NOT: tagged }, { NOT: { taggings: true } }] }],
+        otherwise: [{ NOT: tagged }],
+    });
+});
+
+test("read a written filter as its JSON form", async () => {
+    // write each filter as people type it, beside its JSON
+    const context = contextOf({ option: ({ key }) => key.join(".") });
+    const flags = FlagSet.fields(task, new RelationGraph([task]));
+    const both: [string, JsonObject][] = [
+        ["Status:Done", { status: "done" }],
+        ["priority:low,HIGH", { priority: ["low", "high"] }],
+        ["due < friday", { due: { lt: "@friday" } }],
+        ["due:null", { due: null }],
+        ["assignee:@ben", { assignee: "@ben" }],
+        ["assignee != @ben", { assignee: { ne: "@ben" } }],
+        ["not assignee:@ben", { NOT: { assignee: "@ben" } }],
+        ["status:done or no:due", { OR: [{ status: "done" }, { due: null }] }],
+        ["-(status:done or no:due)", { NOT: { OR: [{ status: "done" }, { due: null }] } }],
+        ["createdAt > @today", { createdAt: { gt: "@today" } }],
+    ];
+    const read = await Promise.all(both.map(([written]) => flags.where(written, context)));
+    expect(read).toEqual(await Promise.all(both.map(([, json]) => flags.where(json, context))));
+
+    // include an object without the value in each negation
+    const other = { assignee: { id: { OR: [{ ne: "user-2" }, { isNull: true }] } } };
+    expect([read[5], read[6], read[9]]).toEqual([
+        [other],
+        [other],
+        [{ createdAt: { gte: Date.UTC(2026, 9, 7) } }],
+    ]);
+    expect(await flags.where("-no:assignee", context)).toEqual([
+        { assignee: { id: { isNotNull: true } } },
+    ]);
+
+    // read an empty filter as none
+    expect(await flags.where(" ", context)).toEqual([]);
+
+    // write "is not" as the filters people edit read it
+    const isNot = Comparison.of(task.fields.priority.valueType).find(
+        ({ name }) => name === "is-not",
+    );
+    const [low] = await flags.where("priority != low", context);
+    const comparison = low?.["priority"];
+    expect(Condition.is(comparison) && isNot?.read(comparison)).toEqual(["low"]);
+
+    // refuse a choice the field does not have
+    expect(await refusal(flags.where("priority:hihg", context))).toEqual([
+        "BAD_REQUEST",
+        "FLAG_INVALID",
+        "option 'priority' is invalid: takes 'low', 'normal', 'high'",
+    ]);
+});
+
+test("compare a time with a whole day", async () => {
+    const context = contextOf();
+    const flags = FlagSet.fields(task, new RelationGraph([task]));
+    const read = async (filter: string) => await flags.where(filter, context);
+
+    // take every time of the day, and keep an exact time as it is
+    expect({
+        on: await read("createdAt:today"),
+        by: await read("createdAt <= friday"),
+        after: await read("createdAt > 2026-10-09"),
+        between: await read("createdAt:2026-10-01..2026-10-09"),
+        other: await read("due != 2026-10-09"),
+        exact: await read("createdAt > 2026-10-09T12:00:00Z"),
+    }).toEqual({
+        on: [{ createdAt: { gte: day(10, 6), lt: day(10, 7) } }],
+        by: [{ createdAt: { lt: day(10, 10) } }],
+        after: [{ createdAt: { gte: day(10, 10) } }],
+        between: [{ createdAt: { gte: day(10, 1) } }, { createdAt: { lt: day(10, 10) } }],
+        other: [
+            {
+                due: {
+                    OR: [{ OR: [{ lt: day(10, 9) }, { gte: day(10, 10) }] }, { isNull: true }],
+                },
+            },
+        ],
+        exact: [{ createdAt: { gt: day(10, 9) + 43_200_000 } }],
     });
 });
 

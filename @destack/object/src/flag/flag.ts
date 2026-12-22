@@ -2,10 +2,10 @@ import { principal } from "@destack/access";
 import {
     Comparable,
     Condition,
+    Filter,
     type FilterOptions,
     type JsonCondition,
     Now,
-    type OpenCondition,
     Placeholder,
     TABLE,
 } from "@destack/db";
@@ -46,6 +46,18 @@ const MENTION_WORD = /(?<![\p{L}\p{N}_@])@([\p{L}\p{N}_-]+)/gu;
 
 /** The blocks whose text reads as written, with no mentions in it. */
 const LITERAL_BLOCKS: ReadonlySet<string> = new Set(["codeBlock", "mathBlock"]);
+
+/** The operator matching what another does not, objects without a value included. */
+const NEGATIONS: Readonly<Record<string, string>> = {
+    eq: "ne",
+    in: "notIn",
+    ne: "eq",
+    notIn: "in",
+    isNull: "isNotNull",
+    isNotNull: "isNull",
+    like: "notLike",
+    ilike: "notIlike",
+};
 
 /** The operators comparing with a lower or higher value. */
 const ORDERED: ReadonlySet<string> = new Set(["lt", "lte", "gt", "gte"]);
@@ -109,6 +121,14 @@ export type FlagObjects = Extract<ValueType, { readonly kind: "object" | "person
 export type FlagType =
     | Exclude<ValueType, { readonly kind: "object" }>
     | (Extract<ValueType, { readonly kind: "object" }> & { readonly isSeveral?: boolean });
+
+/** A day as the times a filter compares, the next day's start left out. */
+export interface FlagDay {
+    /** The day's start, or the variable of it. */
+    readonly start: JsonValue;
+    /** The next day's start, or the variable of it. */
+    readonly end: JsonValue;
+}
 
 /** How a flag reads in help: its line, and the value it takes. */
 export interface FlagUsage {
@@ -193,6 +213,56 @@ export class Flag {
         const isPlain = type.kind === "text" && type.form === "plain";
 
         return typeof value === "string" && !isPlain ? await this.#word(value, context) : value;
+    }
+
+    /** Read the name of a named value: `me` for a person, `friday` or `@friday` for a time. */
+    named(value: JsonValue): string | undefined {
+        // read a person's only name
+        const { kind } = this.type;
+        if (typeof value !== "string") {
+            return undefined;
+        } else if (kind === "person") {
+            return value === "@me" ? "me" : undefined;
+        }
+
+        // read a day with or without its sign
+        const name = value.toLowerCase().replace(/^@/u, "");
+        const isDay = Object.hasOwn(RELATIVE_DAYS, name) || WEEKDAYS.includes(name);
+        const isTime = kind === "time" || kind === "date";
+
+        return isTime && (isDay || NAMED_VALUE.test(value)) ? name : undefined;
+    }
+
+    /** Read the day a time's word is, absent for an exact time. */
+    day(value: JsonValue, context: FlagContext): FlagDay | undefined {
+        // skip other values, and a moment
+        const { type } = this;
+        const name = this.named(value);
+        if (type.kind !== "time" || typeof value !== "string" || name === "now") {
+            return undefined;
+        }
+
+        // keep a named day as a variable where conditions are stored
+        if (name !== undefined && context.names === "variable") {
+            const start = variableFor(this, name, context);
+            const next = present(Now.parse(start.placeholder), name).plus({ days: 1 });
+
+            return { start, end: { placeholder: next.placeholder } };
+        }
+
+        // read a date, or a named day's
+        const named = name === undefined ? undefined : namedValues(context)[name];
+        const date =
+            typeof named === "number"
+                ? TimeZone.date(context.timeZone, named)
+                : PlainDate.safeParse(value).data;
+        if (date === undefined) {
+            return undefined;
+        }
+        const at = (each: PlainDate) =>
+            TimeUnit.count(TimeZone.instant(context.timeZone, each, "00:00"), type.unit);
+
+        return { start: at(date), end: at(PlainDate.add(date, { days: 1 })) };
     }
 
     /** Read a word as the flag's value. */
@@ -403,7 +473,7 @@ export class Flag {
         if (type.kind === "choice") {
             const found = type.choices.find(
                 ({ value, title }) =>
-                    String(value) === text ||
+                    wordsOf(String(value)) === wordsOf(text) ||
                     (title !== undefined &&
                         wordsOf(context.localization.render(title)) === wordsOf(text)),
             );
@@ -440,8 +510,9 @@ export class Flag {
         }
 
         // read a time, a date and a duration, a named day included
-        const named = NAMED_VALUE.test(text) ? namedValues(context)[text.slice(1)] : undefined;
-        if (NAMED_VALUE.test(text) && named === undefined) {
+        const name = this.named(text);
+        const named = name === undefined ? undefined : namedValues(context)[name];
+        if (name !== undefined && named === undefined) {
             throw ObjectError.of(
                 "FLAG_INVALID",
                 `option '${context.option(this)}' value '${text}' is invalid: unknown`,
@@ -627,6 +698,34 @@ export class FlagSet {
         return FlagSet.of(type, [...inputs, ...attached], "each");
     }
 
+    /** Read a filter's flags, one per field it compares, those people do not see included. */
+    static fields(type: ObjectType, relations: RelationGraph): FlagSet {
+        // add each other field a word gives
+        const { flags, requirement } = FlagSet.filter(type, relations);
+        const known = new Set(flags.map(({ key }) => key.join(".")));
+        const others = fieldNames(type).flatMap((name) => {
+            // read what its words give
+            const value = relations.valueType(type, name);
+            const label = type.fields[name]?.label;
+            const isKnown = known.has(name) || value.kind === "json";
+
+            return isKnown
+                ? []
+                : [
+                      new Flag({
+                          name: Casing.kebab(name),
+                          path: [name],
+                          type: value,
+                          label,
+                          isNullable: true,
+                          isRequired: false,
+                      }),
+                  ];
+        });
+
+        return new FlagSet(type, [...flags, ...others], requirement);
+    }
+
     /** Add a flag for each property people added to the type, under its name. */
     adding(properties: Readonly<Record<string, Field>>, localization: Localization): FlagSet {
         // read each by its path in queries
@@ -674,35 +773,109 @@ export class FlagSet {
     }
 
     /**
-     * Read a list's JSON filter as its conditions, with each word in it as its flag's text.
+     * Read a filter as its conditions, written or as JSON, with each word as its flag's text.
      *
      * A value matches itself, a list any of its values, and an object of operators each of them.
+     * An object without a value differs from any value.
      */
-    async where(input: JsonObject, context: FlagContext): Promise<JsonCondition[]> {
-        // read each flag's value, and keep the rest as a condition
+    async where(input: string | JsonObject, context: FlagContext): Promise<JsonCondition[]> {
+        // read a written filter as JSON first, and an empty one as none
+        if (typeof input === "string" && input.trim() === "") {
+            return [];
+        } else if (typeof input === "string") {
+            const written = Filter.parse(input, this.#grammar(context));
+
+            return await this.where(JsonValue.object(written), context);
+        }
+
+        // read each flag's value
         let rest = input;
         const conditions: JsonCondition[] = [];
         for (const flag of this.flags) {
             const given = valueAt(input, flag.key);
-            if (given === undefined) {
-                continue;
-            }
-            rest = omit(rest, flag.key);
-
-            // compare by each operator, else match any of the values
-            const operators = objectOf(given);
-            if (operators === undefined) {
-                conditions.push(await this.#any(flag, given, context));
-            } else {
-                for (const [operator, value = null] of Object.entries(operators)) {
-                    conditions.push(await this.#compare(flag, operator, value, context));
-                }
+            if (given !== undefined) {
+                rest = omit(rest, flag.key);
+                conditions.push(...(await this.#compared(flag, given, context)));
             }
         }
 
-        return Object.keys(rest).length === 0
+        // read the filters in each combination, and keep the rest as a condition
+        const { AND: all, OR: any, NOT: not, ...others } = rest;
+        for (const each of all === undefined ? [] : filtersOf(all)) {
+            conditions.push(...(await this.where(each, context)));
+        }
+        if (any !== undefined) {
+            const read = filtersOf(any).map(async (each) => both(await this.where(each, context)));
+            conditions.push({ OR: await Promise.all(read) });
+        }
+        if (not !== undefined) {
+            conditions.push(await this.#not(JsonValue.object(not), context));
+        }
+
+        return Object.keys(others).length === 0
             ? conditions
-            : [...conditions, Condition.json(Condition.schema.parse(rest))];
+            : [...conditions, Condition.json(Condition.schema.parse(others))];
+    }
+
+    /** Read a filter's negation, which an object without the value it compares meets too. */
+    async #not(input: JsonObject, context: FlagContext): Promise<JsonCondition> {
+        // negate each entry, any of which may fail
+        const { AND: all, OR: any, NOT: not, ...others } = input;
+        let rest: JsonObject = others;
+        const negated: Promise<JsonCondition>[] = [];
+        for (const flag of this.flags) {
+            const given = valueAt(input, flag.key);
+            if (given !== undefined) {
+                rest = omit(rest, flag.key);
+                const operators = Object.entries(objectOf(given) ?? { eq: given });
+                negated.push(
+                    ...operators.map(([operator, value = null]) =>
+                        this.#compare(flag, NEGATIONS[operator] ?? operator, value, context).then(
+                            (read) =>
+                                NEGATIONS[operator] === undefined
+                                    ? { OR: [{ NOT: read }, this.#match(flag, [null])] }
+                                    : read,
+                        ),
+                    ),
+                );
+            }
+        }
+
+        // negate the filters in each combination
+        const inverse = (each: JsonObject) => this.#not(each, context);
+        negated.push(...(all === undefined ? [] : filtersOf(all).map(inverse)));
+        if (any !== undefined) {
+            negated.push(Promise.all(filtersOf(any).map(inverse)).then(both));
+        }
+        if (not !== undefined) {
+            negated.push(this.where(JsonValue.object(not), context).then(both));
+        }
+
+        // negate the rest as a condition
+        if (Object.keys(rest).length > 0) {
+            const condition = Condition.json(Condition.schema.parse(rest));
+            negated.push(Promise.resolve({ NOT: condition }));
+        }
+        const read = await Promise.all(negated);
+        const [only] = read;
+
+        return read.length === 1 && only !== undefined ? only : { OR: read };
+    }
+
+    /** Compare a flag's field by each operator given, else match any of the values. */
+    async #compared(flag: Flag, given: JsonValue, context: FlagContext): Promise<JsonCondition[]> {
+        // match any of the values
+        const operators = objectOf(given);
+        if (operators === undefined) {
+            return [await this.#any(flag, given, context)];
+        }
+
+        // meet every operator
+        return await Promise.all(
+            Object.entries(operators).map(([operator, value = null]) =>
+                this.#compare(flag, operator, value, context),
+            ),
+        );
     }
 
     /** Write a call's input as the flags' words, each flag of a given value once. */
@@ -758,40 +931,17 @@ export class FlagSet {
                 continue;
             }
             const texts = typeof given === "boolean" ? [String(given)] : given.split(",");
-            const read = await Promise.all(
-                texts.map(async (text) =>
-                    context.names === "variable" && NAMED_VALUE.test(text)
-                        ? variableCondition(flag, text.slice(1), context)
-                        : this.#match(flag, await this.#value(flag, text, context)),
-                ),
-            );
-            const [only] = read;
-            conditions.push(read.length === 1 && only !== undefined ? only : { OR: read });
+            const values = texts.map((text) => (text === "null" ? null : text));
+            conditions.push(await this.#any(flag, values, context));
         }
 
         return conditions;
     }
 
-    /**
-     * Read how filters read the type's fields, and their values where a context reads them.
-     *
-     * `@me` is the person, days are their local midnight, and dates apply to time and date fields.
-     * A property is a field by the name people gave it, with hyphens for its spaces.
-     */
-    static options(
-        type: ObjectType,
-        relations: RelationGraph,
-        context?: FlagContext,
-        properties: Readonly<Record<string, Field>> = {},
-    ): FilterOptions {
-        // read the fields' kinds, which writing a filter takes alone
-        const fields: FilterOptions = {
-            fields: new Set([...type.table[TABLE].fields, ...Object.keys(type.rollups)]),
-            maps: new Set(
-                Object.entries(type.fields).flatMap(([name, field]) =>
-                    field.type === "json" ? [name] : [],
-                ),
-            ),
+    /** Read how filters read and write the type's fields. */
+    static options(type: ObjectType, relations: RelationGraph): FilterOptions {
+        return {
+            ...FlagSet.#columns(type),
             references: new Set(
                 Object.entries(type.fields).flatMap(([name, field]) =>
                     field.reference === "object" ||
@@ -800,55 +950,54 @@ export class FlagSet {
                         : [],
                 ),
             ),
-            texts: new Set([
-                ...Object.keys(type.fields).filter((name) => {
+            texts: new Set(
+                Object.keys(type.fields).filter((name) => {
                     const valueType = relations.valueType(type, name);
 
                     return valueType.kind === "text" && valueType.form !== "identifier";
                 }),
-                ...Object.keys(properties).filter(
-                    (path) => properties[path]?.valueType.kind === "text",
-                ),
-            ]),
+            ),
+        };
+    }
+
+    /** Read the fields a type's filters compare, and whether they search. */
+    static #columns(type: ObjectType): FilterOptions {
+        return {
+            fields: new Set(fieldNames(type)),
+            maps: new Set(
+                Object.keys(type.fields).filter((name) => type.fields[name]?.type === "json"),
+            ),
             isSearched: type.definition.searchable !== undefined,
         };
+    }
 
-        // read the named values and the literals where the command runs
-        return context === undefined
-            ? fields
-            : {
-                  ...fields,
-                  names: namesOf(type, properties, context.localization),
-                  values:
-                      context.names === "variable" ? namedVariables(context) : namedValues(context),
-                  convert: (path, literal) => {
-                      // leave the value of a related object's field, a person's key by its identifier
-                      const name = nth(path, 0);
-                      const field = type.fields[name];
-                      const added = properties[name];
-                      if (added !== undefined) {
-                          return literal instanceof Placeholder
-                              ? variableOf(added.valueType, name, literal)
-                              : literalOf(added.valueType, path, literal, context);
-                      } else if (field === undefined || path.length > 1) {
-                          const isKey =
-                              field !== undefined &&
-                              typeof literal === "string" &&
-                              literal.startsWith("[");
+    /** Read the aliases a written filter takes for each flag, in lower case with hyphens. */
+    aliases(localization: Localization): ReadonlyMap<string, readonly string[]> {
+        // read each field by its own name first, then as an option and by its label
+        const { flags } = this;
+        const names = [
+            ...flags.map(({ key }) => [key.join("."), key] as const),
+            ...flags.map(({ name, key }) => [name, key] as const),
+            ...flags.flatMap(({ label, key }) =>
+                label === undefined ? [] : [[localization.render(label), key] as const],
+            ),
+        ].map(([name, key]) => [name.toLowerCase().replaceAll(/\s+/gu, "-"), key] as const);
 
-                          return isKey && relations.valueType(type, name).kind === "person"
-                              ? Subject.read(literal).id
-                              : literal;
-                      }
+        return new Map(names.toReversed());
+    }
 
-                      // read a variable in the field's units, and another value by its type
-                      const valueType = relations.valueType(type, name);
-
-                      return literal instanceof Placeholder
-                          ? variableOf(valueType, name, literal)
-                          : literalOf(valueType, path, literal, context);
-                  },
-              };
+    /** Read how a written filter reads these flags' fields, leaving each word to its flag. */
+    #grammar({ localization }: FlagContext): FilterOptions {
+        return {
+            ...FlagSet.#columns(this.type),
+            aliases: this.aliases(localization),
+            texts: new Set(
+                this.flags.flatMap(({ type: value, key }) =>
+                    value.kind === "text" && value.form !== "identifier" ? [key.join(".")] : [],
+                ),
+            ),
+            isNamed: true,
+        };
     }
 
     /**
@@ -888,21 +1037,36 @@ export class FlagSet {
         return isUpdating ? [{ method, input: rest }, ...written] : written;
     }
 
-    /** Match a flag's field with any of some values, each word read as the flag's text. */
-    async #any(flag: Flag, given: JsonValue, context: FlagContext): Promise<JsonCondition> {
+    /** Match a flag's field with any or none of some values, each word read as the flag's text. */
+    async #any(
+        flag: Flag,
+        given: JsonValue,
+        context: FlagContext,
+        isNot = false,
+    ): Promise<JsonCondition> {
         // read each value, a list of objects taking one
         const values: readonly JsonValue[] = [given].flat();
-        const matches = await Promise.all(
+        const read = await Promise.all(
             values.map(async (value) => {
-                const read = value === null ? null : await flag.read(value, context);
-                const objects: readonly JsonValue[] = [read].flat();
+                // match any time of a day
+                const day = flag.day(value, context);
+                if (day !== undefined) {
+                    return { gte: day.start, lt: day.end };
+                }
 
-                return this.#match(flag, objects[0] ?? null);
+                // keep a named value as a variable where conditions are stored
+                const name = context.names === "variable" ? flag.named(value) : undefined;
+                if (name !== undefined) {
+                    return variableFor(flag, name, context);
+                }
+                const word = value === null ? null : await flag.read(value, context);
+                const objects: readonly JsonValue[] = [word].flat();
+
+                return objects[0] ?? null;
             }),
         );
-        const [only] = matches;
 
-        return matches.length === 1 && only !== undefined ? only : { OR: matches };
+        return this.#match(flag, read, isNot);
     }
 
     /** Compare a flag's field by an operator, where an object without a value differs from any. */
@@ -912,46 +1076,61 @@ export class FlagSet {
         value: JsonValue,
         context: FlagContext,
     ): Promise<JsonCondition> {
-        // match a value or none
+        // match any value, none, or an object with or without one
         if (operator === "eq" || operator === "in") {
             return await this.#any(flag, value, context);
-        } else if (operator === "isNull") {
-            return this.#match(flag, null);
+        } else if (operator === "ne" || operator === "notIn") {
+            return await this.#any(flag, value, context, true);
+        } else if (operator === "isNull" || operator === "isNotNull") {
+            return this.#match(flag, [null], operator === "isNotNull");
         }
-        // match any other value, or none
-        else if (operator === "ne" || operator === "notIn") {
-            const matched = await this.#any(flag, value, context);
-
-            return { OR: [{ NOT: matched }, this.#match(flag, null)] };
-        } else if (operator === "isNotNull") {
-            return { NOT: this.#match(flag, null) };
+        // find text a field does not have, a missing one included
+        else if (operator === "notIlike" || operator === "notLike") {
+            return conditionOf(flag, { OR: [{ [operator]: value }, { isNull: true }] });
         }
 
-        // compare with an ordered value's word, and keep any other operator as given
+        // compare with a day from its start or its end
+        const field = flag.path.join(".");
         const isOrdered = ORDERED.has(operator);
-        const operand = isOrdered ? await flag.read(value, context) : value;
+        const day = isOrdered ? flag.day(value, context) : undefined;
+        if (day !== undefined) {
+            const isFromStart = operator === "lt" || operator === "gte";
+            const bound = isFromStart ? day.start : day.end;
+            const side = operator === "lt" || operator === "lte" ? "lt" : "gte";
 
-        return Condition.json(
-            Condition.schema.parse({ [flag.path.join(".")]: { [operator]: operand } }),
-        );
+            return Condition.json(Condition.schema.parse({ [field]: { [side]: bound } }));
+        }
+
+        // compare with another ordered value's word, and keep any other operator as given
+        const name = isOrdered && context.names === "variable" ? flag.named(value) : undefined;
+        const word = isOrdered ? await flag.read(value, context) : value;
+        const operand = name === undefined ? word : variableFor(flag, name, context);
+
+        return Condition.json(Condition.schema.parse({ [field]: { [operator]: operand } }));
     }
 
-    /** Match a flag's field with a value, an attached object through its reference. */
-    #match(flag: Flag, value: JsonValue): JsonCondition {
-        // find the attachment it matches through
+    /** Match a flag's field with any or none of some values, an attached object by reference. */
+    #match(flag: Flag, values: readonly JsonValue[], isNot = false): JsonCondition {
+        // match a field's own value
         const field = flag.path.join(".");
         const attached = this.type.attachedReferences.find(
             ({ attachment }) => attachment.object.plural === field,
         );
-
-        // match an object without any attached one for null
-        if (attached !== undefined && value === null) {
-            return { NOT: { [field]: true } };
+        if (attached === undefined) {
+            return conditionOf(flag, comparisonOf(flag, values, isNot));
         }
 
-        return attached === undefined
-            ? conditionOf(flag, value)
-            : { [field]: conditionOf(flag.with({ path: [attached.field] }), value) };
+        // match any attached object, or an object without one for null
+        const reference = flag.with({ path: [attached.field] });
+        const matches = values.map((value) =>
+            value === null
+                ? { NOT: { [field]: true } }
+                : { [field]: conditionOf(reference, comparisonOf(reference, [value], false)) },
+        );
+        const [only] = matches;
+        const matched = matches.length === 1 && only !== undefined ? only : { OR: matches };
+
+        return isNot ? { NOT: matched } : matched;
     }
 
     /** Report whether an input is one of the type's text fields. */
@@ -969,27 +1148,23 @@ export class FlagSet {
             this.requirement,
         );
     }
-
-    /** Read a flag's text as a filter value, null as none for any flag. */
-    async #value(flag: Flag, text: string, context: FlagContext): Promise<JsonValue> {
-        return text === "null" ? null : await flag.parse(text, context);
-    }
 }
 
-/** List the names people gave properties by the field each reads, a type's own field first. */
-function namesOf(
-    type: ObjectType,
-    properties: Readonly<Record<string, Field>>,
-    localization: Localization,
-): ReadonlyMap<string, string> {
-    // write each name in lower case, with hyphens for its spaces
-    const names = Object.entries(properties).map(([path, { label }]) => {
-        const name = localization.render(present(label, "a property's name")).toLowerCase();
+/** List the fields a filter compares: the columns and the rollups. */
+function fieldNames(type: ObjectType): readonly string[] {
+    return [...type.table[TABLE].fields, ...Object.keys(type.rollups)];
+}
 
-        return [name.replaceAll(/\s+/gu, "-"), path] as const;
-    });
+/** Read the filters a combination joins. */
+function filtersOf(value: JsonValue): readonly JsonObject[] {
+    return [value].flat().map((each: JsonValue) => JsonValue.object(each));
+}
 
-    return new Map(names.filter(([name]) => type.fields[name] === undefined));
+/** Join conditions that must all match, one as it is. */
+function both(conditions: readonly JsonCondition[]): JsonCondition {
+    const [only] = conditions;
+
+    return conditions.length === 1 && only !== undefined ? only : { AND: [...conditions] };
 }
 
 /** Read the fields people see: the properties, the presentation's fields and the key. */
@@ -1112,17 +1287,59 @@ function objectOf(value: JsonValue | undefined): JsonObject | undefined {
     return value !== undefined && JsonValue.isObject(value) ? value : undefined;
 }
 
-/** Read the condition of one flag value: a person's or an object's by its identifier. */
-function conditionOf(flag: Flag, value: JsonValue): JsonCondition {
-    // compare a person and an object by its identifier, null as none
-    const field = flag.path.join(".");
-    if (flag.type.kind === "person" || flag.type.kind === "object") {
-        return {
-            [field]: { id: value === null ? { isNull: true } : ObjectReference.parse(value).id },
-        };
+/** Read the condition of a flag's comparison, a person's and an object's on its identifier. */
+function conditionOf(flag: Flag, comparison: JsonValue): JsonCondition {
+    const isReference = flag.type.kind === "person" || flag.type.kind === "object";
+    const compared = isReference ? { id: comparison } : comparison;
+
+    return Condition.json(Condition.schema.parse({ [flag.path.join(".")]: compared }));
+}
+
+/** Read a value that is a day's range, absent for any other. */
+function dayOf(value: JsonValue): { readonly gte: JsonValue; readonly lt: JsonValue } | undefined {
+    const { gte, lt } = objectOf(value) ?? {};
+
+    return gte === undefined || lt === undefined ? undefined : { gte, lt };
+}
+
+/** Write the comparison with any or none of some values, as the filters people edit write it. */
+function comparisonOf(flag: Flag, values: readonly JsonValue[], isNot: boolean): JsonValue {
+    // compare a person and an object by its identifier, and a variable or a day as it is
+    const isReference = flag.type.kind === "person" || flag.type.kind === "object";
+    const given = values
+        .filter((value) => value !== null)
+        .map((value) =>
+            isReference && objectOf(value)?.["placeholder"] === undefined
+                ? ObjectReference.parse(value).id
+                : value,
+        );
+    const isMissing = given.length < values.length;
+    const [first] = given;
+    if (first === undefined) {
+        return isNot ? { isNotNull: true } : { isNull: true };
     }
 
-    return { [field]: value === null ? { isNull: true } : Comparable.parse(value) };
+    // compare with one value or a list, each variable and day by itself
+    const isList = given.length > 1 && given.every((value) => objectOf(value) === undefined);
+    if (isNot) {
+        const differing = given.map((value) => {
+            const day = dayOf(value);
+
+            return day === undefined ? { ne: value } : { OR: [{ lt: day.gte }, { gte: day.lt }] };
+        });
+        const [one] = differing;
+        const each = differing.length === 1 && one !== undefined ? one : { AND: differing };
+        const other = isList ? { notIn: given } : each;
+
+        return isMissing ? other : { OR: [other, { isNull: true }] };
+    }
+    const matching = [
+        ...(isList ? [{ in: given }] : given.map((value) => dayOf(value) ?? { eq: value })),
+        ...(isMissing ? [{ isNull: true }] : []),
+    ];
+    const [only] = matching;
+
+    return matching.length > 1 || only === undefined ? { OR: matching } : isList ? only : first;
 }
 
 /** Read the values `@name` stands for: the person, now and nearby days. */
@@ -1184,10 +1401,13 @@ function variableOf(type: ValueType, name: string, variable: Placeholder): Place
     return variable;
 }
 
-/** Read the condition of a flag given `@name`, as a variable each reader fills. */
-function variableCondition(flag: Flag, name: string, context: FlagContext): JsonCondition {
+/** Read the variable a flag's `@name` is, in the flag's units. */
+function variableFor(
+    flag: Flag,
+    name: string,
+    context: FlagContext,
+): { readonly placeholder: string } {
     // find the variable
-    const field = flag.path.join(".");
     const found = namedVariables(context)[name];
     if (found === undefined) {
         throw ObjectError.of(
@@ -1195,14 +1415,9 @@ function variableCondition(flag: Flag, name: string, context: FlagContext): Json
             `option '${context.option(flag)}' value '@${name}' is invalid: unknown`,
         );
     }
+    const { placeholder } = variableOf(flag.type, flag.path.join("."), found);
 
-    // compare a person by its identifier
-    const variable = variableOf(flag.type, field, found);
-    const condition: OpenCondition = {
-        [field]: flag.type.kind === "person" ? { id: variable } : variable,
-    };
-
-    return Condition.json(condition);
+    return { placeholder };
 }
 
 /** Convert a literal for a value's type: an instant, a date, a duration, or a person's key. */
@@ -1319,7 +1534,7 @@ function assign(input: JsonObject, path: readonly string[], value: JsonValue): J
     return { ...input, [head]: assign(inner, rest, value) };
 }
 
-/** Read a text as lowercase words with single spaces between them. */
+/** Read a text in lower case without the marks between its words, such as `offtrack`. */
 function wordsOf(text: string): string {
-    return text.toLowerCase().replaceAll(/[-_\s]+/gu, " ");
+    return text.toLowerCase().replaceAll(/[-_\s]+/gu, "");
 }
