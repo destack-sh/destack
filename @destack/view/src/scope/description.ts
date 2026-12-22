@@ -1,3 +1,4 @@
+import { nth } from "@destack/schema";
 import type { ObjectType } from "@destack/object";
 import type { ObjectStoreDescription } from "@destack/object/client";
 import type { ObjectTypeReference } from "@destack/sync";
@@ -18,17 +19,24 @@ export function useObjectType(
     reference: Accessor<ObjectTypeReference>,
     scope: Accessor<string>,
 ): Accessor<ObjectType> {
+    const types = useObjectTypes(() => [reference()], scope);
+
+    return () => nth(types(), 0);
+}
+
+/** Read object types by reference, in order, as the replica of a scope declares them. */
+export function useObjectTypes(
+    references: Accessor<readonly ObjectTypeReference[]>,
+    scope: Accessor<string>,
+): Accessor<readonly ObjectType[]> {
     const mounted = useMount();
 
-    // box the type, which a memo would call as a function
-    const declared = createMemo(async () => {
-        // declare it at the scope's replica
-        const type = reference();
+    return createMemo(async () => {
+        // declare them at the scope's replica
+        const types = references();
         const mount = mounted();
-        const replica = await openTypes(mount, scope(), [type], mount.signal);
+        const replica = await openTypes(mount, scope(), types, mount.signal);
 
-        return { type: replica.$type(type) };
+        return types.map((type) => replica.$type(type));
     });
-
-    return () => declared().type;
 }
