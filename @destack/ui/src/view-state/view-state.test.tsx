@@ -1,6 +1,6 @@
 import { Failure } from "@destack/error";
 import { ObjectError } from "@destack/object";
-import { expect, test } from "@destack/test";
+import { expect, test, vi } from "@destack/test";
 import { ViewMountContext } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
 import { framedMount, render, testBrowser } from "@destack/view/test";
@@ -66,6 +66,26 @@ test("retry a passing failure on try again", () => {
     container.querySelector("button")?.click();
 
     expect(retries).toEqual([0]);
+});
+
+test("load the page again for a failed device", () => {
+    // press try again on the failure of the page's device
+    const browser = testBrowser();
+    const reloaded = vi.spyOn(browser.navigation, "reload").mockImplementation(() => undefined);
+    const retries: number[] = [];
+    const failure = Failure.of(
+        ObjectError.of(
+            "DATABASE_UNAVAILABLE",
+            "database 'notes' is unavailable: its worker failed",
+        ),
+    );
+    const { container } = render(
+        () => <ViewErrored failure={failure} retry={() => retries.push(retries.length)} />,
+        { environment: browser },
+    );
+    container.querySelector("button")?.click();
+
+    expect([reloaded.mock.calls.length, retries]).toEqual([1, []]);
 });
 
 test("request what the person lifts on continue", () => {

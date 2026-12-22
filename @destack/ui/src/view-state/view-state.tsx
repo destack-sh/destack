@@ -93,10 +93,19 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
         }
     };
 
+    // draw again, or load the page again once its device failed, which a page starts once
+    const retry = () => {
+        if (properties.failure.reason === "DATABASE_UNAVAILABLE") {
+            navigation.reload();
+        } else {
+            properties.retry();
+        }
+    };
+
     // sign in again on the page, else load it again
     const signIn = () => {
         if (!consent()) {
-            environment.navigation.reload();
+            navigation.reload();
         }
     };
 
@@ -148,7 +157,7 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
                         )}
                     </Button>
                 ) : shown() !== "starting" && Failure.isTransient(properties.failure) ? (
-                    <Button variant="outline" onClick={() => properties.retry()}>
+                    <Button variant="outline" onClick={retry}>
                         {locale().render(t.context("action")`Try again`)}
                     </Button>
                 ) : undefined}
