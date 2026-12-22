@@ -403,19 +403,32 @@ export class DiscoveryType {
 
     /** Build the command that lists its rows, an identifier or a key leading to one object. */
     list(): CommandBody {
-        // lead every value to an object where people cannot search
-        const command = { ...this.command(), ...listCommand(this) };
-        const { target } = command;
-        if (target === undefined || this.type.definition.searchable === undefined) {
-            return command;
-        }
+        // combine the object and list commands without evaluating lazy getters upfront
+        const object = this.command();
+        const list = listCommand(this);
+        const { target } = object;
+        const searchableTarget =
+            target === undefined || this.type.definition.searchable === undefined
+                ? target
+                : {
+                      ...target,
+                      isValue: (word: string) =>
+                          target.isValue?.(word) !== false &&
+                          (word.startsWith("@") || this.type.addressSchema.safeParse(word).success),
+                  };
 
-        // leave other words to the search, a title or a key in another case included
-        const isAddress = (word: string) =>
-            word.startsWith("@") || this.type.addressSchema.safeParse(word).success;
-        const isValue = (word: string) => target.isValue?.(word) !== false && isAddress(word);
-
-        return { ...command, target: { ...target, isValue } };
+        return {
+            get commands() {
+                return object.commands ?? {};
+            },
+            ...(searchableTarget === undefined ? {} : { target: searchableTarget }),
+            ...(list.isJson === undefined ? {} : { isJson: list.isJson }),
+            ...(list.rest === undefined ? {} : { rest: list.rest }),
+            get options() {
+                return list.options ?? {};
+            },
+            ...(list.run === undefined ? {} : { run: list.run }),
+        };
     }
 
     /** Find the name of the type's method of a method kind, refusing a type without one. */
@@ -1131,31 +1144,37 @@ function arrangedLayout(
 
 /** Build the commands of a noun's objects: create, and per object get, methods and actions. */
 function objectCommand(noun: DiscoveryType): CommandBody {
-    // call the methods of the scope without an object, such as the noun's create
-    const methods = Object.entries(noun.type.methods).filter(
-        ([, method]) =>
-            Method.isRouted(method) &&
-            !NOUN_KINDS.has(method.kind) &&
-            !EDITOR_KINDS.has(method.kind),
-    );
-    const creates = methods.filter(([, method]) => method.target === "scope");
+    let builtCommands: Readonly<Record<string, Command>> | undefined;
+    const scopeCommands = (): Readonly<Record<string, Command>> => {
+        if (builtCommands !== undefined) {
+            return builtCommands;
+        }
 
-    // split the actions by whether they call on an object or on the scope
-    const onObject = noun.actions.filter(({ call }) => call?.target !== undefined);
-    const onScope = noun.actions.filter(
-        ({ call }) => call !== undefined && call.target === undefined,
-    );
+        // call the methods of the scope without an object, such as the noun's create
+        const methods = Object.entries(noun.type.methods).filter(
+            ([, method]) =>
+                Method.isRouted(method) &&
+                !NOUN_KINDS.has(method.kind) &&
+                !EDITOR_KINDS.has(method.kind),
+        );
+        const creates = methods.filter(([, method]) => method.target === "scope");
 
-    // call the type's create method by the word new too, unless a method or an action has the word
-    const created = creates.find(([, method]) => method.kind === "create");
-    const isTaken =
-        creates.some(([name]) => name === NEW) || onScope.some((action) => action.verb === NEW);
-    const added: [string, Command][] =
-        created === undefined || isTaken ? [] : [[NEW, methodCommand(noun, created[0], undefined)]];
-    const called = methods.filter(([, method]) => method.target !== "scope");
+        // split the actions by whether they call on an object or on the scope
+        const onScope = noun.actions.filter(
+            ({ call }) => call !== undefined && call.target === undefined,
+        );
 
-    return {
-        commands: Object.fromEntries([
+        // call the type's create method by the word new too, unless a method or an action has the word
+        const created = creates.find(([, method]) => method.kind === "create");
+        const isTaken =
+            creates.some(([name]) => name === NEW) || onScope.some((action) => action.verb === NEW);
+        const added: [string, Command][] =
+            created === undefined || isTaken
+                ? []
+                : [[NEW, methodCommand(noun, created[0], undefined)]];
+
+        // build scope commands on first read so listing skips constructing create/action commands
+        builtCommands = Object.fromEntries([
             // list a method named create under the word new alone, taking both words
             ...creates.map(([name]): [string, Command] => [
                 Casing.kebab(name),
@@ -1169,7 +1188,15 @@ function objectCommand(noun: DiscoveryType): CommandBody {
                 action.verb,
                 actionCommand(noun, action, undefined),
             ]),
-        ]),
+        ]);
+
+        return builtCommands;
+    };
+
+    return {
+        get commands() {
+            return scopeCommands();
+        },
         // call the methods and actions of one object, getting it without either
         target: {
             name: "id",
@@ -1188,6 +1215,15 @@ function objectCommand(noun: DiscoveryType): CommandBody {
                 return rows.map((row) => schema.string().parse(row["id"]));
             },
             command: (id) => {
+                // select per-object routed methods and actions when a target id is addressed
+                const called = Object.entries(noun.type.methods).filter(
+                    ([, method]) =>
+                        Method.isRouted(method) &&
+                        !NOUN_KINDS.has(method.kind) &&
+                        !EDITOR_KINDS.has(method.kind) &&
+                        method.target !== "scope",
+                );
+                const onObject = noun.actions.filter(({ call }) => call?.target !== undefined);
                 // call the object's own methods and actions
                 const own: [string, Command][] = [
                     [CAN, canCommand(noun, id)],

@@ -356,9 +356,9 @@ export class CommandTree {
     /** Report whether a command has subcommands: named ones, loaded ones or its target's. */
     static hasSubcommands(command: Command): boolean {
         return (
-            command.commands !== undefined ||
+            command.target !== undefined ||
             command.resolve !== undefined ||
-            command.target !== undefined
+            command.commands !== undefined
         );
     }
 
