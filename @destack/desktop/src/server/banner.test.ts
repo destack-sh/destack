@@ -94,7 +94,12 @@ function stored(occurred: Banner["notice"]): Notice {
             scope: HOME,
             id: "user-019f5530-8000-7000-8000-000000000010",
         },
-        appId: PACKAGE,
+        host: {
+            packageId: PACKAGE,
+            type: "document",
+            scope: HOME,
+            id: occurred.id.replace("notice-", "document-"),
+        },
         packageId: PACKAGE,
         name: "mention",
         revisionId: schema
