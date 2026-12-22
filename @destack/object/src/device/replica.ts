@@ -117,7 +117,7 @@ import { Shape, QUERY_TTL } from "../replica/shape.ts";
 import { implementPackage, type PackageServer } from "../server/implementation.ts";
 import { Package } from "../declare/package.ts";
 import type { ClientInspection } from "../client/inspection.ts";
-import type { MemberItem, UnionEntry, UnionOptions } from "../client/union.ts";
+import type { MemberItem, QuerySource, UnionEntry, UnionOptions } from "../client/union.ts";
 import type { MutationContext, Writer } from "../client/submission.ts";
 import { type Hit, SearchOptions, SearchRequest, type SearchResult } from "../client/search.ts";
 import { SearchProjector } from "../search/projector.ts";
@@ -1715,9 +1715,10 @@ export class DeviceReplica<
     #followRows(
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
+        source: QuerySource = "home",
     ): Subscription<readonly Item[]> & { readonly query: sync.Query } {
         // follow the query, tracing how long the replica takes to have it
-        const followed = this.#follow(object, query);
+        const followed = this.#follow(object, query, source);
         const { compiled, named } = followed;
         this.#traceReady(object, followed);
 
@@ -1817,13 +1818,19 @@ export class DeviceReplica<
     }
 
     /** Follow a query in its open form over the local replica until closed. */
-    #follow(object: ObjectType, query: Omit<ObjectQueryInput, "object" | "package">): QueryFollow {
+    #follow(
+        object: ObjectType,
+        query: Omit<ObjectQueryInput, "object" | "package">,
+        source: QuerySource = "home",
+    ): QueryFollow {
         // follow the storage query and its lookups
         const { split, compiled } = this.#prepare(object, query);
         const closed = new AbortController();
         const signal = AbortSignal.any([closed.signal, this.#closing.signal]);
-        const subscribed = this.#subscribe(split, signal);
-        this.#subscriptions.add(subscribed);
+        const subscribed = this.#subscribe(split, signal, source);
+        if (source === "home") {
+            this.#subscriptions.add(subscribed);
+        }
 
         // settle once the replica has the query, and the caller's access for objects it follows, or refused
         const isLocal = object.storage === "local";
@@ -2016,7 +2023,6 @@ export class DeviceReplica<
                     this.$objects.value.filter((type) => type.isSearchableIn(this.$scope)),
             );
             const resolved = SearchOptions.narrow({ ...options, types });
-            const local = this.#localSearch(text, resolved);
 
             // log how the scope searches
             const status = this.#connections.connection.value.status;
@@ -2030,10 +2036,12 @@ export class DeviceReplica<
 
             // search locally only for an empty type list or without the server
             if (isLocal) {
-                return local;
+                return this.#localSearch(text, resolved);
             }
 
-            // merge the server's hits across the space with the local ones
+            // merge the server's hits across the space, corrected there, with those on the device
+            const local = this.#localSearch(text, { ...resolved, typos: "keep" });
+
             return this.#hybridSearch(local, text, options);
         });
     }
@@ -2285,6 +2293,7 @@ export class DeviceReplica<
                     ? { changed: "desc", relevance: "desc" }
                     : { relevance: "desc", changed: "desc" },
             limit: isCounted ? Math.max(options.limit, FACET_CAP) : options.limit,
+            source: "device",
         });
 
         return Subscription.map(union, (entries) => {
@@ -2499,11 +2508,11 @@ export class DeviceReplica<
             name,
             table: member.object.table,
             select: ObjectQuery.selecting(member.options, this.$objects.value),
-            live: this.#followRows(member.object, {
-                ...member.options,
-                orderBy,
-                limit: options.limit,
-            }),
+            live: this.#followRows(
+                member.object,
+                { ...member.options, orderBy, limit: options.limit },
+                options.source,
+            ),
         }));
         const byName = new Map(followed.map((member) => [member.name, member]));
         const merge = (lists: readonly (readonly Item[])[]) => {
@@ -2987,9 +2996,13 @@ export class DeviceReplica<
     }
 
     /** Follow a storage query and the lookups its rows key. */
-    #subscribe(split: StorageQuery, signal: AbortSignal): StorageFollow {
-        // name a local query, or follow a followed one through a shape that contains it
-        const isFollowed = this.#isFollowed(split.object);
+    #subscribe(
+        split: StorageQuery,
+        signal: AbortSignal,
+        source: QuerySource = "home",
+    ): StorageFollow {
+        // name a query of the device's rows, or follow another through a shape that contains it
+        const isFollowed = source === "home" && this.#isFollowed(split.object);
         const { shape, containment } = this.#shapeOf(split);
         const follower = `${CLIENT_FOLLOWER}${RequestId.create(this.$environment)}`;
         const followed = isFollowed ? this.$store.follow(follower, [shape]) : Promise.resolve();

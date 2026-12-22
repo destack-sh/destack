@@ -7,7 +7,12 @@ export interface UnionOptions<Read = Row> {
     readonly orderBy: OrderBy<Read>;
     /** The most rows the union has. */
     readonly limit: number;
+    /** Where the rows come from, their home by default. */
+    readonly source?: QuerySource;
 }
+
+/** Where a live query's rows come from: their home, which it follows, or the device alone. */
+export type QuerySource = "home" | "device";
 
 /** The items of a union's members, whose shared fields the union orders by. */
 export type MemberItem<Members extends Readonly<Record<string, ObjectQuery<readonly object[]>>>> =
