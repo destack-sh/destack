@@ -30,7 +30,7 @@ import { LocalBlobStorage } from "@destack/bucket/bun";
 import { CompilerPool, LocalBuildStore, type LocalBuildStoreOptions } from "@destack/build";
 import { BuildLayer } from "@destack/package/manifest";
 import { COMPUTER_RUNTIMES } from "@destack/package/runtime";
-import { BlobStore, type Snapshot } from "@destack/db/database";
+import { AesColumnCipher, BlobStore, type Snapshot } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/bun";
 import type { SqliteDatabase } from "@destack/db/sqlite";
 import type { EventKind } from "@destack/event";
@@ -311,6 +311,13 @@ export class Computer implements AsyncDisposable {
                     machineId,
                     options.environment,
                 );
+
+                // encrypt the sensitive values of both databases under the machine's root
+                const cipher = await AesColumnCipher.derive(keyring, options.environment.random);
+                database.key(cipher);
+                state.device.database.key(cipher);
+
+                // open the machine's own key
                 const identity = new MachineKey(
                     machineId,
                     options.keychain(MACHINE_KEYS),
