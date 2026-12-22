@@ -60,6 +60,11 @@ import { ObjectTag, ObjectTagRemove } from "../object-tags/index.ts";
 import { Sortable, SortableContainer, SortableItem, type SortableMove } from "../sortable/index.ts";
 import { ObjectActivity } from "../object-activity/index.ts";
 import { ActionButton } from "../action/index.ts";
+import {
+    ObjectReactionButton,
+    ObjectReactionProvider,
+    ObjectReactions,
+} from "../reaction/index.ts";
 import { Cluster } from "../cluster/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import {
@@ -505,7 +510,12 @@ function InspectorItem(properties: { readonly reference: ObjectReference }): JSX
     );
 }
 
-/** Render one object's activity, where its type takes comments or is tracked. */
+/** Refer to a found object. */
+function referenceOf({ type, row }: LookupObject): ObjectReference {
+    return type.reference(row.scope, row.id);
+}
+
+/** Render one object's reactions and activity, where its type takes comments or is tracked. */
 export function InspectorActivity(properties: {
     readonly references: readonly ObjectReference[];
 }): JSX.Element {
@@ -525,12 +535,17 @@ export function InspectorActivity(properties: {
     return (
         <InspectorSection object={one()}>
             {(object) => (
-                <ObjectProperties>
-                    <ObjectPropertiesTitle>
-                        {locale().render(t.context("title")`Activity`)}
-                    </ObjectPropertiesTitle>
-                    <ObjectActivity object={object().type} row={object().row} />
-                </ObjectProperties>
+                <ObjectReactionProvider object={object().type} ids={[object().row.id]}>
+                    <ObjectProperties>
+                        {/* Title, with a button to react to the object */}
+                        <ObjectPropertiesTitle>
+                            {locale().render(t.context("title")`Activity`)}
+                            <ObjectReactionButton reference={referenceOf(object())} isFirst />
+                        </ObjectPropertiesTitle>
+                        <ObjectReactions reference={referenceOf(object())} />
+                        <ObjectActivity object={object().type} row={object().row} />
+                    </ObjectProperties>
+                </ObjectReactionProvider>
             )}
         </InspectorSection>
     );

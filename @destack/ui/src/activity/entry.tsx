@@ -48,6 +48,8 @@ import {
 import { Button } from "../button/index.ts";
 import { ObjectAvatar } from "../avatar/index.ts";
 import { Icon } from "../icon/index.ts";
+import { ObjectReactionButton, ObjectReactions } from "../reaction/index.ts";
+import { TextEditorEmojiMenu } from "../text-editor/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
 import { Text } from "../text/index.ts";
 import {
@@ -318,8 +320,12 @@ export function ActivityThreadCard(properties: {
                         </ActivityTime>
                         <Show when={threads?.isAnswerable() === true ? threads : undefined}>
                             {(verbs) => (
-                                <div {...style.attrs(styles.corner)}>
-                                    {/* Reply */}
+                                <ActivityActions>
+                                    {/* React, then reply */}
+                                    <ObjectReactionButton
+                                        reference={referenceOf(properties.first)}
+                                        isFirst
+                                    />
                                     <Button
                                         size="sm"
                                         variant="ghost"
@@ -348,42 +354,52 @@ export function ActivityThreadCard(properties: {
                         {(words) => <ActivityQuote>{words()}</ActivityQuote>}
                     </Show>
                     <ActivityCommentBody body={properties.first.body} />
+                    <ObjectReactions reference={referenceOf(properties.first)} />
 
-                    {/* Replies */}
-                    <For each={properties.replies} keyed={(reply) => reply.id}>
-                        {(reply) => (
-                            <div {...style.attrs(styles.reply)}>
-                                <ActivityLine>
-                                    <ActivityActor>
-                                        <ObjectChip reference={reply().author}>
-                                            <ObjectChipTrigger variant="plain">
-                                                <ObjectChipAvatar />
-                                                <ObjectChipTitle />
-                                            </ObjectChipTrigger>
-                                            <ObjectChipPreview />
-                                        </ObjectChip>
-                                    </ActivityActor>
-                                    <ActivityTime>
-                                        <RelativeTime value={reply().createdAt} length="narrow" />
-                                    </ActivityTime>
-                                </ActivityLine>
-                                <ActivityCommentBody body={reply().body} />
-                            </div>
-                        )}
-                    </For>
+                    {/* Replies and the reply field */}
+                    <Show when={properties.replies.length > 0 || isReplying()}>
+                        <div {...style.attrs(styles.replies)}>
+                            <For each={properties.replies} keyed={(reply) => reply.id}>
+                                {(reply) => (
+                                    <div {...style.attrs(styles.reply)}>
+                                        <ActivityLine>
+                                            <ActivityActor>
+                                                <ObjectChip reference={reply().author}>
+                                                    <ObjectChipTrigger variant="plain">
+                                                        <ObjectChipAvatar />
+                                                        <ObjectChipTitle />
+                                                    </ObjectChipTrigger>
+                                                    <ObjectChipPreview />
+                                                </ObjectChip>
+                                            </ActivityActor>
+                                            <ActivityTime>
+                                                <RelativeTime
+                                                    value={reply().createdAt}
+                                                    length="narrow"
+                                                />
+                                            </ActivityTime>
+                                        </ActivityLine>
+                                        <Show when={threads?.isAnswerable() === true}>
+                                            <ActivityActions>
+                                                <ObjectReactionButton
+                                                    reference={referenceOf(reply())}
+                                                    isFirst
+                                                />
+                                            </ActivityActions>
+                                        </Show>
+                                        <ActivityCommentBody body={reply().body} />
+                                        <ObjectReactions reference={referenceOf(reply())} />
+                                    </div>
+                                )}
+                            </For>
 
-                    {/* Reply field, once asked */}
-                    <Show
-                        when={
-                            threads?.isAnswerable() === true && isReplying() ? threads : undefined
-                        }
-                    >
-                        {(verbs) => (
-                            <ActivityCommentForm
-                                onComment={async (body) => {
-                                    await verbs().reply(properties.first, body);
-                                    setReplying(false);
-                                }}
+                            {/* Reply field, once asked */}
+                            <Show
+                                when={
+                                    threads?.isAnswerable() === true && isReplying()
+                                        ? threads
+                                        : undefined
+                                }
                             >
                                 {(verbs) => (
                                     <ActivityCommentForm
@@ -430,6 +446,11 @@ export function ActivityThreadCard(properties: {
             </ActivityBody>
         </ActivityItem>
     );
+}
+
+/** Refer to a comment. */
+function referenceOf(row: ActivityCommentRow): ObjectReference {
+    return comment.reference(row.scope, row.id);
 }
 
 /** Render a comment's words as rich text, each line by its block and each word in its marks. */

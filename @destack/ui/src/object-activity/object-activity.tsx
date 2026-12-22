@@ -48,6 +48,7 @@ import {
     ActivityTimeline,
 } from "../activity/index.ts";
 import { ObjectMentionMenu } from "../object-mention/index.ts";
+import { ObjectReactionProvider } from "../reaction/index.ts";
 
 /** The change a new comment makes, as a refusal reports it. */
 export const COMMENT_CHANGE: ActionChange = {
@@ -74,6 +75,8 @@ export interface ObjectActivityState {
     readonly entries: Accessor<readonly ObjectActivityEntry[]>;
     /** The fields of the type's properties, as queries name them. */
     readonly properties: Accessor<Readonly<Record<string, Field>>>;
+    /** The ids of the object's comments and replies. */
+    readonly comments: Accessor<readonly string[]>;
     /** Whether a thread quotes the object's text. */
     readonly isQuoting: Accessor<boolean>;
     /** Whether the object takes comments now. */
@@ -160,6 +163,7 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
 
     return {
         entries,
+        comments: createMemo(() => comments().map((row) => row.id)),
         properties: () => catalog().properties(),
         isQuoting: createMemo(() => comments().some((row) => row.selection !== null)),
         isCommentable,
@@ -262,22 +266,24 @@ export function ObjectActivityProvider(
     },
 ): JSX.Element {
     return (
-        <Show
-            when={properties.activity.isQuoting()}
-            fallback={
-                <ActivityThreadsContext value={properties.activity.threads}>
-                    {properties.children}
-                </ActivityThreadsContext>
-            }
-        >
-            <ObjectActivityQuotes
-                object={properties.object}
-                row={properties.row}
-                threads={properties.activity.threads}
+        <ObjectReactionProvider object={comment} ids={properties.activity.comments()}>
+            <Show
+                when={properties.activity.isQuoting()}
+                fallback={
+                    <ActivityThreadsContext value={properties.activity.threads}>
+                        {properties.children}
+                    </ActivityThreadsContext>
+                }
             >
-                {properties.children}
-            </ObjectActivityQuotes>
-        </Show>
+                <ObjectActivityQuotes
+                    object={properties.object}
+                    row={properties.row}
+                    threads={properties.activity.threads}
+                >
+                    {properties.children}
+                </ObjectActivityQuotes>
+            </Show>
+        </ObjectReactionProvider>
     );
 }
 

@@ -59,6 +59,34 @@ export const objectActivityNote = defineScenario({
     ],
 });
 
+/** React to a comment with an emoji found by its name, then take the reaction back. */
+export const objectActivityReact = defineScenario({
+    of: notes,
+    interaction: viewInteraction,
+    name: "react",
+    parameters: {},
+    render: () => <FirstNote />,
+    when: [
+        { call: "note.create", as: "owner", input: { title: "Offsite" }, bind: "offsite" },
+        {
+            call: "comment.create",
+            as: "owner",
+            input: { parent: "$offsite.reference", body: [{ text: "Book the train" }] },
+        },
+        { pointerMove: { text: "Book the train" } },
+        {
+            click: { role: "button", name: "Add reaction" },
+            then: [{ focused: {}, is: "Search emoji" }],
+        },
+        { fill: { role: "combobox", name: "Search emoji" }, value: "rocket" },
+        { press: "Enter", then: [{ count: { css: "[data-slot=reaction]" }, is: 1 }] },
+        {
+            click: { css: "[data-slot=reaction]" },
+            then: [{ count: { css: "[data-slot=reaction]" }, is: 0 }],
+        },
+    ],
+});
+
 /** A note retitled and back in one session. */
 export const objectActivityUndone = defineScenario({
     of: notes,
