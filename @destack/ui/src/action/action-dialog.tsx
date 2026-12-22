@@ -56,6 +56,7 @@ import {
 import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";
 import type { Render } from "../render/index.ts";
+import { ActionDifferenceInput } from "./action-difference.tsx";
 import { ActionInputField } from "./action-input-field.tsx";
 import { MenuChoiceCreate, MenuPick, useMenuInput } from "../menu/index.ts";
 import { Autocomplete } from "../autocomplete/index.ts";
@@ -1214,35 +1215,63 @@ function ActionFields(properties: ActionInputsProperties): JSX.Element {
         <FieldGroup xstyle={styles.fields}>
             <For each={properties.inputs}>
                 {(input) => (
-                    <ActionInputField
-                        input={input}
-                        value={properties.values()[input.name]}
-                        onValueChange={(value) => properties.onValueChange(input.name, value)}
+                    <Show
+                        when={input.type.kind === "fields"}
+                        fallback={<ActionField {...properties} input={input} />}
                     >
-                        {(field) => (
-                            <Show
-                                when={input.type.kind === "object"}
-                                fallback={
-                                    <ValueInput
-                                        {...field}
-                                        type={input.type}
-                                        choices={properties.prompt.choices.get(input.name) ?? []}
-                                    />
-                                }
-                            >
-                                {/* An object, picked from those it offers as they change */}
-                                <ActionObjectInput
-                                    prompt={properties.prompt}
-                                    input={input}
-                                    values={properties.values()}
-                                    field={field}
-                                />
-                            </Show>
-                        )}
-                    </ActionInputField>
+                        {/* Values of two objects, one kept of each */}
+                        <ActionDifferenceInput
+                            question={properties.prompt.question}
+                            input={input}
+                            values={{
+                                ...properties.prompt.question.values,
+                                ...properties.values(),
+                            }}
+                            onValueChange={(value) => properties.onValueChange(input.name, value)}
+                        />
+                    </Show>
                 )}
             </For>
         </FieldGroup>
+    );
+}
+
+/** Render one labelled input of a form. */
+function ActionField(
+    properties: ActionInputsProperties & {
+        /** The input. */
+        readonly input: ActionInput;
+    },
+): JSX.Element {
+    const input = untrack(() => properties.input);
+
+    return (
+        <ActionInputField
+            input={input}
+            value={properties.values()[input.name]}
+            onValueChange={(value) => properties.onValueChange(input.name, value)}
+        >
+            {(field) => (
+                <Show
+                    when={input.type.kind === "object"}
+                    fallback={
+                        <ValueInput
+                            {...field}
+                            type={input.type}
+                            choices={properties.prompt.choices.get(input.name) ?? []}
+                        />
+                    }
+                >
+                    {/* An object, picked from those it offers as they change */}
+                    <ActionObjectInput
+                        prompt={properties.prompt}
+                        input={input}
+                        values={properties.values()}
+                        field={field}
+                    />
+                </Show>
+            )}
+        </ActionInputField>
     );
 }
 

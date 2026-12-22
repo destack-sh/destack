@@ -478,6 +478,11 @@
             "locations": ["src/item/item.tsx"],
             "translation": "Einträge getrennt, jeder in seinem eigenen Rahmen."
         },
+        "17vn31lg6hu5": {
+            "source": "Comments, files and links on {$other} move to {$kept}.",
+            "locations": ["src/action/action-difference.tsx"],
+            "translation": "Kommentare, Dateien und Verknüpfungen von {$other} werden zu {$kept} verschoben."
+        },
         "17w7rkkzfg2nh": {
             "source": "Empty",
             "context": "option",
@@ -2280,6 +2285,12 @@
             "context": "option",
             "locations": ["src/spinner/spinner.tsx"],
             "translation": "Wird geladen"
+        },
+        "1zvs51rusjc65": {
+            "source": "Moves to the trash",
+            "context": "label",
+            "locations": ["src/action/action-difference.tsx"],
+            "translation": "Kommt in den Papierkorb"
         },
         "1zw7qq4bv77ts": {
             "source": "Shows the thirds at rest too, as well as while something moves.",
@@ -4644,6 +4655,12 @@
             "source": "A to Z",
             "locations": ["src/sort/state.ts"],
             "translation": "A bis Z"
+        },
+        "2ygk2uou6663z": {
+            "source": "Stays",
+            "context": "label",
+            "locations": ["src/action/action-difference.tsx"],
+            "translation": "Bleibt"
         },
         "2ygnjsnfxs5cu": {
             "source": "images",

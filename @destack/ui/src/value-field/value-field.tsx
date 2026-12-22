@@ -370,6 +370,12 @@ export function ValueInput(properties: ValueInputProperties): JSX.Element {
     );
 }
 
+/** The names of fields, as a value of JSON takes them. */
+const FIELD_NAMES = {
+    kind: "json",
+    schema: { type: "array", items: { type: "string" } },
+} as const;
+
 /** Render the input of a value by its kind, with its choices. */
 function KindInput(
     properties: ValueInputProperties & { readonly choices: readonly Choice[] },
@@ -418,6 +424,8 @@ function KindInput(
             return <ObjectValueInput {...properties} type={type} />;
         case "json":
             return <SchemaValueInput {...properties} type={type} />;
+        case "fields":
+            return <SchemaValueInput {...properties} type={FIELD_NAMES} />;
         case "struct":
             // follow the members it shows, which a condition may add or leave out
             return (

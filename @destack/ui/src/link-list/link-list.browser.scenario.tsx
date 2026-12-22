@@ -16,9 +16,19 @@ export const linkListRelations = defineScenario({
     parameters: {},
     when: [
         { set: { path: "/people" } },
-        { call: "person.create", as: "owner", input: { name: "Anna" }, bind: "anna" },
+        {
+            call: "person.create",
+            as: "owner",
+            input: { name: "Anna", jobTitle: "Designer", city: "Zurich" },
+            bind: "anna",
+        },
         { call: "person.create", as: "owner", input: { name: "Ben" }, bind: "ben" },
-        { call: "person.create", as: "owner", input: { name: "Carol" }, bind: "carol" },
+        {
+            call: "person.create",
+            as: "owner",
+            input: { name: "Carol", jobTitle: "Design lead", city: "Zurich" },
+            bind: "carol",
+        },
         { call: "note.create", as: "owner", input: { title: "Interview" }, bind: "interview" },
         {
             call: "link.create",
@@ -76,5 +86,50 @@ export const linkListAddRelation = defineScenario({
     then: [
         { texts: linksOf("Anna"), is: ["Manager Carol", "Manages Ben"] },
         { texts: linksOf("Carol"), is: ["Partner Ben", "Manages Anna"] },
+    ],
+});
+
+/** Merge Carol into Anna from her menu, keeping Carol's name, then undo it. */
+export const linkListMerge = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "merge",
+    from: linkListRelations,
+    parameters: {},
+    when: [
+        {
+            click: {
+                role: "button",
+                name: "More actions",
+                within: { role: "region", name: "Anna" },
+            },
+        },
+        {
+            click: { role: "menuitem", name: "Merge" },
+            then: [{ texts: { role: "menuitemradio" }, is: ["Ben", "Carol"] }],
+        },
+        {
+            click: { role: "menuitemradio", name: "Carol" },
+            then: [
+                {
+                    texts: { css: "label", within: { role: "dialog" } },
+                    is: ["Anna", "Carol", "Designer", "Design lead"],
+                },
+            ],
+        },
+        { click: { role: "radio", name: "Design lead" } },
+        { click: { role: "radio", name: "Carol" } },
+        {
+            click: { role: "button", name: "Merge", within: { role: "dialog" } },
+            then: [
+                { count: { role: "region", name: "Anna" }, is: 0 },
+                { texts: linksOf("Carol"), is: ["Manages Ben", "Partner Ben"] },
+            ],
+        },
+        { press: "ControlOrMeta+z" },
+    ],
+    then: [
+        { texts: linksOf("Anna"), is: ["Manages Ben"] },
+        { texts: linksOf("Carol"), is: ["Partner Ben"] },
     ],
 });
