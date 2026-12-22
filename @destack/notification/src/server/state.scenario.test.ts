@@ -188,3 +188,40 @@ test("tell each assignee once the day is over in their time zone", async () => {
         ["bob was not sent", "carol was not sent"],
     ]);
 });
+
+test("tell whoever may write a waiting draft, until one of them did", async () => {
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+
+    // share a draft of alice with bob to edit and carol to view
+    const plan = await fixture.call("alice", draft.call("create", { ...scope, title: "Plan" }));
+    const roles = { bob: Role.EDITOR, carol: Role.VIEWER } as const;
+    for (const person of ["bob", "carol"] as const) {
+        await fixture.call(
+            "alice",
+            relationship.call("create", {
+                object: draft.reference(scope.spaceId, plan.id),
+                role: roles[person],
+                subject: fixture.subject(person),
+            }),
+        );
+    }
+
+    // let it wait, then settle it as bob, and read who of them hears of it, beside the space's owner
+    const people = new Map(
+        (["alice", "bob", "carol"] as const).map((name) => [fixture.subject(name).id, name]),
+    );
+    const wait = async (person: "alice" | "bob", isWaiting: boolean) => {
+        const current = await fixture.call(person, draft.call("get", { ...scope, id: plan.id }));
+        await fixture.call(person, draft.call("update", { ...draft.target(current), isWaiting }));
+        await fixture.simulation.idle();
+
+        return (await fixture.notices())
+            .filter((row) => row.name === "draftWaiting" && people.has(row.recipient.id))
+            .map((row) => [people.get(row.recipient.id), TITLE_LINE.plain(row.title), row.reason]);
+    };
+    expect([await wait("alice", true), await wait("bob", false)]).toEqual([
+        [["bob", "Plan waits for you", "requested"]],
+        [],
+    ]);
+});

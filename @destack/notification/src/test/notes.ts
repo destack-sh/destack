@@ -144,6 +144,8 @@ export const draft = defineObject(
             status: field.enum(["open", "done"]).default("open"),
             /** When the draft is due, absent without a deadline. */
             dueAt: field.time().optional(),
+            /** Whether the draft waits for someone who may write it. */
+            isWaiting: field.boolean().default(false),
             /** The day the draft is to be sent, absent without one. */
             sendOn: field.date().optional(),
             /** The folder holding the draft, absent outside one. */
@@ -163,7 +165,9 @@ export const draft = defineObject(
     },
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title", "folder"] }),
-        update: method.update({ fields: ["title", "assignee", "status", "dueAt", "sendOn"] }),
+        update: method.update({
+            fields: ["title", "assignee", "status", "dueAt", "sendOn", "isWaiting"],
+        }),
     }),
     { package: NOTES },
 );
@@ -371,7 +375,7 @@ export const release = defineNotification(
         on: {
             object: document,
             when: { field: "state", is: "published" },
-            audience: { kind: "readers" },
+            audience: { kind: "permission", permission: "read", reason: "subscribed" },
         },
     },
     { package: NOTES },
@@ -491,6 +495,25 @@ export const draftUnsent = defineNotification(
     { package: NOTES },
 );
 
+/** Tells everyone who may write a draft while it waits for one of them. */
+export const draftWaiting = defineNotification(
+    {
+        name: "draftWaiting",
+        title: t`Waiting drafts`,
+        description: t`A draft waits for you.`,
+        icon: "hourglass",
+        interruption: "active",
+        content: { title: write`${argument("title")} waits for you` },
+        summary: write`${plural(argument("count"), { one: "# waiting draft", other: "# waiting drafts" })}`,
+        while: {
+            object: draft,
+            where: { isWaiting: true },
+            audience: { kind: "permission", permission: "write", reason: "requested" },
+        },
+    },
+    { package: NOTES },
+);
+
 /** Tells a folder's owner of the open drafts others left in it. */
 export const folderOpen = defineNotification(
     {
@@ -522,6 +545,7 @@ export const notifications = [
     draftDue,
     draftOverdue,
     draftUnsent,
+    draftWaiting,
     folderOpen,
 ];
 

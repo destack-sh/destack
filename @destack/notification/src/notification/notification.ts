@@ -89,8 +89,12 @@ export const Audience = schema.discriminatedUnion("kind", [
         reason: schema.enum(REASONS),
     }),
     schema.object({
-        /** Every user who reads the source. */
-        kind: schema.literal("readers"),
+        /** Every user with a permission on the source. */
+        kind: schema.literal("permission"),
+        /** The permission, such as `read` or `approve`. */
+        permission: schema.string().min(1),
+        /** Why they hear of it. */
+        reason: schema.enum(REASONS),
     }),
     schema.object({
         /** The people the revision's texts start to mention. */
@@ -116,6 +120,14 @@ export const StateAudience = schema.discriminatedUnion("kind", [
         /** The subject field naming the person. */
         field: schema.string().min(1),
         /** Why the person hears of it. */
+        reason: schema.enum(REASONS),
+    }),
+    schema.object({
+        /** Every user with a permission on the object but the one who created it. */
+        kind: schema.literal("permission"),
+        /** The permission, such as `approve`. */
+        permission: schema.string().min(1),
+        /** Why they hear of it. */
         reason: schema.enum(REASONS),
     }),
     schema.object({
@@ -156,6 +168,11 @@ export interface NotificationStateDefinition<
         | {
               readonly kind: "field";
               readonly field: keyof InstanceOf<Object> & string;
+              readonly reason: Reason;
+          }
+        | {
+              readonly kind: "permission";
+              readonly permission: string;
               readonly reason: Reason;
           }
         | {
@@ -266,7 +283,7 @@ const AUDIENCES: Record<
     { readonly isNamed: boolean; readonly isSubscribing: boolean }
 > = {
     subscribers: { isNamed: false, isSubscribing: false },
-    readers: { isNamed: false, isSubscribing: false },
+    permission: { isNamed: false, isSubscribing: false },
     field: { isNamed: true, isSubscribing: true },
     mentioned: { isNamed: true, isSubscribing: true },
     shared: { isNamed: true, isSubscribing: false },
@@ -295,7 +312,11 @@ export interface NotificationRuleDefinition<Object extends ObjectType = ObjectTy
               readonly field: keyof InstanceOf<Object> & string;
               readonly reason: Reason;
           }
-        | { readonly kind: "readers" }
+        | {
+              readonly kind: "permission";
+              readonly permission: string;
+              readonly reason: Reason;
+          }
         | { readonly kind: "mentioned" }
         | { readonly kind: "shared" };
 }
@@ -518,8 +539,18 @@ export class NotificationType {
             return this.#subscribers(context, source, audience, revision, page);
         }
         // read every user who reads the source
-        else if (audience.kind === "readers") {
-            return this.#readers(context, source, page);
+        else if (audience.kind === "permission") {
+            const { permission, reason } = audience;
+            const owners = await permitted(context, source, permission, page);
+            const last = owners.at(-1);
+
+            return {
+                addressees: owners.map((owner) => ({ owner, reason, thread: source.id })),
+                after:
+                    owners.length < page.limit || last === undefined
+                        ? undefined
+                        : Subject.key(last),
+            };
         }
         // read the person the field names
         else if (audience.kind === "field") {
@@ -714,31 +745,6 @@ export class NotificationType {
         );
 
         return { addressees, after: rows.length < page.limit ? undefined : rows.at(-1)?.id };
-    }
-
-    /** Read a page of the users who read the source. */
-    async #readers(context: MethodCall, source: ObjectReference, page: Page): Promise<Batch> {
-        // list the user principals with the read permission
-        const subjects = await context.lookup(
-            { packageId: PackageId.parse(source.packageId), type: source.type, name: "read" },
-            source,
-            {
-                type: { packageId: principal.user.definition.packageId, type: principal.user.name },
-                page,
-            },
-        );
-        const addressees = subjects.map((owner) => ({
-            owner,
-            reason: "subscribed" as const,
-            thread: source.id,
-        }));
-        const last = subjects.at(-1);
-
-        return {
-            addressees,
-            after:
-                subjects.length < page.limit || last === undefined ? undefined : Subject.key(last),
-        };
     }
 
     /** Read the people a rule names directly. */
@@ -1051,4 +1057,20 @@ function isTimedAtTop(where: JsonCondition): boolean {
     );
 
     return bounds.length === timesIn(where);
+}
+
+/** List a page of the users with a permission on an object. */
+export function permitted(
+    context: MethodCall,
+    source: ObjectReference,
+    permission: string,
+    page: Page,
+): Promise<readonly Subject[]> {
+    const { packageId } = principal.user.definition;
+
+    return context.lookup(
+        { packageId: PackageId.parse(source.packageId), type: source.type, name: permission },
+        source,
+        { type: { packageId, type: principal.user.name }, page },
+    );
 }

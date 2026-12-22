@@ -122,7 +122,11 @@ export interface NotificationRuleDefinition<Object extends ObjectType = ObjectTy
               readonly field: keyof InstanceOf<Object> & string;
               readonly reason: Reason;
           }
-        | { readonly kind: "readers" }
+        | {
+              readonly kind: "permission";
+              readonly permission: string;
+              readonly reason: Reason;
+          }
         | { readonly kind: "mentioned" }
         | { readonly kind: "shared" };
 }
@@ -134,7 +138,7 @@ A field rule holds when the field changes to a value, or to the value `is` names
 | ------------- | ---------------------------------------------------------------------------------- |
 | `subscribers` | the subscribers of the source, its `via` objects and their parents                 |
 | `field`       | the person a subject field names, subscribed for `reason`                          |
-| `readers`     | every user who reads the source                                                    |
+| `permission`  | every user with a permission on the source, such as `read`                         |
 | `mentioned`   | the people and agents the source's texts start to mention, subscribed as `mention` |
 | `shared`      | the person a grant shares the source with, subscribed as `share`                   |
 
@@ -172,6 +176,11 @@ export interface NotificationStateDefinition<
               readonly reason: Reason;
           }
         | {
+              readonly kind: "permission";
+              readonly permission: string;
+              readonly reason: Reason;
+          }
+        | {
               readonly kind: "rows";
               readonly field: keyof InstanceOf<Rows> & string;
               readonly reason: Reason;
@@ -205,11 +214,12 @@ export const draftOverdue = defineNotification(
 A state tells only of live objects, so archiving a draft ends it.
 Each audience names people, of whom the engine tells the ones who may read the object:
 
-| Audience  | People                                                          |
-| --------- | --------------------------------------------------------------- |
-| `creator` | the person who created the object, told as its `author`         |
-| `field`   | the person a subject field of the object names                  |
-| `rows`    | the people a subject field of the rows names, each of their own |
+| Audience     | People                                                                        |
+| ------------ | ----------------------------------------------------------------------------- |
+| `creator`    | the person who created the object, told as its `author`                       |
+| `field`      | the person a subject field of the object names                                |
+| `permission` | every user but its creator with a permission on the object, such as `approve` |
+| `rows`       | the people a subject field of the rows names, each of their own               |
 
 #### Actions
 

@@ -21,12 +21,19 @@ import type { ObjectStore } from "@destack/object/server";
 import { Mention } from "@destack/object/markdown";
 import { present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
-import { NotificationState, type NotificationType } from "../notification/notification.ts";
+import {
+    NotificationState,
+    type NotificationType,
+    permitted,
+} from "../notification/notification.ts";
 import { notice } from "../object/notice.ts";
 import { Recipient } from "../message/recipient.ts";
 import type { Reason } from "../object/subscription.ts";
 import { readApp, readHeading, readPassage, readTitle } from "./notice.ts";
 import type { NotificationServer } from "./server.ts";
+
+/** The people read at once, a page of the lookup of who has a permission. */
+const PAGE = 100;
 
 /** The comparisons to the time that start holding as it passes. */
 const STARTS: ReadonlySet<string> = new Set(["lt", "lte"]);
@@ -348,12 +355,7 @@ async function readRecipients(
     // name the creator, the person of a field, or the people of the rows
     const { audience } = state;
     const fields = Table.record(type.table, row);
-    const named =
-        audience.kind === "creator"
-            ? [fields["createdBy"]]
-            : audience.kind === "field"
-              ? [fields[audience.field]]
-              : rows.map((each) => each.fields[audience.field]);
+    const named = await readNamed(call, audience, { fields, source, rows });
     const people = new Map(
         named
             .filter((each) => each !== null && each !== undefined)
@@ -401,6 +403,40 @@ async function readRecipients(
     );
 
     return told.filter((_, index) => isIn[index] === true);
+}
+
+/** Read whom an audience names: the creator, a person, the rows' people or a permission's. */
+async function readNamed(
+    call: MethodCall,
+    audience: NotificationState["audience"],
+    state: {
+        readonly fields: Readonly<Record<string, unknown>>;
+        readonly source: ObjectReference;
+        readonly rows: readonly StateRow[];
+    },
+): Promise<readonly unknown[]> {
+    // read them from the object or its rows
+    const { fields, source, rows } = state;
+    if (audience.kind === "creator") {
+        return [fields["createdBy"]];
+    } else if (audience.kind === "field") {
+        return [fields[audience.field]];
+    } else if (audience.kind === "rows") {
+        return rows.map((each) => each.fields[audience.field]);
+    }
+
+    // read every page of the users with the permission, leaving out the creator, who waits for them
+    const creator = Subject.safeParse(fields["createdBy"]).data;
+    const people: Subject[] = [];
+    let page: readonly Subject[];
+    do {
+        const last = people.at(-1);
+        const after = last === undefined ? {} : { after: Subject.key(last) };
+        page = await permitted(call, source, audience.permission, { ...after, limit: PAGE });
+        people.push(...page);
+    } while (page.length === PAGE);
+
+    return people.filter((each) => creator === undefined || !Subject.same(each, creator));
 }
 
 /** Bind the times of a state's condition to a moment, every row matching without one. */

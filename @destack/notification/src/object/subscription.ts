@@ -14,6 +14,7 @@ export const REASONS = [
     "share",
     "assigned",
     "reminder",
+    "requested",
     "participating",
     "subscribed",
 ] as const;
@@ -28,6 +29,7 @@ export const PERSONAL_REASONS: readonly Reason[] = [
     "share",
     "assigned",
     "reminder",
+    "requested",
 ];
 
 /** How much of an object a subscriber hears. */
