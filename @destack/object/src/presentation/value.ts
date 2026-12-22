@@ -1,3 +1,4 @@
+import type { IconName } from "@destack/icon/name";
 import { argument, LocaleTag, type Localization, Message, plural, t } from "@destack/locale";
 import {
     Email,
@@ -21,6 +22,7 @@ import {
 import { ObjectFile } from "../file/file.ts";
 import { Cover, Icon } from "../trait/presentable.ts";
 import { Glyph } from "./glyph.ts";
+import { SCHEMA_ICONS, VALUE_ICONS } from "./icon.ts";
 import { ChoiceValue, FieldChoice } from "../field/choice.ts";
 import { StateMachine, type StateStage } from "../field/field.ts";
 import { TimeUnit } from "../field/unit.ts";
@@ -175,6 +177,17 @@ export const ValueType = {
         kind: "json",
         schema: JsonValue.object(toJsonSchema(schema.json())),
     } as const satisfies ValueType,
+
+    /** Read the icon of a kind of value: its named schema's, else its kind's. */
+    icon(
+        type:
+            | Pick<Exclude<ValueType, { readonly kind: "json" }>, "kind">
+            | Extract<ValueType, { readonly kind: "json" }>,
+    ): IconName {
+        const name = type.kind === "json" ? SchemaReference.root(type.schema) : null;
+
+        return (name === null ? undefined : SCHEMA_ICONS[name]) ?? VALUE_ICONS[type.kind];
+    },
 
     /** Read the object of a reference or a principal, the group for a group's members. */
     reference(
