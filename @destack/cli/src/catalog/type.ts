@@ -447,14 +447,25 @@ export class DiscoveryType {
 
             return await this.get(await this.client(context, object.scope), object.id);
         }
+
         // get the object by an identifier, a live number or a key, which its get method resolves
-        else if (type.identifies(value) || type.identify(value) !== "id") {
-            return await this.get(await this.client(context), value);
+        const remote = await this.client(context);
+        if (type.addressSchema.safeParse(value).success) {
+            const found = await this.get(remote, value).catch((error: unknown) => {
+                // try a title where no object has the key
+                const isKey = !type.identifies(value) && type.identify(value) === type.keyed;
+                const isTitled = isKey && this.#title !== undefined;
+                if (isTitled && new CommandFailure(error).code === "NOT_FOUND") {
+                    return undefined;
+                }
+                throw error;
+            });
+            if (found !== undefined) {
+                return found;
+            }
         }
 
         // find the one object titled so
-        const remote = await this.client(context);
-
         return { remote, row: await this.#titled(remote, value) };
     }
 
@@ -512,12 +523,21 @@ export class DiscoveryType {
         return row;
     }
 
+    /** The title field where it takes text, absent for a type without one. */
+    get #title(): string | undefined {
+        const { title } = this.type.presentation;
+
+        return title !== undefined && this.type.fields[title]?.type === "string"
+            ? title
+            : undefined;
+    }
+
     /** Read the text field a value finds objects by, refusing a type without a text title. */
     requireTitle(value: string): string {
         // read the title field where it takes text
         const { type } = this;
-        const title = type.presentation.title;
-        if (title !== undefined && type.fields[title]?.type === "string") {
+        const title = this.#title;
+        if (title !== undefined) {
             return title;
         }
         // ask for a number or an identifier where the type numbers its objects

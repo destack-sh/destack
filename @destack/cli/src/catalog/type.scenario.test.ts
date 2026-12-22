@@ -1002,7 +1002,7 @@ test("pass object flags", async () => {
             error: refusal(
                 "NOT_FOUND",
                 "@destack/object OBJECT_NOT_FOUND",
-                `machine '${poolName}' not found`,
+                `machine '${poolName}' not found: pass an identifier or a title, as 'machines' lists them`,
             ),
         },
     });
@@ -1048,6 +1048,28 @@ Usage: destack bucket ${BUCKET} open
     });
 });
 
+test("find an account by its title beside its handle", async () => {
+    // read the owner's account by its identifier
+    const terminal = await open();
+    const { account } = terminal.computer.world.owner;
+    const Account = schema.looseObject({
+        id: schema.string(),
+        handle: schema.string(),
+        name: schema.string(),
+    });
+    const read = async (word: string) => {
+        const { output, error } = await line(terminal, ["account", word, "--json"]);
+        expect(error).toBe("");
+
+        return Account.parse(JSON.parse(output));
+    };
+    const { handle, name } = await read(account);
+
+    // expect the same account by its handle, and by its name in capitals, which no handle has
+    const found = [await read(handle), await read(name.toUpperCase())];
+    expect(found.map(({ id }) => id)).toEqual([account, account]);
+});
+
 test("create a repository", async () => {
     // create a platform repository in the owner's forge
     const terminal = await open();
@@ -1073,7 +1095,10 @@ test("create a repository", async () => {
     }).toEqual({
         created: [0, "", "site"],
         listed: [["site", "platform"]],
-        refused: [1, "error  account 'owner' not found\nreason  @destack/object OBJECT_NOT_FOUND"],
+        refused: [
+            1,
+            "error  account 'owner' not found: pass an identifier or a title, as 'accounts' lists them\nreason  @destack/object OBJECT_NOT_FOUND",
+        ],
     });
 });
 

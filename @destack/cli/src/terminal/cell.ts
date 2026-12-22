@@ -1,4 +1,11 @@
-import { MarkdownLine, ObjectFile, type StateStage, TextSpan, ValueType } from "@destack/object";
+import {
+    FieldChoice,
+    MarkdownLine,
+    ObjectFile,
+    type StateStage,
+    TextSpan,
+    ValueType,
+} from "@destack/object";
 import { Markdown, type MentionForm } from "@destack/object/markdown";
 import type { Localization } from "@destack/locale";
 import { type JsonValue, PlainDate, schema, TimeZone } from "@destack/schema";
@@ -85,7 +92,7 @@ export const Cell = {
             return Cell.plain(program(type, value, surface.localization));
         }
         // leave absence blank, and a rank of zero too, as it ranks nothing
-        else if (value === undefined || (type.kind === "choice" && value === 0)) {
+        else if (value === undefined || (type.kind === "choice" && FieldChoice.isNone(value))) {
             return Cell.plain(ABSENT);
         }
         // write a number in the locale, at the end
