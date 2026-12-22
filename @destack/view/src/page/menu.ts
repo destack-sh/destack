@@ -47,6 +47,28 @@ export const MenuEntryState = schema.union([
 /** What a menu does with an entry. */
 export type MenuEntryState = schema.Infer<typeof MenuEntryState>;
 
+/** Where an entry comes from: a property its object's type lists, the app, or the engine. */
+export const MenuEntryOrigin = schema.discriminatedUnion("kind", [
+    schema.object({
+        /** Set a property the type lists. */
+        kind: schema.literal("property"),
+        /** The property's label, in the person's language. */
+        label: schema.string(),
+        /** The place among the properties the type lists. */
+        index: schema.number().int().nonnegative(),
+    }),
+    schema.object({
+        /** Run an action the app writes. */
+        kind: schema.literal("app"),
+    }),
+    schema.object({
+        /** Run an action the engine derives or handles. */
+        kind: schema.literal("engine"),
+    }),
+]);
+/** Where an entry comes from. */
+export type MenuEntryOrigin = schema.Infer<typeof MenuEntryOrigin>;
+
 /** An action as a menu lists it, at the element the menu is on. */
 export const MenuEntry = schema.object({
     /** The action. */
@@ -61,6 +83,8 @@ export const MenuEntry = schema.object({
     isDestructive: schema.boolean(),
     /** Whether it takes what it runs on out of view, as a delete, a trash or an archive does. */
     isRemoval: schema.boolean(),
+    /** Where it comes from, the engine for an entry of a page that does not say. */
+    origin: MenuEntryOrigin.default({ kind: "engine" }),
     /** What the menu does with it. */
     state: MenuEntryState,
 });

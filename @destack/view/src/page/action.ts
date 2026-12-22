@@ -81,7 +81,7 @@ import {
 import { type JsonCondition, Moment, Search } from "@destack/db";
 import { ActionRegistryContext, unmounted } from "./context.ts";
 import { ShortcutSequence } from "./sequence.ts";
-import type { MenuEntry, MenuEntryState } from "./menu.ts";
+import type { MenuEntry, MenuEntryOrigin, MenuEntryState } from "./menu.ts";
 
 /** The roles of widgets whose keys type text, after ARIA. */
 const FIELD_ROLES: ReadonlySet<string> = new Set(["textbox", "searchbox", "combobox"]);
@@ -890,7 +890,27 @@ export class ActionRegistry {
             shortcut: this.shortcut(action, given) ?? null,
             isDestructive: action.isDestructive,
             isRemoval: action.isRemoval,
+            origin: ActionRegistry.#origin(action, localization),
             state: this.#state(action, element, given),
+        };
+    }
+
+    /** Read where an action comes from, with a property's label and place. */
+    static #origin(action: Action, localization: Localization): MenuEntryOrigin {
+        // read the property of the type
+        const { call, origin } = action;
+        const field = call?.field;
+        if (origin !== "property" || call === undefined || field === undefined) {
+            return { kind: origin === "app" ? "app" : "engine" };
+        }
+        const label = present(call.object.label(field), `the label of property '${field}'`);
+
+        return {
+            kind: "property",
+            label: localization.capitalize(
+                typeof label === "string" ? label : localization.render(label),
+            ),
+            index: call.object.properties.indexOf(field),
         };
     }
 

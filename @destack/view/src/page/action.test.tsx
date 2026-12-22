@@ -549,6 +549,7 @@ test("describe actions as menu entries at an element", () => {
                 shortcut: actions.shortcut(step) ?? null,
                 isDestructive: false,
                 isRemoval: false,
+                origin: { kind: "engine" },
                 state: {
                     kind: "pick",
                     input: present(direction, "the direction").describe(),
@@ -562,6 +563,7 @@ test("describe actions as menu entries at an element", () => {
                 shortcut: null,
                 isDestructive: false,
                 isRemoval: false,
+                origin: { kind: "engine" },
                 state: { kind: "enter", input: present(date, "the day").describe() },
             },
             {
@@ -571,6 +573,7 @@ test("describe actions as menu entries at an element", () => {
                 shortcut: null,
                 isDestructive: false,
                 isRemoval: false,
+                origin: { kind: "engine" },
                 state: { kind: "check", isOn: true },
             },
             {
@@ -580,6 +583,7 @@ test("describe actions as menu entries at an element", () => {
                 shortcut: null,
                 isDestructive: true,
                 isRemoval: true,
+                origin: { kind: "engine" },
                 state: { kind: "run" },
             },
         ],
