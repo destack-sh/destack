@@ -705,6 +705,15 @@ export interface PackageRequirement {
 
 /** The installations of a space: reads, access, relations and releases. */
 export const Installation = {
+    /** Trust an app its space's account or an accredited one publishes, and isolate others. */
+    trust(
+        publisher: Identifier<"account">,
+        owner: Identifier<"account">,
+        accredited: ReadonlySet<Identifier<"account">>,
+    ): Installation["trust"] {
+        return publisher === owner || accredited.has(publisher) ? "trusted" : "untrusted";
+    },
+
     /** Describe an installation's deploy waiting for a reason. */
     waiting(reason: WaitingReason, message: string): Report {
         return { decision: { status: "unknown", reason, message } };

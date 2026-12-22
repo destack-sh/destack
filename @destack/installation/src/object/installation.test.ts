@@ -12,6 +12,11 @@ function numbered(name: string): string {
     return `01996ab0-0000-7000-8000-${String(NAMES.indexOf(name) + 1).padStart(12, "0")}`;
 }
 
+/** A publisher, by the local name of its package. */
+function publisher(name: string) {
+    return schema.identifier("account").parse(`account-${numbered(name)}`);
+}
+
 /** A package at a release, by its local name. */
 function version(name: string): PackageVersion {
     return PackageVersion.parse({
@@ -120,4 +125,15 @@ test("guard revision bindings and blobs to controllers", () => {
     const controlled = Object.keys(guards).filter((name) => guards[name] === "control");
 
     expect(controlled.toSorted()).toEqual(["bindings", "declarations", "states"]);
+});
+
+test("trust an app by its publisher", () => {
+    // publish from the space's account, an accredited one and another
+    const own = publisher("tasks");
+    const accredited = new Set([publisher("contacts")]);
+    const trusts = ["tasks", "contacts", "vault"].map((name) =>
+        Installation.trust(publisher(name), own, accredited),
+    );
+
+    expect(trusts).toEqual(["trusted", "trusted", "untrusted"]);
 });
