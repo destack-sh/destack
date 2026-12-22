@@ -66,5 +66,15 @@ export {
 } from "./customizable.ts";
 export { audited, propagated, type Trait } from "./trait.ts";
 export { declarable, Declarable } from "./declarable.ts";
-export { timed, Timed, type TimedAxis, type TimedDefinition, type TimedEntry } from "./timed.ts";
+export {
+    timed,
+    Timed,
+    type TimedAxis,
+    type TimedDefinition,
+    type TimedEntry,
+    type TimedFields,
+    type TimedMethodMap,
+    type TimedOccurrence,
+    type TimedSplit,
+} from "./timed.ts";
 export { Undoable } from "./undoable.ts";

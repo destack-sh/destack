@@ -35,6 +35,12 @@
             "locations": ["src/trait/text.ts"],
             "translation": "Passage vervangen"
         },
+        "12qubsxpx8i03": {
+            "source": "change",
+            "context": "label",
+            "locations": ["src/trait/timed.ts"],
+            "translation": "wijziging"
+        },
         "12uv65jbnzmgm": {
             "source": [".input {$count :number}", ".match $count", "one {{proof}}", "* {{proofs}}"],
             "locations": ["src/access/proof.ts"],
@@ -387,6 +393,12 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "heeft"
+        },
+        "1meleweng7xtk": {
+            "source": "Change repeat",
+            "context": "action",
+            "locations": ["src/trait/timed.ts"],
+            "translation": "Herhaling wijzigen"
         },
         "1n4m1i2794fwu": {
             "source": "set {$field} to {$after}",
@@ -800,6 +812,12 @@
             "locations": ["src/review/review.ts"],
             "translation": ".input {$count :number} .match $count one {{beoordeling}} * {{beoordelingen}}"
         },
+        "2dfbhluchvj9f": {
+            "source": "date",
+            "context": "label",
+            "locations": ["src/trait/timed.ts"],
+            "translation": "datum"
+        },
         "2dpuql6lgvr4s": {
             "source": "shared with {$subject} as {$role}",
             "locations": ["src/history/line.ts"],
@@ -936,6 +954,12 @@
             "source": [".input {$count :number}", ".match $count", "one {{call}}", "* {{calls}}"],
             "locations": ["src/audit/call.ts"],
             "translation": ".input {$count :number} .match $count one {{aanroep}} * {{aanroepen}}"
+        },
+        "2lnavznz0shkm": {
+            "source": "time",
+            "context": "label",
+            "locations": ["src/trait/timed.ts"],
+            "translation": "tijd"
         },
         "2lvw93q5yfhjd": {
             "source": "Person",
@@ -1654,6 +1678,12 @@
             "locations": ["src/property/property.ts"],
             "translation": "Selectievakje"
         },
+        "a80h3v866wl8": {
+            "source": "This one",
+            "context": "option",
+            "locations": ["src/trait/timed.ts"],
+            "translation": "Alleen deze"
+        },
         "ad5x57ycbafh": {
             "source": "Add option",
             "context": "action",
@@ -1703,6 +1733,12 @@
                 "one {{concept}}",
                 "* {{concepten}}"
             ]
+        },
+        "c6u2k9hoi6wa": {
+            "source": "This and following",
+            "context": "option",
+            "locations": ["src/trait/timed.ts"],
+            "translation": "Deze en volgende"
         },
         "ddw21ehpyjnr": {
             "source": [

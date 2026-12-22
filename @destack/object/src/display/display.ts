@@ -2,6 +2,7 @@ import { type Message, t } from "@destack/locale";
 import { present, schema, type TimeScale, type TimeZone } from "@destack/schema";
 import type { Field } from "../field/field.ts";
 import type { ObjectType } from "../object/object.ts";
+import type { Timed } from "../trait/timed.ts";
 import { ObjectBoardDisplay } from "./board.ts";
 import { ObjectListDisplay } from "./list.ts";
 import { ObjectCalendarDisplay } from "./calendar.ts";
@@ -18,8 +19,8 @@ export interface ObjectDisplaySource {
     readonly hasCard: boolean;
     /** Whether the type stores events, which a feed shows. */
     readonly isEvents: boolean;
-    /** Whether the objects have a start and an end, which a timeline shows. */
-    readonly isTimed: boolean;
+    /** The times of the type's objects, absent for a type that is not timed. */
+    readonly timed: Timed | undefined;
 }
 
 /** How a list of objects draws: a table, list, board, calendar, timeline, gallery or feed. */
@@ -61,9 +62,14 @@ export const ObjectDisplay = Object.assign(kinds, {
             { kind: "list" },
             ...(fields.some(([, field]) => field.isGrouping) ? [{ kind: "board" as const }] : []),
             ...fields
-                .filter(([, field]) => field.type === "time" || field.type === "date")
+                .filter(
+                    ([property, field]) =>
+                        field.type === "time" ||
+                        field.type === "date" ||
+                        source.timed?.property === property,
+                )
                 .map(([property]) => ({ kind: "calendar" as const, by: property })),
-            ...(source.isTimed ? [{ kind: "timeline" as const }] : []),
+            ...(source.timed !== undefined ? [{ kind: "timeline" as const }] : []),
             ...(source.hasCard ? [{ kind: "gallery" as const }] : []),
             ...(source.isEvents ? [{ kind: "feed" as const }] : []),
         ];
@@ -79,9 +85,7 @@ export const ObjectDisplay = Object.assign(kinds, {
     ): Query {
         // extend it by the kinds that window their objects
         if (display.kind === "calendar") {
-            const by = present(type.fields[display.by], "the calendar's field");
-
-            return ObjectCalendarDisplay.query(display, query, by, timeZone, window);
+            return ObjectCalendarDisplay.query(display, query, type, timeZone, window);
         } else if (display.kind === "timeline") {
             return present(type.timed, `the times of ${type.name}`).query(query, timeZone, window);
         } else if (display.kind === "feed") {

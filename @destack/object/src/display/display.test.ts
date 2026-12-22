@@ -53,6 +53,17 @@ const task = defineObject({
     ],
 });
 
+/** Shifts of a space, each from a start to an end. */
+const shift = defineObject({
+    name: "shift",
+    plural: "shifts",
+    title: t`${plural(argument("count"), { one: "shift", other: "shifts" })}`,
+    scope: space,
+    fields: { title: field.string(), startsAt: field.time(), endsAt: field.time().optional() },
+    access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
+    traits: [timed({ start: "startsAt", end: "endsAt" })],
+});
+
 /** Cards placed by hand within their state. */
 const card = defineObject({
     name: "card",
@@ -272,7 +283,8 @@ test("lay out boards and calendars", () => {
     const groups = task.groups(layout, tasks, [task.groupValues(layout, "state") ?? []]);
 
     // place them on days
-    const days = ObjectCalendarDisplay.days({ kind: "calendar", by: "dueAt" }, tasks, "UTC");
+    const moment = { now: 0, timeZone: "UTC" };
+    const days = ObjectCalendarDisplay.days({ kind: "calendar", by: "dueAt" }, tasks, task, moment);
     expect({
         groups: groups.map((group) => [group.value, group.rows.map((row) => row["title"])]),
         days: days.map((day) => [day.date, day.rows.map((row) => row["title"])]),
@@ -289,6 +301,48 @@ test("lay out boards and calendars", () => {
             ["1970-01-03", []],
             ["1970-01-04", ["c"]],
         ],
+    });
+});
+
+test("place periods on every day they fall on", () => {
+    // place a trip begun before the window, a night, a day, a midnight end and an open end
+    const display = { kind: "calendar", by: "startsAt" } as const;
+    const day = 86_400_000;
+    const window = { start: 10 * day, end: 13 * day };
+    const moment = { now: 11 * day, timeZone: "UTC" };
+    const rows = [
+        { title: "trip", startsAt: 8 * day, endsAt: 11 * day + 1 },
+        { title: "night", startsAt: 11 * day - 1, endsAt: 11 * day + 1 },
+        { title: "midnight", startsAt: 9 * day, endsAt: 10 * day },
+        { title: "open", startsAt: 10 * day, endsAt: null },
+        { title: "moment", startsAt: 12 * day, endsAt: 12 * day },
+    ];
+    const days = ObjectCalendarDisplay.days(display, rows, shift, moment, window);
+
+    expect({
+        days: days.map(({ date, rows: placed }) => [date, placed.map((row) => row["title"])]),
+        query: ObjectCalendarDisplay.query(display, {}, shift, "UTC", window),
+    }).toEqual({
+        days: [
+            ["1970-01-11", ["trip", "night", "open"]],
+            ["1970-01-12", ["trip", "night"]],
+            ["1970-01-13", ["moment"]],
+        ],
+        // read periods begun before the window that end within or after it
+        query: {
+            where: {
+                AND: [
+                    { startsAt: { lt: 13 * day } },
+                    {
+                        OR: [
+                            { startsAt: { gte: 10 * day } },
+                            { endsAt: { gt: 10 * day } },
+                            { endsAt: { isNull: true } },
+                        ],
+                    },
+                ],
+            },
+        },
     });
 });
 

@@ -192,7 +192,7 @@ import {
     type TrashableMethodMap,
 } from "../trait/trashable.ts";
 import { expiring, type ExpiryRule } from "../trait/expiring.ts";
-import { Timed, timed, type TimedDefinition } from "../trait/timed.ts";
+import { Timed, timed, type TimedDefinition, type TimedMethodMap } from "../trait/timed.ts";
 import type { ObjectNesting } from "../display/nesting.ts";
 import type { ChoiceValue, Outcome } from "../field/choice.ts";
 import { published, type PublishedDefinition } from "../trait/published.ts";
@@ -1883,7 +1883,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 this.presentation.cover !== undefined ||
                 (this.presentation.icon !== undefined && "field" in this.presentation.icon),
             isEvents: this.storage === "events",
-            isTimed: this.definition.timed !== undefined,
+            timed: this.timed,
         });
     }
 
@@ -6478,6 +6478,7 @@ type DefinitionTraits<Definition> = TraitOptions<{
     readonly trashable: Option<Definition, "trashable">;
     readonly archivable: Option<Definition, "archivable">;
     readonly templated: Option<Definition, "templated">;
+    readonly timed: Option<Definition, "timed">;
     readonly numbered: Option<Definition, "numbered">;
     readonly controlled: Option<Definition, "controlled">;
     readonly suspendable: Option<Definition, "suspendable">;
@@ -6693,6 +6694,7 @@ export type TraitMethods<
     TrashableMethodMap<TraitOf<Traits, "trashable">> &
     ArchivableMethodMap<TraitPermissionOf<TraitOf<Traits, "archivable">>> &
     TemplatedMethodMap<TraitOf<Traits, "templated">> &
+    TimedMethodMap<TraitOf<Traits, "timed">> &
     ControlledMethodMap<TraitOf<Traits, "controlled">> &
     MoveMethodMap<Fields, TraitOf<Traits, "nested">, TraitOf<Traits, "orderable">> &
     SuspendableMethodMap<TraitPermissionOf<TraitOf<Traits, "suspendable">>> &

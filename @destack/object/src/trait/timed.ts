@@ -1,34 +1,112 @@
+import { t } from "@destack/locale";
+import { ObjectReference } from "@destack/sync";
 import {
+    Instant,
     type JsonObject,
     type JsonValue,
     PlainDate,
     present,
+    Repeat,
+    schema,
     type TimeScale,
     TimeZone,
 } from "@destack/schema";
-import type { Moment } from "@destack/db";
+import { type JsonCondition, type Moment, Row, Table } from "@destack/db";
+import { refuseInput } from "../error/error.ts";
+import { type Field, field } from "../field/field.ts";
 import { TimeUnit } from "../field/unit.ts";
 import { ObjectNesting } from "../display/nesting.ts";
+import { method } from "../method/builder.ts";
+import type { InputOf } from "../method/input.ts";
+import type { Method } from "../method/method.ts";
 import type { ObjectType } from "../object/object.ts";
-import { type TraitBehavior, callableTrait } from "./trait.ts";
+import {
+    callableTrait,
+    type TraitBehavior,
+    type TraitPermission,
+    type TraitPermissionOf,
+} from "./trait.ts";
 
 /** The clock a timed field counts in: a unit of time, or whole days in the reader's time zone. */
 type TimedClock = TimeUnit | "day";
 
-/** When objects start, and when they end: at a time or date field, or after a duration field. */
-export type TimedDefinition =
+/** The fields of a period: a start, and an end or a duration, else a day or a moment. */
+export interface TimedFields {
+    /** The time or date field the objects start at. */
+    readonly start: string;
+    /** The time or date field the objects end at, an open end running to now. */
+    readonly end?: string;
+    /** The duration field the objects last for. */
+    readonly duration?: string;
+    /** The field with the time zone the objects repeat in, the reader's when absent. */
+    readonly zone?: string;
+}
+
+/** When objects take place: by their own fields, or by those of each kind of a variant. */
+export type TimedDefinition = (
+    | TimedFields
     | {
-          /** The time or date field the objects start at. */
-          readonly start: string;
-          /** The time or date field the objects end at, an open end running to now. */
-          readonly end: string;
+          /** The variant field with the period. */
+          readonly in: string;
+          /** The members of each kind with its period. */
+          readonly kinds: Readonly<Record<string, TimedFields>>;
       }
-    | {
-          /** The time or date field the objects start at. */
-          readonly start: string;
-          /** The duration field the objects last for. */
-          readonly duration: string;
-      };
+) & {
+    /** The field with the repeat of the objects. */
+    readonly repeat?: string;
+    /** The struct field with the series and the date an object replaces, as `series` and `date`. */
+    readonly replaces?: string;
+    /** The permission whose holders split a repeating object. */
+    readonly by?: string;
+};
+
+/** The input of splitting a repeating object at one of its dates. */
+const SPLIT_INPUT = {
+    /** The date of the repeat. */
+    date: field.date().labeled(t.context("label")`date`),
+    /** Whether the repeat leaves its series alone or with the later ones. */
+    take: field
+        .enum({
+            one: { title: t.context("option")`This one` },
+            following: { title: t.context("option")`This and following` },
+        })
+        .labeled(t.context("label")`change`),
+    /** Where the repeat moves: instants, or its first and last day. */
+    period: field
+        .json(
+            schema.union([
+                schema.object({ start: Instant, end: Instant }),
+                schema.object({ start: PlainDate, end: PlainDate }),
+            ]),
+        )
+        .labeled(t.context("label")`time`, "clock"),
+};
+
+/** How a repeating object splits. */
+export type TimedSplit = schema.Infer<InputOf<typeof SPLIT_INPUT>>;
+
+/** The method a repeating object takes, none without a permission for it. */
+export type TimedMethodMap<Definition> = {
+    readonly [Name in "split" as Definition extends TraitPermission ? Name : never]: Method<{
+        kind: "custom";
+        permission: NonNullable<TraitPermissionOf<Definition>>;
+        input: InputOf<typeof SPLIT_INPUT>;
+        output: typeof ObjectReference;
+        mutates: true;
+    }>;
+};
+
+/** One time an object takes place: once, or as one of its repeats. */
+export interface TimedOccurrence {
+    /** The date it starts on in its own time zone, which tells its repeats apart. */
+    readonly date: PlainDate;
+    /** When it starts, in milliseconds. */
+    readonly start: number;
+    /** When it ends, in milliseconds. */
+    readonly end: number;
+    /** Whether it takes whole days. */
+    readonly isWholeDay: boolean;
+}
 
 /** An object with its start and end, in milliseconds. */
 export interface TimedEntry {
@@ -54,136 +132,472 @@ const timedTrait: TraitBehavior<TimedDefinition> = {
     options: (definition) => definition.timed,
     columns: () => ({}),
     constraints: () => [],
-    methods: () => ({}),
+    methods: ({ by }) => (by === undefined ? {} : { split: splitMethod(by) }),
     validate: (options, object) => {
-        Timed.of(object, options);
+        // split only objects that repeat and say what they replace
+        const timed = Timed.of(object, options);
+        if (
+            options.by !== undefined &&
+            (timed.repeat === undefined || timed.replaces === undefined)
+        ) {
+            throw new TypeError(`${object.name} splits without a repeat and what it replaces`);
+        }
     },
 };
 
 /** Give objects a start and an end, at a time field or after a duration field. */
 export const timed = callableTrait("timed", timedTrait);
 
-/** The times of a type's objects: where each starts and ends, in milliseconds. */
-export class Timed {
-    /** The field the objects start at. */
-    readonly start: string;
+/** Declare splitting a repeating object: the repeat becomes an object of its own. */
+function splitMethod<const Permission extends string>(permission: Permission) {
+    return method
+        .mutation({
+            title: t.context("action")`Change repeat`,
+            icon: "repeat",
+            permission,
+            isPredicted: false,
+            input: SPLIT_INPUT,
+            output: ObjectReference,
+        })
+        .replace(async (call) => {
+            // end or skip in the series, then copy it with what it contains
+            const target = present(call.target, "the object to split");
+            const times = present(call.object.timed, `the times of ${call.object.name}`);
+            const { series, object } = times.split(
+                Table.json(call.object.table, Row.parse(target)),
+                call.input,
+            );
+            await call.update(series);
+            const id = await call.deriveId(call.object.identity);
+            await call.copy(call.object, target, object, id);
+
+            return call.object.reference(call.scope, id);
+        });
+}
+
+/** The period one set of fields gives: its start and its end, each with its clock. */
+class TimedSpan {
+    /** The kind of the variant the fields belong to, absent for the object's own. */
+    readonly kind: string | undefined;
+    /** The names of the fields. */
+    readonly fields: TimedFields;
     /** The clock the start counts in. */
-    readonly #startClock: TimedClock;
-    /** The field the objects end at, or last for. */
-    readonly end: { readonly field: string } | { readonly duration: string };
+    readonly startClock: TimedClock;
     /** The clock the end or the duration counts in. */
     readonly #endClock: TimedClock;
 
-    /** Read a type's times, refusing fields that hold none. */
-    static of(type: ObjectType, definition: TimedDefinition): Timed {
-        // read the start and the end, each with its clock
-        const start = Timed.#instant(type, definition.start);
-        if ("end" in definition) {
-            return new Timed(
-                definition.start,
-                start,
-                { field: definition.end },
-                Timed.#instant(type, definition.end),
-            );
-        }
-
-        // read the duration's unit
-        const field = type.field(definition.duration);
-        const unit = present(
-            field?.unit,
-            `the duration field '${definition.duration}' of ${type.name}`,
-        );
-
-        return new Timed(definition.start, start, { duration: definition.duration }, unit);
-    }
-
-    /** Keep the fields and units of a type's times. */
+    /** Read the clocks of the fields, refusing fields without times. */
     constructor(
-        start: string,
-        startClock: TimedClock,
-        end: { readonly field: string } | { readonly duration: string },
-        endClock: TimedClock,
+        kind: string | undefined,
+        fields: TimedFields,
+        type: ObjectType,
+        read: (name: string) => Field | undefined,
     ) {
-        // keep each field with its clock
-        this.start = start;
-        this.#startClock = startClock;
-        this.end = end;
-        this.#endClock = endClock;
+        // read the start's clock, and the end's or the duration's
+        this.kind = kind;
+        this.fields = fields;
+        this.startClock = clockOf(type, fields.start, read(fields.start));
+        this.#endClock =
+            fields.duration !== undefined
+                ? present(
+                      read(fields.duration)?.unit,
+                      `the duration field '${fields.duration}' of ${type.name}`,
+                  )
+                : fields.end === undefined
+                  ? this.startClock
+                  : clockOf(type, fields.end, read(fields.end));
     }
 
-    /** Read an object's start and end in milliseconds, absent for an object without a start. */
-    period(
-        row: JsonObject,
-        moment: Moment,
-    ): { readonly start: number; readonly end: number } | undefined {
-        // read the start
-        const start = instantOf(row[this.start], this.#startClock, moment.timeZone);
+    /** List the fields a period takes: its start, then its end or its duration. */
+    get inputs(): readonly string[] {
+        const { start, end, duration } = this.fields;
+
+        return [start, end, duration].filter((name) => name !== undefined);
+    }
+
+    /** Read the start and end in milliseconds, absent without a start. */
+    period(value: JsonObject, moment: Moment): TimeScale | undefined {
+        // read the start, and the end of a start day
+        const { timeZone } = moment;
+        const { end, duration } = this.fields;
+        const start = instantOf(value[this.fields.start], this.startClock, timeZone);
         if (start === undefined) {
             return undefined;
         }
+        const first =
+            this.startClock === "day"
+                ? present(
+                      instantOf(value[this.fields.start], "day", timeZone, true),
+                      "the start day",
+                  )
+                : start;
 
         // end after the duration
-        if (!("field" in this.end)) {
-            const length = instantOf(row[this.end.duration], this.#endClock, moment.timeZone);
+        if (duration !== undefined) {
+            const length = instantOf(value[duration], this.#endClock, timeZone);
 
             return length === undefined ? undefined : { start, end: start + length };
         }
-        // end at the end field, through the last day of a date
-        const end = row[this.end.field];
-        if (end !== null && end !== undefined) {
-            const at = present(
-                instantOf(end, this.#endClock, moment.timeZone, true),
-                `the end of ${this.end.field}`,
-            );
-
-            return { start, end: Math.max(start, at) };
+        // take the day or the moment without an end
+        else if (end === undefined) {
+            return { start, end: first };
         }
         // run an open end to now, at least through a start day
-        const first =
-            this.#startClock === "day"
-                ? present(instantOf(row[this.start], "day", moment.timeZone, true), "the start day")
-                : start;
+        else if (value[end] === null || value[end] === undefined) {
+            return { start, end: Math.max(moment.now, first) };
+        }
 
-        return { start, end: Math.max(moment.now, first) };
+        // end at the end field, through the last day of a date
+        const at = present(
+            instantOf(value[end], this.#endClock, timeZone, true),
+            `the end of ${end}`,
+        );
+
+        return { start, end: Math.max(start, at) };
+    }
+
+    /** Write the field values of a period in milliseconds. */
+    values(period: TimeScale, timeZone: TimeZone): JsonObject {
+        // write the start, then the end through its last day, or the length after the start
+        const { start, end, duration } = this.fields;
+        const length = period.end - period.start;
+
+        return {
+            [start]: valueOf(period.start, this.startClock, timeZone, false),
+            ...(end === undefined
+                ? {}
+                : { [end]: valueOf(period.end, this.#endClock, timeZone, true) }),
+            ...(duration === undefined
+                ? {}
+                : { [duration]: valueOf(length, this.#endClock, timeZone, false) }),
+        };
+    }
+
+    /** Write the condition of the periods starting before a time. */
+    before(at: number, timeZone: TimeZone, on: TimedComparison): JsonCondition {
+        // compare a date with the last day before the time
+        const last = valueOf(at, this.startClock, timeZone, true);
+
+        return on(this.fields.start, this.startClock === "day" ? { lte: last } : { lt: last });
+    }
+
+    /** Write the condition of the periods meeting a window. */
+    within(window: TimeScale, timeZone: TimeZone, on: TimedComparison): JsonCondition {
+        // read every earlier period of a duration, whose end no field stores
+        const { start, end, duration } = this.fields;
+        const before = this.before(window.end, timeZone, on);
+        if (duration !== undefined) {
+            return before;
+        }
+
+        // start in the window, or end in or after it, an open end among them
+        const from = valueOf(window.start, this.startClock, timeZone, false);
+        const until = valueOf(window.start, this.#endClock, timeZone, false);
+        const starts = on(start, { gte: from });
+        const ends =
+            end === undefined
+                ? []
+                : [
+                      on(end, this.#endClock === "day" ? { gte: until } : { gt: until }),
+                      on(end, { isNull: true }),
+                  ];
+
+        return { AND: [before, ends.length === 0 ? starts : { OR: [starts, ...ends] }] };
+    }
+}
+
+/** Write a comparison of a field of a period as a condition on the object. */
+type TimedComparison = (name: string, comparison: JsonCondition) => JsonCondition;
+
+/** The times of a type's objects: where each starts and ends, in milliseconds. */
+export class Timed {
+    /** The variant field with the period, absent when the object's own fields give it. */
+    readonly field: string | undefined;
+    /** The field with the repeat of the objects. */
+    readonly repeat: string | undefined;
+    /** The field with the series and the date an object replaces. */
+    readonly replaces: string | undefined;
+    /** The periods the fields give, one for each kind of a variant. */
+    readonly #spans: readonly TimedSpan[];
+
+    /** Read a type's times, refusing fields that hold none. */
+    static of(type: ObjectType, definition: TimedDefinition): Timed {
+        // read the object's own fields
+        if (!("in" in definition)) {
+            const span = new TimedSpan(undefined, definition, type, (name) => type.field(name));
+
+            return new Timed(undefined, [span], definition);
+        }
+
+        // read the members of each kind of the variant
+        const source = type.field(definition.in)?.source;
+        if (source?.builder !== "variant") {
+            throw new TypeError(`${type.name} is timed in '${definition.in}', which is no variant`);
+        }
+        const [kinds] = source.arguments;
+        const spans = Object.entries(definition.kinds).map(([kind, fields]) => {
+            const { members } = present(kinds[kind], `the kind '${kind}' of '${definition.in}'`);
+
+            return new TimedSpan(kind, fields, type, (name) => members[name]);
+        });
+
+        return new Timed(definition.in, spans, definition);
+    }
+
+    /** Keep the periods of a type's times. */
+    constructor(
+        variant: string | undefined,
+        spans: readonly TimedSpan[],
+        definition: TimedDefinition,
+    ) {
+        // refuse times that repeat at another hour for each reader
+        const isZoned = spans.every(
+            ({ startClock, fields }) => startClock === "day" || fields.zone !== undefined,
+        );
+        if (definition.repeat !== undefined && !isZoned) {
+            throw new TypeError(`'${definition.repeat}' repeats times without a time zone field`);
+        }
+
+        // keep the periods, the repeat and what an object replaces
+        this.field = variant;
+        this.#spans = spans;
+        this.repeat = definition.repeat;
+        this.replaces = definition.replaces;
+    }
+
+    /** The property a calendar places the objects by: the variant, else the start. */
+    get property(): string {
+        return this.field ?? this.#first.fields.start;
+    }
+
+    /** List the fields an object's period takes: the variant, else its start and its end. */
+    get inputs(): readonly string[] {
+        return this.field === undefined ? this.#first.inputs : [this.field];
+    }
+
+    /** Read an object's start and end in milliseconds, absent for an object without a start. */
+    period(row: JsonObject, moment: Moment): TimeScale | undefined {
+        const read = this.#read(row);
+
+        return read?.span.period(read.value, moment);
+    }
+
+    /** Report whether an object takes whole days. */
+    isWholeDay(row: JsonObject): boolean {
+        return this.#read(row)?.span.startClock === "day";
+    }
+
+    /** List the times an object takes place within a window, in order. */
+    occurrences(row: JsonObject, window: TimeScale, moment: Moment): TimedOccurrence[] {
+        // read the first time, in the object's own time zone
+        const read = this.#read(row);
+        const period = read?.span.period(read.value, moment);
+        if (read === undefined || period === undefined) {
+            return [];
+        }
+        const isWholeDay = read.span.startClock === "day";
+        const zone = this.zone(row, moment.timeZone);
+        const first = TimeZone.date(zone, period.start);
+
+        // take an object without a repeat once
+        const repeat = this.repeats(row);
+        if (repeat === undefined) {
+            return [{ date: first, ...period, isWholeDay }].filter((each) => meets(each, window));
+        }
+
+        // read the wall times of the first
+        const last = TimeZone.date(zone, period.end);
+        const startTime = TimeZone.time(zone, period.start);
+        const endTime = TimeZone.time(zone, period.end);
+        const startRest = period.start - TimeZone.instant(zone, first, startTime);
+        const endRest = period.end - TimeZone.instant(zone, last, endTime);
+
+        // place each repeat near the window at the same wall times
+        const days = PlainDate.daysUntil(first, last);
+        const from = PlainDate.add(TimeZone.date(zone, window.start), { days: -days - 1 });
+        const to = TimeZone.date(zone, window.end);
+
+        return Repeat.dates(repeat, first, from, to)
+            .map((date) => {
+                const start = TimeZone.instant(zone, date, startTime) + startRest;
+                const end =
+                    TimeZone.instant(zone, PlainDate.add(date, { days }), endTime) + endRest;
+
+                return { date, start, end: Math.max(start, end), isWholeDay };
+            })
+            .filter((each) => meets(each, window));
+    }
+
+    /** Read when an object repeats, absent for one that happens once. */
+    repeats(row: JsonObject): Repeat | undefined {
+        const repeat = this.repeat === undefined ? undefined : row[this.repeat];
+
+        return repeat === undefined || repeat === null ? undefined : Repeat.parse(repeat);
+    }
+
+    /** Read the time zone an object repeats in, the reader's by default. */
+    zone(row: JsonObject, timeZone: TimeZone): TimeZone {
+        const read = this.#read(row);
+        const zone = read?.span.fields.zone;
+
+        return read === undefined || zone === undefined
+            ? timeZone
+            : TimeZone.parse(read.value[zone]);
+    }
+
+    /** Write the values that split an object at a repeat: its series', and the new object's. */
+    split(
+        row: JsonObject,
+        { date, take, period }: TimedSplit,
+    ): { readonly series: JsonObject; readonly object: JsonObject } {
+        // read the series, its whole days alike in every time zone
+        const { repeat: name, replaces } = this;
+        const repeat = this.repeats(row);
+        const moment = { now: 0, timeZone: "UTC" };
+        const first = this.period(row, moment);
+        if (name === undefined || replaces === undefined || repeat === undefined || !first) {
+            throw refuseInput({ date }, [
+                { path: ["date"], message: "a date of a repeating object" },
+            ]);
+        }
+        const zone = this.zone(row, moment.timeZone);
+        const since = TimeZone.date(zone, first.start);
+
+        // refuse a date the object does not happen on, and a period of the other kind
+        const isWholeDay = this.isWholeDay(row);
+        const { start, end } = period;
+        if (Repeat.dates(repeat, since, date, date).length === 0) {
+            throw refuseInput({ date }, [
+                { path: ["date"], message: "a date the object repeats on" },
+            ]);
+        } else if (isWholeDay !== (typeof start === "string")) {
+            throw refuseInput({ period }, [
+                { path: ["period"], message: isWholeDay ? "whole days" : "instants" },
+            ]);
+        } else if (end < start) {
+            throw refuseInput({ period }, [
+                { path: ["period"], message: "an end at or after the start" },
+            ]);
+        }
+
+        // place the new object
+        const placed = this.values(
+            row,
+            typeof start === "string" || typeof end === "string"
+                ? {
+                      start: TimeZone.instant("UTC", PlainDate.parse(start), "00:00"),
+                      end: TimeZone.instant(
+                          "UTC",
+                          PlainDate.add(PlainDate.parse(end), { days: 1 }),
+                          "00:00",
+                      ),
+                  }
+                : { start, end },
+            moment,
+        );
+
+        // leave the date out of the series, which the new object replaces
+        if (take === "one") {
+            return {
+                series: { [name]: Repeat.skip(repeat, date) },
+                object: {
+                    ...placed,
+                    [name]: null,
+                    [replaces]: { series: { id: schema.string().parse(row["id"]) }, date },
+                },
+            };
+        }
+
+        // refuse the first date, whose following ones are the whole series
+        if (date === since) {
+            throw refuseInput({ date }, [{ path: ["date"], message: "a date after the first" }]);
+        }
+
+        // end the series the day before, and go on from the new object
+        const { before, after } = Repeat.split(repeat, since, date);
+        const to = typeof start === "string" ? start : TimeZone.date(zone, start);
+
+        return {
+            series: { [name]: before },
+            object: {
+                ...placed,
+                [name]: after === undefined ? null : Repeat.move(after, date, to),
+            },
+        };
     }
 
     /** Write the values that start an object at a time, as long as before and open if it was. */
     move(row: JsonObject, at: number, moment: Moment): JsonObject {
         // keep an object without a start where it is
-        const period = this.period(row, moment);
-        if (period === undefined) {
+        const read = this.#read(row);
+        const period = read?.span.period(read.value, moment);
+        if (read === undefined || period === undefined) {
             return {};
         }
 
         // keep an open end open, else end as long after as before
-        const isOpen = "field" in this.end && row[this.end.field] == null;
-        const moved = this.values({ start: at, end: at + period.end - period.start }, moment);
+        const { end } = read.span.fields;
+        const isOpen = end !== undefined && (read.value[end] ?? null) === null;
+        const moved = read.span.values(
+            { start: at, end: at + period.end - period.start },
+            moment.timeZone,
+        );
 
-        return isOpen && "field" in this.end ? { ...moved, [this.end.field]: null } : moved;
-    }
-
-    /** List the fields an object's period takes: its start, then its end or its duration. */
-    get inputs(): readonly string[] {
-        return [this.start, "field" in this.end ? this.end.field : this.end.duration];
+        return this.#write(row, isOpen ? { ...moved, [end]: null } : moved);
     }
 
     /** Write the field values placing an object over a period in milliseconds. */
-    values(period: TimeScale, moment: Moment): JsonObject {
-        // write the start, then the end through its last day, or the length after the start
-        const start = valueOf(period.start, this.#startClock, moment.timeZone, false);
-        const end =
-            "field" in this.end
-                ? { [this.end.field]: valueOf(period.end, this.#endClock, moment.timeZone, true) }
-                : {
-                      [this.end.duration]: valueOf(
-                          period.end - period.start,
-                          this.#endClock,
-                          moment.timeZone,
-                          false,
-                      ),
-                  };
+    values(row: JsonObject, period: TimeScale, moment: Moment): JsonObject {
+        const span = this.#read(row)?.span ?? this.#first;
 
-        return { [this.start]: start, ...end };
+        return this.#write(row, span.values(period, moment.timeZone));
+    }
+
+    /** Write the condition of the objects taking place within a window. */
+    within(window: TimeScale, timeZone: TimeZone): JsonCondition {
+        // match the period of any kind, and every earlier object with a repeat
+        const met = this.#spans.flatMap((span) => {
+            // match the period itself
+            const on = this.#comparison(span);
+            const within = span.within(window, timeZone, on);
+            const { repeat } = this;
+
+            // match earlier objects with a repeat too
+            return repeat === undefined
+                ? [within]
+                : [
+                      within,
+                      {
+                          AND: [
+                              span.before(window.end, timeZone, on),
+                              { [repeat]: { isNotNull: true } },
+                          ],
+                      },
+                  ];
+        });
+        const [only] = met;
+
+        return met.length === 1 && only !== undefined ? only : { OR: met };
+    }
+
+    /** List the dates an object falls on within a window, each once. */
+    dates(row: JsonObject, window: TimeScale, moment: Moment): PlainDate[] {
+        // span each time from its first day to the day its last instant falls on
+        const { timeZone } = moment;
+        const first = PlainDate.epochDay(TimeZone.date(timeZone, window.start));
+        const last = PlainDate.epochDay(TimeZone.date(timeZone, window.end - 1));
+        const days = new Set<number>();
+        for (const { start, end } of this.occurrences(row, window, moment)) {
+            const from = PlainDate.epochDay(TimeZone.date(timeZone, start));
+            const to = PlainDate.epochDay(TimeZone.date(timeZone, Math.max(start, end - 1)));
+            for (let day = Math.max(first, from); day <= Math.min(last, to); day += 1) {
+                days.add(day);
+            }
+        }
+
+        return [...days]
+            .toSorted((left, right) => left - right)
+            .map((day) => PlainDate.fromEpochDay(day));
     }
 
     /** Place objects with a start on one axis, absent when none has one. */
@@ -246,12 +660,12 @@ export class Timed {
         window?: TimeScale,
     ): Query {
         // read the objects starting before the window ends, by its last day for a date
-        const end =
-            window === undefined ? undefined : valueOf(window.end, this.#startClock, zone, true);
-        const before =
-            end === undefined
-                ? undefined
-                : { [this.start]: this.#startClock === "day" ? { lte: end } : { lt: end } };
+        const conditions =
+            window === undefined
+                ? []
+                : this.#spans.map((span) => span.before(window.end, zone, this.#comparison(span)));
+        const [only] = conditions;
+        const before = conditions.length > 1 ? { OR: conditions } : only;
         const where =
             before === undefined
                 ? query.where
@@ -259,27 +673,74 @@ export class Timed {
                   ? before
                   : { AND: [query.where, before] };
 
+        // order by the start, which kinds of a variant do not share
+        const order = this.field === undefined ? { [this.property]: "asc" } : {};
+
         return {
             ...query,
             ...(where === undefined ? {} : { where }),
-            orderBy: { [this.start]: "asc", ...query.orderBy },
+            orderBy: { ...order, ...query.orderBy },
         };
     }
 
-    /** Read the clock of a time or date field, or of an events type's time, refusing another. */
-    static #instant(type: ObjectType, name: string): TimedClock {
-        // count an event's time in microseconds, a time field's in milliseconds, a date's in days
-        const kind = type.field(name)?.type;
-        if (type.storage === "events" && name === "time") {
-            return "microsecond";
-        } else if (kind === "time") {
-            return "millisecond";
-        } else if (kind === "date") {
-            return "day";
+    /** Read the first period, the only one without a variant. */
+    get #first(): TimedSpan {
+        return present(this.#spans[0], "a period");
+    }
+
+    /** Read the period of an object's kind, and the value with its fields. */
+    #read(row: JsonObject): { readonly span: TimedSpan; readonly value: JsonObject } | undefined {
+        // read the object's own fields
+        if (this.field === undefined) {
+            return { span: this.#first, value: row };
         }
 
-        throw new TypeError(`${type.name} is timed by '${name}', which is no time or date field`);
+        // read the members of its kind, none for a kind without a period
+        const value = schema.record(schema.string(), schema.json()).safeParse(row[this.field]).data;
+        const span = this.#spans.find((each) => each.kind === value?.["kind"]);
+
+        return value === undefined || span === undefined ? undefined : { span, value };
     }
+
+    /** Write values of a period into the object, keeping the other members of a variant. */
+    #write(row: JsonObject, values: JsonObject): JsonObject {
+        // write the object's own fields, else the whole variant
+        const read = this.#read(row);
+
+        return this.field === undefined
+            ? values
+            : { [this.field]: { kind: this.#first.kind ?? null, ...read?.value, ...values } };
+    }
+
+    /** Compare the fields of a period, those of a variant with its kind. */
+    #comparison(span: TimedSpan): TimedComparison {
+        const { field: variant } = this;
+        const { kind } = span;
+
+        return (name, comparison) =>
+            variant === undefined || kind === undefined
+                ? { [name]: comparison }
+                : { [variant]: { kind, [name]: comparison } };
+    }
+}
+
+/** Read the clock of a time or date field, or of an events type's time, refusing another. */
+function clockOf(type: ObjectType, name: string, source: Field | undefined): TimedClock {
+    // count an event's time in microseconds, a time field's in milliseconds, a date's in days
+    if (type.storage === "events" && name === "time") {
+        return "microsecond";
+    } else if (source?.type === "time") {
+        return "millisecond";
+    } else if (source?.type === "date") {
+        return "day";
+    }
+
+    throw new TypeError(`${type.name} is timed by '${name}', which is no time or date field`);
+}
+
+/** Report whether a period meets a window, a moment at its start among them. */
+function meets(period: TimeScale, window: TimeScale): boolean {
+    return period.start < window.end && (period.end > window.start || period.start >= window.start);
 }
 
 /** Mark an object critical, then the children on its critical path. */
@@ -325,6 +786,6 @@ function instantOf(
 }
 
 /** Write milliseconds as a stored value: a count of a unit, or the day it starts or ends on. */
-function valueOf(at: number, clock: TimedClock, zone: TimeZone, isEnd: boolean): JsonValue {
+function valueOf(at: number, clock: TimedClock, zone: TimeZone, isEnd: boolean): string | number {
     return clock === "day" ? TimeZone.date(zone, isEnd ? at - 1 : at) : TimeUnit.count(at, clock);
 }

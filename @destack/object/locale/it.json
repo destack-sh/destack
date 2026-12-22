@@ -35,6 +35,12 @@
             "locations": ["src/trait/text.ts"],
             "translation": "Sostituisci passaggio"
         },
+        "12qubsxpx8i03": {
+            "source": "change",
+            "context": "label",
+            "locations": ["src/trait/timed.ts"],
+            "translation": "modifica"
+        },
         "12uv65jbnzmgm": {
             "source": [".input {$count :number}", ".match $count", "one {{proof}}", "* {{proofs}}"],
             "locations": ["src/access/proof.ts"],
@@ -387,6 +393,12 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "ha"
+        },
+        "1meleweng7xtk": {
+            "source": "Change repeat",
+            "context": "action",
+            "locations": ["src/trait/timed.ts"],
+            "translation": "Modifica ripetizione"
         },
         "1n4m1i2794fwu": {
             "source": "set {$field} to {$after}",
@@ -800,6 +812,12 @@
             "locations": ["src/review/review.ts"],
             "translation": ".input {$count :number} .match $count one {{recensione}} * {{recensioni}}"
         },
+        "2dfbhluchvj9f": {
+            "source": "date",
+            "context": "label",
+            "locations": ["src/trait/timed.ts"],
+            "translation": "data"
+        },
         "2dpuql6lgvr4s": {
             "source": "shared with {$subject} as {$role}",
             "locations": ["src/history/line.ts"],
@@ -936,6 +954,12 @@
             "source": [".input {$count :number}", ".match $count", "one {{call}}", "* {{calls}}"],
             "locations": ["src/audit/call.ts"],
             "translation": ".input {$count :number} .match $count one {{chiamata}} * {{chiamate}}"
+        },
+        "2lnavznz0shkm": {
+            "source": "time",
+            "context": "label",
+            "locations": ["src/trait/timed.ts"],
+            "translation": "orario"
         },
         "2lvw93q5yfhjd": {
             "source": "Person",
@@ -1654,6 +1678,12 @@
             "locations": ["src/property/property.ts"],
             "translation": "Casella di controllo"
         },
+        "a80h3v866wl8": {
+            "source": "This one",
+            "context": "option",
+            "locations": ["src/trait/timed.ts"],
+            "translation": "Solo questo"
+        },
         "ad5x57ycbafh": {
             "source": "Add option",
             "context": "action",
@@ -1703,6 +1733,12 @@
                 "one {{bozza}}",
                 "* {{bozze}}"
             ]
+        },
+        "c6u2k9hoi6wa": {
+            "source": "This and following",
+            "context": "option",
+            "locations": ["src/trait/timed.ts"],
+            "translation": "Questo e i successivi"
         },
         "ddw21ehpyjnr": {
             "source": [

@@ -1,9 +1,14 @@
-import { timed } from "./timed.ts";
-import { through } from "@destack/access";
+import { refuseInput } from "../error/error.ts";
+import { Timed, timed } from "./timed.ts";
+import { principal, Role, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { present } from "@destack/schema";
+import { present, Repeat, TimeZone } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { defineObject, field } from "../index.ts";
+import { Scope } from "@destack/sync";
+import { users } from "../../tests/fixture/user.ts";
+import { defineObject, definePackage, field, shareable, type ObjectType } from "../index.ts";
+import objectPackage from "../package.ts";
+import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { space } from "../test/space.ts";
 
 /** Requests of a space, each from a start to an end, succeeding or failing. */
@@ -47,11 +52,83 @@ const sprint = defineObject({
     traits: [timed({ start: "startsOn", end: "endsOn" })],
 });
 
+/** Errands of a space, each due on a day. */
+const errand = defineObject({
+    name: "errand",
+    plural: "errands",
+    title: t`${plural(argument("count"), { one: "errand", other: "errands" })}`,
+    scope: space,
+    fields: { dueOn: field.date().optional() },
+    access: { permissions: { read: through("scope", "read") } },
+    traits: [timed({ start: "dueOn" })],
+});
+
+/** Meetings of a space, each at a time or over whole days, once or repeating. */
+const meeting = defineObject(
+    {
+        name: "meeting",
+        plural: "meetings",
+        title: t`${plural(argument("count"), { one: "meeting", other: "meetings" })}`,
+        scope: [principal.space],
+        fields: {
+            title: field.string(),
+            when: field.variant({
+                timed: {
+                    title: t`At a time`,
+                    members: { startsAt: field.time(), endsAt: field.time(), zone: field.string() },
+                },
+                days: {
+                    title: t`All day`,
+                    members: { startsOn: field.date(), endsOn: field.date() },
+                },
+            }),
+            repeat: field.json(Repeat).optional(),
+            replaces: field
+                .struct({
+                    series: field
+                        .reference((): ObjectType => meeting)
+                        .local()
+                        .inverse("changes"),
+                    date: field.date(),
+                })
+                .optional(),
+        },
+        traits: [
+            shareable({}),
+            timed({
+                in: "when",
+                kinds: {
+                    timed: { start: "startsAt", end: "endsAt", zone: "zone" },
+                    days: { start: "startsOn", end: "endsOn" },
+                },
+                repeat: "repeat",
+                replaces: "replaces",
+                by: "write",
+            }),
+        ],
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** Meetings beside the platform's own types. */
+const meetingPackage = definePackage({
+    ...testIdentity,
+    objects: [...Object.values(objectPackage.objects), meeting],
+});
+
+/** Make the days of a trip. */
+function trip(startsOn: string, endsOn: string) {
+    return { kind: "days" as const, startsOn, endsOn };
+}
+
 /** Read periods in UTC, at a fixed time now. */
 const MOMENT = { timeZone: "UTC", now: 1000 } as const;
 
 /** A day in milliseconds. */
 const DAY = 86_400_000;
+
+/** An hour in milliseconds. */
+const HOUR = 3_600_000;
 
 test("read periods by an end and by a duration", () => {
     const requests = present(request.timed, "the request times");
@@ -77,9 +154,9 @@ test("write periods back by an end and by a duration", () => {
     // write the fields each type's period takes, a duration in its own unit, and read them back
     expect({
         inputs: [requests.inputs, queries.inputs],
-        byEnd: requests.values(period, MOMENT),
-        byDuration: queries.values(period, MOMENT),
-        back: queries.period(queries.values(period, MOMENT), MOMENT),
+        byEnd: requests.values({}, period, MOMENT),
+        byDuration: queries.values({}, period, MOMENT),
+        back: queries.period(queries.values({}, period, MOMENT), MOMENT),
     }).toEqual({
         inputs: [
             ["start", "end"],
@@ -101,7 +178,7 @@ test("read and write periods over whole days", () => {
         closed: times.period({ startsOn: "2026-12-01", endsOn: "2026-12-07" }, zurich),
         open: times.period({ startsOn: "2026-12-01", endsOn: null }, zurich),
         future: times.period({ startsOn: "2026-12-20", endsOn: null }, zurich),
-        values: times.values({ start, end: start + 7 * DAY }, zurich),
+        values: times.values({}, { start, end: start + 7 * DAY }, zurich),
         query: times.query({}, "Europe/Zurich", { start, end: start + 7 * DAY }),
     }).toEqual({
         closed: { start, end: start + 7 * DAY },
@@ -131,6 +208,319 @@ test("move objects to a start, as long as before", () => {
         days: { startsOn: "1970-01-15", endsOn: "1970-01-22" },
         unstarted: {},
     });
+});
+
+test("place a day in the reader's zone and a time at its instant", () => {
+    // read 4 January 2027 as a person in Honolulu and one in Auckland
+    const times = present(meeting.timed, "the meeting times");
+    const errands = present(errand.timed, "the errand times");
+    const at = Date.UTC(2027, 0, 4, 9);
+    const call = {
+        when: { kind: "timed", startsAt: at, endsAt: at + HOUR, zone: "Europe/Zurich" },
+        repeat: null,
+    };
+    const holiday = { when: { kind: "days", startsOn: "2027-01-04", endsOn: "2027-01-05" } };
+    const read = (timeZone: TimeZone) => {
+        const midnight = TimeZone.instant(timeZone, "2027-01-03", "00:00");
+        const window = { start: midnight, end: midnight + 5 * DAY };
+        const moment = { timeZone, now: at };
+
+        return {
+            call: times.occurrences(call, window, moment).map((each) => each.start - at),
+            callOn: times.dates(call, window, moment),
+            holidayOn: times.dates(holiday, window, moment),
+            errandOn: errands.dates({ dueOn: "2027-01-04" }, window, moment),
+        };
+    };
+
+    expect({ west: read("Pacific/Honolulu"), east: read("Pacific/Auckland") }).toEqual({
+        west: {
+            call: [0],
+            callOn: ["2027-01-03"],
+            holidayOn: ["2027-01-04", "2027-01-05"],
+            errandOn: ["2027-01-04"],
+        },
+        east: {
+            call: [0],
+            callOn: ["2027-01-04"],
+            holidayOn: ["2027-01-04", "2027-01-05"],
+            errandOn: ["2027-01-04"],
+        },
+    });
+});
+
+test("repeat forever at one wall time within a window", () => {
+    // repeat a ten o'clock call each Monday, across the change to summer time
+    const times = present(meeting.timed, "the meeting times");
+    const startsAt = Date.UTC(2027, 0, 4, 9);
+    const weekly = {
+        rules: [{ frequency: "weekly" as const }],
+        firstDay: 1,
+        added: [],
+        skipped: ["2027-04-05"],
+    };
+    const call = {
+        when: { kind: "timed", startsAt, endsAt: startsAt + HOUR, zone: "Europe/Zurich" },
+        repeat: weekly,
+    };
+    const window = { start: Date.UTC(2027, 2, 22), end: Date.UTC(2027, 3, 13) };
+
+    expect(
+        times
+            .occurrences(call, window, MOMENT)
+            .map(({ date, start, end }) => [date, new Date(start).toISOString(), end - start]),
+    ).toEqual([
+        ["2027-03-22", "2027-03-22T09:00:00.000Z", HOUR],
+        ["2027-03-29", "2027-03-29T08:00:00.000Z", HOUR],
+        ["2027-04-12", "2027-04-12T08:00:00.000Z", HOUR],
+    ]);
+});
+
+test("repeat a night at its wall times as the clocks change", () => {
+    // repeat Saturday night in Zurich, whose clocks go forward on 28 March 2027
+    const zone = "Europe/Zurich";
+    const times = present(meeting.timed, "the meeting times");
+    const night = {
+        when: {
+            kind: "timed",
+            startsAt: TimeZone.instant(zone, "2027-03-20", "22:00"),
+            endsAt: TimeZone.instant(zone, "2027-03-21", "06:00"),
+            zone,
+        },
+        repeat: { rules: [{ frequency: "weekly", count: 2 }], firstDay: 1, added: [], skipped: [] },
+    };
+    const window = { start: night.when.startsAt, end: night.when.startsAt + 14 * DAY };
+
+    expect(
+        times
+            .occurrences(night, window, MOMENT)
+            .map(({ start, end }) => [TimeZone.time(zone, end), (end - start) / HOUR]),
+    ).toEqual([
+        ["06:00", 8],
+        ["06:00", 7],
+    ]);
+});
+
+test("move an object within its variant", () => {
+    // keep the kind and the time zone, and end as long after as before
+    const times = present(meeting.timed, "the meeting times");
+    const call = { when: { kind: "timed", startsAt: 100, endsAt: 400, zone: "Asia/Tokyo" } };
+
+    expect({
+        property: times.property,
+        inputs: times.inputs,
+        moved: times.move(call, 1000, MOMENT),
+        errand: present(errand.timed, "the errand times").move(
+            { dueOn: "2026-10-01" },
+            14 * DAY,
+            MOMENT,
+        ),
+    }).toEqual({
+        property: "when",
+        inputs: ["when"],
+        moved: { when: { kind: "timed", startsAt: 1000, endsAt: 1300, zone: "Asia/Tokyo" } },
+        errand: { dueOn: "1970-01-15" },
+    });
+});
+
+test("read a window's objects, begun before it or repeating into it", async () => {
+    // serve a space's meetings
+    await using objects = await TestObjectStore.open({
+        packages: [meetingPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(meetingPackage);
+    const { scope } = objects;
+    const zone = "Europe/Zurich";
+    const call = (day: number) => ({
+        kind: "timed" as const,
+        startsAt: Date.UTC(2027, 0, day, 9),
+        endsAt: Date.UTC(2027, 0, day, 10),
+        zone,
+    });
+
+    // add trips and calls around the week, and a call repeating on workdays
+    const repeat: Repeat = {
+        rules: [{ frequency: "weekly", byDay: [1, 2, 3, 4, 5].map((day) => ({ day })) }],
+        firstDay: 1,
+        added: [],
+        skipped: ["2027-01-13"],
+    };
+    const rows = [
+        { title: "past trip", when: trip("2027-01-01", "2027-01-10") },
+        { title: "long trip", when: trip("2027-01-08", "2027-01-12") },
+        { title: "past call", when: call(10) },
+        { title: "call", when: call(13) },
+        { title: "next call", when: call(18) },
+        { title: "standup", when: call(4), repeat },
+    ];
+    for (const row of rows) {
+        await client.meeting.create({ scope, ...row });
+    }
+
+    // read the week from Monday 11 January, beside another condition
+    const window = {
+        start: TimeZone.instant(zone, "2027-01-11", "00:00"),
+        end: TimeZone.instant(zone, "2027-01-18", "00:00"),
+    };
+    const times = present(meeting.timed, "the meeting times");
+    const found = await client.meeting.findMany({
+        scope,
+        where: { AND: [{ title: { ne: "call" } }, times.within(window, zone)] },
+        orderBy: { title: "asc" },
+    });
+
+    expect(
+        found.map((row) => [row.title, times.dates(row, window, { timeZone: zone, now: 0 })]),
+    ).toEqual([
+        ["long trip", ["2027-01-11", "2027-01-12"]],
+        ["standup", ["2027-01-11", "2027-01-12", "2027-01-14", "2027-01-15"]],
+    ]);
+});
+
+test("split one repeat off its series, then the following ones", async () => {
+    // serve a call each Monday at nine in Zurich
+    await using objects = await TestObjectStore.open({
+        packages: [meetingPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(meetingPackage);
+    const { scope } = objects;
+    const zone = "Europe/Zurich";
+    const at = (date: string, time: string) => TimeZone.instant(zone, date, time);
+    const repeat: Repeat = {
+        rules: [{ frequency: "weekly" }],
+        firstDay: 1,
+        added: [],
+        skipped: [],
+    };
+    const { id } = await client.meeting.create({
+        scope,
+        title: "sync",
+        when: {
+            kind: "timed",
+            startsAt: at("2027-01-04", "09:00"),
+            endsAt: at("2027-01-04", "10:00"),
+            zone,
+        },
+        repeat,
+    });
+
+    // move 18 January to the afternoon, and every one from 1 February to Tuesday
+    const one = await client.meeting.split({
+        scope,
+        id,
+        date: "2027-01-18",
+        take: "one",
+        period: { start: at("2027-01-18", "14:00"), end: at("2027-01-18", "15:00") },
+    });
+    await client.meeting.split({
+        scope,
+        id,
+        date: "2027-02-01",
+        take: "following",
+        period: { start: at("2027-02-02", "09:00"), end: at("2027-02-02", "09:30") },
+    });
+
+    // read when each happens until the middle of February
+    const times = present(meeting.timed, "the meeting times");
+    const window = { start: at("2027-01-01", "00:00"), end: at("2027-02-15", "00:00") };
+    const rows = await client.meeting.findMany({ scope });
+    const placed = rows
+        .map((row) => ({
+            role: row.id === id ? "series" : row.id === one.id ? "one" : "following",
+            title: row.title,
+            replaces: row.replaces,
+            times: times
+                .occurrences(row, window, { timeZone: zone, now: 0 })
+                .map((each) => [
+                    each.date,
+                    TimeZone.time(zone, each.start),
+                    (each.end - each.start) / HOUR,
+                ]),
+        }))
+        .toSorted((left, right) => left.role.localeCompare(right.role));
+
+    expect(placed).toEqual([
+        {
+            role: "following",
+            title: "sync",
+            replaces: null,
+            times: [
+                ["2027-02-02", "09:00", 0.5],
+                ["2027-02-09", "09:00", 0.5],
+            ],
+        },
+        {
+            role: "one",
+            title: "sync",
+            replaces: { series: meeting.reference(scope, id), date: "2027-01-18" },
+            times: [["2027-01-18", "14:00", 1]],
+        },
+        {
+            role: "series",
+            title: "sync",
+            replaces: null,
+            times: [
+                ["2027-01-04", "09:00", 1],
+                ["2027-01-11", "09:00", 1],
+                ["2027-01-25", "09:00", 1],
+            ],
+        },
+    ]);
+});
+
+test("refuse splits a series does not allow, and leave it as it was", async () => {
+    // serve a call each Monday at nine, one of them skipped, which Bob may read
+    await using objects = await TestObjectStore.open({
+        packages: [meetingPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(meetingPackage);
+    const { scope } = objects;
+    const nine = Date.UTC(2027, 0, 4, 9);
+    const { id } = await client.meeting.create({
+        scope,
+        title: "sync",
+        when: { kind: "timed", startsAt: nine, endsAt: nine + HOUR, zone: "UTC" },
+        repeat: {
+            rules: [{ frequency: "weekly" }],
+            firstDay: 1,
+            added: [],
+            skipped: ["2027-01-11"],
+        },
+    });
+    await client.relationship.create({
+        object: meeting.reference(scope, id),
+        role: Role.VIEWER,
+        subject: principal.user.reference(Scope.universe.id, users.bob),
+    });
+    const before = await client.meeting.findMany({ scope });
+
+    // split at the skipped date, from the first date on, into whole days, and as Bob
+    const period = { start: nine + 14 * DAY, end: nine + 14 * DAY + 2 * HOUR };
+    const days = { start: "2027-01-18", end: "2027-01-18" };
+    const base = { scope, id, date: "2027-01-18", take: "one", period } as const;
+    const refusals = await Promise.allSettled([
+        client.meeting.split({ ...base, date: "2027-01-11" }),
+        client.meeting.split({ ...base, date: "2027-01-04", take: "following" }),
+        client.meeting.split({ ...base, period: days }),
+        objects.as(users.bob).client(meetingPackage).meeting.split(base),
+    ]);
+
+    // expect a reason each, and the series untouched
+    const reasons = refusals.map((each) =>
+        each.status === "rejected" && each.reason instanceof Error
+            ? each.reason.message
+            : each.status,
+    );
+    expect(reasons).toEqual([
+        "invalid input: date: a date the object repeats on",
+        "invalid input: date: a date after the first",
+        "invalid input: period: instants",
+        `permission 'meeting.write' is forbidden: user 'universe/${users.bob}' cannot write meeting '${scope}/${id}'`,
+    ]);
+    expect(await client.meeting.findMany({ scope })).toEqual(before);
 });
 
 test("place timed objects on one axis", () => {
@@ -188,6 +578,40 @@ test("mark failures and the critical path", () => {
         ],
         critical: ["request", "read", "write", "commit", "log"],
     });
+});
+
+test("refuse a repeat without a time zone, and a period that ends before it starts", () => {
+    // repeat at a time each reader would read in their own zone
+    const alarm = defineObject({
+        name: "alarm",
+        plural: "alarms",
+        title: t`${plural(argument("count"), { one: "alarm", other: "alarms" })}`,
+        scope: space,
+        fields: { startsAt: field.time(), repeat: field.json(Repeat).optional() },
+        access: { permissions: { read: through("scope", "read") } },
+    });
+
+    expect(() => Timed.of(alarm, { start: "startsAt", repeat: "repeat" })).toThrow(
+        new TypeError("'repeat' repeats times without a time zone field"),
+    );
+
+    // split a weekly call into one that ends before it starts
+    const call = {
+        id: "call",
+        when: { kind: "timed", startsAt: 0, endsAt: HOUR, zone: "UTC" },
+        repeat: { rules: [{ frequency: "weekly" }], firstDay: 1, added: [], skipped: [] },
+    };
+    const period = { start: 7 * DAY + HOUR, end: 7 * DAY };
+
+    expect(() =>
+        present(meeting.timed, "the meeting times").split(call, {
+            date: "1970-01-08",
+            take: "one",
+            period,
+        }),
+    ).toThrow(
+        refuseInput({ period }, [{ path: ["period"], message: "an end at or after the start" }]),
+    );
 });
 
 test("refuse times of a field that holds none", () => {
