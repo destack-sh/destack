@@ -211,10 +211,9 @@ export class DiscoveryEntry {
         const actions = await description.actions(type);
         const opened = await context.module(() => import("./type.ts"));
 
-        // defer relating the store's types until a command reads relations or rollups
+        // defer relating the type's neighborhood until a command reads relations or rollups
         // NOTE #Incomplete: a value rollup over a type outside the descriptions fails
-        const relations = () =>
-            new RelationGraph(RelationGraph.withExtensions([...description.pool.objects.values()]));
+        const relations = () => new RelationGraph(description.near(type));
 
         return new opened.DiscoveryType(current, type, actions, relations);
     }
