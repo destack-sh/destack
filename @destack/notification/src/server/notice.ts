@@ -13,7 +13,7 @@ import {
     revision,
     textChunk,
 } from "@destack/object";
-import { Mention } from "@destack/object/markdown";
+import { InlineIcon, Mention } from "@destack/object/markdown";
 import type { PackageId } from "@destack/package";
 import { type JsonObject, PlainDate, present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
@@ -407,8 +407,13 @@ export async function readPassage(
         spans.map(async (span) => {
             // write text as is
             const subject = "node" in span ? Mention.of(span.node) : undefined;
+            const icon = "node" in span ? InlineIcon.of(span.node) : undefined;
             if ("text" in span) {
                 return { text: span.text };
+            }
+            // write an icon as its word
+            else if (icon !== undefined) {
+                return { text: InlineIcon.word(icon) };
             }
             // write a mention by its subject's title
             else {

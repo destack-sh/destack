@@ -188,7 +188,8 @@ test("notify duplicate mentions once", async () => {
                 mentionOf(actors.bob),
                 { text: ", " },
                 mentionOf(actors.bob),
-                { text: ": tighten the intro" },
+                { text: ": tighten the intro " },
+                { node: { type: "icon", value: "rocket" } },
             ],
         }),
     );
@@ -209,7 +210,7 @@ test("notify duplicate mentions once", async () => {
             "mention",
             {
                 title: "Launch plan",
-                text: "@bob@example.test, @bob@example.test: tighten the intro",
+                text: "@bob@example.test, @bob@example.test: tighten the intro :rocket:",
             },
         ],
     ]);
