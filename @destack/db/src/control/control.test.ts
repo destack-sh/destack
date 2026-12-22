@@ -479,6 +479,56 @@ test("reconcile when time comes due", async () => {
     });
 });
 
+test("reconcile each key once as its time comes due", async () => {
+    // record jobs due at different times
+    await using simulation = testSimulation();
+    const { database, write } = await openJobs(simulation);
+    const started = simulation.clock.now();
+    await write([
+        { id: "first", status: "open", dueAt: started },
+        { id: "second", status: "open", dueAt: started + 50 },
+        { id: "third", status: "open", dueAt: started + 80 },
+    ]);
+
+    // leave each due job open, as a controller telling of overdue jobs does
+    const reconciled: string[] = [];
+    const controller: Controller<typeof job> = {
+        name: "job",
+        table: job,
+        when: { status: "open", dueAt: { lte: now } },
+        reconcile: async (rows) => {
+            reconciled.push(...rows.map((row) => row.id));
+        },
+    };
+    const loop = new ControlLoop(database, [
+        { projections: [], controllers: [controller], cursors: [] },
+    ]);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
+
+    // pass each job as it comes due, and one again once it changes
+    const passes: string[][] = [];
+    const settle = async () => {
+        await loop.idle();
+        passes.push(reconciled.splice(0));
+    };
+    await settle();
+    await simulation.jump(started + 50);
+    await settle();
+    await database.transaction((transaction) =>
+        transaction
+            .update(job)
+            .set({ dueAt: started + 10 })
+            .where(eq(job.id, "first"))
+            .execute(),
+    );
+    await settle();
+    await simulation.jump(started + 80);
+    await settle();
+    await tasks.close();
+    expect(passes).toEqual([["first"], ["second"], ["first"], ["third"]]);
+});
+
 test("reconcile keys due at one time in the order they were enqueued", async () => {
     // reconcile one open job at a time
     const simulation = testSimulation();

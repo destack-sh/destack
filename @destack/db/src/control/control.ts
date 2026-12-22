@@ -2006,13 +2006,22 @@ export class ControlLoop {
                 this.#enqueue(job, key, at, by);
             }
         }
-        // select every matching key at the loop's time
+        // select every matching key, or only the ones due since the last listing when woken by time
         else {
-            const placeholders = this.#bound(compiled, at);
+            const matchingAt = (time: number) =>
+                Predicate.render(
+                    compiled.resolved,
+                    Predicate.bind(table, this.#bound(compiled, time)),
+                );
+            const isPartial = by === "time" && compiled.key.length > 0 && job.unlogged.length === 0;
+            const since = isPartial ? job.listedAt : undefined;
             const columns = Object.fromEntries(
                 compiled.key.map((field) => [field, table[TABLE].column(field)]),
             );
-            const where = Predicate.render(compiled.resolved, Predicate.bind(table, placeholders));
+            const where =
+                since === undefined
+                    ? matchingAt(at)
+                    : and(matchingAt(at), sql`(${matchingAt(since)}) IS NOT TRUE`);
             const rows =
                 compiled.key.length === 0
                     ? await this.#firstMatch(table, where)
@@ -2023,6 +2032,7 @@ export class ControlLoop {
                     this.#enqueue(job, key, at, by);
                 }
             }
+            job.listedAt = at;
         }
 
         // wake at the earliest row not yet due, one aggregate per time comparison
@@ -3135,6 +3145,8 @@ class Job {
     listing: Promise<void> = Promise.resolve();
     /** When it lists its rows again as the earliest waiting one comes due, absent for never. */
     wake: number | undefined = undefined;
+    /** The time of the last listing of its matching keys, absent before one. */
+    listedAt: number | undefined = undefined;
 
     /** Take a job's identity and first definition. */
     constructor(identity: string, definition: JobDefinition) {
