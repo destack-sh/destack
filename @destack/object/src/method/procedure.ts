@@ -51,8 +51,8 @@ import type { UndoableProcedures } from "../trait/undoable.ts";
 import type { TextProcedures } from "../trait/text.ts";
 import type { TransitionProcedures } from "../trait/transition.ts";
 
-/** The most spans a written text carries: 10,000 characters with a mark changing every five. */
-export const TEXT_SPANS = 2_000;
+/** The most spans a written text carries: 100,000 characters with a mark changing every five. */
+export const TEXT_SPANS = 20_000;
 
 /** Shared non-empty string validator for scope route parameters. */
 const NON_EMPTY_STRING = schema.string().min(1);
