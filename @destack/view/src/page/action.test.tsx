@@ -2247,7 +2247,7 @@ test("narrow search results at once as a person types", async () => {
 
             return container.textContent;
         })
-        .toBe("Zebra crossing,Zebra stripes");
+        .toBe("Zebra stripes,Zebra crossing");
 
     // type more, and read the narrowed choices before the typing pause ends
     setText("zebra str");
@@ -2269,7 +2269,7 @@ test("leave out the objects other inputs have", async () => {
     );
     const values = { cards: [card.reference(first.$scope, ada.id)] };
 
-    // list every other card from the start, without a text, the seeded ones first
+    // list every other card from the start, without a text, the newest first
     const { container } = render(
         () => {
             const client = actions.clientOf(follow, input, null);
@@ -2291,7 +2291,7 @@ test("leave out the objects other inputs have", async () => {
 
             return container.textContent;
         })
-        .toBe("Apples,Bread,Grace,Radia");
+        .toBe("Radia,Grace,Bread,Apples");
 });
 
 test("search scopes live", async () => {
