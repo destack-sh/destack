@@ -21,6 +21,7 @@ import {
     createMemo,
     createUniqueId,
     For,
+    Loading,
     type JSX,
     type LookupObject,
     ObjectLookupContext,
@@ -230,6 +231,16 @@ export function InspectorObject(properties: InspectorObjectProperties): JSX.Elem
     );
 }
 
+/** Render a section that loads by itself, empty while the objects it reads change. */
+function InspectorLoading(properties: {
+    readonly references: readonly ObjectReference[];
+    readonly children: JSX.Element;
+}): JSX.Element {
+    const key = () => properties.references.map((reference) => reference.id).join(" ");
+
+    return <Loading on={key()}>{properties.children}</Loading>;
+}
+
 /** Render the properties objects of one type declare, nothing once all are gone. */
 export function InspectorProperties(properties: {
     /** The objects, one or several set together. */
@@ -241,27 +252,30 @@ export function InspectorProperties(properties: {
         <Show when={found().length > 0}>
             <InspectorPropertiesValues objects={found()} />
 
-            {/* One object's tags, where its type takes them */}
-            <Show
-                when={
-                    found().length === 1 && found()[0]?.type.attaches(tagging) === true
-                        ? found()[0]
-                        : undefined
-                }
-            >
-                {(one) => <InspectorTags object={one()} />}
-            </Show>
+            {/* One object's tags and files, which load after its properties */}
+            <InspectorLoading references={properties.references}>
+                {/* One object's tags, where its type takes them */}
+                <Show
+                    when={
+                        found().length === 1 && found()[0]?.type.attaches(tagging) === true
+                            ? found()[0]
+                            : undefined
+                    }
+                >
+                    {(one) => <InspectorTags object={one()} />}
+                </Show>
 
-            {/* One object's files, where its type takes them */}
-            <Show
-                when={
-                    found().length === 1 && found()[0]?.type.attaches(file) === true
-                        ? found()[0]
-                        : undefined
-                }
-            >
-                {(one) => <InspectorFiles object={one()} />}
-            </Show>
+                {/* One object's files, where its type takes them */}
+                <Show
+                    when={
+                        found().length === 1 && found()[0]?.type.attaches(file) === true
+                            ? found()[0]
+                            : undefined
+                    }
+                >
+                    {(one) => <InspectorFiles object={one()} />}
+                </Show>
+            </InspectorLoading>
         </Show>
     );
 }
@@ -339,7 +353,11 @@ export function InspectorChildren(properties: {
         return found().length === 1 && first?.type.tree !== undefined ? first : undefined;
     };
 
-    return <Show when={one()}>{(object) => <InspectorChildrenOf object={object()} />}</Show>;
+    return (
+        <InspectorLoading references={properties.references}>
+            <Show when={one()}>{(object) => <InspectorChildrenOf object={object()} />}</Show>
+        </InspectorLoading>
+    );
 }
 
 /** Render the objects whose parent is an object, under their type's plural title. */
@@ -429,7 +447,11 @@ export function InspectorLinks(properties: {
     const found = useObjects(() => properties.references);
     const one = () => (found().length === 1 ? found()[0] : undefined);
 
-    return <Show when={one()}>{(object) => <InspectorLinksOf object={object()} />}</Show>;
+    return (
+        <InspectorLoading references={properties.references}>
+            <Show when={one()}>{(object) => <InspectorLinksOf object={object()} />}</Show>
+        </InspectorLoading>
+    );
 }
 
 /** Render an object's links, shown once it has some or its type takes them. */
@@ -505,16 +527,18 @@ export function InspectorActivity(properties: {
     const locale = useLocale();
 
     return (
-        <Show when={one()}>
-            {(object) => (
-                <ObjectProperties>
-                    <ObjectPropertiesTitle>
-                        {locale().render(t.context("title")`Activity`)}
-                    </ObjectPropertiesTitle>
-                    <ObjectActivity object={object().type} row={object().row} />
-                </ObjectProperties>
-            )}
-        </Show>
+        <InspectorLoading references={properties.references}>
+            <Show when={one()}>
+                {(object) => (
+                    <ObjectProperties>
+                        <ObjectPropertiesTitle>
+                            {locale().render(t.context("title")`Activity`)}
+                        </ObjectPropertiesTitle>
+                        <ObjectActivity object={object().type} row={object().row} />
+                    </ObjectProperties>
+                )}
+            </Show>
+        </InspectorLoading>
     );
 }
 
