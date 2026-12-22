@@ -108,10 +108,10 @@ function toRunnerTestCase(state: BunTestState): RunnerTestCase {
     return task as unknown as RunnerTestCase;
 }
 
-/** Read a value from Vitest's `inject`, only valid inside a Vitest worker. */
+/** Read a value from Vitest's `inject`, or undefined outside a Vitest worker. */
 export function vitestInject<Key extends keyof ProvidedContext>(key: Key): ProvidedContext[Key] {
     if (vitestModule === undefined) {
-        throw new Error("vitest inject is unavailable outside a Vitest worker");
+        return undefined as unknown as ProvidedContext[Key];
     }
 
     return vitestModule.inject(key);
