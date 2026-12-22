@@ -75,6 +75,11 @@ export const ObjectDisplay = Object.assign(kinds, {
         ];
     },
 
+    /** Whether a display places objects by their times, apart from groups, trees and fields. */
+    isTimed(display: ObjectDisplay): boolean {
+        return display.kind === "calendar" || display.kind === "timeline";
+    },
+
     /** Extend a list query to read what a display shows, by its kind and its type. */
     query<Query extends { readonly where?: object; readonly orderBy?: object }>(
         display: ObjectDisplay,

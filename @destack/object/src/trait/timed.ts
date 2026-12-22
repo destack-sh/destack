@@ -208,6 +208,11 @@ class TimedSpan {
                   : clockOf(type, fields.end, read(fields.end));
     }
 
+    /** Whether the period starts and ends on whole days. */
+    get isDaily(): boolean {
+        return this.startClock === "day" && this.#endClock === "day";
+    }
+
     /** List the fields a period takes: its start, then its end or its duration. */
     get inputs(): readonly string[] {
         const { start, end, duration } = this.fields;
@@ -363,6 +368,11 @@ export class Timed {
         this.#spans = spans;
         this.repeat = definition.repeat;
         this.replaces = definition.replaces;
+    }
+
+    /** Whether every object starts and ends on whole days. */
+    get isDaily(): boolean {
+        return this.#spans.every((span) => span.isDaily);
     }
 
     /** The property a calendar places the objects by: the variant, else the start. */

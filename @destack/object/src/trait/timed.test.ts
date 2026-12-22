@@ -614,6 +614,21 @@ test("refuse a repeat without a time zone, and a period that ends before it star
     );
 });
 
+test("tell whole days from times", () => {
+    const daily = [request, query, sprint, errand, meeting].map((type) => [
+        type.name,
+        present(type.timed, `the times of ${type.name}`).isDaily,
+    ]);
+
+    expect(daily).toEqual([
+        ["request", false],
+        ["query", false],
+        ["sprint", true],
+        ["errand", true],
+        ["meeting", false],
+    ]);
+});
+
 test("refuse times of a field that holds none", () => {
     expect(
         () =>
