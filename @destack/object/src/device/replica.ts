@@ -1743,9 +1743,8 @@ export class DeviceReplica<
                     this.#refusal.watch(
                         (stop) =>
                             this.#complete(
-                                named,
-                                followed.ready,
-                                (halt) => this.#watch(named, compiled, halt),
+                                followed,
+                                (name, halt) => this.#watch(name, compiled, halt),
                                 stop,
                                 attributes,
                             ),
@@ -1805,9 +1804,8 @@ export class DeviceReplica<
                 this.#refusal.watch(
                     (stop) =>
                         this.#complete(
-                            named,
-                            followed.ready,
-                            (halt) => this.#watchResults(named, compiled, halt),
+                            followed,
+                            (name, halt) => this.#watchResults(name, compiled, halt),
                             stop,
                             attributes,
                         ),
@@ -1858,6 +1856,7 @@ export class DeviceReplica<
         return {
             compiled,
             containment: subscribed.containment,
+            measured: DeviceReplica.#queryName(split.query, this.$environment.crypto),
             named: subscribed.named,
             ready,
             close: async () => {
@@ -2622,9 +2621,9 @@ export class DeviceReplica<
 
     /** Mark a watch's values complete once ready, skipping the incomplete pass if settled. */
     async *#complete<Value extends readonly unknown[]>(
-        before: Promise<unknown>,
-        ready: Promise<void>,
+        { measured, named, ready }: Pick<QueryFollow, "measured" | "named" | "ready">,
         watch: (
+            name: Promise<string>,
             signal: AbortSignal,
         ) => AsyncGenerator<{ readonly value: Value; readonly position: LogPosition }>,
         signal: AbortSignal,
@@ -2649,12 +2648,13 @@ export class DeviceReplica<
             .then(() => incomplete.abort())
             .catch((error: unknown) => globalThis.reportError(error));
 
-        // wait for setup before watching, skipping the incomplete pass if warm OPFS already satisfied ready
-        await before;
+        // read the rows the device has at once, skipping the incomplete pass where it has the query
+        await measured;
         await Promise.resolve();
         if (!isSettled) {
+            const halt = AbortSignal.any([signal, incomplete.signal]);
             try {
-                for await (const snapshot of watch(AbortSignal.any([signal, incomplete.signal]))) {
+                for await (const snapshot of watch(measured, halt)) {
                     yield { ...snapshot, isComplete: false };
                 }
             } catch (error) {
@@ -2681,7 +2681,7 @@ export class DeviceReplica<
         // watch again from a read that has the query
         const head = await this.$database.log.position();
         let isFirst = true;
-        for await (const snapshot of watch(signal)) {
+        for await (const snapshot of watch(named, signal)) {
             // log the first complete value's rows and where it was read
             if (isFirst) {
                 isFirst = false;
@@ -3704,6 +3704,8 @@ interface QueryFollow {
     readonly compiled: sync.Query;
     /** How the query's storage shape relates to the followed shapes. */
     readonly containment: Containment;
+    /** The digest the device measures the query by, before its storage follows it. */
+    readonly measured: Promise<string>;
     /** The name of the query its storage follows, once subscribed. */
     readonly named: Promise<string>;
     /** Settles once the replica has the query. */
