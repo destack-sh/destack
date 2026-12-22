@@ -55,12 +55,20 @@ export class NpmInstallation {
     readonly #environment: Environment<"files">;
     /** The copies opened so far, by their directory in Bun's store. */
     readonly #opened = new Map<string, NpmCopy>();
+    /** In-flight opens by directory, deduplicated across concurrent callers. */
+    readonly #inFlight = new Map<string, Promise<NpmCopy>>();
+    /** Active dependency waits by directory, to detect cycles across concurrent opens. */
+    readonly #waiting = new Map<string, Set<string>>();
+    /** Parsed package.json manifests cached by directory. */
+    readonly #manifests = new Map<string, Promise<schema.Infer<typeof Manifest>>>();
+    /** Resolved real dependency directories cached by importer directory and package name. */
+    readonly #resolved = new Map<string, Promise<string | undefined>>();
     /** The copies stored so far, by directory and build mode. */
     readonly #stored = new Map<string, Promise<NpmDependency>>();
     /** The releases each linked checkout locks, by its lockfile's directory. */
     readonly #linked = new Map<string, Promise<Readonly<Record<string, NpmRelease>>>>();
-    /** The last open, which the next one waits for, so each copy opens once. */
-    #opening: Promise<unknown> = Promise.resolve();
+    /** The resolver finding installed dependencies by package name. */
+    readonly #resolver: Resolver;
     /** Schedule a conversion on the machine's cores. */
     readonly #schedule: <Result>(work: () => Promise<Result>) => Promise<Result>;
 
@@ -78,6 +86,9 @@ export class NpmInstallation {
         this.conversion = conversion;
         this.#schedule = schedule;
         this.#environment = environment;
+        this.#resolver = new Resolver(environment.files, {
+            source: import.meta.destack.package.version,
+        });
     }
 
     /** Read the releases the lockfile above a linked package locks. */
@@ -100,12 +111,48 @@ export class NpmInstallation {
         return await reading;
     }
 
+    /** Read and parse a directory's package.json once. */
+    #manifest(directory: string): Promise<schema.Infer<typeof Manifest>> {
+        let reading = this.#manifests.get(directory);
+        if (reading === undefined) {
+            reading = this.#environment.files
+                .readTextFile(join(directory, "package.json"))
+                .then((text) => Manifest.parse(JSON.parse(text)))
+                .catch((error: unknown) => {
+                    this.#manifests.delete(directory);
+                    throw error;
+                });
+            this.#manifests.set(directory, reading);
+        }
+
+        return reading;
+    }
+
+    /** Resolve a dependency's real directory from an importer once. */
+    #resolve(directory: string, name: string): Promise<string | undefined> {
+        // reuse a cached resolution for this importer and specifier
+        const key = `${directory}\0${name}`;
+        let resolving = this.#resolved.get(key);
+        if (resolving === undefined) {
+            resolving = (async () => {
+                const installed = await this.#resolver.directory(name, directory);
+
+                return installed === undefined
+                    ? undefined
+                    : await this.#environment.files.realPath(installed);
+            })().catch((error: unknown) => {
+                this.#resolved.delete(key);
+                throw error;
+            });
+            this.#resolved.set(key, resolving);
+        }
+
+        return resolving;
+    }
+
     /** Open the npm package installed in a directory and every package it requires, once each. */
     open(directory: string): Promise<NpmCopy> {
-        const opened = this.#opening.then(() => this.#open(directory, new Set()));
-        this.#opening = opened.catch(() => undefined);
-
-        return opened;
+        return this.#open(directory, new Set());
     }
 
     /** Open an installed package and the packages it requires, refusing a cycle through them. */
@@ -122,67 +169,131 @@ export class NpmInstallation {
             );
         }
 
+        // share an in-flight open for this directory across concurrent callers, refusing a cycle through it
+        const existing = this.#inFlight.get(directory);
+        if (existing !== undefined) {
+            if (this.#waitsOn(directory, visiting)) {
+                throw BuildError.of(
+                    "DEPENDENCY_INVALID",
+                    `npm dependency '${directory}' is invalid: part of a dependency cycle`,
+                );
+            }
+
+            return await existing;
+        }
+        const opening = this.#load(directory, visiting).finally(() => {
+            this.#inFlight.delete(directory);
+            this.#waiting.delete(directory);
+        });
+        this.#inFlight.set(directory, opening);
+
+        return await opening;
+    }
+
+    /** Report whether an in-flight open transitively waits on any directory in `targets`. */
+    #waitsOn(start: string, targets: ReadonlySet<string>): boolean {
+        if (targets.size === 0) {
+            return false;
+        }
+        const seen = new Set<string>();
+        const pending = [start];
+        for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
+            if (targets.has(current)) {
+                return true;
+            }
+            if (seen.has(current)) {
+                continue;
+            }
+            seen.add(current);
+            const edges = this.#waiting.get(current);
+            if (edges !== undefined) {
+                for (const next of edges) {
+                    pending.push(next);
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** Record an edge from an importer to a dependency while it opens. */
+    #trackWait(from: string, to: string): void {
+        let edges = this.#waiting.get(from);
+        if (edges === undefined) {
+            edges = new Set();
+            this.#waiting.set(from, edges);
+        }
+        edges.add(to);
+    }
+
+    /** Load an installed package and its dependencies into an NpmCopy. */
+    async #load(directory: string, visiting: ReadonlySet<string>): Promise<NpmCopy> {
         // lock the release by its installed name and version
-        const manifest = Manifest.parse(
-            JSON.parse(await this.#environment.files.readTextFile(join(directory, "package.json"))),
-        );
+        const manifest = await this.#manifest(directory);
         const key = `${manifest.name}@${manifest.version}`;
         const release = this.locked[key] ?? (await this.#lockedAbove(directory))[key];
         if (release === undefined) {
             throw BuildError.of("LOCKFILE_INVALID", `lockfile is invalid: missing '${key}'`);
         }
 
-        // open each installed package it requires
-        const resolver = new Resolver(this.#environment.files, {
-            source: import.meta.destack.package.version,
-        });
+        // open each installed package it requires in parallel
         const dependencies = new Map<string, NpmCopy>();
         const required = Object.keys({
             ...manifest.dependencies,
             ...manifest.optionalDependencies,
-        });
+        })
+            .filter((name) => !name.startsWith("@types/"))
+            .toSorted();
         const next = new Set([...visiting, directory]);
-        for (const name of required.toSorted()) {
-            // leave type-only npm packages out of runtime closures, as no runtime loads them
-            if (name.startsWith("@types/")) {
-                continue;
-            }
-            const installed = await resolver.directory(name, directory);
-            // leave out an absent optional dependency
-            if (installed === undefined && manifest.optionalDependencies?.[name] !== undefined) {
-                continue;
-            }
-            // refuse another absent one
-            else if (installed === undefined) {
-                throw BuildError.of(
-                    "DEPENDENCY_INVALID",
-                    `dependency '${name}' of '${key}' is invalid: missing`,
-                );
-            }
-            // open the installed one
-            else {
-                const real = await this.#environment.files.realPath(installed);
-                dependencies.set(name, await this.#open(real, next));
+        const resolvedRequired = await Promise.all(
+            required.map(async (name) => {
+                // resolve the installed directory, skipping absent optionals and refusing missing ones
+                const real = await this.#resolve(directory, name);
+                if (real === undefined && manifest.optionalDependencies?.[name] !== undefined) {
+                    return undefined;
+                } else if (real === undefined) {
+                    throw BuildError.of(
+                        "DEPENDENCY_INVALID",
+                        `dependency '${name}' of '${key}' is invalid: missing`,
+                    );
+                }
+
+                // record the dependency wait and open the installed package
+                this.#trackWait(directory, real);
+
+                return [name, await this.#open(real, next)] as const;
+            }),
+        );
+        for (const entry of resolvedRequired) {
+            if (entry !== undefined) {
+                dependencies.set(entry[0], entry[1]);
             }
         }
 
         // open each required peer the install linked beside it, unless the peer leads back to it
-        const requiredPeers = PackageJson.peers(manifest).filter(
-            (peer) => !PackageJson.isOptional(manifest, peer),
+        const requiredPeers = PackageJson.peers(manifest)
+            .filter(
+                (peer) =>
+                    !PackageJson.isOptional(manifest, peer) &&
+                    !peer.startsWith("@types/") &&
+                    !dependencies.has(peer),
+            )
+            .toSorted();
+        const resolvedPeers = await Promise.all(
+            requiredPeers.map(async (peer) => {
+                const real = await this.#resolve(directory, peer);
+                if (real !== undefined && !(await this.#requires(real, directory))) {
+                    this.#trackWait(directory, real);
+
+                    return [peer, await this.#open(real, next)] as const;
+                }
+
+                return undefined;
+            }),
         );
-        for (const peer of requiredPeers.toSorted()) {
-            // leave type-only npm peers out of runtime closures, as no runtime loads them
-            if (peer.startsWith("@types/")) {
-                continue;
-            }
-            const installed = await resolver.directory(peer, directory);
-            const real =
-                installed === undefined
-                    ? undefined
-                    : await this.#environment.files.realPath(installed);
-            const isLinked = real !== undefined && !dependencies.has(peer);
-            if (isLinked && !(await this.#requires(real, directory))) {
-                dependencies.set(peer, await this.#open(real, next));
+        for (const entry of resolvedPeers) {
+            if (entry !== undefined) {
+                dependencies.set(entry[0], entry[1]);
             }
         }
         const npmPackage = new NpmCopy(
@@ -201,9 +312,6 @@ export class NpmInstallation {
     /** Report whether an installed package requires another, directly or transitively. */
     async #requires(from: string, target: string): Promise<boolean> {
         // walk the installed packages each one requires, each once
-        const resolver = new Resolver(this.#environment.files, {
-            source: import.meta.destack.package.version,
-        });
         const seen = new Set<string>();
         const pending = [from];
         for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
@@ -212,19 +320,17 @@ export class NpmInstallation {
                 return true;
             } else if (!seen.has(next)) {
                 seen.add(next);
-                const manifest = Manifest.parse(
-                    JSON.parse(
-                        await this.#environment.files.readTextFile(join(next, "package.json")),
-                    ),
-                );
+                const manifest = await this.#manifest(next);
                 const required = [
                     ...Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies }),
                     ...PackageJson.peers(manifest),
                 ];
-                for (const name of required) {
-                    const installed = await resolver.directory(name, next);
-                    if (installed !== undefined) {
-                        pending.push(await this.#environment.files.realPath(installed));
+                const resolved = await Promise.all(
+                    required.map((name) => this.#resolve(next, name)),
+                );
+                for (const real of resolved) {
+                    if (real !== undefined) {
+                        pending.push(real);
                     }
                 }
             }
