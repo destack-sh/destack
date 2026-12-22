@@ -1271,30 +1271,34 @@ export class LocalBuildStore
         root: string,
         environment: Environment<"files" | "process" | "host">,
     ): Promise<LocalBuildStore> {
-        // lock the directory while one process opens, collects or removes the store
+        // hold the version lock only until store.lock is acquired shared so opening never blocks other opens
         const { files } = environment;
+        const disposables = new AsyncDisposableStack();
+        let location: string;
         const held = await files.lock(await LocalBuildStore.#lockFile(root, files), "exclusive");
         try {
-            // open the store sharing its image
-            const location = await LocalBuildStore.#location(root, files);
-            const disposables = new AsyncDisposableStack();
-            try {
-                const shared = await files.lock(join(location, STORE_LOCK), "shared");
-                disposables.defer(() => shared.close());
-
-                return await LocalBuildStore.#openDirectory(
-                    location,
-                    LocalBuildStore.ownedTrees(location),
-                    environment,
-                    disposables,
-                );
-            } catch (error) {
-                // release the image and whatever opened once opening fails
-                await disposables.disposeAsync();
-                throw error;
-            }
+            location = await LocalBuildStore.#location(root, files);
+            const shared = await files.lock(join(location, STORE_LOCK), "shared");
+            disposables.defer(() => shared.close());
+        } catch (error) {
+            await disposables.disposeAsync();
+            throw error;
         } finally {
             await held.close();
+        }
+
+        // open the store directory while holding the shared store lock
+        try {
+            return await LocalBuildStore.#openDirectory(
+                location,
+                LocalBuildStore.ownedTrees(location),
+                environment,
+                disposables,
+            );
+        } catch (error) {
+            // release the shared lock and whatever opened once opening fails
+            await disposables.disposeAsync();
+            throw error;
         }
     }
 
