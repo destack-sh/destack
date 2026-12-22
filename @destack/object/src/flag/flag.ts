@@ -996,17 +996,32 @@ export class FlagSet {
 
     /** Read the aliases a written filter takes for each flag, in lower case with hyphens. */
     aliases(localization: Localization): ReadonlyMap<string, readonly string[]> {
+        return new Map([...this.#named(localization)].map(([name, { key }]) => [name, key]));
+    }
+
+    /** Find the flag of a name people give it: its field, its option or its label. */
+    find(name: string, localization: Localization): Flag | undefined {
+        return this.#named(localization).get(FlagSet.#alias(name));
+    }
+
+    /** Read each flag by its aliases. */
+    #named(localization: Localization): ReadonlyMap<string, Flag> {
         // read each field by its own name first, then as an option and by its label
         const { flags } = this;
-        const names = [
-            ...flags.map(({ key }) => [key.join("."), key] as const),
-            ...flags.map(({ name, key }) => [name, key] as const),
-            ...flags.flatMap(({ label, key }) =>
-                label === undefined ? [] : [[localization.render(label), key] as const],
+        const named = [
+            ...flags.map((flag) => [flag.key.join("."), flag] as const),
+            ...flags.map((flag) => [flag.name, flag] as const),
+            ...flags.flatMap((flag) =>
+                flag.label === undefined ? [] : [[localization.render(flag.label), flag] as const],
             ),
-        ].map(([name, key]) => [name.toLowerCase().replaceAll(/\s+/gu, "-"), key] as const);
+        ].map(([name, flag]) => [FlagSet.#alias(name), flag] as const);
 
-        return new Map(names.toReversed());
+        return new Map(named.toReversed());
+    }
+
+    /** Write a name as an alias, in lower case with hyphens. */
+    static #alias(name: string): string {
+        return name.trim().toLowerCase().replaceAll(/\s+/gu, "-");
     }
 
     /** Read how a written filter reads these flags' fields, leaving each word to its flag. */

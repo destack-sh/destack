@@ -379,6 +379,27 @@ test("find teams by identifier, key and former key", async () => {
     expect(found).toEqual([held, held, held, undefined]);
 });
 
+test("read a typed key in either case", () => {
+    // key a goal by capitals, beside a team whose key takes any text
+    const goal = defineObject({
+        name: "goal",
+        plural: "goals",
+        title: t`${plural(argument("count"), { one: "goal", other: "goals" })}`,
+        scope: space,
+        key: { on: "key" },
+        fields: { key: field.string(schema.string().regex(/^[A-Z]+$/u)) },
+        traits: [shareable({})],
+    });
+
+    // expect a goal's key in capitals, a team's as typed, and none for other words
+    expect([
+        goal.parseAddress("launch"),
+        goal.parseAddress("LAUNCH"),
+        goal.parseAddress("launch day"),
+        team.parseAddress("trk"),
+    ]).toEqual(["LAUNCH", "LAUNCH", undefined, "trk"]);
+});
+
 test("keep imported numbers", async () => {
     // serve alice's tracker team
     await using objects = await TestObjectStore.open({

@@ -1665,6 +1665,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.derived.addressSchema();
     }
 
+    /** Read a typed word as an address, a key in either case, absent for a word that is none. */
+    parseAddress(word: string): string | undefined {
+        const words = [word, word.toUpperCase(), word.toLowerCase()];
+
+        return words.find((each) => this.addressSchema.safeParse(each).success);
+    }
+
     /** Read the column selecting an object by a value: its identifier, live identifier, or key. */
     identify(value: string): string {
         // select by identifier, by the number a live identifier names, else by key
