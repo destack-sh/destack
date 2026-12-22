@@ -18,7 +18,7 @@ const MAX_FAST_RUNNERS = 10;
 const MAX_SCENARIO_RUNNERS = 20;
 
 /** The most distribution scenario runners a schedule uses. */
-const MAX_DISTRIBUTION_RUNNERS = 14;
+const MAX_DISTRIBUTION_RUNNERS = 20;
 
 /** The packages whose scenarios restore the shared test distribution built by `just prebuild`. */
 const DISTRIBUTION_PACKAGES: ReadonlySet<string> = new Set([
