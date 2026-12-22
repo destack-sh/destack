@@ -37,8 +37,6 @@ export interface OpenScenarioOptions {
     readonly directory: string;
     /** Optional relative scenario files to build; all scenarios when absent. */
     readonly scenarios?: readonly string[];
-    /** Whether to ensure any pending source edits are rebuilt before returning. */
-    readonly isRebuild?: boolean;
 }
 
 /** One warm scenario server, its source watcher, and its pending rebuild state. */
@@ -87,7 +85,7 @@ export class Scenarios implements AsyncDisposable {
         this.#environment = environment;
     }
 
-    /** Open or reuse a package's scenario preview, rebuilding if edited when asked. */
+    /** Open or reuse a package's scenario preview. */
     async open(options: OpenScenarioOptions): Promise<ScenarioPreview> {
         // resolve the real directory and compute the scenario filter key
         const directory = await this.#environment.files.realPath(options.directory);
@@ -101,8 +99,6 @@ export class Scenarios implements AsyncDisposable {
         }
         if (entry === undefined) {
             entry = await this.#openEntry(directory, key, options.scenarios);
-        } else if (options.isRebuild === true) {
-            await this.#flush(entry);
         }
 
         // refresh idle eviction and return the public description
@@ -245,21 +241,6 @@ export class Scenarios implements AsyncDisposable {
                 this.#capture("scenarios.rebuild.failed", error);
             });
         }, REBUILD_DEBOUNCE_MILLISECONDS);
-    }
-
-    /** Ensure any pending debounced or in-flight rebuild completes before tests run. */
-    async #flush(entry: ScenarioEntry): Promise<void> {
-        // cancel a pending debounce timer so we rebuild right away
-        if (entry.debounce !== undefined) {
-            this.#environment.clock.clearTimeout(entry.debounce);
-            entry.debounce = undefined;
-        }
-        if (entry.rebuilding !== undefined) {
-            await entry.rebuilding;
-        }
-        if (entry.isDirty) {
-            await this.#rebuild(entry);
-        }
     }
 
     /** Rebuild an entry's scenario server once, looping if edits arrive mid-build. */

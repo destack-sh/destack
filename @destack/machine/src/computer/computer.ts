@@ -1438,7 +1438,6 @@ export class Computer implements AsyncDisposable {
                     .object({
                         directory: schema.string(),
                         scenarios: schema.array(schema.string()).exactOptional(),
-                        isRebuild: schema.boolean().exactOptional(),
                     })
                     .parse(await request.json());
 
@@ -1446,7 +1445,6 @@ export class Computer implements AsyncDisposable {
                     await this.scenarios.open({
                         directory: input.directory,
                         ...(input.scenarios === undefined ? {} : { scenarios: input.scenarios }),
-                        ...(input.isRebuild === undefined ? {} : { isRebuild: input.isRebuild }),
                     }),
                 );
             } else if (request.method === "POST" && url.pathname === "/__dev/scenarios/stop") {
