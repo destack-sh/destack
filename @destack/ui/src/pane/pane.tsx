@@ -82,6 +82,9 @@ const styles = style.create({
         boxSizing: "border-box",
         flexShrink: 0,
         blockSize: bar.height,
+        borderBlockEndWidth: stroke.border,
+        borderBlockEndStyle: "solid",
+        borderBlockEndColor: color.border,
         backgroundColor: color.sidebar,
     },
     // overlay the start of a tab's header, aligned with the tab bar
