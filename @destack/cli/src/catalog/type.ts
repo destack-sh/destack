@@ -759,13 +759,21 @@ async function invoke(
                 remote.list(type, { where: { id: { in: references.map(({ id }) => id) } } }),
         },
     );
+    const discovery = await context.discovery();
     let result: JsonValue = null;
     for (const { scope, input } of calls) {
-        // run each call at its own scope's store
+        // run each call at the store keeping its scope, such as a space's own relationships
+        const keeper =
+            scope === undefined || noun.entry.keeps(scope)
+                ? noun
+                : present(
+                      discovery.noun(call.object.typeReference),
+                      `the noun of ${call.object.name}`,
+                  );
         const called =
             scope === undefined || scope === remote.scope
                 ? remote
-                : await noun.client(context, scope);
+                : await keeper.client(context, scope);
         result = await called.run(call.object, call.method, { ...input, ...required });
     }
 

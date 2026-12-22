@@ -19,7 +19,7 @@ import {
     ObjectConnection,
 } from "@destack/object/client";
 import { type Environment, FileSystemError, Once, TaskGroup } from "@destack/environment";
-import { Digest, nth, present, schema, Uuid } from "@destack/schema";
+import { Identifier, Digest, nth, present, schema, Uuid } from "@destack/schema";
 import { type ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import { principal } from "@destack/access";
 import type { DeviceClient } from "@destack/object/device";
@@ -191,6 +191,18 @@ export class DiscoveryEntry {
         const { levels } = this.entry;
 
         return levels.length === 0 || levels.some((level) => own.includes(level));
+    }
+
+    /** Report whether the store keeps the objects of a scope, by the scope's identifier. */
+    keeps(scope: string): boolean {
+        const own: readonly string[] = OWN_LEVELS[this.store];
+
+        const level =
+            scope === Scope.universe.id
+                ? scope
+                : Identifier.prefix(schema.anyIdentifier().parse(scope));
+
+        return own.includes(level);
     }
 
     /** Open the noun a word refers to, as its store describes it now. */
