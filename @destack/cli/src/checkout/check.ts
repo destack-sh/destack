@@ -126,8 +126,7 @@ export const testCommand: CommandBody = {
         },
         cold: {
             type: "boolean",
-            description:
-                "Run isolated without reusing a running Destack machine's warm browser or scenario server",
+            description: "Run in a new browser instead of a running Destack machine's",
         },
     },
     async run({ arguments: { package: directory }, rest, options }, context) {
@@ -185,7 +184,7 @@ export const testCommand: CommandBody = {
     },
 };
 
-/** Play browser scenarios directly without Vitest, reusing a warm daemon when available. */
+/** Play browser scenarios from the package's own code, in a running machine's browser if any. */
 async function runDirectBrowserScenarios(options: {
     readonly directory: string;
     readonly scenarios: readonly string[] | undefined;
@@ -193,10 +192,9 @@ async function runDirectBrowserScenarios(options: {
     readonly grep?: string;
     readonly context: CommandContext;
 }): Promise<number> {
-    // reuse a running local machine's warm browser and scenario origin when available
+    // reuse the browser of a running machine
     const { context, scenarios } = options;
     const isCi = context.environment.process.variables["CI"] === "1";
-    let origin: string | undefined;
     let endpoint: string | undefined;
     const owned = new AsyncDisposableStack();
     if (!options.isCold && !isCi) {
@@ -206,16 +204,7 @@ async function runDirectBrowserScenarios(options: {
                 context.environment,
                 new Bookmark(),
             );
-            const [browser, served] = await Promise.all([
-                loopback.browser(),
-                loopback.openScenarios({
-                    directory: options.directory,
-                    ...(scenarios === undefined ? {} : { scenarios }),
-                    isRebuild: true,
-                }),
-            ]);
-            origin = served.origin;
-            endpoint = browser.endpoint;
+            ({ endpoint } = await loopback.browser());
         } catch (error) {
             if (
                 !MachineError.is(error, "MACHINE_UNAVAILABLE") &&
@@ -226,31 +215,33 @@ async function runDirectBrowserScenarios(options: {
         }
     }
 
-    // open an in-process scenario origin and headless browser when no warm daemon answered
+    // build the scenarios, then play them
     try {
-        if (origin === undefined || endpoint === undefined) {
-            const store = owned.use(
-                await LocalBuildStore.open(
-                    await LocalBuildStore.userRoot(context.environment),
-                    context.environment,
-                ),
-            );
-            const compilers = owned.use(
-                await CompilerPool.open(store, async () => Toolchain.workspace()),
-            );
-            const served = owned.use(
-                await ScenarioOrigin.open({
-                    root: options.directory,
-                    store,
-                    compilers,
-                    environment: context.environment,
-                    isOpen: true,
-                    ...(scenarios === undefined ? {} : { scenarios }),
-                }),
-            );
+        // build them with this checkout's engine, which a running machine may not have
+        const store = owned.use(
+            await LocalBuildStore.open(
+                await LocalBuildStore.userRoot(context.environment),
+                context.environment,
+            ),
+        );
+        const compilers = owned.use(
+            await CompilerPool.open(store, async () => Toolchain.workspace()),
+        );
+        const { origin } = owned.use(
+            await ScenarioOrigin.open({
+                root: options.directory,
+                store,
+                compilers,
+                environment: context.environment,
+                isOpen: true,
+                ...(scenarios === undefined ? {} : { scenarios }),
+            }),
+        );
+
+        // open a browser when no machine runs one
+        if (endpoint === undefined) {
             const browser = await launchBrowser();
             owned.defer(async () => browser.close());
-            origin = served.origin;
             endpoint = browser.wsEndpoint();
         }
 
