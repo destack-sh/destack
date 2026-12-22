@@ -214,6 +214,10 @@ local *arguments:
                 DESTACK_CLI_SOURCE=1
                 ;;
         esac
+        # start the machine from source too, as its bundler stays in node_modules
+        if [ ! -f "$HOME/.destack-$DESTACK_PROFILE/machine.json" ]; then
+            DESTACK_CLI_SOURCE=1
+        fi
         if [ "${DESTACK_CLI_SOURCE:-}" = "1" ]; then
             cd @destack/cli
             exec bun run src/main.ts "${arguments[@]:index}"
