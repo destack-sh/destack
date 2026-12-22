@@ -191,7 +191,29 @@ test("deploy each release its channel moves to", async () => {
     const next = await publish("2026.12.2");
     const applied = await approve(created.id);
 
-    expect(applied).toEqual({ release: "2026.12.2", image: next });
+    // leave it waiting for a state only this release needs, then publish the last release
+    const { conditions, generation } = await readInstalled(fixture.database, created.id);
+    const state = { table: "destack__installation__database_state", condition: { state: "none" } };
+    const deployed = {
+        status: "unknown" as const,
+        reason: "WaitingForResources",
+        message: "waiting for database-state to be ready",
+        observedGeneration: generation,
+        changedAt: fixture.environment.clock.now(),
+    };
+    await fixture.database.transaction(async (transaction) => {
+        await transaction
+            .update(installation.table)
+            .set({ conditions: { ...conditions, deployed }, waits: [state] })
+            .where(eq(installation.table.id, created.id));
+    });
+    const last = await publish("2026.12.3");
+    const moved = await approve(created.id);
+
+    expect([applied, moved]).toEqual([
+        { release: "2026.12.2", image: next },
+        { release: "2026.12.3", image: last },
+    ]);
 });
 
 test("wait for the release of a shipped installation moved to a channel", async () => {

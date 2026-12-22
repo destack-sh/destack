@@ -1373,7 +1373,7 @@ export class InstallationController {
                 }),
             );
 
-            // target the revision, with the host's image for a distribution package
+            // target the revision without the last one's waits
             if (revision.id !== target.desired?.id) {
                 isRetargeted = true;
                 const hosted = selected.isDistribution ? { hostImage: chosen.image } : {};
@@ -1381,7 +1381,7 @@ export class InstallationController {
                 await call.observe(
                     installation,
                     call.target,
-                    { fields: { ...pending, desired, ...hosted } },
+                    { fields: { ...pending, desired, waits: null, ...hosted } },
                     DEPLOYED_CONDITION,
                 );
 
