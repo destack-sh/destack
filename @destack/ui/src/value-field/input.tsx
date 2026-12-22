@@ -1,4 +1,4 @@
-import type { Choice } from "@destack/object";
+import type { ActionType, Choice } from "@destack/object";
 import { type JsonValue, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { type Accessor, For, type JSX, Show, useLocale } from "@destack/view";
@@ -217,6 +217,10 @@ export function ChoiceInput(
         </Show>
     );
 }
+
+/** Report whether a type is a boolean whose two values have their own titles, such as locked. */
+ChoiceInput.isBoolean = (type: ActionType): boolean =>
+    type.kind === "choice" && type.choices.every((choice) => typeof choice.value === "boolean");
 
 /** Render a checkbox per choice, and give the checked values in choice order. */
 export function ChoicesInput(

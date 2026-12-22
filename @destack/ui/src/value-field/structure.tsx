@@ -162,8 +162,8 @@ function MembersInput(properties: {
         properties.onValueChange(next === undefined ? rest : { ...rest, [name]: next });
     };
 
-    // pair neighbouring numbers in a line, each marked by its icon, else its name
-    const lines = () => ValueLine.split(shown(), (member) => member.type.kind);
+    // pair neighbouring small values in a line, each marked by its icon, else its name
+    const lines = () => ValueLine.split(shown(), (member) => member.type);
 
     return (
         <FieldGroup>

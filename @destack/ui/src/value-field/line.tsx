@@ -1,10 +1,9 @@
+import type { ActionType } from "@destack/object";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createContext, type JSX } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
-
-/** The kinds of values that share a line with a neighbour, each marked by its label. */
-const LINE_KINDS: ReadonlySet<string> = new Set(["number", "duration"]);
+import { ChoiceInput } from "./input.tsx";
 
 /** How many values one line sets side by side: one in each half, as X and Y. */
 const LINE_LENGTH = 2;
@@ -15,6 +14,7 @@ const styles = style.create({
     line: {
         display: "grid",
         gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+        alignItems: "center",
         columnGap: space[2],
     },
 });
@@ -35,23 +35,32 @@ export function ValueLine(properties: ValueLineProperties): JSX.Element {
     );
 }
 
-/** Split items into lines: neighbouring numbers in pairs, every other item alone. */
+/** Split items into lines by their types: small neighbours in pairs, every other item alone. */
 ValueLine.split = <Item,>(
     items: readonly Item[],
-    kind: (item: Item) => string | undefined,
+    typeOf: (item: Item) => ActionType | undefined,
 ): Item[][] => {
+    // pair numbers, durations and booleans with icons
+    const isSmall = (item: Item): boolean => {
+        const type = typeOf(item);
+
+        return (
+            type !== undefined &&
+            (type.kind === "number" || type.kind === "duration" || ChoiceInput.isBoolean(type))
+        );
+    };
+
     // collect the lines in order
     const lines: Item[][] = [];
-    const isShared = (item: Item): boolean => LINE_KINDS.has(kind(item) ?? "");
     for (const item of items) {
         const last = lines.at(-1);
 
-        // add a number to the open line of numbers
+        // add a small value to the open line
         if (
-            isShared(item) &&
+            isSmall(item) &&
             last !== undefined &&
             last.length < LINE_LENGTH &&
-            last.every(isShared)
+            last.every(isSmall)
         ) {
             last.push(item);
         }

@@ -21,7 +21,13 @@ const shape = defineObject(
             width: field.number().labeled(t`width`),
             height: field.number().labeled(t`height`),
             rotation: field.number().labeled(t`rotation`),
-            isLocked: field.boolean().labeled(t`locked`),
+            isLocked: field
+                .boolean({
+                    false: { title: t`Unlocked`, icon: "lock-open" },
+                    true: { title: t`Locked`, icon: "lock" },
+                })
+                .labeled(t`locked`),
+            isClosed: field.boolean().labeled(t`closed`),
             depth: field.number().labeled(t`depth`),
             fill: field.string().labeled(t`fill`),
         },
@@ -54,7 +60,7 @@ function attach(): ActionRegistry {
     return actions;
 }
 
-test("pair neighbouring numbers into lines", () => {
+test("pair neighbouring small values into lines", () => {
     const lines = ObjectProperty.lines(shape, [
         "name",
         "x",
@@ -63,16 +69,17 @@ test("pair neighbouring numbers into lines", () => {
         "height",
         "rotation",
         "isLocked",
+        "isClosed",
         "depth",
     ]);
 
-    // pair numbers two by two, a number without a neighbour alone, and every other field alone
+    // pair numbers and booleans with their own titles, and set every other field alone
     expect(lines).toEqual([
         ["name"],
         ["x", "y"],
         ["width", "height"],
-        ["rotation"],
-        ["isLocked"],
+        ["rotation", "isLocked"],
+        ["isClosed"],
         ["depth"],
     ]);
 });

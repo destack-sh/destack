@@ -74,6 +74,7 @@ import {
 } from "../collapsible/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import {
+    ChoiceInput,
     ObjectFieldValue,
     Shared,
     useSchemaInputs,
@@ -392,9 +393,9 @@ export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Elemen
     );
 }
 
-/** Split fields into lines: neighbouring numbers in pairs, every other field alone. */
+/** Split fields into lines: neighbouring small values in pairs, every other field alone. */
 ObjectProperty.lines = (object: ObjectType, names: readonly string[]): string[][] =>
-    ValueLine.split(names, (name) => ObjectProperty.input(object, name)?.type.kind);
+    ValueLine.split(names, (name) => ObjectProperty.input(object, name)?.type);
 
 /** Read a field's inline input, for values a pill does not set, such as numbers and structures. */
 ObjectProperty.input = (object: ObjectType, name: string): ActionInput | undefined => {
@@ -402,12 +403,9 @@ ObjectProperty.input = (object: ObjectType, name: string): ActionInput | undefin
         ? object.setter(name).inputs.find((each) => each.name === name)
         : undefined;
 
-    // set a truth in place too where its values have their own looks, as locked and unlocked
-    const isTruth =
-        input?.type.kind === "choice" &&
-        input.type.choices.every((choice) => typeof choice.value === "boolean");
-
-    return input !== undefined && (INLINE_KINDS.has(input.type.kind) || isTruth)
+    // set a boolean in place too where its values have their own titles, as locked and unlocked
+    return input !== undefined &&
+        (INLINE_KINDS.has(input.type.kind) || ChoiceInput.isBoolean(input.type))
         ? input
         : undefined;
 };
