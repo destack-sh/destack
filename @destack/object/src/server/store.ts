@@ -6812,6 +6812,9 @@ export class ObjectStore {
             package: this.#implementing(object),
             ...(component === undefined ? {} : { component }),
         });
+        const isSecret =
+            object.isSecret(name) ||
+            steps.some((step) => context.requireType(step.object).isSecret(step.name));
         transaction.batch(this.#calls, () => {
             const record = recorder.ended(
                 object.audit(name),
@@ -6821,7 +6824,7 @@ export class ObjectStore {
                 journaled,
             );
 
-            return { ...record, recording: { ...record.recording, steps } };
+            return { ...record, recording: { ...record.recording, steps, isSecret } };
         });
     }
 

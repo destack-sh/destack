@@ -34,6 +34,8 @@ export interface CallRecording {
     readonly position?: number;
     /** The steps of the call and the calls it ran, in start order. */
     readonly steps?: readonly StoredStep[];
+    /** Whether the result or a step has a secret, none when absent. */
+    readonly isSecret?: boolean;
 }
 
 /** A call the journal writes, with how it records it. */
@@ -217,6 +219,7 @@ export class Journal {
                         result: { digest: execution.digest, outcome: execution.outcome },
                         steps: recording.steps ?? [],
                         position: recording.position ?? 0,
+                        isSecret: recording.isSecret === true,
                     },
                 ];
             })
@@ -235,6 +238,7 @@ export class Journal {
             ...first.key,
             results: keyed.map(({ result }) => result),
             steps: keyed.flatMap(({ steps }) => steps),
+            isSecret: keyed.some(({ isSecret }) => isSecret),
         };
     }
 

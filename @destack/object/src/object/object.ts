@@ -313,6 +313,8 @@ interface ObjectCache<Self extends ObjectType = ObjectType> {
     readonly input: Map<string, InputSchema>;
     /** The sensitive values of the methods' inputs, by method. */
     readonly redaction: Map<string, schema.Redaction>;
+    /** Whether the methods' calls have secrets, by method. */
+    readonly secret: Map<string, boolean>;
     /** The audit actions recording the methods, by method. */
     readonly audit: Map<string, AuditAction>;
     /** The table mapping access reads the objects through. */
@@ -355,7 +357,13 @@ const COMPLETED_WINDOWS: Readonly<Record<Exclude<ObjectCompleted, "all">, Durati
 const ObjectCache = {
     /** Start a type's cache empty. */
     empty<Self extends ObjectType>(): ObjectCache<Self> {
-        return { procedure: new Map(), input: new Map(), redaction: new Map(), audit: new Map() };
+        return {
+            procedure: new Map(),
+            input: new Map(),
+            redaction: new Map(),
+            secret: new Map(),
+            audit: new Map(),
+        };
     },
 };
 
@@ -4023,6 +4031,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         this.cache.redaction.set(name, built);
 
         return built;
+    }
+
+    /** Report whether a method's calls have secrets, in the input, the output or the object. */
+    isSecret(name: string): boolean {
+        // walk each method's schemas once
+        const known =
+            this.cache.secret.get(name) ??
+            (this.sensitive.length > 0 ||
+                this.redaction(name).isSecret ||
+                new schema.Redaction(this.output(name)).isSecret);
+        this.cache.secret.set(name, known);
+
+        return known;
     }
 
     /** Describe the methods callers call, by name, with the schema parts they share. */
