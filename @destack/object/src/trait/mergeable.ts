@@ -768,11 +768,14 @@ export class Merge {
         return isTarget || (type.isAttachment && references.includes(this.#id));
     }
 
-    /** Decide whether people attach a type, unlike the object's history and shares. */
+    /** Decide whether people attach a type, unlike a revision or a preview. */
     #isAttached(type: ObjectType): boolean {
+        // take those a trait's readers add, and those the object declares
         const { attachments } = this.#call.object.definition;
 
-        return type.on?.by === "read" || attachments.some(({ object }) => object.same(type));
+        return type.on === undefined
+            ? attachments.some(({ object }) => object.same(type))
+            : type.on.by === "read";
     }
 
     /** Decide whether another object has a row's unique key already. */

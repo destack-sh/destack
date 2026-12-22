@@ -177,12 +177,21 @@ test("merge a duplicate and undo it", async () => {
         ],
     });
     const merged = await read();
+    const revisions = await client.revision.findMany({ scope, orderBy: { startedAt: "asc" } });
+    const histories = [carol.id, other.id].map((id) => [
+        id,
+        revisions.filter(({ parent }) => parent.id === id).map(({ kind }) => kind),
+    ]);
     await objects.store.mutate(caller, {
         id: RequestId.create(objects.store.environment),
         calls: [person.record("undo", { id: carol.id, request }, scope)],
     });
 
-    expect({ merged, undone: await read() }).toEqual({
+    expect({ histories, merged, undone: await read() }).toEqual({
+        histories: [
+            [carol.id, ["create", "update"]],
+            [other.id, ["create"]],
+        ],
         merged: {
             people: [
                 ["Ben", "", null, []],
