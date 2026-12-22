@@ -23,6 +23,8 @@ export class InboxEntry {
     readonly isSnoozed: boolean;
     /** Whether the delivery of the notice's last occurrence started. */
     readonly isPlanned: boolean;
+    /** Whether it waits for the person: a state that lasts, with an action to take. */
+    readonly isActionable: boolean;
 
     /** Join a notification with its notice and its object's receipt, deriving the state now. */
     constructor(
@@ -41,6 +43,11 @@ export class InboxEntry {
             notification.archivedAt !== null && notification.archivedAt >= occurrence.occurredAt;
         this.isSnoozed = notification.snoozedUntil !== null && notification.snoozedUntil > now;
         this.isPlanned = notification.plannedAt >= occurrence.occurredAt;
+
+        // take a state with an action that needs no text
+        this.isActionable =
+            occurrence.revisionId === null &&
+            occurrence.actions.some((action) => action.text === undefined);
     }
 
     /** Read a notification's entry with its notice, absent while the home lacks the notice. */
