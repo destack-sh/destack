@@ -9,6 +9,7 @@ import {
     type ObjectType,
     Layout,
     LayoutArrangement,
+    ObjectDisplay,
     layout,
     Property,
     property,
@@ -331,9 +332,9 @@ export class LayoutQuery<Row extends ObjectRow> {
     readonly #outlet: ReturnType<typeof useOutlet>;
     /** Replace the person's filter. */
     readonly #setFilter: (condition: JsonCondition) => void;
-    /** The time a calendar or a timeline shows, absent until it reports one. */
+    /** The time a calendar shows, absent until it reports one. */
     readonly #window: Accessor<TimeScale | undefined>;
-    /** Replace the time a calendar or a timeline shows. */
+    /** Replace the time a calendar shows. */
     readonly #setWindow: (window: TimeScale) => void;
 
     /** Follow the objects within, filtered as the person filters them, in the layout's groups. */
@@ -346,7 +347,7 @@ export class LayoutQuery<Row extends ObjectRow> {
         this.#source = source;
         this.#setFilter = (condition) => void setFilter(condition);
 
-        // follow the time a calendar or a timeline shows
+        // follow the time a calendar shows
         const [window, setWindow] = createSignal<TimeScale | undefined>(undefined, {
             ownedWrite: true,
         });
@@ -369,7 +370,7 @@ export class LayoutQuery<Row extends ObjectRow> {
         // follow the layout's groups of the objects, and their totals
         this.groups = useQuery(() =>
             source.groups({
-                layout: this.layout(),
+                layout: this.#placed(),
                 where: this.filtered(),
                 ...this.#phased(),
                 ...this.#windowed(),
@@ -377,7 +378,7 @@ export class LayoutQuery<Row extends ObjectRow> {
         );
         this.totals = useQuery(() =>
             source.totals({
-                layout: this.layout(),
+                layout: this.#placed(),
                 where: this.filtered(),
                 ...this.#phased(),
                 ...this.#windowed(),
@@ -423,7 +424,7 @@ export class LayoutQuery<Row extends ObjectRow> {
     /** Count the objects within by each value of a field, under the given filter. */
     facet(name: string, filter: JsonCondition): ObjectQuery<ObjectFacet> {
         return this.#source.facet({
-            layout: this.layout(),
+            layout: this.#placed(),
             name,
             where: { AND: [filter, this.#properties.within] },
             ...this.#phased(),
@@ -431,19 +432,26 @@ export class LayoutQuery<Row extends ObjectRow> {
         });
     }
 
-    /** Show the objects in a time, as a calendar or a timeline reports it moving. */
+    /** Show the objects in a time, as a calendar reports it moving. */
     setWindow(window: TimeScale): void {
         this.#setWindow(window);
     }
 
-    /** Read the time a calendar or a timeline shows, none for other displays. */
+    /** Read the layout to query by, flat and ungrouped for a calendar and a timeline. */
+    #placed(): Layout {
+        const { groupBy: _groupBy, ...ungrouped } = this.layout();
+
+        return ObjectDisplay.isTimed(ungrouped.display)
+            ? { ...ungrouped, children: "flat" }
+            : this.layout();
+    }
+
+    /** Read the time a calendar shows, none for other displays. */
     #windowed(): { readonly window?: TimeScale } {
         const { kind } = this.layout().display;
         const window = this.#window();
 
-        return (kind === "calendar" || kind === "timeline") && window !== undefined
-            ? { window }
-            : {};
+        return kind === "calendar" && window !== undefined ? { window } : {};
     }
 
     /** Read the phase as a read's option, none for the live objects. */
