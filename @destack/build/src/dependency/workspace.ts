@@ -57,9 +57,6 @@ const LOCKFILE = "bun.lock";
 /** The test runner package, excluded as an optional peer since ./test is stripped. */
 const TEST_PACKAGE = "@destack/test";
 
-/** Compilers pre-warmed for multi-package builds, overlapping boot with npm installs. */
-const WARM_COMPILERS = 2;
-
 /** A member's evaluation: its declarations, and whether its build renders pages. */
 const MemberEvaluation = schema.object({
     /** The declarations the member evaluated to. */
@@ -597,11 +594,6 @@ export class Workspace {
             ),
         );
 
-        // start warming compilers for larger workspaces before listing git and fingerprinting
-        if (members.size > WARM_COMPILERS && compilers.warm !== undefined) {
-            await compilers.warm(workspace, WARM_COMPILERS);
-        }
-
         // read the toolchain, checkout, conversion fingerprint and engine resolver in parallel
         const locked = lockfile === undefined ? {} : readLockedReleases(lockfile);
         const [toolchain, checkout, conversion, resolver] = await Promise.all([
@@ -849,8 +841,7 @@ export class Workspace {
         const read = await readPackageJson(from, walk.resolver);
         const name = read.package.name;
 
-        // sort each dependency, the engine packages its modules import among them, into members,
-        //  releases and npm packages, leaving npm peers and optional test peers to the host
+        // resolve every dependency in parallel before descending into workspace members
         const imported = await Project.imports(from, read, engine, walk.files);
         const packageJson = { ...read, dependencies: { ...read.dependencies, ...imported } };
         const listed = packageJson.definition.extensions ?? [];
@@ -859,45 +850,58 @@ export class Workspace {
         const npm = new Map<string, string>();
         const dependencies = { ...packageJson.dependencies, ...packageJson.optionalDependencies };
         const peers = PackageJson.peers(packageJson);
-        for (const dependency of new Set([...Object.keys(dependencies), ...peers, ...listed])) {
-            // find the dependency's directory
-            const installed = await walk.resolver.directory(dependency, from);
-            const resolved =
-                installed === undefined ? undefined : await walk.files.realPath(installed);
-            const isPeer = peers.includes(dependency) && !Object.hasOwn(dependencies, dependency);
-            const isOptional =
-                !listed.includes(dependency) && PackageJson.isOptional(packageJson, dependency);
-            const isDestack =
-                resolved !== undefined && (await walk.files.exists(join(resolved, "destack.json")));
-            const isEngine = installed !== undefined && engine.get(dependency) === installed;
-            const isMember =
-                resolved !== undefined &&
-                (walk.directories.has(resolved) || isEngine) &&
-                (!isDestack || walk.compiled(dependency));
-            // leave optional test peers and type-only npm packages out of shipped closures
-            if (
-                (isPeer && isOptional && dependency === TEST_PACKAGE) ||
-                dependency.startsWith("@types/")
-            ) {
+        const candidates = [...new Set([...Object.keys(dependencies), ...peers, ...listed])];
+        const inspected = await Promise.all(
+            candidates.map(async (dependency) => {
+                // leave optional test peers and type-only npm packages out of shipped closures
+                const isPeer =
+                    peers.includes(dependency) && !Object.hasOwn(dependencies, dependency);
+                const isOptional =
+                    !listed.includes(dependency) && PackageJson.isOptional(packageJson, dependency);
+                if (
+                    (isPeer && isOptional && dependency === TEST_PACKAGE) ||
+                    dependency.startsWith("@types/")
+                ) {
+                    return undefined;
+                }
+
+                // find the dependency's directory and whether it is a Destack package
+                const installed = await walk.resolver.directory(dependency, from);
+                const resolved =
+                    installed === undefined ? undefined : await walk.files.realPath(installed);
+                if (resolved === undefined && !isOptional) {
+                    throw BuildError.of(
+                        "DEPENDENCY_INVALID",
+                        `dependency '${dependency}' of '${name}' is invalid: missing`,
+                    );
+                }
+                if (resolved === undefined) {
+                    return undefined;
+                }
+                const isDestack = await walk.files.exists(join(resolved, "destack.json"));
+                const isEngine = installed !== undefined && engine.get(dependency) === installed;
+                const isMember =
+                    (walk.directories.has(resolved) || isEngine) &&
+                    (!isDestack || walk.compiled(dependency));
+
+                return { dependency, resolved, isPeer, isOptional, isDestack, isMember };
+            }),
+        );
+        for (const entry of inspected) {
+            if (entry === undefined) {
                 continue;
             }
-            // refuse a missing dependency
-            if (resolved === undefined && !isOptional) {
-                throw BuildError.of(
-                    "DEPENDENCY_INVALID",
-                    `dependency '${dependency}' of '${name}' is invalid: missing`,
-                );
-            }
+            const { dependency, resolved, isPeer, isOptional, isDestack, isMember } = entry;
             // take a Destack member, compiled from its source
-            else if (resolved !== undefined && isMember && isDestack) {
+            if (isMember && isDestack) {
                 requires.push((await Workspace.#visit(resolved, walk)).name);
             }
             // take a required Destack package from outside the workspace as a release
-            else if (resolved !== undefined && !isMember && isDestack && !isOptional) {
+            else if (!isMember && isDestack && !isOptional) {
                 releases.push((await readPackageJson(resolved, walk.resolver)).package);
             }
             // take an npm package from outside the workspace, leaving an npm peer to the host
-            else if (resolved !== undefined && !isMember && !isDestack && !isPeer) {
+            else if (!isMember && !isDestack && !isPeer) {
                 npm.set(dependency, resolved);
             }
         }
@@ -1004,6 +1008,8 @@ export class WorkspacePackage {
     readonly #named: ReadonlyMap<string, WorkspaceMember>;
     /** Each member's source snapshot captured lazily on first build, by directory. */
     readonly #snapshots = new Map<string, Promise<CheckoutSnapshot>>();
+    /** Each member's sorted npm release strings, computed once per member. */
+    readonly #npmReleaseLists = new Map<string, Promise<readonly string[]>>();
     /** The releases the members require, resolved on first use. */
     #releases: Promise<ReadonlyMap<string, WorkspaceRelease>> | undefined;
     /** The spans and durations of the members' builds and images. */
@@ -1186,15 +1192,6 @@ export class WorkspacePackage {
         graph: WorkspaceGraphMode,
         members: readonly WorkspaceMember[],
     ): Promise<ReadonlyMap<string, { readonly build: DependencyBuild; readonly image: Digest }>> {
-        // pre-warm compilers for multi-package builds to overlap worker boot with npm install
-        const warmed =
-            members.length > 1 && this.workspace.compilers.warm !== undefined
-                ? this.workspace.compilers.warm(
-                      this.workspace.directory,
-                      Math.min(WARM_COMPILERS, members.length),
-                  )
-                : undefined;
-
         // start each member's build and store the npm packages
         const started = this.#startEach(shared, members, graph);
         const installed = this.#storeInstalled(members);
@@ -1232,7 +1229,7 @@ export class WorkspacePackage {
 
         // settle every build before refusing a failure
         const images = settleAll(imaged);
-        await settleAll<unknown>([images, installed, ...(warmed === undefined ? [] : [warmed])]);
+        await settleAll<unknown>([images, installed]);
 
         return new Map(await images);
     }
@@ -1931,18 +1928,33 @@ export class WorkspacePackage {
         return inputs;
     }
 
-    /** List the npm releases of a member's npm dependencies. */
-    async #npmReleases(member: WorkspaceMember): Promise<string[]> {
-        // list each npm dependency's closure by name, version and integrity
-        const releases = new Set<string>();
-        for (const directory of member.npm.values()) {
-            for (const each of (await this.workspace.npm.open(directory)).closure()) {
-                const { package: released, integrity } = each.release;
-                releases.add(`${released.name}@${released.version} ${integrity}`);
-            }
+    /** List the npm releases of a member's npm dependencies once per member. */
+    #npmReleases(member: WorkspaceMember): Promise<readonly string[]> {
+        // reuse the member's resolved npm release list across evaluation and build keys
+        let listing = this.#npmReleaseLists.get(member.directory);
+        if (listing === undefined) {
+            listing = (async () => {
+                // open all direct npm dependencies in parallel and collect their closures
+                const opened = await Promise.all(
+                    [...member.npm.values()].map((directory) => this.workspace.npm.open(directory)),
+                );
+                const releases = new Set<string>();
+                for (const root of opened) {
+                    for (const each of root.closure()) {
+                        const { package: released, integrity } = each.release;
+                        releases.add(`${released.name}@${released.version} ${integrity}`);
+                    }
+                }
+
+                return [...releases].toSorted();
+            })().catch((error: unknown) => {
+                this.#npmReleaseLists.delete(member.directory);
+                throw error;
+            });
+            this.#npmReleaseLists.set(member.directory, listing);
         }
 
-        return [...releases].toSorted();
+        return listing;
     }
 
     /** Read the versions a member compiles its packages at. */
