@@ -10,9 +10,10 @@ import {
     type ObjectType,
     type Presentation,
 } from "@destack/object";
+import type { ObjectReplica } from "@destack/object/client";
 import { present, schema, type JsonObject, type JsonValue } from "@destack/schema";
 import { Hue } from "@destack/style";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
 import {
     type Accessor,
     type ActionPrompt,
@@ -530,13 +531,7 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
 
                 return (
                     <ObjectPicker
-                        types={
-                            type.kind !== "object" || type.types === "any"
-                                ? found().$objects.value.filter((each) =>
-                                      each.isSearchableIn(found().$scope),
-                                  )
-                                : type.types.map((each) => found().$type(each))
-                        }
+                        types={typesIn(found(), input.objectTypes(properties.values))}
                         where={where}
                         scope={() => found().$scope}
                     >
@@ -546,6 +541,16 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
             }}
         </Show>
     );
+}
+
+/** Read some types in a replica, every searchable type of its scope for any. */
+function typesIn(
+    client: ObjectReplica,
+    types: readonly ObjectTypeReference[] | "any",
+): readonly ObjectType[] {
+    return types === "any"
+        ? client.$objects.value.filter((each) => each.isSearchableIn(client.$scope))
+        : types.map((each) => client.$type(each));
 }
 
 /** Render the objects the picker around it found, numbered while short, then creating one. */
@@ -1302,12 +1307,12 @@ function ActionMenuPick(properties: {
 
     // create an object of the input's one type by its title
     const creating = createMemo(() => {
-        const { type } = input;
+        const types = input.type.kind === "object" ? input.objectTypes(properties.given) : "any";
         const client = actions.clientOf(action, input, element);
 
-        return type.kind !== "object" || type.types === "any" || client === undefined
+        return types === "any" || client === undefined
             ? undefined
-            : creationType(type.types.map((each) => client.$type(each)));
+            : creationType(types.map((each) => client.$type(each)));
     });
     const create = async (type: ObjectType, title: string): Promise<JsonValue | undefined> => {
         // create it with the text as its title
