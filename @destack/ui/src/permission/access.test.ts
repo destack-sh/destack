@@ -1,5 +1,4 @@
-import type { RolePermission } from "@destack/access";
-import { user } from "@destack/account/object";
+import { principal, type RolePermission } from "@destack/access";
 import { expect, test } from "@destack/test";
 import { term } from "../test/term.ts";
 import { article } from "../test/wiki.ts";
@@ -52,7 +51,7 @@ test("include viewing and creating in editing", () => {
 });
 
 test("keep the permissions of other apps", () => {
-    const other: RolePermission = { ...user.typeReference, name: "read" };
+    const other: RolePermission = { ...principal.user.typeReference, name: "read" };
     expect(read(read([other]).withLevel("viewer")).withLevel("none")).toEqual([other]);
 });
 
