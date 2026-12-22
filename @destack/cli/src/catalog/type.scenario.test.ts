@@ -547,14 +547,19 @@ test("group a view", async () => {
     await create(terminal, "Plans");
     await create(terminal, "Ideas");
 
-    // draw the cards as a board by owner, then ask for a calendar, then a board without groups
-    const board = await line(terminal, ["cards", "--display", "board", "--group", "owner"], true);
+    // draw the cards as a board by owner, then its named fields as a table
+    const grouped = ["cards", "--display", "board", "--group", "owner"];
+    const board = await line(terminal, grouped, true);
+    const fields = await line(terminal, [...grouped, "--fields", "title", "--sort=title"]);
+
+    // ask for a calendar, then a board without groups
     const calendar = await line(terminal, ["cards", "--display", "calendar", "--json"]);
     const ungrouped = await line(terminal, ["cards", "--display", "board", "--json"]);
 
-    // expect one column for the owner, headed by their handle, and both refusals
-    expect([board.output, calendar.error, ungrouped.error]).toEqual([
+    // expect one column for the owner, headed by their handle, the titles and both refusals
+    expect([board.output, fields.output, calendar.error, ungrouped.error]).toEqual([
         [`  @${terminal.computer.world.owner.handle} 2`, "  Plans", "  Ideas", ""].join("\n"),
+        "Ideas\nPlans\n",
         failure(
             "BAD_REQUEST",
             "layout 'calendar' is invalid: 'cards' draw as 'table, list, board'",
@@ -606,6 +611,108 @@ test("offer installed nouns", async () => {
             ],
             [0, "[]", ""],
         ],
+    });
+});
+
+test("remark on a card by its number", async () => {
+    // install the numbered cards beside the work board, and create one
+    const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    await terminal.install("mention", "archive");
+    const created = await line(terminal, ["archive:card", "new", "--title", "Launch", "--json"]);
+    const { id } = Run.parse(JSON.parse(created.output));
+
+    // remark on it by its number, then by a key it never had
+    const remark = ["remark", "new", "--body", "Ship it", "--json", "--parent"];
+    const filed = await line(terminal, [...remark, "CARD-1"]);
+    const refused = await line(terminal, [...remark, "WORK-1"]);
+
+    // expect the remark under the card, and the key named
+    const { parent } = schema
+        .looseObject({ parent: schema.looseObject({ type: schema.string(), id: schema.string() }) })
+        .parse(JSON.parse(filed.output));
+    expect([parent.type, parent.id, refused.code, refused.error]).toEqual([
+        "card",
+        id,
+        1,
+        refusal("NOT_FOUND", "@destack/object OBJECT_NOT_FOUND", "card 'WORK-1' not found"),
+    ]);
+});
+
+test("read a remark's text from standard input", async () => {
+    // install the numbered cards beside the work board, and create one
+    const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    await terminal.install("mention", "archive");
+    await line(terminal, ["archive:card", "new", "--title", "Launch"]);
+
+    // remark once under the card, then twice in a batch, each with the text given
+    const remark = ["--space", "home", "remark", "new", "--body-file", "-", "--json"];
+    const Remark = schema.looseObject({ parent: schema.jsonObject(), body: schema.json() });
+    const once = await terminal.run([...remark, "--parent", "CARD-1"], { stdin: "Ship **it**" });
+    const { parent, body } = Remark.parse(JSON.parse(once.output));
+    const input = JSON.stringify([{ parent }, { parent }]);
+    const batch = await terminal.run([...remark, "--input", input], { stdin: "Ship **it**" });
+    const bodies = schema.array(Remark).parse(JSON.parse(batch.output));
+
+    // expect the text in every remark
+    expect([body, ...bodies.map((each) => each.body)]).toEqual(
+        Array.from({ length: 3 }, () => [
+            { node: { type: "paragraph", value: null, depth: 0 } },
+            { text: "Ship " },
+            { text: "it", marks: { bold: true } },
+        ]),
+    );
+});
+
+test("read and write a card's property by its name", async () => {
+    // install the customizable cards, and add a property to them
+    const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    await terminal.install("mention", "archive");
+    const add = ["archive:card", "new", "--title"];
+    await line(terminal, [...add, "Plan"]);
+    const remark = ["remark", "new", "--parent", "CARD-1", "--body", "Price it", "--json"];
+    const { parent } = schema
+        .looseObject({
+            parent: schema.looseObject({ packageId: schema.string(), type: schema.string() }),
+        })
+        .parse(JSON.parse((await line(terminal, remark)).output));
+    const cost = {
+        of: { packageId: parent.packageId, type: parent.type },
+        key: "pCost",
+        name: "Cost",
+        field: [{ builder: "number", arguments: [] }],
+    };
+    const added = await line(terminal, ["property", "new", "--input", JSON.stringify(cost)]);
+    const listed = await line(terminal, ["properties", "--fields", "name"]);
+
+    // create two cards with a value beside the one without
+    await line(terminal, [...add, "Launch", "--property", "Cost=12"]);
+    await line(terminal, [...add, "Review", "--property", "cost=30"]);
+
+    // show one, filter by the value, and draw it as a column
+    const shown = await line(terminal, ["archive:card", "CARD-2"]);
+    const list = ["archive:cards", "--fields", "title,Cost"];
+    const filtered = await line(terminal, [...list, "--property", "Cost=30"]);
+    const all = await line(terminal, [...list, "--sort", "number"]);
+    const refused = await line(terminal, [...add, "Bad", "--property", "Budget=1"]);
+
+    // expect the property by its name everywhere
+    expect({
+        added: [added.code, added.error],
+        listed: [listed.code, listed.output],
+        shown: shown.output.split("\n").filter((each) => /cost|propert/iu.test(each)),
+        filtered: filtered.output,
+        all: all.output,
+        refused: [refused.code, refused.error],
+    }).toEqual({
+        added: [0, ""],
+        listed: [0, "Cost\n"],
+        shown: ["Cost\t12"],
+        filtered: "Review\t30\n",
+        all: "Plan\t-\nLaunch\t12\nReview\t30\n",
+        refused: [2, "error  property 'Budget' is invalid: must be one of 'Cost'\n"],
     });
 });
 

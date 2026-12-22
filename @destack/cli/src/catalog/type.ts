@@ -3,6 +3,8 @@ import { Condition, Filter, Predicate, Table, TABLE } from "@destack/db";
 import { type ObjectConnection } from "@destack/object/client";
 import {
     Claim,
+    customizable,
+    type Field,
     type Flag,
     type FlagContext,
     type FlagObjects,
@@ -13,6 +15,10 @@ import {
     ObjectType,
     Layout,
     type ObjectQueryInput,
+    property,
+    Property,
+    PropertyField,
+    PropertyKey,
     QueryPhase,
     RelationGraph,
 } from "@destack/object";
@@ -43,6 +49,7 @@ import {
     INPUT_OPTION,
     LIST_OPTIONS,
     ListOptions,
+    PROPERTY_OPTION,
     REVISION_OPTION,
     SEARCH_OPTION,
 } from "./flag.ts";
@@ -72,6 +79,14 @@ import { type Environment, FileSystemError, Pipe } from "@destack/environment";
 import { MediaType } from "@destack/package/file";
 import { basename, join } from "node:path";
 import { CliError } from "../error/index.ts";
+
+/** A property as lists read it from its space. */
+const PropertyRow = schema.looseObject({
+    key: PropertyKey,
+    name: schema.string(),
+    field: PropertyField,
+    archivedAt: schema.number().nullable(),
+});
 
 /** The lines a terminal is taken to have when it reports none: 24, the VT100's. */
 const DEFAULT_ROWS = 24;
@@ -143,6 +158,8 @@ export class DiscoveryType {
     readonly #relations: RelationGraph | (() => RelationGraph);
     /** The cached relation graph once built. */
     #builtRelations: RelationGraph | undefined;
+    /** The type's properties once a command reads them. */
+    #properties: Promise<Readonly<Record<string, Field>>> | undefined;
 
     /** Create a noun of an entry, its type, actions and relations. */
     constructor(
@@ -164,6 +181,44 @@ export class DiscoveryType {
             typeof this.#relations === "function" ? this.#relations() : this.#relations;
 
         return this.#builtRelations;
+    }
+
+    /** Read the properties people added to the type in its space, by their name in queries. */
+    properties(context: CommandContext): Promise<Readonly<Record<string, Field>>> {
+        this.#properties ??= this.#readProperties(context);
+
+        return this.#properties;
+    }
+
+    /** Read the properties rows show: none before a command read them or a row has a value. */
+    async rowProperties(
+        rows: readonly JsonObject[],
+        context: CommandContext,
+    ): Promise<Readonly<Record<string, Field>>> {
+        // find a row with a value
+        const hasValues = rows.some((row) => {
+            const values = this.type.has(customizable) ? row["properties"] : undefined;
+
+            return JsonValue.isObject(values ?? null) && Object.keys(values ?? {}).length > 0;
+        });
+
+        return hasValues || this.#properties !== undefined ? await this.properties(context) : {};
+    }
+
+    /** Read the type's properties from its space, none for a type that takes none. */
+    async #readProperties(context: CommandContext): Promise<Readonly<Record<string, Field>>> {
+        // skip the read for a type that takes none
+        const { type } = this;
+        if (!type.has(customizable)) {
+            return {};
+        }
+
+        // read them in their order
+        const remote = await this.client(context);
+        const where = Condition.schema.parse({ of: type.typeReference });
+        const rows = await remote.list(property, { where });
+
+        return Property.fields(rows.map((row) => PropertyRow.parse(row)));
     }
 
     /** Read the singular word. */
@@ -424,6 +479,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
 
             return {
                 ...CommandFlagSet.options(FlagSet.filter(noun.type, noun.relations)),
+                ...(noun.type.has(customizable) ? PROPERTY_OPTION : {}),
                 ...LIST_OPTIONS,
                 ...searched,
             };
@@ -433,10 +489,8 @@ function listCommand(noun: DiscoveryType): CommandBody {
             const { isJson: json, options } = call;
             const remote = await noun.client(context);
             const acting = await noun.context(context, remote);
-            const flags = new CommandFlagSet(
-                FlagSet.filter(noun.type, noun.relations),
-                await flagContext(noun, remote, context),
-            );
+            const filter = FlagSet.filter(noun.type, noun.relations);
+            const flags = await flagSetOf(noun, filter, remote, context);
             const list = new ListOptions(noun.type, noun.relations, call, flags);
 
             // build the query from the filter words, the flags, --where and --search
@@ -451,21 +505,25 @@ function listCommand(noun: DiscoveryType): CommandBody {
                 ...(limit === undefined ? {} : { limit }),
             };
 
-            // shape a layout: a table's columns from --fields, its query and its window bound to now
-            const named = list.columns();
+            // shape a layout: its fields from --fields, its query and its window bound to now
+            const named = await list.columns();
             const shape = (layout: Layout): Shaped => {
-                // draw a table by the named columns, else the layout's display
-                const display =
-                    layout.display.kind === "table" && named !== undefined
-                        ? { kind: "table" as const, fields: named }
-                        : layout.display;
+                // draw the named fields as a table, or in a feed's lines
+                const isTable = named !== undefined && layout.display.kind !== "feed";
+                const display = isTable
+                    ? { kind: "table" as const, fields: named }
+                    : layout.display;
                 const now = context.environment.clock.now();
                 const { timeZone } = context.environment;
                 const window =
                     display.kind === "calendar"
                         ? ObjectCalendarDisplay.month(now, timeZone)
                         : undefined;
-                const drawn = { ...layout, display };
+                const drawn = {
+                    ...layout,
+                    display,
+                    ...(named === undefined ? {} : { fields: named }),
+                };
                 const laidOut = noun.type.narrow(drawn, query, acting, window);
 
                 return { layout: drawn, window, query: laidOut };
@@ -561,7 +619,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
 
 /** A layout shaped for a list: its display, its calendar window and the query reading its rows. */
 interface Shaped {
-    /** The layout drawn, a table's columns from --fields. */
+    /** The layout drawn, its fields from --fields. */
     readonly layout: Layout;
     /** The month a calendar shows, absent for other layouts. */
     readonly window: TimeScale | undefined;
@@ -1114,9 +1172,7 @@ function getCommand(noun: DiscoveryType, id: string): Command {
             const { remote } = found;
             const acting = await noun.context(context, remote);
             const show = async (row: JsonObject) =>
-                json
-                    ? JSON.stringify(row)
-                    : (await Frame.of(context, noun, [row], acting)).record(row, noun.type);
+                json ? JSON.stringify(row) : await Frame.record(context, noun, row, acting);
 
             // follow the object as it changes until interrupted
             if (options["watch"] === true) {
@@ -1129,15 +1185,9 @@ function getCommand(noun: DiscoveryType, id: string): Command {
                 }
                 interrupted.require();
             }
-            // write a program the row, and a person the record
+            // print the object once
             else {
-                const { row } = found;
-                if (json || !context.terminal.isTerminal) {
-                    await context.terminal.print(await show(row));
-                } else {
-                    const frame = await Frame.of(context, noun, [row], acting);
-                    await context.terminal.print(frame.record(row, noun.type));
-                }
+                await context.terminal.print(await show(found.row));
             }
         },
     };
@@ -1146,6 +1196,11 @@ function getCommand(noun: DiscoveryType, id: string): Command {
 /** Render a title for the terminal, a plain string as it is. */
 function plain(title: Message | string): string {
     return typeof title === "string" ? title : TERMINAL_SOURCE.render(title);
+}
+
+/** Report whether a method writes the values of a type's properties. */
+function takesProperties(type: ObjectType, method: string): boolean {
+    return type.inputs(method).some(({ name }) => name === "properties");
 }
 
 /** Build the command that calls one method, on an object or on the collection. */
@@ -1170,6 +1225,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
         get options() {
             return {
                 ...CommandFlagSet.options(FlagSet.method(noun.type, method)),
+                ...(takesProperties(noun.type, method) ? PROPERTY_OPTION : {}),
                 ...INPUT_OPTION,
                 ...("revision" in InputSchema.fields(noun.type.input(method)).shape
                     ? REVISION_OPTION
@@ -1214,8 +1270,9 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                     : await noun.locate(id, context);
 
             // build the input from the JSON option, the flags and the object's identifier
-            const flagSet = new CommandFlagSet(flags, await flagContext(noun, remote, context));
-            const written = await flagSet.input(options, parsed.item);
+            const flagSet = await flagSetOf(noun, flags, remote, context);
+            const given = await flagSet.readFiles(options, context.environment, context.terminal);
+            const written = await flagSet.input(given, parsed.item);
             const input =
                 target === undefined
                     ? written
@@ -1457,8 +1514,13 @@ function actionCommand(
     };
 }
 
-/** Find the subject a typed mention names: an object by identifier or live key, else a person. */
+/** Find the subject a typed mention names: an object, else a person. */
 async function mentionOf(word: string, context: CommandContext): Promise<Subject> {
+    return (await subjectOf(word, context)) ?? (await context.subject(`@${word}`));
+}
+
+/** Find the object of any type a word names by its identifier or live number, none for others. */
+async function subjectOf(word: string, context: CommandContext): Promise<Subject | undefined> {
     // find the types whose identifier or live number the word is
     const discovery = await context.discovery();
     const known = await Promise.all(
@@ -1473,11 +1535,11 @@ async function mentionOf(word: string, context: CommandContext): Promise<Subject
     );
     const [noun, ...others] = known.flat();
 
-    // take the one object, else the person of the handle, refusing a word several types know
+    // take the one object, refusing a word several types know
     if (others.length > 0) {
         throw CliError.of(
             "USAGE_INVALID",
-            `mention '@${word}' is invalid: several nouns know it, so give its identifier`,
+            `'${word}' is invalid: several nouns know it, so give its identifier`,
         );
     } else if (noun !== undefined) {
         const found = await noun.open(context);
@@ -1486,7 +1548,7 @@ async function mentionOf(word: string, context: CommandContext): Promise<Subject
         return found.type.reference(scopeOf(remote), id);
     }
 
-    return await context.subject(`@${word}`);
+    return undefined;
 }
 
 /** Read a method's input: the JSON of --input, with the flags written over it. */
@@ -1497,15 +1559,19 @@ async function methodInput(
     remote: ObjectConnection,
     context: CommandContext,
 ): Promise<JsonObject> {
+    // read the JSON of --input
     const given = await CommandOption.json(
         options["input"],
         "input",
         context.environment,
         context.terminal,
     );
-    const flags = new CommandFlagSet(set, await flagContext(noun, remote, context));
 
-    return await flags.input(options, given);
+    // write the flags over it, rich text from files too
+    const flags = await flagSetOf(noun, set, remote, context);
+    const read = await flags.readFiles(options, context.environment, context.terminal);
+
+    return await flags.input(read, given);
 }
 
 /** Run a batch of scope-method calls (JSON array or NDJSON) over one connection. */
@@ -1520,8 +1586,9 @@ async function runBatch(
 ): Promise<void> {
     // open one connection and parse shared flags once for the entire batch
     const remote = await noun.client(context);
-    const flagSet = new CommandFlagSet(flags, await flagContext(noun, remote, context));
-    const shared = await flagSet.parse(options);
+    const flagSet = await flagSetOf(noun, flags, remote, context);
+    const given = await flagSet.readFiles(options, context.environment, context.terminal);
+    const shared = await flagSet.parse(given);
     const read = noun.type.method(method).locate;
     const renderContext = json ? undefined : await noun.context(context, remote);
 
@@ -1595,6 +1662,18 @@ async function runBatch(
     }
 }
 
+/** Read a set's flags where a command acts, beside the properties of its noun. */
+async function flagSetOf(
+    noun: DiscoveryType,
+    set: FlagSet,
+    remote: ObjectConnection,
+    context: CommandContext,
+): Promise<CommandFlagSet> {
+    return new CommandFlagSet(set, await flagContext(noun, remote, context), () =>
+        noun.properties(context),
+    );
+}
+
 /** Read flags where a command acts: as the person, finding objects through discovery. */
 async function flagContext(
     noun: DiscoveryType,
@@ -1646,6 +1725,13 @@ async function findOf(
             : parsed.success
               ? discovery.identity(Identifier.prefix(parsed.data))
               : undefined);
+
+    // find an object of any type by its live number
+    const subject =
+        listed === undefined && taken.types === "any" ? await subjectOf(key, context) : undefined;
+    if (subject !== undefined) {
+        return subject;
+    }
 
     // locate the object through its noun, taking an unlisted type's identifier as given
     if (listed !== undefined) {
@@ -1715,7 +1801,7 @@ async function writeTexts(
     const read = await remote.run(noun.type, noun.method("get"), { id });
     const row = schema.jsonObject().parse(read);
     const acting = await noun.context(context, remote);
-    const frame = new Frame(context.terminal, acting, new Map(), noun.relations);
+    const frame = new Frame(context.terminal, acting, new Map(), noun.relations, {});
     for (const field of Object.keys(texts)) {
         const subject = `${Casing.kebab(field)} of ${noun.name}`;
         const verb = kind === "splice" ? "Edited" : "Replaced";
@@ -1805,13 +1891,13 @@ async function renderResult(
         declared.kind === "delete" &&
         Object.values(noun.type.methods).some((each) => each.kind === "restore");
     if (isTrash) {
-        const frame = new Frame(context.terminal, acting, new Map(), noun.relations);
+        const frame = new Frame(context.terminal, acting, new Map(), noun.relations, {});
 
         return frame.transition("the trash", noun.name, noun.type, before, addressed);
     }
     // say what a method answering no object did to the object it addressed
     else if (word !== undefined && declared.result === "value") {
-        const frame = new Frame(context.terminal, acting, new Map(), noun.relations);
+        const frame = new Frame(context.terminal, acting, new Map(), noun.relations, {});
 
         return frame.event(word, noun.name, noun.type, before, addressed);
     }
@@ -1821,19 +1907,17 @@ async function renderResult(
     }
     // say the state a transition moved the object to
     else if (to !== undefined) {
-        const frame = new Frame(context.terminal, acting, new Map(), noun.relations);
+        const frame = new Frame(context.terminal, acting, new Map(), noun.relations, {});
 
         return frame.transition(plain(to), noun.name, noun.type, row.data, addressed);
     }
     // show the object a method without a word answers
     else if (word === undefined) {
-        const frame = await Frame.of(context, noun, [row.data], acting);
-
-        return frame.record(row.data, noun.type);
+        return await Frame.record(context, noun, row.data, acting);
     }
 
     // say what happened to the object
-    const frame = new Frame(context.terminal, acting, new Map(), noun.relations);
+    const frame = new Frame(context.terminal, acting, new Map(), noun.relations, {});
 
     return frame.event(word, noun.name, noun.type, row.data, addressed);
 }

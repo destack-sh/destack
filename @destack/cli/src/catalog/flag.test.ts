@@ -1,11 +1,22 @@
+import { join } from "node:path";
 import { space } from "@destack/account/object";
-import { expect, test, refusal } from "@destack/test";
+import { expect, onTestFinished, test, refusal } from "@destack/test";
+import { testHost } from "@destack/test/host";
 import { principal, relation, union } from "@destack/access";
-import { defineObject, field, FlagSet, presentable, RelationGraph } from "@destack/object";
+import {
+    defineObject,
+    field,
+    type FlagContext,
+    FlagSet,
+    presentable,
+    RelationGraph,
+    RICH_TEXT,
+} from "@destack/object";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 import { CommandFlagSet, ListOptions } from "./flag.ts";
 import type { CommandCall } from "../command/command.ts";
+import { TestCli } from "../test/cli.ts";
 import { TERMINAL_SOURCE } from "../terminal/terminal.ts";
 
 /** A task with a person assigned, a due time, a start date, a priority and a state. */
@@ -47,9 +58,22 @@ function listOptions(options: CommandCall["options"], rest: readonly string[] = 
     return new ListOptions(task, RELATIONS, { options, rest }, listFlags());
 }
 
+/** The properties people added to tasks: a number, and a select stored by its options' keys. */
+const PROPERTIES = {
+    "properties.pCost": field.number().labeled(t`Cost`),
+    "properties.pStage": field
+        .enum({ oFirst: { title: t`Draft` }, oSecond: { title: t`In review` } })
+        .labeled(t`Stage`),
+};
+
 /** Read a task's list flags as user-1, finding no one. */
 function listFlags(): CommandFlagSet {
-    return new CommandFlagSet(FlagSet.filter(task, RELATIONS), {
+    return flagsOf(FlagSet.filter(task, RELATIONS));
+}
+
+/** Read a set's flags as user-1 beside the properties, finding no one. */
+function flagsOf(set: FlagSet): CommandFlagSet {
+    const context: FlagContext = {
         me: "user-1",
         now: NOW,
         timeZone: "UTC",
@@ -62,7 +86,9 @@ function listFlags(): CommandFlagSet {
         word: (subject) => subject.id,
         send: async (path) => ({ name: path }),
         localization: TERMINAL_SOURCE,
-    });
+    };
+
+    return new CommandFlagSet(set, context, async () => PROPERTIES);
 }
 
 test("describe flags as a command's options", () => {
@@ -91,7 +117,7 @@ test("build a list's query from flags, --where, --search, --sort and --fields", 
             search: "ship",
         }).condition(),
         order: listOptions({ sort: "-due,title" }).order(),
-        columns: listOptions({ fields: "title,status" }).columns(),
+        columns: await listOptions({ fields: "title,status" }).columns(),
         refused: await refusal(() => listOptions({ fields: "title,mood" }).columns()),
     }).toEqual({
         where: {
@@ -121,7 +147,7 @@ test("read a list's filter words", async () => {
 });
 
 test("write flags over the JSON of --input", async () => {
-    const flags = new CommandFlagSet(FlagSet.method(task, "create"), listFlags().context);
+    const flags = flagsOf(FlagSet.method(task, "create"));
 
     expect(
         await flags.input(
@@ -173,5 +199,97 @@ test("refuse a file outside its field's limits", async () => {
             "option '--cover-file' file 'big.png' is invalid: takes at most 2048 bytes",
         ],
         undefined,
+    ]);
+});
+
+test("read rich text from a file or stdin", async () => {
+    // write a note's body in a file
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: space,
+            fields: { title: field.string(), body: field.text(RICH_TEXT) },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const environment = testHost();
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("destack-cli-text-");
+    onTestFinished(() => files.remove(directory, { recursive: true }));
+    const path = join(directory, "body.md");
+    await files.writeTextFile(path, "## Plan\n\n- ship");
+    const set = FlagSet.method(note, "create");
+    const flags = flagsOf(set);
+    const read = (options: CommandCall["options"]) =>
+        flags.readFiles(options, environment, TestCli.terminal());
+
+    // take the file's text, and refuse a missing file, two texts and two readers of stdin
+    expect({
+        options: Object.keys(CommandFlagSet.options(set)),
+        read: await read({ title: "Plan", "body-file": path }),
+        missing: await refusal(() => read({ "body-file": "gone.md" })),
+        twice: await refusal(() => read({ body: "ship", "body-file": path })),
+        readers: await refusal(() => read({ input: "-", "body-file": "-" })),
+    }).toEqual({
+        options: ["title", "body", "body-file"],
+        read: { title: "Plan", body: "## Plan\n\n- ship", "body-file": path },
+        missing: [
+            "BAD_REQUEST",
+            "USAGE_INVALID",
+            "option '--body-file' file 'gone.md' is invalid: does not exist",
+        ],
+        twice: [
+            "BAD_REQUEST",
+            "USAGE_INVALID",
+            "option '--body-file' is invalid: must be given without '--body'",
+        ],
+        readers: [
+            "BAD_REQUEST",
+            "USAGE_INVALID",
+            "option '-' is invalid: only one option can read stdin",
+        ],
+    });
+});
+
+test("read properties by the names people gave them", async () => {
+    // write two values, then compare one property with either of two options
+    const given = { property: ["cost=12.5", "Stage=in review"] };
+    const input = await flagsOf(FlagSet.method(task, "create")).input(given, { title: "Launch" });
+    const conditions = await listFlags().condition({ property: ["Stage=Draft,In review"] });
+
+    expect([input, conditions]).toEqual([
+        { title: "Launch", properties: { pCost: 12.5, pStage: "oSecond" } },
+        [{ OR: [{ "properties.pStage": "oFirst" }, { "properties.pStage": "oSecond" }] }],
+    ]);
+});
+
+test("refuse a property that does not fit", async () => {
+    // read a value without a name, an unknown name, no number and no option
+    const given = ["Cost", "Budget=3", "Cost=high", "Stage=Done"];
+    const refused = given.map((each) => refusal(listFlags().parse({ property: [each] })));
+
+    expect(await Promise.all(refused)).toEqual([
+        [
+            "BAD_REQUEST",
+            "USAGE_INVALID",
+            "option '--property' value 'Cost' is invalid: must be 'name=value'",
+        ],
+        [
+            "BAD_REQUEST",
+            "USAGE_INVALID",
+            "property 'Budget' is invalid: must be one of 'Cost', 'Stage'",
+        ],
+        ["BAD_REQUEST", "FLAG_INVALID", "option '--property Cost' is invalid: takes a number"],
+        [
+            "BAD_REQUEST",
+            "FLAG_INVALID",
+            "option '--property Stage' is invalid: takes 'oFirst (Draft)', 'oSecond (In review)'",
+        ],
     ]);
 });

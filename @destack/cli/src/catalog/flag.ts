@@ -1,14 +1,23 @@
 import { type JsonCondition, type OrderBy, Filter, TABLE } from "@destack/db";
 import {
-    type Flag,
+    customizable,
+    type Field,
+    Flag,
     type FlagContext,
     FlagSet,
     isAccepted,
     type ObjectType,
     type RelationGraph,
 } from "@destack/object";
-import { type JsonObject, JsonValue, nth } from "@destack/schema";
-import { GLOBAL_OPTIONS, CommandOption, type CommandCall } from "../command/command.ts";
+import { type JsonObject, JsonValue, nth, present } from "@destack/schema";
+import type { Environment } from "@destack/environment";
+import {
+    GLOBAL_OPTIONS,
+    CommandOption,
+    STDIN_VALUE,
+    type CommandCall,
+} from "../command/command.ts";
+import type { Terminal } from "../terminal/index.ts";
 import { TERMINAL_SOURCE } from "../terminal/terminal.ts";
 import { CliError } from "../error/index.ts";
 
@@ -81,12 +90,22 @@ export const REVISION_OPTION = {
     },
 } as const;
 
+/** The option giving a value of a property people added, by the property's name. */
+export const PROPERTY_OPTION = {
+    property: {
+        type: "strings",
+        description: "A property's value by name, such as 'Cost=12', null for none",
+        argument: "name=value",
+    },
+} as const;
+
 /** The options every noun's list reads itself, which no field's flag takes. */
 const RESERVED: ReadonlySet<string> = new Set([
     ...Object.keys(LIST_OPTIONS),
     ...Object.keys(SEARCH_OPTION),
     ...Object.keys(INPUT_OPTION),
     ...Object.keys(REVISION_OPTION),
+    ...Object.keys(PROPERTY_OPTION),
     ...Object.keys(GLOBAL_OPTIONS),
 ]);
 
@@ -96,26 +115,81 @@ export class CommandFlagSet {
     readonly set: FlagSet;
     /** How the flags read and write values where the command runs. */
     readonly context: FlagContext;
+    /** Read the properties people added to the type, by their name in queries. */
+    readonly properties: () => Promise<Readonly<Record<string, Field>>>;
 
-    /** Read a set's flags in a context. */
-    constructor(set: FlagSet, context: FlagContext) {
+    /** Read a set's flags in a context, beside the type's properties. */
+    constructor(
+        set: FlagSet,
+        context: FlagContext,
+        properties: () => Promise<Readonly<Record<string, Field>>>,
+    ) {
         this.set = CommandFlagSet.#own(set);
         this.context = context;
+        this.properties = properties;
     }
 
     /** Describe a set's flags as a command's options. */
     static options(set: FlagSet): Readonly<Record<string, CommandOption>> {
-        return Object.fromEntries(
-            CommandFlagSet.#own(set).flags.map((flag) => {
-                const { description, argument } = flag.usage(TERMINAL_SOURCE);
-                const option =
-                    argument === undefined
-                        ? { type: "boolean" as const, description, isNegatable: true }
-                        : { type: "string" as const, description, argument };
+        const options: Record<string, CommandOption> = {};
+        for (const flag of CommandFlagSet.#own(set).flags) {
+            // describe the flag
+            const { description, argument } = flag.usage(TERMINAL_SOURCE);
+            options[flag.name] =
+                argument === undefined
+                    ? { type: "boolean", description, isNegatable: true }
+                    : { type: "string", description, argument };
 
-                return [flag.name, option];
-            }),
-        );
+            // offer rich text from a file too
+            if (isRichText(flag)) {
+                options[fileOption(flag)] = {
+                    type: "string",
+                    description: `The file to read --${flag.name} from, - for stdin`,
+                    argument: "path",
+                };
+            }
+        }
+
+        return options;
+    }
+
+    /** Read each rich text given as a file into its flag's option, refusing one given twice. */
+    async readFiles(
+        options: CommandCall["options"],
+        environment: Environment<"files">,
+        terminal: Terminal,
+    ): Promise<CommandCall["options"]> {
+        // find the options given as files
+        const given = this.set.flags.filter(isRichText).flatMap((flag) => {
+            const name = fileOption(flag);
+            const path = CommandOption.string(options[name], name);
+
+            return path === undefined ? [] : [{ flag, name, path }];
+        });
+
+        // refuse a text given twice, and a second reader of standard input
+        const twice = given.find(({ flag }) => options[flag.name] !== undefined);
+        const paths = [options["input"], ...given.map(({ path }) => path)];
+        const readers = paths.filter((path) => path === STDIN_VALUE);
+        if (twice !== undefined) {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `option '--${twice.name}' is invalid: must be given without '--${twice.flag.name}'`,
+            );
+        } else if (readers.length > 1) {
+            throw CliError.of(
+                "USAGE_INVALID",
+                "option '-' is invalid: only one option can read stdin",
+            );
+        }
+
+        // read each file as its flag's text
+        const texts: Record<string, string> = {};
+        for (const { flag, name, path } of given) {
+            texts[flag.name] = await CommandOption.file(path, name, environment, terminal);
+        }
+
+        return { ...options, ...texts };
     }
 
     /** Build a call's input: the JSON of --input, with the given flags written over it. */
@@ -131,7 +205,14 @@ export class CommandFlagSet {
         const revision =
             written === undefined ? {} : { revision: CommandFlagSet.#revision(written) };
 
-        return { ...read, ...revision };
+        // read each property's value under its key
+        const properties: Record<string, JsonValue> = {};
+        for (const { flag, text } of await this.#propertyFlags(options)) {
+            properties[nth(flag.path, 1)] = await flag.parse(text, this.context);
+        }
+        const values = Object.keys(properties).length === 0 ? {} : { properties };
+
+        return { ...read, ...values, ...revision };
     }
 
     /** Read a revision as its whole number. */
@@ -147,7 +228,72 @@ export class CommandFlagSet {
 
     /** Read the given flags as a list's conditions, one per flag. */
     async condition(options: CommandCall["options"]): Promise<JsonCondition[]> {
-        return await this.set.condition(CommandFlagSet.#given(options), this.context);
+        // compare each property like a field of its own
+        const properties = await this.#propertyFlags(options);
+        const conditions = await Promise.all(
+            properties.map(({ flag, text }) =>
+                new FlagSet(this.set.type, [flag], "each").condition(
+                    { [flag.name]: text },
+                    this.context,
+                ),
+            ),
+        );
+        const fields = await this.set.condition(CommandFlagSet.#given(options), this.context);
+
+        return [...fields, ...conditions.flat()];
+    }
+
+    /** Find a property's name in queries by the name people gave it, ignoring case. */
+    async property(name: string): Promise<string> {
+        // match the names people read
+        const { localization } = this.context;
+        const properties = Object.entries(await this.properties()).map(([path, { label }]) => ({
+            path,
+            name: localization.render(present(label, "a property's name")),
+        }));
+        const found = properties.filter((each) => each.name.toLowerCase() === name.toLowerCase());
+        const [only, other] = found;
+
+        // refuse an unknown name, and one several properties have
+        if (only === undefined) {
+            const names = properties.map((each) => each.name);
+            throw CliError.of(
+                "USAGE_INVALID",
+                `property '${name}' is invalid: must be one of '${names.join("', '")}'`,
+            );
+        } else if (other !== undefined) {
+            throw CliError.of(
+                "USAGE_INVALID",
+                `property '${name}' is invalid: several properties have this name`,
+            );
+        }
+
+        return only.path;
+    }
+
+    /** Read each --property as its property's flag and the text after the equals sign. */
+    async #propertyFlags(
+        options: CommandCall["options"],
+    ): Promise<{ readonly flag: Flag; readonly text: string }[]> {
+        const flags: { readonly flag: Flag; readonly text: string }[] = [];
+        for (const given of CommandOption.strings(options["property"], "property")) {
+            // split the name from the value
+            const split = given.indexOf("=");
+            if (split <= 0) {
+                throw CliError.of(
+                    "USAGE_INVALID",
+                    `option '--property' value '${given}' is invalid: must be 'name=value'`,
+                );
+            }
+
+            // read the value as the property's flag does
+            const name = given.slice(0, split).trim();
+            const path = await this.property(name);
+            const field = present((await this.properties())[path], path);
+            flags.push({ flag: Flag.property(path, name, field), text: given.slice(split + 1) });
+        }
+
+        return flags;
     }
 
     /** Refuse a file outside its flag's field's limits before it is sent. */
@@ -197,6 +343,16 @@ export class CommandFlagSet {
             }),
         ]);
     }
+}
+
+/** Report whether a flag takes rich text. */
+function isRichText(flag: Flag): boolean {
+    return flag.type.kind === "text" && flag.type.form === "spans";
+}
+
+/** Name the option reading a rich text flag from a file. */
+function fileOption(flag: Flag): string {
+    return `${flag.name}-file`;
 }
 
 /** The options a list call gives: its filter, flags, search, order and columns. */
@@ -263,8 +419,8 @@ export class ListOptions {
               );
     }
 
-    /** Read the columns --fields names, refusing a property the rows lack. */
-    columns(): string[] | undefined {
+    /** Read the columns --fields names, a property by the name people gave it. */
+    async columns(): Promise<string[] | undefined> {
         // read the named columns
         const fields = CommandOption.string(this.options["fields"], "fields");
         if (fields === undefined) {
@@ -272,14 +428,17 @@ export class ListOptions {
         }
         const { type } = this;
         const named = fields.split(",").filter((field) => field !== "");
-        const unknown = named.find((field) => !type.table[TABLE].fields.includes(field));
-        if (unknown !== undefined) {
+        const isField = (field: string) => type.table[TABLE].fields.includes(field);
+        const unknown = named.find((field) => !isField(field));
+        if (unknown !== undefined && !type.has(customizable)) {
             throw CliError.of(
                 "USAGE_INVALID",
                 `field '${unknown}' is invalid: unknown to '${type.plural}'`,
             );
         }
 
-        return named;
+        return await Promise.all(
+            named.map(async (field) => (isField(field) ? field : await this.flags.property(field))),
+        );
     }
 }

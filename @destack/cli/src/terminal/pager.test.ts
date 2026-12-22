@@ -108,6 +108,7 @@ function pressed(keys: readonly string[], type: ObjectType = ticket): PagerAnswe
         },
         new Map(),
         new RelationGraph([ticket]),
+        {},
     );
     const page = frame.page(ROWS, layoutOf({ kind: "table" }), type);
     let answered: PagerAnswer = {

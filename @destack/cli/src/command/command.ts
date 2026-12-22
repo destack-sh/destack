@@ -677,23 +677,12 @@ async function readOptionText(
     environment: Environment<"files">,
     terminal: Terminal,
 ): Promise<string> {
-    // read standard input
-    if (given === STDIN_VALUE) {
-        return await terminal.prompt.rest();
-    }
-    // read the file after the prefix, refusing a file that does not exist
-    else if (given.startsWith(FILE_PREFIX)) {
-        const file = given.slice(FILE_PREFIX.length);
+    // read standard input, or the file after the prefix
+    const isFile = given.startsWith(FILE_PREFIX);
+    if (isFile || given === STDIN_VALUE) {
+        const path = isFile ? given.slice(FILE_PREFIX.length) : given;
 
-        return await environment.files.readTextFile(file).catch((error: unknown) => {
-            if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
-                throw CliError.of(
-                    "USAGE_INVALID",
-                    `option '--${option}' file '${file}' is invalid: does not exist`,
-                );
-            }
-            throw error;
-        });
+        return await CommandOption.file(path, option, environment, terminal);
     }
 
     return given;
@@ -812,6 +801,30 @@ export const CommandOption = {
         });
 
         return { kind: "stream", items };
+    },
+
+    /** Read the text of the file at an option's path, - for standard input. */
+    async file(
+        path: string,
+        option: string,
+        environment: Environment<"files">,
+        terminal: Terminal,
+    ): Promise<string> {
+        // read standard input
+        if (path === STDIN_VALUE) {
+            return await terminal.prompt.rest();
+        }
+
+        // read the file, refusing one that does not exist
+        return await environment.files.readTextFile(path).catch((error: unknown) => {
+            if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
+                throw CliError.of(
+                    "USAGE_INVALID",
+                    `option '--${option}' file '${path}' is invalid: does not exist`,
+                );
+            }
+            throw error;
+        });
     },
 
     /** Read an option's text as a positive whole number, absent when not given. */
