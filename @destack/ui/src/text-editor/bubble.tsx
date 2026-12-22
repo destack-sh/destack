@@ -39,6 +39,9 @@ import {
 import { TextEditorSwatch } from "./color.tsx";
 import { type TextEditorState, useTextEditor } from "./state.ts";
 
+/** An email address: a name and a host with a dot. */
+const EMAIL = /^[^\s@/:]+@[^\s@/]+\.[^\s@/]+$/u;
+
 /** The styles of an editor's bubble. */
 const styles = style.create({
     address: {
@@ -328,8 +331,10 @@ function TextEditorBubbleAddress(): JSX.Element {
     const bubble = useTextEditorBubble();
     const editor = bubble.editor;
     const locale = useLocale();
-    const link = untrack(() => editor.state.markAt(TextType.link.name, editor.state.from()));
-    const href = link === undefined ? undefined : TextValue.link.parse(link).href;
+    const mark = untrack(() => editor.state.markAt(TextType.link.name, editor.state.from()));
+    const href = mark === undefined ? undefined : TextValue.link.parse(mark).href;
+    const [address, setAddress] = createSignal(href ?? "");
+    const [isInvalid, setInvalid] = createSignal(false);
 
     return (
         <Toolbar aria-label={locale().render(t.context("label")`Link`)}>
@@ -337,17 +342,27 @@ function TextEditorBubbleAddress(): JSX.Element {
                 size="sm"
                 type="url"
                 autofocus
-                value={href ?? ""}
+                value={address()}
                 placeholder={locale().render(t.context("label")`Paste or type a link`)}
                 aria-label={locale().render(t.context("label")`Address`)}
+                aria-invalid={isInvalid() ? "true" : undefined}
+                onInput={(event) => {
+                    setAddress(event.currentTarget.value);
+                    setInvalid(false);
+                }}
                 xstyle={styles.address}
                 ref={(element: HTMLInputElement) => queueMicrotask(() => element.focus())}
                 onKeyDown={(event) => {
-                    // link on Enter, cancel on Escape
-                    const value = event.currentTarget.value.trim();
+                    // link on Enter or mark an address of no link, and cancel on Escape
+                    const typed = event.currentTarget.value.trim();
                     if (event.key === "Enter") {
                         event.preventDefault();
-                        bubble.apply(value === "" ? null : value);
+                        const link = typed === "" ? null : addressOf(typed);
+                        if (link === undefined) {
+                            setInvalid(true);
+                        } else {
+                            bubble.apply(link);
+                        }
                     } else if (event.key === "Escape") {
                         event.preventDefault();
                         bubble.cancel();
@@ -364,6 +379,17 @@ function TextEditorBubbleAddress(): JSX.Element {
                 </ToolbarButton>
             </Show>
         </Toolbar>
+    );
+}
+
+/** Read a typed address as a link's: as is, an email address or a bare host, none for others. */
+function addressOf(typed: string): string | undefined {
+    // take it as is, else with the scheme it lacks
+    const scheme = EMAIL.test(typed) ? "mailto:" : "https://";
+    const isHost = /[.:]/u.test(typed);
+
+    return [typed, ...(isHost ? [`${scheme}${typed}`] : [])].find(
+        (href) => TextValue.link.safeParse({ href }).success,
     );
 }
 

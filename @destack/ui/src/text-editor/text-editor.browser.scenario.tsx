@@ -62,8 +62,28 @@ export const textEditorChangeLink = defineScenario({
         ..."the plan".split("").map((key) => ({ press: key })),
         ...[0, 1, 2, 3].map(() => ({ press: "Shift+ArrowLeft" })),
         { press: "ControlOrMeta+k" },
-        { fill: { role: "textbox", name: "Address" }, value: "https://destack.sh" },
-        { press: "Enter" },
+        { fill: { role: "textbox", name: "Address" }, value: "the docs" },
+        {
+            press: "Enter",
+            then: [
+                {
+                    attribute: "aria-invalid",
+                    of: { role: "textbox", name: "Address" },
+                    is: "true",
+                },
+            ],
+        },
+        { fill: { role: "textbox", name: "Address" }, value: "destack.sh" },
+        {
+            press: "Enter",
+            then: [
+                {
+                    attribute: "href",
+                    of: { role: "link", within: notes },
+                    is: "https://destack.sh",
+                },
+            ],
+        },
         { press: "ArrowRight" },
         {
             press: "ArrowLeft",
