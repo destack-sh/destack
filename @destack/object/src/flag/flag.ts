@@ -776,11 +776,13 @@ export class FlagSet {
      * Read how filters read the type's fields, and their values where a context reads them.
      *
      * `@me` is the person, days are their local midnight, and dates apply to time and date fields.
+     * A property is a field by the name people gave it, with hyphens for its spaces.
      */
     static options(
         type: ObjectType,
         relations: RelationGraph,
         context?: FlagContext,
+        properties: Readonly<Record<string, Field>> = {},
     ): FilterOptions {
         // read the fields' kinds, which writing a filter takes alone
         const fields: FilterOptions = {
@@ -798,13 +800,16 @@ export class FlagSet {
                         : [],
                 ),
             ),
-            texts: new Set(
-                Object.keys(type.fields).filter((name) => {
+            texts: new Set([
+                ...Object.keys(type.fields).filter((name) => {
                     const valueType = relations.valueType(type, name);
 
                     return valueType.kind === "text" && valueType.form !== "identifier";
                 }),
-            ),
+                ...Object.keys(properties).filter(
+                    (path) => properties[path]?.valueType.kind === "text",
+                ),
+            ]),
             isSearched: type.definition.searchable !== undefined,
         };
 
@@ -813,13 +818,19 @@ export class FlagSet {
             ? fields
             : {
                   ...fields,
+                  names: namesOf(type, properties, context.localization),
                   values:
                       context.names === "variable" ? namedVariables(context) : namedValues(context),
                   convert: (path, literal) => {
                       // leave the value of a related object's field, a person's key by its identifier
                       const name = nth(path, 0);
                       const field = type.fields[name];
-                      if (field === undefined || path.length > 1) {
+                      const added = properties[name];
+                      if (added !== undefined) {
+                          return literal instanceof Placeholder
+                              ? variableOf(added.valueType, name, literal)
+                              : literalOf(added.valueType, path, literal, context);
+                      } else if (field === undefined || path.length > 1) {
                           const isKey =
                               field !== undefined &&
                               typeof literal === "string" &&
@@ -963,6 +974,22 @@ export class FlagSet {
     async #value(flag: Flag, text: string, context: FlagContext): Promise<JsonValue> {
         return text === "null" ? null : await flag.parse(text, context);
     }
+}
+
+/** List the names people gave properties by the field each reads, a type's own field first. */
+function namesOf(
+    type: ObjectType,
+    properties: Readonly<Record<string, Field>>,
+    localization: Localization,
+): ReadonlyMap<string, string> {
+    // write each name in lower case, with hyphens for its spaces
+    const names = Object.entries(properties).map(([path, { label }]) => {
+        const name = localization.render(present(label, "a property's name")).toLowerCase();
+
+        return [name.replaceAll(/\s+/gu, "-"), path] as const;
+    });
+
+    return new Map(names.filter(([name]) => type.fields[name] === undefined));
 }
 
 /** Read the fields people see: the properties, the presentation's fields and the key. */

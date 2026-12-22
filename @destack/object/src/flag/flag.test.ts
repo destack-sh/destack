@@ -7,6 +7,7 @@ import { expect, refusal, test } from "@destack/test";
 import { Mention } from "../markdown/mention.ts";
 import { defineObject } from "../object/object.ts";
 import { field } from "../field/field.ts";
+import { customizable } from "../trait/customizable.ts";
 import { mergeable } from "../trait/mergeable.ts";
 import { nested } from "../trait/nested.ts";
 import { orderable } from "../trait/orderable.ts";
@@ -679,6 +680,30 @@ test("filter by the health of the last report", async () => {
         condition: [{ health: "offTrack" }],
         filter: { health: "offTrack" },
     });
+});
+
+test("filter by a property's name", () => {
+    // name two properties as people do, one with a space
+    const report = defineObject({
+        name: "report",
+        plural: "reports",
+        title: t`${plural(argument("count"), { one: "report", other: "reports" })}`,
+        scope: space,
+        fields: { title: field.string() },
+        access: { permissions: ["read", "write"] },
+        traits: [customizable()],
+    });
+    const relations = new RelationGraph([report]);
+    const properties = {
+        "properties.p1": field.number().labeled(t`Cost`),
+        "properties.p2": field.string().labeled(t`Review state`),
+    };
+    const options = FlagSet.options(report, relations, contextOf(), properties);
+
+    expect([
+        Filter.parse("cost > 10", options),
+        Filter.parse("review-state:open", options),
+    ]).toEqual([{ "properties.p1": { gt: 10 } }, { "properties.p2": { ilike: "%open%" } }]);
 });
 
 test("read short and ISO 8601 durations", async () => {
