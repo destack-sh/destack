@@ -9,10 +9,13 @@ const DELAYS = [0, 1, 2, 5, 10, 20, 40];
 /** The bundles closed while a wait for their next output runs. */
 const CLOSES = 5;
 
-test("fail a wait for the next output once closed", async () => {
+test.for([
+    { title: "before its rebuild", isRebuilt: false },
+    { title: "after its rebuild", isRebuilt: true },
+])("fail a wait for the next output once closed $title", async ({ isRebuilt }) => {
     // bundle an entry exporting a title module
     const environment = testHost();
-    const { files } = environment;
+    const { files, clock } = environment;
     const directory = await files.makeTemporaryDirectory("build-watch-close-");
     const entry = join(directory, "index.ts");
     await files.writeTextFile(join(directory, "title.ts"), 'export const title = "Old";\n');
@@ -30,10 +33,14 @@ test("fail a wait for the next output once closed", async () => {
             undefined,
         );
         await watch.latest();
+        const builds = watch.builds + (isRebuilt ? 1 : 0);
         await files.writeTextFile(
             join(directory, "title.ts"),
             `export const title = "${round}";\n`,
         );
+        while (watch.builds < builds) {
+            await clock.sleep(1);
+        }
         const waiting = refusal(watch.latest());
         await watch[Symbol.asyncDispose]();
         const settled = await waiting;

@@ -151,8 +151,9 @@ export class BuildWatch implements AsyncDisposable {
             return first;
         }
 
-        // wait for the newest output
+        // wait for the newest output, which a close cancels even once it is ready
         await this.#settle();
+        this.#requireOpen();
 
         // fail with a broken bundle's failure, else the newest build's failure
         const { result, modules, imports } = present(this.#output, "the output");
@@ -242,12 +243,8 @@ export class BuildWatch implements AsyncDisposable {
 
     /** Call the engine unless closed, breaking the bundle once the engine fails outside a build. */
     async #engineCall<Value>(call: () => Value | Promise<Value>): Promise<Value> {
-        // refuse a call once closed
-        if (this.#closed !== undefined) {
-            throw this.#closed;
-        }
-
-        // run it, noting it for a close to wait for
+        // run it while open, noting it for a close to wait for
+        this.#requireOpen();
         const running = Promise.try(call);
         this.#calling = running.then(
             () => undefined,
@@ -261,6 +258,13 @@ export class BuildWatch implements AsyncDisposable {
                 "bundle is broken: its engine failed apart from a build",
                 { cause },
             );
+        }
+    }
+
+    /** Fail once the bundle closed. */
+    #requireOpen(): void {
+        if (this.#closed !== undefined) {
+            throw this.#closed;
         }
     }
 
