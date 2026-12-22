@@ -124,3 +124,11 @@ test("write a file on one line", () => {
         Cell.of(cover, undefined, surfaceOf(false), 0).text,
     ]).toEqual([line, line, "–", "-"]);
 });
+
+test("write links to objects by their labels", () => {
+    // read a title with a link for a person at a terminal
+    const title = `${Mention.link(TASK, "Launch plan")} is due`;
+    const type = field.string().valueType;
+
+    expect(Cell.of(type, title, surfaceOf(true), 0).text).toBe("Launch plan is due");
+});

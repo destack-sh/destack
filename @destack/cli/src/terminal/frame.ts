@@ -7,6 +7,7 @@ import {
     Location,
     Method,
     ObjectAppearance,
+    TITLE_LINE,
     type ObjectGroup,
     ObjectNesting,
     type ObjectType,
@@ -308,7 +309,7 @@ export class Frame {
 
     /** Read a row's title as text in the terminal's locale, else its identifier. */
     titleText(type: ObjectType, row: JsonObject): string {
-        return ObjectAppearance.title(type, row, this.terminal.localization);
+        return TITLE_LINE.plain(ObjectAppearance.title(type, row, this.terminal.localization));
     }
 
     /** Write a key the cursor and folds follow: text as it is, any other value as JSON. */

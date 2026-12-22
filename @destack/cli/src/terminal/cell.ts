@@ -1,9 +1,12 @@
-import { ObjectFile, type StateStage, TextSpan, ValueType } from "@destack/object";
+import { MarkdownLine, ObjectFile, type StateStage, TextSpan, ValueType } from "@destack/object";
 import { Markdown, type MentionForm } from "@destack/object/markdown";
 import type { Localization } from "@destack/locale";
 import { type JsonValue, PlainDate, schema, TimeZone } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import type { Terminal } from "./index.ts";
+
+/** The links to objects in a line of text, which a terminal writes by their labels. */
+const LINKS = new MarkdownLine(["link"]);
 
 /** The nearest a time lies to now and still reads relative, a week in milliseconds. */
 const RELATIVE_SPAN = 604_800_000;
@@ -209,7 +212,7 @@ function textOf(
 ): string {
     return type.kind === "text" && type.form === "spans"
         ? Cell.markdown(type, value, (subject) => subject.id, "link")
-        : ValueType.text(type, value, localization);
+        : LINKS.plain(ValueType.text(type, value, localization));
 }
 
 /** Write a choice by its title in its hue, and a state by its stage's mark and tone. */
