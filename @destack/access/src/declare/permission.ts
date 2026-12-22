@@ -74,6 +74,28 @@ export const PermissionReference = Object.assign(permissionReference, {
         };
     },
 
+    /** Read the object a refusal says exists but the caller cannot read, absent for another. */
+    unreadable(refusal: {
+        /** The failure's stable cause. */
+        readonly reason?: string | undefined;
+        /** The failure's data. */
+        readonly data?: unknown;
+    }): ObjectReference | undefined {
+        // leave out other failures, and refusals of another permission or on a scope
+        const denial = Denial.safeParse(refusal.data).data;
+        if (
+            refusal.reason !== "PERMISSION_DENIED" ||
+            denial === undefined ||
+            denial.objectId === null ||
+            denial.permission.name !== "read"
+        ) {
+            return undefined;
+        }
+        const { permission, scope, objectId } = denial;
+
+        return { packageId: permission.packageId, type: permission.type, scope, id: objectId };
+    },
+
     /** Key a permission without collisions. */
     key(permission: Pick<PermissionReference, "packageId" | "type" | "name">): string {
         return `${permission.packageId}:${permission.type}:${permission.name}`;
