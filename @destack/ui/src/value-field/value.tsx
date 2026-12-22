@@ -13,9 +13,17 @@ import { type JsonObject, type JsonValue, PlainDate, schema } from "@destack/sch
 import { linkHref } from "./link.tsx";
 import { Link } from "../link/index.ts";
 import * as style from "@destack/style";
-import { color, space } from "@destack/theme/tokens.stylex";
+import { color, space, swatch } from "@destack/theme/tokens.stylex";
 import type { Localization } from "@destack/locale";
-import { For, type JSX, Show, untrack, useLocale, useRelations } from "@destack/view";
+import {
+    For,
+    type JSX,
+    Show,
+    untrack,
+    useActionContext,
+    useLocale,
+    useRelations,
+} from "@destack/view";
 import {
     ObjectChip,
     ObjectChipPreview,
@@ -56,6 +64,12 @@ const styles = style.create({
     },
     number: {
         fontVariantNumeric: "tabular-nums",
+    },
+    warning: {
+        color: swatch.warningText,
+    },
+    danger: {
+        color: swatch.destructiveText,
     },
 });
 
@@ -106,7 +120,17 @@ export function ObjectFieldValue(properties: ObjectFieldValueProperties): JSX.El
     const taggings = () => Taggings.parse(properties.row[properties.name]);
 
     return (
-        <Show when={isTags()} fallback={<DeclaredValue {...properties} />}>
+        <Show
+            when={isTags()}
+            fallback={
+                <Show
+                    when={ObjectAppearance.tones(properties.object, properties.name)}
+                    fallback={<DeclaredValue {...properties} />}
+                >
+                    <TonedValue {...properties} />
+                </Show>
+            }
+        >
             <Show
                 when={taggings().length > 0}
                 fallback={<span {...style.attrs(styles.absent)}>{ABSENT}</span>}
@@ -115,6 +139,24 @@ export function ObjectFieldValue(properties: ObjectFieldValueProperties): JSX.El
                     <ObjectTags taggings={taggings()} />
                 </Cluster>
             </Show>
+        </Show>
+    );
+}
+
+/** Render the value of a field with tones in the one its object meets now. */
+function TonedValue(properties: ObjectFieldValueProperties): JSX.Element {
+    // decide the tone at the reader's time
+    const context = useActionContext();
+    const tone = () =>
+        ObjectAppearance.tone(properties.object, properties.name, properties.row, context());
+
+    return (
+        <Show when={tone()} fallback={<DeclaredValue {...properties} />}>
+            {(shown) => (
+                <span data-tone={shown()} {...style.attrs(styles.title, styles[shown()])}>
+                    <DeclaredValue {...properties} />
+                </span>
+            )}
         </Show>
     );
 }

@@ -7,11 +7,14 @@ import {
     Glyph,
     Icon,
     numbered,
+    presentable,
     tagging,
     type ValueType,
 } from "@destack/object";
 import { JsonValue, schema, toJsonSchema } from "@destack/schema";
-import { expect, test } from "@destack/test";
+import { Scope } from "@destack/sync";
+import { expect, onTestFinished, test } from "@destack/test";
+import { ActionHost, ActionRegistry } from "@destack/view";
 import { render } from "@destack/view/test";
 import { ObjectFieldValue, Value } from "./value.tsx";
 
@@ -151,4 +154,65 @@ test("draw a number as the identifier people use", () => {
     );
 
     expect(drawn).toEqual(["#1042", "–"]);
+});
+
+/** A disk, whose use warns and then tells of a problem. */
+const disk = defineObject(
+    {
+        name: "disk",
+        plural: "disks",
+        title: t`${plural(argument("count"), { one: "disk", other: "disks" })}`,
+        scope: [principal.space],
+        fields: { used: field.integer().labeled(t`used`) },
+        traits: [
+            presentable({
+                properties: [
+                    {
+                        field: "used",
+                        tone: { danger: { used: { gte: 95 } }, warning: { used: { gte: 80 } } },
+                    },
+                ],
+            }),
+        ],
+    },
+    (method) => ({ create: method.create() }),
+);
+
+test("draw a value in the tone its object meets", () => {
+    // attach a person, whom the conditions read
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map(),
+            scope: Scope.universe.id,
+            person: principal.user.reference(
+                Scope.universe.id,
+                "user-01996ab0-0000-7000-8000-000000000001",
+            ),
+            installation: "installation-1",
+        },
+        attaching.signal,
+    );
+
+    // draw an ordinary use, then one that warns and one that tells of a problem
+    const drawn = [50, 80, 95].map((used) => {
+        const { container } = render(
+            () => <ObjectFieldValue object={disk} row={{ used }} name="used" properties={{}} />,
+            { actions },
+        );
+
+        return [
+            container.textContent,
+            container.querySelector("[data-tone]")?.getAttribute("data-tone"),
+        ];
+    });
+
+    expect(drawn).toEqual([
+        ["50", undefined],
+        ["80", "warning"],
+        ["95", "danger"],
+    ]);
 });
