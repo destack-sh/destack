@@ -474,6 +474,17 @@ export class ObjectConnection implements ObjectRemote {
         return ObjectRemote.run(this, object, name, input, scope, this.#options.environment);
     }
 
+    /** Run a routed method across many JSON inputs in the follower's scope. */
+    async runMany(
+        object: ObjectType,
+        name: string,
+        inputs: readonly JsonObject[],
+    ): Promise<JsonValue[]> {
+        const scope = present(this.scope, `the scope '${object.name}.${name}' acts in`);
+
+        return ObjectRemote.runMany(this, object, name, inputs, scope, this.#options.environment);
+    }
+
     /** List a type's rows through its list method, page by page up to the query's limit. */
     async list(
         object: ObjectType,

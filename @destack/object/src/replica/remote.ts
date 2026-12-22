@@ -23,6 +23,9 @@ import { Observable } from "../client/observable.ts";
 /** The results of a mutation's calls, in call order. */
 const CALL_RESULTS = schema.array(schema.json());
 
+/** The maximum calls packed into one batched mutation. */
+const BATCH_CALLS = 500;
+
 /** Whom a forwarding node signs as: a principal it holds keys for, or one acting under grants. */
 export type Signer = Pick<Caller, "subject" | "actors" | "grants" | "permissions">;
 
@@ -352,6 +355,75 @@ export const ObjectRemote = {
         const [result = null] = results;
 
         return result;
+    },
+
+    /** Run a routed method across many inputs in a scope, batching mutations per home. */
+    async runMany(
+        remote: ObjectRemote,
+        object: ObjectType,
+        name: string,
+        inputs: readonly JsonObject[],
+        scope: string,
+        environment: UuidEnvironment,
+    ): Promise<JsonValue[]> {
+        // return early for an empty batch
+        if (inputs.length === 0) {
+            return [];
+        }
+
+        // build each call upfront so validation fails before any remote work
+        const built = inputs.map((input) => object.callFrom(name, input, scope, environment));
+        const results: JsonValue[] = [];
+        let index = 0;
+        while (index < built.length) {
+            const first = nth(built, index);
+            // run queries one by one in order
+            if (first.kind === "query") {
+                results.push(
+                    await remote.call(object.readScope(name, first.call.input), first.call),
+                );
+                index += 1;
+            }
+            // pack contiguous mutations for the same home and writer into one transaction
+            else {
+                const home = object.readScope(name, nth(first.mutation.calls, 0).input);
+                const { writerId } = first;
+                const calls: sync.Call[] = [];
+                while (index < built.length) {
+                    const next = nth(built, index);
+                    if (next.kind !== "mutation" || next.writerId !== writerId) {
+                        break;
+                    }
+                    if (
+                        calls.length > 0 &&
+                        calls.length + next.mutation.calls.length > BATCH_CALLS
+                    ) {
+                        break;
+                    }
+                    const nextHome = object.readScope(name, nth(next.mutation.calls, 0).input);
+                    if (nextHome !== home) {
+                        break;
+                    }
+                    calls.push(...next.mutation.calls);
+                    index += 1;
+                }
+                const mutation: sync.Mutation = {
+                    id: first.mutation.id,
+                    calls,
+                };
+                const pushed = await ObjectRemote.mutate(
+                    remote,
+                    home,
+                    mutation,
+                    undefined,
+                    undefined,
+                    writerId,
+                );
+                results.push(...pushed.results);
+            }
+        }
+
+        return results;
     },
 
     /** Push one mutation to its home, answering its results and watermark, or its refusal. */
