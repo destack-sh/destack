@@ -23,26 +23,36 @@ test("refuse moves during a render", () => {
 
     // read the entry, and refuse each move with the same blocked capability
     const refused = `cannot navigate from '${url}': server render`;
-    expect([rendered.currentEntry, rendered.canGoBack, moved]).toEqual([
+    expect([rendered.currentEntry, rendered.canGoBack, rendered.canGoForward, moved]).toEqual([
         { url, key: "rendered", index: 0, state: undefined },
+        false,
         false,
         [refused, refused, refused, refused, refused],
     ]);
 });
 
-test("go back to the earlier entry, none before the first", () => {
+test("go back to the earlier entry and forward again, none past either end", () => {
     // move from a list to a task, then back twice
     const navigation = new MemoryNavigation("https://tasks.example.test/views/all");
-    const first = navigation.canGoBack;
+    const read = () => ({
+        url: navigation.currentEntry.url,
+        canGoBack: navigation.canGoBack,
+        canGoForward: navigation.canGoForward,
+    });
+    const first = read();
     navigation.navigate("/release-notes");
-    const opened = navigation.canGoBack;
+    const opened = read();
     navigation.back();
-    const backed = { url: navigation.currentEntry.url, canGoBack: navigation.canGoBack };
+    const backed = read();
+    navigation.go(1);
 
-    expect([first, opened, backed]).toEqual([
-        false,
-        true,
-        { url: "https://tasks.example.test/views/all", canGoBack: false },
+    const list = { url: "https://tasks.example.test/views/all", canGoBack: false };
+    const task = { url: "https://tasks.example.test/release-notes", canGoBack: true };
+    expect([first, opened, backed, read()]).toEqual([
+        { ...list, canGoForward: false },
+        { ...task, canGoForward: false },
+        { ...list, canGoForward: true },
+        { ...task, canGoForward: false },
     ]);
 });
 

@@ -50,6 +50,8 @@ export interface Navigation {
     readonly go: (delta: number) => void;
     /** Whether an earlier entry of the document lies behind the current one, as `canGoBack`. */
     readonly canGoBack: boolean;
+    /** Whether a later entry this document showed lies ahead, as `canGoForward`. */
+    readonly canGoForward: boolean;
     /** Go back one entry, as `Navigation.back`. */
     readonly back: () => void;
     /** Call a listener on each change of the current entry until the subscription disposes. */
@@ -73,6 +75,8 @@ interface StampedState {
 class BrowserNavigation implements Navigation {
     /** The listeners of entry changes. */
     readonly #listeners = new Set<(change: NavigationChange) => void>();
+    /** The position of the last entry this document added or left. */
+    #last = 0;
 
     /** The current entry. */
     get currentEntry(): NavigationEntry {
@@ -92,6 +96,7 @@ class BrowserNavigation implements Navigation {
         } else {
             const pushed = { key: crypto.randomUUID(), index: index + 1, state: options.state };
             history.pushState(pushed, "", url);
+            this.#last = pushed.index;
         }
         this.#emit(options.history ?? "push");
     }
@@ -120,6 +125,7 @@ class BrowserNavigation implements Navigation {
 
     /** Move through history by a number of entries at once. */
     go(delta: number): void {
+        this.#last = Math.max(this.#last, BrowserNavigation.#read().index);
         history.go(delta);
     }
 
@@ -128,9 +134,14 @@ class BrowserNavigation implements Navigation {
         return BrowserNavigation.#read().index > 0;
     }
 
+    /** Whether a later entry this document showed lies ahead of the current one. */
+    get canGoForward(): boolean {
+        return BrowserNavigation.#read().index < this.#last;
+    }
+
     /** Go back one entry. */
     back(): void {
-        history.back();
+        this.go(-1);
     }
 
     /** Call a listener on each change of the current entry until the subscription disposes. */
@@ -280,6 +291,11 @@ export class MemoryNavigation implements Navigation {
         return this.#index > 0;
     }
 
+    /** Whether a later entry lies ahead of the current one. */
+    get canGoForward(): boolean {
+        return this.#index < this.#entries.length - 1;
+    }
+
     /** Go back one entry. */
     back(): void {
         this.go(-1);
@@ -353,6 +369,7 @@ export const Navigation = {
             reload: refuse,
             go: refuse,
             canGoBack: false,
+            canGoForward: false,
             back: refuse,
             on: () => ({ [Symbol.dispose]: () => {} }),
         };
