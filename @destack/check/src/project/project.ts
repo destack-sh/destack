@@ -226,20 +226,6 @@ export class Project {
         const planned = await TestPlan.of(this.directory, this.environment.files, view);
         const hasNode = planned.targets.some((target) => target.kind === "node");
 
-        // run directly on bun test and the optional browser runner without Vitest or TestStore setup
-        const direct = this.#directTargets(options, planned);
-        if (direct !== undefined) {
-            const hasView = planned.targets.some(
-                (target) =>
-                    target.kind === "dom" ||
-                    target.kind === "server" ||
-                    target.kind === "hydration" ||
-                    target.kind === "browser",
-            );
-
-            return await this.#runDirect(options, direct, hasView);
-        }
-
         // run listings, updates, benches, filtered, observed and matrix runs and lone packages as asked
         const { isLocked } = await this.#workspace();
         const isRecorded =
@@ -251,20 +237,41 @@ export class Project {
             (options.matrix ?? []).length === 0 &&
             options.isProfiling !== true &&
             options.tiers?.includes("bench") !== true;
+
+        // run directly on bun test and the optional browser runner, recording outcomes when eligible
+        const direct = this.#directTargets(options, planned);
+        if (direct !== undefined) {
+            const hasView = planned.targets.some(
+                (target) =>
+                    target.kind === "dom" ||
+                    target.kind === "server" ||
+                    target.kind === "hydration" ||
+                    target.kind === "browser",
+            );
+            const started = this.environment.clock.now();
+            const result = await this.#runDirect(options, direct, hasView);
+            if (result.code === 0 && isRecorded && result.durations.size > 0) {
+                await this.#recordRun(
+                    planned,
+                    options,
+                    result.durations,
+                    started,
+                    result.firstStarted,
+                );
+            }
+
+            return result.code;
+        }
         if (!isRecorded) {
             return await this.#run(options, hasNode, undefined, (options.files?.length ?? 0) > 0);
         }
 
         // run the selected files, then record their durations and setup time once the whole run passed
-        const store = await TestStore.open(this.environment);
-        const member = await this.member();
         const named = options.files ?? [];
         const selected =
             named.length === 0
                 ? this.files(planned, options)
                 : named.map((file) => this.#file(file));
-        const hasScenarios = planned.targets.some((target) => target.tier === "scenario");
-        const isScenarioRun = !hasScenarios || selected.some((file) => /\.scenario\./u.test(file));
         const directory = await this.environment.files.makeTemporaryDirectory(
             BunFileSystem.owned("destack-test-"),
         );
@@ -278,24 +285,42 @@ export class Project {
             );
             if (code === 0 && (await this.environment.files.exists(join(directory, "bun.json")))) {
                 const { durations, firstStarted } = await this.#passes(directory);
-                const setup =
-                    isScenarioRun && firstStarted !== undefined
-                        ? Math.max(0, firstStarted - started)
-                        : undefined;
-                const workspace = await Workspace.read(this.directory, this.environment.files);
-                const digest =
-                    options.database === undefined &&
-                    workspace !== undefined &&
-                    store.bucket !== undefined
-                        ? await this.digest(workspace, member)
-                        : undefined;
-                await store.record(member, durations, setup, digest);
+                await this.#recordRun(planned, options, durations, started, firstStarted);
             }
 
             return code;
         } finally {
             await this.environment.files.remove(directory, { recursive: true, force: true });
         }
+    }
+
+    /** Record passing file durations, setup time and input digest in the shared CI test store. */
+    async #recordRun(
+        planned: TestPlan,
+        options: TestOptions,
+        durations: ReadonlyMap<string, number>,
+        started: number,
+        firstStarted: number | undefined,
+    ): Promise<void> {
+        // skip recording when no shared store is configured
+        const store = await TestStore.open(this.environment);
+        if (store.bucket === undefined) {
+            return;
+        }
+        const member = await this.member();
+        const hasScenarios = planned.targets.some((target) => target.tier === "scenario");
+        const isScenarioRun =
+            !hasScenarios || [...durations.keys()].some((file) => /\.scenario\./u.test(file));
+        const setup =
+            isScenarioRun && firstStarted !== undefined
+                ? Math.max(0, firstStarted - started)
+                : undefined;
+        const workspace = await Workspace.read(this.directory, this.environment.files);
+        const digest =
+            options.database === undefined && workspace !== undefined
+                ? await this.digest(workspace, member)
+                : undefined;
+        await store.record(member, durations, setup, digest);
     }
 
     /** List the planned test files in the selected tiers and database. */
@@ -647,7 +672,15 @@ export class Project {
             readonly isWholePackageBrowser: boolean;
         },
         hasView: boolean,
-    ): Promise<number> {
+    ): Promise<{
+        readonly code: number;
+        readonly durations: Map<string, number>;
+        readonly firstStarted: number | undefined;
+    }> {
+        // track per-file durations and when the first test process started
+        const durations = new Map<string, number>();
+        let firstStarted: number | undefined;
+
         // run Bun targets concurrently when independent, capping total workers to MOST_WORKERS
         if (direct.bun.length > 0) {
             const from = checkPackageDirectory();
@@ -685,6 +718,7 @@ export class Project {
                         hasView,
                     ),
                 );
+                firstStarted = this.environment.clock.now();
                 let next = 0;
                 const codes: number[] = [];
                 const runNext = async (): Promise<void> => {
@@ -694,14 +728,23 @@ export class Project {
                         if (run === undefined) {
                             return;
                         }
-                        codes.push(
-                            await this.environment.process.spawn(run.command, {
-                                workingDirectory: this.directory,
-                                variables: run.variables,
-                                stdout: "inherit",
-                                stderr: "inherit",
-                            }).exited,
-                        );
+                        const runStarted = this.environment.clock.now();
+                        const exited = await this.environment.process.spawn(run.command, {
+                            workingDirectory: this.directory,
+                            variables: run.variables,
+                            stdout: "inherit",
+                            stderr: "inherit",
+                        }).exited;
+                        codes.push(exited);
+                        if (exited === 0 && run.files.length > 0) {
+                            const perFile = Math.max(
+                                0,
+                                (this.environment.clock.now() - runStarted) / run.files.length,
+                            );
+                            for (const file of run.files) {
+                                durations.set(file, (durations.get(file) ?? 0) + perFile);
+                            }
+                        }
                     }
                 };
                 await Promise.all(
@@ -709,7 +752,7 @@ export class Project {
                 );
                 const failed = codes.find((code) => code !== 0);
                 if (failed !== undefined) {
-                    return failed;
+                    return { code: failed, durations, firstStarted };
                 }
             } finally {
                 for (const { teardowns } of prepared.toReversed()) {
@@ -722,10 +765,25 @@ export class Project {
 
         // run browser scenarios directly when selected
         if (direct.browser.length > 0 && options.browser !== undefined) {
-            return await options.browser(direct.isWholePackageBrowser ? undefined : direct.browser);
+            const browserStarted = this.environment.clock.now();
+            firstStarted ??= browserStarted;
+            const code = await options.browser(
+                direct.isWholePackageBrowser ? undefined : direct.browser,
+            );
+            if (code === 0) {
+                const perFile = Math.max(
+                    0,
+                    (this.environment.clock.now() - browserStarted) / direct.browser.length,
+                );
+                for (const file of direct.browser) {
+                    durations.set(file, (durations.get(file) ?? 0) + perFile);
+                }
+            }
+
+            return { code, durations, firstStarted };
         }
 
-        return 0;
+        return { code: 0, durations, firstStarted };
     }
 
     /** Run a target's global setups in-process and collect its provided context and teardowns. */
@@ -824,6 +882,7 @@ export class Project {
     ): readonly {
         readonly command: readonly string[];
         readonly variables: Readonly<Record<string, string>>;
+        readonly files: readonly string[];
     }[] {
         // resolve view preload and scenario driver modules when needed
         const { process } = this.environment;
@@ -888,6 +947,7 @@ export class Project {
                 ...files.map((file) => (file.startsWith("./") ? file : `./${file}`)),
             ],
             variables,
+            files,
         }));
     }
 
