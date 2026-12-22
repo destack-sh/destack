@@ -242,6 +242,12 @@
             ],
             "translation": "Commentaire"
         },
+        "13lqqa9rs2sca": {
+            "source": "starts",
+            "context": "label",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "début"
+        },
         "13mk39fn0b9z0": {
             "source": "resolved a thread",
             "locations": ["src/activity/entry.tsx"],
@@ -1524,6 +1530,12 @@
             "locations": ["src/value-field/size.tsx"],
             "translation": "Dimensionnement"
         },
+        "1nxt9xzpa6erm": {
+            "source": "private",
+            "context": "label",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "privé"
+        },
         "1o5ph3cr1xhi5": {
             "source": "Go to the previous page",
             "locations": ["src/pagination/pagination.tsx"],
@@ -1763,6 +1775,7 @@
             "context": "action",
             "locations": [
                 "src/action/action.ts",
+                "src/frame/frame.browser.scenario.tsx",
                 "src/value-field/list.tsx",
                 "src/value-field/tags.tsx"
             ],
@@ -4405,6 +4418,12 @@
             "locations": ["src/canvas/canvas.tsx"],
             "translation": "Taille du texte"
         },
+        "2uef6xrboaqvb": {
+            "source": "seats",
+            "context": "label",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "places"
+        },
         "2ujiei0acqrta": {
             "source": "purple",
             "context": "option",
@@ -4422,6 +4441,12 @@
             "context": "action",
             "locations": ["src/canvas/action.ts"],
             "translation": "Décaler"
+        },
+        "2usdb0syea1e5": {
+            "source": "kind",
+            "context": "label",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "type"
         },
         "2uwla52aemfu7": {
             "source": "How wide the dialog grows.",
@@ -5198,12 +5223,6 @@
             "context": "label",
             "locations": ["src/value-field/box.tsx"],
             "translation": "En haut à gauche"
-        },
-        "374u52s8uvdn9": {
-            "source": "Set {$field}",
-            "context": "action",
-            "locations": ["src/object-properties/object-properties.tsx"],
-            "translation": "Définir {$field}"
         },
         "378uz5a7apvjw": {
             "source": "Newest first",
@@ -6569,6 +6588,16 @@
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Mise en page"
         },
+        "3q7rf56tpu6g2": {
+            "source": [".input {$count :number}", ".match $count", "one {{event}}", "* {{events}}"],
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{événement}}",
+                "* {{événements}}"
+            ]
+        },
         "3q8p5dgqk0aou": {
             "source": "Its box at full height, or small in one row.",
             "locations": ["src/dropzone/dropzone.tsx"],
@@ -7319,6 +7348,12 @@
             "locations": ["src/stack/stack.tsx"],
             "translation": "récursif"
         },
+        "9rlnujusphl9": {
+            "source": "Focus time",
+            "context": "option",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "Temps de concentration"
+        },
         "9vbmkd9p0d49": {
             "source": "Appearance",
             "context": "title",
@@ -7410,7 +7445,8 @@
                 "src/avatar/avatar.tsx",
                 "src/badge/badge.tsx",
                 "src/bubble/bubble.tsx",
-                "src/color-picker/color-picker.tsx"
+                "src/color-picker/color-picker.tsx",
+                "src/object-properties/object-properties.scenario.tsx"
             ],
             "translation": "couleur"
         },
@@ -7652,6 +7688,12 @@
             "context": "action",
             "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Rechercher « {$text} »"
+        },
+        "ee3u2v0zswgm": {
+            "source": "place",
+            "context": "label",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "lieu"
         },
         "ehbpx8s1ik5m": {
             "source": "No values",
@@ -7915,6 +7957,12 @@
             "source": "Go to time",
             "locations": ["src/player/actions.ts"],
             "translation": "Aller à un moment"
+        },
+        "ievh7bheoww5": {
+            "source": "Meeting",
+            "context": "option",
+            "locations": ["src/object-properties/object-properties.scenario.tsx"],
+            "translation": "Réunion"
         },
         "ig94b67fhxo1": {
             "source": "Something to look at before it goes wrong.",

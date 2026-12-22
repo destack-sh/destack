@@ -1,4 +1,5 @@
-import { argument, type Message, type NumberFormat, t } from "@destack/locale";
+import { type Message, type NumberFormat, t } from "@destack/locale";
+import type { IconName } from "@destack/icon/name";
 import {
     type Action,
     type ActionInput,
@@ -32,7 +33,6 @@ import {
     handle,
     type JSX,
     LayoutCatalog,
-    omit,
     createSignal,
     place,
     Show,
@@ -63,7 +63,7 @@ import {
 import { Input } from "../input/index.ts";
 import { Editable, EditableInput } from "../editable/index.ts";
 import { Icon } from "../icon/index.ts";
-import { Hint } from "../tooltip/index.ts";
+import { sheet } from "../field/sheet.stylex.ts";
 import { MenuActionInput } from "../action/index.ts";
 import { MenuChoiceCreate } from "../menu/index.ts";
 import {
@@ -162,12 +162,12 @@ const styles = style.create({
         color: color.mutedForeground,
         fontWeight: weight.medium,
     },
-    // set the labels in one half and the values in the other, as one grid every line shares
+    // set the labels and values in the columns of a property sheet, as one grid every line shares
     values: {
         display: "grid",
-        gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+        gridTemplateColumns: sheet.columns,
         alignItems: "center",
-        columnGap: space[2],
+        columnGap: space[3],
         rowGap: 0,
     },
     // give each property a control's height, as a menu's rows have
@@ -180,13 +180,6 @@ const styles = style.create({
     },
     label: {
         color: color.mutedForeground,
-    },
-    // span a declared property's value across the row
-    declared: {
-        display: "flex",
-        gridColumn: "1 / -1",
-        alignItems: "center",
-        minHeight: size[2],
     },
     // set a format's sample at the end of its item, quieter than its title
     sample: {
@@ -254,9 +247,7 @@ const styles = style.create({
         fontWeight: weight.regular,
         justifySelf: "stretch",
         justifyContent: "flex-start",
-    },
-    // line a declared value's icon up with the title
-    flush: {
+        // line its icon up with the values around, its padding outside their column
         marginInlineStart: `calc(-1 * ${space[2]})`,
     },
     // give an inline input the value column, with room above and below
@@ -266,12 +257,12 @@ const styles = style.create({
     },
     // give a variant the whole row, its members under its kind
     variant: {
-        flexGrow: 1,
+        gridColumn: "1 / -1",
+        display: "grid",
     },
-    // set a line's values in the halves of the labels and values, as design tools pair X and Y
+    // set a line's values in halves across the row, as design tools pair X and Y
     line: {
         gridColumn: "1 / -1",
-        gridTemplateColumns: "subgrid",
     },
     // set the button under the labels, its text in their column, muted beside the values
     add: {
@@ -357,18 +348,15 @@ export interface ObjectPropertyProperties {
 
 /** Render a field's label and value: its input, its pill, or the plain value. */
 export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Element {
-    // set a structure under its label across the row, anything else beside its label
+    // read the field's input, and how it lies to its label
     const label = () => <ObjectFieldLabel object={properties.object} name={properties.name} />;
     const input = () => ObjectProperty.input(properties.object, properties.name);
     const inputs = useSchemaInputs();
+    const isVariant = () => input()?.type.kind === "variant";
     const isBlock = () => {
         const given = input();
 
-        return (
-            given !== undefined &&
-            given.type.kind !== "variant" &&
-            inputs.placement(given.type) !== "inline"
-        );
+        return given !== undefined && !isVariant() && inputs.placement(given.type) !== "inline";
     };
 
     return (
@@ -376,22 +364,27 @@ export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Elemen
             when={isBlock() && input()}
             fallback={
                 <Show
-                    when={properties.object.isSettable(properties.name)}
+                    when={isVariant() && input()}
                     fallback={
-                        // label a value nobody sets, as no control says what it is
                         <PropertyRow label={label()}>
-                            <ObjectPropertyValue {...properties} />
+                            <Show when={input()} fallback={<ObjectPropertyValue {...properties} />}>
+                                {(inline) => (
+                                    <ObjectPropertyInput {...properties} input={inline()} />
+                                )}
+                            </Show>
                         </PropertyRow>
                     }
                 >
-                    <div data-slot="object-property" {...style.attrs(styles.declared)}>
-                        <Show when={input()} fallback={<ObjectPropertyValue {...properties} />}>
-                            {(inline) => <ObjectPropertyInput {...properties} input={inline()} />}
-                        </Show>
-                    </div>
+                    {/* A variant, whose kind sits beside its label */}
+                    {(variant) => (
+                        <div data-slot="object-property" {...style.attrs(styles.variant)}>
+                            <ObjectPropertyInput {...properties} input={variant()} />
+                        </div>
+                    )}
                 </Show>
             }
         >
+            {/* A structure, under its label */}
             {(block) => (
                 <ObjectPropertySection {...properties} label={label()}>
                     <ObjectPropertyInput {...properties} input={block()} />
@@ -512,7 +505,7 @@ function ObjectPropertyInput(
     const isVariant = () => properties.input.type.kind === "variant";
 
     return (
-        <span ref={setElement} {...style.attrs(styles.input, isVariant() && styles.variant)}>
+        <span ref={setElement} {...style.attrs(styles.input)}>
             <ValueField<JsonValue | undefined>
                 value={shared().value}
                 mixed={shared().mixed}
@@ -641,24 +634,31 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
                 </span>
             }
         >
-            <Hint text={locale().capitalize(field())}>
-                {(attributes) => (
-                    <ActionSelect
-                        {...omit(attributes, "children", "data-slot")}
-                        size="sm"
-                        action={properties.object.setter(properties.name)}
-                        placeholder={locale().render(
-                            t.context("action")`Set ${argument("field")}`,
-                            {
-                                field: field(),
-                            },
-                        )}
-                        icon={properties.object.fields[properties.name]?.icon}
-                        xstyle={[styles.value, styles.flush]}
-                    />
-                )}
-            </Hint>
+            <ObjectPropertySelect
+                action={properties.object.setter(properties.name)}
+                icon={properties.object.fields[properties.name]?.icon}
+            />
         </Show>
+    );
+}
+
+/** Render the pill that sets a property, its value's icon in line with the values around. */
+function ObjectPropertySelect(properties: {
+    /** The action setting the property. */
+    readonly action: Action;
+    /** The icon while it has no value, none for none. */
+    readonly icon: IconName | undefined;
+}): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <ActionSelect
+            size="sm"
+            action={properties.action}
+            placeholder={locale().render(t.context("action")`Set`)}
+            icon={properties.icon}
+            xstyle={styles.value}
+        />
     );
 }
 
@@ -805,12 +805,9 @@ function ObjectCustomProperty(properties: {
         properties.object.propertySetter(properties.key, properties.field),
     );
     const select = () => (
-        <ActionSelect
-            size="sm"
+        <ObjectPropertySelect
             action={setter()}
-            placeholder={locale().render(t.context("action")`Set`)}
             icon={properties.field.icon ?? valueIcon(properties.field.valueType)}
-            xstyle={styles.value}
         />
     );
 
@@ -1140,7 +1137,7 @@ function PropertyRow(properties: {
             {...style.attrs(styles.property)}
         >
             {/* Label */}
-            <span {...style.attrs(styles.label)}>{properties.label}</span>
+            <span {...style.attrs(text.xs, styles.label)}>{properties.label}</span>
 
             {/* Value */}
             {properties.children}

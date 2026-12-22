@@ -3,11 +3,11 @@ import { argument, plural, t } from "@destack/locale";
 import { defineObject, field } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
+import { SwatchName } from "@destack/style";
 import { Scope } from "@destack/sync";
 import { For, useLocale } from "@destack/view";
-import { DataList, DataListItem, DataListLabel, DataListValue } from "../data-list/index.ts";
+import { Inspector } from "../inspector/index.ts";
 import {
-    ObjectFieldLabel,
     ObjectProperties,
     ObjectPropertiesTitle,
     ObjectPropertiesValues,
@@ -80,7 +80,7 @@ const row = {
     author: "Ada",
 };
 
-/** A note's editable fields as selects, and its read-only author as text. */
+/** A note's fields beside their labels: the editable ones as selects, the author as text. */
 export const objectPropertiesNote = defineScenario({
     of: ObjectProperties,
     name: "note",
@@ -102,33 +102,85 @@ export const objectPropertiesNote = defineScenario({
     },
 });
 
-/** A note's fields beside their labels. */
-export const objectPropertiesLabels = defineScenario({
+/** An event with every kind of property a person sets in an inspector. */
+const event = defineObject(
+    {
+        name: "event",
+        plural: "events",
+        title: t`${plural(argument("count"), { one: "event", other: "events" })}`,
+        scope: Scope.universe.id,
+        fields: {
+            title: field.string().labeled(t.context("label")`title`),
+            startsOn: field.date().labeled(t.context("label")`starts`, "calendar"),
+            kind: field
+                .enum({
+                    meeting: { title: t.context("option")`Meeting`, icon: "users" },
+                    focus: { title: t.context("option")`Focus time`, icon: "target" },
+                })
+                .labeled(t.context("label")`kind`),
+            place: field
+                .string()
+                .optional()
+                .labeled(t.context("label")`place`, "map-pin"),
+            seats: field.number().labeled(t.context("label")`seats`, "users"),
+            isPrivate: field.boolean().labeled(t.context("label")`private`),
+            color: field.enum(SwatchName.choices).labeled(t.context("label")`color`),
+            author: field.string().labeled(t.context("label")`author`),
+        },
+        access: { permissions: { write: none() } },
+    },
+    (method) => ({
+        update: method.update({
+            fields: ["startsOn", "kind", "place", "seats", "isPrivate", "color"],
+        }),
+    }),
+);
+
+/** A planning meeting without a place. */
+const meeting = {
+    id: "event-1",
+    scope: Scope.universe.id,
+    title: "Plan the release",
+    startsOn: "2026-12-22",
+    kind: "meeting",
+    seats: 12,
+    isPrivate: false,
+    color: "blue",
+    author: "Ada",
+};
+
+/** The properties of an event in an inspector, each beside its label. */
+export const objectPropertiesEvent = defineScenario({
     of: ObjectProperties,
-    name: "labels",
+    name: "event",
     render: () => {
         const locale = useLocale();
 
         return (
-            <ObjectProperties>
-                <ObjectPropertiesTitle>
-                    {locale().render(t.context("title")`Properties`)}
-                </ObjectPropertiesTitle>
-                <DataList orientation="horizontal">
-                    <For each={["stage", "dueOn"]}>
-                        {(name) => (
-                            <DataListItem>
-                                <DataListLabel>
-                                    <ObjectFieldLabel object={note} name={name} />
-                                </DataListLabel>
-                                <DataListValue>
-                                    <ObjectProperty object={note} rows={[row]} name={name} />
-                                </DataListValue>
-                            </DataListItem>
-                        )}
-                    </For>
-                </DataList>
-            </ObjectProperties>
+            <Inspector style={{ width: "320px" }}>
+                <ObjectProperties>
+                    <ObjectPropertiesTitle>
+                        {locale().render(t.context("title")`Properties`)}
+                    </ObjectPropertiesTitle>
+                    <ObjectPropertiesValues>
+                        <For
+                            each={[
+                                "startsOn",
+                                "kind",
+                                "place",
+                                "seats",
+                                "isPrivate",
+                                "color",
+                                "author",
+                            ]}
+                        >
+                            {(name) => (
+                                <ObjectProperty object={event} rows={[meeting]} name={name} />
+                            )}
+                        </For>
+                    </ObjectPropertiesValues>
+                </ObjectProperties>
+            </Inspector>
         );
     },
 });
