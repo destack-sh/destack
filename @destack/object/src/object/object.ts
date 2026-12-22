@@ -4526,13 +4526,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             relation.subjects.filter((type): type is ObjectType => type instanceof ObjectType),
         );
 
-        // add the scope types and the attached types
-        const enclosing = [
-            ...this.scopes,
-            ...this.attachments.map((attachment) => attachment.object),
-        ];
+        // add the attached types, and those each takes on this type
+        const attached = this.attachments.flatMap(({ object, types }) => {
+            const taken = Object.values(types).flatMap((type) => type ?? []);
 
-        return [...fields, ...relations, ...enclosing].filter((type) => !type.same(this));
+            return [object, ...taken.filter((type) => type !== "self")];
+        });
+
+        return [...fields, ...relations, ...this.scopes, ...attached].filter(
+            (type) => !type.same(this),
+        );
     }
 
     /** The scope types enclosing each object, nearest first, for objects in one scope type. */
