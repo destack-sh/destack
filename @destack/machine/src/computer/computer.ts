@@ -187,6 +187,11 @@ export interface ComputerOptions {
     readonly toolchain: () => Promise<Toolchain>;
     /** Write tool settings when introducing a template checkout. */
     readonly configure?: PackageConfigurator;
+    /** Serve loopback CLI requests on this computer, absent when disabled. */
+    readonly command?: (
+        request: Request,
+        device: ComputerDevice<NativeClient>,
+    ) => Promise<Response>;
     /** Stop the machine at a client's request. */
     readonly shutdown: () => void;
 }
@@ -242,6 +247,8 @@ export class Computer implements AsyncDisposable {
     readonly #stack: AsyncDisposableStack;
     /** Read the store of the machine's own partition while it serves. */
     readonly #partitionObjects: () => ObjectStore | undefined;
+    /** Serve loopback CLI requests on this computer, absent when disabled. */
+    readonly #command: ComputerOptions["command"];
 
     /** Take a composed machine and what closes it. */
     private constructor(
@@ -254,6 +261,7 @@ export class Computer implements AsyncDisposable {
                 partition: string | undefined,
                 packageId: string,
             ) => Pick<Server, "fetch"> | undefined;
+            readonly command?: ComputerOptions["command"];
         },
         stack: AsyncDisposableStack,
     ) {
@@ -273,6 +281,7 @@ export class Computer implements AsyncDisposable {
         this.#services = fields.services;
         this.#stack = stack;
         this.#partitionObjects = fields.partitionObjects;
+        this.#command = fields.command;
     }
 
     /** Compose and start the machine over its state directory. */
@@ -594,6 +603,7 @@ export class Computer implements AsyncDisposable {
                         packages: builds,
                         runtime,
                         hibernation: present(machine.hibernation, "the machine's sockets"),
+                        ...(options.command === undefined ? {} : { command: options.command }),
                     },
                     stack.move(),
                 );
@@ -1243,7 +1253,7 @@ export class Computer implements AsyncDisposable {
 
     /** Serve this computer until shutdown, with its device's local objects. */
     static async run(
-        bundle: Pick<ComputerOptions, "localObjects" | "configure">,
+        bundle: Pick<ComputerOptions, "localObjects" | "configure" | "command">,
         base: ComputerOptions["environment"],
         configuration = Computer.configure(base),
     ): Promise<void> {
@@ -1391,8 +1401,19 @@ export class Computer implements AsyncDisposable {
               )
             : undefined;
 
+        // serve loopback CLI requests to the computer's owner
+        if (isLoopback && request.method === "POST" && url.pathname === "/__cli") {
+            if (request.headers.get("authorization") !== `Bearer ${this.authenticator.token}`) {
+                return new Response(null, { status: 401 });
+            }
+            if (this.#command === undefined) {
+                return new Response(null, { status: 404 });
+            }
+
+            return await this.#command(request, this.device);
+        }
         // serve local development browser and scenario endpoints to the computer's owner
-        if (isLoopback && url.pathname.startsWith("/__dev/")) {
+        else if (isLoopback && url.pathname.startsWith("/__dev/")) {
             return await this.#serveDev(request, url);
         }
         // forward the telemetry of a process on this computer into the owner's home, as the machine's own
