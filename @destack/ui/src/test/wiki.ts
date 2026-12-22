@@ -12,6 +12,7 @@ import {
     template,
     templated,
 } from "@destack/object";
+import { session } from "./session.ts";
 import { term } from "./term.ts";
 import { schema } from "@destack/schema";
 import { definePhaseRoute, defineRoute, defineView } from "@destack/view/declare";
@@ -70,10 +71,14 @@ export const article = defineObject(
 export const wiki = defineView({
     name: "wiki",
     title: t.context("title")`Wiki`,
-    objects: [note, article, term, template, layout, property, revision],
+    objects: [note, article, term, session, template, layout, property, revision],
     component: () => import("./root.tsx"),
     routes: [
         defineRoute("/terms", { collection: term, component: () => import("./terms.tsx") }),
+        defineRoute("/sessions", {
+            collection: session,
+            component: () => import("./sessions.tsx"),
+        }),
         definePhaseRoute(() => import("./phases.tsx")),
     ],
 });

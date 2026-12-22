@@ -10,6 +10,7 @@ import {
     createContext,
     createEffect,
     createMemo,
+    createSignal,
     For,
     type JSX,
     type LayoutQuery,
@@ -26,13 +27,16 @@ import {
 import { ActionBar, ActionBarClear, ActionBarCount, ActionBarMenu } from "../action/index.ts";
 import * as board from "../board/index.ts";
 import {
-    type CalendarEvent,
+    CalendarEvent,
+    type CalendarRepeatChange,
+    type CalendarRepeatExtent,
     EventCalendar,
     EventCalendarAgenda,
     EventCalendarBody,
     EventCalendarHeader,
     EventCalendarMonth,
     EventCalendarPreviewCard,
+    EventCalendarRepeatDialog,
     EventCalendarTime,
     useEventCalendar,
 } from "../event-calendar/index.ts";
@@ -895,85 +899,89 @@ function ObjectLayoutCalendarDays(): JSX.Element {
         return shown.by;
     };
     const isDate = () => present(object.fields[by()], `the field '${by()}'`).type === "date";
-    const timed = () => (object.timed?.start === by() ? object.timed : undefined);
+    const timed = () => (object.timed?.property === by() ? object.timed : undefined);
     const { clock } = useEnvironment();
     const moment = () => ({ now: clock.now(), timeZone: locale().timeZone });
-    const endField = () => {
-        const end = timed()?.end;
 
-        return end !== undefined && "field" in end ? end.field : undefined;
-    };
-
-    // place each object over its period, its whole day, or the hour its time starts
+    // place each object over its period, on the day of its date, or for the hour of its time
     const events = createMemo((): CalendarEvent[] =>
         display.rows().flatMap((row): CalendarEvent[] => {
-            // read the value and the title
-            const value = row[by()];
-            const title = appearance(row).title;
+            // place a timed object over its period, the calendar repeating it
+            const { title } = appearance(row);
+            const times = timed();
+            const period = times?.period(row, moment());
+            if (times !== undefined && period !== undefined) {
+                const { timeZone } = moment();
+                const repeat = times.repeats(row);
+                const event = { key: row.id, title, ...(repeat === undefined ? {} : { repeat }) };
+
+                return times.isWholeDay(row)
+                    ? [
+                          {
+                              ...event,
+                              start: TimeZone.date(timeZone, period.start),
+                              end: TimeZone.date(timeZone, period.end - 1),
+                          },
+                      ]
+                    : [{ ...event, ...period, timeZone: times.zone(row, timeZone) }];
+            }
 
             // leave out an object without a value
-            if (value === undefined || value === null) {
+            const value = row[by()];
+            if (times !== undefined || value === undefined || value === null) {
                 return [];
             }
-            // span a date through the type's end day, else its own day
+            // take the day of a date
             else if (isDate()) {
                 const day = PlainDate.parse(value);
-                const field = endField();
-                const end = field === undefined ? null : row[field];
 
-                return [
-                    {
-                        key: row.id,
-                        title,
-                        start: day,
-                        end: end === null || end === undefined ? day : PlainDate.parse(end),
-                    },
-                ];
+                return [{ key: row.id, title, start: day, end: day }];
             }
-            // place a time over the type's period, else the hour it starts
-            else {
-                const period = timed()?.period(row, moment());
-                const start = schema.number().parse(value);
 
-                return [{ key: row.id, title, start, end: period?.end ?? start + HOUR }];
-            }
+            // take the hour a time starts
+            const start = schema.number().parse(value);
+
+            return [{ key: row.id, title, start, end: start + HOUR }];
         }),
     );
     const { rowOf, reference } = display;
 
-    // move an event's period by one update of its start and end, else its field by its setter
+    // move an object by one update of its period, else its field by its setter
     let element: HTMLDivElement | undefined;
     const updater = () => {
         const times = timed();
+        const inputs = [
+            ...(times?.inputs ?? []),
+            ...(times?.repeat === undefined ? [] : [times.repeat]),
+        ];
 
-        return times === undefined ? undefined : object.updater(times.inputs);
+        return times === undefined ? undefined : object.updater(inputs);
     };
     const isMovable = () =>
         timed() === undefined ? object.isSettable(by()) : updater() !== undefined;
     const onEventChange = (event: CalendarEvent) => {
-        // read the times, the updater and the end field
+        // move a period and its repeat, a day's end through its last instant
         const times = timed();
         const update = updater();
-        const field = endField();
-
-        // move a period of instants
-        if (
-            times !== undefined &&
-            update !== undefined &&
-            typeof event.start === "number" &&
-            typeof event.end === "number"
-        ) {
+        if (times !== undefined && update !== undefined) {
+            const { timeZone } = moment();
+            const period = CalendarEvent.isTimed(event)
+                ? { start: event.start, end: event.end }
+                : {
+                      start: TimeZone.instant(timeZone, event.start, "00:00"),
+                      end: TimeZone.instant(
+                          timeZone,
+                          PlainDate.add(event.end, { days: 1 }),
+                          "00:00",
+                      ),
+                  };
+            const { repeat } = times;
             actions.start(update, element ?? null, {
                 ...update.on([reference(event.key)]),
-                ...times.values({ start: event.start, end: event.end }, moment()),
-            });
-        }
-        // move a span of days by its start day and end day
-        else if (update !== undefined && field !== undefined && typeof event.start === "string") {
-            actions.start(update, element ?? null, {
-                ...update.on([reference(event.key)]),
-                [by()]: event.start,
-                [field]: event.end,
+                ...times.values(rowOf(event.key), period, moment()),
+                ...(repeat === undefined || event.repeat === undefined
+                    ? {}
+                    : { [repeat]: event.repeat }),
             });
         }
         // move a value by its setter
@@ -986,6 +994,28 @@ function ObjectLayoutCalendarDays(): JSX.Element {
         }
     };
 
+    // ask how many repeats a move takes, and split the series or move all of it
+    const [change, setChange] = createSignal<CalendarRepeatChange | undefined>(undefined);
+    const canSplit = () => isMovable() && object.methods["split"] !== undefined;
+    const choose = (extent: CalendarRepeatExtent, chosen: CalendarRepeatChange) => {
+        // move the whole series
+        setChange(undefined);
+        if (extent === "all") {
+            onEventChange(chosen.all());
+            return;
+        }
+
+        // split the series at the repeat, where the person left it
+        const action = object.action("split");
+        const { start, end } = chosen.moved;
+        actions.start(action, element ?? null, {
+            ...action.on([reference(chosen.event.key)]),
+            date: chosen.recurrenceId,
+            take: extent,
+            period: { start, end },
+        });
+    };
+
     return (
         <div {...style.attrs(styles.calendar)} ref={(each) => (element = each)}>
             <EventCalendar
@@ -995,6 +1025,7 @@ function ObjectLayoutCalendarDays(): JSX.Element {
                 reference={reference}
                 onAction={(key) => navigation.open(object.page(rowOf(key)), "here")}
                 {...(isMovable() ? { onEventChange } : {})}
+                {...(canSplit() ? { onRepeatChange: setChange } : {})}
             >
                 <ObjectLayoutCalendarWindow />
                 <EventCalendarHeader />
@@ -1005,6 +1036,14 @@ function ObjectLayoutCalendarDays(): JSX.Element {
                     <EventCalendarPreviewCard />
                 </EventCalendarBody>
             </EventCalendar>
+
+            {/* How many repeats a move takes */}
+            <EventCalendarRepeatDialog
+                change={change()}
+                timeZone={locale().timeZone}
+                onChoose={choose}
+                onCancel={() => setChange(undefined)}
+            />
         </div>
     );
 }
@@ -1085,7 +1124,7 @@ function ObjectLayoutTimelineBars(): JSX.Element {
             const end = present(item.end, `the end of '${item.key}'`);
             actions.start(action, element ?? null, {
                 ...action.on([reference(item.key)]),
-                ...timed.values({ start, end }, moment()),
+                ...timed.values(rowOf(item.key), { start, end }, moment()),
             });
         }
     };
