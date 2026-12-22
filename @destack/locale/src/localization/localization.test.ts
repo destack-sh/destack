@@ -116,6 +116,19 @@ test("translate per package", () => {
     ]);
 });
 
+test("report a package without a catalog", () => {
+    // render the mail package's message with the notes package's catalog alone
+    const missing: string[] = [];
+    const render = (tag: "de" | "en") =>
+        Localization.of(tag, [GERMAN], {
+            timeZone: "UTC",
+            onMissing: (packageId) => missing.push(packageId),
+        }).render(t.withModule(MAIL)`Saved`);
+
+    // expect one report for German, and none for the source language
+    expect([render("de"), render("en"), missing]).toEqual(["Saved", "Saved", [MAIL.package.id]]);
+});
+
 test("render nested messages", () => {
     // write the mail package's action title around a label the notes package translates
     const label = t.withModule(NOTES)`Priority`;

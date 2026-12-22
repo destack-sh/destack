@@ -3,6 +3,7 @@ import { MessageFormat, parseMessage, validate } from "messageformat";
 import { type Direction, Locale, type LocaleTag } from "../locale/locale.ts";
 import type { Catalog } from "../message/catalog.ts";
 import { Message } from "../message/message.ts";
+import type { PackageId } from "@destack/package";
 import { type JsonValue, nth, PlainDate, present, TimeZone, type Week } from "@destack/schema";
 
 /**
@@ -138,6 +139,8 @@ export interface LocalizationOptions {
     readonly timeZone: TimeZone;
     /** Whether values and opposing text are isolated, as MessageFormat 2 does, or not at all. */
     readonly bidiIsolation?: "default" | "none";
+    /** Load the catalog of a package that has none yet, called while rendering its message. */
+    readonly onMissing?: (packageId: PackageId) => void;
 }
 
 /** The language messages are written in when a localization names none. */
@@ -174,6 +177,7 @@ export const Localization = {
             direction,
             timeZone,
             bidiIsolation = "default",
+            onMissing,
         }: LocalizationOptions,
     ): Localization {
         // index the translations by package and locale, and walk the fallback chain once
@@ -225,6 +229,17 @@ export const Localization = {
             return found;
         };
 
+        // read a message's nearest translation, and report a package without a catalog
+        const translated = new Set(catalogs.map((catalog) => catalog.package));
+        const isTranslating = chain.some((each) => each !== source);
+        const translation = (message: Message) => {
+            if (isTranslating && !translated.has(message.package)) {
+                onMissing?.(message.package);
+            }
+
+            return translate(message, chain, source, translations, compile);
+        };
+
         // render a message, writing the phrase it starts with through the lead
         const write = (
             message: Message,
@@ -252,7 +267,7 @@ export const Localization = {
             );
 
             // format the nearest translation, its leading phrase through the lead
-            const [compiled, locale] = translate(message, chain, source, translations, compile);
+            const [compiled, locale] = translation(message);
             const text = format(compiled, values, lead);
 
             // keep text of a language that runs the other way in its own order
@@ -273,7 +288,7 @@ export const Localization = {
                     : write(message, supplied, (text) => capitalize(text, tag, graphemes())),
             renderToParts: (message) => {
                 // read the nearest translation with every argument a place, and the message's own values as text
-                const [compiled, , text] = translate(message, chain, source, translations, compile);
+                const [compiled, , text] = translation(message);
                 const values: Record<string, unknown> = Object.fromEntries(
                     Object.entries(message.values).map(([name, value]) => {
                         const inner =
