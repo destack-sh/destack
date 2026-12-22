@@ -1134,8 +1134,7 @@ export class TextState {
         }
         // remove the type if every character has it, else add it
         else {
-            const isMarked = this.isMarked(type.name, from, to);
-            this.edit(() => this.#mark(from, to, type, isMarked ? null : true));
+            this.mark(type, this.isMarkedThroughout(type.name) ? null : true);
         }
 
         return true;
@@ -1144,7 +1143,7 @@ export class TextState {
     /** Mark the selection or the selected cells with a value, or null to unmark. */
     mark(type: TextMarkType, value: JsonValue): void {
         this.edit(() => {
-            for (const [from, to] of this.#ranges()) {
+            for (const [from, to] of this.ranges()) {
                 this.#mark(from, to, type, value);
             }
         });
@@ -1214,6 +1213,13 @@ export class TextState {
         }
 
         return isCovered;
+    }
+
+    /** Report whether all selected text has a mark type, empty cells aside. */
+    isMarkedThroughout(type: string): boolean {
+        const ranges = this.ranges();
+
+        return ranges.length > 0 && ranges.every(([from, to]) => this.isMarked(type, from, to));
     }
 
     /** Report whether the caret is in a table's cell, which takes text alone. */
@@ -1392,19 +1398,20 @@ export class TextState {
         this.#place(anchor + 1, head + 1, kind);
     }
 
-    /** Read the ranges the selection covers. */
-    #ranges(): readonly (readonly [number, number])[] {
-        // cover each selected cell's text
+    /** Read the ranges of text the selection covers, none for a caret or an empty cell. */
+    ranges(): readonly (readonly [number, number])[] {
+        // cover each selected cell's text, else the selection
         const { kind } = this.selected();
-        if (kind === "cells") {
-            return [...this.selectedCells()].map((key) => {
-                const index = present(this.indexOf(key), `the cell '${key}'`);
+        const ranges =
+            kind === "cells"
+                ? [...this.selectedCells()].map((key) => {
+                      const index = present(this.indexOf(key), `the cell '${key}'`);
 
-                return [this.start(nth(this.current(), index)), this.end(index)] as const;
-            });
-        }
+                      return [this.start(nth(this.current(), index)), this.end(index)] as const;
+                  })
+                : [[this.from(), this.to()] as const];
 
-        return [[this.from(), this.to()]];
+        return ranges.filter(([from, to]) => from < to);
     }
 
     /** Read the keys of the selected cells. */
