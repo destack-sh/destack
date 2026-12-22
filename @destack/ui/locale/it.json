@@ -134,6 +134,12 @@
             "locations": ["src/cropper/cropper.tsx"],
             "translation": "La forma della cornice, un cerchio come per una foto profilo."
         },
+        "12bbd9hogvjzq": {
+            "source": "No time zones",
+            "context": "title",
+            "locations": ["src/value-field/zone.tsx"],
+            "translation": "Nessun fuso orario"
+        },
         "12bbieaiqma8t": {
             "source": "Repeat forever",
             "context": "action",
@@ -229,7 +235,11 @@
         "13jwup1dkhr40": {
             "source": "Comment",
             "context": "label",
-            "locations": ["src/activity/entry.tsx", "src/object-header/comment.tsx"],
+            "locations": [
+                "src/activity/entry.tsx",
+                "src/object-header/comment.tsx",
+                "src/permission/permission.tsx"
+            ],
             "translation": "Commento"
         },
         "13mk39fn0b9z0": {
@@ -542,7 +552,7 @@
         "197ahj9qeasaq": {
             "source": "Can comment",
             "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
+            "locations": ["src/object-share/object-share.tsx", "src/permission/permission.tsx"],
             "translation": "Può commentare"
         },
         "19ajulznc4pvl": {
@@ -1222,6 +1232,12 @@
             "locations": ["src/object-filter/actions.ts", "src/object-filter/object-filter.tsx"],
             "translation": "Filtra"
         },
+        "1kxagov6ra2k4": {
+            "source": "Custom",
+            "context": "label",
+            "locations": ["src/permission/permission.tsx"],
+            "translation": "Personalizzato"
+        },
         "1kydabnz5742e": {
             "source": "Embeds",
             "context": "option",
@@ -1377,6 +1393,12 @@
             "source": "{$p0}, end",
             "locations": ["src/timeline/drag.ts"],
             "translation": "{$p0}, fine"
+        },
+        "1mspb2s8a1kn2": {
+            "source": "Share",
+            "context": "label",
+            "locations": ["src/permission/permission.tsx"],
+            "translation": "Condividere"
         },
         "1mt8u6c9nyf2o": {
             "source": "Shape",
@@ -2285,7 +2307,7 @@
         "20helcmhtz7zy": {
             "source": "No access",
             "context": "label",
-            "locations": ["src/object-mention/object-mention.tsx"],
+            "locations": ["src/object-mention/object-mention.tsx", "src/permission/permission.tsx"],
             "translation": "Nessun accesso"
         },
         "20jrw3285vb8q": {
@@ -4660,6 +4682,12 @@
             "locations": ["src/toggle/toggle.tsx"],
             "translation": "Quanto è alto l'interruttore e quanto spazio riceve la sua etichetta."
         },
+        "2zd97osozu55q": {
+            "source": "After approval",
+            "context": "label",
+            "locations": ["src/permission/permission.tsx"],
+            "translation": "Dopo approvazione"
+        },
         "2zn4fh5w854n9": {
             "source": "Something that went wrong or cannot be undone.",
             "locations": ["src/alert/alert.tsx"],
@@ -5463,6 +5491,12 @@
             "locations": ["src/value-field/shadow.tsx"],
             "translation": "Ombra interna"
         },
+        "3bwn8tmo6ekhb": {
+            "source": "Create",
+            "context": "label",
+            "locations": ["src/permission/permission.tsx"],
+            "translation": "Creare"
+        },
         "3bx5ycxps0n0z": {
             "source": "Go to tab…",
             "locations": ["src/tabs/actions.ts"],
@@ -6134,7 +6168,7 @@
         "3kim9z872xjq4": {
             "source": "Can view",
             "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
+            "locations": ["src/object-share/object-share.tsx", "src/permission/permission.tsx"],
             "translation": "Può visualizzare"
         },
         "3klla6qjgelwf": {
@@ -6515,6 +6549,12 @@
             "locations": ["src/menu/menu.tsx"],
             "translation": "Rifiuta la voce quando la sua azione non può essere eseguita ora."
         },
+        "3qhpnfujwopvm": {
+            "source": "View",
+            "context": "label",
+            "locations": ["src/permission/permission.tsx"],
+            "translation": "Visualizzare"
+        },
         "3r4bp69iozljs": {
             "source": "Close all",
             "context": "action",
@@ -6857,7 +6897,7 @@
         "3viqqg20455o5": {
             "source": "Can edit",
             "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
+            "locations": ["src/object-share/object-share.tsx", "src/permission/permission.tsx"],
             "translation": "Può modificare"
         },
         "3vjwxx8ut4yps": {
@@ -6869,6 +6909,12 @@
             "source": "Leaves out the space inside the cover's edges.",
             "locations": ["src/cover/cover.tsx"],
             "translation": "Omette lo spazio dentro i bordi della copertina."
+        },
+        "3vuhzqe9ie8sq": {
+            "source": "Manage access",
+            "context": "label",
+            "locations": ["src/permission/permission.tsx"],
+            "translation": "Gestire gli accessi"
         },
         "3vvq4fqbsoi0p": {
             "source": "Toggle sidebar",
@@ -8016,6 +8062,12 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Tempo"
         },
+        "mgfmizyjjses": {
+            "source": "Delete",
+            "context": "label",
+            "locations": ["src/permission/permission.tsx"],
+            "translation": "Eliminare"
+        },
         "mjfku5u4k0jg": {
             "source": "Copy the path",
             "locations": ["src/diff/diff.tsx"],
@@ -8549,6 +8601,12 @@
             "locations": ["src/canvas/canvas.tsx"],
             "translation": "Bordo"
         },
+        "u13dnwz86lpn": {
+            "source": "Edit",
+            "context": "label",
+            "locations": ["src/permission/permission.tsx"],
+            "translation": "Modificare"
+        },
         "u1939tpfa9f8": {
             "source": "Copy link",
             "context": "action",
@@ -8589,6 +8647,12 @@
             "context": "title",
             "locations": ["src/panel/sortable.tsx"],
             "translation": "Mostra nella barra laterale"
+        },
+        "ukjtr6ezst9c": {
+            "source": "Full access",
+            "context": "label",
+            "locations": ["src/permission/permission.tsx"],
+            "translation": "Accesso completo"
         },
         "us7bzt175sko": {
             "source": "Shows the value, which a person can select but not change.",

@@ -96,6 +96,7 @@
         "./overlay-failure": "./src/overlay-failure/index.ts",
         "./page": "./src/page/index.ts",
         "./peek": "./src/peek/index.ts",
+        "./permission": "./src/permission/index.ts",
         "./pagination": "./src/pagination/index.ts",
         "./paint-picker": "./src/paint-picker/index.ts",
         "./pane": "./src/pane/index.ts",

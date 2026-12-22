@@ -1,4 +1,4 @@
-import { anyone, Contact, type PredefinedRole, Role } from "@destack/access";
+import { anyone, Contact, type RoleName, Role } from "@destack/access";
 import { argument, type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
@@ -61,6 +61,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "../dropdown-menu/index.ts";
+import type { IconName } from "@destack/icon";
 import { Icon } from "../icon/index.ts";
 import { Stack } from "../stack/index.ts";
 import { useToast } from "../toast/index.ts";
@@ -103,6 +104,9 @@ const styles = style.create({
     },
     // line a fixed role up with the menus beside it
     role: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[2],
         paddingInline: space.controlSm,
         color: color.mutedForeground,
         whiteSpace: "nowrap",
@@ -122,12 +126,17 @@ const RoleId = schema.identifier("role");
 type RoleId = schema.Infer<typeof RoleId>;
 
 /** The title of each predefined role. */
-const ROLE_TITLES: { readonly [Name in PredefinedRole["name"]]: Message } = {
-    owner: t.context("label")`Owner`,
-    editor: t.context("label")`Can edit`,
-    commenter: t.context("label")`Can comment`,
-    viewer: t.context("label")`Can view`,
+const ROLE_TITLES: { readonly [Name in RoleName]: Message } = {
+    Owner: t.context("label")`Owner`,
+    Editor: t.context("label")`Can edit`,
+    Commenter: t.context("label")`Can comment`,
+    Viewer: t.context("label")`Can view`,
 };
+
+/** Read the icon of a role, a shield for one people define. */
+function iconOf(roleId: RoleId): IconName {
+    return Role.predefined(roleId)?.icon.icon ?? "shield";
+}
 
 /** What each principal type besides a person is called in a list of people. */
 const KINDS: Readonly<Record<string, Message>> = {
@@ -227,9 +236,9 @@ export function ObjectAccess(properties: {
     const inside = useQuery(() => inner.relationship.findMany({ where: where() }));
     const rows = () => [...outside(), ...(isScope() ? inside() : [])];
 
-    // check what the person may do
+    // check what the person may do, in the scope that decides its access
     const check = (permission: string) =>
-        client.relationship.check({ object: reference(), permission });
+        inner.relationship.check({ object: reference(), permission });
     const isEditable = useQuery(() =>
         check(
             present(
@@ -879,6 +888,7 @@ function RoleMenu(properties: {
             when={properties.isEditable}
             fallback={
                 <span {...style.attrs(text.sm, styles.role)}>
+                    <Icon icon={iconOf(properties.role)} />
                     {properties.titleOf(properties.role)}
                 </span>
             }
@@ -894,6 +904,7 @@ function RoleMenu(properties: {
                         />
                     )}
                 >
+                    <Icon icon={iconOf(properties.role)} />
                     {properties.titleOf(properties.role)}
                     <Icon icon="chevron-down" />
                 </DropdownMenuTrigger>
@@ -907,6 +918,7 @@ function RoleMenu(properties: {
                         <For each={properties.roles}>
                             {(each) => (
                                 <DropdownMenuRadioItem value={each}>
+                                    <Icon icon={iconOf(each)} />
                                     {properties.titleOf(each)}
                                 </DropdownMenuRadioItem>
                             )}
