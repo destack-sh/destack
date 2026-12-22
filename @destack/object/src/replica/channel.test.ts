@@ -172,6 +172,7 @@ test("fail a send the node refuses", async () => {
         new ObjectChannel(broadcastChannel("destack:remote", environment), "node", environment),
         environment,
         async () => await Promise.reject(new Error("the node reads no replica")),
+        async () => await Promise.withResolvers<void>().promise,
     );
     const party = new ObjectChannel(
         broadcastChannel("destack:notes", environment),

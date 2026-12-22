@@ -7,6 +7,7 @@ import type { Duration } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import { Caller } from "@destack/access";
 import { DeviceReplica, type DeviceClient } from "./replica.ts";
+import { DeviceElection } from "../client/election.ts";
 import type { ObjectType } from "../object/object.ts";
 import { ObjectChannel } from "../replica/channel.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -136,6 +137,7 @@ export class BrowserDevice<
             },
             options.environment,
             scoped,
+            DeviceElection.ended(options.environment),
         );
 
         return new BrowserDevice(client, scopes, stop, options.deliver);

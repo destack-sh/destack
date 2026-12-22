@@ -3,6 +3,7 @@ import { type Environment, waitAborted } from "@destack/environment";
 import type {} from "@destack/environment/browser";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/index.ts";
+import { ObjectChannel, type PartyEnd } from "../replica/channel.ts";
 
 /** What the device worker tells the tab that started it: it serves, or it failed. */
 const WorkerAnswer = schema.discriminatedUnion("kind", [
@@ -40,6 +41,13 @@ export class DeviceElection {
         this.#stopping = stopping;
         this.#leading = leading;
         this.failed = failed;
+    }
+
+    /** Tell when a tab ends by its lock, which the browser releases then. */
+    static ended({ locks }: Environment<"locks">): PartyEnd {
+        return async (party, signal) => {
+            await locks.request(ObjectChannel.lock(party), { signal }, async () => undefined);
+        };
     }
 
     /** Stand to lead a device with a page's build, starting its worker once the page leads. */

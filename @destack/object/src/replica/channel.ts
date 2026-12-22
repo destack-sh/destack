@@ -1,7 +1,6 @@
 import { Caller } from "@destack/access";
 import { type Channel, Condition, LogPosition } from "@destack/db";
 import { type Environment, Telemetry, abortable, TaskGroup } from "@destack/environment";
-import type {} from "@destack/environment/browser";
 import { Failure } from "@destack/error";
 import {
     Digest,
@@ -384,8 +383,11 @@ const ITEMS_ATTRIBUTE = "destack.channel.items";
 /** An ephemeral object, by its identifier. */
 const EphemeralObject = schema.looseObject({ id: schema.string() });
 
-/** What a channel's serving side answers with. */
-interface ChannelServed {
+/** Wait until a party ends, such as a tab that closes or crashes, or until the signal aborts. */
+export type PartyEnd = (party: string, signal: AbortSignal) => Promise<void>;
+
+/** The node a channel's parties reach, with what it has open for them. */
+interface ChannelHost {
     /** The node's remote, for the replica verbs. */
     readonly remote: ObjectRemote;
     /** The replica of each scope. */
@@ -400,8 +402,8 @@ interface ChannelServed {
     readonly mutations: Map<string, ChannelMutation>;
     /** How to delete each party's ephemeral objects once it ends, by their type and identifier. */
     readonly ephemerals: Map<string, Map<string, () => PromiseLike<unknown>>>;
-    /** The origin's locks, one of which each party has until it ends. */
-    readonly locks: Environment<"locks">["locks"];
+    /** Wait until a party ends. */
+    readonly ended: PartyEnd;
     /** The node's open work, which stops with it. */
     readonly tasks: TaskGroup;
     /** The spans of the node's answers. */
@@ -529,8 +531,9 @@ export class ObjectChannel implements ObjectRemote {
         channel: Channel<unknown>,
         node: Pick<ObjectReplica, "$sync"> & Pick<DeviceReplica, "$export">,
         remote: ObjectRemote,
-        environment: Environment & Environment<"locks">,
+        environment: Environment,
         replicas: (scope: string) => Promise<DeviceReplica>,
+        ended: PartyEnd,
     ): () => Promise<void> {
         // answer each send and probe, tracing each answer, and abort a send its party abandons
         const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
@@ -547,8 +550,7 @@ export class ObjectChannel implements ObjectRemote {
         const follows = new Map<string, Set<Beat>>();
         const positions = new Map<string, LogPosition>();
         const mutations = new Map<string, ChannelMutation>();
-        const ephemerals: ChannelServed["ephemerals"] = new Map();
-        const { locks } = environment;
+        const ephemerals: ChannelHost["ephemerals"] = new Map();
         const stop = typed.listen({
             receive: (frame) => {
                 // answer a probe
@@ -574,7 +576,7 @@ export class ObjectChannel implements ObjectRemote {
                                             positions,
                                             mutations,
                                             ephemerals,
-                                            locks,
+                                            ended,
                                             tasks,
                                             scope,
                                         },
@@ -1513,7 +1515,7 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Record the ephemeral object a party creates or deletes, to delete it with the party. */
     static #recordEphemeral(
-        served: ChannelServed,
+        host: ChannelHost,
         party: string,
         replica: ObjectReplica,
         object: ObjectType,
@@ -1529,7 +1531,7 @@ export class ObjectChannel implements ObjectRemote {
         // read the object
         const { id } = EphemeralObject.parse(kind === "delete" ? call.input : call.answer);
         const key = `${sync.ObjectTypeReference.key(object.typeReference)}/${id}`;
-        const known = served.ephemerals.get(party);
+        const known = host.ephemerals.get(party);
 
         // forget one the party deletes
         if (kind === "delete") {
@@ -1540,20 +1542,20 @@ export class ObjectChannel implements ObjectRemote {
             const objects = known ?? new Map<string, () => PromiseLike<unknown>>();
             objects.set(key, () => replica.$call(object, "delete", { id }));
             if (known === undefined) {
-                served.ephemerals.set(party, objects);
-                served.tasks.run((signal) => ObjectChannel.#endParty(served, party, signal));
+                host.ephemerals.set(party, objects);
+                host.tasks.run((signal) => ObjectChannel.#endParty(host, party, signal));
             }
         }
     }
 
     /** Delete a party's ephemeral objects once it ends. */
     static async #endParty(
-        { ephemerals, locks, scope }: ChannelServed,
+        { ephemerals, ended, scope }: ChannelHost,
         party: string,
         signal: AbortSignal,
     ): Promise<void> {
-        // wait for the party's lock, which the browser releases as its tab closes or crashes
-        await locks.request(ObjectChannel.lock(party), { signal }, async () => undefined);
+        // take its objects once it ended
+        await ended(party, signal);
         const objects = ephemerals.get(party) ?? new Map<string, () => PromiseLike<unknown>>();
         ephemerals.delete(party);
 
@@ -1574,11 +1576,11 @@ export class ObjectChannel implements ObjectRemote {
     static async #answer(
         channel: Channel<ChannelFrame>,
         frame: Extract<ChannelFrame, { readonly kind: "send" }>,
-        served: ChannelServed,
+        host: ChannelHost,
         signal: AbortSignal,
     ): Promise<void> {
         const { from: to, id, send } = frame;
-        const { remote, replicas, node, follows, positions, mutations, scope } = served;
+        const { remote, replicas, node, follows, positions, mutations, scope } = host;
         try {
             // stream the pages, then end
             if (send.verb === "stream") {
@@ -1654,7 +1656,7 @@ export class ObjectChannel implements ObjectRemote {
                 await ObjectChannel.#advance(
                     channel,
                     frame,
-                    served,
+                    host,
                     replica,
                     { value: predicted },
                     signal,
@@ -1664,7 +1666,7 @@ export class ObjectChannel implements ObjectRemote {
                 // delete an ephemeral object once its party ends
                 if (object.storage === "ephemeral") {
                     const { method, input } = send;
-                    ObjectChannel.#recordEphemeral(served, to, replica, object, {
+                    ObjectChannel.#recordEphemeral(host, to, replica, object, {
                         method,
                         input,
                         answer: answered,
@@ -1701,7 +1703,7 @@ export class ObjectChannel implements ObjectRemote {
                 await submission.predicted.finally(() => mutations.delete(send.mutation));
 
                 // send the prediction's position, then the home's answer
-                await ObjectChannel.#advance(channel, frame, served, replica, {}, signal);
+                await ObjectChannel.#advance(channel, frame, host, replica, {}, signal);
                 await submission;
                 channel.notify({ kind: "answer", to, id, value: null });
             }
@@ -1736,7 +1738,7 @@ export class ObjectChannel implements ObjectRemote {
                 await ObjectChannel.#advance(
                     channel,
                     frame,
-                    served,
+                    host,
                     replica,
                     { value: predicted },
                     signal,
@@ -1935,14 +1937,14 @@ export class ObjectChannel implements ObjectRemote {
     static async #advance(
         channel: Channel<ChannelFrame>,
         frame: Extract<ChannelFrame, { readonly kind: "send" }>,
-        served: Pick<ChannelServed, "follows" | "positions">,
+        host: Pick<ChannelHost, "follows" | "positions">,
         replica: DeviceReplica,
         predicted: { readonly value?: unknown },
         signal: AbortSignal,
     ): Promise<void> {
         // send the prediction at the latest commit's position, at or past the prediction's own
         const { from: to, id } = frame;
-        const { follows, positions } = served;
+        const { follows, positions } = host;
         const position = await replica.$database.log.position();
         ObjectChannel.#sent(positions, to, position);
         channel.notify({ kind: "advance", to, id, position, isComplete: true, ...predicted });
@@ -1953,11 +1955,7 @@ export class ObjectChannel implements ObjectRemote {
     }
 
     /** Record a position a party was sent, keeping its latest. */
-    static #sent(
-        positions: ChannelServed["positions"],
-        party: string,
-        position: LogPosition,
-    ): void {
+    static #sent(positions: ChannelHost["positions"], party: string, position: LogPosition): void {
         const latest = positions.get(party);
         if (latest === undefined || LogPosition.isAfter(position, latest)) {
             positions.set(party, position);
@@ -1970,7 +1968,7 @@ export class ObjectChannel implements ObjectRemote {
             readonly channel: Channel<ChannelFrame>;
             readonly frame: Extract<ChannelFrame, { readonly kind: "send" }>;
             readonly party: Set<Beat>;
-            readonly positions: ChannelServed["positions"];
+            readonly positions: ChannelHost["positions"];
             readonly replica: DeviceReplica;
             readonly scope: TelemetryScope;
             readonly signal: AbortSignal;
@@ -2155,7 +2153,7 @@ export class ObjectChannel implements ObjectRemote {
     /** Read a send's replica and declare its missing types. */
     static async #replica(
         send: ObjectSend,
-        replicas: ChannelServed["replicas"],
+        replicas: ChannelHost["replicas"],
     ): Promise<DeviceReplica> {
         // declare the types the send reads that the replica lacks
         const types = ObjectChannel.#types(send);
