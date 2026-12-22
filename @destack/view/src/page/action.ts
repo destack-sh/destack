@@ -1623,7 +1623,10 @@ export class ActionRegistry {
             const where = { id: { in: references.map(({ id }) => id) } };
             const query = { where, ...type.scopeRead(scope) };
             const followed = client.$collection(type).findMany(query).subscribe();
-            const live = Subscription.counted(followed, client.$environment.scheduler);
+
+            // wait until every object is read
+            const whole = Subscription.whole(followed, (rows) => rows.length === references.length);
+            const live = Subscription.counted(whole, client.$environment.scheduler);
             try {
                 for await (const rows of Subscription.values(live, stopping)) {
                     const values = rows.map((row) =>
