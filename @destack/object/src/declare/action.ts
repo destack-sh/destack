@@ -65,6 +65,9 @@ export interface ActionDefinition<
     readonly call?: (variables: VariablesOf<Inputs>) => ActionTemplate;
 }
 
+/** Where an action comes from: a property of a type, the app that writes it, or the engine. */
+export type ActionOrigin = "property" | "app" | "engine";
+
 /** An operation people invoke from menus, the command palette, keys or a notification. */
 export class Action<Inputs extends ActionInputs = ActionInputs> {
     /** The inputs as declared, as a type only. */
@@ -133,6 +136,30 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     /** The inputs people and programs give it, its call's unless given. */
     get inputs(): readonly ActionInput[] {
         return this.#inputs ?? this.call?.inputs ?? [];
+    }
+
+    /** Where it comes from: a property its type lists, the app, or the engine, which derives it. */
+    get origin(): ActionOrigin {
+        // take a property the type lists, set as a person picks or enters it
+        const { call, name } = this;
+        if (call?.field !== undefined && call.object.properties.includes(call.field)) {
+            return "property";
+        }
+        // take the engine's: another setter, a handler, or what a host derives for its attachments
+        const prefix = call === undefined ? undefined : Action.nameOf(call.object, "");
+        if (
+            call === undefined ||
+            prefix === undefined ||
+            call.field !== undefined ||
+            !name.startsWith(prefix)
+        ) {
+            return "engine";
+        }
+
+        // take a method's own action from the app only for a transition, as the app names each
+        const kind = call.object.methods[name.slice(prefix.length)]?.kind;
+
+        return kind === undefined || kind === "transition" ? "app" : "engine";
     }
 
     /** Whether it runs without a selected or current object, as its app's menu offers it. */

@@ -1301,6 +1301,34 @@ test("offer field setters", () => {
     });
 });
 
+test("read where actions come from", () => {
+    // set a field to a picked value, and to a value of its own
+    const pick = defineAction({
+        name: "team.pickStatus",
+        title: t`Pick a status`,
+        icon: "circle",
+        input: { teams: selected(team), status: team.fields.status },
+        call: ({ teams, status }) => teams.prepare("edit", { status }),
+    });
+    const close = defineAction({
+        name: "team.close",
+        title: t`Close`,
+        icon: "circle",
+        input: { teams: selected(team) },
+        call: ({ teams }) => teams.prepare("edit", { status: "closed" }),
+    });
+    const heading = team.setter("name");
+    const actions = [pick, close, team.setter("status"), heading];
+
+    // expect the field each sets as picked, and the engine for one the properties leave out
+    expect(actions.map((action) => [action.name, action.call?.field, action.origin])).toEqual([
+        ["team.pickStatus", "status", "property"],
+        ["team.close", undefined, "app"],
+        ["team.setStatus", "status", "property"],
+        ["team.setName", "name", "engine"],
+    ]);
+});
+
 test("offer a duration setter", () => {
     // declare a chore whose estimate people set as a length of time
     const chore = defineObject(

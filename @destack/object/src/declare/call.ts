@@ -347,6 +347,18 @@ export class ActionCall {
         return this.template.fields.some((path) => this.template.inputAt(path) === undefined);
     }
 
+    /** The path of the one field an update sets to an input as it is, absent for other calls. */
+    get field(): string | undefined {
+        const [path, ...others] = this.template.fields;
+        const isSetter =
+            path !== undefined &&
+            others.length === 0 &&
+            this.object.method(this.method).kind === "update" &&
+            this.template.inputAt(path) !== undefined;
+
+        return isSetter ? path : undefined;
+    }
+
     /** Whether the call takes everything its method takes, presetting nothing. */
     get isWhole(): boolean {
         const taken = this.object.inputs(this.method);
