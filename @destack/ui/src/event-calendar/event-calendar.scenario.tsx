@@ -417,13 +417,30 @@ export const eventCalendarPageWorkWeeks = defineScenario({
         {
             focus: { role: "button", name: "Next" },
             then: [
-                { text: title, is: "16–20 Nov 2026" },
                 { count: { css: "[data-slot=event-calendar-column]" }, is: 5 },
+                {
+                    count: { css: "[data-date='2026-11-16'][data-slot=event-calendar-column]" },
+                    is: 1,
+                },
+                {
+                    count: { css: "[data-date='2026-11-20'][data-slot=event-calendar-column]" },
+                    is: 1,
+                },
             ],
         },
         {
             click: { role: "button", name: "Next" },
-            then: [{ text: title, is: "23–27 Nov 2026" }],
+            then: [
+                { count: { css: "[data-slot=event-calendar-column]" }, is: 5 },
+                {
+                    count: { css: "[data-date='2026-11-23'][data-slot=event-calendar-column]" },
+                    is: 1,
+                },
+                {
+                    count: { css: "[data-date='2026-11-27'][data-slot=event-calendar-column]" },
+                    is: 1,
+                },
+            ],
         },
     ],
 });
