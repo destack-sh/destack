@@ -222,7 +222,7 @@ export interface InspectorObjectProperties {
 export function InspectorObject(properties: InspectorObjectProperties): JSX.Element {
     return (
         <div
-            ref={place(() => Place.showing(properties.references))}
+            ref={place(() => Place.objects(properties.references))}
             {...style.attrs(styles.object)}
         >
             {properties.children}
