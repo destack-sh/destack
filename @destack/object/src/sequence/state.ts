@@ -290,8 +290,14 @@ export class TextState {
             Math.min(anchor, head) === this.start(line) &&
             Math.max(anchor, head) === this.end(index);
 
+        // keep a text of one line as text where it is empty or takes no blocks, such as a title
+        const isEmpty = this.start(line) === this.end(index);
+        const isTitle = this.current().length === 1 && (isEmpty || this.#offered.size === 0);
+        if (isTitle) {
+            this.select(this.start(line), this.end(index));
+        }
         // select every line, or the line's text
-        if (kind !== "text" || isLine || this.start(line) === this.end(index)) {
+        else if (kind !== "text" || isLine || isEmpty) {
             this.selectBlocks(0, this.current().length - 1);
         } else {
             this.select(this.start(line), this.end(index));
