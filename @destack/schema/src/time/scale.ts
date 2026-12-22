@@ -121,6 +121,11 @@ export const TimeScale = {
             : calendarTicks(scale, calendar.unit, calendar.count, timeZone, week);
     },
 
+    /** Read the length of a unit in milliseconds, a month's and a year's at their average. */
+    unitLength(unit: TickUnit): number {
+        return UNIT_LENGTHS[unit];
+    },
+
     /** Read the unit a two-tier axis groups a unit's marks under, none past years. */
     periodOf(unit: TickUnit): TickUnit | undefined {
         return PERIOD_UNITS[unit];
