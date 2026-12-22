@@ -16,6 +16,9 @@ const WAIT = "db.client.connection.wait_time";
 /** The most prepared texts per connection: twice the 640 a space database runs. */
 const PREPARED_TEXTS = 1024;
 
+/** The largest SQL text kept in the prepared statement cache, in characters. */
+const CACHED_SQL_LENGTH = 8_192;
+
 /** How long work waits behind earlier work before failing: 30 s, HikariCP's default. */
 const TURN_WAIT_MILLISECONDS = 30_000;
 
@@ -108,9 +111,23 @@ export class SqliteStatementCache<Statement> {
 
     /** Run a text's statement, preparing it the first time, adding both to the statement's work. */
     run<Value>(sql: string, execute: (statement: Statement) => Value): Value {
-        // take the statement, timing a prepare
+        // prepare and finalize giant one-off SQL texts without pinning megabytes of VDBE bytecode
         const { monotonic } = this.#telemetry;
         const work = this.work;
+        if (sql.length > CACHED_SQL_LENGTH) {
+            const started = monotonic.now();
+            const statement = this.#prepare(sql);
+            work?.prepare(monotonic.now() - started);
+            const executed = monotonic.now();
+            try {
+                return execute(statement);
+            } finally {
+                work?.execute(monotonic.now() - executed);
+                this.#finalize(statement);
+            }
+        }
+
+        // take the statement, timing a prepare
         const statement = this.#statements.take(sql, () => {
             // prepare it on a miss, adding the time to the statement's work
             const started = monotonic.now();

@@ -376,7 +376,8 @@ export class MutationQuery<
                 value === undefined || isSQLWrapper(value) ? [] : [{ property, value }],
             ),
         ];
-        if (values.length > driver.session.limits.variables) {
+        // skip caching giant multi-row batches, which allocate megabytes of placeholders and VDBE bytecode
+        if (values.length > Math.min(256, driver.session.limits.variables)) {
             return undefined;
         }
 

@@ -252,7 +252,7 @@ export class PostgresSession implements Session {
 
     /** Prepare repeated statements so one-off queries stay single-round-trip. */
     #prepare(text: string): boolean {
-        if (!PREPARABLE.test(text) || text.includes(";")) {
+        if (text.length > 8_192 || !PREPARABLE.test(text) || text.includes(";")) {
             return false;
         }
         if (this.#seen.has(text)) {
