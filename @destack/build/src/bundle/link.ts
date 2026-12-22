@@ -188,21 +188,23 @@ export class BuildLinker {
             return [];
         }
 
-        // link each runtime's platform, then its apps bound to it
-        const bundles: BuildBundle[] = [];
-        for (const runtime of runtimes) {
-            const host = await this.link(runtime, platform, "static");
-            const apps = await Promise.all(
-                images
-                    .filter((_, index) => BuildBundle.isApp(nth(roots, index), runtime))
-                    .map(async (image) =>
-                        (await this.link(runtime, [image], "dynamic")).bind(host),
-                    ),
-            );
-            bundles.push(host, ...apps);
-        }
+        // link each runtime's platform and its apps concurrently across runtimes
+        const groups = await Promise.all(
+            runtimes.map(async (runtime) => {
+                const host = await this.link(runtime, platform, "static");
+                const apps = await Promise.all(
+                    images
+                        .filter((_, index) => BuildBundle.isApp(nth(roots, index), runtime))
+                        .map(async (image) =>
+                            (await this.link(runtime, [image], "dynamic")).bind(host),
+                        ),
+                );
 
-        return bundles;
+                return [host, ...apps];
+            }),
+        );
+
+        return groups.flat();
     }
 
     /** Link an app for each runtime a store's layer bundles, refusing one its platform lacks. */
