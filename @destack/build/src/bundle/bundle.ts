@@ -19,7 +19,7 @@ const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js$/u;
 export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 4, oldest: 4 });
 
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
-export const LINK_CACHE_KEY = 20;
+export const LINK_CACHE_KEY = 21;
 
 /** A pure re-export facade chunk with no top-level state, safe to inline into a host module. */
 const REEXPORT_FACADE =

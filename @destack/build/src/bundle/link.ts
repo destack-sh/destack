@@ -550,6 +550,8 @@ class BuildLink {
             }),
         );
         const workloads = new Set<string>();
+        // export each page's files, omitting scenario pages from multi-image static platform bundles
+        const hasScenarios = this.linkage === "dynamic" || this.images.length === 1;
         for (const value of members) {
             const { manifest: root } = await this.read(value.root);
             const { name } = BuildManifest.package(root);
@@ -560,7 +562,10 @@ class BuildLink {
                 }
 
                 // export each page's files
-                for (const path of PackageOutput.pages(output).flatMap((page) => page.paths)) {
+                const pages = hasScenarios
+                    ? PackageOutput.pages(output)
+                    : PackageOutput.pages({ views: output.views });
+                for (const path of pages.flatMap((page) => page.paths)) {
                     // refuse a duplicate key
                     const key = BuildBundle.path(name, path);
                     const url = resolution.url(value.root, path);
