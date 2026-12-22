@@ -3252,6 +3252,12 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "Verschoben"
         },
+        "2c1frmkvhu0ks": {
+            "source": "Emoji and icons",
+            "context": "title",
+            "locations": ["src/text-editor/glyph.tsx"],
+            "translation": "Emojis und Symbole"
+        },
         "2c5qt18d7rhl8": {
             "source": "Pick a color",
             "context": "action",
@@ -3549,7 +3555,7 @@
             "locations": [
                 "src/emoji-picker/emoji-picker.tsx",
                 "src/glyph-picker/glyph-picker.tsx",
-                "src/text-editor/emoji.tsx"
+                "src/text-editor/glyph.tsx"
             ],
             "translation": "Emoji"
         },
@@ -7789,7 +7795,11 @@
         "dl7oalambhnv": {
             "source": "Icons",
             "context": "title",
-            "locations": ["src/glyph-picker/glyph-picker.tsx", "src/icon-picker/icon-picker.tsx"],
+            "locations": [
+                "src/glyph-picker/glyph-picker.tsx",
+                "src/icon-picker/icon-picker.tsx",
+                "src/text-editor/glyph.tsx"
+            ],
             "translation": "Symbole"
         },
         "dqx95w7y3d7": {

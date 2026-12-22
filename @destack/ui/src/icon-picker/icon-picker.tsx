@@ -8,6 +8,7 @@ import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, size, space } from "@destack/theme/tokens.stylex";
 import {
+    type Accessor,
     createContext,
     createMemo,
     type JSX,
@@ -45,6 +46,9 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+
+/** The prefix of a logo's name. */
+const LOGO_PREFIX = /^logo\//u;
 
 /** The icons in each row of a picker's grid by default. */
 const COLUMNS = 9;
@@ -409,7 +413,7 @@ function layOutIcons(
     locale: Localization,
 ): CollectionSection<CoreIconName | LogoName>[] {
     // find the icons whose name or words match the search
-    const found = Search.of(search).rank(all, (icon) => [icon.name, ...icon.tags]);
+    const found = rankIcons(all, search);
 
     // list a search's icons best match first, else group them by their first category
     if (search !== "") {
@@ -437,6 +441,44 @@ export function useIconPicker(): IconPickerState {
     }
 
     return picker;
+}
+
+/** Find the icons whose name or words match a search best, logos last, null until they load. */
+export function useIconSearch(
+    search: Accessor<string>,
+    limit: number,
+): Accessor<readonly (CoreIconName | LogoName)[] | null> {
+    // load the icons once
+    const { scheduler } = useEnvironment();
+    const icons = createMemo<readonly IconEntry[] | null>(
+        async () => await scheduler.task(loadIcons),
+        { loadingValue: null },
+    );
+
+    // rank them once loaded, the same list while it finds the same icons
+    return createMemo(
+        () => {
+            const all = icons();
+
+            return all === null
+                ? null
+                : rankIcons(all, search())
+                      .map((icon) => icon.name)
+                      .toSorted((one, other) => Number(isLogo(one)) - Number(isLogo(other)))
+                      .slice(0, limit);
+        },
+        { equals: (one, other) => one?.join() === other?.join() },
+    );
+}
+
+/** Report whether an icon is a brand's logo. */
+function isLogo(icon: CoreIconName | LogoName): boolean {
+    return LOGO_PREFIX.test(icon);
+}
+
+/** Rank the icons whose name or words match a search. */
+function rankIcons(all: readonly IconEntry[], search: string): IconEntry[] {
+    return Search.of(search).rank(all, (icon) => [icon.name, ...icon.tags]);
 }
 
 /** Load the icons with their categories and the words that find them. */

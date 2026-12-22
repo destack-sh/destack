@@ -73,14 +73,14 @@ export const objectMentionEmoji = defineScenario({
         {
             press: ":",
             target: { role: "textbox", name: "Comment" },
-            then: [{ count: { role: "listbox", name: "Emoji" }, is: 0 }],
+            then: [{ count: { role: "listbox", name: "Emoji and icons" }, is: 0 }],
         },
         ...["r", "o", "c", "k", "e", "t"].map((letter) => ({ press: letter })),
         {
             press: "Enter",
             then: [
                 { texts: { role: "textbox", name: "Comment" }, is: ["🚀"] },
-                { count: { role: "listbox", name: "Emoji" }, is: 0 },
+                { count: { role: "listbox", name: "Emoji and icons" }, is: 0 },
             ],
         },
 
@@ -90,7 +90,65 @@ export const objectMentionEmoji = defineScenario({
             press: ":",
             then: [
                 { texts: { role: "textbox", name: "Comment" }, is: ["🚀 🎉"] },
-                { count: { role: "listbox", name: "Emoji" }, is: 0 },
+                { count: { role: "listbox", name: "Emoji and icons" }, is: 0 },
+            ],
+        },
+    ],
+});
+
+/** Find emoji and icons by a colon and a word. */
+export const objectMentionGlyphs = defineScenario({
+    of: notes,
+    interaction: viewInteraction,
+    name: "glyphs",
+    parameters: {},
+    render: () => <FirstNote />,
+    when: [
+        {
+            call: "note.create",
+            as: "owner",
+            input: { title: "Offsite" },
+            then: [{ count: { role: "textbox", name: "Comment" }, is: 1 }],
+        },
+        { press: ":", target: { role: "textbox", name: "Comment" } },
+        ...["r", "o", "c", "k", "e", "t"].map((letter) => ({ press: letter })),
+    ],
+    then: [
+        { count: { role: "group", name: "Emoji" }, is: 1 },
+        { count: { role: "group", name: "Icons" }, is: 1 },
+    ],
+});
+
+/** Write an icon by its name into a comment, and send it. */
+export const objectMentionIcon = defineScenario({
+    of: notes,
+    interaction: viewInteraction,
+    name: "icon",
+    parameters: {},
+    render: () => <FirstNote />,
+    when: [
+        {
+            call: "note.create",
+            as: "owner",
+            input: { title: "Offsite" },
+            then: [{ count: { role: "textbox", name: "Comment" }, is: 1 }],
+        },
+        { press: "M", target: { role: "textbox", name: "Comment" } },
+        ..."eet :alarm".split("").map((key) => ({ press: key === " " ? "Space" : key })),
+        {
+            click: {
+                within: { role: "group", name: "Icons" },
+                role: "option",
+                name: "alarm clock",
+            },
+            then: [{ count: { role: "img", name: "alarm clock" }, is: 1 }],
+        },
+        ..."on Friday".split("").map((key) => ({ press: key === " " ? "Space" : key })),
+        {
+            press: "ControlOrMeta+Enter",
+            then: [
+                { texts: { role: "textbox", name: "Comment" }, is: [""] },
+                { count: { role: "img", name: "alarm clock" }, is: 1 },
             ],
         },
     ],
