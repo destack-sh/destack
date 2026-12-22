@@ -678,6 +678,7 @@
                 "@destack/desktop/src/machine.ts",
                 "@platform/distribution/src/main.ts",
                 "@destack/emoji/scripts/emoji.ts",
+                "@destack/icon/src/icon/common.ts",
                 "@destack/icon/src/icon/generate.ts",
                 "@destack/machine/src/cloudflare/worker.ts",
                 "@destack/machine/src/cloudflare/tail.ts",
