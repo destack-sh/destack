@@ -34,8 +34,8 @@ export class Place {
         return new Place(new Map(values));
     }
 
-    /** Create a place with the objects a part shows: a lone one current, several selected. */
-    static showing(references: readonly ObjectReference[]): Place {
+    /** Create a place with objects: a single one is current, several are selected. */
+    static objects(references: readonly ObjectReference[]): Place {
         return references.length === 1 ? Place.current(...references) : Place.selected(references);
     }
 
