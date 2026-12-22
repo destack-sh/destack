@@ -107,15 +107,15 @@ export const TrackedHistory = {
             return;
         }
 
-        // find the caller's latest revision (a create of a new object has no prior revision)
+        // find the caller's latest revision (a brand-new object created here has no prior revision)
         const table = revision.table;
         const caller = Subject.object(
             present(context.caller.subject, "the author of a tracked change"),
         );
         const actors = [...context.caller.actors];
         const isRevised =
-            context.method.kind !== "create" &&
-            (change.before !== undefined || context.transaction.changes.writes([table]) > 0);
+            change.before !== undefined ||
+            (context.method.kind !== "create" && context.transaction.changes.writes([table]) > 0);
         const latest = isRevised
             ? await TrackedHistory.latestRevision(context, options, { parent, caller })
             : undefined;
