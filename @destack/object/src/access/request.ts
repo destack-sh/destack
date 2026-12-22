@@ -12,7 +12,7 @@ import {
 } from "@destack/access";
 import type { SelectRecord, Table } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { argument, Message, plural, t } from "@destack/locale";
+import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
 import { Approval, approval, type ApprovalState } from "../approval/approval.ts";
@@ -21,7 +21,7 @@ import { field } from "../field/field.ts";
 import type { MethodCall } from "../method/call.ts";
 import type { ObjectReconciliation } from "../object/controller.ts";
 import { defineObject } from "../object/object.ts";
-import { nested } from "../trait/index.ts";
+import { nested, presentable } from "../trait/index.ts";
 import { grant } from "./grant.ts";
 
 /** How long approved permissions last: eight hours, a common longest privileged activation. */
@@ -39,35 +39,47 @@ export const grantRequest = defineObject(
         scope: [principal.space, principal.user],
         fields: {
             /** The principal asking. */
-            delegate: field.subject().open().immutable(),
+            delegate: field
+                .subject()
+                .open()
+                .immutable()
+                .labeled(t.context("label")`requested by`),
             /** The space of the delegate, which follows its requests. */
-            delegateSpace: field.subject().immutable().optional(),
+            delegateSpace: field.subject().immutable().optional().hidden(),
             /** The permissions asked for. */
-            permissions: field.json(schema.array(GrantPermission.schema).min(1)).immutable(),
+            permissions: field
+                .json(schema.array(GrantPermission.schema).min(1))
+                .immutable()
+                .labeled(t.context("label")`permissions`),
             /** Why the delegate asks. */
-            reason: field.json(Message).immutable(),
+            reason: field
+                .message()
+                .immutable()
+                .labeled(t.context("label")`reason`),
             /** The sign-in each approver needs. */
-            stepUp: field.json(StepUp.schema).immutable().optional(),
+            stepUp: field.json(StepUp.schema).immutable().optional().hidden(),
             /** Whether the request is open, approved, rejected or withdrawn. */
-            state: field.state({
-                initial: "open",
-                final: ["approved", "rejected", "withdrawn"],
-                transitions: {
-                    approve: {
-                        from: ["open"],
-                        to: "approved",
-                        permission: "advance",
-                        visibility: "package",
+            state: field
+                .state({
+                    initial: "open",
+                    final: ["approved", "rejected", "withdrawn"],
+                    transitions: {
+                        approve: {
+                            from: ["open"],
+                            to: "approved",
+                            permission: "advance",
+                            visibility: "package",
+                        },
+                        reject: {
+                            from: ["open"],
+                            to: "rejected",
+                            permission: "advance",
+                            visibility: "package",
+                        },
+                        withdraw: { from: ["open"], to: "withdrawn", permission: "withdraw" },
                     },
-                    reject: {
-                        from: ["open"],
-                        to: "rejected",
-                        permission: "advance",
-                        visibility: "package",
-                    },
-                    withdraw: { from: ["open"], to: "withdrawn", permission: "withdraw" },
-                },
-            }),
+                })
+                .labeled(t.context("label")`status`),
         },
         attachments: [approval.attach({ by: "approve" })],
         access: {
@@ -84,7 +96,10 @@ export const grantRequest = defineObject(
                 withdraw: union(relation("delegate"), through("scope", "manage")),
             },
         },
-        traits: [nested({ in: "any", add: "approve", optional: true })],
+        traits: [
+            presentable({ title: "reason" }),
+            nested({ in: "any", add: "approve", optional: true }),
+        ],
     },
     (method) => ({
         create: method.create({

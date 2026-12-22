@@ -587,7 +587,7 @@
         "1vak460upjtip": {
             "source": "status",
             "context": "label",
-            "locations": ["src/presence/availability.ts"],
+            "locations": ["src/access/request.ts", "src/presence/availability.ts"],
             "translation": "statut"
         },
         "1w93h9yvzifug": {
@@ -1065,6 +1065,12 @@
             "locations": ["src/trait/series.ts", "src/trait/tracked.ts"],
             "translation": "Lire la série"
         },
+        "2ngnvp50mr59t": {
+            "source": "permissions",
+            "context": "label",
+            "locations": ["src/access/request.ts"],
+            "translation": "autorisations"
+        },
         "2nt5uim6jm0pu": {
             "source": "Delete",
             "context": "action",
@@ -1185,6 +1191,12 @@
             "source": "It was deleted too long ago to restore.",
             "locations": ["src/error/error.ts"],
             "translation": "Il a été supprimé il y a trop longtemps pour être restauré."
+        },
+        "2w23srbg3vxom": {
+            "source": "requested by",
+            "context": "label",
+            "locations": ["src/access/request.ts"],
+            "translation": "demandé par"
         },
         "2xnst6zffxit": {
             "source": "Remove tag",
@@ -1461,6 +1473,12 @@
             ],
             "locations": ["src/presentation/value.ts"],
             "translation": ".input {$count :number} .match $count one {{toutes les semaines}} * {{toutes les {$count} semaines}}"
+        },
+        "3i2cqstda37w3": {
+            "source": "reason",
+            "context": "label",
+            "locations": ["src/access/request.ts"],
+            "translation": "motif"
         },
         "3i4cmj9tv38lm": {
             "source": [
