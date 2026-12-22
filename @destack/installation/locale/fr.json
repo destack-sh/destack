@@ -8,16 +8,16 @@
             "locations": ["src/object/revision.ts"],
             "translation": "installation"
         },
+        "148sekla62afk": {
+            "source": "Uninstall {$objects} from {$space}?",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Désinstaller {$objects} de {$space} ?"
+        },
         "14qqswnjag2cm": {
             "source": "Abort upload",
             "context": "action",
             "locations": ["src/object/bucket.ts"],
             "translation": "Annuler l'envoi"
-        },
-        "15qqavo9aj8ss": {
-            "source": "Uninstall {$objects} from this space?",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Désinstaller {$objects} de cet espace ?"
         },
         "166vj1833ibqt": {
             "source": "Push",
@@ -104,6 +104,11 @@
             "context": "action",
             "locations": ["src/object/bucket.ts", "src/object/installation.ts"],
             "translation": "Ouvrir"
+        },
+        "1orlhev4xwwhh": {
+            "source": "The data stays in case you install again.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Les données sont conservées en cas de réinstallation."
         },
         "1ppxm7xv0lirm": {
             "source": "List files",
@@ -273,11 +278,6 @@
             "locations": ["src/object/transfer.ts"],
             "translation": "Terminer"
         },
-        "2tfzd1z2usbxk": {
-            "source": "Uninstall {$objects} and delete its data?",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Désinstaller {$objects} et supprimer ses données ?"
-        },
         "2y7so7vemytqy": {
             "source": [
                 ".input {$count :number}",
@@ -316,6 +316,11 @@
             "locations": ["src/object/build.ts"],
             "translation": "Publier"
         },
+        "38x4ga2jez26a": {
+            "source": "Uninstall {$objects} from {$space} and delete its data?",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Désinstaller {$objects} de {$space} et supprimer ses données ?"
+        },
         "3ai3qoxih5wfe": {
             "source": [
                 ".input {$count :number}",
@@ -325,11 +330,6 @@
             ],
             "locations": ["src/object/bucket.ts"],
             "translation": ".input {$count :number} .match $count one {{bucket}} * {{buckets}}"
-        },
-        "3aywlaxr5omfa": {
-            "source": "Its data stays in this space.",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Ses données restent dans cet espace."
         },
         "3cu0h82nrh9gi": {
             "source": "Create upload",
@@ -362,6 +362,11 @@
             ],
             "locations": ["src/object/snapshot.ts"],
             "translation": ".input {$count :number} .match $count one {{instantané}} * {{instantanés}}"
+        },
+        "3o1mrcjrb7i0z": {
+            "source": "You cannot undo this.",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Cette action est irréversible."
         },
         "3ojt9y666xago": {
             "source": "Compile",
@@ -561,11 +566,6 @@
             ],
             "locations": ["src/object/socket.ts"],
             "translation": ".input {$count :number} .match $count one {{socket}} * {{sockets}}"
-        },
-        "ywzjuaipto09": {
-            "source": "Its data is deleted from this space. This cannot be undone.",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Ses données sont supprimées de cet espace. Cette action est irréversible."
         },
         "z3hbertax6mf": {
             "source": "The app cannot run. Open Apps to check it.",
