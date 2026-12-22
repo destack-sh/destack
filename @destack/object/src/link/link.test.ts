@@ -5,7 +5,7 @@ import { TaskGroup } from "@destack/environment";
 import { argument, plural, t } from "@destack/locale";
 import { JsonValue, schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { DeviceReplica } from "../device/index.ts";
 import {
     ActionInput,
@@ -558,7 +558,7 @@ test("derive mention and embed links from text across fields and views", async (
         subpage: await readKinds("page", subpage.id),
     };
 
-    // remove the remaining mention and embed: both derived links are deleted
+    // remove the remaining mention, and the embed by a splice, which a replacement cannot drop
     await client.page.replace({
         scope,
         id: roadmap.id,
@@ -566,17 +566,30 @@ test("derive mention and embed links from text across fields and views", async (
         text: [],
         run: "summary-2",
     });
-    await client.page.replace({
-        scope,
-        id: roadmap.id,
-        field: "body",
-        text: [],
-        run: "body-3",
+    const body = { scope, id: roadmap.id, field: "body" as const, text: [], run: "body-3" };
+    const refused = await refusal(client.page.replace(body));
+    await client.page.splice({
+        ...body,
+        find: [
+            {
+                node: {
+                    type: "embed",
+                    depth: 0,
+                    value: {
+                        object: subpageReference,
+                        layout: "card",
+                        width: null,
+                        align: "start",
+                    },
+                },
+            },
+        ],
     });
 
     expect({
         initial,
         afterPartial,
+        refused,
         afterCleared: {
             issue: await readKinds("issue", ticket.id),
             subpage: await readKinds("page", subpage.id),
@@ -591,6 +604,11 @@ test("derive mention and embed links from text across fields and views", async (
             issue: [`${roadmap.id}:mention`],
             subpage: [`${roadmap.id}:embed`],
         },
+        refused: [
+            "BAD_REQUEST",
+            "TEXT_EDIT_INVALID",
+            `text of 'body' is invalid: leaves out the embedded page '${subpage.id}', which only 'splice' removes`,
+        ],
         afterCleared: {
             issue: [],
             subpage: [],

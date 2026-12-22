@@ -346,6 +346,18 @@ export const Chunk = {
         };
         const current = joinChunks(await readChunks(call, parent));
 
+        // refuse to drop an embedded object, which a splice removes by its passage
+        const kept = new Set(embedded(text).map((object) => ObjectReference.key(object)));
+        const dropped = embedded(current.spans(textSchema(call.object, field))).find(
+            (object) => !kept.has(ObjectReference.key(object)),
+        );
+        if (dropped !== undefined) {
+            throw ObjectError.of(
+                "TEXT_EDIT_INVALID",
+                `text of '${field}' is invalid: leaves out the embedded ${dropped.type} '${dropped.id}', which only 'splice' removes`,
+            );
+        }
+
         return await revise(
             call,
             await writeSpans(call, call.id, field, text, current, run, false),
@@ -1046,6 +1058,16 @@ function retargetRun(run: TextRun, from: ObjectReference, to: ObjectReference): 
             : { ...value, object: { ...linked.target, id: to.id } };
 
     return [{ set: { run: run.run, offset: run.start }, node: { ...run.node, value: changed } }];
+}
+
+/** List the objects a text embeds. */
+function embedded(spans: readonly TextSpan[]): ObjectReference[] {
+    return spans.flatMap((span) => {
+        // read the object of an embed alone
+        const link = "node" in span ? linkTarget(span.node.type, span.node.value) : undefined;
+
+        return link?.kind === "embed" ? [link.target] : [];
+    });
 }
 
 /** Map a referencing text node to its link kind and the object it links to. */
