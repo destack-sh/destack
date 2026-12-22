@@ -1361,6 +1361,24 @@ test("batch inserts updates and deletes", async () => {
     });
 });
 
+test("commit more rows than one statement binds", async () => {
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create([task], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+
+    // insert a row more than PostgreSQL's 65,535 values fill, three values a row
+    const inserts = Array.from({ length: 21_846 }, (_, index) => ({
+        table: task,
+        before: null,
+        after: { id: `task-${index}`, scope: TEST_SCOPE, priority: index },
+    }));
+    await database.commit((transaction) => transaction.write(...inserts));
+
+    const counted = await database.values(sql`SELECT CAST(count(*) AS text) FROM ${task}`);
+    expect(counted).toEqual([["21846"]]);
+});
+
 test("read committed rows once", async () => {
     const { database, simulation } = await open();
 

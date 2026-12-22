@@ -9,8 +9,8 @@ import type { DriverValue } from "../table/column.ts";
 import type { SqliteConnectionClient, SqliteQueryClient, SqliteTurn } from "../sqlite/client.ts";
 import { TRANSACTION_SETTING } from "../log/schema.ts";
 
-/** PostgreSQL's limits: 65,535 values its wire protocol counts in 16 bits, 1,664 target columns. */
-const POSTGRES_LIMITS: SqlLimits = { variables: 65_535, columns: 1_664 };
+/** PostgreSQL's limits: 65,533 values, the most Postgres.js binds, and 1,664 target columns. */
+const POSTGRES_LIMITS: SqlLimits = { variables: 65_533, columns: 1_664 };
 
 /** The wait of a PostgreSQL statement, which may wait on the world's later work through a lock. */
 const UNORDERED: WaitOptions = { isOrdered: false };
