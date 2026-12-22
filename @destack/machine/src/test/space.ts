@@ -1339,9 +1339,15 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const start = async (
             changes: Pick<
                 TestSpaceOptions,
-                "roles" | "isEnforcingEntitlements" | "runtimes" | "builtins"
+                "roles" | "isEnforcingEntitlements" | "runtimes" | "servers" | "builtins"
             >,
         ): Promise<Machine> => {
+            // run the changed servers in place of the earlier ones
+            for (const server of changes.servers ?? []) {
+                const at = world.servers.findIndex((each) => each.package.id === server.package.id);
+                world.servers.splice(at, 1, server);
+            }
+
             // ship the empty Home beside the builtins: the bootstrap packages and the servers' builds as changed
             const changed = { ...options, ...changes };
             const servers = await TestSpace.#ship(builds, [
@@ -2030,7 +2036,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     async restart(
         changes: Pick<
             TestSpaceOptions,
-            "roles" | "isEnforcingEntitlements" | "runtimes" | "builtins"
+            "roles" | "isEnforcingEntitlements" | "runtimes" | "servers" | "builtins"
         >,
     ): Promise<TestSpace> {
         await this.stop();

@@ -1,0 +1,158 @@
+import { space } from "@destack/account/object";
+import { sql, TABLE } from "@destack/db";
+import { argument, plural, t } from "@destack/locale";
+import { defineObject, definePackage, field } from "@destack/object";
+import { implementPackage } from "@destack/object/server";
+import { testBuild, testIdentity } from "@destack/object/test";
+import { PackageVersion } from "@destack/package";
+import { schema } from "@destack/schema";
+import { expect, test } from "@destack/test";
+import { testHost } from "@destack/test/host";
+import { TestSpace } from "../test/index.ts";
+
+/** The release of the board a space starts with. */
+const BOARD = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000e3",
+    name: "@example/board",
+    version: "2026.9.0",
+});
+
+/** The release that colors its cards. */
+const LATER_BOARD = PackageVersion.parse({ ...BOARD, version: "2026.10.0" });
+
+/** What each release of a card declares. */
+const CARD = {
+    name: "card",
+    plural: "cards",
+    title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+    scope: space,
+    access: { permissions: ["read", "write"] },
+} as const;
+
+/** A card with a note. */
+const card = defineObject(
+    {
+        ...CARD,
+        fields: { title: field.string(schema.string().min(1)), note: field.string() },
+    },
+    (method) => ({ create: method.create({ permission: "write" }), get: method.get() }),
+    { package: BOARD },
+);
+
+/** A card with a color in place of the note. */
+const coloredCard = defineObject(
+    {
+        ...CARD,
+        fields: {
+            title: field.string(schema.string().min(1)),
+            color: field.string().default("gray"),
+        },
+    },
+    (method) => ({ create: method.create({ permission: "write" }), get: method.get() }),
+    { package: LATER_BOARD },
+);
+
+/** A card whose note became a number without a conversion. */
+const numberedCard = defineObject(
+    { ...CARD, fields: { title: field.string(), note: field.integer() } },
+    (method) => ({ get: method.get() }),
+    { package: LATER_BOARD },
+);
+
+/** The first release. */
+const boardPackage = definePackage({ ...testIdentity, objects: [card] }, { package: BOARD });
+
+/** Open a space with a card of the first release. */
+async function openBoard() {
+    const build = await testBuild(boardPackage, testHost().crypto);
+    const server = implementPackage(boardPackage, { objects: [card] });
+    const fixture = await TestSpace.open({ servers: [server], builtins: [build] });
+    await fixture.serve();
+    await fixture.install(build);
+    const { id } = await fixture
+        .person(fixture.owner)
+        .client(boardPackage)
+        .card.create({ spaceId: fixture.id, title: "Launch", note: "In May" });
+
+    return { fixture, build, server, id };
+}
+
+/** Read the stored cards with every column the table has. */
+async function readCards(fixture: TestSpace) {
+    const { sqlName } = card.table[TABLE];
+
+    return await fixture.database.all(sql`SELECT * FROM ${sql.relation(sqlName)}`);
+}
+
+test("change a space's tables before a new release reads them", async () => {
+    // start the later release, whose job reads the colors at once
+    const { fixture, id } = await openBoard();
+    await using _ = fixture;
+    const colors = new Set<string>();
+    const laterPackage = definePackage(
+        { ...testIdentity, objects: [coloredCard] },
+        { package: LATER_BOARD },
+    );
+    const controlled = coloredCard.implement({
+        controllers: [
+            {
+                name: "paint",
+                reads: [{ table: coloredCard.table, fields: ["color"], on: { id: "id" } }],
+                reconcile: async ({ rows }) => {
+                    rows.forEach(({ color }) => colors.add(color));
+                },
+            },
+        ],
+    });
+    await fixture.restart({
+        servers: [implementPackage(laterPackage, { objects: [controlled] })],
+        builtins: [await testBuild(laterPackage, testHost().crypto)],
+    });
+
+    // read the card with its color, its note kept in the table
+    const { title, color } = await fixture
+        .person(fixture.owner)
+        .client(laterPackage)
+        .card.get({ scope: fixture.id, id });
+    const notes = (await readCards(fixture)).map((row) => row["note"]);
+    expect({ title, color, colors: [...colors], notes }).toEqual({
+        title: "Launch",
+        color: "gray",
+        colors: ["gray"],
+        notes: ["In May"],
+    });
+});
+
+test("keep the tables when a new release cannot change them", async () => {
+    // refuse the release that turns notes into numbers
+    const { fixture, build, server, id } = await openBoard();
+    await using _ = fixture;
+    const laterPackage = definePackage(
+        { ...testIdentity, objects: [numberedCard] },
+        { package: LATER_BOARD },
+    );
+    const refused = await TestSpace.refusals(
+        fixture.restart({
+            servers: [implementPackage(laterPackage, { objects: [numberedCard] })],
+            builtins: [await testBuild(laterPackage, testHost().crypto)],
+        }),
+    );
+
+    // start the first release again with the card
+    await fixture.restart({ servers: [server], builtins: [build] });
+    const { title, note } = await fixture
+        .person(fixture.owner)
+        .client(boardPackage)
+        .card.get({ scope: fixture.id, id });
+    expect({ refused, title, note }).toEqual({
+        refused: [
+            [
+                "SERVICE_UNAVAILABLE",
+                "SERVER_UNAVAILABLE",
+                `space '${fixture.id}' is unavailable: cannot start: cannot reach the desired state: table/example__board__card/column/note: declare a conversion for 2026.10.0`,
+            ],
+        ],
+        title: "Launch",
+        note: "In May",
+    });
+});

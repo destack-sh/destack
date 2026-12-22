@@ -22,7 +22,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import * as registryObject from "@destack/registry/object";
 import { findOwnerHome } from "../machine/registry.ts";
 import type * as packageRuntime from "@destack/package/runtime";
-import { and, eq, isNotNull, TABLE } from "@destack/db";
+import { and, DatabaseState, eq, isNotNull, TABLE } from "@destack/db";
 import { Failure } from "@destack/error";
 import { SpaceStore } from "./store.ts";
 import { SpaceNetwork } from "./network.ts";
@@ -76,10 +76,12 @@ import {
     type ControllerSet,
     type Cursor,
     type DatabaseConnection,
+    DatabaseHandle,
     type Reconciliation,
     type Snapshot,
 } from "@destack/db/database";
-import { BOOTSTRAP_PACKAGES } from "@destack/installation/declare";
+import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare";
+import { KNOWN_TYPES } from "@destack/installation/stack";
 import { DeclarationReference } from "@destack/package/declare";
 import { Setting } from "@destack/setting";
 import { SettingValue } from "@destack/setting/object";
@@ -458,8 +460,13 @@ export class SpacePartition {
                     [this.id],
                 );
 
-                // start serving a primary's applied installations, following the forge's references on a building machine
+                // change a primary's tables before the code of a new release reads them
                 const role = await this.role();
+                if (role === "primary") {
+                    await this.#migrate();
+                }
+
+                // start serving a primary's applied installations, following the forge's references on a building machine
                 const { installed, unavailable, rows, failed } =
                     role === "primary"
                         ? await this.installed("machine")
@@ -527,6 +534,79 @@ export class SpacePartition {
                 return start;
             },
         );
+    }
+
+    /** Change the main database's tables to those of the machine's new releases. */
+    async #migrate(): Promise<void> {
+        // read the main database, none before the space's instantiation
+        const { database, volume } = this;
+        const snapshot = database.snapshot();
+        const main = await Database.mainMaybe(snapshot, this.id);
+        if (main === undefined) {
+            return;
+        }
+
+        // read the deployed revisions with their builds
+        const rows = await Installation.read(snapshot, this.id);
+        const revisions = await snapshot.read(installationRevision.table).findMany({
+            where: {
+                scope: this.id,
+                id: { in: rows.flatMap(({ current }) => (current === null ? [] : [current.id])) },
+            },
+        });
+        const builds = await snapshot.read(build.table).findMany({
+            where: { scope: this.id, id: { in: revisions.map((each) => each.build.id) } },
+        });
+
+        // find the images the machine runs in place of the deployed ones
+        const changed = rows.flatMap((row) => {
+            // skip an installation not deployed yet
+            const revision = revisions.find((each) => each.id === row.current?.id);
+            const built = builds.find((each) => each.id === revision?.build.id);
+            if (revision === undefined || built === undefined) {
+                return [];
+            }
+            const deployed = Build.image(built);
+            const image = new InstallationTarget(row, this).image(deployed);
+
+            return image === undefined || image === deployed ? [] : [{ revision, image }];
+        });
+        if (changed.length === 0) {
+            return;
+        }
+
+        // take the new tables in place of the deployed releases' tables
+        const options = { space: this, blobs: volume.blobs, known: KNOWN_TYPES };
+        const described = await Promise.all(
+            changed.map(({ image }) => InstallationTarget.describe(image, options)),
+        );
+        const added = described.flatMap(({ states }) => states[MAIN_DATABASE] ?? []);
+        const replaced = changed.flatMap(({ revision }) => revision.states[MAIN_DATABASE] ?? []);
+        const applied = ResourceState.applied(await Database.states(snapshot, main));
+        const active = [...applied.filter((each) => !replaced.includes(each)), ...added];
+
+        // keep the columns and tables a new release leaves out, as its deploy does
+        const read = (digests: readonly Digest[]) =>
+            Promise.all(
+                [...new Set(digests)].map(async (digest) => {
+                    const { tables } = await volume.blobs.readJson(digest, DatabaseState);
+
+                    return tables[database.dialect];
+                }),
+            );
+        const states = await read(active);
+        const retained = DatabaseHandle.retain(states, await read(replaced));
+        const plan = await DatabaseHandle.plan(database, [...states, retained], main.id);
+
+        // refuse to delete data, which a person approves at a deploy
+        const lossy = plan.steps.find((step) => step.risk === "destructive");
+        if (lossy !== undefined) {
+            throw MachineError.of(
+                "RELEASE_INVALID",
+                `release is invalid: its change of '${lossy.target}' deletes data: ${lossy.detail}`,
+            );
+        }
+        await database.apply(plan, main.id, this.id);
     }
 
     /** Serve one start of the space's workload: its store, installations, gateway and meters. */
