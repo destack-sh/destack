@@ -986,9 +986,12 @@ export class LocalUniverse {
         await this.#phase("wipe", async () => {
             // erase the local machine and drop both databases
             const { environment } = this;
+            const { directory } = this.home;
+            const { origin } = this.deployment.universe;
+            const store = Computer.keychainStore(directory, origin, environment);
             await Computer.erase(
-                this.home.directory,
-                (service) => new BunKeychain(service, environment.files, { kind: "system" }),
+                directory,
+                (service) => new BunKeychain(service, environment.files, store),
                 environment,
             );
             await this.#administer(async (pool) => {
