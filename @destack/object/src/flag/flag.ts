@@ -47,6 +47,9 @@ const MENTION_WORD = /(?<![\p{L}\p{N}_@])@([\p{L}\p{N}_-]+)/gu;
 /** The blocks whose text reads as written, with no mentions in it. */
 const LITERAL_BLOCKS: ReadonlySet<string> = new Set(["codeBlock", "mathBlock"]);
 
+/** The operators comparing with a lower or higher value. */
+const ORDERED: ReadonlySet<string> = new Set(["lt", "lte", "gt", "gte"]);
+
 /** The shape of a named value, such as `@me` or `@friday`. */
 const NAMED_VALUE = /^@[a-z]+$/u;
 
@@ -93,6 +96,8 @@ export interface FlagContext {
     readonly word: (subject: Subject, type: FlagObjects) => string;
     /** Send the file at a path as the value its flag's field stores. */
     readonly send: (path: string, flag: Flag) => Promise<JsonValue>;
+    /** Write a flag's name as the caller does, such as `--due` or `due`. */
+    readonly option: (flag: Flag) => string;
     /** The language labels and choice titles render in. */
     readonly localization: Localization;
 }
@@ -119,6 +124,8 @@ export class Flag {
     readonly name: string;
     /** The path of the input property it sets, nested for a struct's member. */
     readonly path: readonly string[];
+    /** The path of its value in an object as people read it, such as `tags` for `taggings`. */
+    readonly key: readonly string[];
     /** What it takes. */
     readonly type: FlagType;
     /** Its field's or input's label, absent for none. */
@@ -130,11 +137,13 @@ export class Flag {
 
     /** Create a flag. */
     constructor(
-        definition: Pick<Flag, "name" | "path" | "type" | "label" | "isNullable" | "isRequired">,
+        definition: Pick<Flag, "name" | "path" | "type" | "label" | "isNullable" | "isRequired"> &
+            Partial<Pick<Flag, "key">>,
     ) {
         // copy the definition
         this.name = definition.name;
         this.path = definition.path;
+        this.key = definition.key ?? definition.path;
         this.type = definition.type;
         this.label = definition.label;
         this.isNullable = definition.isNullable;
@@ -146,6 +155,7 @@ export class Flag {
         return new Flag({
             name: `property ${name}`,
             path: path.split("."),
+            key: ["properties", name],
             type: field.valueType,
             label: field.label,
             isNullable: true,
@@ -153,16 +163,43 @@ export class Flag {
         });
     }
 
-    /** Read a flag's text as its value. */
-    async parse(text: string, context: FlagContext): Promise<JsonValue> {
-        const { type } = this;
+    /** Copy the flag with some of its definition changed. */
+    with(changes: Partial<Pick<Flag, "name" | "path" | "key">>): Flag {
+        const { name, path, key, type, label, isNullable, isRequired } = this;
 
-        // read null, which clears the value
-        if (text === "null") {
-            return this.#null();
+        return new Flag({ name, path, key, type, label, isNullable, isRequired, ...changes });
+    }
+
+    /** Read a flag's text as its value, `null` clearing it. */
+    async parse(text: string, context: FlagContext): Promise<JsonValue> {
+        return text === "null" ? this.#null(context) : await this.#word(text, context);
+    }
+
+    /** Read a JSON value, with each word in it as its flag's text. */
+    async read(value: JsonValue, context: FlagContext): Promise<JsonValue> {
+        // read each word of a list of objects, where a title may have a comma
+        const { type } = this;
+        if (type.kind === "object" && type.isSeveral === true) {
+            return await Promise.all(
+                [value]
+                    .flat()
+                    .map(async (each) =>
+                        typeof each === "string" ? await context.find(each, type) : each,
+                    ),
+            );
         }
+
+        // keep plain text and exact values as given
+        const isPlain = type.kind === "text" && type.form === "plain";
+
+        return typeof value === "string" && !isPlain ? await this.#word(value, context) : value;
+    }
+
+    /** Read a word as the flag's value. */
+    async #word(text: string, context: FlagContext): Promise<JsonValue> {
         // read a person, the signed-in one for @me
-        else if (type.kind === "person") {
+        const { type } = this;
+        if (type.kind === "person") {
             return text === "@me"
                 ? principal.user.reference(Scope.universe.id, this.#me(context))
                 : await context.find(text, type);
@@ -258,7 +295,7 @@ export class Flag {
     }
 
     /** Read how the flag reads in help: its line, and the value it takes. */
-    usage(localization: Localization): FlagUsage {
+    usage(localization: Localization, form: "words" | "json" = "words"): FlagUsage {
         // read the title, and whether null clears the value
         const { type } = this;
         const title = this.#title(localization);
@@ -276,7 +313,9 @@ export class Flag {
                 argument: `${values}${nullable}`,
             };
         } else if (type.kind === "object" && type.isSeveral === true) {
-            return { description: `${title}, separated by commas`, argument: "title|id,title|id" };
+            return form === "json"
+                ? { description: `${title}, a list`, argument: "title|id" }
+                : { description: `${title}, separated by commas`, argument: "title|id,title|id" };
         } else if (type.kind === "object" || (type.kind === "text" && type.form === "identifier")) {
             return { description: title, argument: `key|id${nullable}` };
         }
@@ -334,11 +373,11 @@ export class Flag {
     }
 
     /** Read null, refusing it for a flag that takes none. */
-    #null(): null {
+    #null(context: FlagContext): null {
         if (!this.isNullable) {
             throw ObjectError.of(
                 "FLAG_INVALID",
-                `option '--${this.name}' is invalid: takes no null`,
+                `option '${context.option(this)}' is invalid: takes no null`,
             );
         }
 
@@ -350,7 +389,7 @@ export class Flag {
         if (context.me === undefined) {
             throw ObjectError.of(
                 "FLAG_INVALID",
-                `option '--${this.name}' is invalid: @me needs a signed-in person`,
+                `option '${context.option(this)}' is invalid: @me needs a signed-in person`,
             );
         }
 
@@ -372,7 +411,7 @@ export class Flag {
                 const titles = choiceTitles(type.choices, context.localization);
                 throw ObjectError.of(
                     "FLAG_INVALID",
-                    `option '--${this.name}' is invalid: takes '${titles.join("', '")}'`,
+                    `option '${context.option(this)}' is invalid: takes '${titles.join("', '")}'`,
                 );
             }
 
@@ -384,7 +423,7 @@ export class Flag {
             if (Number.isNaN(number)) {
                 throw ObjectError.of(
                     "FLAG_INVALID",
-                    `option '--${this.name}' is invalid: takes a number`,
+                    `option '${context.option(this)}' is invalid: takes a number`,
                 );
             }
 
@@ -393,7 +432,7 @@ export class Flag {
             if (text !== "true" && text !== "false") {
                 throw ObjectError.of(
                     "FLAG_INVALID",
-                    `option '--${this.name}' is invalid: takes true or false`,
+                    `option '${context.option(this)}' is invalid: takes true or false`,
                 );
             }
 
@@ -405,7 +444,7 @@ export class Flag {
         if (NAMED_VALUE.test(text) && named === undefined) {
             throw ObjectError.of(
                 "FLAG_INVALID",
-                `option '--${this.name}' value '${text}' is invalid: unknown`,
+                `option '${context.option(this)}' value '${text}' is invalid: unknown`,
             );
         }
 
@@ -494,11 +533,24 @@ export class FlagSet {
         inputs: readonly ActionInput[],
         requirement: FlagRequirement,
     ): FlagSet {
-        return new FlagSet(
-            type,
-            inputs.flatMap((input) => flagsOf(input, [input.name], input.presence === "required")),
-            requirement,
+        // read an attachment by the type it points to, as objects are written
+        const attached = new Map(
+            type.attachedReferences.map(({ attachment, target }) => [
+                attachment.object.plural,
+                target,
+            ]),
         );
+        const flags = inputs
+            .flatMap((input) => flagsOf(input, [input.name], input.presence === "required"))
+            .map((flag) => {
+                const target = attached.get(flag.path.join("."));
+
+                return target === undefined
+                    ? flag
+                    : flag.with({ name: target.name, key: [target.plural] });
+            });
+
+        return new FlagSet(type, flags, requirement);
     }
 
     /** Read a method's flags, leaving out its route and the fields people do not set. */
@@ -508,11 +560,14 @@ export class FlagSet {
         if (declared.kind === "replace") {
             return FlagSet.of(type, textInputs(type), "text");
         }
-        // take a splice's passage and texts
+        // take a splice's passage, as the text that allows most reads it, and texts
         else if (declared.kind === "splice") {
-            const find = ActionInput.of("find", schema.string().min(1).exactOptional());
+            const texts = textInputs(type);
+            const nodes = ({ name }: ActionInput) => type.fields[name]?.textSchema?.nodes.size ?? 0;
+            const [widest] = texts.toSorted((one, other) => nodes(other) - nodes(one));
+            const find = present(widest, "a text of a type that splices").as("find");
 
-            return FlagSet.of(type, [find, ...textInputs(type)], "text");
+            return FlagSet.of(type, [find, ...texts], "text");
         }
 
         // take the inputs of fields people see, a creation's parent, the required ones, and the others
@@ -538,11 +593,16 @@ export class FlagSet {
         return FlagSet.of(type, [...inputs, ...texts], "each");
     }
 
-    /** Read a list's flags, one per scalar field people see. */
+    /** Read a list's flags, one per scalar field people see and per attached type, such as tags. */
     static filter(type: ObjectType, relations: RelationGraph): FlagSet {
+        // take each field people see, and each reference, such as the canvas of a shape
         const shown = visibleFields(type);
         const inputs = Object.entries(type.fields)
-            .filter(([name, field]) => shown.has(name) && field.textSchema === undefined)
+            .filter(([name, { textSchema, isHidden, target }]) => {
+                const isReference = target !== undefined && !isHidden;
+
+                return textSchema === undefined && (shown.has(name) || isReference);
+            })
             .map(([name, field]) =>
                 field
                     .actionInput(
@@ -553,7 +613,31 @@ export class FlagSet {
                     .as(name),
             );
 
-        return FlagSet.of(type, inputs, "each");
+        // take each attached type
+        const attached = type
+            .filters({}, relations)
+            .flatMap(({ input }) =>
+                type.attachedReferences.some(
+                    ({ attachment }) => attachment.object.plural === input.name,
+                )
+                    ? [input]
+                    : [],
+            );
+
+        return FlagSet.of(type, [...inputs, ...attached], "each");
+    }
+
+    /** Add a flag for each property people added to the type, under its name. */
+    adding(properties: Readonly<Record<string, Field>>, localization: Localization): FlagSet {
+        // read each by its path in queries
+        const added = Object.entries(properties).map(([path, field]) => {
+            // name it as people did
+            const label = present(field.label, "a property's name");
+
+            return Flag.property(path, localization.render(label), field);
+        });
+
+        return new FlagSet(this.type, [...this.flags, ...added], this.requirement);
     }
 
     /** Read the given flags' texts as the call's input, refusing a missing required one. */
@@ -574,6 +658,53 @@ export class FlagSet {
         return input;
     }
 
+    /** Read a call's JSON input, with each word in it as its flag's text. */
+    async read(input: JsonObject, context: FlagContext): Promise<JsonObject> {
+        let read = input;
+        for (const flag of this.flags) {
+            // move each given value from where people read it to its input
+            const given = valueAt(input, flag.key);
+            if (given !== undefined) {
+                const value = given === null ? null : await flag.read(given, context);
+                read = assign(omit(read, flag.key), flag.path, value);
+            }
+        }
+
+        return read;
+    }
+
+    /**
+     * Read a list's JSON filter as its conditions, with each word in it as its flag's text.
+     *
+     * A value matches itself, a list any of its values, and an object of operators each of them.
+     */
+    async where(input: JsonObject, context: FlagContext): Promise<JsonCondition[]> {
+        // read each flag's value, and keep the rest as a condition
+        let rest = input;
+        const conditions: JsonCondition[] = [];
+        for (const flag of this.flags) {
+            const given = valueAt(input, flag.key);
+            if (given === undefined) {
+                continue;
+            }
+            rest = omit(rest, flag.key);
+
+            // compare by each operator, else match any of the values
+            const operators = objectOf(given);
+            if (operators === undefined) {
+                conditions.push(await this.#any(flag, given, context));
+            } else {
+                for (const [operator, value = null] of Object.entries(operators)) {
+                    conditions.push(await this.#compare(flag, operator, value, context));
+                }
+            }
+        }
+
+        return Object.keys(rest).length === 0
+            ? conditions
+            : [...conditions, Condition.json(Condition.schema.parse(rest))];
+    }
+
     /** Write a call's input as the flags' words, each flag of a given value once. */
     format(values: JsonObject, context: Pick<FlagContext, "me" | "timeZone" | "word">): string[] {
         return this.flags.flatMap((flag) => {
@@ -592,9 +723,7 @@ export class FlagSet {
     /** Refuse an input that lacks a required one, naming the flag that gives it. */
     require(input: JsonObject): void {
         // require one text flag
-        const texts = this.flags.filter(
-            ({ type }) => type.kind === "text" && type.form === "spans",
-        );
+        const texts = this.flags.filter(({ path }) => this.#isText(nth(path, 0)));
         if (
             this.requirement === "text" &&
             !texts.some(({ path }) => input[nth(path, 0)] !== undefined)
@@ -633,7 +762,7 @@ export class FlagSet {
                 texts.map(async (text) =>
                     context.names === "variable" && NAMED_VALUE.test(text)
                         ? variableCondition(flag, text.slice(1), context)
-                        : conditionOf(flag, await this.#value(flag, text, context)),
+                        : this.#match(flag, await this.#value(flag, text, context)),
                 ),
             );
             const [only] = read;
@@ -709,6 +838,114 @@ export class FlagSet {
                           : literalOf(valueType, path, literal, context);
                   },
               };
+    }
+
+    /**
+     * Read a method's input as the calls that write it, each a method and its input.
+     *
+     * Each text takes a call of its own with a run, after the call that writes the other fields.
+     */
+    calls(
+        method: string,
+        input: JsonObject,
+        run: () => string,
+    ): { readonly method: string; readonly input: JsonObject }[] {
+        // keep the call of a method that writes no text by itself
+        const { kind } = this.type.method(method);
+        const texts = Object.entries(input).filter(([name]) => this.#isText(name));
+        const isWriting = kind === "replace" || kind === "splice" || kind === "update";
+        if (!isWriting || texts.length === 0) {
+            return [{ method, input }];
+        }
+
+        // write each text by the type's replace, a splice by itself with its passage
+        const rest = Object.fromEntries(
+            Object.entries(input).filter(([name]) => !this.#isText(name)),
+        );
+        const { methods } = this.type;
+        const replace = Object.keys(methods).find((name) => methods[name]?.kind === "replace");
+        const writer = kind === "update" ? present(replace, "the replace method") : method;
+        const shared = kind === "update" ? {} : rest;
+        const written = texts.map(([field, text]) => ({
+            method: writer,
+            input: { ...shared, field, text, run: run() },
+        }));
+
+        // write an update's other fields first
+        const isUpdating = kind === "update" && Object.keys(rest).length > 0;
+
+        return isUpdating ? [{ method, input: rest }, ...written] : written;
+    }
+
+    /** Match a flag's field with any of some values, each word read as the flag's text. */
+    async #any(flag: Flag, given: JsonValue, context: FlagContext): Promise<JsonCondition> {
+        // read each value, a list of objects taking one
+        const values: readonly JsonValue[] = [given].flat();
+        const matches = await Promise.all(
+            values.map(async (value) => {
+                const read = value === null ? null : await flag.read(value, context);
+                const objects: readonly JsonValue[] = [read].flat();
+
+                return this.#match(flag, objects[0] ?? null);
+            }),
+        );
+        const [only] = matches;
+
+        return matches.length === 1 && only !== undefined ? only : { OR: matches };
+    }
+
+    /** Compare a flag's field by an operator, where an object without a value differs from any. */
+    async #compare(
+        flag: Flag,
+        operator: string,
+        value: JsonValue,
+        context: FlagContext,
+    ): Promise<JsonCondition> {
+        // match a value or none
+        if (operator === "eq" || operator === "in") {
+            return await this.#any(flag, value, context);
+        } else if (operator === "isNull") {
+            return this.#match(flag, null);
+        }
+        // match any other value, or none
+        else if (operator === "ne" || operator === "notIn") {
+            const matched = await this.#any(flag, value, context);
+
+            return { OR: [{ NOT: matched }, this.#match(flag, null)] };
+        } else if (operator === "isNotNull") {
+            return { NOT: this.#match(flag, null) };
+        }
+
+        // compare with an ordered value's word, and keep any other operator as given
+        const isOrdered = ORDERED.has(operator);
+        const operand = isOrdered ? await flag.read(value, context) : value;
+
+        return Condition.json(
+            Condition.schema.parse({ [flag.path.join(".")]: { [operator]: operand } }),
+        );
+    }
+
+    /** Match a flag's field with a value, an attached object through its reference. */
+    #match(flag: Flag, value: JsonValue): JsonCondition {
+        // find the attachment it matches through
+        const field = flag.path.join(".");
+        const attached = this.type.attachedReferences.find(
+            ({ attachment }) => attachment.object.plural === field,
+        );
+
+        // match an object without any attached one for null
+        if (attached !== undefined && value === null) {
+            return { NOT: { [field]: true } };
+        }
+
+        return attached === undefined
+            ? conditionOf(flag, value)
+            : { [field]: conditionOf(flag.with({ path: [attached.field] }), value) };
+    }
+
+    /** Report whether an input is one of the type's text fields. */
+    #isText(name: string): boolean {
+        return this.type.fields[name]?.textSchema !== undefined;
     }
 
     /** Leave out the flags of some inputs, such as those a command sets. */
@@ -928,7 +1165,7 @@ function variableCondition(flag: Flag, name: string, context: FlagContext): Json
     if (found === undefined) {
         throw ObjectError.of(
             "FLAG_INVALID",
-            `option '--${flag.name}' value '@${name}' is invalid: unknown`,
+            `option '${context.option(flag)}' value '@${name}' is invalid: unknown`,
         );
     }
 
@@ -1026,6 +1263,20 @@ function valueAt(input: JsonObject, path: readonly string[]): JsonValue | undefi
     }
 
     return value;
+}
+
+/** Leave out the value at a path of an input. */
+function omit(input: JsonObject, path: readonly string[]): JsonObject {
+    // leave out a top-level field, else one of the object at the head
+    const head = nth(path, 0);
+    const inner = objectOf(input[head]);
+    if (path.length > 1 && inner !== undefined) {
+        const left = omit(inner, path.slice(1));
+
+        return Object.keys(left).length === 0 ? omit(input, [head]) : { ...input, [head]: left };
+    }
+
+    return Object.fromEntries(Object.entries(input).filter(([name]) => name !== head));
 }
 
 /** Set a value at a path of an input, leaving the fields beside it. */

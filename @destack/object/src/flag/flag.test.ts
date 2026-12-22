@@ -53,6 +53,10 @@ const errand = defineObject(
         title: t`${plural(argument("count"), { one: "errand", other: "errands" })}`,
         scope: [principal.space],
         fields: { title: field.string() },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+            reserved: ["read", "write"],
+        },
         attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
     },
     (method) => ({ create: method.create() }),
@@ -166,6 +170,7 @@ function day(month: number, date: number): number {
 function contextOf(options: Partial<FlagContext> = {}): FlagContext {
     return {
         names: "value",
+        option: ({ name }) => `--${name}`,
         me: "user-1",
         now: NOW,
         timeZone: "UTC",
@@ -326,6 +331,65 @@ test("take text flags as Markdown", async () => {
         ["find", "body", "summary"],
         ["BAD_REQUEST", "FLAG_REQUIRED", "one of '--body', '--summary' is required"],
         undefined,
+    ]);
+});
+
+test("read the words of a JSON input", async () => {
+    // schedule a visit with a value of each kind that takes a word
+    const visit = defineObject(
+        {
+            name: "visit",
+            plural: "visits",
+            title: t`${plural(argument("count"), { one: "visit", other: "visits" })}`,
+            scope: space,
+            fields: {
+                title: field.string(),
+                rank: field.integer({ 0: { title: t`No rank` }, 1: { title: t`Urgent` } }),
+                at: field.time().optional(),
+                guest: field.reference(principal.user).optional(),
+                note: field.text(),
+            },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+    );
+    const flags = FlagSet.method(visit, "create");
+    const words = {
+        title: "@today",
+        rank: "Urgent",
+        at: "@today",
+        guest: "@ben",
+        note: "Bring *tea*\n\nand cake",
+    };
+    const values = {
+        title: "@today",
+        rank: 1,
+        at: day(10, 6),
+        guest: BEN,
+        note: [{ text: "Bring " }, { text: "tea" }, { text: "\n" }, { text: "and cake" }],
+    };
+
+    // read words, and keep exact values and null as given
+    expect([
+        await flags.read(words, contextOf()),
+        await flags.read({ ...values, at: null }, contextOf()),
+    ]).toEqual([values, { ...values, at: null }]);
+
+    // write an update's text by itself, after its other fields
+    expect([
+        flags.calls("update", { rank: 1, note: values.note }, () => "run-1"),
+        flags.calls("update", { note: values.note }, () => "run-1"),
+        flags.calls("create", values, () => "run-1"),
+    ]).toEqual([
+        [
+            { method: "update", input: { rank: 1 } },
+            { method: "replace", input: { field: "note", text: values.note, run: "run-1" } },
+        ],
+        [{ method: "replace", input: { field: "note", text: values.note, run: "run-1" } }],
+        [{ method: "create", input: values }],
     ]);
 });
 
@@ -702,6 +766,37 @@ test("take the tags of a creation separated by commas", async () => {
         usage: ["tag", "Tags, separated by commas", "title|id,title|id"],
         input: { title: "Shop", taggings: [home, urgent] },
         words: ["--tag", "tag-home,tag-urgent"],
+    });
+});
+
+test("read a JSON filter with the words objects read in", async () => {
+    const home = tag.reference("space-1", "tag-home");
+    const context = contextOf({ find: async (word) => (word === "home" ? home : BEN) });
+    const tasks = FlagSet.filter(task, new RelationGraph([task]));
+    const errands = FlagSet.filter(errand, new RelationGraph([errand, tag, tagging]));
+    const tagged = { taggings: { tag: { id: "tag-home" } } };
+
+    // match values, lists and none, compare by operators, and keep a stored condition
+    expect({
+        value: await tasks.where({ status: "done", assignee: "@ben" }, context),
+        list: await tasks.where({ priority: ["low", "high"] }, context),
+        none: await tasks.where({ assignee: null }, context),
+        day: await tasks.where({ due: { gte: "@today", lt: "@friday" } }, context),
+        other: await tasks.where({ priority: { ne: "low" } }, context),
+        stored: await tasks.where({ assignee: { id: "user-9" }, OR: [{ title: "Ship" }] }, context),
+        tagged: await errands.where({ tags: "home" }, context),
+        untagged: await errands.where({ tags: null }, context),
+        otherwise: await errands.where({ tags: { ne: "home" } }, context),
+    }).toEqual({
+        value: [{ assignee: { id: "user-2" } }, { status: "done" }],
+        list: [{ OR: [{ priority: "low" }, { priority: "high" }] }],
+        none: [{ assignee: { id: { isNull: true } } }],
+        day: [{ due: { gte: Date.UTC(2026, 9, 6) } }, { due: { lt: Date.UTC(2026, 9, 9) } }],
+        other: [{ OR: [{ NOT: { priority: "low" } }, { priority: { isNull: true } }] }],
+        stored: [{ assignee: { id: "user-9" } }, { OR: [{ title: "Ship" }] }],
+        tagged: [tagged],
+        untagged: [{ NOT: { taggings: true } }],
+        otherwise: [{ OR: [{ NOT: tagged }, { NOT: { taggings: true } }] }],
     });
 });
 
