@@ -3385,7 +3385,7 @@ export class ObjectStore {
         const results: unknown[] = [];
         try {
             for (const entry of mutation.calls) {
-                results.push(await run(entry, caller, true, CallSite.store));
+                results.push(await run(entry, caller, "write", CallSite.store));
             }
         } catch (error) {
             // leave the mutation to its home when the replica lacks a target
@@ -6172,24 +6172,24 @@ export class ObjectStore {
     ): Run {
         // pass the call's options down as the nested calls' parent
         const { writerId, requestId, component, steps } = options;
-        const recorded: CallOptions = {
+        const cascaded: CallOptions = {
             ...(writerId === undefined ? {} : { writerId }),
             ...(requestId === undefined ? {} : { requestId }),
             ...(component === undefined ? {} : { component }),
-            ...(steps === undefined ? {} : { steps }),
             parentId,
         };
+        const recorded = steps === undefined ? cascaded : { ...cascaded, steps };
 
-        return async (entry, caller, mutates, code) => {
-            // run the nested call in the method's scope under the recorded options
+        return async (entry, caller, effect, code) => {
+            // run the nested call in the method's scope, without undo steps for a cascade
             const result = await this.#runInside(
                 transaction,
                 this.#place(entry, parent.scope),
                 caller,
-                mutates,
+                effect !== "read",
                 code,
                 parent,
-                recorded,
+                effect === "cascade" ? cascaded : recorded,
             );
 
             return result;

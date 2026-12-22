@@ -70,7 +70,7 @@ import type { ObjectOf, ObjectType } from "../object/object.ts";
 import type { ManagedTable } from "../trait/record.ts";
 import { type ControlledRecord, Report } from "../object/status.ts";
 import type { OptionOf, MethodConfiguration } from "./method.ts";
-import { CallSite } from "./site.ts";
+import { type CallEffect, CallSite } from "./site.ts";
 import type { MethodKind } from "./kind.ts";
 import type { ServerContext } from "../workload/workload.ts";
 import type { SettlementContext } from "./settlement.ts";
@@ -300,7 +300,7 @@ export class MethodCall<
         const site = this.#site();
         const results: unknown[] = [];
         for (const entry of calls) {
-            results.push(await this.#run(caller, entry, true, site));
+            results.push(await this.#run(caller, entry, "write", site));
         }
 
         // trust a prediction's built-in answers, as its outer calls do
@@ -458,7 +458,7 @@ export class MethodCall<
         const [result] = MethodCall.results(
             [...this.objects, ...this.replicas],
             [call],
-            [await this.#run(caller, call, false, this.#site())],
+            [await this.#run(caller, call, "read", this.#site())],
         );
 
         return result;
@@ -486,13 +486,13 @@ export class MethodCall<
     runIsolated(
         caller: AccessContext,
         entry: sync.Call,
-        mutates: boolean,
+        effect: CallEffect,
         packageId: PackageId,
     ): Promise<unknown> {
         return this.#run(
             caller,
             entry,
-            mutates,
+            effect,
             CallSite.package(packageId, (type) => type.package.id),
         );
     }
@@ -501,14 +501,14 @@ export class MethodCall<
     async #run(
         caller: AccessContext,
         entry: sync.Call,
-        mutates: boolean,
+        effect: CallEffect,
         site: CallSite,
     ): Promise<unknown> {
         if (this.run === undefined) {
             throw new TypeError(`'${this.object.name}.${this.name}' cannot run nested calls`);
         }
 
-        return this.run(entry, caller, mutates, site);
+        return this.run(entry, caller, effect, site);
     }
 
     /** Read the answers of calls as their methods' results, parsed by their output schemas. */
@@ -984,7 +984,7 @@ export class MethodCall<
                 const chain = { subject: author, actors };
                 const caller = await Grant.chain(transaction.view(), chain, this.now);
                 await MethodCall.#attempt(transaction, () =>
-                    this.#run(AccessContext.of(caller, this.now), entry, true, CallSite.client),
+                    this.#run(AccessContext.of(caller, this.now), entry, "write", CallSite.client),
                 );
             }
         });
@@ -2852,13 +2852,11 @@ export class MethodCall<
             }
 
             // run each child's verb as the parent's type, which the child's refusals still guard
-            const calls = children.map((child) =>
-                type.call(
-                    verb,
-                    type.target({ scope: this.scope, id: RowRevision.parse(child).id }),
-                ),
-            );
-            await this.mutate(this.self, calls);
+            for (const child of children) {
+                const target = { scope: this.scope, id: RowRevision.parse(child).id };
+                const call = type.call(verb, type.target(target));
+                await this.#run(this.self, call, "cascade", this.#site());
+            }
 
             // mark them trashed with the parent, or no longer
             const written = await this.read<Table>(type.table).findMany({
@@ -3025,7 +3023,7 @@ export type ResultsOf<Calls extends readonly sync.Call[]> = {
 export type Run = (
     entry: sync.Call,
     caller: AccessContext,
-    mutates: boolean,
+    effect: CallEffect,
     site: CallSite,
 ) => Promise<unknown>;
 

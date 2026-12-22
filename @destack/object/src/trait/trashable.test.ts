@@ -494,6 +494,60 @@ test("trash a folder from a device, its pages trashed with it", async () => {
     });
 });
 
+test("undo and redo the trash of a folder with its pages from a device", async () => {
+    // serve alice's folder with two pages, one trashed on its own first, to her device
+    await using objects = await TestObjectStore.open({
+        packages: [pagesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000301"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { environment, scope } = objects;
+    const alice = objects.as(users.alice).client(pagesPackage);
+    const kept = await alice.folder.create({ spaceId: scope, name: "Plans" });
+    await alice.page.create({ spaceId: scope, parent: { id: kept.id }, title: "First" });
+    const second = await alice.page.create({
+        spaceId: scope,
+        parent: { id: kept.id },
+        title: "Second",
+    });
+    await alice.page.delete({ spaceId: scope, id: second.id });
+    const caller = principal.user.reference(Scope.universe.id, users.alice);
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, scope, { folder, page });
+    const device = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { folder, page },
+        scope,
+        caller,
+        remote: objects.store.asRemote(Caller.of(caller)),
+    });
+    const tasks = new TaskGroup();
+    tasks.run((signal) => device.$run(signal));
+    onTestFinished(async () => {
+        await tasks.close();
+        await device.$close();
+    });
+    for (const object of [folder, page]) {
+        await device.$collection(object).findMany().subscribe().ready;
+    }
+
+    // trash the folder, undo it, then redo it, reading the live titles after each
+    const live = async () => [
+        ...(await alice.folder.findMany({ scope })).map(({ name }) => name),
+        ...(await alice.page.findMany({ scope })).map(({ title }) => title),
+    ];
+    await device.folder.delete({ id: kept.id });
+    const trashed = await live();
+    await device.$undoStack.undo();
+    const undone = await live();
+    await device.$undoStack.redo();
+
+    // expect the page trashed on its own to stay in the trash throughout
+    expect([trashed, undone, await live()]).toEqual([[], ["Plans", "First"], []]);
+});
+
 test("record only the parent deletion", async () => {
     // serve alice's folder with a page, and trash the folder as her
     await using objects = await TestObjectStore.open({

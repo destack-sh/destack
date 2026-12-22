@@ -1,7 +1,13 @@
+import { schema } from "@destack/schema";
 import { AccessContext, principal } from "@destack/access";
 import type { PackageId } from "@destack/package";
 import type { ObjectType } from "../object/object.ts";
 import { Method } from "./method.ts";
+
+/** What a nested call does: reads, writes, or deletes and restores a child with its parent. */
+export const CallEffect = schema.enum(["read", "write", "cascade"]);
+/** What a nested call does. */
+export type CallEffect = schema.Infer<typeof CallEffect>;
 
 /** Where a call is made: the store, a package's own code, another installation, or a client. */
 export type CallSite =

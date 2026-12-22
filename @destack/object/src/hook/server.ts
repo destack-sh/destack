@@ -154,12 +154,12 @@ export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
                 ? {}
                 : { idempotencyKey: record.idempotencyKey }),
             ...(record.expansion === undefined ? {} : { expansion: record.expansion }),
-            run: (entry, caller, mutates) =>
+            run: (entry, caller, effect) =>
                 this.#request(mutation, {
                     kind: "call",
                     as: this.#as(record, caller),
                     call: entry,
-                    mutates,
+                    effect,
                 }),
         });
 

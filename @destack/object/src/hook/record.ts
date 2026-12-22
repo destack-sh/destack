@@ -8,6 +8,7 @@ import * as sync from "@destack/sync";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import { Failure } from "@destack/error";
 import type { MethodCall } from "../method/call.ts";
+import { CallEffect } from "../method/site.ts";
 
 /** A JSON object, such as a call's input or a row's columns. */
 const JsonObject = schema.jsonObject();
@@ -321,8 +322,8 @@ export const SessionRequest = schema.object({
             as: schema.enum(["caller", "installation"]),
             /** The call. */
             call: sync.Call,
-            /** Whether the call changes objects. */
-            mutates: schema.boolean(),
+            /** What the call does. */
+            effect: CallEffect,
         }),
         schema.object({
             /** Read the first row meeting a query, as the hook's package. */

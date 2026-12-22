@@ -444,7 +444,7 @@ test("run hooks in an isolate", async () => {
                         release: card.package.version,
                         edition: 1,
                     },
-                    mutates: true,
+                    effect: "write",
                 },
             ],
             ["session 2", "answer", { name: "PLAN: ship it" }],

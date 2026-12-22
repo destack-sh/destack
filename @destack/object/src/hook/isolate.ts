@@ -129,7 +129,7 @@ export class Isolate {
             const result = await context.runIsolated(
                 caller,
                 asked.call,
-                asked.mutates,
+                asked.effect,
                 BuildManifest.package(this.server.build.manifest).id,
             );
 
