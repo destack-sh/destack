@@ -1,4 +1,7 @@
 import { defineScenario } from "@destack/scenario";
+import { For } from "@destack/view";
+import { Button } from "../button/index.ts";
+import { Header, HeaderActions } from "../header/index.ts";
 import {
     Breadcrumb,
     BreadcrumbEllipsis,
@@ -32,29 +35,44 @@ export const breadcrumbNoteTrail = defineScenario({
     ),
 });
 
-/** A long trail with its middle steps left out. */
+/** A long trail in a narrow header, its middle steps in a menu beside the header's actions. */
 export const breadcrumbLongTrail = defineScenario({
     of: Breadcrumb,
     name: "longTrail",
     render: () => (
-        <Breadcrumb>
-            <BreadcrumbList>
-                <BreadcrumbItem>
-                    <BreadcrumbLink href="/notebooks">Notebooks</BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem>
-                    <BreadcrumbEllipsis />
-                </BreadcrumbItem>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem>
-                    <BreadcrumbLink href="/notebooks/trips/lisbon">Lisbon</BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem>
-                    <BreadcrumbPage>Day two</BreadcrumbPage>
-                </BreadcrumbItem>
-            </BreadcrumbList>
-        </Breadcrumb>
+        <div style={{ width: "360px" }}>
+            <Header>
+                <Breadcrumb>
+                    <BreadcrumbList>
+                        <BreadcrumbItem>
+                            <BreadcrumbLink href="#notebooks">Notebooks</BreadcrumbLink>
+                        </BreadcrumbItem>
+                        <BreadcrumbSeparator />
+                        <BreadcrumbItem>
+                            <BreadcrumbEllipsis />
+                        </BreadcrumbItem>
+                        <For each={["Trips", "Portugal", "Spring", "Lisbon"]}>
+                            {(page) => (
+                                <>
+                                    <BreadcrumbSeparator />
+                                    <BreadcrumbItem>
+                                        <BreadcrumbLink href={`#${page}`}>{page}</BreadcrumbLink>
+                                    </BreadcrumbItem>
+                                </>
+                            )}
+                        </For>
+                        <BreadcrumbSeparator />
+                        <BreadcrumbItem>
+                            <BreadcrumbPage>Day two</BreadcrumbPage>
+                        </BreadcrumbItem>
+                    </BreadcrumbList>
+                </Breadcrumb>
+                <HeaderActions>
+                    <Button variant="ghost" size="sm">
+                        Share
+                    </Button>
+                </HeaderActions>
+            </Header>
+        </div>
     ),
 });

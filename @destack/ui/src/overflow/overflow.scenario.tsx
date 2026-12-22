@@ -1,13 +1,5 @@
 import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { For, type JSX } from "@destack/view";
-import {
-    Breadcrumb,
-    BreadcrumbItem,
-    BreadcrumbLink,
-    BreadcrumbList,
-    BreadcrumbPage,
-    BreadcrumbSeparator,
-} from "../breadcrumb/index.ts";
 import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";
 import { DropdownMenuItem } from "../dropdown-menu/index.ts";
@@ -70,44 +62,6 @@ export const overflowNarrow = defineScenario({
                 <For each={VIEWS}>{(view) => <TabsContent value={view}>{view}</TabsContent>}</For>
             </Tabs>
         </div>
-    ),
-});
-
-/** The pages above a page, the middle ones in a menu where they do not fit. */
-export const overflowBreadcrumb = defineScenario({
-    of: Overflow,
-    name: "breadcrumb",
-    render: (properties) => (
-        <Breadcrumb>
-            <Overflow {...properties}>
-                <BreadcrumbList>
-                    <BreadcrumbItem>
-                        <BreadcrumbLink href="#home">Home</BreadcrumbLink>
-                    </BreadcrumbItem>
-                    <BreadcrumbSeparator />
-                    <BreadcrumbItem>
-                        <OverflowMenu>
-                            <OverflowMenuTrigger isIconOnly size="sm" />
-                            <OverflowMenuContent />
-                        </OverflowMenu>
-                    </BreadcrumbItem>
-                    <For each={["Notebooks", "Trips", "Portugal", "Lisbon"]}>
-                        {(page) => (
-                            <>
-                                <BreadcrumbSeparator />
-                                <BreadcrumbItem>
-                                    <BreadcrumbLink href={`#${page}`}>{page}</BreadcrumbLink>
-                                </BreadcrumbItem>
-                            </>
-                        )}
-                    </For>
-                    <BreadcrumbSeparator />
-                    <BreadcrumbItem>
-                        <BreadcrumbPage>Day two</BreadcrumbPage>
-                    </BreadcrumbItem>
-                </BreadcrumbList>
-            </Overflow>
-        </Breadcrumb>
     ),
 });
 

@@ -3,16 +3,7 @@ import type { schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { ObjectReference } from "@destack/sync";
-import {
-    createMemo,
-    type JSX,
-    Loading,
-    Show,
-    useContext,
-    useLink,
-    useLocale,
-    useObject,
-} from "@destack/view";
+import { createMemo, type JSX, Loading, Show, useLink, useLocale, useObject } from "@destack/view";
 import { useApp } from "@destack/view/frame";
 import type { View } from "@destack/view/declare";
 import { ObjectTitle } from "../avatar/index.ts";
@@ -20,12 +11,7 @@ import { Glyph } from "../glyph/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import {
-    OverflowContext,
-    OverflowMenu,
-    OverflowMenuContent,
-    OverflowMenuTrigger,
-} from "../overflow/index.ts";
-import {
+    BreadcrumbEllipsis,
     BreadcrumbItem,
     BreadcrumbLink,
     BreadcrumbPage,
@@ -126,8 +112,11 @@ function ObjectTrailParents<State extends schema.Object>(
                     fallback={
                         <>
                             <ObjectTrailApp view={properties.view} />
+                            <BreadcrumbItem>
+                                <BreadcrumbEllipsis />
+                            </BreadcrumbItem>
+                            <BreadcrumbSeparator />
                             <ObjectTrailListing view={properties.view} type={object().type} />
-                            <ObjectTrailMenu />
                         </>
                     }
                 >
@@ -139,24 +128,6 @@ function ObjectTrailParents<State extends schema.Object>(
                     )}
                 </Show>
             )}
-        </Show>
-    );
-}
-
-/** Render the menu of the steps a trail hides, inside an overflow line only. */
-function ObjectTrailMenu(): JSX.Element {
-    // show the menu only inside an overflow line
-    const isLine = useContext(OverflowContext) !== null;
-
-    return (
-        <Show when={isLine}>
-            <BreadcrumbItem>
-                <OverflowMenu>
-                    <OverflowMenuTrigger isIconOnly size="sm" />
-                    <OverflowMenuContent />
-                </OverflowMenu>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator />
         </Show>
     );
 }

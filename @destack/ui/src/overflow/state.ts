@@ -230,9 +230,12 @@ export class OverflowState {
         }
         const entries = untrack(() => this.#entries.items());
         const order = untrack(() => this.#order(entries));
+        this.#shorten(container, "");
         const whole = this.#whole(container, overflow, entries);
         this.#draw(entries, new Set(order));
+        this.#shorten(container, "0");
         const least = this.#length(container, overflow);
+        this.#shorten(container, "");
 
         // set the overflow's whole and least length
         this.#size(overflow, least, whole);
@@ -254,8 +257,13 @@ export class OverflowState {
             hidden = new Set(order.slice(0, fewest));
         }
 
-        // draw those that fit, and tell what reads the others
+        // draw those that fit, shortening what shrinks where even the fewest do not
         this.#draw(entries, hidden);
+        if (hidden.size === order.length && !this.#isFitting(container, overflow)) {
+            this.#shorten(container, "100%");
+        }
+
+        // tell what reads the others
         this.#setHidden(entries.filter((entry) => hidden.has(entry)));
     }
 
@@ -386,6 +394,15 @@ export class OverflowState {
         menu.style.position = position;
 
         return whole;
+    }
+
+    /** Set how wide a row is, which shortens the entries that shrink, none for its whole length. */
+    #shorten(container: HTMLElement, width: string): void {
+        // leave a column's width to the element around it
+        if (untrack(this.#axis) === "horizontal") {
+            container.style.width = width;
+            container.style.minWidth = width;
+        }
     }
 
     /** Report whether the entries and what stands beside them fit along the axis. */

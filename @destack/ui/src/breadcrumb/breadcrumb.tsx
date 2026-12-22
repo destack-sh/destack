@@ -8,74 +8,70 @@ import { text } from "@destack/theme/text";
 import { type JSX, omit, useContext, useLocale } from "@destack/view";
 import { icons } from "../icon/icons.stylex.ts";
 import { headerMarker } from "../header/marker.stylex.ts";
-import { OverflowContext, OverflowEntryContext, useOverflowEntry } from "../overflow/index.ts";
+import {
+    Overflow,
+    OverflowEntryContext,
+    OverflowMenu,
+    OverflowMenuContent,
+    OverflowMenuTrigger,
+    useOverflowEntry,
+} from "../overflow/index.ts";
 import { contentOr, type Render, renderElement } from "../render/index.ts";
-import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 
-/** The shrink weight of a trail within a header: far below the header's actions' 10. */
-const TRAIL_SHRINK = 0.01;
+/** The shrink weight of a trail: far above a header's actions' 10, so its steps fold first. */
+const TRAIL_SHRINK = 10_000;
 
 /** The styles of a breadcrumb and its elements. */
 const styles = style.create({
-    // shrink within a header once its actions hide
+    // stand the trail in a header's row
     breadcrumb: {
-        flexShrink: {
+        display: {
             default: null,
-            [style.when.ancestor("[data-slot=header]", headerMarker)]: TRAIL_SHRINK,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "contents",
         },
-        minWidth: { default: null, [style.when.ancestor("[data-slot=header]", headerMarker)]: 0 },
-        overflow: {
-            default: null,
-            [style.when.ancestor("[data-slot=header]", headerMarker)]: "hidden",
-        },
+    },
+    // give up room before a header's actions
+    overflow: {
+        flexShrink: TRAIL_SHRINK,
     },
     // set its icons at the theme's size, the steps apart by the chevron's own margins
     list: {
         [icons.size]: icon.base,
         display: "flex",
-        flexWrap: {
-            default: "wrap",
-            [style.when.ancestor("[data-slot=header]", headerMarker)]: "nowrap",
-        },
         alignItems: "center",
         columnGap: space[1],
-        rowGap: space[2],
+        minWidth: 0,
         color: color.mutedForeground,
-        overflowWrap: "break-word",
+        whiteSpace: "nowrap",
     },
-    // stand on one line where what does not fit hides
-    line: {
-        flexWrap: "nowrap",
-        flexShrink: 0,
-    },
-    // shrink only the page within a header
+    // shorten only the page, to its first words
     item: {
         display: "inline-flex",
         alignItems: "center",
         gap: space[1],
-        flexShrink: {
-            default: null,
-            [style.when.ancestor("[data-slot=header]", headerMarker)]: {
-                default: 0,
-                ":has(> [data-slot=breadcrumb-page])": 1,
-            },
+        flexShrink: { default: 0, ":has(> [data-slot=breadcrumb-page])": 1 },
+        minWidth: {
+            default: 0,
+            ":has(> [data-slot=breadcrumb-page])": style.firstThatWorks(
+                `calc-size(max-content, min(size, 2 * ${size[4]}))`,
+                `calc(2 * ${size[4]})`,
+            ),
         },
-        minWidth: { default: null, [style.when.ancestor("[data-slot=header]", headerMarker)]: 0 },
     },
     // step back as a small chevron between two steps
     separator: {
         [icons.size]: `calc(0.75 * ${icon.base})`,
         opacity: 0.6,
     },
-    // center an icon beside a crumb's words, on one line within a header
+    // stand as close to the separators as a crumb
+    ellipsis: {
+        marginInline: `calc(-1 * ${space[1]})`,
+    },
+    // center an icon beside a crumb's words
     crumb: {
         display: "inline-flex",
         alignItems: "center",
         gap: space[1],
-        whiteSpace: {
-            default: null,
-            [style.when.ancestor("[data-slot=header]", headerMarker)]: "nowrap",
-        },
     },
     link: {
         color: { default: "inherit", ":hover": { default: null, [media.hover]: color.foreground } },
@@ -83,21 +79,11 @@ const styles = style.create({
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
     },
-    // clip the page within a header
+    // cut the page short where it runs out of room
     page: {
         color: color.foreground,
-        minWidth: { default: null, [style.when.ancestor("[data-slot=header]", headerMarker)]: 0 },
-        overflow: {
-            default: null,
-            [style.when.ancestor("[data-slot=header]", headerMarker)]: "hidden",
-        },
-    },
-    ellipsis: {
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        width: size[1],
-        height: size[1],
+        minWidth: 0,
+        overflow: "hidden",
     },
 });
 
@@ -122,18 +108,15 @@ export function Breadcrumb(
     });
 }
 
-/** Render the ordered list of the trail. */
+/** Render the ordered list of the trail on one line, folding the steps that do not fit. */
 export function BreadcrumbList(
     properties: BreadcrumbElementProperties<JSX.OlHTMLAttributes<HTMLOListElement>>,
 ): JSX.Element {
-    // stand on one line in an overflow
-    const isLine = useContext(OverflowContext) !== null;
-
-    return renderElement("ol", "breadcrumb-list", properties, [
-        text.chrome,
-        styles.list,
-        isLine && styles.line,
-    ]);
+    return (
+        <Overflow xstyle={styles.overflow}>
+            {renderElement("ol", "breadcrumb-list", properties, [text.chrome, styles.list])}
+        </Overflow>
+    );
 }
 
 /** Render one step of the trail. */
@@ -206,22 +189,12 @@ export function BreadcrumbSeparator(
     });
 }
 
-/** Render the mark for steps left out of a long trail. */
-export function BreadcrumbEllipsis(
-    properties: BreadcrumbElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
-): JSX.Element {
-    const locale = useLocale();
-
-    return renderElement("span", "breadcrumb-ellipsis", properties, styles.ellipsis, {
-        get children() {
-            return (
-                <>
-                    <Icon icon="ellipsis" />
-                    <span {...style.attrs(visuallyHiddenStyle())}>
-                        {locale().render(t.context("title")`More`)}
-                    </span>
-                </>
-            );
-        },
-    });
+/** Render the menu of the steps that do not fit, which fold from the one after it onward. */
+export function BreadcrumbEllipsis(): JSX.Element {
+    return (
+        <OverflowMenu>
+            <OverflowMenuTrigger isIconOnly size="sm" xstyle={styles.ellipsis} />
+            <OverflowMenuContent />
+        </OverflowMenu>
+    );
 }
