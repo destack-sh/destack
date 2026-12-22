@@ -217,12 +217,12 @@ const styles = style.create({
             ":is([aria-expanded=true])": color.muted,
         },
     },
-    // set a structure as a section across the row, a line above it, as design tools set them
+    // set a structure as a section across the row, with a line between it and a row above
     section: {
         gridColumn: "1 / -1",
-        marginBlockStart: space[2],
-        paddingBlockStart: space[2],
-        borderBlockStartWidth: stroke.border,
+        marginBlockStart: { default: space[2], ":first-child": 0 },
+        paddingBlockStart: { default: space[2], ":first-child": 0 },
+        borderBlockStartWidth: { default: stroke.border, ":first-child": 0 },
         borderBlockStartStyle: "solid",
         borderBlockStartColor: color.border,
     },

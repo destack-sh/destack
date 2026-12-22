@@ -46,7 +46,12 @@ import { Icon } from "../icon/index.ts";
 import { text } from "@destack/theme/text";
 import { FieldSizeContext } from "../field/index.ts";
 import { Header, HeaderIcon, HeaderTitle } from "../header/index.ts";
-import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
+import {
+    contentOr,
+    type ElementProperties,
+    mergeProperties,
+    renderElement,
+} from "../render/index.ts";
 import {
     ObjectCustomProperties,
     ObjectFieldLabel,
@@ -258,6 +263,8 @@ function InspectorSection(properties: {
 export function InspectorProperties(properties: {
     /** The objects, one or several set together. */
     readonly references: readonly ObjectReference[];
+    /** The properties, a line for each the type declares when absent. */
+    readonly children?: JSX.Element;
 }): JSX.Element {
     // find the objects, and the one whose type takes another, such as tags
     const found = useObjects(() => properties.references);
@@ -269,7 +276,9 @@ export function InspectorProperties(properties: {
 
     return (
         <Show when={found().length > 0}>
-            <InspectorPropertiesValues objects={found()} />
+            {contentOr(properties, () => (
+                <InspectorPropertiesValues objects={found()} />
+            ))}
 
             {/* One object's tags and files, where its type takes them */}
             <InspectorSection object={attached(tagging)}>

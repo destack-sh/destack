@@ -82,6 +82,12 @@
             "locations": ["src/paint-picker/paint-picker.tsx"],
             "translation": "OKLCH, tonalità più lunga"
         },
+        "11bncwf6c6wg3": {
+            "source": "added",
+            "context": "label",
+            "locations": ["src/activity/activity.tsx"],
+            "translation": "aggiunto"
+        },
         "11d2vue4mt0fs": {
             "source": "{$p0}, up to {$p1}",
             "locations": ["src/file-item/limits.ts"],
@@ -1410,13 +1416,19 @@
         "1lzauveoebah1": {
             "source": "Ends",
             "context": "label",
-            "locations": ["src/value-field/timing.tsx"],
+            "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
             "translation": "Termina"
         },
         "1m4rldplf2adn": {
             "source": "How long the words are.",
             "locations": ["src/relative-time/relative-time.tsx"],
             "translation": "Quanto sono lunghe le parole."
+        },
+        "1m6m1ygj0zw1n": {
+            "source": "Does not repeat",
+            "context": "option",
+            "locations": ["src/value-field/repeat.tsx"],
+            "translation": "Non si ripete"
         },
         "1m7gptfqs3nhw": {
             "source": "Whether the content sits beside a line.",
@@ -1510,7 +1522,11 @@
         "1n4nkne1t9m9q": {
             "source": "Never",
             "context": "option",
-            "locations": ["src/message/message.tsx", "src/value-field/timing.tsx"],
+            "locations": [
+                "src/message/message.tsx",
+                "src/value-field/recurrence.tsx",
+                "src/value-field/timing.tsx"
+            ],
             "translation": "Mai"
         },
         "1n606d3zfbrua": {
@@ -1895,7 +1911,7 @@
         "1s9oaibuw6ich": {
             "source": "Off",
             "context": "option",
-            "locations": ["src/player/player.tsx", "src/value-field/value-field.tsx"],
+            "locations": ["src/player/player.tsx"],
             "translation": "Disattivato"
         },
         "1sq9pznlgmss5": {
@@ -3043,12 +3059,6 @@
             "locations": ["src/action/action.ts"],
             "translation": "Su"
         },
-        "2a34mt5rg6t0l": {
-            "source": "On",
-            "context": "option",
-            "locations": ["src/value-field/value-field.tsx"],
-            "translation": "Attivato"
-        },
         "2a59gicb2vrmq": {
             "source": "This device",
             "context": "option",
@@ -3779,7 +3789,7 @@
         "2jzkll11v9inr": {
             "source": "Custom",
             "context": "option",
-            "locations": ["src/value-field/bezier.tsx"],
+            "locations": ["src/value-field/bezier.tsx", "src/value-field/repeat.tsx"],
             "translation": "Personalizzata"
         },
         "2k2ztvksi8sdm": {
@@ -3922,6 +3932,12 @@
             "context": "option",
             "locations": ["src/object-filter/facet.scenario.tsx"],
             "translation": "Nessuna fase"
+        },
+        "2luoxo3yxrted": {
+            "source": "Every day",
+            "context": "option",
+            "locations": ["src/value-field/repeat.tsx"],
+            "translation": "Ogni giorno"
         },
         "2lzy5xy2t30n0": {
             "source": "Move canceled. {$p0} is back at {$p1}.",
@@ -4345,6 +4361,12 @@
             "locations": ["src/fill/fill.ts"],
             "translation": "Riempito della tinta del suo colore, per uno stato o un tag."
         },
+        "2r6i5lrk6lmau": {
+            "source": "hours",
+            "context": "label",
+            "locations": ["src/activity/activity.browser.scenario.tsx"],
+            "translation": "ore"
+        },
         "2r95awhyqylle": {
             "source": [
                 ".input {$p0 :number}",
@@ -4616,6 +4638,12 @@
             "context": "option",
             "locations": ["src/object-properties/object-properties.tsx"],
             "translation": "Euro"
+        },
+        "2vox1iugy23r9": {
+            "source": "Every week",
+            "context": "option",
+            "locations": ["src/value-field/repeat.tsx"],
+            "translation": "Ogni settimana"
         },
         "2vpl92sfd5yau": {
             "source": "Added",
@@ -5015,6 +5043,12 @@
                 "* {{{$p0}, {$p1} eventi}}"
             ]
         },
+        "32fo2iguss0kd": {
+            "source": "removed",
+            "context": "label",
+            "locations": ["src/activity/activity.tsx"],
+            "translation": "rimosso"
+        },
         "32i3x1xngda8t": {
             "source": "grayish",
             "context": "option",
@@ -5040,7 +5074,7 @@
         "32pgeyai3p1bq": {
             "source": "After",
             "context": "option",
-            "locations": ["src/value-field/timing.tsx"],
+            "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
             "translation": "Dopo"
         },
         "32tzkibm3lcgy": {
@@ -5063,7 +5097,7 @@
         "331xasedchx4q": {
             "source": "On a date",
             "context": "option",
-            "locations": ["src/value-field/timing.tsx"],
+            "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
             "translation": "In una data"
         },
         "3387rlvrdfip9": {
@@ -6887,7 +6921,7 @@
         "3t5exlmraj75q": {
             "source": "More",
             "context": "title",
-            "locations": ["src/action/action-menu.tsx", "src/breadcrumb/breadcrumb.tsx"],
+            "locations": ["src/action/action-menu.tsx"],
             "translation": "Altro"
         },
         "3t99dpup2y5do": {
@@ -7905,6 +7939,12 @@
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Trasformazioni"
         },
+        "ew4maktlkd19": {
+            "source": "Every weekday",
+            "context": "option",
+            "locations": ["src/value-field/repeat.tsx"],
+            "translation": "Ogni giorno feriale"
+        },
         "ex8vpxwqinhn": {
             "source": "Inherited access",
             "context": "label",
@@ -8142,7 +8182,7 @@
         "j60oktknsix": {
             "source": "Last date",
             "context": "label",
-            "locations": ["src/value-field/timing.tsx"],
+            "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
             "translation": "Ultima data"
         },
         "jddzdqoezctn": {
@@ -8247,6 +8287,12 @@
             "source": "No icon found",
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Nessuna icona trovata"
+        },
+        "kvsjtrv79x7o": {
+            "source": "Every year",
+            "context": "option",
+            "locations": ["src/value-field/repeat.tsx"],
+            "translation": "Ogni anno"
         },
         "kw80l0yyi94c": {
             "source": "These files do not fit",
@@ -8425,6 +8471,12 @@
             "context": "option",
             "locations": ["src/date-segment/format.ts"],
             "translation": "12 ore"
+        },
+        "o5mei7n61aan": {
+            "source": "Times",
+            "context": "label",
+            "locations": ["src/value-field/recurrence.tsx"],
+            "translation": "Volte"
         },
         "o60qnjr2hajr": {
             "source": "dd",
@@ -8625,6 +8677,12 @@
             "context": "label",
             "locations": ["src/color-picker/state.ts"],
             "translation": "Tonalità"
+        },
+        "qbvm9ya95c8d": {
+            "source": "Every month",
+            "context": "option",
+            "locations": ["src/value-field/repeat.tsx"],
+            "translation": "Ogni mese"
         },
         "qdy53elbdgse": {
             "source": "size",
