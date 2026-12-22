@@ -162,12 +162,22 @@ export class Catalog {
     readonly waiting: readonly CatalogExclusion[];
     /** The known object types, by table. */
     readonly index: ObjectTypeIndex;
+    /** The served object type keys, for O(1) membership checks. */
+    readonly servedKeys: ReadonlySet<string>;
+    /** The served and replicated object types, keyed by type reference. */
+    readonly typesByKey: ReadonlyMap<string, ObjectType>;
 
     /** Hold a compiled catalog. */
     private constructor(
         fields: Omit<
             { readonly [Key in keyof Catalog]: Catalog[Key] },
-            "isServing" | "hasMethods" | "objects" | "references" | "index"
+            | "isServing"
+            | "hasMethods"
+            | "objects"
+            | "references"
+            | "index"
+            | "servedKeys"
+            | "typesByKey"
         >,
     ) {
         // keep each compiled field
@@ -198,10 +208,22 @@ export class Catalog {
         this.refused = fields.refused;
         this.waiting = fields.waiting;
 
-        // index the known object types by table
+        // index the known object types by table and by reference key
         this.index = new ObjectTypeIndex(
             fields.known.filter((known) => known instanceof ObjectType),
         );
+        const servedKeys = new Set<string>();
+        const typesByKey = new Map<string, ObjectType>();
+        for (const object of fields.replicated) {
+            typesByKey.set(ObjectTypeReference.key(object.typeReference), object);
+        }
+        for (const object of fields.relations.objects) {
+            const key = ObjectTypeReference.key(object.typeReference);
+            servedKeys.add(key);
+            typesByKey.set(key, object);
+        }
+        this.servedKeys = servedKeys;
+        this.typesByKey = typesByKey;
     }
 
     /** The object types served, as its relations hold them. */

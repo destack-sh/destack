@@ -1144,7 +1144,7 @@ export class ObjectStore {
 
     /** Read the graph a type's queries compile against: the served types', else the followed. */
     graph(object: ObjectType): RelationGraph {
-        return this.objects.some((served) => served.same(object))
+        return this.#catalog.servedKeys.has(ObjectTypeReference.key(object.typeReference))
             ? this.relations
             : this.#catalog.followed;
     }
@@ -3421,7 +3421,7 @@ export class ObjectStore {
     /** Place a call without a scope in one, by its served or replicated type's route field. */
     #place(entry: sync.Call, scope: string): sync.Call {
         // keep a call with a scope or an unknown method
-        const type = ObjectType.find([...this.objects, ...this.replicated], entry);
+        const type = this.#catalog.typesByKey.get(ObjectTypeReference.key(entry.type));
         const field = type?.route.field;
         if (
             type === undefined ||

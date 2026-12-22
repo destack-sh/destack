@@ -93,7 +93,11 @@ export const TrackedHistory = {
                 (name) =>
                     [name, { before: before[name] ?? null, after: after[name] ?? null }] as const,
             )
-            .filter(([, value]) => canonicalize(value.before) !== canonicalize(value.after));
+            .filter(([, value]) =>
+                change.before === undefined
+                    ? value.after !== null
+                    : canonicalize(value.before) !== canonicalize(value.after),
+            );
 
         // skip a call that changed only shares
         const kind = TrackedHistory.kind(context, change.before);
@@ -103,14 +107,15 @@ export const TrackedHistory = {
             return;
         }
 
-        // find the caller's latest revision
+        // find the caller's latest revision (a create of a new object has no prior revision)
         const table = revision.table;
         const caller = Subject.object(
             present(context.caller.subject, "the author of a tracked change"),
         );
         const actors = [...context.caller.actors];
         const isRevised =
-            change.before !== undefined || context.transaction.changes.writes([table]) > 0;
+            context.method.kind !== "create" &&
+            (change.before !== undefined || context.transaction.changes.writes([table]) > 0);
         const latest = isRevised
             ? await TrackedHistory.latestRevision(context, options, { parent, caller })
             : undefined;

@@ -669,17 +669,23 @@ export class MethodCall<
 
     /** Require the objects the changes refer to anew in the store's space to exist. */
     async requireTargets(changes: readonly RowChange[]): Promise<void> {
+        // collect every newly referenced target across the changed rows
         const location = this.execution;
         const targets = changes.flatMap(
             (change) =>
                 this.objects.find((object) => object.table === change.table)?.targets(change) ?? [],
         );
+        if (targets.length === 0) {
+            return;
+        }
 
+        // check that each target in the store's space exists
         await MethodCall.#requireTargets(
             targets,
             this.objects,
             location.store.space,
             location.transaction.view(),
+            location.transaction.changes,
         );
     }
 
@@ -689,26 +695,34 @@ export class MethodCall<
         objects: readonly ObjectType[],
         space: string | undefined,
         view: Pick<Snapshot, "read">,
+        changes?: { readonly change: (table: Table, key: Row) => RowChange | undefined },
     ): Promise<void> {
-        // take the targets whose stored scope chains up to the space
-        const chains = await sync.Scope.chains(
-            view,
-            targets.map(({ scope }) => scope),
-        );
+        // skip chain lookups when every target already sits in the space directly
+        const otherScopes = targets.map(({ scope }) => scope).filter((scope) => scope !== space);
+        const chains =
+            otherScopes.length === 0 ? undefined : await sync.Scope.chains(view, otherScopes);
         const inSpace = targets.filter(
             ({ scope }) =>
                 scope === space ||
-                chains.get(scope)?.some(({ object }) => object.id === space) === true,
+                chains?.get(scope)?.some(({ object }) => object.id === space) === true,
         );
 
         // refuse a target of a type the store lacks, or a stored target its table lacks
         for (const target of inSpace) {
             const type = objects.find((object) => object.policy.is(target));
-            const isMissing =
-                type === undefined ||
-                (type.storage === "durable" &&
-                    (await view.read(type.table).findFirst({ where: { id: target.id } })) ===
-                        undefined);
+            let isMissing: boolean;
+            if (type === undefined) {
+                isMissing = true;
+            } else if (type.storage !== "durable") {
+                isMissing = false;
+            } else {
+                const buffered = changes?.change(type.table, { id: target.id });
+                isMissing =
+                    buffered !== undefined
+                        ? buffered.after === null
+                        : (await view.read(type.table).findFirst({ where: { id: target.id } })) ===
+                          undefined;
+            }
             if (isMissing) {
                 throw ObjectError.of(
                     "REFERENCE_NOT_FOUND",
