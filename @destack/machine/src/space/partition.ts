@@ -547,7 +547,7 @@ export class SpacePartition {
                         this.#storeServers(servers),
                         isolates,
                     );
-                    store.setPending(SpacePartition.#pending(start.rows, serving, start.failed));
+                    store.setPending(SpacePartition.#pending(start.rows, serving));
                     start.store.resolve(store);
                     start.gateway.resolve(new Gateway(this, start, store));
 
@@ -1439,14 +1439,13 @@ export class SpacePartition {
         };
     }
 
-    /** Read the live installations a start neither serves nor failed. */
+    /** Read the live installations a start does not serve, as a failed one may start later. */
     static #pending(
         rows: readonly Installation[],
         serving: ReadonlyMap<Identifier<"installation">, unknown>,
-        failed: ReadonlyMap<Identifier<"installation">, unknown>,
     ): ReadonlySet<Identifier<"installation">> {
         const live = rows.filter((row) => row.deletedAt === null && row.desired !== null);
-        const waiting = live.filter((row) => !serving.has(row.id) && !failed.has(row.id));
+        const waiting = live.filter((row) => !serving.has(row.id));
 
         return new Set(waiting.map((row) => row.id));
     }
@@ -1846,8 +1845,8 @@ export class SpacePartition {
             });
         }
 
-        // wait for the live installations neither loaded nor failed
-        store.setPending(SpacePartition.#pending(rows, serving, failed));
+        // wait for the live installations it does not serve
+        store.setPending(SpacePartition.#pending(rows, serving));
 
         // follow the distribution's image of each installation following the distribution, rolling out a changed one
         const followed = await scope.span("destack.space.serve.follow", {}, () =>
