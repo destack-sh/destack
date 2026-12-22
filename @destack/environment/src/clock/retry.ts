@@ -92,6 +92,9 @@ export class Backoff {
     /** The failures since the last success. */
     #failures = 0;
 
+    /** Ends the current wait, undefined while none runs. */
+    #ended: AbortController | undefined;
+
     /** Start without failures. */
     constructor(
         policy: RetryPolicy,
@@ -124,19 +127,26 @@ export class Backoff {
         const failures = this.#failures;
         const interval = RetryPolicy.interval(this.#policy, failures, () => this.#draw(failures));
         const ended = new AbortController();
+        this.#ended = ended;
         const waiting = AbortSignal.any([signal, ended.signal]);
         const returned = this.#network.online(waiting).then(() => ended.abort());
         try {
             await this.#clock.sleep(interval, waiting);
         } catch (error) {
-            // rethrow anything but the network's return
+            // rethrow anything but the network's return or a wake
             if (signal.aborted || !ended.signal.aborted) {
                 throw error;
             }
         } finally {
+            this.#ended = undefined;
             ended.abort();
             await returned;
         }
+    }
+
+    /** End the current wait early, for the next attempt at once. */
+    wake(): void {
+        this.#ended?.abort();
     }
 
     /** Forget the failures after a success. */
