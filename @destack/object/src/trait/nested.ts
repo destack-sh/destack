@@ -2,7 +2,7 @@ import { ObjectReference } from "@destack/sync";
 import { Duration, type Identifier, present, schema } from "@destack/schema";
 import { boolean, type ColumnBuilder, index, uniqueIndex } from "@destack/db";
 import { t } from "@destack/locale";
-import type { Attachment, ObjectTraits, ObjectType, PermissionOf } from "../object/object.ts";
+import type { ObjectTraits, ObjectType, PermissionOf } from "../object/object.ts";
 import { field, type FieldOf } from "../field/field.ts";
 import { type TraitBehavior, type TraitCapability, callableTrait } from "./trait.ts";
 
@@ -33,8 +33,8 @@ export type NestedDefinition<
     readonly add: ParentPermission<Permissions, Parent>;
     /** The permission moving an object to another parent. */
     readonly move?: Permissions;
-    /** The attachments a host takes with these objects. */
-    readonly with?: readonly Attachment[];
+    /** The types a host takes with these objects, by the same permission. */
+    readonly with?: readonly ObjectType[];
     /** Trait tags whose deletion cascades to this attachment even without explicit attachment. */
     readonly cascade?: readonly string[];
     /** The capabilities a host's package needs to show and add these attachments. */

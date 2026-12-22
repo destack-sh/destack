@@ -813,8 +813,8 @@ type ObjectParent =
           readonly add: string;
           /** Delete objects with their parent, trash them with it, or refuse deleting it. */
           readonly delete: "cascade" | "trash" | "restrict";
-          /** The attachments a host takes with these objects. */
-          readonly with: readonly Attachment[];
+          /** The types a host takes with these objects, by the same permission. */
+          readonly with: readonly ObjectType[];
       }
     | undefined;
 
@@ -5503,16 +5503,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         };
     }
 
-    /** List the declared attachments and the ones each comes with, once per type. */
+    /** List the declared attachments and those of the types each comes with, once per type. */
     static #attachments(declared: readonly Attachment[]): Attachment[] {
-        // add each attachment an attachment comes with, once
+        // add each type an attachment comes with, once, by the attachment's permission
         const found = [...declared];
         const known = new Set(found.map((attachment) => attachment.object.sqlName));
         for (let index = 0; index < found.length; index++) {
-            for (const attachment of nth(found, index).with) {
-                if (!known.has(attachment.object.sqlName)) {
-                    known.add(attachment.object.sqlName);
-                    found.push(attachment);
+            const { by, with: types } = nth(found, index);
+            for (const type of types) {
+                if (!known.has(type.sqlName)) {
+                    known.add(type.sqlName);
+                    found.push(type.attach({ by }));
                 }
             }
         }
@@ -6476,8 +6477,8 @@ export interface Attachment<Object extends ObjectType = ObjectType> {
     readonly object: Object;
     /** The input taking the host. */
     readonly input: string;
-    /** The attachments a host takes with this one. */
-    readonly with: readonly Attachment[];
+    /** The types a host takes with this one, by the same permission. */
+    readonly with: readonly ObjectType[];
     /** The host permission whose holders attach. */
     readonly by: string;
     /** What people call the attachments on a host, absent where they show as no property. */
