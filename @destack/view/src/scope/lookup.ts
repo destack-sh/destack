@@ -136,11 +136,7 @@ export class ObjectLookup {
         // take an identifier as it is
         const scope = scopeOf(this.mount.context, type, {});
         if (type.identifies(text)) {
-            // take a predefined row in its own scope
-            const predefined = type.predefined.find((row) => row["id"] === text);
-            const home = schema.string().parse(predefined?.["scope"] ?? scope);
-
-            return type.reference(home, text);
+            return type.reference(type.scopeOf(text, scope), text);
         }
 
         // read the rows a key names in the type's scope of the view
