@@ -217,6 +217,12 @@ export class ObjectGroup<Row extends JsonObject = ObjectRow> {
     }
 }
 
+/** A layout as a space saves it: its name and title beside the rest. */
+export interface SavedLayout extends Pick<Layout, "name" | "title"> {
+    /** What the layout shows and how. */
+    readonly layout: Omit<Layout, "name" | "title">;
+}
+
 /** One way of looking at a type's objects. */
 export const Layout = Object.assign(layoutSchema, {
     /** Declare a layout in code, its condition open to the reader and the time it runs at. */
@@ -232,6 +238,18 @@ export const Layout = Object.assign(layoutSchema, {
 
     /** The layout as a saved row stores it: everything but the name and title, its own columns. */
     stored: layoutShape.omit({ name: true, title: true }),
+
+    /** List a type's layouts under those a space saved, each saved one in place of its name's. */
+    under(declared: readonly Layout[], saved: readonly SavedLayout[]): Layout[] {
+        // read each saved row as a layout
+        const stored = saved.map(({ name, title, layout }): Layout => ({ name, title, ...layout }));
+        const names = new Set(declared.map((each) => each.name));
+
+        return [
+            ...declared.map((each) => stored.find((row) => row.name === each.name) ?? each),
+            ...stored.filter((row) => !names.has(row.name)),
+        ];
+    },
 
     /** Read the first field a layout groups by, refusing a layout grouping none. */
     by(layout: Layout): string {
