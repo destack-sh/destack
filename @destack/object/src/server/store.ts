@@ -389,6 +389,8 @@ export interface MutateOptions {
     readonly manager?: Manager;
     /** The watermarks the calls' request observes. */
     readonly observed?: Bookmark;
+    /** Take the names of the tables the calls wrote, once committed here for the first time. */
+    readonly written?: (tables: readonly string[]) => void;
     /** The watermarks the calls follow. */
     readonly after?: readonly Watermark[];
     /** The signal stopping the mutation's waits, such as a controller pass's. */
@@ -3346,7 +3348,7 @@ export class ObjectStore {
 
         // execute through the journal, tracking the running call
         const progress: MutationProgress = { running: undefined };
-        const results = await this.#executeDurable(planned, progress, options.signal);
+        const results = await this.#executeDurable(planned, progress, options);
 
         // settle prepared work
         await this.#settle(ObjectStore.#settlementsOf(prepared));
@@ -3574,7 +3576,7 @@ export class ObjectStore {
     async #executeDurable(
         planned: MutationRun,
         progress: MutationProgress,
-        signal: AbortSignal | undefined,
+        { signal, written }: Pick<MutateOptions, "signal" | "written">,
     ): Promise<unknown[]> {
         // reject a key expired or in the future
         RequestId.expiry(planned.request.requestId, this.clock.now());
@@ -3610,12 +3612,21 @@ export class ObjectStore {
                         }
                     }
 
-                    return { results, writtenScopes };
+                    // name the tables written
+                    const tables = new Set(
+                        transaction.changes.changes.map(({ table }) => table[TABLE].sqlName),
+                    );
+
+                    return { results, writtenScopes, tables: [...tables] };
                 });
 
             // commit and record the watched position for scopes written to logged tables
             const runCommit = async () => {
-                const { results, writtenScopes } = await commit();
+                // hand on the tables written once they are committed
+                const { results, writtenScopes, tables } = await commit();
+                written?.(tables);
+
+                // record the position of the written scopes
                 if (writtenScopes.size > 0) {
                     const position = await this.database.log.peek();
                     if (position !== undefined) {
@@ -4000,16 +4011,22 @@ export class ObjectStore {
                     await this.outbox.queue(mutation, origin ?? Outbox.origin(caller.subject));
                     queued.push(mutation.id);
                 } else {
-                    const written = await this.mutate(
-                        caller,
-                        mutation,
-                        writerId === undefined ? {} : { writerId },
-                    );
+                    let tables: readonly string[] | undefined;
+                    const results = await this.mutate(caller, mutation, {
+                        ...(writerId === undefined ? {} : { writerId }),
+                        written: (names) => {
+                            tables = names;
+                        },
+                    });
                     const watermark = await this.watermark(scope);
                     lastWatermark = watermark;
                     outcomes.push({
                         id: mutation.id,
-                        outcome: { value: JsonValue.of(written), watermark },
+                        outcome: {
+                            value: JsonValue.of(results),
+                            watermark,
+                            ...(tables === undefined ? {} : { tables: [...tables] }),
+                        },
                     });
                 }
             } catch (error) {
