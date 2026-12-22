@@ -40,8 +40,8 @@ destack switch work
 | Journey  | Commands                                                                                    |
 | -------- | ------------------------------------------------------------------------------------------- |
 | you      | `login`, `logout`, `whoami`, `status`, `mcp`, `self`, `completion`                          |
-| spaces   | `switch`                                                                                    |
-| apps     | `installations`, `open`, `search`, `apply`                                                  |
+| spaces   | `switch`, `search`, `batch`                                                                 |
+| apps     | `installations`, `open`                                                                     |
 | share    | `invitations`                                                                               |
 | build    | `new`, `add`, `remove`, `upgrade`, `dev`, `check`, `fix`, `test`, `build`, `publish`, `git` |
 | settings | `setting`                                                                                   |
@@ -64,6 +64,16 @@ destack notebook plans rename --name 'Plans 2027'
 | `destack <noun> <id>`                    | gets one object, by its identifier or its key |
 | `destack <noun> new --<field> <value>`   | creates an object, with a flag per field      |
 | `destack <noun> <id> <method> --<field>` | calls a method, with a flag per input field   |
+
+#### Batches
+
+`batch` runs up to 100 calls of any objects as one change, all or none, as the `call` tool of [`@destack/mcp`](../mcp) takes them.
+A call named with `as` is `$name` in the later ones, and a terminal shows the command that undoes a change.
+
+```sh
+destack batch --input @plan.json
+echo '{"object":"task","method":"create","input":{"title":"Ship"}}' | destack batch --input -
+```
 
 #### Sharing
 

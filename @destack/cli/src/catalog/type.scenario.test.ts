@@ -7,7 +7,7 @@ import { DEFAULT_PAGE_LIMIT, PART_BYTES } from "@destack/object";
 import { placement } from "@destack/account/object";
 import { InstallationId } from "@destack/access";
 import { TestMachine } from "@destack/universe/test";
-import { present, schema } from "@destack/schema";
+import { present, nth, schema } from "@destack/schema";
 import { expect, onTestFinished, single, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { jsonLines, TestCli } from "../test/cli.ts";
@@ -37,6 +37,11 @@ function line(terminal: TestCli, words: readonly string[], isTerminal = false) {
         ["--space", "home", ...words],
         isTerminal ? { terminal: TerminalSize.VT100 } : {},
     );
+}
+
+/** Read the words of the undo a command names on a terminal. */
+function undoOf({ output }: { readonly output: string }): string[] {
+    return (/destack (.+)/u.exec(output)?.[1] ?? "").trim().split(" ");
 }
 
 /** Create a card of a title through the command line, returning its identifier. */
@@ -314,7 +319,7 @@ test("call cards from the command line", async () => {
             "Usage: destack <command>",
             "",
             "  you            login  logout  whoami  status  mcp  self  completion",
-            "  spaces         switch  search",
+            "  spaces         switch  search  batch",
             "  apps           installations  open",
             "  share          invitations",
             "  build          new  add  remove  upgrade  dev  check  fix  test  build",
@@ -772,6 +777,111 @@ test("read a remark's text from standard input", async () => {
     );
 });
 
+test("replace a passage of a remark's text", async () => {
+    // remark on a card
+    const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    await terminal.install("mention", "archive");
+    await line(terminal, ["archive:card", "new", "--title", "Launch"]);
+    const remark = ["remark", "new", "--parent", "CARD-1", "--body", "Ship **it** now", "--json"];
+    const Remark = schema.looseObject({ id: schema.string(), body: schema.json() });
+    const { id } = Remark.parse(JSON.parse((await line(terminal, remark)).output));
+
+    // replace a bold passage by its plain words, then refuse one it does not have
+    const splice = ["remark", id, "splice", "--body"];
+    await line(terminal, [...splice, "the *site*", "--find", "it"]);
+    const refused = await line(terminal, [...splice, "later", "--find", "tomorrow", "--json"]);
+    const read = await line(terminal, ["remark", id, "--json"]);
+
+    expect([Remark.parse(JSON.parse(read.output)).body, refused.code, refused.error]).toEqual([
+        [
+            { node: { type: "paragraph", value: null, depth: 0 } },
+            { text: "Ship the " },
+            { text: "site", marks: { italic: true } },
+            { text: " now" },
+        ],
+        1,
+        refusal(
+            "BAD_REQUEST",
+            "@destack/object TEXT_EDIT_INVALID",
+            "passage is invalid: not found",
+        ),
+    ]);
+});
+
+test("change several objects at once, and undo each change", async () => {
+    // create a card with a remark on it in one batch
+    const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    await terminal.install("mention", "archive");
+    const calls = [
+        { object: "archive:card", method: "create", input: { title: "Launch" }, as: "launch" },
+        { object: "remark", method: "create", input: { parent: "$launch", body: "Price it" } },
+    ];
+    const batch = await line(terminal, ["batch", "--input", JSON.stringify(calls), "--json"]);
+
+    // refuse a batch whole for one wrong call
+    const wrong = [calls[0], { object: "remark", method: "create", input: { body: "Lost" } }];
+    const refused = await line(terminal, ["batch", "--input", JSON.stringify(wrong)]);
+    const cards = await line(terminal, ["archive:cards", "--fields", "title"]);
+
+    // read what the batch created
+    const { results } = schema
+        .looseObject({ results: schema.array(schema.looseObject({ id: schema.string() })) })
+        .parse(JSON.parse(batch.output));
+
+    // edit the remark on a terminal, and run the undo it names
+    const { id } = nth(results, 1);
+    const Remark = schema.looseObject({
+        body: schema.array(schema.looseObject({ text: schema.string().exactOptional() })),
+    });
+    const read = async () => {
+        const { output } = await line(terminal, ["remark", id, "--json"]);
+
+        return Remark.parse(JSON.parse(output))
+            .body.map(({ text = "" }) => text)
+            .join("");
+    };
+    const created = await read();
+    const edited = await line(terminal, ["remark", id, "update", "--body", "Ship it"], true);
+    const changed = await read();
+    const undone = await line(terminal, undoOf(edited));
+
+    // edit it in a batch on a terminal, and run the undo it names
+    const edit = { object: "remark", method: "update", id, input: { body: "Costs" } };
+    const batched = await line(terminal, ["batch", "--input", JSON.stringify(edit)], true);
+    const costs = await read();
+    const reverted = await line(terminal, undoOf(batched));
+
+    // name no undo for a creation that has no delete
+    const more = { object: "archive:card", method: "create", input: { title: "Extra" } };
+    const lasting = await line(terminal, ["batch", "--input", JSON.stringify(more)], true);
+    expect({
+        batch: [batch.code, batch.error],
+        created,
+        refused: [refused.code, refused.error],
+        cards: cards.output,
+        changed,
+        batched: [costs, reverted.code, reverted.error],
+        lasting: [lasting.code, lasting.output.includes(" undo --request ")],
+        undone: [undone.code, undone.error],
+        restored: await read(),
+    }).toEqual({
+        batch: [0, ""],
+        created: "Price it",
+        refused: [
+            1,
+            "error  BAD_REQUEST: calls[1]: invalid input: parent: invalid input: expected object, received undefined\n",
+        ],
+        cards: "Launch\n",
+        changed: "Ship it",
+        batched: ["Costs", 0, ""],
+        lasting: [0, false],
+        undone: [0, ""],
+        restored: "Price it",
+    });
+});
+
 test("read and write a card's property by its name", async () => {
     // install the customizable cards, and add a property to them
     const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
@@ -802,6 +912,7 @@ test("read and write a card's property by its name", async () => {
     const shown = await line(terminal, ["archive:card", "CARD-2"]);
     const list = ["archive:cards", "--fields", "title,Cost"];
     const filtered = await line(terminal, [...list, "--property", "Cost=30"]);
+    const compared = await line(terminal, [...list, "--where", "Cost < 20"]);
     const all = await line(terminal, [...list, "--sort", "number"]);
     const refused = await line(terminal, [...add, "Bad", "--property", "Budget=1"]);
 
@@ -812,11 +923,13 @@ test("read and write a card's property by its name", async () => {
         shown: shown.output.split("\n").filter((each) => /cost|propert/iu.test(each)),
         filtered: filtered.output,
         all: all.output,
+        compared: compared.output,
         refused: [refused.code, refused.error],
     }).toEqual({
         added: [0, ""],
         listed: [0, "Cost\n"],
         shown: ["Cost\t12"],
+        compared: "Launch\t12\n",
         filtered: "Review\t30\n",
         all: "Plan\t-\nLaunch\t12\nReview\t30\n",
         refused: [2, "error  property 'Budget' is invalid: must be one of 'Cost'\n"],

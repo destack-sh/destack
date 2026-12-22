@@ -29,6 +29,8 @@ export const CliError = defineErrorFamily({
 
         // invalid
 
+        BATCH_INVALID: {},
+
         CHECK_INVALID: {},
 
         METHOD_INVALID: {},

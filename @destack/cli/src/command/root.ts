@@ -8,7 +8,7 @@ const JOURNEYS = [
         title: "you",
         commands: ["login", "logout", "whoami", "status", "mcp", "self", "completion"],
     },
-    { title: "spaces", commands: ["switch", "search"] },
+    { title: "spaces", commands: ["switch", "search", "batch"] },
     { title: "apps", commands: ["installations", "open"] },
     { title: "share", commands: ["invitations"] },
     {
@@ -70,6 +70,11 @@ const COMMANDS = {
             "Search objects across the active space (titles, properties, and rich-text bodies); --watch streams updates",
         load: async (context) =>
             (await context.module(() => import("../device/search.ts"))).searchCommand,
+    },
+    batch: {
+        description: "Run calls of any objects as one change, all or none; undo takes them back",
+        load: async (context) =>
+            (await context.module(() => import("../device/batch.ts"))).batchCommand,
     },
 
     // the nouns taking more than their type's methods
