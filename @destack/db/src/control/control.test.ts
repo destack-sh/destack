@@ -2386,6 +2386,51 @@ test("update the sets, continuing kept jobs under their new definitions", async 
     });
 });
 
+test("update a set again at each step of its activation", async () => {
+    // record an open job
+    await using simulation = testSimulation();
+    const { database, write } = await openJobs(simulation);
+    await write([{ id: "first", status: "open", dueAt: 0 }]);
+
+    // add a set, then the same set built again some turns later
+    const outcomes: string[] = [];
+    for (let turns = 0; turns < 40; turns += 1) {
+        const loop = new ControlLoop(database, []);
+        const tasks = new TaskGroup();
+        tasks.run((signal) => loop.run(signal));
+        await loop.idle();
+        const passed: string[] = [];
+        const build = () => ({
+            controllers: [
+                {
+                    name: "pass",
+                    table: job,
+                    when: { status: "open" },
+                    reconcile: async (rows: readonly { readonly id: string }[]) => {
+                        passed.push(nth(rows, 0).id);
+                    },
+                },
+            ],
+            projections: [],
+            cursors: [],
+            activation: async () => {},
+            position: `set ${String(turns)}`,
+        });
+        loop.update([build()]);
+        for (let turn = 0; turn < turns; turn += 1) {
+            await Promise.resolve();
+        }
+        loop.update([build()]);
+        await simulation.until(() => passed.length > 0);
+        await loop.idle();
+        await tasks.close();
+        outcomes.push(passed.join(" "));
+    }
+
+    // pass the job once, whenever the second update came
+    expect(new Set(outcomes)).toEqual(new Set(["first"]));
+});
+
 test("list a kept controller again once its condition changes", async () => {
     // record an open and a done job
     await using simulation = testSimulation();
