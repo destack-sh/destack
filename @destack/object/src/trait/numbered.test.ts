@@ -243,6 +243,7 @@ test("number issues across the space, each reading its nearest key", async () =>
         await titleOf("EN-4"),
         await titleOf("ENG-4"),
         await titleOf("TRK-4"),
+        await titleOf("trk-4"),
         (await client.project.get({ scope: spaceId, id: "ENG" })).key,
     ];
 
@@ -272,7 +273,7 @@ test("number issues across the space, each reading its nearest key", async () =>
             undefined,
         ],
         identifiers: ["ENG-3", "ENG-4", "ISS-8", "ISS-9", "TRK-1", "TRK-5", "TRK-6", "TRK-7"],
-        renamed: ["EN-4", "Billing", "Billing", "Billing", "EN"],
+        renamed: ["EN-4", "Billing", "Billing", "Billing", "Billing", "EN"],
         addressed: ["4", billing.id, billing.id, undefined, undefined, undefined],
         refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", "issue 'ISS-4' not found"],
     });

@@ -1,4 +1,4 @@
-import { type Select, TABLE, defineTable, identifier, index, text } from "@destack/db";
+import { Predicate, type Select, TABLE, defineTable, identifier, index, text } from "@destack/db";
 import type { RowChange, Snapshot, Transaction } from "@destack/db/database";
 import { schema } from "@destack/schema";
 import type { ObjectType } from "./object.ts";
@@ -141,12 +141,16 @@ export const FormerKey = {
         key: string,
         scope: string | undefined,
     ): Promise<{ readonly scope: string; readonly id: string } | undefined> {
+        // match an identifier in any case, as a live one, and a key exactly
+        const isNumbered = type.identify(key) === "number";
+        const named = isNumbered ? { ilike: Predicate.literal(key) } : key;
+
         // read the holders, refusing a key several objects held
         const found = await view.read(formerKey).findMany({
-            where: { ...(scope === undefined ? {} : { scope }), ...FormerKey.of(type), key },
-            limit: 2,
+            where: { ...(scope === undefined ? {} : { scope }), ...FormerKey.of(type), key: named },
         });
-        if (found.length > 1) {
+        const holders = new Set(found.map((each) => each.objectId));
+        if (holders.size > 1) {
             throw ObjectError.of(
                 "KEY_INVALID",
                 `key '${key}' is invalid: several '${type.plural}' held it, so use an identifier`,
