@@ -167,6 +167,12 @@
             "locations": ["src/object/quota.ts"],
             "translation": "Gebruik boven het inbegrepen gebruik"
         },
+        "38egjfcjovarf": {
+            "source": "feature",
+            "context": "label",
+            "locations": ["src/object/quota.ts"],
+            "translation": "functie"
+        },
         "3biew3rd9778m": {
             "source": [
                 ".input {$count :number}",

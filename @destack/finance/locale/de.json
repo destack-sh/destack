@@ -167,6 +167,12 @@
             "locations": ["src/object/quota.ts"],
             "translation": "Nutzung über der enthaltenen Nutzung"
         },
+        "38egjfcjovarf": {
+            "source": "feature",
+            "context": "label",
+            "locations": ["src/object/quota.ts"],
+            "translation": "Funktion"
+        },
         "3biew3rd9778m": {
             "source": [
                 ".input {$count :number}",

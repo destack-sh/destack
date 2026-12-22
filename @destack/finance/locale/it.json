@@ -167,6 +167,12 @@
             "locations": ["src/object/quota.ts"],
             "translation": "Utilizzo oltre quello incluso"
         },
+        "38egjfcjovarf": {
+            "source": "feature",
+            "context": "label",
+            "locations": ["src/object/quota.ts"],
+            "translation": "funzionalità"
+        },
         "3biew3rd9778m": {
             "source": [
                 ".input {$count :number}",
