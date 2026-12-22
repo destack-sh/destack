@@ -1,4 +1,11 @@
-import { Place, presence, type PRESENCE_STATES, type PresencePlace } from "@destack/object";
+import {
+    type FindResult,
+    type ObjectType,
+    Place,
+    presence,
+    type PRESENCE_STATES,
+    type PresencePlace,
+} from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { useActions } from "../page/action.ts";
 import { useEnvironment, useView } from "../page/context.ts";
@@ -25,6 +32,9 @@ const ACTIVITY: Readonly<Record<PresenceStatus, number>> = {
     editing: 2,
     typing: 3,
 };
+
+/** A stored presence. */
+type PresenceRow = FindResult<typeof presence, typeof presence>;
 
 /** What a present person does. */
 export type PresenceStatus = (typeof PRESENCE_STATES)[number];
@@ -60,30 +70,45 @@ export function usePresences(
         return client.presence.findMany({ where: { parent: { packageId, type, id } } });
     });
 
-    return createMemo(
-        () => {
-            // keep each other person's most active presence
-            const me = view().user.id;
-            const people = new Map<string, PersonPresence>();
-            for (const row of rows()) {
-                const known = people.get(row.principal.id);
-                const isOther = row.principal.id !== me;
-                if (
-                    isOther &&
-                    (known === undefined || ACTIVITY[row.status] > ACTIVITY[known.status])
-                ) {
-                    people.set(row.principal.id, {
-                        principal: row.principal,
-                        status: row.status,
-                        place: Place.of(row.place),
-                    });
-                }
-            }
+    return createMemo(() => peopleOf(rows(), view().user.id), { equals: isSamePeople });
+}
 
-            return [...people.values()];
-        },
-        { equals: isSamePeople },
-    );
+/** Read the people on each object of a type besides the person, by the object's identifier. */
+export function usePresencesOf(
+    type: ObjectType,
+): Accessor<ReadonlyMap<string, readonly PersonPresence[]>> {
+    // read the presences on the type's objects
+    const client = useClient({ presence });
+    const view = useView();
+    const { packageId, type: name } = type.typeReference;
+    const rows = type.attaches(presence)
+        ? useQuery(() => client.presence.findMany({ where: { parent: { packageId, type: name } } }))
+        : () => [];
+
+    return createMemo(() => {
+        // group them by object
+        const me = view().user.id;
+        const objects = Map.groupBy(rows(), (row) => row.parent.id);
+
+        return new Map([...objects].map(([id, each]) => [id, peopleOf(each, me)]));
+    });
+}
+
+/** List the people of presences besides one person, each by their most active view. */
+function peopleOf(
+    rows: readonly Pick<PresenceRow, "principal" | "status" | "place">[],
+    me: string,
+): readonly PersonPresence[] {
+    const people = new Map<string, PersonPresence>();
+    for (const { principal, status, place } of rows) {
+        const known = people.get(principal.id);
+        const isMoreActive = known === undefined || ACTIVITY[status] > ACTIVITY[known.status];
+        if (principal.id !== me && isMoreActive) {
+            people.set(principal.id, { principal, status, place: Place.of(place) });
+        }
+    }
+
+    return [...people.values()];
 }
 
 /** Check whether two lists of people show the same people, statuses and places. */
