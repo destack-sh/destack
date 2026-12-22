@@ -547,15 +547,17 @@ export class Discovery {
             descriptions.set(store, description);
             const opened = new Once<ObjectStoreDescription>();
             readers.set(store, () =>
-                opened.get(async () => {
-                    const known = await builtInTypes(store);
+                opened.get(() =>
+                    context.description(`${store}:${description.digest}`, async () => {
+                        const known = await builtInTypes(store);
 
-                    return new ObjectStoreDescription(
-                        description,
-                        ObjectTypePool.of(known),
-                        cache.store(description, () => Discovery.#connect(context, store)),
-                    );
-                }),
+                        return new ObjectStoreDescription(
+                            description,
+                            ObjectTypePool.of(known),
+                            cache.store(description, () => Discovery.#connect(context, store)),
+                        );
+                    }),
+                ),
             );
         }
 

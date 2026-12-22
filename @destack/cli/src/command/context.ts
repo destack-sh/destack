@@ -6,7 +6,12 @@ import { resolve } from "node:path";
 import type { Project } from "@destack/check/project";
 import type { Login } from "@destack/account/native";
 import type { Environment } from "@destack/environment";
-import type { ObjectClient, ObjectConnection, ObjectsOf } from "@destack/object/client";
+import type {
+    ObjectClient,
+    ObjectConnection,
+    ObjectsOf,
+    ObjectStoreDescription,
+} from "@destack/object/client";
 import type { DeviceClient } from "@destack/object/device";
 import type registryPackage from "@destack/registry/package";
 import type { Setting } from "@destack/setting";
@@ -32,6 +37,25 @@ export const INSTALL_MILLISECONDS = 5 * 60_000;
 /** The environment capabilities a command line runs with. */
 export type CommandEnvironment = Environment<"files" | "process" | "host" | "opener" | "server">;
 
+/** Shared warm connections, placements and store descriptions reused across daemon invocations. */
+export interface CommandSession {
+    /** Reuse an open store connection across invocations without closing it per command. */
+    readonly connection: (
+        key: string,
+        open: () => Promise<ObjectConnection>,
+    ) => Promise<ObjectConnection>;
+    /** Reuse an opened store description across invocations keyed by store and digest. */
+    readonly description: (
+        key: string,
+        open: () => Promise<ObjectStoreDescription>,
+    ) => Promise<ObjectStoreDescription>;
+    /** Cached space placements shared across invocations. */
+    readonly places: Map<
+        Identifier<"space">,
+        Promise<PlacementEndpoint & { readonly address: SpaceAddress }>
+    >;
+}
+
 /** What a command line acts in: its environment, this computer's device, the person and a space. */
 export class CommandContext implements AsyncDisposable {
     /** The space --space names: an address, identifier, alias, home, region or bare name. */
@@ -53,16 +77,18 @@ export class CommandContext implements AsyncDisposable {
     /** The space the command line acts in, read once. */
     #space: Promise<Identifier<"space"> | undefined> | undefined;
     /** Where each space lives and its address, found once per command. */
-    readonly #places = new Map<
+    readonly #places: Map<
         Identifier<"space">,
         Promise<PlacementEndpoint & { readonly address: SpaceAddress }>
-    >();
+    > = new Map();
     /** The discovery, listed or described. */
     #discovery: Promise<Discovery> | undefined;
     /** The discovery described in this command. */
     #described: Promise<Discovery> | undefined;
     /** The open store connections cached for this command, by store, package and scope. */
     readonly #connections = new Map<string, Promise<ObjectConnection>>();
+    /** Optional shared session keeping connections and placements warm across invocations. */
+    readonly #shared: CommandSession | undefined;
     /** What closes once the command line ran, such as its connections. */
     readonly #closing = new AsyncDisposableStack();
 
@@ -72,6 +98,7 @@ export class CommandContext implements AsyncDisposable {
         home: () => Promise<string>,
         space: string | undefined,
         environment: CommandEnvironment,
+        shared?: CommandSession,
     ) {
         // set the opener, the device's home, the space, the environment and its terminal
         this.#open = open;
@@ -79,6 +106,10 @@ export class CommandContext implements AsyncDisposable {
         this.spaceOption = space;
         this.environment = environment;
         this.terminal = new Terminal(environment.process, environment);
+        this.#shared = shared;
+        if (shared !== undefined) {
+            this.#places = shared.places;
+        }
     }
 
     /** Close something after the command line ran. */
@@ -88,6 +119,12 @@ export class CommandContext implements AsyncDisposable {
 
     /** Reuse an open store connection for this command, closing it once the command ends. */
     connection(key: string, open: () => Promise<ObjectConnection>): Promise<ObjectConnection> {
+        // delegate to the shared warm session when hosted in the local daemon
+        if (this.#shared !== undefined) {
+            return this.#shared.connection(key, open);
+        }
+
+        // open once per command and register disposal on command exit
         let pending = this.#connections.get(key);
         if (pending === undefined) {
             pending = open().then(
@@ -107,6 +144,14 @@ export class CommandContext implements AsyncDisposable {
         }
 
         return pending;
+    }
+
+    /** Reuse a store description across daemon-hosted invocations, or open it once per command. */
+    description(
+        key: string,
+        open: () => Promise<ObjectStoreDescription>,
+    ): Promise<ObjectStoreDescription> {
+        return this.#shared !== undefined ? this.#shared.description(key, open) : open();
     }
 
     /** Close what the command line opened. */
