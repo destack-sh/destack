@@ -1,4 +1,4 @@
-import { anyone, Contact, type RoleName, Role } from "@destack/access";
+import { principal, anyone, Contact, type RoleName, Role } from "@destack/access";
 import { argument, type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
@@ -15,6 +15,8 @@ import {
 import { JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import {
+    Boundary,
+    Loading,
     createMemo,
     createSignal,
     For,
@@ -33,6 +35,7 @@ import {
 import { LINK_PARAMETER, ObjectPath } from "@destack/view/declare";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
 import { Avatar, AvatarFallback, ObjectAvatar } from "../avatar/index.ts";
+import { BoundaryFailure } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import { Cluster } from "../cluster/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -44,6 +47,7 @@ import {
     ComboboxInput,
     ComboboxItem,
 } from "../combobox/index.ts";
+import { ObjectRequests, ObjectViewOnly } from "../object-request/index.ts";
 import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "../item/index.ts";
 import {
     Popover,
@@ -188,32 +192,56 @@ export interface ObjectShareProperties {
     readonly row: ObjectRow;
 }
 
-/** Render a shareable object's Share button. */
+/** Render a shareable object's Share button, beside a label for a person who only views it. */
 export function ObjectShareButton(properties: ObjectShareProperties): JSX.Element {
+    // label it for a signed-in person where roles decide who edits it
     const locale = useLocale();
+    const mount = useMount();
+    const isAsked = () =>
+        Shareable.of(properties.object.declared) !== undefined &&
+        principal.user.is(mount().context.user);
 
     return (
         <Show when={Shareable.is(properties.object)}>
-            {
-                <Popover>
-                    <PopoverTrigger
-                        render={(attributes) => (
-                            <Button {...attributes} variant="ghost" size="sm" />
-                        )}
-                    >
-                        <Icon icon="user-plus" />
-                        {locale().render(t.context("action")`Share`)}
-                    </PopoverTrigger>
-                    <PopoverContent align="end" width="wide">
-                        <PopoverHeader>
-                            <PopoverTitle>
-                                {locale().render(t.context("title")`Share`)}
-                            </PopoverTitle>
-                        </PopoverHeader>
-                        <ObjectAccess object={properties.object} row={properties.row} />
-                    </PopoverContent>
-                </Popover>
-            }
+            <Show when={isAsked()}>
+                {/* Wait and fail apart from the header around it */}
+                <Boundary ungranted="show" fallback={BoundaryFailure}>
+                    <Loading>
+                        <ObjectViewer object={properties.object} row={properties.row} />
+                    </Loading>
+                </Boundary>
+            </Show>
+            <Popover>
+                <PopoverTrigger
+                    render={(attributes) => <Button {...attributes} variant="ghost" size="sm" />}
+                >
+                    <Icon icon="user-plus" />
+                    {locale().render(t.context("action")`Share`)}
+                </PopoverTrigger>
+                <PopoverContent align="end" width="wide">
+                    <PopoverHeader>
+                        <PopoverTitle>{locale().render(t.context("title")`Share`)}</PopoverTitle>
+                    </PopoverHeader>
+                    <ObjectAccess object={properties.object} row={properties.row} />
+                </PopoverContent>
+            </Popover>
+        </Show>
+    );
+}
+
+/** Render the label of a person who may not edit an object, nothing for an editor. */
+function ObjectViewer(properties: ObjectShareProperties): JSX.Element {
+    // check what the person may do, which the object's roles decide
+    const reference = () => properties.object.reference(properties.row.scope, properties.row.id);
+    const client = useClient({ relationship }, { scope: () => properties.row.scope });
+    const check = (permission: string) =>
+        client.relationship.check({ object: reference(), permission });
+    const isWriter = useQuery(() => check("write"));
+    const isCommenter = useQuery(() => check("comment"));
+
+    return (
+        <Show when={!isWriter()}>
+            <ObjectViewOnly object={reference()} isCommenter={isCommenter()} />
         </Show>
     );
 }
@@ -509,6 +537,11 @@ export function ObjectAccess(properties: {
                             </For>
                         </ComboboxContent>
                     </Combobox>
+                </Show>
+
+                {/* Who asks for access, for a manager */}
+                <Show when={isEditable()}>
+                    <ObjectRequests object={reference()} titleOf={titleOf} />
                 </Show>
 
                 {/* Who has access */}

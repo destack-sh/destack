@@ -188,6 +188,7 @@
         "./object-chip": "./src/object-chip/index.ts",
         "./object-verification": "./src/object-verification/index.ts",
         "./object-share": "./src/object-share/index.ts",
+        "./object-request": "./src/object-request/index.ts",
         "./object-layout": "./src/object-layout/index.ts",
         "./object-phase": "./src/object-phase/index.ts",
         "./object-embed": "./src/object-embed/index.ts",

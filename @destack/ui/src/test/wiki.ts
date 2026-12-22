@@ -1,6 +1,7 @@
 import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import {
+    accessRequest,
     defineObject,
     field,
     layout,
@@ -73,7 +74,19 @@ export const article = defineObject(
 export const wiki = defineView({
     name: "wiki",
     title: t.context("title")`Wiki`,
-    objects: [note, article, term, session, person, link, template, layout, property, revision],
+    objects: [
+        note,
+        article,
+        term,
+        session,
+        person,
+        link,
+        template,
+        layout,
+        property,
+        revision,
+        accessRequest,
+    ],
     component: () => import("./root.tsx"),
     routes: [
         defineRoute("/terms", { collection: term, component: () => import("./terms.tsx") }),

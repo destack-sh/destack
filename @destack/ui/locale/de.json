@@ -182,6 +182,11 @@
             "locations": ["src/combobox/combobox.tsx", "src/menu/pick.tsx"],
             "translation": "„{$title}“ erstellen"
         },
+        "12jvxtrp9yhqe": {
+            "source": "You requested access.",
+            "locations": ["src/object-request/object-request.tsx"],
+            "translation": "Du hast um Zugriff gebeten."
+        },
         "12phs3h3l68xl": {
             "source": "Insert row below",
             "context": "action",
@@ -598,7 +603,11 @@
         "197ahj9qeasaq": {
             "source": "Can comment",
             "context": "label",
-            "locations": ["src/object-share/object-share.tsx", "src/permission/permission.tsx"],
+            "locations": [
+                "src/object-request/object-request.tsx",
+                "src/object-share/object-share.tsx",
+                "src/permission/permission.tsx"
+            ],
             "translation": "Kann kommentieren"
         },
         "19ajulznc4pvl": {
@@ -1440,6 +1449,12 @@
             "source": "Move canceled. {$p0} is back at position {$p1} of {$p2} in {$p3}.",
             "locations": ["src/drag/drag.ts"],
             "translation": "Verschieben abgebrochen. {$p0} ist zurück an Position {$p1} von {$p2} in {$p3}."
+        },
+        "1ma3gqpdpllxs": {
+            "source": "View only",
+            "context": "label",
+            "locations": ["src/object-request/object-request.tsx"],
+            "translation": "Nur ansehen"
         },
         "1magu3i36y4rw": {
             "source": "Agent",
@@ -2647,6 +2662,11 @@
             "locations": ["src/text-editor/text-editor.tsx"],
             "translation": "Schreibe, oder tippe / für Blöcke"
         },
+        "23mhncfpd8bj8": {
+            "source": "Your request was declined.",
+            "locations": ["src/object-request/object-request.tsx"],
+            "translation": "Deine Anfrage wurde abgelehnt."
+        },
         "23mkk5h0cr7w9": {
             "source": "Work that went well.",
             "locations": ["src/alert/alert.tsx"],
@@ -3178,6 +3198,11 @@
             "locations": ["src/calendar/calendar.tsx"],
             "translation": "Eine Auswahl für Monat und Jahr."
         },
+        "2b6mm1w94k3jz": {
+            "source": "Ask the owner for access.",
+            "locations": ["src/view-state/view-state.tsx"],
+            "translation": "Bitte die Person, der es gehört, um Zugriff."
+        },
         "2b7r7tffk51yg": {
             "source": "Insert {$kind}",
             "context": "action",
@@ -3701,10 +3726,7 @@
         "2igy7zzrm6hb4": {
             "source": "Share",
             "context": "action",
-            "locations": [
-                "src/object-mention/object-mention.tsx",
-                "src/object-share/object-share.tsx"
-            ],
+            "locations": ["src/object-share/object-share.tsx", "src/toast/toast.tsx"],
             "translation": "Teilen"
         },
         "2ii5w705ch6pp": {
@@ -4701,6 +4723,11 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Staffelung"
         },
+        "2we9l8nkgygnp": {
+            "source": "You have comment access.",
+            "locations": ["src/object-request/object-request.tsx"],
+            "translation": "Du hast Kommentarzugriff."
+        },
         "2wl0cn5m1tgch": {
             "source": "Jump to first message",
             "locations": ["src/message-scroller/message-scroller.tsx"],
@@ -4884,6 +4911,12 @@
             "locations": ["src/alert/alert.tsx"],
             "translation": "Etwas, das schiefgegangen ist oder nicht rückgängig zu machen ist."
         },
+        "2znbd3oskvwmw": {
+            "source": "Request access",
+            "context": "action",
+            "locations": ["src/object-request/object-request.tsx"],
+            "translation": "Zugriff anfragen"
+        },
         "2zpmb8tit8oto": {
             "source": "Trash is empty",
             "context": "title",
@@ -5006,6 +5039,12 @@
             "context": "label",
             "locations": ["src/value-field/hours.tsx", "src/value-field/timing.tsx"],
             "translation": "Von"
+        },
+        "321e4fstevw5h": {
+            "source": "Requests",
+            "context": "title",
+            "locations": ["src/object-request/object-request.tsx"],
+            "translation": "Anfragen"
         },
         "324ng8rnpk12s": {
             "source": "Change the end of {$p0}",
@@ -5720,12 +5759,6 @@
             ],
             "locations": ["src/event-calendar/state.ts"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} Tag}} * {{{$p0} Tage}}"
-        },
-        "3cdsfti3wj8tm": {
-            "source": "{$name} cannot see this",
-            "context": "title",
-            "locations": ["src/object-mention/object-mention.tsx"],
-            "translation": "{$name} kann das nicht sehen"
         },
         "3cguokvzxr1sv": {
             "source": [
@@ -6658,6 +6691,11 @@
                 "src/view-state/view-state.tsx"
             ],
             "translation": "Erneut versuchen"
+        },
+        "3oycjwegzfjc1": {
+            "source": "You have view access.",
+            "locations": ["src/object-request/object-request.tsx"],
+            "translation": "Du hast Lesezugriff."
         },
         "3p3bo73kg0a8l": {
             "source": "Volume down",
@@ -9152,6 +9190,12 @@
             "context": "action",
             "locations": ["src/view-state/view-state.tsx"],
             "translation": "Weiter"
+        },
+        "wc6xk9qt2jbh": {
+            "source": "Ask to edit",
+            "context": "action",
+            "locations": ["src/object-request/object-request.tsx"],
+            "translation": "Bearbeitung anfragen"
         },
         "wcf50anke2dj": {
             "source": "length",

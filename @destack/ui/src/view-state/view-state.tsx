@@ -1,3 +1,4 @@
+import { PermissionReference } from "@destack/access";
 import { Failure } from "@destack/error";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -8,6 +9,7 @@ import {
     type JSX,
     onCleanup,
     reload,
+    Show,
     useActions,
     useEnvironment,
     useLocale,
@@ -28,6 +30,7 @@ import {
     EmptyTitle,
 } from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
+import { ObjectRequest } from "../object-request/index.ts";
 import { loading } from "../loader/loader.stylex.ts";
 import { Spinner } from "../spinner/index.ts";
 
@@ -57,13 +60,20 @@ export function ViewLoading(): JSX.Element {
 
 /** Show a view's failure and the way out of it. */
 export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
-    // read the failure's state and its description
+    // read the failure's state, the object the person may ask for, and its description
     const locale = useLocale();
     const environment = useEnvironment();
     const actions = useActions();
     const shown = () => ViewState.of(properties.failure);
     const described = () => ViewState.describe(shown());
+    const denied = () => PermissionReference.unreadable(properties.failure);
     const description = () => {
+        // tell who can help where the person may ask
+        if (denied() !== undefined) {
+            return locale().render(t`Ask the owner for access.`);
+        }
+
+        // describe any other failure by its own words, else by its state
         const declared = actions.describe(properties.failure, []);
 
         return declared.description === null
@@ -124,6 +134,8 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
                 <EmptyMedia variant="icon">
                     {shown() === "starting" ? (
                         <Spinner />
+                    ) : denied() !== undefined ? (
+                        <Icon icon="lock" />
                     ) : (
                         <Icon icon="triangle-exclamation-point" />
                     )}
@@ -134,7 +146,9 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
 
             {/* Way out */}
             <EmptyContent>
-                {shown() === "ungranted" ? (
+                {denied() !== undefined ? (
+                    <Show when={denied()}>{(object) => <ObjectRequest object={object()} />}</Show>
+                ) : shown() === "ungranted" ? (
                     <Button onClick={consent}>
                         {locale().render(t.context("action")`Continue`)}
                     </Button>
