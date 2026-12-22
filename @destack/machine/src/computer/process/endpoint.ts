@@ -16,6 +16,9 @@ import machinePackage from "../../package.ts";
 import { MachineError } from "../../error/index.ts";
 import { Failure } from "@destack/error";
 import type { computer } from "../device/object/index.ts";
+import { type OpenScenarioOptions, ScenarioPreview } from "../scenarios.ts";
+
+export { type OpenScenarioOptions, ScenarioPreview };
 
 /** The format of the file a running machine publishes its endpoint in. */
 export const ENDPOINT_FORMAT = new Format("@destack/machine", "endpoint", {
@@ -167,6 +170,62 @@ export class Loopback {
     /** Send a request to the running machine as its owner. */
     fetch(request: Request): Promise<Response> {
         return this.#send(request, undefined);
+    }
+
+    /** Read the WebSocket endpoint of the machine's warm headless Chromium. */
+    async browser(): Promise<{ readonly endpoint: string }> {
+        const response = await this.#devJson("POST", "/__dev/browser");
+
+        return schema.object({ endpoint: schema.string() }).parse(response);
+    }
+
+    /** Open or refresh a package's scenario preview on the running machine. */
+    async openScenarios(options: OpenScenarioOptions): Promise<ScenarioPreview> {
+        const response = await this.#devJson("POST", "/__dev/scenarios/open", options);
+
+        return ScenarioPreview.parse(response);
+    }
+
+    /** List all active scenario previews on the running machine. */
+    async listScenarios(): Promise<readonly ScenarioPreview[]> {
+        const response = await this.#devJson("GET", "/__dev/scenarios");
+
+        return schema.object({ entries: schema.array(ScenarioPreview) }).parse(response).entries;
+    }
+
+    /** Stop one package's warm scenario server, or all of them when directory is absent. */
+    async stopScenarios(directory?: string): Promise<readonly string[]> {
+        const response = await this.#devJson(
+            "POST",
+            "/__dev/scenarios/stop",
+            directory === undefined ? {} : { directory },
+        );
+
+        return schema.object({ stopped: schema.array(schema.string()) }).parse(response).stopped;
+    }
+
+    /** Call an authenticated local development endpoint and parse its JSON response. */
+    async #devJson(method: "GET" | "POST", path: string, body?: unknown): Promise<unknown> {
+        // send the authenticated loopback request and parse its JSON payload
+        const request = new Request(`http://127.0.0.1${path}`, {
+            method,
+            ...(body === undefined
+                ? {}
+                : {
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify(body),
+                  }),
+        });
+        const response = await this.#send(request, undefined);
+        if (!response.ok) {
+            const text = await response.text();
+            throw MachineError.of(
+                "MACHINE_UNAVAILABLE",
+                `development endpoint '${path}' is unavailable: returned '${response.status}' ('${text}')`,
+            );
+        }
+
+        return await response.json();
     }
 
     /** Address a request to the running machine's current port with its current credential. */

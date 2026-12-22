@@ -70,6 +70,8 @@ import {
     MachineAddress,
     MachineOrigin,
 } from "@destack/account/address";
+import { Browser } from "./browser.ts";
+import { Scenarios } from "./scenarios.ts";
 import { ComputerServer } from "./server/index.ts";
 import { BunSpaceStorage } from "../bun/storage.ts";
 import { computer, type MachineEnrollment, signIn } from "./device/object/index.ts";
@@ -217,6 +219,10 @@ export class Computer implements AsyncDisposable {
     readonly events: EventStore;
     /** The warm compilers compiling the builds. */
     readonly compilers: CompilerPool;
+    /** The lazy headless Chromium shared across local scenario runs. */
+    readonly browser: Browser;
+    /** The warm scenario servers for local checkouts. */
+    readonly scenarios: Scenarios;
     /** The machine's local store of every build, which its builds compile into with their trees. */
     readonly packages: LocalBuildStore;
     /** The runtime of the spaces' instances. */
@@ -257,6 +263,8 @@ export class Computer implements AsyncDisposable {
         this.authenticator = fields.authenticator;
         this.events = fields.events;
         this.compilers = fields.compilers;
+        this.browser = fields.browser;
+        this.scenarios = fields.scenarios;
         this.packages = fields.packages;
         this.runtime = fields.runtime;
         this.hibernation = fields.hibernation;
@@ -559,6 +567,10 @@ export class Computer implements AsyncDisposable {
                 // stop the spaces' instances first on close, while the spaces' gateways still send their calls
                 stack.defer(() => runtime.close());
 
+                // own the lazy headless browser and warm scenario servers, disposed on shutdown
+                const browser = stack.use(new Browser(options.environment));
+                const scenarios = stack.use(new Scenarios(builds, compilers, options.environment));
+
                 // take the composed computer, and let the tunnel's held requests through
                 const composed = new Computer(
                     {
@@ -568,6 +580,8 @@ export class Computer implements AsyncDisposable {
                         authenticator,
                         events,
                         compilers,
+                        browser,
+                        scenarios,
                         packages: builds,
                         runtime,
                         hibernation: present(machine.hibernation, "the machine's sockets"),
@@ -1368,8 +1382,12 @@ export class Computer implements AsyncDisposable {
               )
             : undefined;
 
+        // serve local development browser and scenario endpoints to the computer's owner
+        if (isLoopback && url.pathname.startsWith("/__dev/")) {
+            return await this.#serveDev(request, url);
+        }
         // forward the telemetry of a process on this computer into the owner's home, as the machine's own
-        if (isLoopback && url.pathname.startsWith(`${OriginPath.telemetry}/`)) {
+        else if (isLoopback && url.pathname.startsWith(`${OriginPath.telemetry}/`)) {
             return this.machine.observe(request);
         }
         // refuse a service of a partition this machine does not serve yet
@@ -1400,6 +1418,49 @@ export class Computer implements AsyncDisposable {
         const isBucket = S3Origin.parse(hostname, LOOPBACK_DOMAIN) !== undefined;
 
         return isLoopback || isEndpoint || isSpace || isBucket;
+    }
+
+    /** Serve authenticated loopback development endpoints for browser and scenario reuse. */
+    async #serveDev(request: Request, url: URL): Promise<Response> {
+        // require the owner's loopback bearer token
+        if (request.headers.get("authorization") !== `Bearer ${this.authenticator.token}`) {
+            return new Response(null, { status: 401 });
+        }
+
+        // dispatch the local development action
+        try {
+            if (request.method === "POST" && url.pathname === "/__dev/browser") {
+                return Response.json({ endpoint: await this.browser.endpoint() });
+            } else if (request.method === "GET" && url.pathname === "/__dev/scenarios") {
+                return Response.json({ entries: this.scenarios.list() });
+            } else if (request.method === "POST" && url.pathname === "/__dev/scenarios/open") {
+                const input = schema
+                    .object({
+                        directory: schema.string(),
+                        scenarios: schema.array(schema.string()).exactOptional(),
+                        isRebuild: schema.boolean().exactOptional(),
+                    })
+                    .parse(await request.json());
+
+                return Response.json(
+                    await this.scenarios.open({
+                        directory: input.directory,
+                        ...(input.scenarios === undefined ? {} : { scenarios: input.scenarios }),
+                        ...(input.isRebuild === undefined ? {} : { isRebuild: input.isRebuild }),
+                    }),
+                );
+            } else if (request.method === "POST" && url.pathname === "/__dev/scenarios/stop") {
+                const input = schema
+                    .object({ directory: schema.string().exactOptional() })
+                    .parse(await request.json());
+
+                return Response.json({ stopped: await this.scenarios.stop(input.directory) });
+            }
+
+            return new Response(null, { status: 404 });
+        } catch (error) {
+            return CallError.response(error, this.machine.environment.telemetry);
+        }
     }
 
     /** Route a request the relay forwards through this machine's tunnel. */
