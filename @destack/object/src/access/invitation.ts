@@ -30,7 +30,7 @@ export const invitation = defineObject(
         plural: "invitations",
         title: t`${plural(argument("count"), { one: "invitation", other: "invitations" })}`,
         mapping: ObjectPolicy.readMapping(accessInvitation),
-        on: { trait: "shareable", by: "grant" },
+        on: [{ trait: "shareable", by: "grant" }],
         access: {
             represents: access.invitation,
             permissions: access.invitation.definition.permissions,

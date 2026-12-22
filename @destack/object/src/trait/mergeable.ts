@@ -793,7 +793,7 @@ export class Merge {
 
         return type.on === undefined
             ? attachments.some(({ object }) => object.same(type))
-            : type.on.by === "read";
+            : type.on.every((on) => on.by === "read");
     }
 
     /** Decide whether another object has a row's unique key already. */

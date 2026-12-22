@@ -574,7 +574,8 @@ export const comment = defineObject({
     plural: "comments",
     title: t`Comments`,
     fields: { text: field.string() },
-    traits: [nested({ in: "any", add: "comment", on: { trait: "authored", by: "read" } })],
+    on: [{ trait: "authored", by: "read" }],
+    traits: [nested({ in: "any", add: "comment" })],
 });
 
 // a task is authored, so it takes comments
@@ -588,12 +589,12 @@ export const task = defineObject({
 ```
 
 Each way differs in how many children a parent has, and in what each side declares.
-A host lists an attachment with `on` only when it refers to it, such as in a `commentCount` rollup.
+`on` lists an attachment's hosts by trait or type, and a host lists the attachment only to refer to it, such as in a `commentCount` rollup.
 
 | Way    | Per parent | Child declares                           | Parent declares                      | Example                  |
 | ------ | ---------- | ---------------------------------------- | ------------------------------------ | ------------------------ |
 | nest   | many       | `nested({ in: notebook, add })`          | nothing                              | notes in a notebook      |
-| attach | many       | `nested({ in: "any", add, on })`         | its trait                            | comments on a task       |
+| attach | many       | `on` and `nested({ in: "any", add })`    | its trait, or nothing                | comments on a task       |
 | extend | one        | `nested({ in: "any", once: true, add })` | `attachments: [task.extend({ by })]` | an email that is a task  |
 | link   | many       | the `link` type                          | `attachments: [link.attach({ by })]` | a page related to a task |
 

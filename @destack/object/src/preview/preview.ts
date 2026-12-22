@@ -35,7 +35,7 @@ export const preview = defineObject(
                 write: through("parent", "write"),
             },
         },
-        on: { trait: "authored" },
+        on: [{ trait: "authored" }],
         traits: [nested({ in: "any", add: "write" })],
     },
     (method) => ({

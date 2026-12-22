@@ -1,4 +1,4 @@
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { Duration, type Identifier, present, schema } from "@destack/schema";
 import { boolean, type ColumnBuilder, index, uniqueIndex } from "@destack/db";
 import { t } from "@destack/locale";
@@ -41,13 +41,28 @@ export type NestedDefinition<
     readonly capabilities?: readonly TraitCapability[];
 };
 
-/** The hosts an attachment goes on, by trait. */
-export interface AttachmentOn {
-    /** The hosts' trait. */
-    readonly trait: keyof ObjectTraits;
-    /** Attach by the host's read or grant permission, else by the trait's own permission. */
-    readonly by?: "read" | "grant";
-}
+/** The hosts an attachment goes on: those with a trait, or those of one type. */
+export type AttachmentOn =
+    | {
+          /** The hosts' trait. */
+          readonly trait: keyof ObjectTraits;
+          /** Attach by the host's read or grant permission, else by the trait's own permission. */
+          readonly by?: "read" | "grant";
+      }
+    | {
+          /** The hosts' type. */
+          readonly object: ObjectType;
+          /** Attach by the host's read or grant permission. */
+          readonly by: "read" | "grant";
+      };
+
+/** The hosts an attachment goes on, by name, as their tables are tagged. */
+export const AttachmentOn = {
+    /** Read the tag of the hosts' tables: their trait, or their type's key. */
+    tag(on: AttachmentOn): string {
+        return "trait" in on ? on.trait : ObjectTypeReference.key(on.object.typeReference);
+    },
+};
 
 /** The permissions of a parent: its type's, the type's own in a tree, any for attachments. */
 type ParentPermission<Permissions extends string, Parent> = Parent extends ObjectType
@@ -88,7 +103,7 @@ type IsRequired<Parent extends { readonly optional?: boolean }> = Parent["option
     : true;
 
 /** Objects nested under a parent, or under an object of their type in a tree. */
-const nestedTrait: TraitBehavior<NestedDefinition & { readonly on?: AttachmentOn }> = {
+const nestedTrait: TraitBehavior<NestedDefinition & { readonly on?: readonly AttachmentOn[] }> = {
     key: "nested",
     options: (definition) =>
         definition.nested && {
@@ -149,22 +164,22 @@ const nestedTrait: TraitBehavior<NestedDefinition & { readonly on?: AttachmentOn
               : [],
     // declare a tree over the parent column
     table: (options) => {
+        // read the tags of the hosts it depends on
+        const tags = [
+            ...(options.on ?? []).map((on) => AttachmentOn.tag(on)),
+            ...(options.cascade ?? []),
+        ];
+
         // index a tree in its own type
         if (options.in === "self") {
             return { tree: { id: "id", scope: "scope", parent: "parentId" } };
         }
         // depend on every host with the trait or cascade tags
-        else if (options.on !== undefined || (options.cascade?.length ?? 0) > 0) {
+        else if (tags.length > 0) {
             if (options.delete === "trash") {
-                throw new TypeError(
-                    `attachments on '${options.on?.trait ?? options.cascade?.[0]}' cannot move to the trash`,
-                );
+                throw new TypeError(`attachments on '${tags[0]}' cannot move to the trash`);
             }
             const onDelete = options.delete ?? "cascade";
-            const tags = [
-                ...(options.on === undefined ? [] : [options.on.trait]),
-                ...(options.cascade ?? []),
-            ];
 
             return { parents: tags.map((tag) => ({ tag, key: "parentId", onDelete })) };
         }

@@ -80,7 +80,7 @@ export const comment = defineObject(
             },
             reserved: ["write"],
         },
-        on: { trait: "authored", by: "read" },
+        on: [{ trait: "authored", by: "read" }],
         traits: [
             tracked({ by: "read" }),
             nested({

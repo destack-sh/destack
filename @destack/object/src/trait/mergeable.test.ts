@@ -85,7 +85,7 @@ const follow = defineObject(
         },
         constraints: { once: { kind: "unique", on: ["parent", "follower"] } },
         access: { permissions: { read: through("parent", "read") } },
-        on: { trait: "tracked", by: "read" },
+        on: [{ trait: "tracked", by: "read" }],
         traits: [nested({ in: "any", add: "follow" })],
     },
     (method) => ({ create: method.create({ permission: "read" }), list: method.list() }),

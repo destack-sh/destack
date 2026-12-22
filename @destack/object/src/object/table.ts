@@ -1,7 +1,7 @@
 import { ObjectLifecycle } from "./lifecycle.ts";
 import { canonicalize, Duration, present, type Identifier } from "@destack/schema";
 import { Policy } from "@destack/access";
-import { Scope } from "@destack/sync";
+import { ObjectTypeReference, Scope } from "@destack/sync";
 import {
     type ColumnBuilder,
     type Stored,
@@ -329,13 +329,16 @@ export const ObjectTable = {
             .flatMap((traitTable) => traitTable.fullText ?? [])
             .filter((property) => Object.hasOwn(builders, property));
 
-        // tag a durable table with its traits
+        // tag a durable table with its traits and its type
         const tags: TableTags | undefined =
             object.storage === "durable"
                 ? {
-                      names: applied.flatMap(({ trait }) =>
-                          trait.key === undefined ? [] : [trait.key],
-                      ),
+                      names: [
+                          ...applied.flatMap(({ trait }) =>
+                              trait.key === undefined ? [] : [trait.key],
+                          ),
+                          ObjectTypeReference.key({ packageId, type: name }),
+                      ],
                       where: { parentPackageId: packageId, parentType: name },
                   }
                 : undefined;

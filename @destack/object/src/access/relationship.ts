@@ -54,7 +54,7 @@ export const relationship = defineObject(
         plural: "relationships",
         title: t`${plural(argument("count"), { one: "relationship", other: "relationships" })}`,
         mapping: ObjectPolicy.readMapping(accessRelationship),
-        on: { trait: "shareable", by: "grant" },
+        on: [{ trait: "shareable", by: "grant" }],
         access: {
             represents: access.relationship,
             permissions: access.relationship.definition.permissions,

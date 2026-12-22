@@ -888,7 +888,7 @@ test("derive announce for an attachment", () => {
         scope: [principal.space],
         fields: { body: field.string().labeled(t.context("label")`body`) },
         access: { permissions: { read: through("parent", "read") } },
-        on: { trait: "authored", by: "read" },
+        on: [{ trait: "authored", by: "read" }],
         traits: [nested({ in: "any", add: "announce" })],
     });
     const [composed] = ObjectType.compose([memo, bulletin]);
@@ -964,7 +964,7 @@ test("refuse an attachment deriving a standard permission", () => {
         scope: [principal.space],
         fields: { body: field.string().labeled(t.context("label")`body`) },
         access: { permissions: { read: through("parent", "read") } },
-        on: { trait: "authored", by: "read" },
+        on: [{ trait: "authored", by: "read" }],
         traits: [nested({ in: "any", add: "create" })],
     });
 

@@ -732,8 +732,8 @@ export interface ObjectDefinition<
     readonly fields?: Readonly<Record<string, Field>>;
     /** The attachments the objects take. */
     readonly attachments?: readonly Attachment[];
-    /** The trait of the hosts the objects attach to. */
-    readonly on?: AttachmentOn;
+    /** The hosts the objects attach to, by trait or type. */
+    readonly on?: readonly AttachmentOn[];
     /** Whether each object joins two other types, which relate to each other through these. */
     readonly isJunction?: true;
     /** Checks, indexes, unique constraints and foreign keys over the columns, by name. */
@@ -4329,8 +4329,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.parent?.object === "any";
     }
 
-    /** The trait of the hosts the objects attach to, absent where hosts declare them. */
-    get on(): AttachmentOn | undefined {
+    /** The hosts the objects attach to, absent where hosts declare them. */
+    get on(): readonly AttachmentOn[] | undefined {
         return this.definition.on;
     }
 
@@ -6487,24 +6487,28 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
-    /** Attach each trait's attachment types to the durable types with that trait. */
+    /** Attach each type of attachments to the durable types it goes on. */
     static compose(types: readonly ObjectType[]): ObjectType[] {
-        // find the attachment types on a trait
+        // find the types of attachments that choose their hosts
         const attaching = types.filter((type) => type.on !== undefined);
 
-        // attach them to each host with the trait
+        // attach them to each of their hosts
         return types.map((host) => {
             // list the attachments the host takes
             const added = attaching.flatMap((attachment) => {
                 // skip other hosts
-                const on = present(attachment.on, "an attachment's hosts");
-                const options: unknown = host.declared[on.trait];
+                const on = attachment.on?.find((each) =>
+                    "trait" in each
+                        ? host.declared[each.trait] !== undefined
+                        : each.object.same(host),
+                );
                 const isHosted = host.attachments.some((each) => each.object.same(attachment));
-                if (host.storage !== "durable" || options === undefined || isHosted) {
+                if (host.storage !== "durable" || on === undefined || isHosted) {
                     return [];
                 }
 
                 // attach by the host's read or grant permission, else the trait's
+                const options: unknown = "trait" in on ? host.declared[on.trait] : undefined;
                 const by =
                     on.by === "read"
                         ? host.reading?.name
