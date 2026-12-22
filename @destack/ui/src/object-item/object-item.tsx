@@ -65,6 +65,8 @@ const styles = style.create({
 export interface ObjectItemProperties {
     /** The object. */
     readonly reference: ObjectReference;
+    /** The principal its fields leave out, such as the person who reads it, none by default. */
+    readonly without?: ObjectReference | undefined;
     /** The buttons at its end, such as an answer to it. */
     readonly children?: JSX.Element;
 }
@@ -84,7 +86,10 @@ export function ObjectItem(properties: ObjectItemProperties): JSX.Element {
                             <ObjectChipTitle />
                         </ItemLink>
                     </ItemTitle>
-                    <ObjectItemFields reference={properties.reference} />
+                    <ObjectItemFields
+                        reference={properties.reference}
+                        without={properties.without}
+                    />
                 </ItemContent>
                 <Show when={properties.children}>
                     {(buttons) => <ItemActions>{buttons()}</ItemActions>}
@@ -112,7 +117,9 @@ function ObjectItemMedia(properties: Pick<ObjectItemProperties, "reference">): J
 }
 
 /** Render the first fields of an object's card that tell something. */
-function ObjectItemFields(properties: Pick<ObjectItemProperties, "reference">): JSX.Element {
+function ObjectItemFields(
+    properties: Pick<ObjectItemProperties, "reference" | "without">,
+): JSX.Element {
     const found = useObject(() => properties.reference);
 
     return (
@@ -121,6 +128,7 @@ function ObjectItemFields(properties: Pick<ObjectItemProperties, "reference">): 
                 <For
                     each={object.type.card
                         .filter((name) => isTelling(object.type, object.row, name))
+                        .filter((name) => !isOf(object.row[name], properties.without))
                         .slice(0, FIELDS)}
                 >
                     {(name) => (
@@ -136,6 +144,17 @@ function ObjectItemFields(properties: Pick<ObjectItemProperties, "reference">): 
                 </For>
             )}
         </Show>
+    );
+}
+
+/** Report whether a value refers to a principal. */
+function isOf(value: unknown, principal: ObjectReference | undefined): boolean {
+    return (
+        principal !== undefined &&
+        typeof value === "object" &&
+        value !== null &&
+        "id" in value &&
+        value.id === principal.id
     );
 }
 
