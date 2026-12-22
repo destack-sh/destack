@@ -12,6 +12,7 @@
     },
     "dependencies": {
         "@destack/access": "workspace:*",
+        "@destack/db": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/locale": "workspace:*",

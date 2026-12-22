@@ -13,6 +13,7 @@ export const McpError = defineErrorFamily({
         RESOURCE_URI_INVALID: {},
         SPACE_INVALID: {},
         METHOD_INVALID: {},
+        FIELD_INVALID: {},
     },
 });
 /** A stable cause of MCP failures. */

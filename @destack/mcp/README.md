@@ -15,9 +15,8 @@ For example, this is how you serve a space's live `ObjectStore` over Streamable 
 
 ```ts
 import type { AccessContext } from "@destack/access";
-import { McpServer, ObjectStoreBackend } from "@destack/mcp";
+import { McpServer, ObjectStoreBackend, type ObjectStoreBackendOptions } from "@destack/mcp";
 import { StreamableHttp } from "@destack/mcp/http";
-import type { FormatSource } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 
 /** Create a Streamable HTTP handler for one space's live object store. */
@@ -25,7 +24,7 @@ export function createMcpHandler(
     store: ObjectStore,
     spaceId: string,
     issuer: string,
-    address: FormatSource["address"],
+    { address, person }: Pick<ObjectStoreBackendOptions, "address" | "person">,
     authenticate: (request: Request) => Promise<AccessContext | undefined>,
 ) {
     return new StreamableHttp({
@@ -36,7 +35,7 @@ export function createMcpHandler(
             if (caller === undefined) {
                 return undefined;
             }
-            const backend = new ObjectStoreBackend({ store, spaceId, caller, address });
+            const backend = new ObjectStoreBackend({ store, spaceId, caller, address, person });
 
             return new McpServer(backend);
         },
@@ -48,7 +47,24 @@ export function createMcpHandler(
 
 ### Server
 
-`McpServer` serves eight generic tools (`spaces`, `objects`, `describe`, `search`, `find`, `get`, `query`, `call`) and `destack://{space}/{package}/{object}/{id}` resources over any `McpBackend`.
+`McpServer` serves seven generic tools (`spaces`, `describe`, `search`, `find`, `get`, `query`, `call`) and `destack://{space}/{package}/{object}/{id}` resources over any `McpBackend`.
+Its `call` takes one call, or several as one change, which `undo` on the first object takes back by the answer's `request`:
+
+```json
+{
+    "calls": [
+        { "as": "launch", "object": "project", "method": "create", "input": { "name": "Launch" } },
+        {
+            "object": "task",
+            "method": "create",
+            "input": { "title": "Ship", "project": "$launch", "tags": ["engine"] }
+        }
+    ]
+}
+```
+
+`find` filters by the names and words objects are read in, such as `{ "status": "todo", "tags": "engine", "due": { "lt": "@today" } }`.
+This lists the tools of a backend.
 
 ```ts
 import { McpServer, type McpBackend } from "@destack/mcp";
@@ -62,7 +78,7 @@ export async function listTools(backend: McpBackend) {
 ```
 
 `ObjectStoreBackend` derives tool schemas and `destack://` resources directly from the live `ObjectStore`, and rejects calls whose `space` argument does not match its space.
-It writes objects with `ObjectFormat`, in titles, handles and Markdown, and resources as their stored JSON.
+It writes and reads objects in titles, handles, days and Markdown, and writes resources as their stored JSON.
 
 ```ts excerpt src/server/server.ts
 export class McpServer {

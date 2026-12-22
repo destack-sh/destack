@@ -1,20 +1,56 @@
-import type { AccessContext } from "@destack/access";
+import { type AccessContext, principal } from "@destack/access";
+import { Condition, Predicate } from "@destack/db";
+import { Failure } from "@destack/error";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import {
     CallSite,
-    ListPage,
-    type ObjectType,
-    ObjectFormat,
+    type FlagContext,
+    type FlagObjects,
+    FlagSet,
     type FormatSource,
+    InputSchema,
+    ListPage,
+    ObjectFormat,
+    type ObjectType,
+    property,
+    Property,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
-import { type JsonObject, JsonValue, nth, present, schema, toJsonSchema } from "@destack/schema";
-import { type ObjectReference, RequestId } from "@destack/sync";
+import {
+    type JsonObject,
+    JsonValue,
+    nth,
+    present,
+    schema,
+    toJsonSchema,
+    Uuid,
+} from "@destack/schema";
+import {
+    type Call,
+    type ObjectReference,
+    ObjectTypeReference,
+    RequestId,
+    Scope,
+    type Subject,
+} from "@destack/sync";
 import { McpError } from "../error/error.ts";
 import type { McpResourceContent } from "../protocol/protocol.ts";
 
 /** The language programs read: the source, whose words the code and the docs use. */
 const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
+
+/** The most objects of one title an ambiguous title lists. */
+const TITLE_MATCHES = 10;
+
+/** A call an agent asked for, as the calls that write it. */
+interface McpWrite {
+    /** The object's type. */
+    readonly type: ObjectType;
+    /** The object, absent for a new one without a name. */
+    readonly id: string | undefined;
+    /** The calls that write it, in order. */
+    readonly calls: readonly Call[];
+}
 
 /** A page of stored rows. */
 const RowPage = schema.object({
@@ -26,14 +62,14 @@ const RowPage = schema.object({
 export interface McpSpace {
     /** The space identifier. */
     readonly id: string;
-    /** The human-readable space address, such as `@florian/home`. */
+    /** The human-readable space address, such as `@ada/notes`. */
     readonly address: string;
 }
 
 /** Input for describing an object type or one of its methods via `describe`. */
 export interface McpDescribeInput {
-    /** The object name, optionally qualified as `<package>:<object>`. */
-    readonly object: string;
+    /** The object name, optionally qualified as `<package>:<object>`, absent to list them. */
+    readonly object?: string;
     /** The method to describe, absent to describe the object. */
     readonly method?: string;
     /** Optional space identifier or address. */
@@ -108,6 +144,24 @@ export interface McpCallInput {
     readonly space?: string;
     /** Input fields passed to the method. */
     readonly input?: JsonObject;
+    /** The name later calls refer to the created object by, `a` as `$a`. */
+    readonly as?: string;
+}
+
+/** Input for `McpBackend.call`: the calls of one change. */
+export interface McpCallsInput {
+    /** The space of every call, the default when absent. */
+    readonly space?: string;
+    /** The calls, in order. */
+    readonly calls: readonly McpCallInput[];
+}
+
+/** The answer of `McpBackend.call`. */
+export interface McpCallsResult {
+    /** The change's identifier, which the first object's `undo` takes back. */
+    readonly request: string;
+    /** The result of each call. */
+    readonly results: readonly JsonValue[];
 }
 
 /** The backend an `McpServer` delegates tool and resource operations to. */
@@ -116,8 +170,6 @@ export interface McpBackend {
     readonly instructions?: () => Promise<string | undefined>;
     /** List spaces accessible to the caller. */
     readonly spaces: () => Promise<readonly McpSpace[]>;
-    /** List the names of the object types served in a space, by package. */
-    readonly objects: (space?: string) => Promise<JsonObject>;
     /** Describe an object type's fields and methods, or one method's input. */
     readonly describe: (input: McpDescribeInput) => Promise<JsonObject>;
     /** Search across indexed objects in a space. */
@@ -128,8 +180,8 @@ export interface McpBackend {
     readonly get: (input: McpGetInput) => Promise<JsonObject>;
     /** Run a read-only object query method. */
     readonly query: (input: McpCallInput) => Promise<JsonValue>;
-    /** Run a mutating object method. */
-    readonly call: (input: McpCallInput) => Promise<JsonValue>;
+    /** Run mutating object methods as one change, all or none. */
+    readonly call: (input: McpCallsInput) => Promise<McpCallsResult>;
     /** Read a `destack://<space>/<package>/<object>/<id>` resource. */
     readonly readResource: (uri: string) => Promise<McpResourceContent>;
 }
@@ -193,6 +245,8 @@ export interface ObjectStoreBackendOptions {
     readonly caller: AccessContext;
     /** Read the address of a person or another object of the universe, absent for none. */
     readonly address: FormatSource["address"];
+    /** Find the person of a handle, such as `ada`, absent for none. */
+    readonly person: (handle: string) => Promise<Subject | undefined>;
 }
 
 /** An `McpBackend` running directly against a space's live `ObjectStore`. */
@@ -205,6 +259,8 @@ export class ObjectStoreBackend implements McpBackend {
     readonly #spaceAddress: string;
     /** The authenticated caller. */
     readonly #caller: AccessContext;
+    /** Find the person of a handle. */
+    readonly #person: ObjectStoreBackendOptions["person"];
     /** Writes the objects it returns as people read them. */
     readonly #format: ObjectFormat;
 
@@ -215,6 +271,7 @@ export class ObjectStoreBackend implements McpBackend {
         this.#spaceId = options.spaceId;
         this.#spaceAddress = options.spaceAddress ?? options.spaceId;
         this.#caller = options.caller;
+        this.#person = options.person;
 
         // write what objects refer to by the titles the caller may read
         this.#format = new ObjectFormat({
@@ -241,27 +298,24 @@ export class ObjectStoreBackend implements McpBackend {
         return [{ id: this.#spaceId, address: this.#spaceAddress }];
     }
 
-    /** List the names of the object types served in this space, by package. */
-    async objects(space?: string): Promise<JsonObject> {
-        this.#requireSpace(space);
-
-        return this.#packages();
-    }
-
     /** Describe an object type's fields and public methods, or one method's input. */
     async describe(input: McpDescribeInput): Promise<JsonObject> {
-        // describe the input of one method as its JSON Schema
+        // list the types by package
         this.#requireSpace(input.space);
+        if (input.object === undefined) {
+            return this.#packages();
+        }
+
+        // describe the input of one method, a line for each that takes a word
         const type = this.#resolve(input.object);
         if (input.method !== undefined) {
             const { mutates } = this.#resolveMethod(type, input.method);
-            const described: unknown = toJsonSchema(type.input(input.method));
 
             return {
                 object: type.name,
                 method: input.method,
                 tool: mutates ? "call" : "query",
-                input: schema.jsonObject().parse(described),
+                input: this.#inputs(type, input.method, await this.#flags(type, input.method)),
             };
         }
 
@@ -331,8 +385,9 @@ export class ObjectStoreBackend implements McpBackend {
         this.#requireSpace(input.space);
         const type = this.#resolve(input.object);
         const names = [...type.properties, ...this.#fields(type, input.fields)];
+        const where = await this.#where(type, input.where ?? {});
         const { items, cursor } = await this.#page(type, {
-            ...(input.where === undefined ? {} : { where: input.where }),
+            ...(where === undefined ? {} : { where }),
             ...(input.order === undefined ? {} : { order: input.order }),
             ...(input.limit === undefined ? {} : { limit: input.limit }),
         });
@@ -346,9 +401,9 @@ export class ObjectStoreBackend implements McpBackend {
         this.#requireSpace(input.space);
         const type = this.#resolve(input.object);
         const fields = this.#fields(type, input.fields);
-        const row = await this.#row(type, input.id);
+        const { id } = await this.#locate(type, input.id);
 
-        return await this.#write(type, row, fields);
+        return await this.#write(type, await this.#row(type, id), fields);
     }
 
     /** Invoke a read-only object method. */
@@ -363,7 +418,11 @@ export class ObjectStoreBackend implements McpBackend {
                 `method '${input.method}' on '${type.name}' is invalid: mutating methods require 'call'`,
             );
         }
-        const call = type.call(input.method, this.#arguments(type, input));
+        const flags = await this.#flags(type, input.method);
+        const read = await flags.read(input.input ?? {}, this.#context(new Map()));
+        const target = input.id === undefined ? undefined : await this.#locate(type, input.id);
+        const given = { ...input, ...(target === undefined ? {} : { id: target.id }) };
+        const call = type.call(input.method, this.#arguments(type, given, read));
         const result = await this.#store.query(this.#caller, call, CallSite.client);
 
         // write an object as people read it, and any other result as it is
@@ -374,31 +433,52 @@ export class ObjectStoreBackend implements McpBackend {
             : value;
     }
 
-    /** Invoke a mutating object method. */
-    async call(input: McpCallInput): Promise<JsonValue> {
-        // verify space, resolve the method, and refuse read-only methods on the mutating call tool
-        this.#requireSpace(input.space);
-        const type = this.#resolve(input.object);
-        const declared = this.#resolveMethod(type, input.method);
-        if (!declared.mutates) {
-            throw McpError.of(
-                "METHOD_INVALID",
-                `method '${input.method}' on '${type.name}' is invalid: read-only methods require 'query'`,
-            );
+    /** Invoke mutating object methods as one change, all or none. */
+    async call({ space, calls: inputs }: McpCallsInput): Promise<McpCallsResult> {
+        // refuse another space
+        this.#requireSpace(space);
+
+        // read each call in order, as it may refer to an object an earlier one creates
+        const created = new Map<string, ObjectReference>();
+        const writes: McpWrite[] = [];
+        for (const [index, input] of inputs.entries()) {
+            // refuse by the position of the call
+            try {
+                writes.push(await this.#prepare(input, created));
+            } catch (error) {
+                throw refusalAt(error, inputs.length > 1 ? index : undefined);
+            }
         }
-        const call = type.call(input.method, this.#arguments(type, input));
-        const [result] = await this.#store.mutate(
-            this.#caller,
-            { id: RequestId.create(this.#store.environment), calls: [call] },
-            { site: CallSite.client },
-        );
 
-        // identify an object without reading more, as its change is saved
-        const value = schema.json().parse(result ?? null);
+        // write them in one mutation, refusing by the position of the call that failed
+        const calls = writes.flatMap((write) => write.calls);
+        const positions = writes.flatMap((write, index) => write.calls.map(() => index));
+        let failed: number | undefined;
+        const failing = (position: number) => {
+            failed = inputs.length > 1 ? positions[position] : undefined;
+        };
+        const request = RequestId.create(this.#store.environment);
+        const written = await this.#store
+            .mutate(
+                this.#caller,
+                { id: request, calls },
+                { site: CallSite.client, failed: failing },
+            )
+            .catch((error: unknown) => {
+                throw refusalAt(error, failed);
+            });
 
-        return declared.result === "object" && JsonValue.isObject(value)
-            ? this.#format.heading(type, value)
-            : value;
+        // answer each by the result of its first call
+        let first = 0;
+        const answers = writes.map((write) => {
+            const result = written[first] ?? null;
+            first += write.calls.length;
+
+            return this.#answer(write, schema.json().parse(result));
+        });
+        const results = await Promise.all(answers);
+
+        return { request, results };
     }
 
     /** Read a `destack://<space>/<package>/<object>/<id>` resource as its stored JSON. */
@@ -510,11 +590,84 @@ export class ObjectStoreBackend implements McpBackend {
         }
     }
 
+    /** Read a mutating call's words, and name the object it creates for later calls. */
+    async #prepare(input: McpCallInput, created: Map<string, ObjectReference>): Promise<McpWrite> {
+        // resolve the method, and refuse read-only methods on the mutating call tool
+        const type = this.#resolve(input.object);
+        const declared = this.#resolveMethod(type, input.method);
+        if (!declared.mutates) {
+            throw McpError.of(
+                "METHOD_INVALID",
+                `method '${input.method}' on '${type.name}' is invalid: read-only methods require 'query'`,
+            );
+        }
+
+        // take the object by its identifier, number, key, title or name
+        const { environment } = this.#store;
+        const target =
+            input.id === undefined
+                ? undefined
+                : (namedIn(created, input.id) ?? (await this.#locate(type, input.id)));
+        const id = target?.id ?? this.#named(type, input);
+
+        // read its words, and write each text beside the other fields
+        const flags = await this.#flags(type, input.method);
+        const read = await flags.read(input.input ?? {}, this.#context(created));
+        const calls = flags
+            .calls(input.method, read, () => Uuid.v7(environment))
+            .map((each) => {
+                const given = { ...input, ...(id === undefined ? {} : { id }) };
+
+                return type.call(each.method, this.#arguments(type, given, each.input));
+            });
+
+        // keep the created object's name
+        if (input.as !== undefined && created.has(input.as)) {
+            throw McpError.of("METHOD_INVALID", `name '${input.as}' is invalid: used twice`);
+        } else if (input.as !== undefined && id !== undefined) {
+            created.set(input.as, type.reference(this.#spaceId, id));
+        }
+
+        return { type, id, calls };
+    }
+
+    /** Create the identifier of an object a call names, absent for a call without a name. */
+    #named(type: ObjectType, { method, as: name }: McpCallInput): string | undefined {
+        // refuse a name for a method that takes no new identifier
+        const { shape } = InputSchema.fields(type.input(method));
+        const isCreating = type.method(method).kind === "create" && Object.hasOwn(shape, "id");
+        if (name !== undefined && !isCreating) {
+            throw McpError.of(
+                "METHOD_INVALID",
+                `method '${method}' on '${type.name}' is invalid: takes no name 'as'`,
+            );
+        }
+
+        return name === undefined ? undefined : type.generateId(this.#store.environment);
+    }
+
+    /** Answer a write by the object it changed, or by its result. */
+    async #answer({ type, id, calls }: McpWrite, result: JsonValue): Promise<JsonValue> {
+        // answer a text's change by its object, as only an undo reads its edits
+        const { kind, result: answered } = type.method(nth(calls, 0).method);
+        if ((kind === "replace" || kind === "splice") && id !== undefined) {
+            return this.#format.heading(type, await this.#row(type, id));
+        }
+
+        // identify an object without reading more, as its change is saved
+        return answered === "object" && JsonValue.isObject(result)
+            ? this.#format.heading(type, result)
+            : result;
+    }
+
     /** Merge caller input with bound scope and optional target id, rejecting conflicting keys. */
-    #arguments(type: ObjectType, input: McpCallInput): Record<string, JsonValue> {
+    #arguments(
+        type: ObjectType,
+        input: McpCallInput,
+        provided: JsonObject,
+    ): Record<string, JsonValue> {
         // reject caller input that attempts to override bound scope keys
         const bound = type.in(this.#spaceId);
-        const provided = input.input ?? {};
         for (const [key, expected] of Object.entries(bound)) {
             if (Object.hasOwn(provided, key) && provided[key] !== expected) {
                 throw McpError.of(
@@ -531,7 +684,196 @@ export class ObjectStoreBackend implements McpBackend {
         };
     }
 
-    /** Resolve an object name (plain or `<package>:<name>`) against the store's live types. */
+    /** Read a method's inputs, with the properties people added to the type. */
+    async #flags(type: ObjectType, method: string): Promise<FlagSet> {
+        // add them where the method writes them
+        const flags = FlagSet.method(type, method);
+        const isAdding = type.inputs(method).some(({ name }) => name === "properties");
+
+        return isAdding ? flags.adding(await this.#properties(type), SOURCE) : flags;
+    }
+
+    /** Read the properties people added to a type, by their name in queries. */
+    async #properties(type: ObjectType): Promise<ReturnType<typeof Property.read>> {
+        return Property.read(await this.#list(property, { of: type.typeReference }));
+    }
+
+    /** Read a filter's words as a condition, absent for an empty filter. */
+    async #where(type: ObjectType, given: JsonObject): Promise<JsonObject | undefined> {
+        // compare the fields, the attached types and the properties people added
+        const flags = FlagSet.filter(type, this.#store.relations);
+        const isAdding = Object.hasOwn(type.fields, "properties");
+        const all = isAdding ? flags.adding(await this.#properties(type), SOURCE) : flags;
+        const conditions = await all.where(given, this.#context(new Map()));
+        const [only] = conditions;
+        const condition = conditions.length <= 1 ? only : { AND: conditions };
+
+        return condition === undefined ? undefined : JsonValue.object(condition);
+    }
+
+    /** Read words as the caller, now, `$a` as the object an earlier call names `a`. */
+    #context(created: ReadonlyMap<string, ObjectReference>): FlagContext {
+        const { environment } = this.#store;
+        const { subject } = this.#caller;
+
+        return {
+            names: "value",
+            option: ({ key }) => key.join("."),
+            me: subject.type === "user" ? subject.id : undefined,
+            now: environment.clock.now(),
+            timeZone: environment.timeZone,
+            localization: SOURCE,
+            find: async (word, taken) => namedIn(created, word) ?? (await this.#find(word, taken)),
+            identify: async (word, identity) => {
+                const found = this.#store.objects.find((each) => each.identity === identity);
+
+                return (
+                    namedIn(created, word)?.id ??
+                    (found === undefined ? word : (await this.#locate(found, word)).id)
+                );
+            },
+            word: ({ id }) => id,
+            send: (_path, flag) => {
+                throw McpError.of(
+                    "FIELD_INVALID",
+                    `field '${flag.key.join(".")}' is invalid: takes a stored file`,
+                );
+            },
+        };
+    }
+
+    /** Find what a word refers to: a mention, a person or an object. */
+    async #find(word: string, taken: FlagObjects): Promise<Subject> {
+        // find an object by its identifier or number, else a person, for a mention
+        const isNamed = (type: ObjectType) =>
+            type.identifies(word) || type.identify(word) === "number";
+        if (taken === "mention") {
+            const known = this.#store.objects.find(isNamed);
+
+            return known === undefined
+                ? await this.#personOf(word)
+                : await this.#locate(known, word);
+        }
+        // find a person
+        else if (taken.kind === "person") {
+            return await this.#personOf(word);
+        }
+
+        // find an object among the types taken
+        const { types } = taken;
+        const served = this.#store.objects.filter((type) =>
+            types === "any"
+                ? isNamed(type)
+                : types.some(
+                      (each) =>
+                          ObjectTypeReference.key(each) ===
+                          ObjectTypeReference.key(type.typeReference),
+                  ),
+        );
+        const [only, ...others] = served;
+        const known = others.length === 0 ? only : served.find(isNamed);
+        if (known === undefined) {
+            throw McpError.of(
+                "OBJECT_NOT_FOUND",
+                `object '${word}' not found: pass its identifier or number`,
+            );
+        }
+
+        return await this.#locate(known, word);
+    }
+
+    /** Find a person by a handle or an identifier. */
+    async #personOf(word: string): Promise<Subject> {
+        // take an identifier, else find the handle
+        const user = schema.identifier("user").safeParse(word);
+        const found = user.success
+            ? principal.user.reference(Scope.universe.id, user.data)
+            : await this.#person(word.replace(/^@/u, ""));
+        if (found === undefined) {
+            throw McpError.of("OBJECT_NOT_FOUND", `person '${word}' not found`);
+        }
+
+        return found;
+    }
+
+    /** Find an object of a type by its identifier, number, key or title. */
+    async #locate(type: ObjectType, word: string): Promise<ObjectReference> {
+        // take an identifier, and read the object of a number or a key
+        const refer = (id: string) => type.reference(type.scopeOf(id, this.#spaceId), id);
+        if (type.identifies(word)) {
+            return refer(word);
+        } else if (type.addressSchema.safeParse(word).success) {
+            const held = await this.#row(type, word).catch((error: unknown) => {
+                // try a title where no object has the key
+                if (Failure.condition(Failure.of(error)) === "NOT_FOUND") {
+                    return undefined;
+                }
+                throw error;
+            });
+            if (held !== undefined) {
+                return refer(schema.string().parse(held["id"]));
+            }
+        }
+
+        // find the objects of the title, ignoring case
+        const { title } = type.presentation;
+        const isTitled = title !== undefined && type.fields[title]?.type === "string";
+        const where = isTitled
+            ? Condition.schema.parse({ [title]: { ilike: Predicate.literal(word) } })
+            : undefined;
+        const { items } =
+            where === undefined
+                ? { items: [] }
+                : await this.#page(type, JsonValue.object({ where, limit: TITLE_MATCHES }));
+        const ids = items.map((row) => schema.string().parse(row["id"]));
+
+        // refuse none and several
+        const [id] = ids;
+        if (id === undefined) {
+            throw McpError.of("OBJECT_NOT_FOUND", `${type.name} '${word}' not found`);
+        } else if (ids.length > 1) {
+            throw McpError.of(
+                "OBJECT_INVALID",
+                `${type.name} '${word}' is invalid: '${ids.join("', '")}' have this title`,
+            );
+        }
+
+        return refer(id);
+    }
+
+    /** Describe a method's inputs: a line for each that takes a word, and the others' schemas. */
+    #inputs(type: ObjectType, method: string, { flags }: FlagSet): JsonObject {
+        // write a line for each input that takes a word
+        const defaults = new Map(type.inputs(method).map((each) => [each.name, each.default]));
+        const lines: Record<string, JsonValue> = {};
+        for (const flag of flags) {
+            const { description, argument = "true|false" } = flag.usage(SOURCE, "json");
+            const given = defaults.get(nth(flag.path, 0));
+            const isShown = flag.path.length === 1 && given !== undefined && given !== "";
+            const rest = isShown ? `, default ${JSON.stringify(given)}` : "";
+            const required = flag.isRequired ? ", required" : rest;
+            lines[flag.key.join(".")] = `${description} (${argument}${required})`;
+        }
+
+        // describe the others by their JSON Schema, without those the server or a text's call sets,
+        //  and without the fields people do not set
+        const described = schema.jsonObject().parse(toJsonSchema(type.input(method)));
+        const properties = JsonValue.object(described["properties"] ?? {});
+        const { kind } = type.method(method);
+        const isText = kind === "replace" || kind === "splice";
+        const set = new Set([
+            ...Object.keys(type.in(this.#spaceId)),
+            ...flags.map(({ path }) => nth(path, 0)),
+            ...(isText ? ["field", "text", "run"] : []),
+        ]);
+        const others = Object.entries(properties).filter(
+            ([name]) => !set.has(name) && type.fields[name] === undefined && name !== "id",
+        );
+
+        return { ...lines, ...Object.fromEntries(others) };
+    }
+
+    /** Resolve an object name, alone or after its package's name with or without the scope. */
     #resolve(name: string): ObjectType {
         // match qualified `<package>:<name>` or unqualified name/plural
         const separator = name.indexOf(":");
@@ -545,17 +887,17 @@ export class ObjectStoreBackend implements McpBackend {
 
             return (
                 qualifier === undefined ||
+                type.package.id === qualifier ||
                 type.package.name === qualifier ||
-                type.package.id === qualifier
+                type.package.name.endsWith(`/${qualifier}`)
             );
         });
 
-        // require one unambiguous match, hinting available objects when missing
+        // require one unambiguous match, saying where to list them when missing
         if (matches.length === 0) {
-            const available = this.#store.objects.map((type) => type.name).join(", ");
             throw McpError.of(
                 "OBJECT_NOT_FOUND",
-                `object '${name}' not found: available objects are '${available}'`,
+                `object '${name}' not found: 'describe' without an object lists them`,
             );
         } else if (matches.length > 1) {
             const options = matches.map((type) => `${type.package.name}:${type.name}`).join(", ");
@@ -597,4 +939,23 @@ function fieldsOf(type: ObjectType): Record<string, string> {
         ...Object.entries(type.fields).map(([name, field]) => [name, field.type] as const),
         ...type.recordTimes().map(({ name }) => [name, "time"] as const),
     ]);
+}
+
+/** Find the object an earlier call names, `$a` for `a`. */
+function namedIn(
+    created: ReadonlyMap<string, ObjectReference>,
+    word: string,
+): ObjectReference | undefined {
+    return word.startsWith("$") ? created.get(word.slice(1)) : undefined;
+}
+
+/** Read a refusal with the position of its call, as given for a single call. */
+function refusalAt(error: unknown, index: number | undefined): unknown {
+    if (index === undefined) {
+        return error;
+    }
+    const failure = Failure.of(error);
+    const message = `calls[${index}]: ${failure.message}`;
+
+    return Failure.error({ ...failure, message }, { cause: error });
 }

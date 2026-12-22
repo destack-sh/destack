@@ -1,7 +1,18 @@
 import { AccessContext, Caller, principal, relation } from "@destack/access";
 import { space } from "@destack/account/object";
 import { argument, plural, t } from "@destack/locale";
-import { CallSite, defineObject, field, Package, searchable } from "@destack/object";
+import {
+    CallSite,
+    defineObject,
+    field,
+    Package,
+    presentable,
+    RICH_TEXT,
+    searchable,
+    customizable,
+    tagging,
+} from "@destack/object";
+import objectPackage from "@destack/object/package";
 import { TestObjectStore } from "@destack/object/test";
 import { type JsonObject, type JsonValue, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
@@ -51,6 +62,83 @@ const task = defineObject(
     FIXTURE_PACKAGE,
 );
 
+/** The permissions of a fixture object: its owner's. */
+const access = {
+    permissions: { read: relation("owner"), write: relation("owner"), delete: relation("owner") },
+    reserved: ["read", "write", "delete"],
+} as const;
+
+/** Fixture board that cards are on, found by its title. */
+const board = defineObject(
+    {
+        name: "board",
+        plural: "boards",
+        title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
+        scope: space,
+        fields: {
+            owner: field
+                .subject()
+                .caller()
+                .labeled(t`Owner`),
+            title: field.string().labeled(t`Title`),
+        },
+        access,
+        traits: [presentable({ title: "title", properties: ["title"] })],
+    },
+    (method) => ({ list: method.list(), create: method.create(), delete: method.delete() }),
+    FIXTURE_PACKAGE,
+);
+
+/** Fixture card with a value of each kind that takes a word. */
+const card = defineObject(
+    {
+        name: "card",
+        plural: "cards",
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+        scope: space,
+        fields: {
+            owner: field
+                .subject()
+                .caller()
+                .labeled(t`Owner`),
+            title: field.string().labeled(t`Title`),
+            priority: field
+                .integer({ 0: { title: t`No priority` }, 1: { title: t`Urgent` } })
+                .default(0)
+                .labeled(t`Priority`),
+            due: field
+                .time()
+                .optional()
+                .labeled(t`Due`),
+            assignee: field
+                .reference(principal.user)
+                .optional()
+                .labeled(t`Assignee`),
+            board: field
+                .reference(() => board)
+                .optional()
+                .labeled(t`Board`),
+            body: field.text(RICH_TEXT).labeled(t`Body`),
+        },
+        access,
+        attachments: [tagging.attach({ by: "write", label: t`Tags` })],
+        traits: [
+            customizable(),
+            presentable({
+                title: "title",
+                properties: ["priority", "due", "assignee", "board"],
+            }),
+        ],
+    },
+    (method) => ({
+        list: method.list(),
+        create: method.create(),
+        update: method.update(),
+        delete: method.delete(),
+    }),
+    FIXTURE_PACKAGE,
+);
+
 /** The space owner calling through MCP. */
 const alice = principal.user.reference(
     Scope.universe.id,
@@ -59,9 +147,9 @@ const alice = principal.user.reference(
 
 /** Open a test space store with the task object and an MCP server backed by it. */
 async function openMcp() {
-    const tasksPackage = Package.of(FIXTURE_PACKAGE.package, { objects: [task] });
+    const tasksPackage = Package.of(FIXTURE_PACKAGE.package, { objects: [task, board, card] });
     const served = await TestObjectStore.open({
-        packages: [tasksPackage],
+        packages: [tasksPackage, objectPackage],
         owners: [alice],
     });
     onTestFinished(() => served[Symbol.asyncDispose]());
@@ -73,13 +161,14 @@ async function openMcp() {
         spaceAddress: "@alice/home",
         caller,
         address: async ({ id }) => (id === alice.id ? "@alice" : undefined),
+        person: async (handle) => (handle === "alice" ? alice : undefined),
     });
     const server = new McpServer(backend);
 
     return { served, server, backend };
 }
 
-/** Call a tool, reading its answer as JSON. */
+/** Call a tool, reading its answer as JSON, a refusal failing with its text. */
 async function callTool(server: McpServer, name: string, given: JsonObject): Promise<JsonValue> {
     const answer = await server.handle({
         jsonrpc: "2.0",
@@ -87,13 +176,17 @@ async function callTool(server: McpServer, name: string, given: JsonObject): Pro
         method: "tools/call",
         params: { name, arguments: given },
     });
-    const { content } = schema
+    const { content, isError } = schema
         .object({
+            isError: schema.boolean().exactOptional(),
             content: schema.tuple([
                 schema.object({ type: schema.literal("text"), text: schema.string() }),
             ]),
         })
         .parse(answer?.result);
+    if (isError === true) {
+        throw new TypeError(content[0].text);
+    }
 
     return schema.json().parse(JSON.parse(content[0].text));
 }
@@ -109,7 +202,7 @@ async function toolNames(server: McpServer): Promise<string[]> {
 }
 
 /** The tools that only read. */
-const READ_TOOLS = ["spaces", "objects", "describe", "search", "find", "get", "query"];
+const READ_TOOLS = ["spaces", "describe", "search", "find", "get", "query"];
 
 test("list tools, those that only read on a read-only server", async () => {
     const { server, backend } = await openMcp();
@@ -141,7 +234,7 @@ test("describe a space, an object and a method", async () => {
     });
     const objects = schema
         .record(schema.string(), schema.array(schema.string()))
-        .parse(await callTool(server, "objects", {}));
+        .parse(await callTool(server, "describe", {}));
     const listed = Object.entries(objects).map(([name, types]) => `${name}: ${types.join(", ")}`);
 
     // list each served type once, under its package
@@ -159,7 +252,7 @@ test("describe a space, an object and a method", async () => {
                 serverInfo: { name: "destack", version: "0.1.0" },
                 instructions,
             },
-            ["task"],
+            ["task", "board", "card"],
             expect.toSatisfy(
                 (types: readonly string[]) =>
                     types.toSorted().join() ===
@@ -199,46 +292,27 @@ test("describe a space, an object and a method", async () => {
     `);
     expect(await callTool(server, "describe", { object: "task", method: "create" }))
         .toMatchInlineSnapshot(`
-      {
-        "input": {
-          "$schema": "https://json-schema.org/draft/2020-12/schema",
-          "additionalProperties": false,
-          "properties": {
-            "id": {
-              "pattern": "^task-[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-              "type": "string",
-            },
-            "labels": {
-              "additionalProperties": {
-                "maxLength": 256,
-                "type": "string",
+          {
+            "input": {
+              "labels": {
+                "additionalProperties": {
+                  "maxLength": 256,
+                  "type": "string",
+                },
+                "propertyNames": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string",
+                },
+                "type": "object",
               },
-              "propertyNames": {
-                "maxLength": 128,
-                "minLength": 1,
-                "type": "string",
-              },
-              "type": "object",
+              "title": "The title (string, required)",
             },
-            "spaceId": {
-              "minLength": 1,
-              "type": "string",
-            },
-            "title": {
-              "type": "string",
-            },
-          },
-          "required": [
-            "spaceId",
-            "title",
-          ],
-          "type": "object",
-        },
-        "method": "create",
-        "object": "task",
-        "tool": "call",
-      }
-    `);
+            "method": "create",
+            "object": "task",
+            "tool": "call",
+          }
+        `);
 });
 
 test("create, find, filter and read an object", async () => {
@@ -247,7 +321,7 @@ test("create, find, filter and read an object", async () => {
     for (const title of ["Ship MCP", "Draft notes"]) {
         const input = { object: "task", method: "create", input: { title } };
         const { result } = schema
-            .object({ result: schema.looseObject({ id: schema.string() }) })
+            .looseObject({ result: schema.looseObject({ id: schema.string() }) })
             .parse(await callTool(server, "call", input));
         created.push(result.id);
     }
@@ -294,11 +368,223 @@ test("create, find, filter and read an object", async () => {
     ]);
 });
 
+test("write an object in the words it reads as", async () => {
+    // create a card on a board, each value as a word
+    const { server } = await openMcp();
+    const write = async (object: string, method: string, input: JsonObject, id?: string) =>
+        schema.looseObject({ result: schema.json() }).parse(
+            await callTool(server, "call", {
+                object,
+                method,
+                input,
+                ...(id === undefined ? {} : { id }),
+            }),
+        ).result;
+    await write("board", "create", { title: "Launch, first week" });
+    const created = await write("card", "create", {
+        title: "@friday",
+        priority: "Urgent",
+        due: "2026-10-09",
+        assignee: "@alice",
+        board: "launch, first week",
+        body: "# Plan\n\nShip **MCP** first.",
+    });
+    const { id } = schema.looseObject({ id: schema.string() }).parse(created);
+    const before = await callTool(server, "get", { object: "card", id });
+
+    // change a field and the whole text at once, then a passage of the text
+    await write("card", "update", { priority: 0, body: "# Plan\n\nShip **MCP** now." }, id);
+    const answers = [
+        await write("card", "splice", { find: "Ship **MCP** now", body: "Ship it *today*" }, id),
+        await write("card", "update", { body: "# Plan\n\nShip it *today*, then rest." }, id),
+    ];
+    const after = await callTool(server, "get", { object: "card", id: "@friday" });
+
+    const words = {
+        id,
+        title: "@friday",
+        due: "2026-10-09",
+        assignee: "@alice",
+        board: "Launch, first week",
+    };
+    expect([before, answers, after]).toEqual([
+        { ...words, priority: "Urgent", body: "# Plan\n\nShip **MCP** first." },
+        [
+            { id, title: "@friday" },
+            { id, title: "@friday" },
+        ],
+        { ...words, priority: "No priority", body: "# Plan\n\nShip it _today_, then rest." },
+    ]);
+});
+
+test("run several calls as one change", async () => {
+    // create a board and two cards on it, then change the first
+    const { server } = await openMcp();
+    const calls = [
+        { as: "launch", object: "board", method: "create", input: { title: "Launch" } },
+        {
+            as: "ship",
+            object: "card",
+            method: "create",
+            input: { title: "Ship", board: "$launch", body: "" },
+        },
+        {
+            object: "card",
+            method: "create",
+            input: { title: "Rest", board: "$launch", body: "", priority: "Urgent" },
+        },
+        { object: "card", method: "update", id: "$ship", input: { due: "2026-10-09" } },
+    ];
+    const answer = await callTool(server, "call", { calls });
+    const written = schema.array(schema.object({ id: schema.string(), title: schema.string() }));
+    const { results } = schema.looseObject({ results: written }).parse(answer);
+    const find = async (where: JsonObject) =>
+        schema
+            .looseObject({ items: schema.array(schema.looseObject({ title: schema.string() })) })
+            .parse(await callTool(server, "find", { object: "card", where }))
+            .items.map(({ title }) => title);
+
+    // answer each, and find the cards by words, lists and operators
+    expect([
+        results.map(({ title }) => title),
+        results[3]?.id === results[1]?.id,
+        await find({ board: "launch" }),
+        await find({ priority: "Urgent" }),
+        await find({ priority: ["Urgent", "No priority"], assignee: null }),
+        await find({ due: { gte: "2026-10-09", lt: "2026-10-10" } }),
+        await find({ OR: [{ title: "Ship" }, { title: "Rest" }] }),
+    ]).toEqual([
+        ["Launch", "Ship", "Rest", "Ship"],
+        true,
+        ["Ship", "Rest"],
+        ["Rest"],
+        ["Ship", "Rest"],
+        ["Ship"],
+        ["Ship", "Rest"],
+    ]);
+
+    // refuse all when one is refused, writing none
+    const refused = callTool(server, "call", {
+        calls: [
+            { object: "card", method: "create", input: { title: "Lost", body: "" } },
+            { object: "card", method: "create", input: { body: "" } },
+        ],
+    });
+    await expect(refused).rejects.toThrow(
+        new TypeError(
+            "BAD_REQUEST: calls[1]: invalid input: title: invalid input: expected string, received undefined",
+        ),
+    );
+    expect(await find({ title: "Lost" })).toEqual([]);
+});
+
+test("write and find tags and custom properties by name, and undo a change", async () => {
+    // add a tag and a property to cards, then a card with both
+    const { server } = await openMcp();
+    const cost = {
+        of: card.typeReference,
+        key: "cost",
+        name: "Cost",
+        field: [{ builder: "number", arguments: [] }],
+    };
+    await callTool(server, "call", {
+        calls: [
+            { object: "tag", method: "create", input: { name: "engine" } },
+            { object: "property", method: "create", input: cost },
+        ],
+    });
+    const { request, results } = schema
+        .object({
+            request: schema.string(),
+            results: schema.array(schema.looseObject({ id: schema.string() })),
+        })
+        .parse(
+            await callTool(server, "call", {
+                calls: [
+                    {
+                        object: "card",
+                        method: "create",
+                        input: {
+                            title: "Ship",
+                            body: "",
+                            tags: ["engine"],
+                            properties: { Cost: 12 },
+                        },
+                    },
+                    { object: "card", method: "create", input: { title: "Rest", body: "" } },
+                ],
+            }),
+        );
+    const find = async (where: JsonObject) =>
+        schema
+            .looseObject({ items: schema.array(schema.jsonObject()) })
+            .parse(await callTool(server, "find", { object: "card", where }))
+            .items.map(({ title, tags, properties }) => ({ title, tags, properties }));
+
+    // find it by each, as it reads
+    const ship = { title: "Ship", tags: ["engine"], properties: { Cost: 12 } };
+    expect([
+        await find({ tags: "engine" }),
+        await find({ properties: { Cost: { gt: 10 } } }),
+        await find({ properties: { Cost: { gt: 20 } } }),
+        (await find({ tags: null })).map(({ title }) => title),
+        (await find({ tags: { ne: "engine" } })).map(({ title }) => title),
+        await find({ tags: { isNotNull: true } }),
+    ]).toEqual([[ship], [ship], [], ["Rest"], ["Rest"], [ship]]);
+
+    // undo the change that created both
+    const [first] = results;
+    await callTool(server, "call", {
+        object: "card",
+        method: "undo",
+        id: first?.id ?? "",
+        input: { request },
+    });
+    expect(await find({})).toEqual([]);
+});
+
+test("refuse a word that finds nothing or several objects", async () => {
+    // create two boards of one title
+    const { server } = await openMcp();
+    const create = (object: string, input: JsonObject) =>
+        server.handle({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { name: "call", arguments: { object, method: "create", input } },
+        });
+    const boards = await Promise.all(
+        ["Launch", "launch"].map(async (title) => {
+            const input = { object: "board", method: "create", input: { title } };
+
+            return schema
+                .looseObject({ result: schema.looseObject({ id: schema.string() }) })
+                .parse(await callTool(server, "call", input)).result.id;
+        }),
+    );
+    const refused = await Promise.all(
+        [{ board: "Home" }, { board: "Launch" }, { assignee: "@bob" }, { priority: "Soon" }].map(
+            async (input) => (await create("card", { title: "Ship", body: "", ...input }))?.result,
+        ),
+    );
+
+    // name the word, with what it takes
+    const texts = [
+        "NOT_FOUND: board 'Home' not found",
+        `BAD_REQUEST: board 'Launch' is invalid: '${boards.join("', '")}' have this title`,
+        "NOT_FOUND: person '@bob' not found",
+        "BAD_REQUEST: option 'priority' is invalid: takes '0 (No priority)', '1 (Urgent)'",
+    ];
+    expect(refused).toEqual(
+        texts.map((text) => ({ isError: true, content: [{ type: "text", text }] })),
+    );
+});
+
 test("add a field to those shown, and refuse an unknown one", async () => {
     const { server } = await openMcp();
     const input = { object: "task", method: "create", input: { title: "Ship MCP" } };
     const { result } = schema
-        .object({ result: schema.object({ id: schema.string(), title: schema.string() }) })
+        .looseObject({ result: schema.object({ id: schema.string(), title: schema.string() }) })
         .parse(await callTool(server, "call", input));
     const refused = await server.handle({
         jsonrpc: "2.0",
@@ -391,7 +677,7 @@ test("serve Streamable HTTP, RFC 9728 metadata, 401 challenge, and stdio transpo
         jsonrpc: "2.0",
         id: 3,
         method: "tools/call",
-        params: { name: "objects", arguments: { space: "@other/space" } },
+        params: { name: "describe", arguments: { space: "@other/space" } },
     });
     const lines: string[] = [];
     const stdio = new StdioTransport(server, (line) => {

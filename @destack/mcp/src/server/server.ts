@@ -18,6 +18,9 @@ import type { McpBackend } from "./backend.ts";
 /** Default identity advertised during MCP initialization. */
 const DEFAULT_IDENTITY: McpIdentity = { name: "destack", version: "0.1.0" };
 
+/** The most calls of one change, as each row it writes stays locked until all are written. */
+const MAX_CALLS = 100;
+
 /** The input of a reading tool that adds fields to those it shows. */
 const FIELDS_INPUT = {
     type: "array",
@@ -34,20 +37,9 @@ export const MCP_TOOLS: readonly McpTool[] = [
         annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
     {
-        name: "objects",
-        description: "List a space's object types by package.",
-        inputSchema: {
-            type: "object",
-            properties: {
-                space: { type: "string", description: "Space address or identifier (optional)." },
-            },
-            additionalProperties: false,
-        },
-        annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-    },
-    {
         name: "describe",
-        description: "Describe an object's fields and methods, or the input of one method.",
+        description:
+            "List a space's object types by package, or describe one: its fields and methods, or the input of one method.",
         inputSchema: {
             type: "object",
             properties: {
@@ -58,7 +50,6 @@ export const MCP_TOOLS: readonly McpTool[] = [
                 method: { type: "string", description: "Method to describe (optional)." },
                 space: { type: "string", description: "Space address or identifier (optional)." },
             },
-            required: ["object"],
             additionalProperties: false,
         },
         annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -107,7 +98,11 @@ export const MCP_TOOLS: readonly McpTool[] = [
                     description: "Object name, optionally qualified as <package>:<object>.",
                 },
                 space: { type: "string", description: "Space address or identifier (optional)." },
-                where: { type: "object", description: "Optional filter condition." },
+                where: {
+                    type: "object",
+                    description:
+                        'Optional filter by the fields and tags rows show, such as {"status": "todo", "tags": "engine"}. A list matches any of its values, and operators compare, such as {"due": {"lt": "@today"}}.',
+                },
                 order: { description: "Optional sort order." },
                 limit: { type: "integer", minimum: 1, maximum: 200 },
                 fields: FIELDS_INPUT,
@@ -159,10 +154,17 @@ export const MCP_TOOLS: readonly McpTool[] = [
     },
     {
         name: "call",
-        description: "Run a mutating object method (create, update, delete, or custom action).",
+        description:
+            "Run a mutating object method (create, update, delete, or custom action). Inputs take the words objects are read in: titles, @handles, days such as @friday, and Markdown. Pass 'calls' to run several as one change, all or none; a call named with 'as': 'a' is '$a' in later ones. 'undo' on the first object takes the whole change back by its 'request'.",
         inputSchema: {
             type: "object",
             properties: {
+                calls: {
+                    type: "array",
+                    description:
+                        "Several calls, each with the fields of one call and 'as', instead of one.",
+                    items: { type: "object" },
+                },
                 object: {
                     type: "string",
                     description: "Object name, optionally qualified as <package>:<object>.",
@@ -172,7 +174,6 @@ export const MCP_TOOLS: readonly McpTool[] = [
                 space: { type: "string", description: "Space address or identifier (optional)." },
                 input: { type: "object", description: "Method input fields." },
             },
-            required: ["object", "method"],
             additionalProperties: false,
         },
         annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
@@ -200,14 +201,9 @@ const ResourceReadParameters = schema.object({
     uri: schema.string().min(1),
 });
 
-/** Input schema for `objects` tool input. */
-const ObjectsInput = schema.object({
-    space: schema.string().min(1).exactOptional(),
-});
-
 /** Input schema for `describe` tool input. */
 const DescribeInput = schema.object({
-    object: schema.string().min(1),
+    object: schema.string().min(1).exactOptional(),
     method: schema.string().min(1).exactOptional(),
     space: schema.string().min(1).exactOptional(),
 });
@@ -254,6 +250,22 @@ const CallInput = schema.object({
     space: schema.string().min(1).exactOptional(),
     input: schema.jsonObject().exactOptional(),
 });
+
+/** Input schema for `call` tool input: one call, or several as one change. */
+const CallsInput = schema.union([
+    schema.object({
+        space: schema.string().exactOptional(),
+        calls: schema
+            .array(
+                CallInput.omit({ space: true }).extend({
+                    as: schema.string().min(1).exactOptional(),
+                }),
+            )
+            .min(1)
+            .max(MAX_CALLS),
+    }),
+    CallInput,
+]);
 
 /** Options for configuring an `McpServer`. */
 export interface McpServerOptions {
@@ -416,12 +428,6 @@ export class McpServer {
                     spaces: spaces.map((space) => ({ id: space.id, address: space.address })),
                 });
             }
-            // list installed objects in a space
-            else if (name === "objects") {
-                const { space } = parseInput(ObjectsInput, toolInput);
-
-                return okResult(await this.#backend.objects(space));
-            }
             // describe an object or one of its methods
             else if (name === "describe") {
                 const parsed = parseInput(DescribeInput, toolInput);
@@ -462,9 +468,23 @@ export class McpServer {
                         ],
                     };
                 }
-                const parsed = parseInput(CallInput, toolInput);
+                const parsed = parseInput(CallsInput, toolInput);
 
-                return okResult({ result: await this.#backend.call(parsed) });
+                // answer several calls by a list
+                if ("calls" in parsed) {
+                    const { request, results } = await this.#backend.call(parsed);
+
+                    return okResult({ request, results: [...results] });
+                }
+
+                // answer one call by its result
+                const { space, ...call } = parsed;
+                const { request, results } = await this.#backend.call({
+                    ...(space === undefined ? {} : { space }),
+                    calls: [call],
+                });
+
+                return okResult({ request, result: results[0] ?? null });
             }
             // refuse unknown tool names
             else {
