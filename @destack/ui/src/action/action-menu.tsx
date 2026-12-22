@@ -1,5 +1,6 @@
 import { t } from "@destack/locale";
 import { DeclarationReference } from "@destack/package/declare";
+import type { IconName } from "@destack/icon";
 import { type Action, ActionInput, type ActionInputs, type ValuesOf } from "@destack/object";
 import {
     type ActionRegistry,
@@ -46,6 +47,7 @@ import {
     MenuEmpty,
     type MenuFocus,
     MenuItem,
+    MenuMedia,
     MenuSearch,
     MenuSeparator,
     MenuShortcut,
@@ -496,6 +498,7 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
                             variant={properties.entry.isDestructive ? "destructive" : "default"}
                             onSelect={run}
                         >
+                            <MenuEntryIcon icon={properties.entry.icon} />
                             {properties.entry.title}
                             <MenuEntryKeys keys={properties.entry.shortcut} />
                         </MenuItem>
@@ -503,6 +506,7 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
                 >
                     {(checked) => (
                         <MenuCheckboxItem checked={checked().isOn} onCheckedChange={run}>
+                            <MenuEntryIcon icon={properties.entry.icon} />
                             {properties.entry.title}
                             <MenuEntryKeys keys={properties.entry.shortcut} />
                         </MenuCheckboxItem>
@@ -514,6 +518,7 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
             <Autocomplete filter={null}>
                 <Menu>
                     <MenuSubTrigger>
+                        <MenuEntryIcon icon={properties.entry.icon} />
                         {properties.entry.title}
                         <Show when={properties.entry.shortcut}>
                             {(pressed) => <MenuShortcut keys={pressed()} />}
@@ -524,6 +529,22 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
                     </MenuContent>
                 </Menu>
             </Autocomplete>
+        </Show>
+    );
+}
+
+/** Render an entry's icon before its title, in the room the menu reserves for every row. */
+function MenuEntryIcon(properties: {
+    /** The icon, null for none. */
+    readonly icon: IconName | null;
+}): JSX.Element {
+    return (
+        <Show when={properties.icon}>
+            {(icon) => (
+                <MenuMedia>
+                    <Icon icon={icon()} />
+                </MenuMedia>
+            )}
         </Show>
     );
 }
