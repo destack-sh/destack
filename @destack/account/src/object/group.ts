@@ -5,7 +5,7 @@ import { account } from "./account.ts";
 import { organization } from "./organization.ts";
 import { user } from "./user.ts";
 import { DisplayName } from "./display-name.ts";
-import { nested, shareable } from "@destack/object";
+import { nested, presentable, shareable } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
 /** A set of principals roles bind to at once, nested in a parent group of the same scope. */
@@ -14,6 +14,8 @@ export const group = defineObject(
         name: "group",
         plural: "groups",
         title: t`${plural(argument("count"), { one: "group", other: "groups" })}`,
+        description: t`Give a group a role once, and everyone in it has it.`,
+        icon: "users",
         scope: [account, organization],
         fields: { name: field.string(DisplayName).labeled(t.context("label")`name`) },
         constraints: {
@@ -44,6 +46,7 @@ export const group = defineObject(
             reserved: ["write"],
         },
         traits: [
+            presentable({ title: "name", icon: true, color: true }),
             nested({
                 in: "self",
                 optional: true,
@@ -56,8 +59,11 @@ export const group = defineObject(
     },
     (method) => ({
         get: method.get({ permission: "list" }),
-        create: method.create({ fields: ["name"] }),
-        update: method.update({ fields: ["name"] }),
+        create: method.create({
+            title: t.context("action")`New group`,
+            fields: ["name", "icon", "color"],
+        }),
+        update: method.update({ fields: ["name", "icon", "color"] }),
         delete: method.delete(),
     }),
 );

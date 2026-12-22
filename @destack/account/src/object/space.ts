@@ -11,7 +11,7 @@ import {
     suspendable,
     presentable,
 } from "@destack/object";
-import { RISKS } from "@destack/resource";
+import type { Risk } from "@destack/resource";
 import { type Identifier, present, schema } from "@destack/schema";
 import { Scope, replica } from "@destack/sync";
 import { Account, account } from "./account.ts";
@@ -36,7 +36,7 @@ import { Label } from "../address/label.ts";
 import { AccountError } from "../error/error.ts";
 import { machine } from "./machine.ts";
 import { PlacementEndpoint } from "./placement.ts";
-import { argument, plural, t } from "@destack/locale";
+import { argument, plural, t, type Message } from "@destack/locale";
 
 /** The tenancies: another account's machines, or the account's managed or self-hosted ones. */
 export const TENANCIES = ["shared", "dedicated", "self"] as const;
@@ -45,6 +45,22 @@ export const TENANCIES = ["shared", "dedicated", "self"] as const;
 export const Tenancy = schema.enum(TENANCIES);
 /** Where a space's work runs. */
 export type Tenancy = schema.Infer<typeof Tenancy>;
+
+/** What each tenancy is called. */
+const HOSTINGS = {
+    shared: { title: t.context("option")`Shared machines` },
+    dedicated: { title: t.context("option")`Managed machines of your own` },
+    self: { title: t.context("option")`Your own hardware` },
+} as const satisfies Record<Tenancy, { readonly title: Message }>;
+
+/** What waits for approval at each risk. */
+const APPROVALS = {
+    safe: { title: t.context("option")`Every change` },
+    fallible: { title: t.context("option")`Changes that can fail` },
+    "backward-incompatible": { title: t.context("option")`Breaking changes` },
+    destructive: { title: t.context("option")`Changes that delete data` },
+    privileged: { title: t.context("option")`Changes to access` },
+} as const satisfies Record<Risk, { readonly title: Message }>;
 
 /** The roles of a space: a regular one, or a machine's local or sandbox space of an account. */
 export const SPACE_ROLES = ["regular", "local", "sandbox"] as const;
@@ -97,16 +113,18 @@ export const space = defineObject(
                 .labeled(t.context("label")`title`),
             /** The least risk a resource plan waits for approval at. */
             approval: field
-                .enum(RISKS)
+                .enum(APPROVALS)
                 .default("destructive")
-                .labeled(t.context("label")`approval`),
+                .labeled(t.context("label")`approval`)
+                .described(t`These changes and riskier ones wait until a manager approves them.`),
             /** The packages the space installs at its creation, Home among them. */
             installations: field.json(Installations),
             /** Where a person chose the space's work runs, absent to keep it on its machine. */
             tenancy: field
-                .enum(TENANCIES)
+                .enum(HOSTINGS)
                 .optional()
-                .labeled(t.context("label")`hosting`),
+                .labeled(t.context("label")`hosting`)
+                .described(t`Where the space's apps and data run.`),
             /** What the space is for: a local or sandbox space stays on its machine. */
             role: field
                 .enum(SPACE_ROLES)

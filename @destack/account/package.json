@@ -17,6 +17,7 @@
         "./oauth": "./src/oauth/index.ts",
         "./declare": "./src/declare/index.ts",
         "./object": "./src/object/index.ts",
+        "./setting": "./src/setting/index.ts",
         "./error": "./src/error/index.ts",
         "./identity": "./src/identity/index.ts",
         "./address": "./src/address/index.ts",

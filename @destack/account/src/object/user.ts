@@ -54,9 +54,15 @@ export const user = defineObject(
             /** The login the sign-in provider knows the user by. */
             login: field.string().optional().guard({ read: "act" }).hidden(),
             /** The time zone the user lives in, public. */
-            timeZone: field.string(TimeZone).labeled(t.context("label")`time zone`),
+            timeZone: field
+                .string(TimeZone)
+                .labeled(t.context("label")`time zone`)
+                .described(t`Apps show times in this zone.`),
             /** The language and region the user reads, public. */
-            locale: field.string(LocaleTag).labeled(t.context("label")`language`),
+            locale: field
+                .string(LocaleTag)
+                .labeled(t.context("label")`language`)
+                .described(t`Apps and emails use this language.`),
             /** The home space of the person's personal account, acting for them. */
             home: field
                 .reference(principal.space)

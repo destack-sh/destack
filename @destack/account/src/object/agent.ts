@@ -13,6 +13,8 @@ export const agent = defineObject(
         name: "agent",
         plural: "agents",
         title: t`${plural(argument("count"), { one: "agent", other: "agents" })}`,
+        description: t`Agents act with their own access. Share one to let people use it.`,
+        icon: "bot",
         scope: [account, organization],
         fields: { name: field.string(DisplayName).labeled(t.context("label")`name`) },
         container: "scope",
@@ -37,7 +39,10 @@ export const agent = defineObject(
     },
     (method) => ({
         get: method.get({ permission: "list" }),
-        create: method.create({ fields: ["name", "icon", "color"] }),
+        create: method.create({
+            title: t.context("action")`New agent`,
+            fields: ["name", "icon", "color"],
+        }),
         update: method.update({ fields: ["name", "icon", "color"] }),
         delete: method.delete(),
     }),

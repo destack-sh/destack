@@ -19,6 +19,12 @@
             "locations": ["src/object/machine.ts"],
             "translation": "Alojar"
         },
+        "12aele7nb6qod": {
+            "source": "Managed machines of your own",
+            "context": "option",
+            "locations": ["src/object/space.ts"],
+            "translation": "Máquinas gestionadas propias"
+        },
         "12mb7956yx5ma": {
             "source": [
                 ".input {$count :number}",
@@ -90,6 +96,11 @@
             "context": "title",
             "locations": ["src/package.ts"],
             "translation": "Cuentas"
+        },
+        "1g3dwotwityuh": {
+            "source": "Agents act with their own access. Share one to let people use it.",
+            "locations": ["src/object/agent.ts"],
+            "translation": "Los agentes actúan con su propio acceso. Comparte uno para que otros lo usen."
         },
         "1h31psafwqhek": {
             "source": [
@@ -200,6 +211,12 @@
             "locations": ["src/object/user.ts"],
             "translation": "correo"
         },
+        "244z42goce4ya": {
+            "source": "New group",
+            "context": "action",
+            "locations": ["src/object/group.ts"],
+            "translation": "Nuevo grupo"
+        },
         "24hcyv9qwsel8": {
             "source": "time zone",
             "context": "label",
@@ -238,6 +255,24 @@
             "source": "Type work instead of work--example.",
             "locations": ["src/setting/space.ts"],
             "translation": "Escribe work en lugar de work--example."
+        },
+        "2acnya6lfrlbk": {
+            "source": "Breaking changes",
+            "context": "option",
+            "locations": ["src/object/space.ts"],
+            "translation": "Cambios incompatibles"
+        },
+        "2aepe6tkxu9bo": {
+            "source": "Roles",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Roles"
+        },
+        "2aomy95fgq8d1": {
+            "source": "Every change",
+            "context": "option",
+            "locations": ["src/object/space.ts"],
+            "translation": "Todos los cambios"
         },
         "2ccmx13wun5ip": {
             "source": "Drain",
@@ -386,6 +421,12 @@
             "locations": ["src/object/challenge.ts"],
             "translation": ".input {$count :number} .match $count one {{desafío}} * {{desafíos}}"
         },
+        "2t8r9gx5tiyt0": {
+            "source": "Profile",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Perfil"
+        },
         "2tsmr94ojc1qu": {
             "source": [
                 ".input {$count :number}",
@@ -442,6 +483,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "Revisa tu nombre, identificador y región."
         },
+        "323l0t4d8hi80": {
+            "source": "Apps and emails use this language.",
+            "locations": ["src/object/user.ts"],
+            "translation": "Las apps y los correos usan este idioma."
+        },
         "32v7d6e6zcc2y": {
             "source": "Wrong code. Try again.",
             "locations": ["src/error/error.ts"],
@@ -457,6 +503,12 @@
             "source": "Too many tries. Send a new code.",
             "locations": ["src/error/error.ts"],
             "translation": "Demasiados intentos. Envía un código nuevo."
+        },
+        "381nwpoyp0by8": {
+            "source": "Changes to access",
+            "context": "option",
+            "locations": ["src/object/space.ts"],
+            "translation": "Cambios en el acceso"
         },
         "38u0l58mhsshd": {
             "source": "Link",
@@ -490,6 +542,12 @@
             "locations": ["src/object/account.ts"],
             "translation": "identificador"
         },
+        "3cr200xwdixsf": {
+            "source": "Changes that delete data",
+            "context": "option",
+            "locations": ["src/object/space.ts"],
+            "translation": "Cambios que eliminan datos"
+        },
         "3demstohr42sy": {
             "source": [
                 ".input {$count :number}",
@@ -499,6 +557,11 @@
             ],
             "locations": ["src/object/session.ts"],
             "translation": ".input {$count :number} .match $count one {{sesión}} * {{sesiones}}"
+        },
+        "3fikma2g0y5ij": {
+            "source": "Where the space's apps and data run.",
+            "locations": ["src/object/space.ts"],
+            "translation": "Dónde se ejecutan las apps y los datos del espacio."
         },
         "3g32ioo57sa02": {
             "source": "Sign-in",
@@ -522,6 +585,11 @@
             "context": "action",
             "locations": ["src/object/placement.ts"],
             "translation": "Decidir"
+        },
+        "3lr2zshd8zt55": {
+            "source": "These changes and riskier ones wait until a manager approves them.",
+            "locations": ["src/object/space.ts"],
+            "translation": "Estos cambios y los de mayor riesgo esperan hasta que un administrador los apruebe."
         },
         "3m5ox0sosum6h": {
             "source": "language",
@@ -567,10 +635,26 @@
             "locations": ["src/package.ts"],
             "translation": "Gestionar cuentas, roles y máquinas"
         },
+        "5492f44w72qf": {
+            "source": "Give a group a role once, and everyone in it has it.",
+            "locations": ["src/object/group.ts"],
+            "translation": "Da un rol a un grupo una vez y todos sus miembros lo tendrán."
+        },
+        "6jhnv5xv4ytn": {
+            "source": "Apps show times in this zone.",
+            "locations": ["src/object/user.ts"],
+            "translation": "Las apps muestran las horas en esta zona."
+        },
         "7ac0wt0fmxrb": {
             "source": "Sign in to continue.",
             "locations": ["src/error/error.ts"],
             "translation": "Inicia sesión para continuar."
+        },
+        "7ifpwrtcdmgh": {
+            "source": "Agents",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Agentes"
         },
         "9ayp7oqcgew6": {
             "source": "Too many wrong codes. Try again in a moment.",
@@ -599,6 +683,18 @@
             "context": "action",
             "locations": ["src/object/user.ts"],
             "translation": "Comprobar identificador"
+        },
+        "hq1437c4eyi0": {
+            "source": "New agent",
+            "context": "action",
+            "locations": ["src/object/agent.ts"],
+            "translation": "Nuevo agente"
+        },
+        "hz72i4ii2sv0": {
+            "source": "Changes that can fail",
+            "context": "option",
+            "locations": ["src/object/space.ts"],
+            "translation": "Cambios que pueden fallar"
         },
         "igu55r4j8ywb": {
             "source": "Subscribe",
@@ -696,6 +792,12 @@
             "locations": ["src/object/space.ts"],
             "translation": "rol"
         },
+        "vd0wf6ynxjdd": {
+            "source": "General",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "General"
+        },
         "vu1e8gkhlya2": {
             "source": [
                 ".input {$count :number}",
@@ -705,6 +807,18 @@
             ],
             "locations": ["src/object/accreditation.ts"],
             "translation": ".input {$count :number} .match $count one {{acreditación}} * {{acreditaciones}}"
+        },
+        "wqshmjznx2p": {
+            "source": "Shared machines",
+            "context": "option",
+            "locations": ["src/object/space.ts"],
+            "translation": "Máquinas compartidas"
+        },
+        "xtex7csykaar": {
+            "source": "Groups",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Grupos"
         },
         "y04b4i3n8oo2": {
             "source": [
@@ -721,6 +835,12 @@
             "context": "label",
             "locations": ["src/object/space.ts"],
             "translation": "alojamiento"
+        },
+        "yvwlnehjslq9": {
+            "source": "Your own hardware",
+            "context": "option",
+            "locations": ["src/object/space.ts"],
+            "translation": "Tu propio hardware"
         }
     }
 }
