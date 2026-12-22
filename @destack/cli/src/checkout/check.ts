@@ -1,10 +1,17 @@
-import { LocalBuildStore } from "@destack/build";
+import { CompilerPool, LocalBuildStore } from "@destack/build";
 import type { CheckResult } from "@destack/check/diagnostic";
 import type { TestMode } from "@destack/check/project";
+import { MachineError } from "@destack/machine/error";
+import { Loopback, MachineHome } from "@destack/machine/process";
+import { Bookmark } from "@destack/object/client";
+import { UpdateError } from "@destack/update";
 import { TEST_TIERS, type TestTier } from "@destack/test/config";
 import { PackageName } from "@destack/package";
+import { Toolchain } from "@destack/package/toolchain";
 import { present } from "@destack/schema";
 import { ScenarioSpace } from "@destack/view/scenario";
+import { launchBrowser, ScenarioOrigin } from "@destack/view/scenario/origin";
+import { createRequire } from "node:module";
 import { type CommandBody, CommandOption } from "../command/command.ts";
 import type { CommandContext } from "../command/context.ts";
 import { CliError } from "../error/index.ts";
@@ -117,23 +124,54 @@ export const testCommand: CommandBody = {
                 "The file a local universe keeps its printed mail in, for the sign-in code",
             argument: "file",
         },
+        cold: {
+            type: "boolean",
+            description:
+                "Run isolated without reusing a running Destack machine's warm browser or scenario server",
+        },
     },
     async run({ arguments: { package: directory }, rest, options }, context) {
         // run the package's tests with the toolchain it pins, as the options select
         const project = await context.project(present(directory, "the package argument"));
+        const tiers = testTiers(options["tier"]);
+        const mode = testMode(options);
+        const space = testSpace({ ...options, space: context.spaceOption }, project.manifest.name);
+        const grep = typeof options["grep"] === "string" ? options["grep"] : undefined;
+        const matrix = CommandOption.strings(options["matrix"], "matrix");
+
+        // run the package's tests, playing plain browser scenarios directly without Vitest
+        const isDirectBrowser =
+            mode === "run" &&
+            space.space === undefined &&
+            options["observe"] === undefined &&
+            matrix.length === 0 &&
+            options["profile"] !== true &&
+            options["update"] !== true;
         const code = await project.test({
-            ...testTiers(options["tier"]),
+            ...tiers,
             ...testDatabase(options["database"]),
             files: rest,
-            mode: testMode(options),
+            mode,
             isUpdating: options["update"] === true,
-            ...(typeof options["grep"] === "string" ? { grep: options["grep"] } : {}),
+            ...(grep === undefined ? {} : { grep }),
             ...(typeof options["observe"] === "string"
                 ? { observe: options["observe"].split(",") }
                 : {}),
-            matrix: CommandOption.strings(options["matrix"], "matrix"),
+            matrix,
             isProfiling: options["profile"] === true,
-            ...testSpace({ ...options, space: context.spaceOption }, project.manifest.name),
+            ...space,
+            ...(isDirectBrowser
+                ? {
+                      browser: (scenarios) =>
+                          runDirectBrowserScenarios({
+                              directory: project.directory,
+                              scenarios,
+                              isCold: options["cold"] === true,
+                              ...(grep === undefined ? {} : { grep }),
+                              context,
+                          }),
+                  }
+                : {}),
         });
 
         // collect the person's build store once a day, now that every test closed it
@@ -146,6 +184,107 @@ export const testCommand: CommandBody = {
         }
     },
 };
+
+/** Play browser scenarios directly without Vitest, reusing a warm daemon when available. */
+async function runDirectBrowserScenarios(options: {
+    readonly directory: string;
+    readonly scenarios: readonly string[] | undefined;
+    readonly isCold: boolean;
+    readonly grep?: string;
+    readonly context: CommandContext;
+}): Promise<number> {
+    // reuse a running local machine's warm browser and scenario origin when available
+    const { context, scenarios } = options;
+    const isCi = context.environment.process.variables["CI"] === "1";
+    let origin: string | undefined;
+    let endpoint: string | undefined;
+    const owned = new AsyncDisposableStack();
+    if (!options.isCold && !isCi) {
+        try {
+            const loopback = new Loopback(
+                MachineHome.current(context.environment).directory,
+                context.environment,
+                new Bookmark(),
+            );
+            const [browser, served] = await Promise.all([
+                loopback.browser(),
+                loopback.openScenarios({
+                    directory: options.directory,
+                    ...(scenarios === undefined ? {} : { scenarios }),
+                    isRebuild: true,
+                }),
+            ]);
+            origin = served.origin;
+            endpoint = browser.endpoint;
+        } catch (error) {
+            if (
+                !MachineError.is(error, "MACHINE_UNAVAILABLE") &&
+                !UpdateError.is(error, "PROFILE_INVALID")
+            ) {
+                throw error;
+            }
+        }
+    }
+
+    // open an in-process scenario origin and headless browser when no warm daemon answered
+    try {
+        if (origin === undefined || endpoint === undefined) {
+            const store = owned.use(
+                await LocalBuildStore.open(
+                    await LocalBuildStore.userRoot(context.environment),
+                    context.environment,
+                ),
+            );
+            const compilers = owned.use(
+                await CompilerPool.open(store, async () => Toolchain.workspace()),
+            );
+            const served = owned.use(
+                await ScenarioOrigin.open({
+                    root: options.directory,
+                    store,
+                    compilers,
+                    environment: context.environment,
+                    isOpen: true,
+                    ...(scenarios === undefined ? {} : { scenarios }),
+                }),
+            );
+            const browser = await launchBrowser();
+            owned.defer(async () => browser.close());
+            origin = served.origin;
+            endpoint = browser.wsEndpoint();
+        }
+
+        // play the compiled scenarios directly in Bun without Vitest
+        const require = createRequire(import.meta.url);
+        const preload = require.resolve("@destack/package/bun/preload");
+        const runner = require.resolve("@destack/view/test/run");
+        const { process } = context.environment;
+        const child = process.spawn(
+            [
+                process.executable,
+                `--preload=${preload}`,
+                "--conditions=development",
+                runner,
+                origin,
+                endpoint,
+                ...(options.grep === undefined ? [] : [options.grep]),
+            ],
+            {
+                workingDirectory: options.directory,
+                variables: {
+                    ...process.variables,
+                    DESTACK_VERSION: import.meta.destack.package.version,
+                },
+                stdout: "inherit",
+                stderr: "inherit",
+            },
+        );
+
+        return await child.exited;
+    } finally {
+        await owned.disposeAsync();
+    }
+}
 
 /** Read the space a test run plays its view scenarios in, none for a memory space. */
 function testSpace(

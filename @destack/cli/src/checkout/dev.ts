@@ -1,6 +1,8 @@
 import { outputsOf } from "@destack/build";
 import { readPackageJson } from "@destack/build/local";
+import { MachineError } from "@destack/machine/error";
 import { type PackageJson, PackageName } from "@destack/package";
+import { TestPlan } from "@destack/test/plan";
 import { type Identifier, present, Version } from "@destack/schema";
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
@@ -37,6 +39,16 @@ type BuildVersion =
 
 /** Select a checkout in this computer's sandbox for the computer to develop live. */
 export const devCommand: CommandBody = {
+    commands: {
+        list: {
+            description: "List active warm checkouts on this computer",
+            load: async () => devListCommand,
+        },
+        stop: {
+            description: "Stop a warm checkout's scenario server on this computer",
+            load: async () => devStopCommand,
+        },
+    },
     arguments: [
         {
             name: "target",
@@ -73,11 +85,31 @@ export const devCommand: CommandBody = {
         const project = await Project.open(specifier.directory, context.environment);
         await project.link();
 
+        // serve library packages directly through the computer's warm scenario server
+        const directory = await context.environment.files.realPath(specifier.directory);
+        const manifest = await readPackageJson(directory, await context.engine());
+        const device = await context.device();
+        const { terminal } = context;
+        if (manifest.definition.role !== "app") {
+            const warm = await device.loopback.openScenarios({ directory });
+            await terminal.print(
+                json
+                    ? JSON.stringify(warm)
+                    : terminal.event(
+                          "Developing",
+                          "running",
+                          `scenarios '${warm.installation}' ${warm.previewUrl}`,
+                          `${manifest.package.name} from checkout '${warm.directory}' · live on each save`,
+                      ),
+            );
+
+            return;
+        }
+
         // open the checkout, this computer's sandbox, and the sandbox's installation of its package
         const isFork = options["fork"] === true;
         const checkout = await LocalCheckout.open(specifier.directory, isFork, context);
         const spaceId = await LocalCheckout.sandbox(context);
-        const device = await context.device();
         const place = await context.place(spaceId);
         const stack = await context.package(installationPackage, place);
         const [installed] = await stack.installation.findMany({
@@ -85,7 +117,6 @@ export const devCommand: CommandBody = {
             where: { packageId: checkout.package.id },
             limit: 1,
         });
-        const { terminal } = context;
 
         // set how long the checkout's saves stay quiet before a sync
         const debounce = CommandOption.string(options["debounce"], "debounce");
@@ -131,11 +162,33 @@ export const devCommand: CommandBody = {
                 isExplicit: true,
             }).install(spaceId, undefined, { kind: "none" }, "trusted", context));
 
-        // print the installation's address
+        // open the app's warm scenario preview when the package declares browser scenarios
+        const planned = await TestPlan.of(
+            directory,
+            context.environment.files,
+            TestPlan.view({ isOpen: false, isMatrix: false, observe: [] }),
+        );
+        const hasBrowserScenarios = planned.targets.some(
+            (target) => target.tier === "scenario" && target.kind === "browser",
+        );
+        const warm = hasBrowserScenarios
+            ? await device.loopback.openScenarios({ directory }).catch((error: unknown) => {
+                  if (MachineError.is(error, "MACHINE_UNAVAILABLE")) {
+                      return undefined;
+                  }
+                  throw error;
+              })
+            : undefined;
+
+        // print the installation's address and scenario preview URL when available
         const session = await context.session();
         const universe = await session.credential.issuer.universe();
         const address = await context.spaceAddress(spaceId);
         const url = universe.installation({ ...SpaceAddress.origin(address), name }, place.url);
+        const detail =
+            warm === undefined
+                ? `${checkout.package.name} from checkout '${checkout.path}' · live on each save, in this computer's sandbox`
+                : `${checkout.package.name} from checkout '${checkout.path}' · scenarios ${warm.previewUrl}`;
         await terminal.print(
             json
                 ? JSON.stringify({
@@ -143,16 +196,64 @@ export const devCommand: CommandBody = {
                       space: spaceId,
                       name,
                       url,
+                      ...(warm === undefined ? {} : { scenarios: warm.previewUrl }),
                       checkout: checkout.id,
                       machine: checkout.machine,
                       package: checkout.package.name,
                       directory: checkout.path,
                   })
+                : terminal.event("Developing", "running", `installation '${name}' ${url}`, detail),
+        );
+    },
+};
+
+/** List active warm scenario checkouts on this computer. */
+const devListCommand: CommandBody = {
+    isJson: true,
+    async run({ isJson: json }, context) {
+        // read the active warm scenario entries from the local machine
+        const device = await context.device();
+        const entries = await device.loopback.listScenarios();
+        const { terminal } = context;
+        if (json) {
+            await terminal.print(JSON.stringify({ entries }));
+
+            return;
+        }
+        if (entries.length === 0) {
+            await terminal.print(terminal.event("Developing", "done", "no warm checkouts"));
+
+            return;
+        }
+        const lines = entries.map(
+            (entry) => `${entry.installation}  ${entry.previewUrl}  ${entry.directory}`,
+        );
+        await terminal.print(lines.join("\n"));
+    },
+};
+
+/** Stop a warm checkout's scenario server on this computer. */
+const devStopCommand: CommandBody = {
+    arguments: [{ name: "target", isDirectory: true, usage: "./directory" }],
+    options: {
+        all: { type: "boolean", description: "Stop every warm checkout on this computer" },
+    },
+    isJson: true,
+    async run({ arguments: { target }, options, isJson: json }, context) {
+        // stop the named directory, or all when --all or no target is given
+        const device = await context.device();
+        const directory = options["all"] === true ? undefined : target;
+        const stopped = await device.loopback.stopScenarios(directory);
+        const { terminal } = context;
+        await terminal.print(
+            json
+                ? JSON.stringify({ stopped })
                 : terminal.event(
-                      "Developing",
-                      "running",
-                      `installation '${name}' ${url}`,
-                      `${checkout.package.name} from checkout '${checkout.path}' · live on each save, in this computer's sandbox`,
+                      "Stopped",
+                      "done",
+                      stopped.length === 0
+                          ? "no matching warm checkouts"
+                          : `${stopped.length} warm checkout${stopped.length === 1 ? "" : "s"}`,
                   ),
         );
     },
