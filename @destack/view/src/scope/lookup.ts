@@ -131,15 +131,14 @@ export class ObjectLookup {
         return { type, row: objectRow(row) };
     }
 
-    /** Reference the object a text addresses by its id, key or number, in the scope asked. */
+    /** Reference the object a text addresses in a scope, by its id, key or number. */
     async resolve(
         type: ObjectType,
         text: string,
         signal: AbortSignal,
-        asked?: string,
+        scope: string = scopeOf(this.mount.context, type, {}),
     ): Promise<ObjectReference> {
         // take an identifier as it is
-        const scope = asked ?? scopeOf(this.mount.context, type, {});
         if (type.identifies(text)) {
             return type.reference(type.scopeOf(text, scope), text);
         }
