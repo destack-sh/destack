@@ -241,6 +241,29 @@ test("read a space's address", async () => {
     ]).toEqual([`@${personal.handle}/notes`, "@initech/board", undefined, undefined]);
 });
 
+test("address a person, an account and a space", async () => {
+    // place a space in an account its owner creates
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.signIn(OWNER_EMAIL);
+    const { accountId, handle, spaceId } = await fixture.createSpace(owner);
+    const { objects } = accountPackage;
+    const directory = new Directory(fixture.database.snapshot());
+    const personal = present(await directory.handle(Account.personal(owner.id)), "their handle");
+    const placed = present(await directory.origin(spaceId), "the space's origin");
+
+    // address each by its handle, and nobody by an unknown identifier
+    const universe = Scope.universe.id;
+    expect([
+        await directory.address(objects.user.reference(universe, owner.id)),
+        await directory.address(objects.account.reference(universe, accountId)),
+        await directory.address(objects.space.reference(accountId, spaceId)),
+        await directory.address(
+            objects.user.reference(universe, Identifier.create("user", fixture.environment)),
+        ),
+        await directory.address(endpoint.reference(universe, "endpoint-1")),
+    ]).toEqual([`@${personal}`, `@${handle}`, `@${handle}/${placed.space}`, undefined, undefined]);
+});
+
 test("locate many spaces at once", async () => {
     // run in a world of its own
     await using simulation = testSimulation();

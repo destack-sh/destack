@@ -15,8 +15,9 @@ import { ObjectConnection, Observable } from "@destack/object/client";
 import { ObjectConnectionState, type ObjectRemote, type Shape } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import objectPackage from "@destack/object/package";
-import { type ObjectReference, Scope } from "@destack/sync";
-import { account } from "../object/account.ts";
+import { type ObjectReference, Scope, type Subject } from "@destack/sync";
+import { Account, account } from "../object/account.ts";
+import { user } from "../object/user.ts";
 import { space } from "../object/space.ts";
 import { Endpoint, endpoint } from "../object/endpoint.ts";
 import { machine } from "../object/machine.ts";
@@ -99,6 +100,23 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
         return claimed === undefined
             ? undefined
             : schema.string().parse(nth(Claim.values(claimed), 0));
+    }
+
+    /** Read the address of a person, an account or a space, absent for others and without one. */
+    async address(subject: Subject): Promise<string | undefined> {
+        // address a person by their account's handle, and a space by its name after it
+        if (user.is(subject) || account.is(subject)) {
+            const id = user.is(subject) ? Account.personal(subject.id) : subject.id;
+            const handle = await this.handle(id);
+
+            return handle === undefined ? undefined : `@${handle}`;
+        } else if (space.is(subject)) {
+            const origin = await this.origin(space.identifier(subject.id));
+
+            return origin === undefined ? undefined : SpaceAddress.of(origin);
+        }
+
+        return undefined;
     }
 
     /** Find the account claiming an object's identifier, absent for an unclaimed object. */
