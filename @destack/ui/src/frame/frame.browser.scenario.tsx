@@ -1,27 +1,46 @@
 import { t } from "@destack/locale";
+import { defineAction } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
-import { ViewContent } from "@destack/view";
+import { present } from "@destack/schema";
+import { createSignal, handle, ViewContent } from "@destack/view";
 import { defineRoute, defineView } from "@destack/view/declare";
+import { useShell } from "@destack/view/frame";
 import { viewInteraction } from "@destack/view/scenario";
 import { PanelContent } from "../panel/index.ts";
 import { FrameHeader, FrameRoot } from "./frame.tsx";
 
-/** The groceries list, as the notes' one route. */
+/** Add an item to the list the person is on. */
+const addItem = defineAction({
+    name: "notes.addItem",
+    title: t.context("action")`Add`,
+    icon: "plus",
+});
+
+/** The groceries list, as the notes' one route, whose items take a new one. */
 function Groceries() {
+    const [items, setItems] = createSignal("Milk, bread, apples");
+
     return (
         <>
             <FrameHeader>Groceries</FrameHeader>
-            <p>Milk, bread, apples</p>
+            <p ref={handle(addItem, { run: () => void setItems("Milk, bread, apples, tea") })}>
+                <button type="button">{items()}</button>
+            </p>
         </>
     );
 }
 
-/** The notes' lists, as their start panel. */
+/** The notes' lists, as their start panel, with a button adding an item to the list beside it. */
 function Lists() {
+    const shell = present(useShell(), "the shell around the panel");
+
     return (
         <PanelContent>
             <p>Groceries</p>
             <p>Reading list</p>
+            <button type="button" onClick={() => shell.run(addItem.reference, {})}>
+                Add tea
+            </button>
         </PanelContent>
     );
 }
@@ -64,5 +83,21 @@ export const frameNotes = defineScenario({
         { count: { role: "button", name: "Toggle sidebar" }, is: 1 },
         { count: { text: "Reading list", within: { frame: "Navigation" } }, is: 1 },
         { visible: { css: "[title=Inspector]" }, is: false },
+    ],
+});
+
+/** Add an item from the panel to the list the person was on last. */
+export const frameRun = defineScenario({
+    of: notes,
+    interaction: viewInteraction,
+    name: "run",
+    layout: "fullscreen",
+    render: () => <ViewContent view={notes} />,
+    when: [
+        { click: { role: "button", name: "Milk, bread, apples" } },
+        {
+            click: { role: "button", name: "Add tea", within: { frame: "Navigation" } },
+            then: [{ count: { role: "button", name: "Milk, bread, apples, tea" }, is: 1 }],
+        },
     ],
 });

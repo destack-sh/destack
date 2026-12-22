@@ -377,8 +377,10 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
                 },
                 show: (location, placement) => link.show(location, placement),
                 run: (action, input) => {
-                    // start the action where the person is
-                    actions.start(actions.require(action), document.activeElement, input);
+                    // start the action where the person last was, as the focus is in the panel
+                    const found = actions.require(action);
+                    const focus = document.activeElement ?? document.body;
+                    actions.start(found, actions.placeOf(found, focus), input);
                 },
                 blur: (direction) => {
                     // step the focus from the panel, round the page's ends
