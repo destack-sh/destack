@@ -51,7 +51,7 @@ test("describe names by their shape, apart from the catalog", () => {
                 anyOf: [
                     {
                         type: "string",
-                        pattern: "^(?:logo\\/|(?:fill\\/)?(?:app\\/)?)[a-z0-9]+(?:-[a-z0-9]+)*$",
+                        pattern: "^(?:fill\\/)?(?:app\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$",
                     },
                     {
                         type: "object",
@@ -87,6 +87,7 @@ test("describe names by their shape, apart from the catalog", () => {
                         required: ["name", "package"],
                         additionalProperties: false,
                     },
+                    { type: "string", pattern: "^logo\\/[a-z0-9]+(?:-[a-z0-9]+)*$" },
                 ],
                 title: "Icon",
             },

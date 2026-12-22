@@ -5,8 +5,11 @@ import type { FILL_ICON_NAMES, ICON_NAMES, LOGO_NAMES } from "../core/catalog/na
 import type { APP_ICON_NAMES, FILL_APP_ICON_NAMES } from "../app/catalog/name.ts";
 import { UNFILLED } from "../sheet/unfilled.ts";
 
-/** The shape of a catalog icon's name: a logo, or a core or app name with an optional `fill/`. */
-const NAME_PATTERN = /^(?:logo\/|(?:fill\/)?(?:app\/)?)[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+/** The shape of a drawn icon's name: a core or app name, filled after a `fill/` prefix. */
+const NAME_PATTERN = /^(?:fill\/)?(?:app\/)?[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+
+/** The shape of a logo's name. */
+const LOGO_PATTERN = /^logo\/[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 /** The prefix of a filled icon's name. */
 const FILL_PREFIX = "fill/";
@@ -53,9 +56,17 @@ export type IconReference = schema.Infer<typeof IconReference>;
 /** An icon: a catalog icon by its name, such as `fill/bell`, or a package's own. */
 export type IconName = CatalogIconName | IconReference;
 
-/** An icon's shape: a well-formed catalog name or a package's own icon. */
+/**
+ * An icon's shape: a well-formed name, a package's own icon or a logo.
+ *
+ * Stored icons have this shape, so a new kind of name is an option of its own.
+ */
 const SHAPE = schema
-    .union([schema.string().regex(NAME_PATTERN), IconReference])
+    .union([
+        schema.string().regex(NAME_PATTERN),
+        IconReference,
+        schema.string().regex(LOGO_PATTERN),
+    ])
     .meta({ id: "icon.name", title: "Icon" });
 
 /** The catalog icons without a filled version. */
