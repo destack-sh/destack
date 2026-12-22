@@ -69,7 +69,7 @@ export class ObjectFormat {
     ): Promise<JsonObject[]> {
         // read what people attached and added to the rows
         const [attached, added] = await Promise.all([
-            this.#attached(type, rows),
+            this.attached(type, rows),
             this.#added(type, rows),
         ]);
         const written = (word: WordOf) =>
@@ -243,7 +243,7 @@ export class ObjectFormat {
     }
 
     /** Read what the labeled attachments of rows point to, such as tasks' tags. */
-    async #attached(type: ObjectType, rows: readonly JsonObject[]): Promise<Attached[]> {
+    async attached(type: ObjectType, rows: readonly JsonObject[]): Promise<Attached[]> {
         const ids = rows.map((row) => schema.string().parse(row["id"]));
         const read = type.attachedReferences.filter(({ attachment }) =>
             this.#listed.some((each) => each.same(attachment.object)),
@@ -260,6 +260,7 @@ export class ObjectFormat {
                 );
 
                 return {
+                    attachment: attachment.object.plural,
                     name: target.plural,
                     byParent: new Map(
                         [...byParent].map(([id, each]) => [
@@ -300,7 +301,9 @@ export class ObjectFormat {
 }
 
 /** What one labeled attachment points to. */
-interface Attached {
+export interface Attached {
+    /** The plural of the attached type, such as `taggings`, which its label is read by. */
+    readonly attachment: string;
     /** The plural of the type pointed to, such as `tags`. */
     readonly name: string;
     /** The objects pointed to, by the identifier of the row they are attached to. */
