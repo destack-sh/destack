@@ -99,9 +99,9 @@ export const MCP_TOOLS: readonly McpTool[] = [
                 },
                 space: { type: "string", description: "Space address or identifier (optional)." },
                 where: {
-                    type: "object",
+                    type: ["string", "object"],
                     description:
-                        'Optional filter by the fields and tags rows show, such as {"status": "todo", "tags": "engine"}. A list matches any of its values, and operators compare, such as {"due": {"lt": "@today"}}.',
+                        'Optional filter by the fields and tags rows show, written as "status:todo tags:engine due:<@today" or as JSON, such as {"status": "todo", "due": {"lt": "@today"}}. A list matches any of its values.',
                 },
                 order: { description: "Optional sort order." },
                 limit: { type: "integer", minimum: 1, maximum: 200 },
@@ -228,7 +228,7 @@ const SearchInput = schema.object({
 const FindInput = schema.object({
     object: schema.string().min(1),
     space: schema.string().min(1).exactOptional(),
-    where: schema.jsonObject().exactOptional(),
+    where: schema.union([schema.string(), schema.jsonObject()]).exactOptional(),
     order: schema.json().exactOptional(),
     limit: schema.number().int().min(1).max(200).exactOptional(),
     fields: schema.array(schema.string().min(1)).exactOptional(),

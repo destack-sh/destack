@@ -110,8 +110,8 @@ export interface McpFindInput {
     readonly object: string;
     /** Optional space identifier or address. */
     readonly space?: string;
-    /** Optional filter condition. */
-    readonly where?: JsonObject;
+    /** Optional filter, written as a person types it or as JSON. */
+    readonly where?: string | JsonObject;
     /** Optional sort specification. */
     readonly order?: JsonValue;
     /** Optional maximum number of rows to return. */
@@ -699,9 +699,9 @@ export class ObjectStoreBackend implements McpBackend {
     }
 
     /** Read a filter's words as a condition, absent for an empty filter. */
-    async #where(type: ObjectType, given: JsonObject): Promise<JsonObject | undefined> {
+    async #where(type: ObjectType, given: string | JsonObject): Promise<JsonObject | undefined> {
         // compare the fields, the attached types and the properties people added
-        const flags = FlagSet.filter(type, this.#store.relations);
+        const flags = FlagSet.fields(type, this.#store.relations);
         const isAdding = Object.hasOwn(type.fields, "properties");
         const all = isAdding ? flags.adding(await this.#properties(type), SOURCE) : flags;
         const conditions = await all.where(given, this.#context(new Map()));

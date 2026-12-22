@@ -63,7 +63,7 @@ Its `call` takes one call, or several as one change, which `undo` on the first o
 }
 ```
 
-`find` filters by the names and words objects are read in, such as `{ "status": "todo", "tags": "engine", "due": { "lt": "@today" } }`.
+`find` filters by the names and words objects are read in, written as `status:todo tags:engine due:<@today` or as `{ "status": "todo", "tags": "engine", "due": { "lt": "@today" } }`.
 This lists the tools of a backend.
 
 ```ts

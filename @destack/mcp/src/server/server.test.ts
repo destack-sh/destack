@@ -515,7 +515,7 @@ test("write and find tags and custom properties by name, and undo a change", asy
                 ],
             }),
         );
-    const find = async (where: JsonObject) =>
+    const find = async (where: string | JsonObject) =>
         schema
             .looseObject({ items: schema.array(schema.jsonObject()) })
             .parse(await callTool(server, "find", { object: "card", where }))
@@ -530,7 +530,9 @@ test("write and find tags and custom properties by name, and undo a change", asy
         (await find({ tags: null })).map(({ title }) => title),
         (await find({ tags: { ne: "engine" } })).map(({ title }) => title),
         await find({ tags: { isNotNull: true } }),
-    ]).toEqual([[ship], [ship], [], ["Rest"], ["Rest"], [ship]]);
+        await find("tags:engine cost > 10"),
+        (await find("not tags:engine")).map(({ title }) => title),
+    ]).toEqual([[ship], [ship], [], ["Rest"], ["Rest"], [ship], [ship], ["Rest"]]);
 
     // undo the change that created both
     const [first] = results;
