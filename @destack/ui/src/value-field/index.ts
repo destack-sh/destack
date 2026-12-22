@@ -42,3 +42,4 @@ export * from "./transform.tsx";
 export * from "./transition.tsx";
 export * from "./typography.tsx";
 export * from "./value.tsx";
+export { useLanguages } from "./language.tsx";

@@ -1,15 +1,17 @@
 import { Catalog, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { present } from "@destack/schema";
-import { For, type JSX, useView } from "@destack/view";
+import { type Accessor, For, type JSX, useView } from "@destack/view";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import type { ValueInputProperties } from "./value-field.tsx";
 
-/** Render the choice of a language among those the view is translated into, and the value. */
-export function LanguageInput(properties: ValueInputProperties): JSX.Element {
-    // offer the source language, each translation and the value
+/** List the languages the view is translated into, and the chosen one, by name. */
+export function useLanguages(
+    value: Accessor<LocaleTag | undefined>,
+): Accessor<readonly { readonly tag: LocaleTag; readonly title: string }[]> {
+    // list the source language, each translation and the value
     const view = useView();
-    const value = () => LocaleTag.safeParse(properties.value).data;
-    const languages = () => {
+
+    return () => {
         const translated = view().catalogs.flatMap((path) => {
             const catalog = Catalog.at(path);
 
@@ -21,8 +23,14 @@ export function LanguageInput(properties: ValueInputProperties): JSX.Element {
 
         return [
             ...new Set([SOURCE_LOCALE, ...translated, ...(current === undefined ? [] : [current])]),
-        ];
+        ].map((tag) => ({ tag, title: nameOf(tag) }));
     };
+}
+
+/** Render the choice of a language among those the view is translated into, and the value. */
+export function LanguageInput(properties: ValueInputProperties): JSX.Element {
+    const value = () => LocaleTag.safeParse(properties.value).data;
+    const languages = useLanguages(value);
 
     return (
         <Select
@@ -37,7 +45,7 @@ export function LanguageInput(properties: ValueInputProperties): JSX.Element {
             </SelectTrigger>
             <SelectContent>
                 <For each={languages()}>
-                    {(each) => <SelectItem value={each}>{nameOf(each)}</SelectItem>}
+                    {(each) => <SelectItem value={each.tag}>{each.title}</SelectItem>}
                 </For>
             </SelectContent>
         </Select>
