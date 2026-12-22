@@ -24,6 +24,7 @@ import {
     useLocale,
     useSelection,
 } from "@destack/view";
+import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { ActionBar, ActionBarClear, ActionBarCount, ActionBarMenu } from "../action/index.ts";
 import * as board from "../board/index.ts";
 import {
@@ -113,8 +114,8 @@ const ENTRY_HEIGHT = 36;
 /** The length of an event placed by a single time, an hour as calendars create one by default. */
 const HOUR = 60 * 60 * 1000;
 
-/** The width of a value's column beside a timeline's bars, a short value such as a status. */
-const VALUE_COLUMN = "8rem";
+/** The pixels of a value's column beside a timeline's bars, a short value such as a status. */
+const VALUE_COLUMN = 128;
 
 /** The styles of a layout's displays. */
 const styles = style.create({
@@ -1071,10 +1072,13 @@ function ObjectLayoutCalendarWindow(): JSX.Element {
 
 /** Render the objects as bars over their periods, while the layout shows a timeline. */
 export function ObjectLayoutTimeline(): JSX.Element {
+    // wait for the rows, whose span the timeline opens at
+    const display = useDisplay();
     const shows = useShows("timeline");
+    const rows = () => (shows() ? display.rows() : undefined);
 
     return (
-        <Show when={shows()}>
+        <Show when={rows()}>
             <ObjectLayoutTimelineBars />
         </Show>
     );
@@ -1114,15 +1118,31 @@ function ObjectLayoutTimelineBars(): JSX.Element {
     );
     const { rowOf, reference } = display;
 
+    // measure the timeline and its labels' column
+    const [frame, setFrame] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const [corner, setCorner] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const frameSize = createElementSize(frame);
+    const cornerSize = createElementSize(corner);
+
+    // show the values that fit beside the labels, leaving half the width to the bars
+    const fields = createMemo(() => {
+        const room = (frameSize.width ?? 0) / 2 - (cornerSize.width ?? 0);
+
+        return query.fields().slice(0, Math.max(0, Math.floor(room / VALUE_COLUMN)));
+    });
+
     // move or resize each changed bar by one update of its start and end, where one takes both
-    let element: HTMLDivElement | undefined;
     const actions = useActions();
     const update = object.updater(timed.inputs);
     const onItemsChange = (action: Action) => (changed: readonly TimelineItem[]) => {
         for (const item of changed) {
             const start = present(item.start, `the start of '${item.key}'`);
             const end = present(item.end, `the end of '${item.key}'`);
-            actions.start(action, element ?? null, {
+            actions.start(action, frame() ?? null, {
                 ...action.on([reference(item.key)]),
                 ...timed.values(rowOf(item.key), { start, end }, moment()),
             });
@@ -1131,7 +1151,7 @@ function ObjectLayoutTimelineBars(): JSX.Element {
 
     return (
         <Timeline
-            ref={(each: HTMLDivElement) => (element = each)}
+            ref={setFrame}
             items={items()}
             {...(update === undefined ? {} : { onItemsChange: onItemsChange(update) })}
             aria-label={locale().render(query.layout().title)}
@@ -1142,14 +1162,14 @@ function ObjectLayoutTimelineBars(): JSX.Element {
         >
             {/* Columns */}
             <TimelineHeader>
-                <TimelineCorner>
+                <TimelineCorner ref={setCorner}>
                     {locale().capitalize(locale().render(object.declared.title, { count: 1 }))}
                 </TimelineCorner>
 
-                {/* Values the layout shows */}
-                <For each={query.fields()}>
+                {/* Values with room */}
+                <For each={fields()}>
                     {(name) => (
-                        <TimelineColumn width={VALUE_COLUMN}>
+                        <TimelineColumn width={`${String(VALUE_COLUMN)}px`}>
                             <ObjectFieldLabel object={object} name={name} />
                         </TimelineColumn>
                     )}
@@ -1164,8 +1184,8 @@ function ObjectLayoutTimelineBars(): JSX.Element {
                 <TimelineRowList>
                     {(node) => (
                         <TimelineRow>
-                            <TimelineRowLabel>{node().item.label}</TimelineRowLabel>
-                            <For each={query.fields()}>
+                            <TimelineRowLabel />
+                            <For each={fields()}>
                                 {(name) => (
                                     <TimelineCell>
                                         <ObjectFieldValue
