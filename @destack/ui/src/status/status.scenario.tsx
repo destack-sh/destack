@@ -3,7 +3,7 @@ import { defineScenario } from "@destack/scenario";
 import { Cluster } from "../cluster/index.ts";
 import { Popover, PopoverContent } from "../popover/index.ts";
 import { StatusMark, StatusPanel } from "./status.tsx";
-import { dismissRefusal, sync } from "./sync.tsx";
+import { discardChange, dismissRefusal, retryChanges, sync } from "./sync.tsx";
 
 /** A status's marks side by side: work under way, a share done, a warning and a failure. */
 export const statusMarks = defineScenario({
@@ -43,6 +43,43 @@ export const statusPanel = defineScenario({
                                     text: "Could not create setting",
                                     detail: "Not found",
                                     dismiss: dismissRefusal.reference,
+                                },
+                            ],
+                        },
+                    }}
+                    onRun={() => {}}
+                />
+            </PopoverContent>
+        </Popover>
+    ),
+});
+
+/** The panel of a sync whose home keeps failing on a change, with what a person can do. */
+export const statusFailing = defineScenario({
+    of: StatusPanel,
+    name: "failing",
+    render: () => (
+        <Popover open>
+            <PopoverContent>
+                <StatusPanel
+                    entry={{
+                        status: DeclarationReference.of(sync),
+                        title: "Sync",
+                        content: {
+                            text: "3 changes not saved yet",
+                            tone: "warning",
+                            rows: [
+                                {
+                                    text: "Could not rename page",
+                                    detail: "The server has a problem. Your change is kept on this device.",
+                                    actions: [
+                                        { title: "Try again", action: retryChanges.reference },
+                                        {
+                                            title: "Discard",
+                                            action: discardChange.reference,
+                                            isDestructive: true,
+                                        },
+                                    ],
                                 },
                             ],
                         },

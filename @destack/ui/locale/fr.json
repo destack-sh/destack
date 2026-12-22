@@ -4654,6 +4654,11 @@
             "locations": ["src/alert/alert.tsx"],
             "translation": "Des nouvelles qu'on peut vouloir connaître."
         },
+        "2ytxlfvgh6tm0": {
+            "source": "What it belongs to is gone. Your change is kept on this device.",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Ce à quoi elle appartient n'existe plus. Ta modification est gardée sur cet appareil."
+        },
         "2yz3xkfdwyi8g": {
             "source": "Line height",
             "context": "label",
@@ -6211,6 +6216,11 @@
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Arbre"
         },
+        "3lap80jigyku7": {
+            "source": "The server has a problem. Your change is kept on this device.",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Le serveur a un problème. Ta modification est gardée sur cet appareil."
+        },
         "3lb31w0wwap9v": {
             "source": "Remove link",
             "context": "action",
@@ -6432,6 +6442,7 @@
                 "src/action/action.ts",
                 "src/overlay-failure/overlay-failure.tsx",
                 "src/player/player.tsx",
+                "src/status/sync.tsx",
                 "src/view-state/view-state.tsx"
             ],
             "translation": "Réessayer"
@@ -6971,6 +6982,12 @@
             "locations": ["src/radio-group/radio-group.tsx"],
             "translation": "Si les boutons radio sont disposés en colonne ou en ligne."
         },
+        "4q4hmvwrjsyx": {
+            "source": "Discard",
+            "context": "action",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Abandonner"
+        },
         "4yx2xw1bbwcn": {
             "source": "How large the picture or initials show, as large as its group's when absent.",
             "locations": ["src/avatar/avatar.tsx"],
@@ -7137,6 +7154,12 @@
             ],
             "translation": "Choisir une date"
         },
+        "81biodgarbf3": {
+            "source": "Discard change",
+            "context": "action",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Abandonner la modification"
+        },
         "84nrbj8y5xkl": {
             "source": "A pane before this one",
             "locations": ["src/pane/handle.ts"],
@@ -7227,6 +7250,12 @@
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Disposition"
         },
+        "96luhe848fgy": {
+            "source": "Retry unsaved changes",
+            "context": "action",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Réessayer les modifications non enregistrées"
+        },
         "96oyu7ywszmt": {
             "source": "Refuses every part, so the value cannot change now.",
             "locations": ["src/paint-picker/paint-picker.tsx"],
@@ -7316,6 +7345,16 @@
             "source": "An icon on a muted tile.",
             "locations": ["src/empty/empty.tsx", "src/item/item.tsx"],
             "translation": "Une icône sur une tuile atténuée."
+        },
+        "ax40317svu26": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} change not saved yet}}",
+                "* {{{$p0} changes not saved yet}}"
+            ],
+            "locations": ["src/status/sync.tsx"],
+            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} modification pas encore enregistrée}} * {{{$p0} modifications pas encore enregistrées}}"
         },
         "b0h86nchweva": {
             "source": "Whether the items stand apart or run as rows in one box.",

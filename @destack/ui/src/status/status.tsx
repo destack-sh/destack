@@ -14,6 +14,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { Button } from "../button/index.ts";
+import { Cluster } from "../cluster/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
     Item,
@@ -104,6 +105,8 @@ const styles = style.create({
         color: color.mutedForeground,
         fontVariantNumeric: "tabular-nums",
     },
+    // set the buttons apart from the detail above
+    actions: { marginBlockStart: space[1] },
     bar: {
         inlineSize: "100%",
         marginBlock: space[1],
@@ -228,6 +231,23 @@ export function StatusPanelRow(properties: StatusPanelRowProperties): JSX.Elemen
                 </Show>
                 <Show when={properties.row.detail}>
                     {(detail) => <ItemDescription>{detail()}</ItemDescription>}
+                </Show>
+                <Show when={properties.row.actions}>
+                    {(actions) => (
+                        <Cluster space="2" xstyle={styles.actions}>
+                            <For each={actions()}>
+                                {({ title, action, input, isDestructive }) => (
+                                    <Button
+                                        variant={isDestructive === true ? "destructive" : "outline"}
+                                        size="sm"
+                                        onClick={() => properties.onRun(action, input ?? {})}
+                                    >
+                                        {title}
+                                    </Button>
+                                )}
+                            </For>
+                        </Cluster>
+                    )}
                 </Show>
             </ItemContent>
 
