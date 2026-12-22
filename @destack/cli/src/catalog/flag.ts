@@ -402,7 +402,8 @@ export class ListOptions {
         const searched = CommandOption.string(this.options["search"], "search");
         const filters = [words, written ?? ""].filter((filter) => filter !== "");
         const flags = this.flags.reading(names);
-        const options = FlagSet.options(this.type, this.relations, flags.context);
+        const properties = filters.length === 0 ? {} : await flags.properties();
+        const options = FlagSet.options(this.type, this.relations, flags.context, properties);
         const conditions: JsonCondition[] = [
             ...filters.map((filter) => Filter.parse(filter, options)),
             ...(searched === undefined ? [] : [{ SEARCH: searched }]),
