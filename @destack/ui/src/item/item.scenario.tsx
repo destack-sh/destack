@@ -9,8 +9,10 @@ import {
     ItemButton,
     ItemContent,
     ItemDescription,
+    ItemEnd,
     ItemGroup,
     ItemMedia,
+    ItemNote,
     ItemSeparator,
     ItemTitle,
 } from "./item.tsx";
@@ -159,5 +161,26 @@ export const itemGroupNotebookSettings = defineScenario({
                 </ItemContent>
             </Item>
         </ItemGroup>
+    ),
+});
+
+/** A note whose archive button covers its time while a person points at it. */
+export const itemEnd = defineScenario({
+    of: Item,
+    name: "end",
+    render: (properties) => (
+        <Item {...properties}>
+            <ItemContent>
+                <ItemTitle>Groceries</ItemTitle>
+            </ItemContent>
+            <ItemEnd>
+                <ItemNote>2 min ago</ItemNote>
+                <ItemActions>
+                    <Button size="sm" variant="outline">
+                        Archive
+                    </Button>
+                </ItemActions>
+            </ItemEnd>
+        </Item>
     ),
 });

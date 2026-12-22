@@ -19,6 +19,7 @@ import { Separator, type SeparatorProperties } from "../separator/index.ts";
 import { renderElement, type Render } from "../render/index.ts";
 import { icons, weights } from "../icon/icons.stylex.ts";
 import { contentMarker } from "../card/marker.stylex.ts";
+import { itemMarker } from "./marker.stylex.ts";
 import { surface } from "@destack/theme/surface";
 
 /** The looks of an item. */
@@ -217,6 +218,44 @@ const styles = style.create({
         gap: space[2],
         whiteSpace: "nowrap",
     },
+    // set the note and the buttons in one place as wide as the wider one, side by side on touch
+    end: {
+        display: "grid",
+        gridAutoFlow: "column",
+        alignItems: "center",
+        justifyItems: "end",
+        gap: space[2],
+        flexShrink: 0,
+    },
+    // give way to the buttons where there are any and a pointer hovers
+    note: {
+        gridArea: { default: "auto", [media.hover]: "1 / 1" },
+        color: color.mutedForeground,
+        whiteSpace: "nowrap",
+        opacity: {
+            default: 1,
+            ":has(+ [data-slot=item-actions])": {
+                default: 1,
+                [media.hover]: {
+                    default: 1,
+                    [style.when.ancestor(":hover", itemMarker)]: 0,
+                    [style.when.ancestor(":has(:focus-visible)", itemMarker)]: 0,
+                },
+            },
+        },
+    },
+    // cover the note while the item is pointed at or focused, beside it on touch
+    covering: {
+        gridArea: { default: "auto", [media.hover]: "1 / 1" },
+        opacity: {
+            default: 1,
+            [media.hover]: {
+                default: 0,
+                [style.when.ancestor(":hover", itemMarker)]: 1,
+                [style.when.ancestor(":has(:focus-visible)", itemMarker)]: 1,
+            },
+        },
+    },
     edge: {
         display: "flex",
         flexBasis: "100%",
@@ -367,6 +406,7 @@ export const Item = Object.assign(
                 () => [
                     text.sm,
                     state.focus,
+                    itemMarker,
                     styles.item,
                     variants[properties.variant],
                     sizes[properties.size],
@@ -536,9 +576,31 @@ export function ItemLink(
     return renderElement("a", "item-link", properties, [state.focus, styles.link, styles.area]);
 }
 
-/** Render the buttons at the end of an item. */
+/** Whether the nearest item's end covers its note with the buttons, false outside an end. */
+const ItemEndContext = createContext(false);
+
+/** Render the end of an item: a note, and buttons that cover it while the item is pointed at. */
+export function ItemEnd(properties: ItemElementProperties): JSX.Element {
+    return (
+        <ItemEndContext value>
+            {renderElement("div", "item-end", properties, styles.end)}
+        </ItemEndContext>
+    );
+}
+
+/** Render a quiet note at the end of an item, such as when it changed. */
+export function ItemNote(properties: ItemElementProperties): JSX.Element {
+    return renderElement("div", "item-note", properties, [text.xs, styles.note]);
+}
+
+/** Render the buttons at the end of an item, over its note inside an end. */
 export function ItemActions(properties: ItemElementProperties): JSX.Element {
-    return renderElement("div", "item-actions", properties, styles.actions);
+    const isCovering = useContext(ItemEndContext);
+
+    return renderElement("div", "item-actions", properties, [
+        styles.actions,
+        isCovering && styles.covering,
+    ]);
 }
 
 /** Render a full-width row above an item's media and content. */

@@ -86,6 +86,7 @@
         "./input-group": "./src/input-group/index.ts",
         "./inspector": "./src/inspector/index.ts",
         "./item": "./src/item/index.ts",
+        "./item.stylex": "./src/item/marker.stylex.ts",
         "./kbd": "./src/kbd/index.ts",
         "./label": "./src/label/index.ts",
         "./list-box": "./src/list-box/index.ts",
