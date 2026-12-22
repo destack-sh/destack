@@ -453,7 +453,7 @@ export function EventCalendarPreviewCard(
     const { card } = calendar;
     createEffect(
         () => calendar.manager.operation() !== undefined,
-        (isDragging) => (isDragging ? card.close() : undefined),
+        (isDragging) => (isDragging ? untrack(() => card.close()) : undefined),
     );
     const event = () => {
         const key = card.state.payload();
