@@ -876,6 +876,12 @@
             "locations": ["src/object-verification/object-verification.scenario.tsx"],
             "translation": ".input {$count :number} .match $count one {{guia}} * {{guias}}"
         },
+        "1edoy6d5tfrho": {
+            "source": "Move “{$p0}”?",
+            "context": "title",
+            "locations": ["src/event-calendar/repeat-dialog.tsx"],
+            "translation": "Mover “{$p0}”?"
+        },
         "1eh77j0y75ycs": {
             "source": "Heading 2",
             "context": "option",
@@ -3738,6 +3744,12 @@
             ],
             "translation": "Blocos"
         },
+        "2kuwuk44twfar": {
+            "source": "Resize “{$p0}”?",
+            "context": "title",
+            "locations": ["src/event-calendar/repeat-dialog.tsx"],
+            "translation": "Alterar a duração de “{$p0}”?"
+        },
         "2kw7q5bu5zmh1": {
             "source": "{$p0} dropped at {$p1}.",
             "locations": ["src/drag/drag.ts"],
@@ -4954,6 +4966,7 @@
             "source": "All",
             "context": "option",
             "locations": [
+                "src/event-calendar/repeat-dialog.tsx",
                 "src/object-filter/facet.tsx",
                 "src/object-layout-options/object-layout-options.tsx"
             ],
@@ -7329,6 +7342,12 @@
             "locations": ["src/object-layout/phase.tsx"],
             "translation": "O arquivo está vazio"
         },
+        "a80h3v866wl8": {
+            "source": "This one",
+            "context": "option",
+            "locations": ["src/event-calendar/repeat-dialog.tsx"],
+            "translation": "Apenas este"
+        },
         "acbo73ok457g": {
             "source": "No tabs open",
             "context": "title",
@@ -7434,6 +7453,12 @@
             "source": "Take back {$p0}",
             "locations": ["src/event-calendar/time.tsx"],
             "translation": "Retirar {$p0}"
+        },
+        "c6u2k9hoi6wa": {
+            "source": "This and following",
+            "context": "option",
+            "locations": ["src/event-calendar/repeat-dialog.tsx"],
+            "translation": "Este e os seguintes"
         },
         "c8t1wb97n5uu": {
             "source": "Pan right",

@@ -2,8 +2,6 @@ import * as style from "@destack/style";
 import { defineScenario } from "@destack/scenario";
 import { TimeZone } from "@destack/schema";
 import { createSignal, omit, Show } from "@destack/view";
-import { Button } from "../button/index.ts";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../dialog/index.ts";
 import { EventCalendarAgenda } from "./agenda.tsx";
 import { EventCalendar, EventCalendarBody, EventCalendarHeader } from "./event-calendar.tsx";
 import { EventCalendarMonth } from "./month.tsx";
@@ -18,6 +16,7 @@ import { media } from "@destack/style/media.stylex";
 import type { EventCalendarProperties, EventCalendarView } from "./state.ts";
 import type { CalendarEvent } from "./event.ts";
 import type { CalendarRepeatChange } from "./repeat.ts";
+import { EventCalendarRepeatDialog } from "./repeat-dialog.tsx";
 import { viewInteraction } from "@destack/view/scenario";
 
 /** The time zone of the example's team. */
@@ -49,8 +48,12 @@ const EVENTS: readonly CalendarEvent[] = [
         title: "Standup",
         start: at("2026-11-02", "09:00"),
         end: at("2026-11-02", "09:15"),
-        recurrenceRules: [{ frequency: "weekly", byDay: [1, 2, 3, 4, 5].map((day) => ({ day })) }],
-        recurrenceOverrides: { "2026-11-20": { excluded: true } },
+        repeat: {
+            rules: [{ frequency: "weekly", byDay: [1, 2, 3, 4, 5].map((day) => ({ day })) }],
+            firstDay: 1,
+            added: [],
+            skipped: ["2026-11-20"],
+        },
     },
     {
         key: "investors",
@@ -58,7 +61,7 @@ const EVENTS: readonly CalendarEvent[] = [
         start: TimeZone.instant("America/New_York", "2026-11-03", "10:00"),
         end: TimeZone.instant("America/New_York", "2026-11-03", "10:30"),
         timeZone: "America/New_York",
-        recurrenceRules: [{ frequency: "weekly" }],
+        repeat: { rules: [{ frequency: "weekly" }], firstDay: 1, added: [], skipped: [] },
         color: "yellow",
     },
     {
@@ -134,33 +137,21 @@ function LaunchCalendar(
                     <EventCalendarPreviewCard />
                 </EventCalendarBody>
             </EventCalendar>
-            <Dialog open={move() !== undefined} onOpenChange={(open) => open || setMove(undefined)}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Change repeating event</DialogTitle>
-                    </DialogHeader>
-                    <Show when={move()}>
-                        {(chosen) => (
-                            <DialogFooter>
-                                <Button variant="outline" onClick={() => choose([chosen().only()])}>
-                                    This event
-                                </Button>
-                                <Show when={!chosen().isFirst}>
-                                    <Button
-                                        variant="outline"
-                                        onClick={() =>
-                                            choose(chosen().following(`${chosen().event.key}-next`))
-                                        }
-                                    >
-                                        This and following events
-                                    </Button>
-                                </Show>
-                                <Button onClick={() => choose([chosen().all()])}>All events</Button>
-                            </DialogFooter>
-                        )}
-                    </Show>
-                </DialogContent>
-            </Dialog>
+            <EventCalendarRepeatDialog
+                change={move()}
+                timeZone={ZONE}
+                onCancel={() => setMove(undefined)}
+                onChoose={(extent, change) => {
+                    const key = `${change.event.key}-${change.recurrenceId}`;
+                    choose(
+                        extent === "one"
+                            ? change.only(key)
+                            : extent === "following"
+                              ? change.following(key)
+                              : [change.all()],
+                    );
+                }}
+            />
         </>
     );
 }

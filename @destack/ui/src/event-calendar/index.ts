@@ -14,10 +14,14 @@ export {
     type CalendarEventDisplay,
     type CalendarEventDraft,
     type CalendarOccurrence,
-    type RecurrenceOverride,
     type TimedCalendarEvent,
 } from "./event.ts";
 export { CalendarRepeatChange, CalendarRepeatRemoval } from "./repeat.ts";
+export {
+    type CalendarRepeatExtent,
+    EventCalendarRepeatDialog,
+    type EventCalendarRepeatDialogProperties,
+} from "./repeat-dialog.tsx";
 export type { CalendarResource, CalendarSource, CalendarSourceDisplay } from "./source.ts";
 export {
     type CalendarDrop,
