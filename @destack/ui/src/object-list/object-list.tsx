@@ -904,7 +904,7 @@ export function ObjectListItemCheck(): JSX.Element {
                 tabindex={-1}
                 aria-label={item.label}
                 checked={item.isSelected}
-                onCheckedChange={() => item.onPick(false)}
+                onClick={(event) => item.onPick(event.shiftKey)}
             />
         </span>
     );

@@ -3,6 +3,9 @@ import { viewInteraction } from "@destack/view/scenario";
 import { ObjectList, ObjectListItemMeta } from "./object-list.tsx";
 import { objectListMany, objectListNotes } from "./object-list.scenario.tsx";
 
+/** The checked boxes of the rows. */
+const PICKED = { css: "[data-slot=object-list-item-check] [data-checked][role=checkbox]" } as const;
+
 /** Open, move, rename, fold and scroll through ten thousand notes. */
 export const objectListWorkMany = defineScenario({
     of: ObjectList,
@@ -29,6 +32,34 @@ export const objectListWorkMany = defineScenario({
             wheel: { deltaY: 1_000_000 },
             then: [{ count: { role: "gridcell", name: "Release email 9999" }, is: 1 }],
         },
+    ],
+});
+
+/** Select a range with Shift: by the boxes, then to a row. */
+export const objectListPickRange = defineScenario({
+    of: ObjectList,
+    interaction: viewInteraction,
+    name: "pickRange",
+    from: objectListMany,
+    parameters: {},
+    when: [
+        {
+            click: { role: "checkbox", name: "Launch post 1" },
+            then: [{ count: PICKED, is: 1 }],
+        },
+        { keyDown: "Shift" },
+        {
+            click: { role: "checkbox", name: "Press brief 13" },
+            then: [{ count: PICKED, is: 5 }],
+        },
+        {
+            click: { role: "gridcell", name: "Release email 7" },
+            then: [
+                { count: PICKED, is: 3 },
+                { text: { css: "output" }, is: "" },
+            ],
+        },
+        { keyUp: "Shift" },
     ],
 });
 
