@@ -497,3 +497,27 @@ test("open files only of what a person may read", async () => {
         dave: { open: "done", limited: missing(`shape '${limited.shape.id}'`) },
     });
 });
+
+test("list a space's calls only as its owner", async () => {
+    // list the calls that wrote the space's objects
+    const { objects, scope } = await openInside();
+    await using _objects = objects;
+    const read = async (user: keyof typeof users) => {
+        const client = objects.as(users[user]).client(insidePackage);
+        const calls = await client.call.findMany({ scope, where: { method: "page.create" } });
+
+        return calls.map(({ method }) => method);
+    };
+
+    expect({
+        alice: await read("alice"),
+        bob: await read("bob"),
+        carol: await read("carol"),
+        dave: await read("dave"),
+    }).toEqual({
+        alice: Array.from({ length: 4 }, () => "page.create"),
+        bob: [],
+        carol: [],
+        dave: [],
+    });
+});
