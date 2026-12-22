@@ -66,6 +66,18 @@ test("pick an emoji by skin tone", async () => {
     });
 });
 
+test("show the best match of a search first", async () => {
+    const { container } = render(() => (
+        <EmojiPicker onEmojiSelect={() => undefined}>
+            <EmojiPickerSearch defaultValue="rocket" />
+            <EmojiPickerContent />
+        </EmojiPicker>
+    ));
+
+    // the astronaut has the word too, in an earlier category
+    expect((await shown(container, "[role=gridcell]")).getAttribute("aria-label")).toBe("rocket");
+});
+
 test("localize emoji search", async () => {
     const { container } = render(() => (
         <LocaleContext

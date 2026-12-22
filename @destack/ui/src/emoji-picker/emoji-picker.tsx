@@ -272,15 +272,7 @@ export const EmojiPicker = defineComponent({
 
         // load the emoji once and lay out the ones the search finds in the chosen tone
         const autocomplete = new AutocompleteState({});
-        const { network } = useEnvironment();
-        const emoji = createMemo<readonly PickableEmoji[] | null>(
-            async () =>
-                await loadEmoji(
-                    untrack(() => locale().tag),
-                    network,
-                ),
-            { loadingValue: null },
-        );
+        const emoji = useEmoji();
         const fit = new ColumnFit(() => properties.columns);
         const grid = new GridListState<EmojiEntry>({
             sections: () => {
@@ -565,6 +557,46 @@ function iconOf(key: string): IconName {
     return category.icon;
 }
 
+/** Load the emoji people pick once, in the person's language, null until they load. */
+function useEmoji(): Accessor<readonly PickableEmoji[] | null> {
+    const locale = useLocale();
+    const { network } = useEnvironment();
+
+    return createMemo<readonly PickableEmoji[] | null>(
+        async () =>
+            await loadEmoji(
+                untrack(() => locale().tag),
+                network,
+            ),
+        { loadingValue: null },
+    );
+}
+
+/** Find the emoji whose name or words match a search best, null until the emoji load. */
+export function useEmojiSearch(
+    search: Accessor<string>,
+    limit: number,
+): Accessor<readonly EmojiEntry[] | null> {
+    const emoji = useEmoji();
+
+    return createMemo(() => {
+        // wait for the emoji
+        const all = emoji();
+        if (all === null) {
+            return null;
+        }
+
+        return rankEmoji(all, search())
+            .slice(0, limit)
+            .map((entry) => ({ emoji: entry.unicode, label: entry.label }));
+    });
+}
+
+/** Rank the emoji whose name or words match a search. */
+function rankEmoji<Entry extends EmojiData>(all: readonly Entry[], search: string): Entry[] {
+    return Search.of(search).rank(all, (entry) => [entry.label, ...(entry.tags ?? [])]);
+}
+
 /** Lay out the emoji whose name or words match a search by category, each in a skin tone. */
 function layOutEmoji(
     all: readonly EmojiData[],
@@ -573,22 +605,27 @@ function layOutEmoji(
     locale: Localization,
 ): CollectionSection<EmojiEntry>[] {
     // find the emoji whose name or words match the search
-    const found = Search.of(search).rank(all, (entry) => [entry.label, ...(entry.tags ?? [])]);
+    const found = rankEmoji(all, search);
 
-    // group them by category, taking the tone's variant where an emoji has one
-    return CATEGORIES.map((category) => ({
-        key: String(category.group),
-        label: locale.render(category.label),
-        items: found
-            .filter((entry) => entry.group === category.group)
-            .map((entry) => ({
-                emoji:
-                    (tone === "none"
-                        ? undefined
-                        : entry.skins?.[SKIN_TONES.indexOf(tone) - 1]?.unicode) ?? entry.unicode,
-                label: entry.label,
-            })),
-    }));
+    // group them by category, the one with the best match first
+    return [...Map.groupBy(found, (entry) => entry.group)].flatMap(([group, entries]) => {
+        // leave out emoji of no category, such as the skin tones
+        const category = CATEGORIES.find((each) => each.group === group);
+        if (category === undefined) {
+            return [];
+        }
+
+        // take the tone's variant where an emoji has one
+        const items = entries.map((entry) => ({
+            emoji:
+                (tone === "none"
+                    ? undefined
+                    : entry.skins?.[SKIN_TONES.indexOf(tone) - 1]?.unicode) ?? entry.unicode,
+            label: entry.label,
+        }));
+
+        return [{ key: String(category.group), label: locale.render(category.label), items }];
+    });
 }
 
 /** Load the emoji people pick, with a locale's labels and words, in the data's order. */

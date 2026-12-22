@@ -102,7 +102,7 @@ export const emojiPickerSearch = defineScenario({
         {
             fill: { label: "Search emoji" },
             value: "rocket",
-            then: [{ texts: emoji, is: ["🧑‍🚀", "👨‍🚀", "👩‍🚀", "🚀"] }],
+            then: [{ texts: emoji, is: ["🚀", "🧑‍🚀", "👨‍🚀", "👩‍🚀"] }],
         },
         {
             fill: { label: "Search emoji" },
