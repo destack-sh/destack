@@ -1,6 +1,7 @@
 export * from "./text.tsx";
 export * from "./block.ts";
 export { TextCode } from "./code.tsx";
+export { TextLinkMark } from "./span.tsx";
 export {
     type TextBlockProperties,
     type TextComponents,

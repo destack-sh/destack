@@ -50,6 +50,49 @@ export const textEditorFormatFromBubble = defineScenario({
     ],
 });
 
+/** Change a link's address from the bubble around its caret, then remove the link. */
+export const textEditorChangeLink = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "changeLink",
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        ..."the plan".split("").map((key) => ({ press: key })),
+        ...[0, 1, 2, 3].map(() => ({ press: "Shift+ArrowLeft" })),
+        { press: "ControlOrMeta+k" },
+        { fill: { role: "textbox", name: "Address" }, value: "https://destack.sh" },
+        { press: "Enter" },
+        { press: "ArrowRight" },
+        {
+            press: "ArrowLeft",
+            then: [{ count: { role: "button", name: "Edit link" }, is: 1 }],
+        },
+        { click: { role: "button", name: "Edit link" } },
+        { fill: { role: "textbox", name: "Address" }, value: "https://destack.app" },
+        {
+            press: "Enter",
+            then: [
+                {
+                    attribute: "href",
+                    of: { role: "link", within: notes },
+                    is: "https://destack.app",
+                },
+            ],
+        },
+        { press: "ArrowRight" },
+        { press: "ArrowLeft" },
+        {
+            click: { role: "button", name: "Remove link" },
+            then: [
+                { count: { role: "link" }, is: 0 },
+                { texts: { css: "[data-type=paragraph]" }, is: ["the plan"] },
+            ],
+        },
+    ],
+});
+
 /** Turn a line into a quote from the bubble's block select, then open its colors. */
 export const textEditorTurnFromBubble = defineScenario({
     of: TextEditor,

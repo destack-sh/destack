@@ -6412,6 +6412,12 @@
             "locations": ["src/composer/composer.tsx"],
             "translation": "De grootte van een chat, of kleiner voor een opmerking."
         },
+        "3oj10ezwnv3j": {
+            "source": "Edit link",
+            "context": "action",
+            "locations": ["src/text-editor/bubble.tsx"],
+            "translation": "Link bewerken"
+        },
         "3olzm07wo7le9": {
             "source": "Nothing changed",
             "context": "option",
@@ -8643,7 +8649,7 @@
         "u1939tpfa9f8": {
             "source": "Copy link",
             "context": "action",
-            "locations": ["src/object-share/object-share.tsx"],
+            "locations": ["src/object-share/object-share.tsx", "src/text-editor/bubble.tsx"],
             "translation": "Link kopiëren"
         },
         "u3m59apdxdcu": {
