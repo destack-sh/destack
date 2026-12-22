@@ -83,7 +83,7 @@ async function read(path: string): Promise<string> {
 
     // see no user, a refused file and the sandbox proxy's refusal
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const build = await (
         await (await Workspace.open(directory, compilers)).package(directory, "release")
     ).build({ outputs: OUTPUTS });
@@ -109,7 +109,7 @@ export const THINGS = [first, second];
 
     // declare all three things once
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const build = await (
         await (await Workspace.open(directory, compilers)).package(directory, "release")
     ).build({ outputs: OUTPUTS });
@@ -131,7 +131,7 @@ export const process = defineThing({ name: typeof pid });
 
     // declare the thing
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const build = await (
         await (await Workspace.open(directory, compilers)).package(directory, "release")
     ).build({ outputs: OUTPUTS });
@@ -156,7 +156,7 @@ test("reinspect edited modules", async () => {
         '/** Log a name and return it. */\nexport function noisy(name: string): string {\n    console.info("inspecting", name);\n\n    return name;\n}\n',
     );
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const build = async () =>
         await (
             await (await Workspace.open(directory, compilers)).package(directory, "release")
@@ -204,7 +204,7 @@ test("refuse unexported kinds", async () => {
 
     // refuse the build while it evaluates the declaration
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspacePackage = await (
         await Workspace.open(directory, compilers)
     ).package(directory, "release");
@@ -236,7 +236,7 @@ test("refuse a shared module outside the peers", async () => {
 
     // refuse the build while it evaluates the declaration, as the compiler's vite replaces the app's
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspacePackage = await (
         await Workspace.open(directory, compilers)
     ).package(directory, "release");
@@ -269,7 +269,7 @@ test("refuse a declaration stamped with a bare package name", async () => {
 
     // refuse the build by the declaration and the package it has
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspacePackage = await (
         await Workspace.open(directory, compilers)
     ).package(directory, "release");
@@ -292,7 +292,7 @@ test("report syntax errors at their place in either mode", async () => {
 
     // refuse the build while it evaluates the declaration, once bundled and on a warm bundle alike
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const refusals = [];
     for (const mode of ["release", "development"] as const) {
         const workspacePackage = await (
@@ -320,7 +320,7 @@ test("report a call across lines whole", async () => {
 
     // refuse the build with the whole message, as its first line alone names nothing
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspacePackage = await (
         await Workspace.open(directory, compilers)
     ).package(directory, "release");
@@ -347,7 +347,7 @@ test("report why a declaration cannot be described", async () => {
 
     // refuse the build with the declaration and the reason its description failed
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspacePackage = await (
         await Workspace.open(directory, compilers)
     ).package(directory, "release");
@@ -478,7 +478,7 @@ export const wheeled = defineThing({ name: "wheeled", part: "wheel" });
 
     // describe the part of the thing with one alone
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const build = await (
         await (await Workspace.open(directory, compilers)).package(directory, "release")
     ).build({ outputs: OUTPUTS });
@@ -507,7 +507,7 @@ void hidden;
 
     // refuse it by the thing kind's name, the part kind reading none
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspacePackage = await (
         await Workspace.open(directory, compilers)
     ).package(directory, "release");

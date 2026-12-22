@@ -122,7 +122,7 @@ test("refuse invalid dependencies", async () => {
     const directory = join(root, "application");
     await using store = await LocalBuildStore.temporary(environment);
     await checkOut(root, environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const opened = await (await Workspace.open(directory, compilers)).package(directory, "release");
     const dependencies = await opened.storeDependencies({});
     const engine = await testEngine();
@@ -180,7 +180,7 @@ test("refuse unsupported dependencies", async () => {
         'export { server } from "./server.ts";\n',
     );
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspacePackage = await (
         await Workspace.open(directory, compilers)
     ).package(directory, "release");
@@ -279,7 +279,7 @@ test("build browser re-exports", async () => {
         0,
     );
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspacePackage = await (
         await Workspace.open(directory, compilers)
     ).package(directory, "release");
@@ -332,7 +332,7 @@ test("link the engine packages an engine app imports", async () => {
 
     // image the library as the host's builtin, on an engine of it and the package toolchain
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const engine = await testEngine();
     const resolver = new Resolver(files, {
         source: import.meta.destack.package.version,
@@ -411,7 +411,7 @@ test("place fixture apps in development builds alone", async () => {
 
     // build it for a release, then again once the fixture changes, then open it for development
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const outputs = { browser: { kind: "module", runtime: "browser" } } as const;
     const release = await (
         await Workspace.open(directory, compilers)
@@ -502,7 +502,7 @@ test("walk a package's Destack peers and leave its npm peers to the host", async
 
     // read its members for a release
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const release = await (
         await Workspace.open(directory, compilers)
     ).package(directory, "release");
@@ -542,7 +542,7 @@ test("stamp the toolchain's version only within its closure", async () => {
 
     // build it with a version for the toolchain too, as a release keeping the toolchain's does
     await using store = await LocalBuildStore.temporary(environment);
-    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
     const workspacePackage = await (
         await Workspace.open(directory, compilers)
     ).package(directory, "release");
