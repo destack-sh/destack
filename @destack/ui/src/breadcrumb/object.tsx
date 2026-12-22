@@ -6,6 +6,7 @@ import { ObjectReference } from "@destack/sync";
 import {
     createMemo,
     type JSX,
+    Loading,
     Show,
     useContext,
     useLink,
@@ -56,6 +57,18 @@ export interface ObjectTrailProperties<State extends schema.Object> {
 
 /** Render an object's trail in a breadcrumb: the steps before it, then its title to rename. */
 export function ObjectTrail<State extends schema.Object>(
+    properties: ObjectTrailProperties<State>,
+): JSX.Element {
+    // show the steps all at once, without holding back the view around them
+    return (
+        <Loading>
+            <ObjectTrailSteps view={properties.view} reference={properties.reference} />
+        </Loading>
+    );
+}
+
+/** Render the steps before an object, then its title. */
+function ObjectTrailSteps<State extends schema.Object>(
     properties: ObjectTrailProperties<State>,
 ): JSX.Element {
     // read the identifier of a numbered type, such as TSK-12
