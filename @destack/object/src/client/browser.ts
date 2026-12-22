@@ -37,7 +37,7 @@ export class ChannelReplica<
     /** The object types the tab reads and writes, followed as declarations add more. */
     readonly $objects: Observable<readonly ObjectType[]>;
     /** The environment the tab runs in. */
-    readonly $environment: Environment;
+    readonly $environment: Environment & BrowserTabEnvironment;
     /** Where the tab's collections read live at the device and call, predictions included. */
     readonly $source: ObjectSource;
 
@@ -55,6 +55,10 @@ export class ChannelReplica<
     readonly #base: ChannelReplica | undefined;
     /** The types the page's tabs declared, shared with the base tab. */
     readonly #pool: ObjectTypePool;
+    /** Resolves as the tab closes, which releases its lock. */
+    readonly #closed = Promise.withResolvers<void>();
+    /** Settles once the tab has its lock, which tells the device the tab is there. */
+    readonly #locked: Promise<void>;
     /** Settles once the declarations so far are done. */
     #declaring: Promise<void> = Promise.resolve();
 
@@ -76,7 +80,7 @@ export class ChannelReplica<
             readonly scope: string;
             readonly caller: Subject;
             readonly election: DeviceElection;
-            readonly environment: Environment;
+            readonly environment: Environment & BrowserTabEnvironment;
         },
         base?: ChannelReplica,
     ) {
@@ -110,6 +114,17 @@ export class ChannelReplica<
             upload: ObjectSource.refuseUpload("a tab's replica"),
         };
         this.$undoStack = remote.undoStack(options.scope);
+
+        // have the party's lock until the tab closes, or the browser releases it after a crash
+        const locked = Promise.withResolvers<void>();
+        this.#locked = locked.promise;
+        this.#locked.catch(() => {});
+        options.environment.locks
+            .request(ObjectChannel.lock(remote.party), {}, async () => {
+                locked.resolve();
+                await this.#closed.promise;
+            })
+            .catch(locked.reject);
 
         // fail the tab's sends once the election fails
         options.election.failed.catch((error: unknown) => remote.fail(error));
@@ -174,9 +189,18 @@ export class ChannelReplica<
 
     /** Call an object type's mutating method by name as one mutation, predicted at the device. */
     $call(object: ObjectType, name: string, input: JsonObject): Submission<unknown> {
+        // name the call's mutation
         const mutation = RequestId.create(this.$environment);
+        const call = () => this.#remote.mutate(this.$scope, object, name, input, mutation);
 
-        return this.#remote.mutate(this.$scope, object, name, input, mutation);
+        // show an ephemeral row once the device can tell the tab ends
+        if (object.storage === "ephemeral") {
+            const done = this.#locked.then(async () => await call());
+
+            return new Submission(done, done);
+        }
+
+        return call();
     }
 
     /** Call an object type's method that reads by name at its home, through the device. */
@@ -334,5 +358,6 @@ export class ChannelReplica<
     async $close(): Promise<void> {
         await this.#queries.close();
         await this.#remote.close();
+        this.#closed.resolve();
     }
 }

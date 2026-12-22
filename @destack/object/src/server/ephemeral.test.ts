@@ -4,7 +4,7 @@ import type { Simulation } from "@destack/environment/simulation";
 import { testSimulation, testIdentity, testEvents, TestObjectStore } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
 import { type Page, Scope } from "@destack/sync";
-import { present, schema, type Identifier } from "@destack/schema";
+import { present, schema, Identifier } from "@destack/schema";
 import { defineDatabase, Expression } from "@destack/db";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { intersection, principal, relation, through, union } from "@destack/access";
@@ -27,6 +27,10 @@ import { Subscription, type ObjectConnection } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { definePackage } from "@destack/object";
 import { user } from "../../tests/fixture/schema.ts";
+import { deviceDatabase, deviceWorker } from "../../tests/fixture/browser.ts";
+import { BrowserSimulation } from "@destack/environment/browser/simulation";
+import { ChannelReplica } from "../client/browser.ts";
+import { DeviceElection } from "../client/election.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import { Environment, TaskGroup } from "@destack/environment";
@@ -267,6 +271,69 @@ test("share presence across instances", async () => {
         await until(simulation, seen, (rows) => rows.length === 0);
         expect(held).toEqual([{ id: viewing.id }]);
     })();
+});
+
+test("end the presence of a crashed tab alone", async () => {
+    // share two boards with a viewer, who follows their presences
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { east, west } = await serveBoards(world);
+    const plans = await east.call(users.alice, board, "create", {});
+    const ideas = await east.call(users.alice, board, "create", {});
+    for (const { id } of [plans, ideas]) {
+        await east.call(users.alice, relationship, "create", {
+            object: board.reference(spaceId, id),
+            relation: "viewer",
+            subject: principal.user.reference("universe", users.bob),
+        });
+    }
+    const bob = await openClient(world, west, users.bob);
+    const seen = bob.client.presence.findMany().subscribe();
+
+    // open two tabs of the owner's browser over the device the first leads
+    const browsers = new BrowserSimulation(simulation);
+    const objects = { board, profile, presence };
+    const caller = principal.user.reference("universe", users.alice);
+    const environment = browsers.environment("first");
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device: principal.device.reference("universe", Identifier.create("device", world)),
+        remote: () => east.connection(users.alice),
+        scope: spaceId,
+        environment,
+    });
+    const open = async (node: string) => {
+        const tab = browsers.environment(node);
+        const client = ChannelReplica.open({
+            environment: tab,
+            name: "notes",
+            objects,
+            scope: spaceId,
+            caller,
+            election: DeviceElection.start("notes", "build", worker, tab),
+        });
+        await client.$ready;
+
+        return client;
+    };
+    const first = await open("first");
+    const second = await open("second");
+
+    // be on a board in each tab, then crash the second
+    const { packageId } = board.policy.definition;
+    const on = (id: string) => ({ packageId, type: "board", id });
+    const { id } = await first.presence.create({ parent: on(plans.id), activity: "viewing" });
+    await second.presence.create({ parent: on(ideas.id), activity: "editing" });
+    await until(simulation, seen, (rows) => rows.length === 2);
+    simulation.node("second").crash();
+    await until(simulation, seen, (rows) => rows.length === 1);
+
+    // expect the first tab's presence left, until it closes without a word
+    expect((await seen.read()).map((row) => [row.id, row["activity"]])).toEqual([[id, "viewing"]]);
+    await first.$close();
+    await until(simulation, seen, (rows) => rows.length === 0);
 });
 
 test("change many presences", async () => {

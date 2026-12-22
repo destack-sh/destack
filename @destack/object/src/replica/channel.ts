@@ -1,6 +1,7 @@
 import { Caller } from "@destack/access";
 import { type Channel, Condition, LogPosition } from "@destack/db";
 import { type Environment, Telemetry, abortable, TaskGroup } from "@destack/environment";
+import type {} from "@destack/environment/browser";
 import { Failure } from "@destack/error";
 import {
     Digest,
@@ -380,6 +381,9 @@ const FRAME_ATTRIBUTE = "destack.channel.frame";
 /** The span attribute with the items a value frame sends, one for a value of another shape. */
 const ITEMS_ATTRIBUTE = "destack.channel.items";
 
+/** An ephemeral object, by its identifier. */
+const EphemeralObject = schema.looseObject({ id: schema.string() });
+
 /** What a channel's serving side answers with. */
 interface ChannelServed {
     /** The node's remote, for the replica verbs. */
@@ -394,6 +398,12 @@ interface ChannelServed {
     readonly positions: Map<string, LogPosition>;
     /** The parties' open mutations, by identifier. */
     readonly mutations: Map<string, ChannelMutation>;
+    /** How to delete each party's ephemeral objects once it ends, by their type and identifier. */
+    readonly ephemerals: Map<string, Map<string, () => PromiseLike<unknown>>>;
+    /** The origin's locks, one of which each party has until it ends. */
+    readonly locks: Environment<"locks">["locks"];
+    /** The node's open work, which stops with it. */
+    readonly tasks: TaskGroup;
     /** The spans of the node's answers. */
     readonly scope: TelemetryScope;
 }
@@ -412,7 +422,7 @@ interface ChannelMutation {
 export class ObjectChannel implements ObjectRemote {
     /** The channel the frames travel on. */
     readonly #channel: Channel<ChannelFrame>;
-    /** This party. */
+    /** This party, such as one tab. */
     readonly party: string;
     /** The next send's number. */
     #next = 0;
@@ -495,6 +505,11 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
+    /** Read the lock a party has on its origin until it ends. */
+    static lock(party: string): string {
+        return `destack:party:${party}`;
+    }
+
     /** Open another party over this one's channel, with sends of its own. */
     at(): ObjectChannel {
         // open it over the channel's joining party, which lists it
@@ -514,7 +529,7 @@ export class ObjectChannel implements ObjectRemote {
         channel: Channel<unknown>,
         node: Pick<ObjectReplica, "$sync"> & Pick<DeviceReplica, "$export">,
         remote: ObjectRemote,
-        environment: Environment,
+        environment: Environment & Environment<"locks">,
         replicas: (scope: string) => Promise<DeviceReplica>,
     ): () => Promise<void> {
         // answer each send and probe, tracing each answer, and abort a send its party abandons
@@ -532,6 +547,8 @@ export class ObjectChannel implements ObjectRemote {
         const follows = new Map<string, Set<Beat>>();
         const positions = new Map<string, LogPosition>();
         const mutations = new Map<string, ChannelMutation>();
+        const ephemerals: ChannelServed["ephemerals"] = new Map();
+        const { locks } = environment;
         const stop = typed.listen({
             receive: (frame) => {
                 // answer a probe
@@ -556,6 +573,9 @@ export class ObjectChannel implements ObjectRemote {
                                             follows,
                                             positions,
                                             mutations,
+                                            ephemerals,
+                                            locks,
+                                            tasks,
                                             scope,
                                         },
                                         signal,
@@ -1491,6 +1511,65 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
+    /** Record the ephemeral object a party creates or deletes, to delete it with the party. */
+    static #recordEphemeral(
+        served: ChannelServed,
+        party: string,
+        replica: ObjectReplica,
+        object: ObjectType,
+        call: { readonly method: string; readonly input: JsonObject; readonly answer: unknown },
+    ): void {
+        // take calls creating and deleting one object of a type with a delete
+        const kind = object.methods[call.method]?.kind;
+        const isDeletable = object.methods["delete"]?.kind === "delete";
+        if (!isDeletable || (kind !== "create" && kind !== "delete")) {
+            return;
+        }
+
+        // read the object
+        const { id } = EphemeralObject.parse(kind === "delete" ? call.input : call.answer);
+        const key = `${sync.ObjectTypeReference.key(object.typeReference)}/${id}`;
+        const known = served.ephemerals.get(party);
+
+        // forget one the party deletes
+        if (kind === "delete") {
+            known?.delete(key);
+        }
+        // record one it creates, waiting for its end from the first
+        else {
+            const objects = known ?? new Map<string, () => PromiseLike<unknown>>();
+            objects.set(key, () => replica.$call(object, "delete", { id }));
+            if (known === undefined) {
+                served.ephemerals.set(party, objects);
+                served.tasks.run((signal) => ObjectChannel.#endParty(served, party, signal));
+            }
+        }
+    }
+
+    /** Delete a party's ephemeral objects once it ends. */
+    static async #endParty(
+        { ephemerals, locks, scope }: ChannelServed,
+        party: string,
+        signal: AbortSignal,
+    ): Promise<void> {
+        // wait for the party's lock, which the browser releases as its tab closes or crashes
+        await locks.request(ObjectChannel.lock(party), { signal }, async () => undefined);
+        const objects = ephemerals.get(party) ?? new Map<string, () => PromiseLike<unknown>>();
+        ephemerals.delete(party);
+
+        // delete them, except one the party's own last call deleted meanwhile
+        const deletes = [...objects.values()].map(async (remove) => await remove());
+        for (const deleted of await Promise.allSettled(deletes)) {
+            if (
+                deleted.status === "rejected" &&
+                !signal.aborted &&
+                Failure.of(deleted.reason).reason !== "OBJECT_NOT_FOUND"
+            ) {
+                scope.captureException(deleted.reason, { isEscaped: true });
+            }
+        }
+    }
+
     /** Answer one send with the node's remote as the principal. */
     static async #answer(
         channel: Channel<ChannelFrame>,
@@ -1581,6 +1660,16 @@ export class ObjectChannel implements ObjectRemote {
                     signal,
                 );
                 const answered = await submission;
+
+                // delete an ephemeral object once its party ends
+                if (object.storage === "ephemeral") {
+                    const { method, input } = send;
+                    ObjectChannel.#recordEphemeral(served, to, replica, object, {
+                        method,
+                        input,
+                        answer: answered,
+                    });
+                }
                 channel.notify({
                     kind: "answer",
                     to,
