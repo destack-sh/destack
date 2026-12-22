@@ -789,7 +789,7 @@ test("replace a text by its new spans with the fewest edits", () => {
 /** Splice spans into a text. */
 function spliced(
     from: TextSequence,
-    find: string | undefined,
+    find: TextSpan[] | undefined,
     spans: TextSpan[],
     run: string,
 ): TextSequence {
@@ -807,11 +807,16 @@ test("splice spans in place of one passage, else at the end", () => {
     );
     const inside = spliced(
         start,
-        "the trip",
+        [paragraph, { text: "the trip" }],
         [paragraph, { text: "a ", marks: { bold: true } }, { text: "walk" }],
         "b",
     );
-    const across = spliced(inside, "walk\npack", [paragraph, { text: "walk and pack" }], "c");
+    const across = spliced(
+        inside,
+        [paragraph, { text: "walk" }, paragraph, { text: "pack" }],
+        [paragraph, { text: "walk and pack" }],
+        "c",
+    );
     const appended = spliced(across, undefined, [paragraph, { text: "rest" }], "d");
 
     expect([inside, across, appended].map((text) => text.spans(SCHEMA))).toEqual([
@@ -849,7 +854,12 @@ test("splice a passage over a mention, removing it", () => {
         [{ text: "ask " }, mention, { text: " now" }],
         "a",
     );
-    const later = spliced(text, "ask \uFFFC now", [{ text: "ask later" }], "b");
+    const later = spliced(
+        text,
+        [{ text: "ask " }, mention, { text: " now" }],
+        [{ text: "ask later" }],
+        "b",
+    );
 
     expect(later.spans(SCHEMA)).toEqual([{ text: "ask later" }]);
 });
@@ -860,10 +870,10 @@ test("refuse a passage found nowhere or more than once", () => {
         .replace([{ text: "go, go" }], SCHEMA, "a")
         .reduce((sequence, change) => sequence.apply(change), new TextSequence());
 
-    expect(() => text.splice("stop", [{ text: "x" }], SCHEMA, "b")).toThrow(
+    expect(() => text.splice([{ text: "stop" }], [{ text: "x" }], SCHEMA, "b")).toThrow(
         "passage is invalid: not found",
     );
-    expect(() => text.splice("go", [{ text: "x" }], SCHEMA, "b")).toThrow(
+    expect(() => text.splice([{ text: "go" }], [{ text: "x" }], SCHEMA, "b")).toThrow(
         "passage is invalid: found more than once",
     );
 });

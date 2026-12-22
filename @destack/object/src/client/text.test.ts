@@ -1407,7 +1407,7 @@ test("splice passages of a body", async () => {
         spaceId,
         id: created.id,
         field: "body",
-        find: "trip back",
+        find: [{ text: "trip back" }],
         text: [{ text: "long", marks: { bold: true } }, { text: " walk back" }],
         run: "s",
     });
@@ -1426,7 +1426,7 @@ test("splice passages of a body", async () => {
             spaceId,
             id: created.id,
             field: "body",
-            find: "the",
+            find: [{ text: "the" }],
             text: [{ text: "a" }],
             run: "u",
         }),

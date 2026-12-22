@@ -749,29 +749,30 @@ export class TextSequence {
         return [...content, ...marks];
     }
 
-    /** Replace the passage reading `find` by spans, else append them. */
+    /** Replace the passage of the text and nodes of `find` by spans, else append them. */
     splice(
-        find: string | undefined,
+        find: readonly TextSpan[] | undefined,
         spans: readonly TextSpan[],
         schema: TextSchema,
         run: string,
     ): TextEdit[] {
-        // read the text with a line break for each block
+        // read the text, and the passage without the paragraph it starts in
         const current = elementsOf(this.spans(schema));
-        const read = current
-            .map(({ value }) => (typeof value === "string" ? value : TextNode.line(value)))
-            .join("");
+        const sought = elementsOf(find ?? []);
+        const [lead] = sought;
+        const isParagraph = typeof lead?.value === "object" && lead.value.type === "paragraph";
+        const passage = isParagraph ? sought.slice(1) : sought;
 
         // find the one passage, else append
-        const from = find === undefined ? current.length : read.indexOf(find);
-        const to = find === undefined ? current.length : from + find.length;
+        const from = find === undefined ? current.length : indexOf(current, passage, 0);
+        const to = from + passage.length;
 
         // refuse a passage the text lacks
-        if (find !== undefined && (find.length === 0 || from === -1)) {
+        if (find !== undefined && (passage.length === 0 || from === -1)) {
             throw ObjectError.of("TEXT_EDIT_INVALID", "passage is invalid: not found");
         }
         // refuse a passage the text has more than once
-        else if (find !== undefined && read.includes(find, from + 1)) {
+        else if (find !== undefined && indexOf(current, passage, from + 1) !== -1) {
             throw ObjectError.of("TEXT_EDIT_INVALID", "passage is invalid: found more than once");
         }
 
@@ -1725,6 +1726,34 @@ function elementsOf(spans: readonly TextSpan[]): SpanElement[] {
         "text" in span
             ? span.text.split("").map((value) => ({ value, marks: span.marks ?? {} }))
             : [{ value: span.node, marks: {} }],
+    );
+}
+
+/** Find where a text has a passage from an index on, whatever its marks, -1 for nowhere. */
+function indexOf(
+    text: readonly SpanElement[],
+    passage: readonly SpanElement[],
+    from: number,
+): number {
+    return text.findIndex(
+        (_, start) =>
+            start >= from &&
+            start + passage.length <= text.length &&
+            passage.every(({ value }, offset) =>
+                isMatching(nth(text, start + offset).value, value),
+            ),
+    );
+}
+
+/** Compare a character with another, a block by its type, and any other node by its value. */
+function isMatching(one: SpanElement["value"], other: SpanElement["value"]): boolean {
+    if (typeof one === "string" || typeof other === "string") {
+        return one === other;
+    }
+
+    return (
+        one.type === other.type &&
+        (TextNode.isBlock(one) || JsonValue.equals(one.value, other.value))
     );
 }
 

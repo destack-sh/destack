@@ -104,7 +104,7 @@ export type TextProcedures<Object extends ObjectType> = {
             TargetFields<Object> &
                 ReplayFields<Object> & {
                     field: schema.Schema<TextFieldName<Object["fields"]>>;
-                    find: schema.ExactOptional<schema.Schema<string>>;
+                    find: schema.ExactOptional<schema.Schema<TextSpan[]>>;
                     text: schema.Schema<TextSpan[]>;
                     run: schema.Schema<string>;
                 }
@@ -277,7 +277,7 @@ export const Text = {
         fields: readonly [string, ...string[]],
     ): Method<{ kind: "splice"; permission: string; output: typeof Undo; mutates: true }> {
         const input = {
-            find: schema.string().min(1).exactOptional(),
+            find: schema.array(TextSpan).min(1).max(TEXT_SPANS).exactOptional(),
             text: schema.array(TextSpan).max(TEXT_SPANS),
             run: schema.string().min(1),
         };

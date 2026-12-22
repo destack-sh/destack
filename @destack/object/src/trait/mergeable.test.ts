@@ -407,7 +407,7 @@ test("join notes and separate them after an edit", async () => {
         scope,
         id: kept.id,
         field: "notes",
-        find: "Met in Bern",
+        find: [{ text: "Met in Bern" }],
         text: [{ text: "Met in Bern in May" }],
         run: "alice",
     });

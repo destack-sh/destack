@@ -72,7 +72,7 @@ const REPLACE_INPUT = schema.looseObject({
 /** The input of a splice. */
 const SPLICE_INPUT = schema.looseObject({
     field: schema.string(),
-    find: schema.string().exactOptional(),
+    find: schema.array(TextSpan).exactOptional(),
     text: schema.array(TextSpan),
     run: schema.string(),
 });
