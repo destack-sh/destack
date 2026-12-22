@@ -5,7 +5,7 @@ import { type JsonObject, schema, present } from "@destack/schema";
 import { type Localization, t } from "@destack/locale";
 import type { ObjectType } from "../object/object.ts";
 import { Numbered } from "../trait/numbered.ts";
-import { Icon, Presentation } from "../trait/presentable.ts";
+import { Icon, Presentation, type PropertyTones, type ValueTone } from "../trait/presentable.ts";
 import { Choice } from "./choice.ts";
 import { ChoiceValue } from "../field/choice.ts";
 import { ValueType } from "./value.ts";
@@ -193,6 +193,29 @@ export const ObjectAppearance = {
         const where = member === undefined ? property?.where : property?.members?.[member];
 
         return where === undefined || ActionContext.matches(where, type.table, row, context);
+    },
+
+    /** Read the conditions of a field's tones, none for a field without tones. */
+    tones(type: ObjectType, name: string): PropertyTones | undefined {
+        return type.presentation.properties
+            ?.filter((each) => typeof each !== "string")
+            .find((each) => each.field === name)?.tone;
+    },
+
+    /** Read the tone a field's value shows in, the stronger first, none for an ordinary one. */
+    tone(
+        type: ObjectType,
+        name: string,
+        row: JsonObject,
+        context: ActionContext,
+    ): ValueTone | undefined {
+        const tones = ObjectAppearance.tones(type, name);
+
+        return Presentation.tones.find((tone) => {
+            const where = tones?.[tone];
+
+            return where !== undefined && ActionContext.matches(where, type.table, row, context);
+        });
     },
 
     /** Read the choice a field of an object has, as the field lists it, none without a value. */

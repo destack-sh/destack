@@ -9,7 +9,7 @@ import type { ObjectDefinition } from "../object/object.ts";
 import type { Erasure } from "./trait.ts";
 import { ObjectFileLimits, ObjectFile } from "../file/file.ts";
 import { TextList } from "../field/list.ts";
-import { Condition, type OpenCondition } from "@destack/db";
+import { Condition, type JsonCondition, type OpenCondition } from "@destack/db";
 import { Layout } from "../presentation/layout.ts";
 import { GLYPHS, Glyph } from "../presentation/glyph.ts";
 
@@ -91,7 +91,13 @@ export interface PresentableOptions {
     readonly layouts?: readonly Layout[];
 }
 
-/** A field people inspect under a condition, whole or by its members. */
+/** What a value tells people, the stronger first: a problem now, or one ahead. */
+const VALUE_TONES = ["danger", "warning"] as const;
+
+/** What a value tells people: a problem now, or one ahead. */
+export type ValueTone = (typeof VALUE_TONES)[number];
+
+/** A field people inspect, under a condition or in a tone, whole or by its members. */
 export interface PresentableProperty {
     /** The field. */
     readonly field: string;
@@ -99,6 +105,8 @@ export interface PresentableProperty {
     readonly where?: OpenCondition;
     /** What an object meets to show a member of a struct field, by the member's name. */
     readonly members?: Readonly<Record<string, OpenCondition>>;
+    /** What an object meets for the value to show in a tone, such as danger once it is overdue. */
+    readonly tone?: Readonly<Partial<Record<ValueTone, OpenCondition>>>;
 }
 
 /** The field whose current choice gives each object its icon or color. */
@@ -176,6 +184,12 @@ const PresentationSchema = schema.object({
                     field: schema.string().min(1),
                     where: Condition.schema.exactOptional(),
                     members: schema.record(schema.string(), Condition.schema).exactOptional(),
+                    tone: schema
+                        .object({
+                            danger: Condition.schema.exactOptional(),
+                            warning: Condition.schema.exactOptional(),
+                        })
+                        .exactOptional(),
                 }),
             ]),
         )
@@ -186,8 +200,16 @@ const PresentationSchema = schema.object({
 /** The presentation of an object type. */
 export type Presentation = schema.Infer<typeof PresentationSchema>;
 
+/** The conditions under which a field's value shows in each tone. */
+export type PropertyTones = NonNullable<
+    Exclude<NonNullable<Presentation["properties"]>[number], string>["tone"]
+>;
+
 /** The presentation of an object type, and how an object's row reads through it. */
 export const Presentation = Object.assign(PresentationSchema, {
+    /** The tones of values, the stronger first. */
+    tones: VALUE_TONES,
+
     /** Read an object's title field from its row, rendering a message, none when it has none. */
     title(
         presentation: Presentation,
@@ -437,21 +459,13 @@ export const Presentable = {
         }
 
         // resolve the conditions on the field and its members
-        const { field: name, where, members } = property;
+        const { field: name, where, members, tone } = property;
 
         return {
             field: name,
             ...(where === undefined ? {} : { where: Condition.json(where) }),
-            ...(members === undefined
-                ? {}
-                : {
-                      members: Object.fromEntries(
-                          Object.entries(members).map(([member, each]) => [
-                              member,
-                              Condition.json(each),
-                          ]),
-                      ),
-                  }),
+            ...(members === undefined ? {} : { members: closedConditions(members) }),
+            ...(tone === undefined ? {} : { tone: closedConditions(tone) }),
         };
     },
 
@@ -546,3 +560,12 @@ export const presentableTrait: TraitBehavior<{ readonly listing: string }> = {
     // derive PRESENT from the list permission
     policy: (options) => ({ permissions: { [PRESENT]: permission(options.listing) } }),
 };
+
+/** Close each of some named conditions over its variables. */
+function closedConditions(
+    conditions: Readonly<Record<string, OpenCondition>>,
+): Readonly<Record<string, JsonCondition>> {
+    return Object.fromEntries(
+        Object.entries(conditions).map(([name, each]) => [name, Condition.json(each)]),
+    );
+}

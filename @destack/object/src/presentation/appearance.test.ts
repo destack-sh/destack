@@ -224,6 +224,42 @@ test("color by first condition", () => {
     }).toEqual({ colors: ["red", "yellow", undefined], stored: false });
 });
 
+test("show a value in the strongest tone whose condition the object meets", () => {
+    // define disks whose use warns, then tells of a problem, and whose name has no tone
+    const disk = defineObject({
+        name: "disk",
+        plural: "disks",
+        title: t`${plural(argument("count"), { one: "disk", other: "disks" })}`,
+        scope: space,
+        fields: {
+            title: field.string().labeled(t`title`),
+            used: field.integer().labeled(t`used`),
+        },
+        traits: [
+            presentable({
+                properties: [
+                    "title",
+                    {
+                        field: "used",
+                        tone: { danger: { used: { gte: 95 } }, warning: { used: { gte: 80 } } },
+                    },
+                ],
+            }),
+        ],
+    });
+    const tones = [50, 80, 95].map((used) => {
+        const row = { id: "d1", scope: "space-1", title: "Data", used };
+
+        return disk.properties.map((name) => ObjectAppearance.tone(disk, name, row, CONTEXT));
+    });
+
+    expect(tones).toEqual([
+        [undefined, undefined],
+        [undefined, "warning"],
+        [undefined, "danger"],
+    ]);
+});
+
 test("show a property only on objects meeting its condition", () => {
     // define chores whose reason shows only once they are blocked
     const chore = defineObject({
