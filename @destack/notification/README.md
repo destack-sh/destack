@@ -290,7 +290,7 @@ export interface NotificationActionDefinition {
     /** The declared action, which calls a mutating method of the source's type. */
     readonly action: Action;
     /** The text field it asks for, given to the method as `text`. */
-    readonly text?: schema.Infer<typeof NotificationActionTextDescription>;
+    readonly text?: { readonly placeholder: Message; readonly button: Message };
 }
 ```
 

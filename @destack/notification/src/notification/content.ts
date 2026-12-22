@@ -34,10 +34,10 @@ const NotificationActionText = schema.object({
 
 /** The text field an action asks for, as its build describes it. */
 const NotificationActionTextDescription = schema.object({
-    /** The field's placeholder. */
-    placeholder: Message,
-    /** The send button's label. */
-    button: Message,
+    /** The field's placeholder, a text where an earlier release wrote it. */
+    placeholder: Message.or(schema.string().min(1)),
+    /** The send button's label, a text where an earlier release wrote it. */
+    button: Message.or(schema.string().min(1)),
 });
 
 /** A notification's action as its recipient sees it, as the Web Notifications API's: its button. */
@@ -71,5 +71,5 @@ export interface NotificationActionDefinition {
     /** The declared action, which calls a mutating method of the source's type. */
     readonly action: Action;
     /** The text field it asks for, given to the method as `text`. */
-    readonly text?: schema.Infer<typeof NotificationActionTextDescription>;
+    readonly text?: { readonly placeholder: Message; readonly button: Message };
 }

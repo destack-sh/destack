@@ -1,4 +1,4 @@
-import { argument, type Message, plural, t } from "@destack/locale";
+import { argument, Localization, type Message, plural, t } from "@destack/locale";
 import { expect, expectTypeOf, test } from "@destack/test";
 import { schema } from "@destack/schema";
 import { defineNotification } from "../declare/index.ts";
@@ -6,6 +6,7 @@ import { describeNotification, notificationVocabulary } from "./index.ts";
 import { type Action, defineAction } from "@destack/object";
 import {
     type NotificationDefinition,
+    NotificationDescription,
     NotificationRule,
     type NotificationRuleDefinition,
 } from "../notification/index.ts";
@@ -110,6 +111,24 @@ test("refuse rules over other packages' types, untracked types and missing field
     expect(() => NotificationRule.describe("documentMoved", moved, [document.package.id])).toThrow(
         new TypeError("rule of 'documentMoved' names field 'folder', which 'document' lacks"),
     );
+});
+
+test("read the texts of a reply as earlier releases wrote them", () => {
+    // describe the review with its field's texts as plain words
+    const text = { placeholder: "Reply", button: "Send" };
+    const { actions } = review.description;
+    const earlier = {
+        ...review.description,
+        actions: actions.map((each) => (each.text === undefined ? each : { ...each, text })),
+    };
+
+    // read the same description, and write the words as they are in any language
+    const read = NotificationDescription.parse(earlier);
+    const locale = Localization.of("de", [], { timeZone: "UTC" });
+    const words = read.actions.flatMap((action) =>
+        action.text === undefined ? [] : [locale.render(action.text.placeholder)],
+    );
+    expect([read, words]).toEqual([earlier, ["Reply"]]);
 });
 
 test("type declaration content", () => {
