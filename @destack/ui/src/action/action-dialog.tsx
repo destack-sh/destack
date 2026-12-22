@@ -4,6 +4,7 @@ import { color, space, text, weight } from "@destack/theme/tokens.stylex";
 import * as typography from "@destack/theme/text";
 import { argument, type Localization, plural, t } from "@destack/locale";
 import {
+    type ActionContext,
     type ActionInput,
     type ActionType,
     Choice,
@@ -1426,6 +1427,22 @@ function ActionFields(properties: ActionInputsProperties): JSX.Element {
     );
 }
 
+/** Read an input of a prompt with the state its values start a new object in as its default. */
+function startingInput(
+    prompt: Prompt,
+    input: ActionInput,
+    values: JsonObject,
+    context: () => ActionContext,
+): ActionInput {
+    // leave an input of no state, or of one that always starts in its initial state
+    const { call } = prompt.question.action;
+    const starts = call?.object.fields[input.name]?.machine?.starts;
+
+    return call === undefined || starts === undefined
+        ? input
+        : call.starting(input, values, context());
+}
+
 /** Render one labelled input of a form. */
 function ActionField(
     properties: ActionInputsProperties & {
@@ -1434,10 +1451,11 @@ function ActionField(
     },
 ): JSX.Element {
     const input = untrack(() => properties.input);
+    const context = useActionContext();
 
     return (
         <ActionInputField
-            input={input}
+            input={startingInput(properties.prompt, input, properties.values(), context)}
             value={properties.values()[input.name]}
             onValueChange={(value) => properties.onValueChange(input.name, value)}
         >
@@ -1532,7 +1550,9 @@ function ActionChip(properties: {
     const isObject = input.type.kind === "object" || input.type.kind === "person";
     const listed = (): readonly Choice[] => properties.prompt.choices.get(input.name) ?? [];
     const [isOpen, setOpen] = createSignal(untrack(() => properties.isOpen === true));
-    const shown = () => properties.value ?? input.default;
+    const context = useActionContext();
+    const starting = () => startingInput(properties.prompt, input, properties.values, context);
+    const shown = () => properties.value ?? starting().default;
     const found = () => {
         const key = JSON.stringify(shown());
 

@@ -1,12 +1,13 @@
 import { argument, plural, t } from "@destack/locale";
-import { none } from "@destack/access";
-import { defineAction, defineObject, field } from "@destack/object";
+import { none, principal } from "@destack/access";
+import { defineAction, defineObject, field, presentable } from "@destack/object";
 import { Scope } from "@destack/sync";
 import { JsonValue, schema } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { present } from "@destack/schema";
 import { Button } from "../button/index.ts";
 import {
+    ActionHost,
     ActionRegistry,
     createSignal,
     flush,
@@ -270,6 +271,82 @@ test("create from a title and chips", async () => {
         before: true,
         ran: [{ title: "Plan" }],
     });
+});
+
+/** An order, which starts paid once it has a receipt. */
+const order = defineObject(
+    {
+        name: "order",
+        plural: "orders",
+        title: t`${plural(argument("count"), { one: "order", other: "orders" })}`,
+        scope: [principal.space],
+        fields: {
+            title: field.string().labeled(t`title`),
+            status: field
+                .state({
+                    initial: "open",
+                    starts: { paid: { title: { eq: "Paid" } } },
+                    final: [],
+                    moves: "any",
+                    states: { open: { title: t`Open` }, paid: { title: t`Paid up` } },
+                    transitions: {},
+                })
+                .labeled(t`status`),
+        },
+        traits: [presentable({ title: "title" })],
+    },
+    (method) => ({ create: method.create({ title: t`New order` }) }),
+);
+
+test("show the state a creation's values start it in", async () => {
+    // attach a person, whom the conditions read, and open the form
+    stubPopovers();
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map(),
+            scope: Scope.universe.id,
+            person: principal.user.reference(
+                Scope.universe.id,
+                "user-01996ab0-0000-7000-8000-000000000001",
+            ),
+            installation: "installation-1",
+        },
+        attaching.signal,
+    );
+    const create = order.action("create");
+    render(
+        () => {
+            const registry = useActions();
+            onCleanup(registry.handle(create, { run: async () => {} }));
+
+            return (
+                <>
+                    <ActionButton action={create} />
+                    <ActionDialog />
+                </>
+            );
+        },
+        { actions },
+    );
+    flush();
+    document.querySelector<HTMLButtonElement>("[data-action='order.create']")?.click();
+    await wait(0);
+    flush();
+
+    // read the status before and after typing the title that pays it
+    const form = present(document.querySelector("form"), "the form");
+    const status = () => form.querySelector("[data-slot=action-chips] button")?.textContent;
+    const before = status();
+    const heading = present(form.querySelector<HTMLInputElement>("input[type=text]"), "the title");
+    heading.value = "Paid";
+    heading.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+
+    expect([before, status()]).toEqual(["Open", "Paid up"]);
 });
 
 /** A clipboard item as a test reads it back: its data by type. */
