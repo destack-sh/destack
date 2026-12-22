@@ -608,7 +608,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             return;
         }
         event.currentTarget.focus();
-        canvas.keepCamera();
+        canvas.stopFitting();
 
         // find the shape a secondary press is on
         const id = event.button === 2 ? shapeOf(target) : undefined;

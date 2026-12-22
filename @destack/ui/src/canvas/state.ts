@@ -434,10 +434,8 @@ export class CanvasState {
     readonly #writes: Accessor<ReadonlyMap<string, CanvasWrite>>;
     /** Tell the owner a change, shown until the write settles. */
     readonly #tell: (change: CanvasChange) => Promise<void>;
-    /** Whether the camera shows the shapes yet: after their first fit, or a person's move. */
-    #isPlaced = false;
-    /** Whether a person moved the camera, which stops a resize from fitting the shapes again. */
-    #isMoved = false;
+    /** What the camera fits: the shapes as they arrive, then each size of the view, or nothing. */
+    #fitting: "shapes" | "sizes" | "none" = "shapes";
     /** Set the camera. */
     readonly #setCamera: (camera: CanvasCamera) => void;
     /** Set the tool. */
@@ -918,22 +916,21 @@ export class CanvasState {
     measure(view: CanvasBox): void {
         this.#setView(view);
 
-        // fit again only once placed, as the shapes may not have arrived
-        if (this.#isPlaced && !this.#isMoved) {
+        // fit again only once the shapes arrived
+        if (this.#fitting === "sizes") {
             this.fit(view);
         }
     }
 
-    /** Leave the camera where the person works, fitting no more shapes or sizes to it. */
-    keepCamera(): void {
-        this.#isPlaced = true;
-        this.#isMoved = true;
+    /** Stop fitting the camera to shapes and sizes, once a person works on the canvas. */
+    stopFitting(): void {
+        this.#fitting = "none";
     }
 
     /** Move the camera by screen pixels. */
     pan(by: CanvasPoint): void {
         const camera = untrack(this.camera);
-        this.keepCamera();
+        this.stopFitting();
         this.#setCamera({ ...camera, x: camera.x + by.x, y: camera.y + by.y });
     }
 
@@ -945,7 +942,7 @@ export class CanvasState {
         const point = around ?? { x: view.width / 2, y: view.height / 2 };
         const zoom = Math.min(MOST_ZOOM, Math.max(LEAST_ZOOM, camera.zoom * factor));
         const scale = zoom / camera.zoom;
-        this.keepCamera();
+        this.stopFitting();
         this.#setCamera({
             x: point.x - (point.x - camera.x) * scale,
             y: point.y - (point.y - camera.y) * scale,
@@ -972,7 +969,7 @@ export class CanvasState {
 
     /** Fit the shapes until the camera shows them, as they may arrive after the view has a size. */
     place(): void {
-        if (!this.#isPlaced) {
+        if (this.#fitting === "shapes") {
             this.fit();
         }
     }
@@ -990,8 +987,12 @@ export class CanvasState {
 
     /** Move the camera to show a box in the middle of the view, no closer than its own size. */
     show(box: CanvasBox, view: CanvasBox = untrack(this.view)): void {
+        // fit sizes from now on, unless a person moved the camera
+        if (this.#fitting === "shapes") {
+            this.#fitting = "sizes";
+        }
+
         // leave a margin a small view can spare
-        this.#isPlaced = true;
         const margin = Math.min(FIT_MARGIN, view.width * FIT_SHARE, view.height * FIT_SHARE);
         const zoom = Math.min(
             1,
@@ -1255,7 +1256,7 @@ export class CanvasState {
                 run: () => {
                     const box = untrack(() => this.selected(this.selection()));
                     if (box !== undefined) {
-                        this.#isMoved = true;
+                        this.stopFitting();
                         this.show(box);
                     }
                 },
@@ -1337,7 +1338,7 @@ export class CanvasState {
         if (this.options.onShapesChange === undefined) {
             return;
         }
-        this.keepCamera();
+        this.stopFitting();
         const id = this.options.newId();
         const added = [{ id, ...CanvasState.#settle(draft) }];
         this.#write(CanvasChange.of({ added }));
