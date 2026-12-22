@@ -347,7 +347,8 @@ export class MachineProcess {
                 return exited.signal;
             });
         } catch (error) {
-            child?.kill("SIGTERM");
+            // kill it, as one waiting on the system's keychain dialog handles no signal
+            child?.kill("SIGKILL");
             throw error;
         }
     }
@@ -399,12 +400,18 @@ export class MachineProcess {
         const output =
             log === undefined ? "read its lines above" : `its log '${log}' ends with '${last}'`;
 
+        // name the dialog macOS may show the person meanwhile
+        const dialog =
+            this.environment.host.os === "darwin"
+                ? ", or macOS asks for access to its keychain"
+                : "";
+
         // report a machine that exited or did not answer in time
         throw MachineError.of(
             "START_BROKEN",
             exited.aborted
                 ? `machine exited while starting: ${output}`
-                : `machine did not answer in time: ${output}`,
+                : `machine did not answer in time${dialog}: ${output}`,
             { cause: stopping.reason },
         );
     }
