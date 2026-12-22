@@ -126,6 +126,7 @@ export const Verifiable = {
         return method
             .mutation({
                 title: t.context("action")`Verify`,
+                icon: "badge-check",
                 permission,
                 input: VERIFY_INPUT,
                 inverse: "unverify",
@@ -154,6 +155,7 @@ export const Verifiable = {
         return method
             .mutation({
                 title: t.context("action")`Unverify`,
+                icon: "badge-x",
                 permission,
                 where: { verifiedBy: { isNotNull: true } },
                 isPredicted: true,
@@ -166,6 +168,7 @@ export const Verifiable = {
         return method
             .mutation({
                 title: t.context("action")`Flag as outdated`,
+                icon: "flag",
                 permission,
                 isPredicted: true,
             })
