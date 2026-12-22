@@ -8,7 +8,7 @@ import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineRoute, defineView, type View } from "../declare/view.ts";
 import { ActionRegistry, useActions } from "../page/action.ts";
-import { ViewMount } from "../page/context.ts";
+import { ViewHost, ViewMount } from "../page/context.ts";
 import { SCENARIO_PARAMETERS, ViewContext } from "../declare/context.ts";
 import { ScenarioAddress, VIEW_PARAMETER } from "../scenario/page/address.ts";
 import { TIME_PARAMETER } from "../scenario/page/page.ts";
@@ -66,6 +66,7 @@ function show(
     Part: () => JSX.Element,
     open: () => Promise<never> = refuse,
     tab = testBrowser(),
+    host: ViewHost | null = null,
 ): HTMLElement {
     // move the tab to the address
     tab.navigation.assign(new URL(path, tab.navigation.currentEntry.url).href);
@@ -102,6 +103,7 @@ function show(
                 clients: () => new Map(),
                 signal: new AbortController().signal,
                 open,
+                host,
             }),
             localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
             environment: tab,
@@ -231,6 +233,41 @@ test("keep the host's parameters in the addresses a page moves to", () => {
     expect(shown(main, first.board, `/tasks?${host}&token=launch`)).toEqual(
         `/tasks /board?${host}`,
     );
+});
+
+test("keep a panel at the start beside an unknown path", () => {
+    // declare a view of a start alone
+    const start = defineRoute("/", {
+        title: t`Start`,
+        component: async () => ({ default: () => <p /> }),
+    });
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        routes: [start],
+        component: async () => ({ default: () => <p /> }),
+    });
+    const Route = () => {
+        const [location] = useLocation(main);
+
+        return <p>{location().route === start ? "start" : "other"}</p>;
+    };
+
+    // open an unknown path in a panel a shell mounts
+    const { port1: port, port2 } = new MessageChannel();
+    onTestFinished(() => port2.close());
+    const element = show(main, "/missing", Route, refuse, testBrowser(), {
+        kind: "mount",
+        origin: "https://home.example.test",
+        port,
+        element: document.createElement("main"),
+        url: "https://tasks.example.test/missing",
+        category: "main",
+        panel: "navigation",
+    });
+
+    expect(element.textContent).toBe("start");
 });
 
 test("hand a nested location its search, and write it back as a search", () => {

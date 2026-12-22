@@ -118,6 +118,7 @@ export function useLocation<State extends schema.Object>(
     const { log } = TelemetryScope.of(import.meta.destack.package, useEnvironment().telemetry);
     const mount = view.render.mode === "static" ? null : useMount();
     const root = () => (mount === null ? "" : mount().context.root);
+    const isPanel = () => mount !== null && typeof mount().host?.panel === "string";
     const read = (entry: NavigationEntry): ViewLocation<State> => {
         // refuse a path outside the view's root
         const address = new URL(entry.url);
@@ -129,13 +130,15 @@ export function useLocation<State extends schema.Object>(
             );
         }
 
-        // show the first route whose pattern reads the path and the search its hosts leave
+        // show the first route whose pattern reads the path and the search its hosts leave,
+        //  a panel beside an unknown path staying at the start
         const nested = new URLSearchParams(
             [...address.searchParams].filter(([name]) => !HOSTED_PARAMETERS.has(name)),
         ).toString();
         const located = nested === "" ? path : `${path}?${nested}`;
         const matched = view.routes.find((each) => each.match(located) !== null);
-        const route = matched ?? (path === "/" ? view.start() : undefined);
+        const isStart = path === "/" || isPanel();
+        const route = matched ?? (isStart ? view.start() : undefined);
         if (route === undefined) {
             throw ViewError.of(
                 "ROUTE_NOT_FOUND",
