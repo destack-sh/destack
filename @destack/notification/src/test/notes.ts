@@ -9,6 +9,7 @@ import {
     field,
     nested,
     selected,
+    timed,
     tracked,
 } from "@destack/object";
 import { implementPackage } from "@destack/object/server";
@@ -16,7 +17,7 @@ import { testBuild, testIdentity } from "@destack/object/test";
 import type { Crypto } from "@destack/environment";
 import { PackageVersion } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
-import { type Identifier, schema } from "@destack/schema";
+import { type Identifier, Repeat, schema, TimeZone } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { defineNotification } from "../declare/index.ts";
 import notificationPackage from "../package.ts";
@@ -181,6 +182,66 @@ export const outline = defineObject(
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title"] }),
         update: method.update({ fields: ["title", "goal"] }),
+    }),
+    { package: NOTES },
+);
+
+/** Meetings, each at a time, repeating or on a whole day. */
+export const meeting = defineObject(
+    {
+        name: "meeting",
+        plural: "meetings",
+        title: t`${plural(argument("count"), { one: "meeting", other: "meetings" })}`,
+        scope: space,
+        fields: {
+            /** The principal who created the meeting. */
+            owner: field.subject().caller(),
+            /** The title. */
+            title: field.string(schema.string().min(1)),
+            /** When it takes place. */
+            when: field.variant({
+                timed: {
+                    title: t`At a time`,
+                    members: {
+                        startsAt: field.time(),
+                        endsAt: field.time(),
+                        zone: field.string(TimeZone),
+                    },
+                },
+                days: {
+                    title: t`All day`,
+                    members: { startsOn: field.date(), endsOn: field.date() },
+                },
+            }),
+            /** When it repeats, absent for a meeting that happens once. */
+            repeat: field.json(Repeat).optional(),
+            /** Whether it takes place. */
+            status: field.state({
+                initial: "planned",
+                final: ["cancelled"],
+                states: { planned: { title: t`Planned` }, cancelled: { title: t`Cancelled` } },
+                transitions: {
+                    cancel: { from: ["planned"], to: "cancelled", permission: "write" },
+                },
+            }),
+        },
+        traits: [
+            shareable({}),
+            tracked({ by: "read" }),
+            timed({
+                in: "when",
+                kinds: {
+                    timed: { start: "startsAt", end: "endsAt", zone: "zone" },
+                    days: { start: "startsOn", end: "endsOn" },
+                },
+                repeat: "repeat",
+            }),
+        ],
+    },
+    (method) => ({
+        create: method.create({ permission: "manage" }),
+        update: method.update({ permission: "write" }),
+        delete: method.delete({ permission: "manage" }),
     }),
     { package: NOTES },
 );
@@ -380,7 +441,7 @@ const NOTES_CATALOG: Catalog = {
 
 /** The documents package's handle. */
 export const notesPackage = definePackage(
-    { ...testIdentity, objects: [document, folder, draft, journal, outline] },
+    { ...testIdentity, objects: [document, folder, draft, journal, outline, meeting] },
     { package: NOTES },
 );
 

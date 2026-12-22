@@ -2,6 +2,21 @@
     "package": "package-01a0e95b-c8db-7258-a257-e7661dbc93c3",
     "locale": "nl",
     "messages": {
+        "146tpr7bs95ay": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{reminder}}",
+                "* {{reminders}}"
+            ],
+            "locations": ["src/object/reminder.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{herinnering}}",
+                "* {{herinneringen}}"
+            ]
+        },
         "197ahj9qeasaq": {
             "source": "Can comment",
             "context": "label",
@@ -22,6 +37,12 @@
                 "one {{abonnement}}",
                 "* {{abonnementen}}"
             ]
+        },
+        "1b2b14v22d9wm": {
+            "source": "Remind me",
+            "context": "action",
+            "locations": ["src/object/reminder.ts"],
+            "translation": "Herinner mij"
         },
         "1bftcecmqehvm": {
             "source": "Quiet hours",
@@ -146,6 +167,12 @@
             "locations": ["src/object/summary.ts"],
             "translation": "Verzenden"
         },
+        "2cdoy5oi5hny": {
+            "source": "Reminders",
+            "context": "title",
+            "locations": ["src/object/reminder.ts"],
+            "translation": "Herinneringen"
+        },
         "2e88evwhkxawg": {
             "source": "Threads",
             "context": "title",
@@ -161,6 +188,12 @@
             ],
             "locations": ["src/object/notification.ts"],
             "translation": ".input {$count :number} .match $count one {{melding}} * {{meldingen}}"
+        },
+        "2h4jfrw2jbc8w": {
+            "source": "before",
+            "context": "label",
+            "locations": ["src/object/reminder.ts"],
+            "translation": "vooraf"
         },
         "2hgqds9gtxn5u": {
             "source": "Muted",
@@ -228,6 +261,21 @@
             "locations": ["src/server/summary.ts"],
             "translation": "Geplande samenvatting"
         },
+        "321k3hr7q0p6a": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} reminder}}",
+                "* {{{$count} reminders}}"
+            ],
+            "locations": ["src/object/reminder.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} herinnering}}",
+                "* {{{$count} herinneringen}}"
+            ]
+        },
         "32tzkibm3lcgy": {
             "source": "app",
             "context": "label",
@@ -269,7 +317,7 @@
         },
         "3f3097skvq0xl": {
             "source": "{$title}",
-            "locations": ["src/object/change.ts"],
+            "locations": ["src/object/change.ts", "src/object/reminder.ts"],
             "translation": "{$title}"
         },
         "3g25s7jqhlou7": {
@@ -291,6 +339,12 @@
                 "one {{{$count} gedeeld item}}",
                 "* {{{$count} gedeelde items}}"
             ]
+        },
+        "3hlsquraqwcb8": {
+            "source": "Schedule",
+            "context": "action",
+            "locations": ["src/object/reminder.ts"],
+            "translation": "Plannen"
         },
         "3i2cqstda37w3": {
             "source": "reason",
@@ -405,6 +459,11 @@
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "Na een dag"
+        },
+        "b8aretssgdex": {
+            "source": "Something you asked to be reminded of starts soon.",
+            "locations": ["src/object/reminder.ts"],
+            "translation": "Iets waaraan je herinnerd wilde worden, begint binnenkort."
         },
         "bbhqpgrrlt1s": {
             "source": "Send your notifications by email, push and to your desktop",

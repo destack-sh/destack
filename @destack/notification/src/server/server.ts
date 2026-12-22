@@ -9,6 +9,7 @@ import {
 import objectPackage from "@destack/object/package";
 import { change } from "../object/change.ts";
 import { mention } from "../object/mention.ts";
+import { reminded } from "../object/reminder.ts";
 import { share } from "../object/share.ts";
 import { reply, thread } from "../object/thread.ts";
 import type { TableCondition } from "@destack/db";
@@ -31,12 +32,13 @@ import { type ObjectReference, Scope, type Subject } from "@destack/sync";
 import type notificationPackage from "../package.ts";
 import { implementNotice } from "./notice.ts";
 import { implementNotification } from "./notification.ts";
+import { implementReminder } from "./reminder.ts";
 import { implementSummary } from "./summary.ts";
 import type { NotificationOptions } from "./options.ts";
 import { implementSubscription } from "./subscription.ts";
 
 /** The engine's rules, which every package takes after the rules its release declares. */
-export const ENGINE_RULES = [change, mention, share, thread, reply];
+export const ENGINE_RULES = [change, mention, share, thread, reply, reminded];
 
 /** How long a push service stores a message for an offline browser by default: one day. */
 const PUSH_TTL: Duration = { days: 1 };
@@ -156,6 +158,7 @@ export class NotificationServer {
                 implementSubscription(),
                 implementNotification(this),
                 implementSummary(this),
+                implementReminder(),
             ],
             follows: [relationship, space, notice],
             shapes: NotificationServer.#homeShapes(),

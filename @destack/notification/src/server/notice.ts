@@ -1,5 +1,5 @@
 import { Contact, type RoleName, principal, Role } from "@destack/access";
-import { type SelectRecord, Table, TABLE } from "@destack/db";
+import { Row, type SelectRecord, Table, TABLE } from "@destack/db";
 import { argument, type Localization, type Message, SOURCE_LOCALIZATION, t } from "@destack/locale";
 import {
     Chunk,
@@ -14,9 +14,10 @@ import {
 } from "@destack/object";
 import { Mention } from "@destack/object/markdown";
 import type { PackageId } from "@destack/package";
-import { type JsonObject, present, schema } from "@destack/schema";
+import { type JsonObject, PlainDate, present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { notice, type Position } from "../object/notice.ts";
+import { reminder } from "../object/reminder.ts";
 import { subscription } from "../object/subscription.ts";
 import type { NotificationServer } from "./server.ts";
 
@@ -157,13 +158,30 @@ async function notify(
     const title = (locale: Localization) => {
         const own = ObjectAppearance.title(type, record, locale);
 
-        return host === undefined
-            ? own
-            : locale.render(HOSTED_TITLE, {
-                  type: own,
-                  host: ObjectAppearance.title(host.type, host.record, locale),
-              });
+        const above =
+            host === undefined ? undefined : ObjectAppearance.title(host.type, host.record, locale);
+
+        // title an object without a host itself
+        if (above === undefined) {
+            return own;
+        }
+        // title one its parent titles as the parent, such as a reminder
+        else if (type.titledBy === "parent") {
+            return above;
+        }
+        // else name both
+        else {
+            return locale.render(HOSTED_TITLE, { type: own, host: above });
+        }
     };
+    const date = type.same(reminder) ? PlainDate.nullable().parse(record["date"] ?? null) : null;
+    const starting = (locale: Localization) =>
+        date === null || host === undefined
+            ? undefined
+            : host.type.timed?.text(host.values, date, locale, {
+                  now: call.now,
+                  timeZone: locale.timeZone,
+              });
     const properties = Property.fields(await Property.list(type, call));
     const lines = type.lines(session, properties);
 
@@ -270,6 +288,10 @@ async function notify(
             else if (audience.kind === "shared" && role !== undefined) {
                 return locale.render(ROLE_TITLES[role.name]);
             }
+            // say when the object of a reminder starts, nothing for one that moved since
+            else if (date !== null) {
+                return starting(locale) ?? "";
+            }
             // list the change's lines
             else {
                 return lines
@@ -350,11 +372,15 @@ async function notify(
     return {};
 }
 
-/** Read an object's type and row in the space. */
+/** Read an object's type, its stored row and its field values in the space. */
 async function readObject(
     call: MethodCallOf<typeof notice, "notify">,
     reference: ObjectReference,
-): Promise<{ readonly type: ObjectType; readonly record: JsonObject }> {
+): Promise<{
+    readonly type: ObjectType;
+    readonly record: JsonObject;
+    readonly values: JsonObject;
+}> {
     // read its type in the space, then its row
     const type = call.requireType(reference);
     const row = present(
@@ -362,7 +388,11 @@ async function readObject(
         `the object '${reference.id}'`,
     );
 
-    return { type, record: type.table[TABLE].encode(row) };
+    return {
+        type,
+        record: type.table[TABLE].encode(row),
+        values: Table.json(type.table, Row.parse(row)),
+    };
 }
 
 /** Read the package of the nearest object from a row up that is not attached to another. */

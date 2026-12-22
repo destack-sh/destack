@@ -6,6 +6,7 @@ import { definePackage } from "@destack/object";
 import { NotificationError } from "./error/error.ts";
 import { notice } from "./object/notice.ts";
 import { notification } from "./object/notification.ts";
+import { reminder } from "./object/reminder.ts";
 import { summary } from "./object/summary.ts";
 import { subscription } from "./object/subscription.ts";
 import { t } from "@destack/locale";
@@ -16,7 +17,7 @@ export default definePackage({
     description: t`Declare notifications, notify recipients, watch objects and deliver them as messages.`,
     icon: "app/notification",
     color: "red",
-    objects: [notice, subscription, notification, summary],
+    objects: [notice, subscription, notification, summary, reminder],
     capabilities: [
         {
             name: "main",

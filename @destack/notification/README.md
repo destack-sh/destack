@@ -9,8 +9,9 @@ You declare rules over the revisions of your objects, each person reads an inbox
 
 1. **Notifications**: declare a kind of notification with `defineNotification`, with its rule, content and actions.
 2. **Notices**: the engine notifies each rule's audience of a revision, as one `notice` per person.
-3. **Inboxes**: read a person's `notification`s in an `Inbox`, read against their `@destack/object` `receipt`s.
-4. **Settings**: set how notifications alert, per person and per package.
+3. **Reminders**: remind a person before a `timed` object starts, with a `reminder` on it.
+4. **Inboxes**: read a person's `notification`s in an `Inbox`, read against their `@destack/object` `receipt`s.
+5. **Settings**: set how notifications alert, per person and per package.
 
 For example, this is how you notify the person a task's assignee field names.
 
@@ -246,6 +247,35 @@ A subscription sets how much of an object its owner hears, and the caller sets t
 | `participating` | the rules for participants, on the object and the objects that name it `via` |
 | `custom`        | the rules its `notifications` lists                                          |
 | `ignored`       | nothing, and taking part does not subscribe again                            |
+
+### Reminders
+
+A `reminder` notifies its owner before an object with the `timed` trait starts.
+Anyone who can read the object can add their own, on tasks, meetings and every other timed type.
+
+```ts
+import { reminder } from "@destack/notification/client";
+import type { ObjectClient } from "@destack/object/client";
+import type { Identifier } from "@destack/schema";
+import type { ObjectReference } from "@destack/sync";
+
+declare const client: ObjectClient<{ readonly reminder: typeof reminder }>;
+declare const spaceId: Identifier<"space">;
+declare const meeting: ObjectReference;
+
+// remind the caller ten minutes before a meeting
+await client.reminder.create({ spaceId, parent: meeting, before: 600_000 });
+```
+
+What happens to the object decides when its reminders notify.
+
+| Object                         | When it reminds                                                    |
+| ------------------------------ | ------------------------------------------------------------------ |
+| starts at a time               | `before` ahead of the start                                        |
+| takes whole days               | `before` ahead of 09:00 on the first day, in the owner's time zone |
+| repeats                        | before each start                                                  |
+| moves                          | before the new start, also when it already reminded of the old one |
+| is in a final state or trashed | never                                                              |
 
 ### Inboxes
 
