@@ -1,8 +1,6 @@
 import type { FamilyError } from "@destack/error";
-import { schema } from "@destack/schema";
 import { DatabaseError } from "../error/error.ts";
 import { type Comparable, COMPARISONS, Condition, type JsonCondition } from "./condition.ts";
-import { Placeholder } from "../sql/index.ts";
 import { Predicate } from "./predicate.ts";
 import type { Row } from "../table/row.ts";
 
@@ -10,7 +8,7 @@ import type { Row } from "../table/row.ts";
 const COMPARATORS = ["<=", ">=", "!=", "=", "<", ">", ":"] as const;
 
 /** The words a filter reserves for combining restrictions. */
-const KEYWORDS = new Set(["AND", "OR", "NOT"]);
+const KEYWORDS: ReadonlySet<string> = new Set(["AND", "OR", "NOT"]);
 
 /** A comparison operator of a restriction. */
 type Comparator = (typeof COMPARATORS)[number];
@@ -26,6 +24,12 @@ const PRESENT = "has";
 
 /** The separator of a range's two values, such as `estimate:2..5`. */
 const RANGE = "..";
+
+/** A date with a time of day, whose colons are no comparators. */
+const ISO_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?/uy;
+
+/** A restriction without spaces, such as `cost:12`, unlike a title or a web address. */
+const COMPACT = /^[\p{L}_][\p{L}\p{N}_-]*(?:[<>!]?=|[<>:])(?!\/\/)\S/u;
 
 /** The keys of a field's comparisons, beside the names of its relation's fields. */
 const OPERATORS = new Set<string>([
@@ -59,15 +63,10 @@ type Token =
 export interface FilterOptions {
     /** The fields a filter may use, any when absent. */
     readonly fields?: ReadonlySet<string>;
-    /** The fields people named themselves, by each name in lower case, such as `cost`. */
-    readonly names?: ReadonlyMap<string, string>;
-    /** The values or variables `@name` stands for, such as `@me` for the person. */
-    readonly values?: Readonly<Record<string, Comparable | Placeholder>>;
-    /** Convert a field's literal, such as a date for a time field, leaving it when absent. */
-    readonly convert?: (
-        path: readonly string[],
-        literal: Comparable | Placeholder,
-    ) => Comparable | Placeholder;
+    /** The path of the field each alias reads, in lower case, such as `due-date` for `due`. */
+    readonly aliases?: ReadonlyMap<string, readonly string[]>;
+    /** Whether `@name` reads as text the caller resolves, refused when absent. */
+    readonly isNamed?: boolean;
     /** Whether a dotted name walks relations, by default, or is one field like an attribute. */
     readonly isRelational?: boolean;
     /** The fields a dotted name reads one key of, like an AIP-160 map, such as JSON columns. */
@@ -104,7 +103,12 @@ export const Filter = {
         return (row) => Predicate.matches(match, row);
     },
 
-    /** Report whether a word restricts one of the fields, such as `status = backlog`. */
+    /** Report whether a word is written as a restriction of any field, such as `cost:12`. */
+    isCompact(word: string): boolean {
+        return COMPACT.test(word);
+    },
+
+    /** Report whether a word restricts one of the lower-case fields, such as `Status = backlog`. */
     isRestriction(word: string, fields: ReadonlySet<string>): boolean {
         // find the first comparator
         const indexes = COMPARATORS.map((comparator) => word.indexOf(comparator));
@@ -114,7 +118,7 @@ export const Filter = {
         }
 
         // read the field before it
-        const name = word.slice(0, at).trim().split(".")[0] ?? "";
+        const name = word.slice(0, at).trim().toLowerCase().split(".")[0] ?? "";
 
         return name === EMPTY || name === PRESENT || fields.has(name);
     },
@@ -223,7 +227,7 @@ class FilterReader {
             this.#options.isSearched === true &&
             (token?.kind === "text" ||
                 (token?.kind === "word" &&
-                    !KEYWORDS.has(token.text) &&
+                    this.#keyword(this.#position) === undefined &&
                     next?.kind !== "comparator"))
         ) {
             this.#position++;
@@ -257,7 +261,7 @@ class FilterReader {
         }
 
         // read one value
-        const value = this.#value(path);
+        const value = this.#value();
         if (value === null && comparator.text !== "=" && comparator.text !== "!=") {
             throw this.#refuse("null compares only with = or !=", comparator.start);
         }
@@ -269,13 +273,22 @@ class FilterReader {
     #field(): readonly string[] {
         // read the field's path
         const field = this.#tokens[this.#position];
-        if (field?.kind !== "word" || KEYWORDS.has(field.text) || field.text.startsWith("@")) {
+        if (
+            field?.kind !== "word" ||
+            this.#keyword(this.#position) !== undefined ||
+            field.text.startsWith("@")
+        ) {
             throw this.#refuse("expected a field", field?.start ?? this.#filter.length);
         }
-        const written = this.#options.names?.get(field.text.toLowerCase()) ?? field.text;
-        const path = this.#path(written);
+        const alias = this.#options.aliases?.get(field.text.toLowerCase());
+        if (alias !== undefined) {
+            this.#position++;
+
+            return alias;
+        }
+        const path = this.#path(field.text);
         const isRelational = this.#options.isRelational !== false;
-        const segments = isRelational ? written.split(".") : path;
+        const segments = isRelational ? field.text.split(".") : path;
         const [name] = segments;
 
         // refuse an empty segment or a field the caller does not take
@@ -302,7 +315,7 @@ class FilterReader {
             token.text !== ":"
         ) {
             this.#position++;
-            const value = this.#value(path);
+            const value = this.#value();
             if (value === null) {
                 throw this.#refuse("null compares only with = or !=", token.start);
             }
@@ -312,7 +325,7 @@ class FilterReader {
         // compare by a range of two values
         else if (token?.kind === "word" && token.text.includes(RANGE)) {
             this.#position++;
-            const bounds = token.text.split(RANGE).map((word) => this.#literal(word, path));
+            const bounds = token.text.split(RANGE).map((word) => this.#literal(word));
             const [low, high] = bounds;
             if (bounds.length !== 2 || low === undefined || low === null || !isPresent(high)) {
                 throw this.#refuse("expected a range of two values", token.start);
@@ -321,37 +334,47 @@ class FilterReader {
             return { gte: low, lte: high };
         }
 
-        // read the values between commas
-        const values = [this.#value(path)];
-        while (this.#tokens[this.#position]?.kind === "comma") {
+        // read the values between commas, or between OR in parentheses, null alone as no value
+        const isGrouped = token?.kind === "open";
+        this.#position += isGrouped ? 1 : 0;
+        const values = [this.#value()];
+        while (this.#isSeparator(isGrouped)) {
             this.#position++;
-            values.push(this.#value(path));
+            values.push(this.#value());
         }
+        if (isGrouped && this.#tokens[this.#position]?.kind !== "close") {
+            throw this.#refuse("expected OR or )", this.#offset());
+        }
+        this.#position += isGrouped ? 1 : 0;
         const present = values.filter(isPresent);
-        if (present.length < values.length) {
+        if (values.length === 1 && present.length === 0) {
+            return { isNull: true };
+        } else if (present.length < values.length) {
             throw this.#refuse("null compares only with = or !=", token?.start ?? 0);
         }
 
         // find text inside a text field
         const [only] = present;
         if (this.#options.texts?.has(path.join(".")) ?? true) {
-            const matches = present.map((value) =>
-                isComparable(value) ? { ilike: `%${escape(String(value))}%` } : { eq: value },
-            );
+            const matches = present.map((value) => ({ ilike: `%${escape(String(value))}%` }));
             const [match] = matches;
 
             return matches.length === 1 && match !== undefined ? match : { OR: matches };
         }
-        // match one of the values of another field, a variable by its own comparison
-        else if (present.length === 1 && only !== undefined) {
-            return only;
-        } else {
-            const scalars = present.filter(isComparable);
-
-            return scalars.length === present.length
-                ? { in: scalars }
-                : { OR: present.map((value) => ({ eq: value })) };
+        // match one of the values of another field
+        else {
+            return present.length === 1 && only !== undefined ? only : { in: present };
         }
+    }
+
+    /** Report whether the next token separates two values: a comma, or OR in parentheses. */
+    #isSeparator(isGrouped: boolean): boolean {
+        const token = this.#tokens[this.#position];
+
+        return (
+            token?.kind === "comma" ||
+            (isGrouped && token?.kind === "word" && token.text.toUpperCase() === "OR")
+        );
     }
 
     /** Split a field's name into the relations it walks, keeping a map's key with the map. */
@@ -378,7 +401,7 @@ class FilterReader {
     }
 
     /** Read a restriction's value: quoted text, a named value, null, boolean, number or word. */
-    #value(path: readonly string[]): Comparable | JsonCondition | null {
+    #value(): Comparable | null {
         // read the literal
         const token = this.#tokens[this.#position];
         if (token?.kind !== "word" && token?.kind !== "text") {
@@ -386,51 +409,61 @@ class FilterReader {
         }
         this.#position++;
 
-        return token.kind === "text"
-            ? this.#convert(path, token.text)
-            : this.#literal(token.text, path, token.start);
+        return token.kind === "text" ? token.text : this.#literal(token.text, token.start);
     }
 
-    /** Read a word as a named value, null, a boolean, a number or text, converted for its field. */
-    #literal(word: string, path: readonly string[], start = 0): Comparable | JsonCondition | null {
+    /** Read a word as a named value, null, a boolean, a number or text. */
+    #literal(word: string, start = 0): Comparable | null {
         // read a named value
         if (word.startsWith("@")) {
-            const named = this.#options.values?.[word.slice(1)];
-            if (named === undefined) {
+            if (this.#options.isNamed !== true) {
                 throw this.#refuse(`unknown value ${word}`, start);
             }
 
-            return this.#convert(path, named);
+            return word;
         }
         // read null, a boolean and a number
         else if (word === "null") {
             return null;
         } else if (word === "true" || word === "false") {
-            return this.#convert(path, word === "true");
+            return word === "true";
         } else if (/^-?\d+(\.\d+)?$/u.test(word)) {
-            return this.#convert(path, Number(word));
+            return Number(word);
         }
 
-        return this.#convert(path, word);
-    }
-
-    /** Convert a literal for its field, a variable to its JSON form. */
-    #convert(
-        path: readonly string[],
-        literal: Comparable | Placeholder,
-    ): Comparable | JsonCondition {
-        const converted = this.#options.convert?.(path, literal) ?? literal;
-
-        return converted instanceof Placeholder
-            ? { placeholder: schema.string().parse(converted.placeholder) }
-            : converted;
+        return word;
     }
 
     /** Report whether the next token is a keyword. */
     #isWord(keyword: string): boolean {
-        const token = this.#tokens[this.#position];
+        return this.#keyword(this.#position) === keyword;
+    }
 
-        return token?.kind === "word" && token.text === keyword;
+    /** Read the keyword at a position, in lower case only before a restriction. */
+    #keyword(position: number): string | undefined {
+        // read a capital keyword anywhere
+        const token = this.#tokens[position];
+        const keyword = token?.kind === "word" ? token.text.toUpperCase() : "";
+        if (token?.kind !== "word" || !KEYWORDS.has(keyword)) {
+            return undefined;
+        } else if (token.text === keyword) {
+            return keyword;
+        }
+
+        // keep the lower-case word of a search, such as salt and pepper
+        const next = this.#tokens[position + 1];
+        const isJoining =
+            keyword !== "NOT" &&
+            (this.#tokens[position - 1]?.kind === "close" ||
+                this.#tokens[position - 2]?.kind === "comparator");
+        const isRestricting =
+            isJoining ||
+            next?.kind === "open" ||
+            next?.kind === "minus" ||
+            this.#tokens[position + 2]?.kind === "comparator" ||
+            this.#keyword(position + 1) !== undefined;
+
+        return isRestricting && next?.kind !== "comparator" ? keyword : undefined;
     }
 
     /** Report whether the next token starts another term of a conjunction. */
@@ -442,7 +475,8 @@ class FilterReader {
             (token.kind === "open" ||
                 token.kind === "minus" ||
                 token.kind === "text" ||
-                (token.kind === "word" && (token.text === "NOT" || !KEYWORDS.has(token.text))))
+                (token.kind === "word" &&
+                    [undefined, "NOT"].includes(this.#keyword(this.#position))))
         );
     }
 
@@ -714,16 +748,24 @@ function tokenize(filter: string): Token[] {
         // read a comparator
         else if (comparator !== undefined) {
             tokens.push({ kind: "comparator", text: comparator, start: index });
-            index += comparator.length;
+            index += filter.startsWith("==", index) ? 2 : comparator.length;
+        }
+        // read a leading exclamation mark as a minus
+        else if (character === "!") {
+            tokens.push({ kind: "minus", start: index });
+            index++;
         }
         // read a word up to whitespace, a parenthesis, a comma, a quote or a comparator
         else {
             const start = index;
+            let timeEnd = index;
             while (
                 index < filter.length &&
                 !/[\s(),"']/u.test(filter.charAt(index)) &&
-                comparatorAt(filter, index) === undefined
+                (comparatorAt(filter, index) === undefined || index < timeEnd)
             ) {
+                // take the colons of a time whole
+                timeEnd = Math.max(timeEnd, index + timeAt(filter, index));
                 index++;
             }
             tokens.push({ kind: "word", text: filter.slice(start, index), start });
@@ -800,6 +842,13 @@ function namesOf(condition: JsonCondition): Set<string> {
 /** Read the comparator starting at an offset, absent for none. */
 function comparatorAt(filter: string, index: number): Comparator | undefined {
     return COMPARATORS.find((comparator) => filter.startsWith(comparator, index));
+}
+
+/** Read the length of an ISO 8601 time at an index of a filter, 0 for none. */
+function timeAt(filter: string, index: number): number {
+    ISO_TIME.lastIndex = index;
+
+    return ISO_TIME.exec(filter)?.[0].length ?? 0;
 }
 
 /** Report whether a condition is only a search. */

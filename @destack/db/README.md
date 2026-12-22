@@ -280,7 +280,7 @@ A `Condition` maps a row's fields to values or comparisons, and its relations to
 #### Filter
 
 `Filter.parse` reads a filter string in AIP-160's language into a condition, with SQL's precedence.
-Short forms after a colon write the common filters, as search fields do.
+Short forms after a colon write the common filters, and keywords and `aliases` read in any case.
 
 | Filter                                  | Reads as                                                                |
 | --------------------------------------- | ----------------------------------------------------------------------- |
@@ -291,17 +291,18 @@ Short forms after a colon write the common filters, as search fields do.
 | `priority < 2`, `<=`, `>`, `>=`         | `{ priority: { lt: 2 } }`, and `lte`, `gt`, `gte`                       |
 | `title:plan`                            | `{ title: { ilike: "%plan%" } }`, containment ignoring case             |
 | `status:open,done`                      | `{ status: { in: ["open", "done"] } }`, a field not in `texts`          |
+| `status:(open OR done)`                 | the same                                                                |
 | `estimate:>3`, `estimate:2..5`          | `{ estimate: { gt: 3 } }`, `{ estimate: { gte: 2, lte: 5 } }`           |
 | `no:assignee`, `has:assignee`           | `{ assignee: { isNull: true } }`, `{ assignee: { isNotNull: true } }`   |
 | `ship the book`                         | `{ SEARCH: "ship the book" }`, free words where `isSearched` is set     |
 | `title = plan*`                         | `{ title: { like: "plan%" } }`, an unquoted `*` matching any run        |
 | `deletedAt = null`, `deletedAt != null` | `{ deletedAt: { isNull: true } }`, `{ deletedAt: { isNotNull: true } }` |
 | `isStarred = true`                      | `{ isStarred: true }`                                                   |
-| `assignee = @me`                        | `{ assignee: "user-1" }`, a value the caller sets in `values`           |
+| `assignee = @me`                        | `{ assignee: "@me" }`, a word the caller resolves, with `isNamed`       |
 | `project.name = "Launch"`               | `{ project: { name: "Launch" } }`, a relation                           |
 | `a = 1 b = 2`, `a = 1 AND b = 2`        | `{ AND: [{ a: 1 }, { b: 2 }] }`                                         |
 | `a = 1 OR b = 2`                        | `{ OR: [{ a: 1 }, { b: 2 }] }`                                          |
-| `NOT a = 1`, `-a = 1`                   | `{ NOT: { a: 1 } }`                                                     |
+| `NOT a = 1`, `-a = 1`, `!a = 1`         | `{ NOT: { a: 1 } }`                                                     |
 | `(a = 1 OR a = 2) AND b = 3`            | parentheses group restrictions                                          |
 
 A filter a person writes should list its `fields`: the columns the view shows.
@@ -311,15 +312,10 @@ A filter a person writes should list its `fields`: the columns the view shows.
 export interface FilterOptions {
     /** The fields a filter may use, any when absent. */
     readonly fields?: ReadonlySet<string>;
-    /** The fields people named themselves, by each name in lower case, such as `cost`. */
-    readonly names?: ReadonlyMap<string, string>;
-    /** The values or variables `@name` stands for, such as `@me` for the person. */
-    readonly values?: Readonly<Record<string, Comparable | Placeholder>>;
-    /** Convert a field's literal, such as a date for a time field, leaving it when absent. */
-    readonly convert?: (
-        path: readonly string[],
-        literal: Comparable | Placeholder,
-    ) => Comparable | Placeholder;
+    /** The path of the field each alias reads, in lower case, such as `due-date` for `due`. */
+    readonly aliases?: ReadonlyMap<string, readonly string[]>;
+    /** Whether `@name` reads as text the caller resolves, refused when absent. */
+    readonly isNamed?: boolean;
     /** Whether a dotted name walks relations, by default, or is one field like an attribute. */
     readonly isRelational?: boolean;
     /** The fields a dotted name reads one key of, like an AIP-160 map, such as JSON columns. */

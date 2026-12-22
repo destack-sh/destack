@@ -1,11 +1,9 @@
 import { expect, test, refusal } from "@destack/test";
 import { Filter } from "./filter.ts";
-import type { Placeholder } from "../sql/index.ts";
-import type { Comparable } from "./condition.ts";
 
 test("parse filter comparisons", () => {
     // compare by equality, order, containment, null and patterns
-    const options = { values: { me: "user-1" } };
+    const options = { isNamed: true };
     expect(
         [
             "status = open",
@@ -23,7 +21,7 @@ test("parse filter comparisons", () => {
         ].map((filter) => Filter.parse(filter, options)),
     ).toEqual([
         { status: "open" },
-        { assignee: "user-1" },
+        { assignee: "@me" },
         { title: "Ship it" },
         { title: "Ship 'it' \"now\"" },
         { due: { lt: 1760054400000 } },
@@ -60,7 +58,7 @@ test("bind AND over OR", () => {
 
 test("parse short forms", () => {
     // read lists, orderings, ranges, presence and free words, finding text inside text fields
-    const options = { texts: new Set(["title"]), isSearched: true, values: { me: "user-1" } };
+    const options = { texts: new Set(["title"]), isSearched: true, isNamed: true };
     expect(
         [
             "status:open,done",
@@ -79,7 +77,7 @@ test("parse short forms", () => {
         { estimate: { gte: 2, lte: 5 } },
         { AND: [{ assignee: { isNull: true } }, { due: { isNotNull: true } }] },
         { title: { OR: [{ ilike: "%plan%" }, { ilike: "%launch%" }] } },
-        { AND: [{ assignee: "user-1" }, { SEARCH: "ship the book" }] },
+        { AND: [{ assignee: "@me" }, { SEARCH: "ship the book" }] },
         { AND: [{ status: "open" }, { OR: [{ priority: "high" }, { due: { lt: 5 } }] }] },
     ]);
 });
@@ -116,16 +114,45 @@ test("refuse conditions a filter cannot write", async () => {
     ]);
 });
 
-/** Convert a date literal for the due field. */
-function convert(path: readonly string[], literal: Comparable | Placeholder) {
-    return path[0] === "due" && typeof literal === "string" ? Date.parse(literal) : literal;
-}
+test("escape a pattern", () => {
+    expect(Filter.parse("title:50%_off")).toEqual({ title: { ilike: "%50\\%\\_off%" } });
+});
 
-test("escape and convert literals", () => {
-    // escape %, _ and backslashes, and convert a date for a time field
-    expect([Filter.parse("title:50%_off"), Filter.parse("due < 2026-10-10", { convert })]).toEqual([
-        { title: { ilike: "%50\\%\\_off%" } },
-        { due: { lt: Date.parse("2026-10-10") } },
+test("read filters as people type them", () => {
+    // take names and keywords in any case, a doubled sign, an exclamation mark and null
+    const options = {
+        fields: new Set(["status"]),
+        aliases: new Map([
+            ["status", ["status"]],
+            ["due-date", ["due"]],
+        ]),
+        texts: new Set<string>(),
+        isSearched: true,
+    };
+    expect(
+        [
+            "Status:todo",
+            "due-date:null",
+            "status == todo",
+            "!status:done",
+            "status = todo or status = done",
+            "not status:done and status:todo",
+            "status:todo or launch",
+            "salt and pepper",
+            "status:(todo or done) launch",
+            "due-date:2026-10-09T12:00..2026-10-09T14:30:00Z",
+        ].map((filter) => Filter.parse(filter, options)),
+    ).toEqual([
+        { status: "todo" },
+        { due: { isNull: true } },
+        { status: "todo" },
+        { NOT: { status: "done" } },
+        { OR: [{ status: "todo" }, { status: "done" }] },
+        { AND: [{ NOT: { status: "done" } }, { status: "todo" }] },
+        { OR: [{ status: "todo" }, { SEARCH: "launch" }] },
+        { SEARCH: "salt and pepper" },
+        { AND: [{ status: { in: ["todo", "done"] } }, { SEARCH: "launch" }] },
+        { due: { gte: "2026-10-09T12:00", lte: "2026-10-09T14:30:00Z" } },
     ]);
 });
 
@@ -171,6 +198,25 @@ test("refuse unfilterable fields", async () => {
         "BAD_REQUEST",
         "QUERY_INVALID",
         "filter 'secret = x' is invalid: 'unknown field secret' at 0",
+    ]);
+});
+
+test("tell compact restrictions from titles and addresses", () => {
+    const words = [
+        "cost:12",
+        "cost>=2",
+        "review-state=open",
+        "Plan: launch",
+        "https://a.test",
+        "a",
+    ];
+    expect(words.map((word) => Filter.isCompact(word))).toEqual([
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
     ]);
 });
 
