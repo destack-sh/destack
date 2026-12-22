@@ -25,12 +25,6 @@
             "locations": ["src/object/build.ts"],
             "translation": "Pousser"
         },
-        "17iczkneo6ljz": {
-            "source": "Inside Home",
-            "context": "option",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Dans Home"
-        },
         "18cv2c7hy52dq": {
             "source": [
                 ".input {$count :number}",
@@ -73,11 +67,11 @@
             "locations": ["src/object/installation.ts"],
             "translation": "Impossible de retirer {$objects}"
         },
-        "1enaygoqpohlc": {
-            "source": "In its own frame",
+        "1dm8yms5a2hw7": {
+            "source": "Trusted",
             "context": "option",
             "locations": ["src/object/installation.ts"],
-            "translation": "Dans son propre cadre"
+            "translation": "De confiance"
         },
         "1fpw0xfngh3zf": {
             "source": [
@@ -188,6 +182,12 @@
             "locations": ["src/object/installation.ts"],
             "translation": "a retiré {$objects}"
         },
+        "27127icjsfsnn": {
+            "source": "Isolated",
+            "context": "option",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Isolée"
+        },
         "2do8qbt69y5zq": {
             "source": "Deploy",
             "context": "action",
@@ -220,6 +220,12 @@
             ],
             "locations": ["src/object/transfer.ts"],
             "translation": ".input {$count :number} .match $count one {{transfert}} * {{transferts}}"
+        },
+        "2j3y9pe2kkwh7": {
+            "source": "trust",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "confiance"
         },
         "2neypl22fzs2k": {
             "source": "release",
@@ -459,12 +465,6 @@
             ],
             "locations": ["src/object/snapshot.ts"],
             "translation": ".input {$count :number} .match $count one {{restauration}} * {{restaurations}}"
-        },
-        "dkjltc17emqx": {
-            "source": "runs",
-            "context": "label",
-            "locations": ["src/object/installation.ts"],
-            "translation": "exécutions"
         },
         "ekxth2pcqvp8": {
             "source": "Remove {$objects} from this space?",
