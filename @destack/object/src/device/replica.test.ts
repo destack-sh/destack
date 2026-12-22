@@ -49,6 +49,7 @@ import { TestAccess } from "@destack/access/test";
 import {
     ObjectReference,
     ReplicaSet,
+    mutation,
     RequestId,
     ObjectTypeReference,
     Scope,
@@ -90,6 +91,7 @@ import { DeviceReplica } from "./index.ts";
 import { Observable } from "../client/observable.ts";
 import { ObjectConnectionState } from "../replica/remote.ts";
 import { CallError } from "../error/call.ts";
+import { ObjectError } from "../error/index.ts";
 import { ObjectChannel } from "../replica/channel.ts";
 import { ObjectStore, implementPackage } from "../server/index.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
@@ -889,6 +891,77 @@ test("read through a device restart", async () => {
     await party.mutate(spaceId, notebook, "create", { name: "Travel" });
     await expect.poll(names).toEqual(["Travel"]);
     expect({ before, reopened }).toEqual({ before: [], reopened: [] });
+});
+
+test("reopen a device with waiting and refused changes of another scope's type", async () => {
+    // serve a device of drafts in alice's own scope, over one database
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection, database: home } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const database = await deviceDatabase({ draft }, environment);
+    const caller = principal.user.reference("universe", alice);
+    const browser = principal.device.reference("universe", Identifier.create("device", world));
+    const serve = async () => {
+        const served: BrowserDevice[] = [];
+        const stop = await deviceWorker({
+            database,
+            objects: { draft },
+            caller,
+            device: browser,
+            scope: alice,
+            remote: (scope: string) => connection(alice).at(scope),
+            served: (opened) => served.push(opened),
+            environment,
+        })(() => undefined);
+
+        return { client: nth(served, 0).client, stop };
+    };
+
+    // declare notebooks in the space alone, then stop with two changes of them
+    const first = await serve();
+    await (await first.client.$at(spaceId)).$declare([notebook.typeReference]);
+    await first.stop();
+    const callsOf = (name: string) => [
+        notebook.call("create", {
+            id: Identifier.create("notebook", world),
+            name,
+            ...notebook.scoped("create", spaceId),
+        }),
+    ];
+    const error = Failure.of(
+        ObjectError.of("DATABASE_UNAVAILABLE", "database 'notes' is unavailable: it is full"),
+    );
+    await database.insert(mutation).values([
+        { id: RequestId.create(environment), origin: "tab", position: 1, calls: callsOf("Travel") },
+        {
+            id: RequestId.create(environment),
+            origin: "tab",
+            position: 2,
+            calls: callsOf("Work"),
+            state: "rejected",
+            error,
+        },
+    ]);
+
+    // open the device again
+    const { client, stop } = await serve();
+    onTestFinished(() => stop());
+
+    // expect the waiting change at home, and the refused one listed with its title
+    const state = async () => ({
+        waiting: client.$sync.value.push.waiting,
+        refusals: client.$sync.value.push.refusals.map(({ title }) => title),
+        home: (await home.select({ name: notebook.table.name }).from(notebook.table)).map(
+            ({ name }) => name,
+        ),
+    });
+    await expect.poll(state).toEqual({
+        waiting: [],
+        refusals: [notebook.message("create", "failure", notebook.amount(1))],
+        home: ["Travel"],
+    });
 });
 
 test("read a principal's type through the device", async () => {

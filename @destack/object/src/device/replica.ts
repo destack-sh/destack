@@ -644,6 +644,9 @@ export class DeviceReplica<
         const client = new DeviceReplica(options);
         await client.#redeclare();
 
+        // declare the types of the changes the outbox has, before it reads them
+        await client.#declareQueued();
+
         // unfollow the shapes a closed client's live queries left, and follow its scope's access rows when it replicates any
         await client.#unfollowLeft();
         await client.#followAccess();
@@ -733,33 +736,40 @@ export class DeviceReplica<
         });
     }
 
+    /** Serve declared types in the client's store, creating the tables it lacks. */
+    async #serve(declared: readonly ObjectType[]): Promise<void> {
+        // keep the store while it has them all
+        const added = declared.filter((object) => !this.#types.includes(object));
+        if (added.length === 0) {
+            return;
+        }
+
+        // replace its types of the same references, and create their tables
+        this.#types = [
+            ...this.#types.filter((type) => !added.some((object) => object.same(type))),
+            ...added,
+        ];
+        const served = Object.fromEntries(
+            this.#types.map(
+                (object) => [sync.ObjectTypeReference.key(object.typeReference), object] as const,
+            ),
+        );
+        const scope = await this.$database.log.scope();
+        await DeviceReplica.migrate(this.$database, scope, served);
+
+        // serve them with their extensions, as the store opened
+        const objects = RelationGraph.withExtensions(this.#types);
+        const follows = objects.filter((object) => this.#isFollowed(object));
+        this.$store.apply(
+            DeviceReplica.#servers(objects, follows, { isLocalServed: !this.#isLocalFollowed }),
+            [],
+        );
+    }
+
     /** Serve declared types, replacing the client's types of the same reference. */
     async #apply(declared: readonly ObjectType[]): Promise<void> {
-        // create the tables the store lacks, then serve and follow them
-        const base = this.#base ?? this;
-        const added = declared.filter((object) => !base.#types.includes(object));
-        if (added.length > 0) {
-            base.#types = [
-                ...base.#types.filter((type) => !added.some((object) => object.same(type))),
-                ...added,
-            ];
-            const served = Object.fromEntries(
-                base.#types.map(
-                    (object) =>
-                        [sync.ObjectTypeReference.key(object.typeReference), object] as const,
-                ),
-            );
-            const scope = await this.$database.log.scope();
-            await DeviceReplica.migrate(this.$database, scope, served);
-
-            // serve them with their extensions, as the store opened
-            const objects = RelationGraph.withExtensions(base.#types);
-            const follows = objects.filter((object) => base.#isFollowed(object));
-            base.$store.apply(
-                DeviceReplica.#servers(objects, follows, { isLocalServed: !base.#isLocalFollowed }),
-                [],
-            );
-        }
+        // serve them in the store, which every scope's client shares
+        await (this.#base ?? this).#serve(declared);
 
         // relate, replicate and feed the declared types beside the client's own
         const kept = this.$objects.value.filter(
@@ -868,6 +878,46 @@ export class DeviceReplica<
         }
     }
 
+    /** Declare the types of the changes the outbox has, which other scopes' clients declared. */
+    async #declareQueued(): Promise<void> {
+        // read the types the queued and refused changes call, which the store lacks
+        const view = this.$database.snapshot();
+        const mutations = await view.read(sync.mutation).findMany({});
+        const served = new Set(
+            this.#types.map((type) => sync.ObjectTypeReference.key(type.typeReference)),
+        );
+        const lacking = [
+            ...new Set(
+                mutations.flatMap(({ calls }) =>
+                    calls.map((call) => sync.ObjectTypeReference.key(call.type)),
+                ),
+            ),
+        ].filter((key) => !served.has(key));
+        if (lacking.length === 0) {
+            return;
+        }
+
+        // declare the stored types of every scope, then serve the ones the changes call
+        const stored = await view.read(typeDeclaration).findMany({});
+        const described = new Map(
+            stored.flatMap((row) => {
+                const description = ObjectDescription.safeParse(row.description).data;
+
+                return description === undefined ? [] : [[row.key, description] as const];
+            }),
+        );
+        const pool = this.#pool;
+        pool.declare(
+            [...described].flatMap(([key, description]) =>
+                pool.objects.has(key) ? [] : [description],
+            ),
+        );
+        const types = lacking.map((key) =>
+            present(pool.objects.get(key), `the type ${key} of a queued change`),
+        );
+        await this.#serve(DeviceReplica.#withReferences(types, pool));
+    }
+
     /** Declare the runtime types an earlier client declared that stored state still names. */
     async #redeclare(): Promise<void> {
         // read the stored declarations, skipping follow and replica scans when none exist
@@ -925,11 +975,19 @@ export class DeviceReplica<
             ),
         );
 
+        // read the types the outbox's changes call
+        const mutations = await view.read(sync.mutation).findMany({});
+        const queued = new Set(
+            mutations.flatMap(({ calls }) =>
+                calls.map((call) => sync.ObjectTypeReference.key(call.type)),
+            ),
+        );
+
         // read the scope's replica tables
         const replicas = await view.read(sync.replica).findMany({ where: { scope } });
         const tables = new Set(replicas.flatMap((row) => row.tables));
 
-        // keep each declaration its queries or stored rows still need
+        // keep each declaration its queries, changes or stored rows still need
         const pool = this.#pool;
         pool.declare(
             rows.filter((row) => !pool.objects.has(row.key)).map((row) => row.description),
@@ -940,6 +998,7 @@ export class DeviceReplica<
             .filter(
                 (type) =>
                     queryKeys.has(sync.ObjectTypeReference.key(type.typeReference)) ||
+                    queued.has(sync.ObjectTypeReference.key(type.typeReference)) ||
                     tables.has(type.sqlName),
             );
         const keys = new Set(
