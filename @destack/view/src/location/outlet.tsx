@@ -1,7 +1,7 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { ViewState } from "../declare/state.ts";
 import type { JSX } from "@solidjs/web";
-import { creating, ObjectType, Place, presence } from "@destack/object";
+import { creating, ObjectType, Place, presence, TITLE_LINE } from "@destack/object";
 import { canonicalize, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
@@ -360,7 +360,7 @@ function followShell<State extends schema.Object>(
                 const appearance = found.type.appearance(found.row, context(), localization());
 
                 return {
-                    title: appearance.title,
+                    title: TITLE_LINE.plain(appearance.title),
                     icon: appearance.icon ?? null,
                     object: present(current(), "the current object"),
                 };
