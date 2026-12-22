@@ -729,6 +729,35 @@ test("paint only the values whose tone an object meets", () => {
     ]);
 });
 
+test("run a title over the empty columns after it", () => {
+    // declare parcels with a sender, which one of them lacks
+    const parcel = defineObject({
+        name: "parcel",
+        plural: "parcels",
+        title: t`${plural(argument("count"), { one: "parcel", other: "parcels" })}`,
+        scope: space,
+        fields: { title: field.string(), sender: field.string().optional() },
+        traits: [presentable({ title: "title", card: ["sender"] })],
+    });
+    const rows = [
+        { id: "parcel-1", title: "Books for the reading room", sender: "Library" },
+        { id: "parcel-2", title: "Chairs for the reading room" },
+    ];
+
+    // draw them in a narrow terminal
+    const running = TestCli.process({}, testHost(), { terminal: { columns: 44, rows: 24 } });
+    const terminal = new Terminal(running, { timeZone: "UTC", locale: "en-US" });
+    const frame = new Frame(terminal, CONTEXT, new Map(), RELATIONS, {});
+    const drawn = Bun.stripANSI(frame.draw(rows, layoutOf({ kind: "list" }), parcel));
+
+    expect(drawn.split("\n")).toEqual([
+        "  Books for the reading …  Library  parcel-1",
+        "  Chairs for the reading room       parcel-2",
+        "",
+        "  2 parcels",
+    ]);
+});
+
 test("draw a list without groups", () => {
     const list = layoutOf({ kind: "list" });
 

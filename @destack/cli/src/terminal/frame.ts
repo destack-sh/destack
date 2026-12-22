@@ -999,16 +999,25 @@ export class Frame {
         const titleWidth = Math.max(MINIMUM_LABEL, Math.min(room, natural));
 
         return drawn.map((line) => {
+            // let the title run over the empty columns right after it
+            const filled = line.after.findIndex((cell) => cell.text !== "");
+            const start = filled === -1 ? line.after.length : filled;
+            const free = after
+                .slice(0, start)
+                .filter((each) => each > 0)
+                .reduce((sum, each) => sum + each + GAP.length, 0);
+
             // fit the title beside its guide
             const guide = this.terminal.style("dim", line.guide);
-            const title = Cell.fit(line.title, Math.max(1, titleWidth - Cell.width(line.guide)));
+            const titled = titleWidth + free - Cell.width(line.guide);
+            const title = Cell.fit(line.title, Math.max(1, titled));
             const [mark, ...ids] = fitted(line.before, before);
             const marked = before[0] === 0 ? [] : [present(mark, "a line's mark")];
             const [head, ...rest] = [
                 ...(marked.length === 0 && mark !== undefined ? [mark] : []),
                 ...ids,
                 `${guide}${title}`,
-                ...fitted(line.after, after),
+                ...fitted(line.after.slice(start), after.slice(start)),
             ];
             const first = [...marked, head].join(" ");
 
