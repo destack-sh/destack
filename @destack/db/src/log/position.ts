@@ -1,5 +1,6 @@
 import { sql, type SQL } from "../sql/index.ts";
 import { type JsonValue, schema } from "@destack/schema";
+import { ColumnCipher } from "../database/encryption.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import { DatabaseError } from "../error/error.ts";
 import { LOG, LOG_EPOCH, LOG_START } from "./schema.ts";
@@ -72,6 +73,33 @@ export const LogColumn = {
         }
 
         return parsed;
+    },
+
+    /** Encrypt an array as a column's JSON text under the database's key. */
+    encrypt(value: readonly JsonValue[], name: string, cipher: ColumnCipher | undefined): string {
+        const key = ColumnCipher.require(cipher, { definition: { name } });
+
+        return JSON.stringify(key.encrypt(JSON.stringify(value), name, "randomized"));
+    },
+
+    /** Read a column's array, decrypting a text with the database's key. */
+    decrypt(
+        value: unknown,
+        name: string,
+        cipher: ColumnCipher | undefined,
+        dialect: Dialect,
+    ): readonly JsonValue[] {
+        // read a plain array
+        const parsed = parseJson(value, dialect);
+        if (Array.isArray(parsed)) {
+            return schema.array(schema.json()).parse(parsed);
+        }
+
+        // decrypt a secret one
+        const key = ColumnCipher.require(cipher, { definition: { name } });
+        const decrypted = LogColumn.text(key.decrypt(parsed, name));
+
+        return schema.array(schema.json()).parse(JSON.parse(decrypted));
     },
 };
 
@@ -149,6 +177,8 @@ export interface LogReplay {
     readonly results: readonly JsonValue[];
     /** The steps of the request's calls in the order they ran. */
     readonly steps: readonly JsonValue[];
+    /** Whether they have a secret, which the log encrypts them for. */
+    readonly isSecret?: boolean;
 }
 
 /** The log's head as selection fields: log, epoch, latest sequence and log start. */

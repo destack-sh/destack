@@ -22,10 +22,6 @@ export interface LogTransaction {
     readonly caller: string | null;
     /** The request recorded for replay, null without a recorded request. */
     readonly request: string | null;
-    /** The recorded results for replay, null without a recorded request. */
-    readonly results: readonly JsonValue[] | null;
-    /** The steps of the request's calls, null without a recorded request. */
-    readonly steps: readonly JsonValue[] | null;
     /** The change time. */
     readonly changedAt: number;
 }
@@ -72,7 +68,7 @@ export const LogEntry = {
     read(row: Readonly<Record<string, unknown>>, dialect: Dialect): LogEntry {
         const kind = row["kind"];
         if (kind === "begin") {
-            return LogEntry.readTransaction(row, dialect);
+            return LogEntry.readTransaction(row);
         } else if (kind === "change") {
             return LogEntry.readChange(row, dialect);
         } else if (kind === "commit") {
@@ -87,12 +83,10 @@ export const LogEntry = {
     },
 
     /** Read a transaction's begin entry by its columns' driver types. */
-    readTransaction(row: Readonly<Record<string, unknown>>, dialect: Dialect): LogTransaction {
+    readTransaction(row: Readonly<Record<string, unknown>>): LogTransaction {
         // read optional json fields from driver types
         const actor = row["actor"] ?? null;
         const after = row["after"] ?? null;
-        const results = row["results"] ?? null;
-        const steps = row["steps"] ?? null;
         const changedAt = row["changed_at"];
 
         return {
@@ -115,14 +109,6 @@ export const LogEntry = {
                           .parse(typeof after === "string" ? JSON.parse(after) : after),
             caller: row["caller"] === undefined ? null : LogColumn.nullableText(row["caller"]),
             request: row["request"] === undefined ? null : LogColumn.nullableText(row["request"]),
-            results:
-                results === null
-                    ? null
-                    : schema.array(schema.json()).parse(LogColumn.array(results, dialect)),
-            steps:
-                steps === null
-                    ? null
-                    : schema.array(schema.json()).parse(LogColumn.array(steps, dialect)),
             changedAt: changedAt === undefined ? 0 : LogColumn.integer(changedAt),
         };
     },

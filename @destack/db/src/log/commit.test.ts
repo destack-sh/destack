@@ -1905,19 +1905,36 @@ test("record and read a request's results and steps", async () => {
     await database.transaction(async (transaction) => {
         transaction.log.record({ caller: "ada", request: "second", results: [], steps: [] });
     });
+    await database.transaction(async (transaction) => {
+        transaction.log.record({
+            caller: "ada",
+            request: "secret",
+            results: [{ token: "hunter2" }],
+            steps: [{ token: "hunter2" }],
+            isSecret: true,
+        });
+    });
 
     // read each request's results
     expect({
         isCommitted: (await database.log.position()).sequence > written,
         first: await database.log.request("ada", "first"),
         second: await database.log.request("ada", "second"),
+        secret: await database.log.request("ada", "secret"),
         other: await database.log.request("bob", "first"),
     }).toEqual({
         isCommitted: true,
         first: { results: [{ id: "ada" }], steps: [{ name: "join" }] },
         second: { results: [], steps: [] },
+        secret: { results: [{ token: "hunter2" }], steps: [{ token: "hunter2" }] },
         other: undefined,
     });
+
+    // store the secret ones encrypted
+    const stored = await database.all(
+        sql`SELECT results, steps FROM ${sql.relation(LOG)} WHERE request = 'secret'`,
+    );
+    expect([stored.length, JSON.stringify(stored).includes("hunter2")]).toEqual([1, false]);
 });
 
 test("refuse a request recorded twice", async () => {

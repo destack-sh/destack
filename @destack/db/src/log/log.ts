@@ -716,11 +716,14 @@ export class Log {
         if (row === undefined) {
             return undefined;
         }
-        const { results, steps } = LogEntry.readTransaction(row, this.database.dialect);
+
+        // read them, decrypting those of a request with a secret
+        const { dialect } = this.database;
+        const { cipher } = this.database.state;
 
         return {
-            results: present(results, `the results of request '${request}'`),
-            steps: present(steps, `the steps of request '${request}'`),
+            results: LogColumn.decrypt(row["results"], "results", cipher, dialect),
+            steps: LogColumn.decrypt(row["steps"], "steps", cipher, dialect),
         };
     }
 
@@ -808,7 +811,7 @@ export class Log {
         `);
         const loaded: LogTransaction[] = [];
         for (const row of rows) {
-            const entry = LogEntry.readTransaction(row, this.database.dialect);
+            const entry = LogEntry.readTransaction(row);
             if (entry.transaction !== null) {
                 entries.set(entry.transaction, entry);
                 loaded.push(entry);
@@ -1975,16 +1978,13 @@ function presentEntries(
                 // parse the begin row once per transaction when present
                 else {
                     if (row["begin_sequence"] !== null && row["begin_sequence"] !== undefined) {
-                        begin = LogEntry.readTransaction(
-                            {
-                                sequence: row["begin_sequence"],
-                                transaction,
-                                after: row["after"],
-                                caller: row["caller"],
-                                request: row["request"],
-                            },
-                            dialect,
-                        );
+                        begin = LogEntry.readTransaction({
+                            sequence: row["begin_sequence"],
+                            transaction,
+                            after: row["after"],
+                            caller: row["caller"],
+                            request: row["request"],
+                        });
                     }
                     parsed.set(transaction, begin);
                 }

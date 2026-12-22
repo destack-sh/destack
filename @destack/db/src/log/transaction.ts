@@ -157,6 +157,7 @@ export class TransactionIdentity {
             ...replay,
             results: [...(recorded?.results ?? []), ...replay.results],
             steps: [...(recorded?.steps ?? []), ...replay.steps],
+            isSecret: recorded?.isSecret === true || replay.isSecret === true,
         };
         this.stamp()?.catch(reportError);
     }
@@ -423,15 +424,21 @@ export class TransactionIdentity {
 
     /** Encode the recorded request as the begin entry's columns. */
     #recorded(): [string | null, string | null, string | null, string | null] {
+        // encrypt the values of a request with a secret
         const replay = this.#replay;
+        const { cipher } = this.#connection;
+        const encode = (value: readonly JsonValue[], name: string) =>
+            replay?.isSecret === true
+                ? LogColumn.encrypt(value, name, cipher)
+                : JSON.stringify(value);
 
         return replay === undefined
             ? [null, null, null, null]
             : [
                   replay.caller,
                   replay.request,
-                  JSON.stringify(replay.results),
-                  JSON.stringify(replay.steps),
+                  encode(replay.results, "results"),
+                  encode(replay.steps, "steps"),
               ];
     }
 
