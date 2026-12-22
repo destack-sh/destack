@@ -28,12 +28,16 @@ import {
     TextEditorMenu,
     TextEditorMenuItem,
     TextEditorMenuItemDescription,
+    TextEditorMenuItemTitle,
 } from "../text-editor/index.ts";
 import { ListBoxGroup, ListBoxGroupLabel } from "../list-box/index.ts";
 import { LineText } from "../line-text/index.ts";
 
 /** The most objects an @ offers, a short list's height. */
 export const MENTIONS = 8;
+
+/** The most objects an @ searches, as those only naming it in their text drop out. */
+const SEARCHED = 5 * MENTIONS;
 
 /** Render the people and objects an @ finds. */
 export function ObjectMentionMenu(properties: {
@@ -188,15 +192,20 @@ function ObjectMentionChoices(properties: {
         },
     ];
 
-    // group the found objects by type
-    const found = useSearch(search, { limit: MENTIONS + 1 });
-    const objects = () =>
-        Map.groupBy(
-            (found.choices() ?? [])
-                .filter((choice) => Subject.parse(choice.value).id !== properties.id)
-                .slice(0, MENTIONS),
-            (choice) => ObjectTypeReference.key(Subject.parse(choice.value)),
+    // group the objects found by title or key by type, as a match in their text names none of them
+    const found = useSearch(search, { limit: SEARCHED });
+    const objects = () => {
+        const text = Search.of(search() ?? "");
+        const named = (found.choices() ?? []).filter(
+            (choice) =>
+                Subject.parse(choice.value).id !== properties.id &&
+                text.isIn([choice.title, choice.identifier ?? ""]),
         );
+
+        return Map.groupBy(named.slice(0, MENTIONS), (choice) =>
+            ObjectTypeReference.key(Subject.parse(choice.value)),
+        );
+    };
 
     return (
         <>
@@ -259,7 +268,9 @@ function ObjectTextMention(properties: {
             textValue={choice().title}
         >
             <ChoiceIcon choice={choice()} />
-            <LineText text={choice().title} />
+            <TextEditorMenuItemTitle>
+                <LineText text={choice().title} />
+            </TextEditorMenuItemTitle>
             <TextEditorMenuItemDescription>
                 {properties.isReader
                     ? choice().identifier

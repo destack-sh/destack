@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { type LogPosition } from "@destack/db";
+import { type LogPosition, Search } from "@destack/db";
 import {
     type Choice,
     comment,
@@ -40,6 +40,7 @@ import {
     TextEditorMenu,
     TextEditorMenuBlocks,
     TextEditorMenuItem,
+    TextEditorMenuItemTitle,
     type TextEditorMenuState,
     type TextEditorState,
     useTextEditor,
@@ -65,6 +66,9 @@ const EMBEDDED = schema.looseObject({ object: schema.looseObject({ id: schema.st
 
 /** The most objects a slash offers to embed: half of what an @ offers. */
 const EMBEDS = 4;
+
+/** The most objects a slash searches, as those only naming it in their text drop out. */
+const SEARCHED = 5 * EMBEDS;
 
 /** The styles of an object's text. */
 const styles = style.create({
@@ -429,15 +433,22 @@ function ObjectTextEmbeds(properties: {
     /** The identifier of the text's object, never offered. */
     readonly id: string;
 }): JSX.Element {
-    // search for the text after the slash, one extra row for the own object
+    // search for the text after the slash, keeping the objects with it in their title or key
     const locale = useLocale();
     const menu = useTextEditorMenu();
     const search = () => (menu.typeahead.search() === "" ? undefined : menu.typeahead.search());
-    const found = useSearch(search, { limit: EMBEDS + 1 });
-    const choices = () =>
-        (found.choices() ?? [])
-            .filter((choice) => Subject.parse(choice.value).id !== properties.id)
+    const found = useSearch(search, { limit: SEARCHED });
+    const choices = () => {
+        const text = Search.of(search() ?? "");
+
+        return (found.choices() ?? [])
+            .filter(
+                (choice) =>
+                    Subject.parse(choice.value).id !== properties.id &&
+                    text.isIn([choice.title, choice.identifier ?? ""]),
+            )
             .slice(0, EMBEDS);
+    };
 
     return (
         <Show when={choices().length > 0}>
@@ -450,7 +461,9 @@ function ObjectTextEmbeds(properties: {
                             textValue={choice.title}
                         >
                             <ChoiceIcon choice={choice} />
-                            <LineText text={choice.title} />
+                            <TextEditorMenuItemTitle>
+                                <LineText text={choice.title} />
+                            </TextEditorMenuItemTitle>
                         </TextEditorMenuItem>
                     )}
                 </For>
