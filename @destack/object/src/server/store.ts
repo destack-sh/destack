@@ -6222,6 +6222,11 @@ export class ObjectStore {
             steps.splice(at, 0, StoredStep.of(object, name, input, { before, after }, executed));
         }
 
+        // record the steps of a call only where undo takes one back
+        const isUndoable = (step: StoredStep) =>
+            context.type(step.object)?.method(step.name).inverse !== undefined;
+        const recorded = steps?.some(isUndoable) === true ? steps : [];
+
         // present the result, track changes and record the call
         const presented = await this.#format(
             context.snapshot,
@@ -6264,7 +6269,7 @@ export class ObjectStore {
             options.request,
             options.component,
             transaction.changes.writes("every") > writes || prepared !== undefined,
-            steps ?? [],
+            recorded,
         );
 
         return presented;
