@@ -46,11 +46,13 @@ import {
     creating,
     Flag,
     FlagSet,
+    Merge,
     ObjectAppearance,
     EVERY_SCOPE,
     type MethodMessage,
     ObjectConnectionState,
     ObjectError,
+    type ObjectRow,
     type ObjectType,
     type PackageErrors,
     Place,
@@ -384,6 +386,18 @@ export class ActionHost {
     async #universe(signal: AbortSignal): Promise<ObjectReplica> {
         return await this.client(Scope.universe.id, signal);
     }
+}
+
+/** Two objects an action takes fields of, with the fields they differ in. */
+export interface ActionDifference {
+    /** The type of both. */
+    readonly object: ObjectType;
+    /** The row of the object the action is on. */
+    readonly kept: ObjectRow;
+    /** The row of the picked object. */
+    readonly other: ObjectRow;
+    /** The fields with different values. */
+    readonly fields: readonly string[];
 }
 
 /** What a person is asked before an action runs: the inputs left, and to confirm it. */
@@ -1290,6 +1304,61 @@ export class ActionRegistry {
         }
 
         return { AND: conditions };
+    }
+
+    /** Compare the object an action is on with the one an input takes fields from. */
+    async difference(
+        action: Action,
+        input: ActionInput,
+        element: Element | null,
+        values: JsonObject,
+    ): Promise<ActionDifference | undefined> {
+        // read the two objects where the person picked the other
+        const { call } = action;
+        const { type } = input;
+        const [target] = this.targets(action, element);
+        const given = type.kind === "fields" ? values[type.from] : undefined;
+        const client = target === undefined ? undefined : this.#host?.clients.get(target.scope);
+        if (
+            call === undefined ||
+            target === undefined ||
+            given === undefined ||
+            client === undefined
+        ) {
+            return undefined;
+        }
+        const other = ObjectReference.parse(given);
+        const live = client
+            .$collection(call.object)
+            .findMany({ where: { id: { in: [target.id, other.id] } } })
+            .subscribe();
+        const rows = await this.#read(live, client.$source.connection);
+        const kept = rows.find((row) => row["id"] === target.id);
+        const from = rows.find((row) => row["id"] === other.id);
+
+        // list the fields they differ in
+        return kept === undefined || from === undefined
+            ? undefined
+            : {
+                  object: call.object,
+                  kept: { ...kept, id: target.id, scope: target.scope },
+                  other: { ...from, id: other.id, scope: other.scope },
+                  fields: Merge.differing(call.object, kept, from),
+              };
+    }
+
+    /** Report whether an action still asks which fields to take of a picked object. */
+    async #isDiffering(
+        action: Action,
+        element: Element | null,
+        values: JsonObject,
+        asked: readonly ActionInput[],
+    ): Promise<boolean> {
+        const input = asked.find(({ type }) => type.kind === "fields");
+        const difference =
+            input === undefined ? undefined : await this.difference(action, input, element, values);
+
+        return difference !== undefined && difference.fields.length > 0;
     }
 
     /** Read the condition of sharing a field's value with every target, absent for none. */
@@ -2344,7 +2413,8 @@ export class ActionRegistry {
         const isBare = Object.keys(given).length === 0 && call?.isCreation !== true;
         const isLacking = isBare
             ? asked.length > 0
-            : asked.some((input) => input.presence === "required");
+            : asked.some((input) => input.presence === "required") ||
+              (await this.#isDiffering(action, element, first.values, asked));
         const isAsked =
             (asking === "missing" && isLacking) ||
             asking === "again" ||
@@ -2370,7 +2440,16 @@ export class ActionRegistry {
         if (answer === undefined) {
             return undefined;
         }
-        const resolved = this.#resolve(action, element, { ...given, ...answer.values });
+        const answered = { ...given, ...answer.values };
+        const resolved = this.#resolve(action, element, answered);
+
+        // ask which fields to take once the answer picked the object
+        const opened = resolved.asked.filter(
+            (input) => !asked.some((each) => each.name === input.name),
+        );
+        if (isAsked && (await this.#isDiffering(action, element, resolved.values, opened))) {
+            return await this.#run(action, element, answered, asking, trigger);
+        }
 
         // span the run from its settled inputs to the frame painting its result
         const ran = this.#span(key);
