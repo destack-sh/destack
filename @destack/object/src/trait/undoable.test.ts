@@ -2,9 +2,9 @@ import { principal } from "@destack/access";
 import { sql } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
-import { Scope } from "@destack/sync";
-import { expect, test } from "@destack/test";
-import { users } from "../../tests/fixture/user.ts";
+import { RequestId, Scope } from "@destack/sync";
+import { expect, refusal, test } from "@destack/test";
+import { userContext, users } from "../../tests/fixture/user.ts";
 import { defineObject, definePackage, field } from "../index.ts";
 import { testIdentity, TestObjectStore } from "../test/index.ts";
 import { space } from "../test/space.ts";
@@ -25,6 +25,25 @@ const reading = defineObject(
         append: method.createMany({ permission: "write", fields: ["note"], isUndoable: false }),
     }),
 );
+
+/** A certificate, which people correct and never delete. */
+const certificate = defineObject(
+    {
+        name: "certificate",
+        plural: "certificates",
+        title: t`${plural(argument("count"), { one: "certificate", other: "certificates" })}`,
+        scope: space,
+        access: { permissions: ["read", "write"] },
+        fields: { note: field.string() },
+    },
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        update: method.update({ permission: "write" }),
+    }),
+);
+
+/** The package with the certificates. */
+const certificatePackage = definePackage({ ...testIdentity, objects: [certificate] });
 
 /** The package with the readings. */
 const meterPackage = definePackage({ ...testIdentity, objects: [reading] });
@@ -56,4 +75,35 @@ test("log the steps of calls undo takes back alone", async () => {
         return steps.parse(read).map(({ input }) => input.note);
     });
     expect(notes).toEqual([["by hand"], [], []]);
+});
+
+test("refuse an undo that takes nothing back", async () => {
+    // write a certificate, which its type cannot delete
+    const spaceId = "space-01996ab0-0000-7000-8000-000000000341";
+    await using objects = await TestObjectStore.open({
+        packages: [certificatePackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { store, environment } = objects;
+    const alice = userContext(users.alice, spaceId, { environment }).access();
+    const request = RequestId.create(environment);
+    const create = certificate.call("create", { spaceId, note: "signed" });
+    const [created] = await store.mutate(alice, { id: request, calls: [create] });
+    const { id } = schema.looseObject({ id: schema.string() }).parse(created);
+
+    // refuse the undo, and leave the certificate
+    const undo = certificate.record("undo", { id, request }, spaceId);
+    const refused = await refusal(
+        store.mutate(alice, { id: RequestId.create(environment), calls: [undo] }),
+    );
+    const left = await store.database.snapshot().read(certificate.table).findMany();
+    expect([refused, left.map(({ note }) => note)]).toEqual([
+        [
+            "CONFLICT",
+            "REQUEST_CONFLICT",
+            `cannot undo request '${request}': it left nothing to take back`,
+        ],
+        ["signed"],
+    ]);
 });

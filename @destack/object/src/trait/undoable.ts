@@ -32,6 +32,7 @@ export const Undoable = {
      *
      * The caller undoes only their own requests, which already needed their permissions.
      * Each inverse call then authorizes itself, so undo needs only read.
+     * An undo that takes nothing back is refused.
      */
     undo: defineMethod<{
         kind: "undo";
@@ -69,6 +70,7 @@ export const Undoable = {
             }
 
             // invert each step newest first, against its object's row now
+            let inverted = 0;
             for (const step of steps.toReversed()) {
                 const target = Step.id(step);
                 const table = step.object.table;
@@ -85,6 +87,15 @@ export const Undoable = {
                         context.type(type)?.method(method).isPredicted !== false,
                 );
                 await context.mutate(context.caller, calls);
+                inverted += calls.length;
+            }
+
+            // refuse an undo that takes nothing back, once at the home
+            if (inverted === 0 && !context.isPredicted) {
+                throw ObjectError.of(
+                    "REQUEST_CONFLICT",
+                    `cannot undo request '${request}': it left nothing to take back`,
+                );
             }
 
             return null;
