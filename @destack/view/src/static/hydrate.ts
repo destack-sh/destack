@@ -12,6 +12,7 @@ import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import type { PageDeclarations } from "../page/view.ts";
 import { IconLibrary, IconSprite } from "@destack/icon";
 import { themeOf } from "@destack/theme/declare";
+import { ViewState } from "../declare/state.ts";
 import { type Component, createComponent } from "solid-js";
 import { hydrate } from "@solidjs/web";
 import type { PackageVersion } from "@destack/package";
@@ -119,6 +120,8 @@ export function hydrateIsland<Properties extends IslandProperties<Properties>>(
     properties: Properties,
     page: Omit<ViewRootProperties, "children" | "mount">,
 ): () => void {
+    const telemetry = TelemetryScope.of(page.package, page.environment.telemetry);
+
     return hydrate(
         () =>
             createComponent(ViewRoot, {
@@ -128,7 +131,10 @@ export function hydrateIsland<Properties extends IslandProperties<Properties>>(
                 },
             }),
         root,
-        { renderId: islandId(root) },
+        {
+            renderId: islandId(root),
+            onError: ViewState.recorder(telemetry, page.isOutdated),
+        },
     );
 }
 

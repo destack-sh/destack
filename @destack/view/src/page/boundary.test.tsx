@@ -2,6 +2,8 @@ import { expect, test, vi } from "@destack/test";
 import { ViewState } from "../declare/state.ts";
 import { ViewError } from "../error/error.ts";
 import { ObjectError } from "@destack/object";
+import { For } from "../solid/flow.ts";
+import { testWorld } from "../test/browser.ts";
 import { render } from "../test/index.ts";
 import { Boundary } from "./boundary.ts";
 import { OutdatedContext } from "./context.ts";
@@ -10,21 +12,23 @@ import { OutdatedContext } from "./context.ts";
 function shownState(failure: Error, isOutdated: boolean): string {
     // throw the failure in place, showing the state its boundary reads
     vi.spyOn(globalThis, "reportError").mockImplementation(() => undefined);
-    const Failing = () => {
-        throw failure;
-    };
     const { container } = render(() => (
         <OutdatedContext value={() => isOutdated}>
             <Boundary
                 ungranted="show"
                 fallback={(properties) => <p>{ViewState.of(properties.failure)}</p>}
             >
-                <Failing />
+                <Failing failure={failure} />
             </Boundary>
         </OutdatedContext>
     ));
 
     return container.textContent ?? "";
+}
+
+/** Throw a failure while drawing. */
+function Failing(properties: { readonly failure: Error }): never {
+    throw properties.failure;
 }
 
 /** Fail a view module's import. */
@@ -45,4 +49,36 @@ test("show other failures of an outdated page", () => {
     const refused = ObjectError.of("OBJECT_NOT_FOUND", "cannot read page 'page-1': not found");
 
     expect(shownState(refused, true)).toEqual("not-found");
+});
+
+test("record drawn failures except cancelled reads", () => {
+    // draw a failure and a cancelled read, each in its own boundary
+    const { simulation, tab } = testWorld();
+    const failures = [
+        ObjectError.of("OBJECT_NOT_FOUND", "cannot read page 'page-1': not found"),
+        new RangeError("invalid time value"),
+        new DOMException("signal is aborted without reason", "AbortError"),
+    ];
+    render(
+        () => (
+            <For each={failures}>
+                {(failure) => (
+                    <Boundary ungranted="show" fallback={() => <p>Failed</p>}>
+                        <Failing failure={failure} />
+                    </Boundary>
+                )}
+            </For>
+        ),
+        { environment: tab },
+    );
+
+    // expect the refusal's state and the captured exception
+    const recorded = simulation.telemetry.logs.map(({ eventName, attributes }) => [
+        eventName,
+        attributes["destack.view.state"] ?? attributes["exception.message"],
+    ]);
+    expect(recorded).toEqual([
+        ["destack.view.failed", "not-found"],
+        ["exception", "invalid time value"],
+    ]);
 });

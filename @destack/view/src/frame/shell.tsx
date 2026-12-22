@@ -743,7 +743,7 @@ export function ShellRoot(properties: {
                         get children() {
                             return createComponent(Errored, {
                                 fallback: (thrown: () => unknown) => {
-                                    shell.fail(ViewState.report(thrown()));
+                                    shell.fail(Failure.of(thrown()));
 
                                     return null;
                                 },

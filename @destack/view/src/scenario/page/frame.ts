@@ -4,6 +4,7 @@ import { Scope } from "@destack/sync";
 import { principal } from "@destack/access";
 import type { ObjectType } from "@destack/object";
 import type { BrowserEnvironment } from "@destack/environment/browser";
+import { TelemetryScope } from "@destack/telemetry";
 import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
 import { type Accessor, createComponent } from "solid-js";
@@ -341,6 +342,13 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                 },
             }),
         container,
+        undefined,
+        {
+            onError: ViewState.recorder(
+                TelemetryScope.of(frame.scenario.package, environment.telemetry),
+                () => false,
+            ),
+        },
     );
 
     return {

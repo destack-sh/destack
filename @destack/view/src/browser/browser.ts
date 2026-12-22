@@ -1,4 +1,5 @@
 import { IconSprite } from "@destack/icon";
+import { ViewState } from "../declare/state.ts";
 import { createComponent, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { TelemetryScope } from "@destack/telemetry";
@@ -441,6 +442,13 @@ async function attach(
                 ...(inheritedStyle === undefined ? {} : { personStyle: inheritedStyle }),
             }),
         host.element,
+        undefined,
+        {
+            onError: ViewState.recorder(
+                TelemetryScope.of(view.package, environment.telemetry),
+                builds.isOutdated,
+            ),
+        },
     );
     signal.addEventListener("abort", dispose, { once: true });
     for (const action of module.actions()) {
@@ -613,6 +621,13 @@ export async function mount(
                             },
                         }),
                     document.body,
+                    undefined,
+                    {
+                        onError: ViewState.recorder(
+                            TelemetryScope.of(view.package, environment.telemetry),
+                            builds.isOutdated,
+                        ),
+                    },
                 ),
             );
             performance.mark(INTERACTIVE_MARK);

@@ -13,6 +13,7 @@ import {
     ViewLoadingContext,
 } from "../page/context.ts";
 import { TelemetryScope } from "@destack/telemetry";
+import { ViewState } from "../declare/state.ts";
 import { PageRoot } from "../page/root.ts";
 import { onTestFinished } from "@destack/test";
 import type { JSX } from "@solidjs/web";
@@ -110,16 +111,15 @@ export function render<Of, Step, Observation, Scope>(
     const closing = new AbortController();
     const actions = options.actions ?? new ActionRegistry();
     actions.listen(closing.signal);
+    const telemetry = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
+    const onError = ViewState.recorder(telemetry, () => false);
     const element =
         typeof ui !== "function"
             ? ui
             : () =>
                   createComponent(PageRoot, {
                       environment,
-                      telemetry: TelemetryScope.of(
-                          import.meta.destack.package,
-                          environment.telemetry,
-                      ),
+                      telemetry,
                       actions,
                       sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                       get children() {
@@ -141,14 +141,14 @@ export function render<Of, Step, Observation, Scope>(
         const disposeHydration = web.hydrate(
             element,
             container,
-            options.renderId === undefined ? {} : { renderId: options.renderId },
+            options.renderId === undefined ? { onError } : { onError, renderId: options.renderId },
         );
         dispose = () => {
             disposeHydration();
             uninstall();
         };
     } else if (typeof element === "function") {
-        dispose = web.render(element, container);
+        dispose = web.render(element, container, undefined, { onError });
     } else {
         const rendered = renderScenario(
             container,

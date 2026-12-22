@@ -4,6 +4,7 @@ import type { Workload } from "@destack/object/workload";
 import { Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { TimeZone } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
+import { ViewState } from "../declare/state.ts";
 import type { PageDeclarations } from "../page/view.ts";
 import type { Site, View, ViewRender } from "../declare/view.ts";
 import { HEAD_PLACEHOLDER, PageHead, RENDER_DEADLINE, RenderRequest } from "../declare/render.ts";
@@ -140,6 +141,10 @@ export class ViewServer {
         // render the page under the request, keeping its first failure
         const { provideRequestEvent } = await import("@solidjs/web/storage");
         const event = createRequestEvent(new Request(url, request));
+        const record = ViewState.recorder(
+            TelemetryScope.of(page.view.package, rendered.telemetry),
+            () => false,
+        );
         let failure: { readonly error: unknown } | undefined;
         let html: string;
         try {
@@ -147,8 +152,12 @@ export class ViewServer {
                 renderToStream(() => page.render(root), {
                     signal: deadline.signal,
                     onError: (error: unknown, site) => {
+                        // record a failure a boundary drew
+                        if (site.handling === "fallback") {
+                            record(error);
+                        }
                         // keep the first failure no boundary drew
-                        if (site.handling !== "fallback") {
+                        else {
                             const met =
                                 site.handling === "serialize" ? this.#describe(error) : error;
                             failure ??= { error: met };

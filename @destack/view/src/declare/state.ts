@@ -4,7 +4,9 @@ import { type Message, t } from "@destack/locale";
 import { GrantDenial, InstallationName } from "@destack/object";
 import { schema } from "@destack/schema";
 import type { TelemetryScope } from "@destack/telemetry";
+import { ViewError } from "../error/error.ts";
 import { isServer } from "../solid/component.ts";
+import { untrack } from "../solid/reactive.ts";
 
 /** The lowest assurance: one factor. */
 const LOWEST_ASSURANCE = 1;
@@ -98,6 +100,26 @@ export const ViewState = {
         }
 
         return failure;
+    },
+
+    /** Read a thrown value, an unloadable module on an outdated page as a build conflict. */
+    error(thrown: unknown, isOutdated: boolean): unknown {
+        return isOutdated && ViewError.is(thrown, "MODULE_UNREACHABLE")
+            ? ViewError.of(
+                  "BUILD_CONFLICT",
+                  "cannot load page module: its origin serves another build",
+                  { cause: thrown },
+              )
+            : thrown;
+    },
+
+    /** Make the listener that records each failure a boundary draws, except a cancelled read. */
+    recorder(telemetry: TelemetryScope, isOutdated: () => boolean): (thrown: unknown) => void {
+        return (thrown) => {
+            if (!Failure.isAbort(thrown)) {
+                ViewState.record(ViewState.error(thrown, untrack(isOutdated)), telemetry);
+            }
+        };
     },
 
     /** Read a request's navigation from Fetch Metadata, absent for a fetch. */

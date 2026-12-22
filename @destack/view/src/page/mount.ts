@@ -43,7 +43,6 @@ import { StatusContext, StatusRegistry } from "../status/status.ts";
 import {
     ObjectLookupContext,
     OutdatedContext,
-    useTelemetry,
     useView,
     ViewErroredContext,
     ViewLoadingContext,
@@ -304,7 +303,6 @@ export function ViewBoundary(properties: {
     const loading = useContext(ViewLoadingContext);
     const failed = useContext(ViewErroredContext);
     const shell = useContext(ShellContext);
-    const telemetry = useTelemetry();
     const waiting = () =>
         createComponent(Loading, {
             get fallback() {
@@ -329,7 +327,7 @@ export function ViewBoundary(properties: {
             }
 
             // draw the failure in place
-            const failure = ViewState.record(thrown(), telemetry);
+            const failure = Failure.of(thrown());
 
             return createComponent(failed, { failure, retry: reset });
         },
@@ -395,6 +393,8 @@ export function renderView(
     element: HTMLElement,
     root: Omit<ViewRootProperties, "children" | "isOutdated">,
 ): () => void {
+    const telemetry = TelemetryScope.of(root.package, root.environment.telemetry);
+
     return render(
         () =>
             createComponent(Loading, {
@@ -410,5 +410,7 @@ export function renderView(
                 },
             }),
         element,
+        undefined,
+        { onError: ViewState.recorder(telemetry, () => false) },
     );
 }
