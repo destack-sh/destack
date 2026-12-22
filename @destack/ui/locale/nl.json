@@ -1222,12 +1222,6 @@
             "locations": ["src/value-field/timing.tsx"],
             "translation": "keer"
         },
-        "1kfpi8aoh91r": {
-            "source": "Mentions",
-            "context": "option",
-            "locations": ["src/link-list/object.tsx"],
-            "translation": "Vermeldt"
-        },
         "1khrxl9l5aqok": {
             "source": "position",
             "context": "label",
@@ -1255,12 +1249,6 @@
             "context": "label",
             "locations": ["src/permission/permission.tsx"],
             "translation": "Aangepast"
-        },
-        "1kydabnz5742e": {
-            "source": "Embeds",
-            "context": "option",
-            "locations": ["src/link-list/object.tsx"],
-            "translation": "Sluit in"
         },
         "1kyjpkgflez24": {
             "source": "Past week",
@@ -1623,12 +1611,6 @@
             "locations": ["src/banner/banner.tsx"],
             "translation": "Een toestand die je moet verlaten voor je verder werkt, zoals de prullenbak."
         },
-        "1p6aw6te340w5": {
-            "source": "Embedded in",
-            "context": "option",
-            "locations": ["src/link-list/object.tsx"],
-            "translation": "Ingesloten in"
-        },
         "1pkje12jknyma": {
             "source": "Bind to token",
             "context": "action",
@@ -1818,12 +1800,6 @@
             ],
             "locations": ["src/message-scroller/message-scroller.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} nieuw bericht}} * {{{$p0} nieuwe berichten}}"
-        },
-        "1s5neco3eh4gk": {
-            "source": "Related to",
-            "context": "option",
-            "locations": ["src/link-list/object.tsx"],
-            "translation": "Gerelateerd aan"
         },
         "1s9bhb9gok5zi": {
             "source": "Outdent",
@@ -6286,12 +6262,6 @@
             "source": "New card in {$p0}",
             "locations": ["src/board/board.tsx"],
             "translation": "Nieuwe kaart in {$p0}"
-        },
-        "3lwfb9i73czha": {
-            "source": "Mentioned in",
-            "context": "option",
-            "locations": ["src/link-list/object.tsx"],
-            "translation": "Vermeld in"
         },
         "3lxah1fqco9pp": {
             "source": "Media",

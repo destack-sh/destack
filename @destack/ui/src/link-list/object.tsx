@@ -1,38 +1,38 @@
-import { type Message, t } from "@destack/locale";
-import { link } from "@destack/object";
+import type { Message } from "@destack/locale";
+import { type FieldChoice, link, type ObjectType } from "@destack/object";
+import { nth } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { type Accessor, For, type JSX, Show, useClient, useQuery } from "@destack/view";
+import {
+    type Accessor,
+    createMemo,
+    For,
+    type JSX,
+    Show,
+    useClient,
+    useObjectTypes,
+    useQuery,
+} from "@destack/view";
 import { ActionButton } from "../action/index.ts";
 import { LinkListItemActions, ObjectLinkItem } from "./link-list.tsx";
 
-/** The kinds of a link, as the field stores them. */
-type LinkKind = "direct" | "mention" | "embed";
-
-/** The title of a link from the object holding it, by kind. */
-const OUTGOING_TITLES: { readonly [Kind in LinkKind]: Message } = {
-    direct: t.context("option")`Related to`,
-    mention: t.context("option")`Mentions`,
-    embed: t.context("option")`Embeds`,
-};
-
-/** The title of a link from the object it leads to, by kind. */
-const INCOMING_TITLES: { readonly [Kind in LinkKind]: Message } = {
-    direct: t.context("option")`Related to`,
-    mention: t.context("option")`Mentioned in`,
-    embed: t.context("option")`Embedded in`,
-};
+/** The kinds of link an object's text makes. */
+const TEXT_KINDS: ReadonlySet<string> = new Set(["mention", "embed"]);
 
 /** One link as an object shows it: its title from that side and the object at the other end. */
 export interface ObjectLink {
     /** The row's key. */
     readonly key: string;
     /** The link's kind, titled from this side, such as "Mentioned in". */
-    readonly title: Message;
+    readonly title: Message | string;
     /** The object at the other end. */
     readonly reference: ObjectReference;
     /** The link's ends and kind, which remove it, none for a link its text makes. */
     readonly direct:
-        | { readonly parent: ObjectReference; readonly target: ObjectReference }
+        | {
+              readonly parent: ObjectReference;
+              readonly target: ObjectReference;
+              readonly kind: string;
+          }
         | undefined;
 }
 
@@ -43,28 +43,51 @@ export function useObjectLinks(object: Accessor<ObjectReference>): Accessor<read
     const outgoing = useQuery(() => client.link.findMany({ where: { parent: object() } }));
     const incoming = useQuery(() => client.link.findMany({ where: { target: object() } }));
 
+    // read the types of the objects holding the links, whose kinds title them
+    const holders = createMemo(() => [
+        object(),
+        ...incoming().map((each) => ObjectReference.parse(each.parent)),
+    ]);
+    const types = useObjectTypes(holders, () => object().scope);
+
     return () => [
         ...outgoing().map((each) => {
             const target = ObjectReference.parse(each.target);
+            const { title } = kindOf(nth(types(), 0), each.kind);
 
             return {
                 key: `out:${each.id}`,
-                title: OUTGOING_TITLES[each.kind],
+                title: title ?? each.kind,
                 reference: target,
-                direct: each.kind === "direct" ? { parent: object(), target } : undefined,
+                direct: directOf(each.kind, object(), target),
             };
         }),
-        ...incoming().map((each) => {
+        ...incoming().map((each, index) => {
             const parent = ObjectReference.parse(each.parent);
+            const { title, inverse } = kindOf(nth(types(), index + 1), each.kind);
 
             return {
                 key: `in:${each.id}`,
-                title: INCOMING_TITLES[each.kind],
+                title: inverse ?? title ?? each.kind,
                 reference: parent,
-                direct: each.kind === "direct" ? { parent, target: object() } : undefined,
+                direct: directOf(each.kind, parent, object()),
             };
         }),
     ];
+}
+
+/** Find a kind of link on the type holding it, untitled where the type adds it no more. */
+function kindOf(type: ObjectType, kind: string): FieldChoice {
+    return type.kinds(link).find(({ value }) => value === kind) ?? { value: kind };
+}
+
+/** Read what removes a link a person made, none for one from text. */
+function directOf(
+    kind: string,
+    parent: ObjectReference,
+    target: ObjectReference,
+): ObjectLink["direct"] {
+    return TEXT_KINDS.has(kind) ? undefined : { parent, target, kind };
 }
 
 /** The properties of an object's links as rows. */
@@ -87,7 +110,7 @@ export function ObjectLinkItems(properties: ObjectLinkItemsProperties): JSX.Elem
                             <LinkListItemActions>
                                 <ActionButton
                                     action={link.action("unlink")}
-                                    given={{ ...direct(), kind: "direct" }}
+                                    given={{ ...direct() }}
                                     icon="x"
                                     isIconOnly
                                     variant="ghost"

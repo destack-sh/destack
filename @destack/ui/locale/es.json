@@ -1222,12 +1222,6 @@
             "locations": ["src/value-field/timing.tsx"],
             "translation": "veces"
         },
-        "1kfpi8aoh91r": {
-            "source": "Mentions",
-            "context": "option",
-            "locations": ["src/link-list/object.tsx"],
-            "translation": "Menciona"
-        },
         "1khrxl9l5aqok": {
             "source": "position",
             "context": "label",
@@ -1255,12 +1249,6 @@
             "context": "label",
             "locations": ["src/permission/permission.tsx"],
             "translation": "Personalizado"
-        },
-        "1kydabnz5742e": {
-            "source": "Embeds",
-            "context": "option",
-            "locations": ["src/link-list/object.tsx"],
-            "translation": "Incrusta"
         },
         "1kyjpkgflez24": {
             "source": "Past week",
@@ -1623,12 +1611,6 @@
             "locations": ["src/banner/banner.tsx"],
             "translation": "Un estado que hay que dejar antes de seguir trabajando, como la papelera."
         },
-        "1p6aw6te340w5": {
-            "source": "Embedded in",
-            "context": "option",
-            "locations": ["src/link-list/object.tsx"],
-            "translation": "Incrustado en"
-        },
         "1pkje12jknyma": {
             "source": "Bind to token",
             "context": "action",
@@ -1818,12 +1800,6 @@
             ],
             "locations": ["src/message-scroller/message-scroller.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} mensaje nuevo}} * {{{$p0} mensajes nuevos}}"
-        },
-        "1s5neco3eh4gk": {
-            "source": "Related to",
-            "context": "option",
-            "locations": ["src/link-list/object.tsx"],
-            "translation": "Relacionado con"
         },
         "1s9bhb9gok5zi": {
             "source": "Outdent",
@@ -6286,12 +6262,6 @@
             "source": "New card in {$p0}",
             "locations": ["src/board/board.tsx"],
             "translation": "Nueva tarjeta en {$p0}"
-        },
-        "3lwfb9i73czha": {
-            "source": "Mentioned in",
-            "context": "option",
-            "locations": ["src/link-list/object.tsx"],
-            "translation": "Mencionado en"
         },
         "3lxah1fqco9pp": {
             "source": "Media",
