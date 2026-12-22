@@ -2558,8 +2558,10 @@ export class MethodCall<
             );
         }
 
-        // assemble the columns, stamping the times and the author where the table records them
-        const decoded = Table.parse(object.table, this.input);
+        // read the columns in the states the object starts in, and what the table records
+        const input = JsonValue.object(this.input);
+        const started = { ...input, ...object.starts(input, this.action) };
+        const decoded = Table.parse(object.table, started);
         const columns = object.table[TABLE].columns;
         const isCreatedTimed = Object.hasOwn(columns, "createdAt");
         const isUpdatedTimed = Object.hasOwn(columns, "updatedAt");

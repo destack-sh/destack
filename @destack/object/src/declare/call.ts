@@ -463,6 +463,17 @@ export class ActionCall {
         };
     }
 
+    /** Read an input with the state a new object of some values starts in as its default. */
+    starting(input: ActionInput, values: JsonObject, context: ActionContext): ActionInput {
+        // leave the inputs of a call on an existing object
+        if (this.object.method(this.method).kind !== "create") {
+            return input;
+        }
+        const state = this.object.starts(values, context)[input.name];
+
+        return state === undefined ? input : input.withDefault(state);
+    }
+
     /** Whether the call moves its objects. */
     get #isMove(): boolean {
         return this.object.method(this.method).kind === "move";

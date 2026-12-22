@@ -204,6 +204,8 @@ export interface FieldAccess {
 export interface StateMachine {
     /** The state new objects start in. */
     readonly initial: string;
+    /** What a new object meets to start in another state, by state, the first one met. */
+    readonly starts?: Readonly<Record<string, JsonCondition>>;
     /** The states the work ends in, such as done, which a transition such as reopen may leave. */
     readonly final: readonly string[];
     /** How each state looks, by state, as stored without it. */
@@ -420,9 +422,15 @@ export const ContributedValue = schema
     .regex(/^[a-z][a-zA-Z0-9]*$/u)
     .max(CONTRIBUTED_LENGTH);
 
-/** Every state a state machine lists. */
+/** Every state a state machine lists, those it describes once it moves freely. */
 export type StateOf<Machine extends StateMachine> =
     | Machine["initial"]
+    | (Machine extends {
+          readonly moves: "any";
+          readonly states: infer States extends NonNullable<StateMachine["states"]>;
+      }
+          ? keyof States & string
+          : never)
     | Machine["transitions"][keyof Machine["transitions"]]["from"][number]
     | Machine["transitions"][keyof Machine["transitions"]]["to"];
 
@@ -2820,6 +2828,12 @@ export class StateField<Machine extends StateMachine = StateMachine> extends Fie
         }
         if (unknown !== undefined) {
             throw new TypeError(`state '${unknown}' is invalid: no transition reaches it`);
+        }
+
+        // refuse to start in a state the machine never reaches
+        const unstarted = Object.keys(machine.starts ?? {}).find((name) => !names.includes(name));
+        if (unstarted !== undefined) {
+            throw new TypeError(`start state '${unstarted}' is invalid: no transition reaches it`);
         }
 
         // refuse to end in a state the machine never reaches

@@ -1981,6 +1981,21 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return ObjectDisplay.query(layout.display, ordered, this, context.moment.timeZone, window);
     }
 
+    /** Read the states a new object starts in by its values, none for one left initial or given. */
+    starts(values: JsonObject, context: ActionContext): Readonly<Record<string, string>> {
+        return Object.fromEntries(
+            Object.entries(this.fields).flatMap(([name, field]) => {
+                // take the first state whose condition the values meet
+                const starts = values[name] === undefined ? (field.machine?.starts ?? {}) : {};
+                const met = Object.entries(starts).find(([, where]) =>
+                    ActionContext.matches(where, this.table, values, context),
+                );
+
+                return met === undefined ? [] : [[name, met[0]]];
+            }),
+        );
+    }
+
     /** Read the times a write stamps on the state fields it moves, all of them on a creation. */
     stamps(
         changes: Readonly<Record<string, unknown>>,

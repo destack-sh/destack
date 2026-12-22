@@ -156,6 +156,16 @@ test("refuse invalid looks", () => {
         }),
     ).toThrow(new TypeError("state 'lost' is invalid: no transition reaches it"));
 
+    // declare a start in a state the machine lacks
+    expect(() =>
+        field.state({
+            initial: "asked",
+            starts: { lost: { title: { isNotNull: true } } },
+            final: ["approved"],
+            transitions: { approve: { from: ["asked"], to: "approved", permission: "write" } },
+        }),
+    ).toThrow(new TypeError("start state 'lost' is invalid: no transition reaches it"));
+
     // allow an enum without values, as a select starts empty, but refuse its column
     expect(field.enum({}).choices).toEqual([]);
     expect(() => field.enum({}).column("stage", "test", "durable")).toThrow(

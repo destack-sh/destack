@@ -217,6 +217,11 @@ export class ActionInput {
         this.isNullable = definition.isNullable ?? false;
     }
 
+    /** Copy the input with a default. */
+    withDefault(value: JsonValue): ActionInput {
+        return this.#with({ default: value });
+    }
+
     /** Copy the input without its default. */
     withoutDefault(): ActionInput {
         return this.#with({ default: undefined });

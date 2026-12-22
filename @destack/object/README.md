@@ -324,12 +324,13 @@ const priority = field.enum({
 
 The values of a choice come from code or from people.
 
-| Values                  | Declared as                                                                            |
-| ----------------------- | -------------------------------------------------------------------------------------- |
-| fixed in code           | ``field.enum({ low: { title: t`Low`, icon: "arrow-down", color: "gray" } })``          |
-| fixed in code as states | ``field.state({ initial, final, transitions, states: { open: { title: t`Open` } } })`` |
-| chosen by people        | an object type with `presentable` and `orderable`, and `field.reference` to it         |
-| never shown             | `field.enum(["current", "staged"])`                                                    |
+| Values                        | Declared as                                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------------------------------ |
+| fixed in code                 | ``field.enum({ low: { title: t`Low`, icon: "arrow-down", color: "gray" } })``                    |
+| fixed in code as states       | ``field.state({ initial, final, transitions, states: { open: { title: t`Open` } } })``           |
+| in another state at the start | `field.state({ initial, starts: { todo: { dueOn: { isNotNull: true } } }, final, transitions })` |
+| chosen by people              | an object type with `presentable` and `orderable`, and `field.reference` to it                   |
+| never shown                   | `field.enum(["current", "staged"])`                                                              |
 
 ### Traits
 

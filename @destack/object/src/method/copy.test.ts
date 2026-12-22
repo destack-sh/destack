@@ -636,3 +636,74 @@ function declareChecklist(isTemplated: boolean) {
         (method) => ({ create: method.create(), copy: method.copy() }),
     ).requireValid();
 }
+
+test("start an object in the state its values meet, created or copied", async () => {
+    // serve orders that start paid once they have a receipt
+    const order = defineObject(
+        {
+            name: "order",
+            plural: "orders",
+            title: t`${plural(argument("count"), { one: "order", other: "orders" })}`,
+            scope: [principal.space],
+            fields: {
+                title: field.string(),
+                receipt: field.string().optional(),
+                status: field.state({
+                    initial: "open",
+                    starts: { paid: { receipt: { isNotNull: true } } },
+                    final: ["shipped"],
+                    moves: "any",
+                    states: {
+                        open: { title: t`Open` },
+                        paid: { title: t`Paid` },
+                        shipped: { title: t`Shipped` },
+                    },
+                    transitions: {},
+                }),
+            },
+            traits: [templated({ by: "write" }), shareable({})],
+        },
+        (method) => ({ create: method.create(), copy: method.copy(), get: method.get() }),
+    );
+    const shopPackage = definePackage({
+        ...testIdentity,
+        objects: [...Object.values(objectPackage.objects), order],
+    });
+    await using objects = await TestObjectStore.open({
+        packages: [shopPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const shop = objects.as(users.alice).client(shopPackage);
+    const scope = objects.scope;
+
+    // create orders without a receipt, with one, and with a state of its own
+    const receipt = "receipt-1";
+    const open = await shop.order.create({ scope, title: "Open" });
+    const paid = await shop.order.create({ scope, title: "Paid", receipt });
+    const shipped = await shop.order.create({
+        scope,
+        title: "Shipped",
+        receipt,
+        status: "shipped",
+    });
+
+    // copy orders, and create one from a template with a receipt
+    const plan = await shop.order.saveTemplate({ scope, id: shipped.id, title: "Template" });
+    const rows = [
+        open,
+        paid,
+        shipped,
+        await shop.order.copy({ scope, id: open.id, title: "Open copy" }),
+        await shop.order.copy({ scope, id: shipped.id, title: "Paid copy" }),
+        await shop.order.create({ scope, template: plan, title: "From template" }),
+    ];
+
+    expect(rows.map(({ title, status }) => [title, status])).toEqual([
+        ["Open", "open"],
+        ["Paid", "paid"],
+        ["Shipped", "shipped"],
+        ["Open copy", "open"],
+        ["Paid copy", "paid"],
+        ["From template", "paid"],
+    ]);
+});
