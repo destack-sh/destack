@@ -102,10 +102,10 @@ const TILE_EDGE = `inset 0 0 0 ${stroke.border} ${edges.filled}`;
 
 /** The styles of rail tiles: Destack's own, and one a picture fills, such as a space's. */
 export const railTile = style.create({
-    // stand as a place of Destack's own, in the mark's deep space
+    // stand as a place of Destack's own: the planet's orange on its deep space
     brand: {
         [plate.ground]: brand.space,
-        [plate.glyph]: brand.cream,
+        [plate.glyph]: brand.signal,
         [plate.ring]: edges.filled,
     },
     fill: {
