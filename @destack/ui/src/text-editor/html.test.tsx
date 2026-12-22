@@ -169,6 +169,40 @@ test("read task lists, tables, images and loose text", () => {
     ]);
 });
 
+test("read lists beside their items, loose text in a toggle and rows in a cell", () => {
+    const html = [
+        "<ul><li><p>One</p></li><ul><li><p>Nested</p></li></ul><li>Two</li></ul>",
+        "<details><summary>More</summary>Loose <b>text</b></details>",
+        "<table><tr><td><p>First</p><p>Second</p></td></tr></table>",
+    ].join("\n");
+    const list = { type: "list", value: { style: "bullet" } };
+
+    expect(paste(html)).toEqual([
+        { ...list, depth: 0, spans: [{ text: "One" }] },
+        { ...list, depth: 1, spans: [{ text: "Nested" }] },
+        { ...list, depth: 0, spans: [{ text: "Two" }] },
+        { type: "toggle", value: null, depth: 0, spans: [{ text: "More" }] },
+        {
+            type: "paragraph",
+            value: null,
+            depth: 1,
+            spans: [{ text: "Loose " }, { text: "text", marks: { bold: true } }],
+        },
+        {
+            type: "table",
+            value: {
+                columns: [{ id: "column-0", width: null, align: "start", background: null }],
+                hasHeaderRow: false,
+                hasHeaderColumn: false,
+            },
+            depth: 0,
+            spans: [],
+        },
+        { type: "tableRow", value: { background: null }, depth: 1, spans: [] },
+        cellOf("column-0", "First\nSecond"),
+    ]);
+});
+
 test("write an icon as an image in its line and read it back", () => {
     const html = '<p>Meet <img src="icon:calendar" alt="calendar"> on Friday</p>';
     const spans = [

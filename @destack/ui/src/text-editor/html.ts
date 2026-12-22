@@ -58,7 +58,7 @@ const ESCAPED: Readonly<Record<string, string>> = {
 export const Html = {
     /** Read the blocks of an HTML document or fragment. */
     parse(root: ParentNode): TextBlock[] {
-        return new Reader().blocks(root, {});
+        return new Reader().blocks(root.childNodes, {});
     },
 
     /** Write blocks as HTML; unknown blocks become paragraphs. */
@@ -72,8 +72,8 @@ class Reader {
     /** The count of blocks read, which sets the next key. */
     #count = 0;
 
-    /** Read the blocks in a node, with loose text as paragraphs. */
-    blocks(node: ParentNode, marks: Marks): TextBlock[] {
+    /** Read nodes as blocks, with loose text as paragraphs. */
+    blocks(nodes: Iterable<Node>, marks: Marks): TextBlock[] {
         // collect loose text into a paragraph
         const blocks: TextBlock[] = [];
         let spans: TextSpan[] = [];
@@ -84,7 +84,7 @@ class Reader {
             }
             spans = [];
         };
-        for (const child of node.childNodes) {
+        for (const child of nodes) {
             // read a block, or an inline element that wraps blocks
             if (isElement(child) && (startsBlock(child) || hasBlocks(child))) {
                 close();
@@ -127,17 +127,19 @@ class Reader {
             const summary = [...element.children].find((child) => child.tagName === "SUMMARY");
             const spans = summary === undefined ? [] : trim(spansOf(summary, marks, false));
             const rest = [...element.childNodes].filter((child) => child !== summary);
-            const blocks = rest.flatMap((child) =>
-                isElement(child) ? this.#element(child, marksOf(child, marks)) : [],
-            );
 
-            return [{ ...this.#block("toggle", null, spans), blocks }];
+            return [{ ...this.#block("toggle", null, spans), blocks: this.blocks(rest, marks) }];
         }
         // read a rule, a quote and list items
         else if (tag === "HR") {
             return [this.#block("divider", null, [])];
         } else if (tag === "BLOCKQUOTE") {
-            return [{ ...this.#block("quote", null, []), blocks: this.blocks(element, marks) }];
+            return [
+                {
+                    ...this.#block("quote", null, []),
+                    blocks: this.blocks(element.childNodes, marks),
+                },
+            ];
         } else if (tag === "UL" || tag === "OL") {
             const start = Number(element.getAttribute("start") ?? "1");
             const value =
@@ -145,9 +147,7 @@ class Reader {
                     ? { style: "number", start: Number.isInteger(start) && start >= 0 ? start : 1 }
                     : { style: "bullet" };
 
-            return [...element.children]
-                .filter((child) => child.tagName === "LI")
-                .map((item) => this.#item(item, value, marks));
+            return this.#list(element, value, marks);
         }
         // read a table
         else if (tag === "TABLE") {
@@ -155,8 +155,31 @@ class Reader {
         }
         // read the blocks in any other element
         else {
-            return this.blocks(element, marks);
+            return this.blocks(element.childNodes, marks);
         }
+    }
+
+    /** Read a list's items, with what stands between them nested in the item before. */
+    #list(element: Element, value: JsonValue, marks: Marks): TextBlock[] {
+        const items: TextBlock[] = [];
+        for (const child of element.childNodes) {
+            // read an item
+            const last = items.at(-1);
+            if (isElement(child) && child.tagName === "LI") {
+                items.push(this.#item(child, value, marks));
+            }
+            // nest anything else, such as a list some word processors put beside its item
+            else {
+                const blocks = this.blocks([child], marks);
+                if (last === undefined) {
+                    items.push(...blocks);
+                } else {
+                    items[items.length - 1] = { ...last, blocks: [...last.blocks, ...blocks] };
+                }
+            }
+        }
+
+        return items;
     }
 
     /** Read a table's rows; a first row of header cells is the header row. */
@@ -184,7 +207,7 @@ class Reader {
                 this.#block(
                     "tableCell",
                     { column: nth(columns, index).id, background: null },
-                    trim(spansOf(cell, marksOf(cell, marks), false)),
+                    linesOf(this.blocks(cell.childNodes, marksOf(cell, marks))),
                 ),
             ),
         }));
@@ -203,7 +226,7 @@ class Reader {
         const type = box === undefined ? "list" : "todo";
 
         // take the item's loose text, else its first paragraph's text
-        const [first, ...rest] = this.blocks(item, marks);
+        const [first, ...rest] = this.blocks(item.childNodes, marks);
         const isParagraph =
             first !== undefined && first.type === "paragraph" && first.blocks.length === 0;
         const spans = isParagraph ? first.spans : [];
@@ -222,6 +245,17 @@ class Reader {
 
 /** The mark values on text, by type. */
 type Marks = Readonly<Record<string, JsonValue>>;
+
+/** Join the text of blocks and the blocks in them into one, a row for each. */
+function linesOf(blocks: readonly TextBlock[]): TextSpan[] {
+    const rows = blocks
+        .flatMap((block) => [block.spans, linesOf(block.blocks)])
+        .filter((spans) => spans.length > 0);
+
+    return joined(
+        rows.flatMap((spans, index) => (index === 0 ? spans : [{ text: "\n" }, ...spans])),
+    );
+}
 
 /** Read the text of a node as spans, collapsing spaces outside code. */
 function spansOf(node: Node, marks: Marks, isCode: boolean): TextSpan[] {
