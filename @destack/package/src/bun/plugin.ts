@@ -9,6 +9,25 @@ import { PackageModule } from "../definition/metadata.ts";
 /** The namespace a package's module loads from, by the importing module's path. */
 const PACKAGE_NAMESPACE = "destack-package";
 
+/** Optional extra module transform hooks registered by preloads. */
+export const AFTER_TRANSFORM_SYMBOL = Symbol.for("destack.bun.afterTransform");
+
+/** Type of the optional extra transform hook invoked after metadata stamping. */
+export type AfterTransform = (
+    code: string,
+    path: string,
+) => Promise<{ readonly contents: string; readonly loader?: Bun.Loader } | undefined>;
+
+/** Register an extra module transform hook to run after metadata stamping. */
+export function registerAfterTransform(transform: AfterTransform): void {
+    const existing: unknown = Reflect.get(globalThis, AFTER_TRANSFORM_SYMBOL);
+    if (Array.isArray(existing)) {
+        existing.push(transform);
+    } else {
+        Reflect.set(globalThis, AFTER_TRANSFORM_SYMBOL, [transform]);
+    }
+}
+
 /** Inject Destack module metadata while Bun loads package sources, stamped once per text. */
 export function modulePlugin(transformer: ModuleTransformer): Bun.BunPlugin {
     return {
@@ -38,12 +57,43 @@ export function modulePlugin(transformer: ModuleTransformer): Bun.BunPlugin {
                 // stamp the module's source, passing unchanged sources on to later bundler plugins
                 const code = await transformer.resolver.files.readTextFile(path);
                 const result = await transformer.transform(code, path);
+                const stamped = result ?? code;
+                // run registered after-transform hooks in order when not bundling
+                let current = stamped;
+                let currentLoader: Bun.Loader = /\.[cm]?tsx$/u.test(path) ? "tsx" : "ts";
+                const after: unknown = Reflect.get(globalThis, AFTER_TRANSFORM_SYMBOL);
+                if (!isBundling && Array.isArray(after)) {
+                    let isTransformed = false;
+                    for (let index = 0; index < after.length; index += 1) {
+                        const hook: unknown = after[index];
+                        if (typeof hook !== "function") {
+                            continue;
+                        }
+                        const transformed: unknown = await Reflect.apply(hook, undefined, [
+                            current,
+                            path,
+                        ]);
+                        if (typeof transformed === "object" && transformed !== null) {
+                            const contents: unknown = Reflect.get(transformed, "contents");
+                            const loader: unknown = Reflect.get(transformed, "loader");
+                            if (typeof contents === "string") {
+                                current = contents;
+                                if (loader === "ts" || loader === "tsx" || loader === "js") {
+                                    currentLoader = loader;
+                                }
+                                isTransformed = true;
+                            }
+                        }
+                    }
+                    if (isTransformed) {
+                        return { contents: current, loader: currentLoader };
+                    }
+                }
                 if (result === undefined && isBundling) {
                     return undefined;
                 }
-                const loader = /\.[cm]?tsx$/u.test(path) ? "tsx" : "ts";
 
-                return { contents: result ?? code, loader };
+                return { contents: current, loader: currentLoader };
             });
         },
     };
