@@ -4,7 +4,6 @@ import { Scope } from "@destack/sync";
 import { principal } from "@destack/access";
 import type { ObjectType } from "@destack/object";
 import type { BrowserEnvironment } from "@destack/environment/browser";
-import { TelemetryScope } from "@destack/telemetry";
 import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
 import { type Accessor, createComponent } from "solid-js";
@@ -320,13 +319,9 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                             new IconSpriteDocument(document),
                         ),
                         get children() {
-                            // report a failure as a shell does, which fails a play
+                            // draw nothing in place of a failure, which the root reports
                             return createComponent(Errored, {
-                                fallback: (thrown: () => unknown) => {
-                                    ViewState.report(thrown());
-
-                                    return null;
-                                },
+                                fallback: (_thrown: () => unknown) => null,
                                 get children() {
                                     return renderFrame(
                                         frame,
@@ -343,12 +338,8 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
             }),
         container,
         undefined,
-        {
-            onError: ViewState.recorder(
-                TelemetryScope.of(frame.scenario.package, environment.telemetry),
-                () => false,
-            ),
-        },
+        // report each failure, which fails a play
+        { onError: (error: unknown) => void ViewState.report(error) },
     );
 
     return {

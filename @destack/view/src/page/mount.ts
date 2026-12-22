@@ -387,15 +387,26 @@ export function MountRoot(properties: {
     });
 }
 
+/** Render a page's content into an element, recording each failure its boundaries draw. */
+export function renderRoot(
+    content: () => JSX.Element,
+    element: HTMLElement,
+    root: Pick<ViewRootProperties, "package" | "environment" | "isOutdated">,
+): () => void {
+    const telemetry = TelemetryScope.of(root.package, root.environment.telemetry);
+
+    return render(content, element, undefined, {
+        onError: ViewState.recorder(telemetry, root.isOutdated),
+    });
+}
+
 /** Render a component into an element as a mounted view, its root waiting inside a Loading. */
 export function renderView(
     component: Component,
     element: HTMLElement,
     root: Omit<ViewRootProperties, "children" | "isOutdated">,
 ): () => void {
-    const telemetry = TelemetryScope.of(root.package, root.environment.telemetry);
-
-    return render(
+    return renderRoot(
         () =>
             createComponent(Loading, {
                 get children() {
@@ -410,7 +421,6 @@ export function renderView(
                 },
             }),
         element,
-        undefined,
-        { onError: ViewState.recorder(telemetry, () => false) },
+        { ...root, isOutdated: () => false },
     );
 }

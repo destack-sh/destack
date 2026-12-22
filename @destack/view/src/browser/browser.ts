@@ -1,7 +1,5 @@
 import { IconSprite } from "@destack/icon";
-import { ViewState } from "../declare/state.ts";
 import { createComponent, createSignal } from "solid-js";
-import { render } from "@solidjs/web";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Environment } from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
@@ -21,7 +19,7 @@ import type { View } from "../declare/view.ts";
 import { type ViewAttach, ViewHost, ViewModule, type ViewMount } from "../page/context.ts";
 import { INTERACTIVE_MARK } from "../static/mark.ts";
 import { ViewPage } from "../static/page.ts";
-import type { PersonStyle } from "../page/mount.ts";
+import { type PersonStyle, renderRoot } from "../page/mount.ts";
 import { appendFaces } from "../document/font.tsx";
 import { destackFonts } from "../document/typeface.ts";
 import { recordVisits } from "./visit.ts";
@@ -427,7 +425,7 @@ async function attach(
         .catch(reportError);
     const inheritedStyle =
         context.user.id === parentDevice.context.user.id ? personStyle?.() : undefined;
-    const dispose = render(
+    const dispose = renderRoot(
         () =>
             loaded.content(opened.mount, {
                 actions,
@@ -439,13 +437,7 @@ async function attach(
                 ...(inheritedStyle === undefined ? {} : { personStyle: inheritedStyle }),
             }),
         host.element,
-        undefined,
-        {
-            onError: ViewState.recorder(
-                TelemetryScope.of(view.package, environment.telemetry),
-                builds.isOutdated,
-            ),
-        },
+        { package: view.package, environment, isOutdated: builds.isOutdated },
     );
     signal.addEventListener("abort", dispose, { once: true });
     for (const action of module.actions()) {
@@ -597,7 +589,7 @@ export async function mount(
                 localization,
             });
             const dispose = await instruments.span("destack.page.render", {}, () =>
-                render(
+                renderRoot(
                     () =>
                         createComponent(PaletteContext, {
                             value: palette,
@@ -616,13 +608,7 @@ export async function mount(
                             },
                         }),
                     document.body,
-                    undefined,
-                    {
-                        onError: ViewState.recorder(
-                            TelemetryScope.of(view.package, environment.telemetry),
-                            builds.isOutdated,
-                        ),
-                    },
+                    { package: view.package, environment, isOutdated: builds.isOutdated },
                 ),
             );
             performance.mark(INTERACTIVE_MARK);
