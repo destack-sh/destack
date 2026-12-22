@@ -1318,15 +1318,18 @@ function actionCommand(
     id: string | undefined,
     word: string = action.verb,
 ): Command {
-    // ask each input but the object the action is on
+    // ask each input but the object the action is on, the parent too where it is on none
     const call = present(action.call, `the call of action '${action.name}'`);
+    const isHosted = id !== undefined && call.parent !== undefined;
     const asked = () =>
-        call.inputs.filter(({ name }) => name !== call.target && name !== call.parent);
+        call.inputs.filter(
+            ({ name }) => name !== call.target && !(isHosted && name === call.parent),
+        );
     const flags = () => FlagSet.of(call.object, asked(), "each");
 
     // take an attachment's one required input as words, once per word
     const [lone, ...others] = asked().filter((input) => input.presence === "required");
-    const positional = call.parent !== undefined && others.length === 0 ? lone : undefined;
+    const positional = isHosted && others.length === 0 ? lone : undefined;
 
     return {
         description: TERMINAL_SOURCE.render(action.title),
@@ -1392,7 +1395,6 @@ function actionCommand(
                 const result = await invoke(noun, call, remote, values, acting, context);
 
                 // show what it answered, or tell what it did to the host
-                const isHosted = call.parent !== undefined;
                 const shown = given.isJson
                     ? JSON.stringify(result)
                     : isHosted
