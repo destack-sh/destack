@@ -883,6 +883,49 @@ test("read a written filter as its JSON form", async () => {
     ]);
 });
 
+test("filter by no value", async () => {
+    // rank a visit by numbers where 0 stands for none, beside a guest it may lack
+    const visit = defineObject({
+        name: "visit",
+        plural: "visits",
+        title: t`${plural(argument("count"), { one: "visit", other: "visits" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            rank: field.integer({
+                0: { title: t`No rank` },
+                1: { title: t`Urgent` },
+                2: { title: t`Low` },
+            }),
+            guest: field.reference(principal.user).optional(),
+        },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+    });
+    const flags = FlagSet.fields(visit, new RelationGraph([visit]));
+    const context = contextOf({ option: ({ key }) => key.join(".") });
+    const read = async (filter: string) => await flags.where(filter, context);
+
+    // read each way people write none, in a list and negated, and as text in a title
+    expect({
+        none: await Promise.all(["rank:none", "rank:null", "no:rank", 'rank:"No rank"'].map(read)),
+        some: await Promise.all(["rank != none", "has:rank"].map(read)),
+        list: await read("rank:none,urgent"),
+        guest: await read("guest:None"),
+        others: await read("guest:none,@ben"),
+        title: await read("title:none"),
+    }).toEqual({
+        none: [[{ rank: 0 }], [{ rank: 0 }], [{ rank: 0 }], [{ rank: 0 }]],
+        some: [
+            [{ rank: { OR: [{ ne: 0 }, { isNull: true }] } }],
+            [{ rank: { OR: [{ ne: 0 }, { isNull: true }] } }],
+        ],
+        list: [{ rank: { in: [0, 1] } }],
+        guest: [{ guest: { id: { isNull: true } } }],
+        others: [{ guest: { id: { OR: [{ eq: "user-2" }, { isNull: true }] } } }],
+        title: [{ title: { ilike: "%none%" } }],
+    });
+});
+
 test("compare a time with a whole day", async () => {
     const context = contextOf();
     const flags = FlagSet.fields(task, new RelationGraph([task]));

@@ -27,7 +27,7 @@ import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { ActionInput } from "../declare/input.ts";
 import { me } from "../declare/variable.ts";
 import { ObjectError } from "../error/error.ts";
-import type { FieldChoice } from "../field/choice.ts";
+import { FieldChoice } from "../field/choice.ts";
 import type { Field } from "../field/field.ts";
 import { TimeUnit } from "../field/unit.ts";
 import { Markdown } from "../markdown/markdown.ts";
@@ -67,6 +67,9 @@ const NAMED_VALUE = /^@[a-z]+$/u;
 
 /** The shape of a calendar date, which a date the calendar lacks also has. */
 const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/u;
+
+/** The word a filter takes for no value, beside null. */
+const NONE = "none";
 
 /** The days of `@name`, by their offset from today. */
 const RELATIVE_DAYS: Readonly<Record<string, number>> = { yesterday: -1, today: 0, tomorrow: 1 };
@@ -231,6 +234,26 @@ export class Flag {
         const isTime = kind === "time" || kind === "date";
 
         return isTime && (isDay || NAMED_VALUE.test(value)) ? name : undefined;
+    }
+
+    /** The value the field stores for none: its choice for it, else null. */
+    get none(): JsonValue {
+        const choices = this.type.kind === "choice" ? this.type.choices : [];
+
+        return choices.find(({ value }) => FieldChoice.isNone(value))?.value ?? null;
+    }
+
+    /** Report whether a filter asks for no value: null, or `none` outside text and choices. */
+    isNone(value: JsonValue): boolean {
+        // read `none` as a word, except in text and where a choice has the name
+        const { type } = this;
+        const isWord = typeof value === "string" && value.toLowerCase() === NONE;
+        const isTaken =
+            type.kind === "text" ||
+            (type.kind === "choice" &&
+                type.choices.some((each) => String(each.value).toLowerCase() === NONE));
+
+        return value === null || (isWord && !isTaken);
     }
 
     /** Read the day a time's word is, absent for an exact time. */
@@ -1047,8 +1070,9 @@ export class FlagSet {
         // read each value, a list of objects taking one
         const values: readonly JsonValue[] = [given].flat();
         const read = await Promise.all(
-            values.map(async (value) => {
+            values.map(async (each) => {
                 // match any time of a day
+                const value = flag.isNone(each) ? flag.none : each;
                 const day = flag.day(value, context);
                 if (day !== undefined) {
                     return { gte: day.start, lt: day.end };
@@ -1082,7 +1106,7 @@ export class FlagSet {
         } else if (operator === "ne" || operator === "notIn") {
             return await this.#any(flag, value, context, true);
         } else if (operator === "isNull" || operator === "isNotNull") {
-            return this.#match(flag, [null], operator === "isNotNull");
+            return this.#match(flag, [flag.none], operator === "isNotNull");
         }
         // find text a field does not have, a missing one included
         else if (operator === "notIlike" || operator === "notLike") {
