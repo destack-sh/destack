@@ -42,6 +42,7 @@ import {
     FormDraft,
     LayoutCatalog,
     type ActionQuestions,
+    useEnvironment,
     useObjectAppearance,
     type ObjectLookup,
     ObjectLookupContext,
@@ -104,7 +105,7 @@ import {
 import { Highlight } from "../highlight/index.ts";
 import { Icon } from "../icon/index.ts";
 import { CommandLine } from "../copy-button/index.ts";
-import { FieldGroup } from "../field/index.ts";
+import { FieldSizeContext, FieldGroup } from "../field/index.ts";
 import { useFieldState } from "../field/state.ts";
 import { OpenContext } from "../layer/index.ts";
 import { Label } from "../label/index.ts";
@@ -134,6 +135,9 @@ import { Form, FormSubmit } from "../form/index.ts";
 /** The kinds of input a person picks from a list, however short. */
 const PICKED_KINDS: ReadonlySet<string> = new Set(["object", "choice", "person"]);
 
+/** The kinds of input with several values of their own, which a chip opens as fields. */
+const STRUCTURED_KINDS: ReadonlySet<string> = new Set(["struct", "variant", "json"]);
+
 /** The kinds of input a creation sets as a chip beside its title, as property rows show them. */
 const CHIP_KINDS: ReadonlySet<string> = new Set([
     ...PICKED_KINDS,
@@ -141,6 +145,7 @@ const CHIP_KINDS: ReadonlySet<string> = new Set([
     "time",
     "number",
     "duration",
+    ...STRUCTURED_KINDS,
 ]);
 
 /** The field a customizable object stores its property values in. */
@@ -1092,10 +1097,10 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
     // split the inputs into the title, the text under it, the chips and the other fields
     const locale = useLocale();
     const { inputs, values, onValueChange } = properties;
-    const heading = inputs.find(
-        ({ presence, type }) => presence === "required" && type.kind === "text",
-    );
     const presentation = properties.prompt.question.action.call?.object.presentation;
+    const heading =
+        inputs.find(({ name }) => name === presentation?.title) ??
+        inputs.find(({ presence, type }) => presence === "required" && type.kind === "text");
     const icon = inputs.find(({ name }) => name === fieldOf(presentation?.icon));
     const tint = inputs.find(({ name }) => name === fieldOf(presentation?.color));
     const chips = inputs.filter((input) => input !== tint && CHIP_KINDS.has(input.type.kind));
@@ -1533,12 +1538,27 @@ function ActionChip(properties: {
 
         return listed().find((each) => JSON.stringify(each.value) === key);
     };
-    const chosen = (): Choice | undefined => {
+    const { clock } = useEnvironment();
+    const object = properties.prompt.question.action.call?.object;
+    const time = (): string | undefined => {
+        // write the period of the input that places the object in time
         const value = shown();
+        const timed = object?.timed;
+        const isTime = timed?.field === input.name && value !== undefined && input.takes(value);
+        const moment = { now: clock.now(), timeZone: locale().timeZone };
 
-        return value === undefined || isObject
-            ? found()
-            : (found() ?? input.choice(value, locale()));
+        return isTime ? timed.first({ [input.name]: value }, locale(), moment) : undefined;
+    };
+    const chosen = (): Choice | undefined => {
+        // take the listed choice, else title the value, a period as people write it
+        const value = shown();
+        const listedChoice = found();
+        if (value === undefined || isObject || listedChoice !== undefined) {
+            return listedChoice;
+        }
+        const choice = input.choice(value, locale());
+
+        return { ...choice, title: time() ?? choice.title };
     };
 
     // name the chip by its input
@@ -1608,14 +1628,30 @@ function ActionChip(properties: {
                         <Show
                             when={isCalendarType(input.type) ? input.type : undefined}
                             fallback={
-                                <ValueInput
-                                    mixed={false}
-                                    type={input.type}
-                                    aria-label={input.title(locale())}
-                                    disabled={false}
-                                    value={properties.value}
-                                    onValueChange={properties.onValueChange}
-                                />
+                                <Show
+                                    when={STRUCTURED_KINDS.has(input.type.kind)}
+                                    fallback={
+                                        <ValueInput
+                                            mixed={false}
+                                            type={input.type}
+                                            aria-label={input.title(locale())}
+                                            disabled={false}
+                                            value={properties.value}
+                                            onValueChange={properties.onValueChange}
+                                        />
+                                    }
+                                >
+                                    {/* Fields of its own, as a panel sets them */}
+                                    <FieldSizeContext value="sm">
+                                        <ActionInputField
+                                            input={input}
+                                            value={properties.value}
+                                            onValueChange={properties.onValueChange}
+                                        >
+                                            {(field) => <ValueInput {...field} type={input.type} />}
+                                        </ActionInputField>
+                                    </FieldSizeContext>
+                                </Show>
                             }
                         >
                             {(type) => (

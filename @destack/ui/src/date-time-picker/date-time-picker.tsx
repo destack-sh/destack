@@ -7,6 +7,7 @@ import { Button } from "../button/index.ts";
 import { DatePickerCalendar } from "../date-picker/index.ts";
 import { bareDateSegmentStyle, dateSegmentBoxStyle } from "../date-segment/index.ts";
 import { DateTimeField } from "../date-time-field/index.ts";
+import { useFieldSize } from "../field/index.ts";
 import { FieldContext, useFieldState } from "../field/state.ts";
 import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
 
@@ -54,6 +55,7 @@ function DateTimePickerPanel(properties: DateTimePickerProperties): JSX.Element 
     const locale = useLocale();
     const popover = usePopover();
     const field = useFieldState();
+    const fieldSize = useFieldSize();
     const isDisabled = (): boolean => properties.disabled === true || field?.isDisabled() === true;
     field?.group();
 
@@ -75,6 +77,7 @@ function DateTimePickerPanel(properties: DateTimePickerProperties): JSX.Element 
                     dateSegmentBoxStyle({
                         invalid: field?.isInvalid() === true,
                         disabled: isDisabled(),
+                        size: fieldSize,
                     }),
                     styles.group,
                 )}

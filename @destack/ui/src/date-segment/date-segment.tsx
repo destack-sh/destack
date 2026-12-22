@@ -18,6 +18,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
+import { type FieldSize, useFieldSize } from "../field/index.ts";
 import { type FieldState, useFieldState, useFieldValue } from "../field/state.ts";
 import { ListState } from "../focus/index.ts";
 import { mergeProperties } from "../render/index.ts";
@@ -100,6 +101,10 @@ const styles = style.create({
         outlineOffset: `calc(-1 * ${stroke.border})`,
         outlineColor: color.ring,
     },
+    sm: {
+        height: size[1],
+        paddingInline: space[2],
+    },
     bare: {
         height: "auto",
         paddingInline: 0,
@@ -133,6 +138,8 @@ export interface DateSegmentBoxOptions {
     readonly invalid?: boolean;
     /** Whether the segments take no input, which dims the box. */
     readonly disabled?: boolean;
+    /** The size of the box, small in a dense panel. */
+    readonly size?: FieldSize;
 }
 
 /** Return the StyleX styles of the input-like box around segments. */
@@ -141,6 +148,7 @@ export function dateSegmentBoxStyle(options: DateSegmentBoxOptions = {}): style.
         text.sm,
         state.typed,
         styles.box,
+        options.size === "sm" && [text.chrome, styles.sm],
         options.invalid === true && state.invalid,
         options.disabled === true && state.inert,
     ];
@@ -538,6 +546,9 @@ export function DateSegmentGroup(properties: DateSegmentGroupProperties): JSX.El
         fieldState?.isInvalid() === true ||
         properties["aria-invalid"] === "true";
 
+    // read the size of the fields around
+    const fieldSize = useFieldSize();
+
     return (
         <div
             role="group"
@@ -550,6 +561,7 @@ export function DateSegmentGroup(properties: DateSegmentGroupProperties): JSX.El
                     dateSegmentBoxStyle({
                         invalid: isInvalid(),
                         disabled: segment.isDisabled(),
+                        size: fieldSize,
                     }),
                     properties.xstyle,
                 ],

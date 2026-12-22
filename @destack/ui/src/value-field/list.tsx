@@ -5,6 +5,7 @@ import * as style from "@destack/style";
 import { space, swatch } from "@destack/theme/tokens.stylex";
 import { createSignal, For, type JSX, Match, Show, Switch, useLocale } from "@destack/view";
 import { Button } from "../button/index.ts";
+import { useFieldSize } from "../field/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Item, ItemActions, ItemContent } from "../item/index.ts";
 import { TagField, TagFieldInput, TagFieldList } from "../tag-field/index.ts";
@@ -102,6 +103,21 @@ function RowsInput(
         />
     );
 
+    // set the button alone in a dense panel, and in a card's row elsewhere
+    const isDense = useFieldSize() === "sm";
+    const addButton = (): JSX.Element => (
+        <Button
+            variant="ghost"
+            size="sm"
+            xstyle={styles.add}
+            disabled={properties.disabled === true}
+            onClick={() => setAdding(true)}
+        >
+            <Icon icon="plus" />
+            {locale().render(t.context("action")`Add`)}
+        </Button>
+    );
+
     return (
         <>
             {/* Each item, with the button that takes it out */}
@@ -131,20 +147,16 @@ function RowsInput(
             <Show
                 when={isAdding()}
                 fallback={
-                    <Item size="sm">
-                        <ItemContent>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                xstyle={styles.add}
-                                disabled={properties.disabled === true}
-                                onClick={() => setAdding(true)}
-                            >
-                                <Icon icon="plus" />
-                                {locale().render(t.context("action")`Add`)}
-                            </Button>
-                        </ItemContent>
-                    </Item>
+                    <Show
+                        when={isDense}
+                        fallback={
+                            <Item size="sm">
+                                <ItemContent>{addButton()}</ItemContent>
+                            </Item>
+                        }
+                    >
+                        {addButton()}
+                    </Show>
                 }
             >
                 <Item size="sm">

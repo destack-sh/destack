@@ -10,8 +10,11 @@ import { useValueHeading, ValueLabel } from "./state.tsx";
 import { useSchemaInputs } from "./inputs.tsx";
 import { useFieldSize, useFieldState } from "../field/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
-import { ChoiceInput, keyOf, type Mixed, SEGMENTS } from "./input.tsx";
+import { ChoiceSelect, keyOf, type Mixed, SEGMENTS } from "./input.tsx";
 import { ValueField, ValueInput, type ValueInputProperties } from "./value-field.tsx";
+
+/** The most titled kinds in a dense panel: three of 75 pixels fill its 236 pixel column. */
+const DENSE_SEGMENTS = 3;
 
 /** Render the input of a struct: each member's input under its title. */
 export function StructInput(
@@ -122,15 +125,18 @@ function KindInput(properties: {
     /** Handle another kind being chosen. */
     readonly onValueChange: (value: JsonValue | undefined) => void;
 }): JSX.Element {
+    // read the size of the fields around
+    const fieldSize = useFieldSize();
+
     // find a kind by its key
     const choose = (key: string): void =>
         properties.onValueChange(properties.kinds.find((each) => keyOf(each.value) === key)?.value);
 
     return (
         <Show
-            when={properties.kinds.length <= SEGMENTS}
+            when={properties.kinds.length <= (fieldSize === "sm" ? DENSE_SEGMENTS : SEGMENTS)}
             fallback={
-                <ChoiceInput
+                <ChoiceSelect
                     aria-label={properties["aria-label"]}
                     aria-labelledby={properties["aria-labelledby"]}
                     required
@@ -144,7 +150,7 @@ function KindInput(properties: {
         >
             <ToggleGroup
                 variant="segmented"
-                size={useFieldSize()}
+                size={fieldSize}
                 aria-label={properties["aria-label"]}
                 disabled={properties.disabled === true}
                 value={keyOf(properties.value)}

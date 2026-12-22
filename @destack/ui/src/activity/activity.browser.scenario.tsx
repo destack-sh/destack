@@ -2,6 +2,7 @@ import { anyone, Contact, principal, Role } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, type Revision } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
+import { Hours, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { createSignal, For, type JSX, Show, useEnvironment, useLocale } from "@destack/view";
 import { Icon } from "../icon/index.ts";
@@ -25,6 +26,12 @@ const FOLD = 3;
 
 /** One hour in milliseconds. */
 const HOUR = 3_600_000;
+
+/** The hours of a working week. */
+const WORK: Hours = { days: [1, 2, 3, 4, 5], from: "09:00", to: "17:00" };
+
+/** An hour late on Mondays. */
+const LATE: Hours = { days: [1], from: "18:00", to: "19:00" };
 
 /** A task whose changes the history draws. */
 const task = defineObject(
@@ -64,6 +71,11 @@ const task = defineObject(
                     },
                 })
                 .labeled(t.context("label")`status`),
+            /** When people work on it each week. */
+            hours: field
+                .json(schema.array(Hours))
+                .default([])
+                .labeled(t.context("label")`hours`),
             /** How many points the task takes. */
             estimate: field
                 .number()
@@ -152,6 +164,8 @@ function sessions(now: number): { readonly by: string; readonly revision: Sessio
             summary: { before: "Draft prices", after: null },
         }),
         session("Grace", 26, "update", { status: { before: "todo", after: "doing" } }),
+        session("Ada", 30, "update", { hours: { before: [WORK, LATE], after: [WORK] } }),
+        session("Ada", 31, "update", { hours: { before: [WORK], after: [WORK, LATE] } }),
         session("Ada", 50, "create", {}),
     ];
 }
@@ -185,6 +199,8 @@ export const activityRevisions = defineScenario({
                 "Title Price the plans changed to Price the annual plan",
                 "Estimate changed to 3",
                 "Status Todo changed to Doing",
+                "Hours removed Every week on Monday from 18:00 to 19:00",
+                "Hours added Every week on Monday from 18:00 to 19:00",
                 "created task",
             ],
         },

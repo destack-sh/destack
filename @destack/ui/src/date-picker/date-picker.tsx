@@ -25,6 +25,7 @@ import {
     type DateRange,
 } from "../calendar/index.ts";
 import { DateField } from "../date-field/index.ts";
+import { useFieldSize } from "../field/index.ts";
 import { FieldContext, useFieldState } from "../field/state.ts";
 import type { OpenProperties } from "../layer/index.ts";
 import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
@@ -220,6 +221,9 @@ function DatePickerFields(properties: {
     // store the end typed last, which the range takes once a start before it is typed
     let end: PlainDate | undefined;
 
+    // read the size of the fields around
+    const fieldSize = useFieldSize();
+
     return (
         <div
             role="group"
@@ -230,6 +234,7 @@ function DatePickerFields(properties: {
                 dateSegmentBoxStyle({
                     invalid: field?.isInvalid() === true,
                     disabled: isDisabled(),
+                    size: fieldSize,
                 }),
                 styles.group,
             )}

@@ -2,7 +2,9 @@ import { argument, type Message, plural, t } from "@destack/locale";
 import { type PlainDate, type RecurrenceDay, RecurrenceRule, type Weekday } from "@destack/schema";
 import * as style from "@destack/style";
 import { size } from "@destack/theme/tokens.stylex";
-import { For, type JSX, Show, useLocale } from "@destack/view";
+import { createSignal, For, type JSX, Match, Show, Switch, useLocale } from "@destack/view";
+import { DatePicker } from "../date-picker/index.ts";
+import { useFieldSize } from "../field/index.ts";
 import { NumberField } from "../number-field/index.ts";
 import { Select, SelectItem } from "../select/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
@@ -27,6 +29,16 @@ const FREQUENCIES = {
     monthly: t.context("option")`${plural(argument("count"), { one: "month", other: "months" })}`,
     yearly: t.context("option")`${plural(argument("count"), { one: "year", other: "years" })}`,
 } satisfies Record<RecurrenceRule["frequency"], Message<"count">>;
+
+/** How a rule ends: never, on a date, or after a number of times. */
+const ENDS = {
+    never: t.context("option")`Never`,
+    until: t.context("option")`On a date`,
+    count: t.context("option")`After`,
+} as const satisfies Record<string, Message>;
+
+/** The times a rule happens as a person ends it by a number, two weeks of weekdays. */
+const COUNT = 10;
 
 /** The rule an input starts at, every week. */
 const WEEKLY: RecurrenceRule = { frequency: "weekly" };
@@ -86,6 +98,7 @@ export function RecurrenceInput(properties: InputProperties<RecurrenceRule>): JS
                 <Select
                     aria-label={locale().render(t.context("label")`Repeat`)}
                     xstyle={styles.fill}
+                    size={useFieldSize()}
                     disabled={properties.disabled}
                     value={rule().frequency}
                     onValueChange={(key) =>
@@ -121,7 +134,88 @@ export function RecurrenceInput(properties: InputProperties<RecurrenceRule>): JS
                     }}
                 />
             </Show>
+
+            {/* When it ends */}
+            <span {...style.attrs(valueStyles.label)}>
+                {locale().render(t.context("label")`Ends`)}
+            </span>
+            <RecurrenceEnd disabled={properties.disabled} value={rule()} onValueChange={change} />
         </ValueSet>
+    );
+}
+
+/** Render when a rule ends: never, on a date picked, or after a number of times. */
+function RecurrenceEnd(properties: {
+    /** The rule. */
+    readonly value: RecurrenceRule;
+    /** Whether it takes no input. */
+    readonly disabled: boolean | undefined;
+    /** Handle the rule ending otherwise. */
+    readonly onValueChange: (rule: RecurrenceRule) => void;
+}): JSX.Element {
+    // read how it ends, by a date still to pick once the person chose one
+    const locale = useLocale();
+    const [isPicking, setPicking] = createSignal(false);
+    const end = (): keyof typeof ENDS => {
+        const { until, count } = properties.value;
+
+        return until !== undefined || (isPicking() && count === undefined)
+            ? "until"
+            : count === undefined
+              ? "never"
+              : "count";
+    };
+
+    // end the rule by one of the two, or by none
+    const change = (next: Pick<RecurrenceRule, "until" | "count">): void => {
+        const { until: _until, count: _count, ...rest } = properties.value;
+        properties.onValueChange({ ...rest, ...next });
+    };
+    const choose = (key: string | undefined): void => {
+        setPicking(key === "until");
+        change(key === "count" ? { count: COUNT } : {});
+    };
+
+    return (
+        <div {...style.attrs(valueStyles.row, styles.often)}>
+            <Select
+                aria-label={locale().render(t.context("label")`Ends`)}
+                xstyle={styles.fill}
+                size={useFieldSize()}
+                disabled={properties.disabled}
+                value={end()}
+                onValueChange={choose}
+            >
+                <For each={Object.entries(ENDS)}>
+                    {([key, title]) => (
+                        <SelectItem value={key}>{locale().render(title)}</SelectItem>
+                    )}
+                </For>
+            </Select>
+            <Switch>
+                {/* The last date */}
+                <Match when={end() === "until"}>
+                    <DatePicker
+                        aria-label={locale().render(t.context("label")`Last date`)}
+                        disabled={properties.disabled}
+                        selected={properties.value.until}
+                        onSelect={(until) => change(until === undefined ? {} : { until })}
+                    />
+                </Match>
+
+                {/* The number of times */}
+                <Match when={end() === "count"}>
+                    <NumberField
+                        aria-label={locale().render(t.context("label")`Times`)}
+                        xstyle={styles.every}
+                        min={1}
+                        disabled={properties.disabled}
+                        value={properties.value.count}
+                        onValueChange={(count) => change(count === undefined ? {} : { count })}
+                    />
+                </Match>
+            </Switch>
+        </div>
     );
 }
 

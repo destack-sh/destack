@@ -131,7 +131,6 @@ export function ChoiceInput(
     },
 ): JSX.Element {
     // write each choice by its value, none for the empty key
-    const locale = useLocale();
     const valueOf = (key: string | undefined): JsonValue | undefined =>
         properties.choices.find((choice) => keyOf(choice.value) === key)?.value;
     const choose = (key: string | undefined): void => properties.onValueChange(valueOf(key));
@@ -160,47 +159,7 @@ export function ChoiceInput(
         >
             <Show
                 when={isIconic() && properties.choices.length <= SEGMENTS}
-                fallback={
-                    <Select
-                        xstyle={styles.control}
-                        size={fieldSize}
-                        aria-label={properties["aria-label"]}
-                        aria-labelledby={properties["aria-labelledby"]}
-                        aria-describedby={properties["aria-describedby"]}
-                        required={properties.required}
-                        disabled={properties.disabled}
-                        value={keyOf(properties.value)}
-                        placeholder={
-                            mixedOf(properties.mixed, locale) ??
-                            (properties.required === true
-                                ? locale().render(t.context("label")`Choose`)
-                                : undefined)
-                        }
-                        onValueChange={choose}
-                    >
-                        <SelectTrigger>
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {/* None, where a form takes an empty value */}
-                            <Show when={properties.required !== true}>
-                                <SelectItem value="">
-                                    {locale().render(t.context("option")`None`)}
-                                </SelectItem>
-                            </Show>
-                            <For each={properties.choices}>
-                                {(choice) => (
-                                    <SelectItem value={keyOf(choice.value)}>
-                                        <span {...style.attrs(styles.option)}>
-                                            <ChoiceIcon choice={choice} />
-                                            {choice.title}
-                                        </span>
-                                    </SelectItem>
-                                )}
-                            </For>
-                        </SelectContent>
-                    </Select>
-                }
+                fallback={<ChoiceSelect {...properties} />}
             >
                 {/* Segments, for a few choices side by side */}
                 <ToggleGroup
@@ -242,6 +201,61 @@ export function ChoiceInput(
                 </ToggleGroup>
             </Show>
         </Show>
+    );
+}
+
+/** Render a choice among titled values in a select. */
+export function ChoiceSelect(
+    properties: InputProperties<JsonValue | undefined> & {
+        /** The choices. */
+        readonly choices: readonly Choice[];
+    },
+): JSX.Element {
+    // write each choice by its value, none for the empty key
+    const locale = useLocale();
+    const choose = (key: string | undefined): void =>
+        properties.onValueChange(
+            properties.choices.find((choice) => keyOf(choice.value) === key)?.value,
+        );
+
+    return (
+        <Select
+            xstyle={styles.control}
+            size={useFieldSize()}
+            aria-label={properties["aria-label"]}
+            aria-labelledby={properties["aria-labelledby"]}
+            aria-describedby={properties["aria-describedby"]}
+            required={properties.required}
+            disabled={properties.disabled}
+            value={keyOf(properties.value)}
+            placeholder={
+                mixedOf(properties.mixed, locale) ??
+                (properties.required === true
+                    ? locale().render(t.context("label")`Choose`)
+                    : undefined)
+            }
+            onValueChange={choose}
+        >
+            <SelectTrigger>
+                <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+                {/* None, where a form takes an empty value */}
+                <Show when={properties.required !== true}>
+                    <SelectItem value="">{locale().render(t.context("option")`None`)}</SelectItem>
+                </Show>
+                <For each={properties.choices}>
+                    {(choice) => (
+                        <SelectItem value={keyOf(choice.value)}>
+                            <span {...style.attrs(styles.option)}>
+                                <ChoiceIcon choice={choice} />
+                                {choice.title}
+                            </span>
+                        </SelectItem>
+                    )}
+                </For>
+            </SelectContent>
+        </Select>
     );
 }
 

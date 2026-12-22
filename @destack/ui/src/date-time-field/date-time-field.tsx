@@ -30,14 +30,11 @@ export const DateTimeField = defineComponent({
         // read and write the instant in its time zone, else the person's
         const locale = useLocale();
         const hourCycle = untrack(() => properties.hourCycle);
-        const format = createMemo(
-            () =>
-                new DateTimeFormat(
-                    locale(),
-                    () => properties.timeZone ?? locale().timeZone,
-                    hourCycle,
-                ),
-        );
+        const format = createMemo(() => {
+            const timeZone = properties.timeZone ?? locale().timeZone;
+
+            return new DateTimeFormat(locale(), () => timeZone, hourCycle);
+        });
         const rest = omit(properties, "timeZone", "hourCycle");
 
         return (
