@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { createMemo, Errored, type JSX, Loading } from "@destack/view";
+import { createMemo, type JSX, Loading } from "@destack/view";
 
 /** The code language of diagrams, as in Mermaid fences. */
 export const DIAGRAM_LANGUAGE = "mermaid";
@@ -51,7 +51,12 @@ export function TextDiagram(properties: {
         const { code } = properties;
         const { renderAsync } = await import("pele/lazy");
 
-        return clean((await renderAsync(code, { responsive: true })).svg);
+        // draw the error of a diagram its person still writes
+        try {
+            return clean((await renderAsync(code, { responsive: true })).svg);
+        } catch (error) {
+            return <pre {...style.attrs(styles.error)}>{String(error)}</pre>;
+        }
     });
 
     return (
@@ -61,13 +66,9 @@ export function TextDiagram(properties: {
             contenteditable="false"
             {...style.attrs(styles.diagram)}
         >
-            <Errored
-                fallback={(error) => <pre {...style.attrs(styles.error)}>{String(error())}</pre>}
-            >
-                <Loading>
-                    <div>{drawn()}</div>
-                </Loading>
-            </Errored>
+            <Loading>
+                <div>{drawn()}</div>
+            </Loading>
         </div>
     );
 }
