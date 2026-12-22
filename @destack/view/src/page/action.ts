@@ -907,9 +907,7 @@ export class ActionRegistry {
 
         return {
             kind: "property",
-            label: localization.capitalize(
-                typeof label === "string" ? label : localization.render(label),
-            ),
+            label: localization.capitalize(localization.render(label)),
             index: call.object.properties.indexOf(field),
         };
     }
