@@ -5,6 +5,7 @@ import { AccountHandle, type HandleAvailability } from "../address/handle.ts";
 import { user } from "../object/user.ts";
 import { client } from "../object/client.ts";
 import { Recipient } from "../object/recipient.ts";
+import { contactControllers } from "./contact.ts";
 import { accept, invitations } from "./invitation.ts";
 import { AccountError } from "../error/error.ts";
 
@@ -14,6 +15,7 @@ const SUGGESTION_BATCH = 100;
 /** Implement users. */
 export function implementUser(): typeof user {
     return user.implement({
+        controllers: contactControllers,
         methods: {
             update,
             suggestHandle,
