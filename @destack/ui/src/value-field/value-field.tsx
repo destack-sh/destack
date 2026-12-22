@@ -51,6 +51,8 @@ import { ValueLineContext } from "./line.tsx";
 import { FoundInput } from "./found.tsx";
 import { ObjectValueInput } from "./object.tsx";
 import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
+import { LanguageInput } from "./language.tsx";
+import { TimeZoneInput } from "./zone.tsx";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../input-group/index.ts";
 
 /** The duration an empty input shows as its example: `1h 30m`. */
@@ -377,9 +379,9 @@ function KindInput(
                 <TextInput {...properties} />
             );
         case "language":
+            return <LanguageInput {...properties} />;
         case "zone":
-            // NOTE #Incomplete: a language and a time zone take typed text until they get pickers
-            return <TextInput {...properties} />;
+            return <TimeZoneInput {...properties} />;
         case "message":
             // NOTE #Incomplete: a message takes any JSON until messages get their own input
             return <SchemaValueInput {...properties} type={ValueType.any} />;
