@@ -56,6 +56,7 @@ destack notebook plans rename --name 'Plans 2027'
 ```
 
 `installation:noun` picks one installation's type when two share a name.
+A filter takes the words people read, such as `status:todo due:<friday assignee:@me`, and `--where` takes its JSON form too.
 
 | Form                                     | What it does                                  |
 | ---------------------------------------- | --------------------------------------------- |

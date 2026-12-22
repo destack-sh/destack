@@ -584,6 +584,15 @@ test("list and filter objects", async () => {
     const json = await line(terminal, ["work:cards", "--where", "title = Plans", "--json"]);
     const words = await line(terminal, ["cards", "title:Plans", "--fields", "id,title"]);
 
+    // list those created on a day, by a field's name as options write it
+    const recent = ["created-at:today", "created-at<today"].map((filter) =>
+        line(terminal, ["cards", filter, "--fields", "title", "--sort=title"]),
+    );
+    expect((await Promise.all(recent)).map(({ output, error }) => [output, error])).toEqual([
+        ["Drafts\nIdeas\nPlans\n", ""],
+        ["", ""],
+    ]);
+
     // expect the matching cards in order, each as stored
     expect([table.output, rows.output, json.output, words.output]).toEqual([
         [
@@ -913,6 +922,10 @@ test("read and write a card's property by its name", async () => {
     const list = ["archive:cards", "--fields", "title,Cost"];
     const filtered = await line(terminal, [...list, "--property", "Cost=30"]);
     const compared = await line(terminal, [...list, "--where", "Cost < 20"]);
+    const written = JSON.stringify({ properties: { Cost: { lt: 20 } } });
+    const json = await line(terminal, [...list, "--where", written]);
+    const others = await line(terminal, [...list, "--where", "cost != 12", "--sort", "number"]);
+    const word = await line(terminal, ["archive:cards", "cost:12", "--fields", "title,Cost"]);
     const all = await line(terminal, [...list, "--sort", "number"]);
     const refused = await line(terminal, [...add, "Bad", "--property", "Budget=1"]);
 
@@ -924,12 +937,18 @@ test("read and write a card's property by its name", async () => {
         filtered: filtered.output,
         all: all.output,
         compared: compared.output,
+        json: [json.output, json.error],
+        others: [others.output, others.error],
+        word: [word.output, word.error],
         refused: [refused.code, refused.error],
     }).toEqual({
         added: [0, ""],
         listed: [0, "Cost\n"],
         shown: ["Cost\t12"],
         compared: "Launch\t12\n",
+        json: ["Launch\t12\n", ""],
+        others: ["Plan\t-\nReview\t30\n", ""],
+        word: ["Launch\t12\n", ""],
         filtered: "Review\t30\n",
         all: "Plan\t-\nLaunch\t12\nReview\t30\n",
         refused: [2, "error  property 'Budget' is invalid: must be one of 'Cost'\n"],

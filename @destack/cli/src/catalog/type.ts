@@ -1124,7 +1124,13 @@ function objectCommand(noun: DiscoveryType): CommandBody {
         target: {
             name: "id",
             // leave filter words to the list
-            isValue: (word) => !Filter.isRestriction(word, new Set(Object.keys(noun.type.fields))),
+            isValue: (word) => {
+                // take a restriction of a property too, whose name only its space knows
+                const aliases = FlagSet.fields(noun.type, noun.relations).aliases(TERMINAL_SOURCE);
+                const isProperty = noun.type.has(customizable) && Filter.isCompact(word);
+
+                return !isProperty && !Filter.isRestriction(word, new Set(aliases.keys()));
+            },
             // offer the identifiers of the first page of objects
             complete: async (context) => {
                 const rows = await (await noun.client(context)).list(noun.type, { limit: ID_PAGE });

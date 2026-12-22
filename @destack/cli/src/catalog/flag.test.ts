@@ -126,7 +126,7 @@ test("build a list's query from flags, --where, --search, --sort and --fields", 
             AND: [
                 { due: { lt: Date.UTC(2026, 9, 9) } },
                 { SEARCH: "ship" },
-                { OR: [{ status: "open" }, { status: "done" }] },
+                { status: { in: ["open", "done"] } },
             ],
         },
         order: { due: "desc", title: "asc" },
@@ -142,7 +142,7 @@ test("read a list's filter words", async () => {
     ).toEqual({
         AND: [
             { status: { in: ["open", "done"] } },
-            { NOT: { priority: "low" } },
+            { priority: { OR: [{ ne: "low" }, { isNull: true }] } },
             { due: { isNull: true } },
         ],
     });
@@ -267,7 +267,7 @@ test("read properties by the names people gave them", async () => {
 
     expect([input, conditions]).toEqual([
         { title: "Launch", properties: { pCost: 12.5, pStage: "oSecond" } },
-        [{ OR: [{ "properties.pStage": "oFirst" }, { "properties.pStage": "oSecond" }] }],
+        [{ "properties.pStage": { in: ["oFirst", "oSecond"] } }],
     ]);
 });
 

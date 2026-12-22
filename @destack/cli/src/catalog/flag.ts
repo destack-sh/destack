@@ -1,4 +1,4 @@
-import { type JsonCondition, type OrderBy, Filter, TABLE } from "@destack/db";
+import { type JsonCondition, type OrderBy, TABLE } from "@destack/db";
 import {
     customizable,
     type Field,
@@ -402,10 +402,9 @@ export class ListOptions {
         const searched = CommandOption.string(this.options["search"], "search");
         const filters = [words, written ?? ""].filter((filter) => filter !== "");
         const flags = this.flags.reading(names);
-        const properties = filters.length === 0 ? {} : await flags.properties();
-        const options = FlagSet.options(this.type, this.relations, flags.context, properties);
+        const read = await Promise.all(filters.map((filter) => this.#where(filter, flags)));
         const conditions: JsonCondition[] = [
-            ...filters.map((filter) => Filter.parse(filter, options)),
+            ...read.flat(),
             ...(searched === undefined ? [] : [{ SEARCH: searched }]),
             ...(await flags.condition(this.options)),
         ];
@@ -414,6 +413,21 @@ export class ListOptions {
         const [only] = conditions;
 
         return conditions.length <= 1 ? only : { AND: conditions };
+    }
+
+    /** Read a filter, written or as a JSON object, with the properties people added. */
+    async #where(
+        filter: string,
+        { context, properties }: CommandFlagSet,
+    ): Promise<JsonCondition[]> {
+        // name a field in a refusal as the filter does
+        const fields = FlagSet.fields(this.type, this.relations);
+        const set = fields.adding(await properties(), context.localization);
+        const written = filter.trimStart().startsWith("{")
+            ? CommandOption.object(filter, "where")
+            : filter;
+
+        return await set.where(written, { ...context, option: ({ key }) => key.join(".") });
     }
 
     /** Read the order --sort gives, fields separated by commas, a minus first for descending. */

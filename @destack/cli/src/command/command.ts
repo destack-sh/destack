@@ -717,8 +717,15 @@ export const CommandOption = {
             return {};
         }
 
-        // parse a single JSON object
-        const text = await readOptionText(given, option, environment, terminal);
+        return CommandOption.object(
+            await readOptionText(given, option, environment, terminal),
+            option,
+        );
+    },
+
+    /** Parse an option's text as one JSON object. */
+    object(text: string, option: string): JsonObject {
+        // refuse text that is no JSON
         let parsed: unknown;
         try {
             parsed = JSON.parse(text);
