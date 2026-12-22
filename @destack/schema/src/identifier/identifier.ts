@@ -49,12 +49,15 @@ export function identifier<const Prefix extends string>(
     return brand<Prefix>(validator);
 }
 
+/** The validator matching an identifier of any valid prefix, built once. */
+const ANY_IDENTIFIER = z
+    .string()
+    .regex(new RegExp(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-${UUID_PATTERN}$`, "u"))
+    .brand<string>();
+
 /** Define an identifier of any entity kind: any lowercase prefix and a UUIDv7 or UUIDv8 suffix. */
 export function anyIdentifier(): z.core.$ZodBranded<z.ZodString, string> {
-    // match any valid prefix followed by a UUIDv7 or UUIDv8
-    const pattern = new RegExp(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-${UUID_PATTERN}$`, "u");
-
-    return z.string().regex(pattern).brand<string>();
+    return ANY_IDENTIFIER;
 }
 
 /** Create and read prefixed identifiers. */
