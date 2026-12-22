@@ -1,5 +1,8 @@
 import { expect, onTestFinished, test } from "@destack/test";
-import { Position } from "./position.ts";
+import { createSignal, flush } from "@destack/view";
+import { render } from "@destack/view/test";
+import { PositionAnchor } from "./anchor.tsx";
+import { type AnchorBox, Position } from "./position.ts";
 
 /** Give an element a fixed box in the viewport and a fixed size. */
 function layOut(
@@ -148,4 +151,34 @@ test("flip at the screen edge", () => {
         // away from the screen's corner
         ["8px", "8px", ""],
     ]);
+});
+
+test("keep the place of a box that goes while its overlay closes", () => {
+    // place beside a box, which goes, then comes back elsewhere
+    const [box, setBox] = createSignal<AnchorBox | undefined>({
+        x: 40,
+        y: 80,
+        width: 10,
+        height: 20,
+    });
+    const anchors: (HTMLElement | undefined)[] = [];
+    const { container } = render(() => (
+        <PositionAnchor anchor={box()} onAnchor={(element) => anchors.push(element)} />
+    ));
+    const standing = () => {
+        flush();
+        const stand = container.querySelector<HTMLElement>("[data-slot=position-anchor]");
+
+        return stand?.getAttribute("style");
+    };
+    const shown = standing();
+    setBox(undefined);
+    const closing = standing();
+    setBox({ x: 0, y: 0, width: 10, height: 20 });
+    const moved = standing();
+
+    // expect one anchor throughout, in the same place while closing
+    expect(shown).toBeDefined();
+    expect([closing === shown, moved === shown]).toEqual([true, false]);
+    expect(anchors.map((element) => element?.dataset["slot"])).toEqual(["position-anchor"]);
 });

@@ -9,9 +9,10 @@ export function PositionAnchor(properties: {
     /** Set the element the overlay is placed beside. */
     readonly onAnchor: (element: HTMLElement | undefined) => void;
 }): JSX.Element {
-    // follow the element, or the one that stands where the box is
+    // follow the element, or the one that stands where the box is, or last was while it closes
     const box = createMemo(
-        (): AnchorBox | undefined => (isElement(properties.anchor) ? undefined : properties.anchor),
+        (last?: AnchorBox): AnchorBox | undefined =>
+            isElement(properties.anchor) ? undefined : (properties.anchor ?? last),
         { equals: (one, other) => Position.isSameBox(one, other) },
     );
     const [stand, setStand] = createSignal<HTMLElement | undefined>(undefined, {
@@ -21,7 +22,7 @@ export function PositionAnchor(properties: {
         (): HTMLElement | undefined => {
             const { anchor } = properties;
 
-            return isElement(anchor) ? anchor : anchor === undefined ? undefined : stand();
+            return isElement(anchor) ? anchor : box() === undefined ? undefined : stand();
         },
         (element, before) => {
             if (element !== before) {
