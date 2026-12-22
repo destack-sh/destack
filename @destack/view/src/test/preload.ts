@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
 import { loadTransforms } from "@destack/build/local";
 import { BunEnvironment } from "@destack/environment/bun";
 import {
@@ -8,6 +9,7 @@ import {
 } from "@destack/package/bun";
 import { Resolver } from "@destack/package/resolver";
 import { Digest } from "@destack/schema";
+import { readFont } from "../build/font.ts";
 
 /** Minimal Vite/Rolldown plugin shape consumed by the DOM Bun preload. */
 interface TransformPlugin {
@@ -76,11 +78,28 @@ async function registerDomTransforms(): Promise<void> {
     const plugins: TransformPlugin[] = [];
     await collectPlugins(raw, root, isServer, plugins);
 
-    // ignore CSS imports in happy-dom and server unit tests
+    // ignore CSS imports and compile `?font` imports as fontPlugin does
     await environment.process.runtime.plugin({
-        name: "destack-dom-css",
+        name: "destack-dom-assets",
         setup(build) {
             build.onLoad({ filter: /\.css$/u }, () => ({ contents: "", loader: "js" }));
+            build.onResolve({ filter: /\?font$/u }, ({ path, importer }) => {
+                const specifier = path.slice(0, -"?font".length);
+                const resolved = specifier.startsWith(".")
+                    ? resolve(dirname(importer), specifier)
+                    : createRequire(importer).resolve(specifier);
+
+                return { path: resolved, namespace: "destack-font" };
+            });
+            build.onLoad({ filter: /.*/u, namespace: "destack-font" }, async ({ path }) => {
+                const bytes = await environment.files.readFile(path);
+                const font = await readFont(bytes);
+
+                return {
+                    contents: `export default { ...${JSON.stringify(font)}, url: ${JSON.stringify(`/@fs${path}`)} };\n`,
+                    loader: "js",
+                };
+            });
         },
     });
 
