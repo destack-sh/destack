@@ -64,7 +64,7 @@ import {
 import type { JsonValue } from "@destack/schema";
 import { isCalendarType, ValueCalendar, ValueField, ValueInput } from "../value-field/index.ts";
 
-/** Render a search and the actions on what the menu opened on: open, set, the rest, and remove. */
+/** Render a search and the actions on what the menu opened on, by group. */
 export function MenuActionList(): JSX.Element {
     // list those running as the menu opens, then as the rows of the objects it is on allow
     const actions = useActions();
@@ -135,12 +135,13 @@ export function MenuEntryList(properties: {
             : { shown: main, folded: entries.filter((entry) => !isMain(entry)) };
     });
 
-    // group them, each group in the order its actions were declared
+    // group them in the order they are listed, the properties as their type lists them
     const groups = createMemo(() => {
         const byGroup = Map.groupBy(listed().shown, (entry) => groupOf(entry));
+        const byPlace = byGroup.get("property")?.toSorted(comparePlace);
 
         return MENU_GROUPS.flatMap((name) => {
-            const entries = byGroup.get(name);
+            const entries = name === "property" ? byPlace : byGroup.get(name);
 
             return entries === undefined ? [] : [{ name, entries }];
         });
@@ -249,8 +250,8 @@ function select(
     }
 }
 
-/** The groups of a menu's entries in its order: open and star, set, the rest, and remove. */
-const MENU_GROUPS = ["open", "set", "rest", "remove"] as const;
+/** The groups of a menu's entries in order: open, properties, the app's, the engine's, remove. */
+const MENU_GROUPS = ["open", "property", "app", "engine", "remove"] as const;
 
 /** A group of a menu's entries. */
 type MenuGroup = (typeof MENU_GROUPS)[number];
@@ -262,13 +263,22 @@ const OPENING: ReadonlySet<string> = new Set(
 
 /** Report whether a long menu lists an entry itself: with keys, or outside the rest. */
 function isMain(entry: MenuEntry): boolean {
-    return entry.shortcut !== null || groupOf(entry) !== "rest";
+    return entry.shortcut !== null || groupOf(entry) !== "engine";
+}
+
+/** Read the place of the property an entry sets, the first for any other entry. */
+function placeOf({ origin }: MenuEntry): number {
+    return origin.kind === "property" ? origin.index : 0;
+}
+
+/** Compare two entries by the place of the properties they set. */
+function comparePlace(one: MenuEntry, other: MenuEntry): number {
+    return placeOf(one) - placeOf(other);
 }
 
 /** Read the group of an entry in a menu. */
 function groupOf(entry: MenuEntry): MenuGroup {
     // open and star first
-    const { kind } = entry.state;
     if (OPENING.has(DeclarationReference.key(entry.action))) {
         return "open";
     }
@@ -276,13 +286,9 @@ function groupOf(entry: MenuEntry): MenuGroup {
     else if (entry.isRemoval) {
         return "remove";
     }
-    // put what sets a property a person picks or enters before the rest
-    else if (kind === "pick" || kind === "enter") {
-        return "set";
-    }
-    // the rest
+    // sort the others by where they come from
     else {
-        return "rest";
+        return entry.origin.kind;
     }
 }
 
@@ -556,6 +562,14 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
     const copy = useCommandCopy();
     const run = () => select(actions, copy, properties.source, properties.entry, undefined);
 
+    // name a property alone, as the inspector does, but the whole action to a search
+    const menu = useMenu();
+    const title = () => {
+        const { origin, title: action } = properties.entry;
+
+        return origin.kind === "property" && !menu.isSearching() ? origin.label : action;
+    };
+
     // read the state of a checkbox, and whether a submenu asks for the input
     const check = () => {
         const current = properties.entry.state;
@@ -580,14 +594,14 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
                             onSelect={run}
                         >
                             <MenuEntryIcon icon={properties.entry.icon} />
-                            {properties.entry.title}
+                            {title()}
                             <MenuEntryKeys keys={properties.entry.shortcut} />
                         </MenuItem>
                     }
                 >
                     <MenuCheckboxItem checked={check()?.isOn === true} onCheckedChange={run}>
                         <MenuEntryIcon icon={properties.entry.icon} />
-                        {properties.entry.title}
+                        {title()}
                         <MenuEntryKeys keys={properties.entry.shortcut} />
                     </MenuCheckboxItem>
                 </Show>
@@ -598,7 +612,7 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
                 <Menu>
                     <MenuSubTrigger>
                         <MenuEntryIcon icon={properties.entry.icon} />
-                        {properties.entry.title}
+                        {title()}
                         <Show when={properties.entry.shortcut}>
                             {(pressed) => <MenuShortcut keys={pressed()} />}
                         </Show>

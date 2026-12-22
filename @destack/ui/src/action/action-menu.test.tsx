@@ -256,19 +256,29 @@ function entry(name: string, fields: Partial<MenuEntry> = {}): MenuEntry {
         shortcut: null,
         isDestructive: false,
         isRemoval: false,
+        origin: { kind: "engine" },
         state: { kind: "run" },
         ...fields,
     };
 }
 
 test("fold actions without keys", async () => {
-    // list a keyed, a removal and twenty plain actions, then search the plain ones
+    // list a keyed, a removal, two properties, an app's and twenty plain actions, then search one
     stubPopovers();
     const { container } = render(() => {
         const plain = Array.from({ length: 20 }, (_, index) => entry(`plain${String(index)}`));
         const entries = [
             entry("copy", { shortcut: "mod+l" }),
+            entry("setPriority", {
+                title: "Change priority",
+                origin: { kind: "property", label: "priority", index: 1 },
+            }),
             ...plain,
+            entry("setStatus", {
+                title: "Change status",
+                origin: { kind: "property", label: "status", index: 0 },
+            }),
+            entry("markDuplicate", { title: "Mark as duplicate", origin: { kind: "app" } }),
             entry("archive", { isRemoval: true }),
         ];
         const source: MenuSource = {
@@ -296,16 +306,22 @@ test("fold actions without keys", async () => {
             titleOf(each),
         );
     const folded = shown();
-    const input = container.querySelector("input");
-    if (input !== null) {
-        input.value = "plain19";
-        input.dispatchEvent(new InputEvent("input", { bubbles: true }));
-    }
-    flush();
+    const search = (text: string) => {
+        const input = container.querySelector("input");
+        if (input !== null) {
+            input.value = text;
+            input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        }
+        flush();
 
-    expect({ folded, found: shown() }).toEqual({
-        folded: ["copy", "More", "archive"],
-        found: ["plain19"],
+        return shown();
+    };
+
+    // expect the properties by their labels in their type's order, and whole titles to a search
+    expect({ folded, plain: search("plain19"), property: search("status") }).toEqual({
+        folded: ["status", "priority", "Mark as duplicate", "copy", "More", "archive"],
+        plain: ["plain19"],
+        property: ["Change status"],
     });
 });
 
