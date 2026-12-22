@@ -663,29 +663,47 @@ export class Project {
                     Math.floor(this.environment.process.availableParallelism() / 2),
                 ),
             );
-            // allocate shards proportional to file count while running targets concurrently
-            const totalFiles = direct.bun.reduce((sum, each) => sum + each.files.length, 0);
-            const codes = await Promise.all(
-                direct.bun.map((target) => {
-                    const share = Math.max(
-                        1,
-                        Math.round((target.files.length / Math.max(1, totalFiles)) * workers),
-                    );
+            // run setup-free targets concurrently; serialize targets with in-process setups (shared inject.setup)
+            const withoutSetups = direct.bun.filter((target) => target.setups.length === 0);
+            const withSetups = direct.bun.filter((target) => target.setups.length > 0);
+            if (withoutSetups.length > 0) {
+                const totalFiles = withoutSetups.reduce((sum, each) => sum + each.files.length, 0);
+                const codes = await Promise.all(
+                    withoutSetups.map((target) => {
+                        const share = Math.max(
+                            1,
+                            Math.round((target.files.length / Math.max(1, totalFiles)) * workers),
+                        );
 
-                    return this.#bunTarget(
-                        this.environment.process.executable,
-                        preload,
-                        testPreload,
-                        options,
-                        target,
-                        share,
-                        hasView,
-                    );
-                }),
-            );
-            const failed = codes.find((code) => code !== 0);
-            if (failed !== undefined) {
-                return failed;
+                        return this.#bunTarget(
+                            this.environment.process.executable,
+                            preload,
+                            testPreload,
+                            options,
+                            target,
+                            share,
+                            hasView,
+                        );
+                    }),
+                );
+                const failed = codes.find((code) => code !== 0);
+                if (failed !== undefined) {
+                    return failed;
+                }
+            }
+            for (const target of withSetups) {
+                const code = await this.#bunTarget(
+                    this.environment.process.executable,
+                    preload,
+                    testPreload,
+                    options,
+                    target,
+                    workers,
+                    hasView,
+                );
+                if (code !== 0) {
+                    return code;
+                }
             }
         }
 
