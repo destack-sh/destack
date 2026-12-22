@@ -1529,7 +1529,7 @@ async function findOf(
         const found = await listed.open(context);
         const { remote: located, id } = await found.locate(key, context);
 
-        return found.type.reference(scopeOf(located), id);
+        return found.type.reference(found.type.scopeOf(id, scopeOf(located)), id);
     } else if (only !== undefined && others.length === 0) {
         return { ...only, scope: scopeOf(remote), id: word };
     }

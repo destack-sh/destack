@@ -1,4 +1,5 @@
-import { Invitation } from "@destack/access";
+import { Invitation, principal, Role } from "@destack/access";
+import { Scope } from "@destack/sync";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { TestCli } from "../test/cli.ts";
@@ -117,6 +118,25 @@ test("share a space", async () => {
             "",
         ],
         switch: [1, `Switched  to space '${terminal.address("desk")}'\n`, ""],
+    });
+});
+
+test("invite to the space in use", async () => {
+    // give a predefined role on the space the command line acts in
+    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
+    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    await terminal.space("desk");
+    const words = ["space", "desk", "invite", OTHER_EMAIL, "--role", "viewer", "--json"];
+    const invite = await terminal.run(words);
+    expect([invite.code, invite.error]).toEqual([0, ""]);
+
+    // offer the role to the person by their email
+    const { relationship } = Invitation.schema.parse(JSON.parse(invite.output));
+    expect(relationship).toEqual({
+        object: relationship.object,
+        subject: principal.contact.reference(Scope.universe.id, `email:${OTHER_EMAIL}`),
+        role: Role.VIEWER.id,
+        expiresAt: null,
     });
 });
 
