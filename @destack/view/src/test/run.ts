@@ -62,7 +62,7 @@ export async function runBrowserScenarios(
     // connect to Chromium and read the compiled scenario plans from the scenario page
     const { clock } = testHost();
     const started = clock.now();
-    const plans = await readCompiledPlans(options.origin, options.endpoint);
+    const plans = (await readCompiledPlans(options.origin, options.endpoint)).filter(isCheckedPlan);
     const pattern = options.grep === undefined ? undefined : new RegExp(options.grep, "u");
     const selected =
         pattern === undefined ? plans : plans.filter((plan) => pattern.test(plan.name));
@@ -92,6 +92,23 @@ export async function runBrowserScenarios(
         durationMs: Math.round(clock.now() - started),
         results,
     };
+}
+
+/** Report whether a compiled scenario has checks or expected refusals (skipping pure examples). */
+function isCheckedPlan(plan: CompiledScenarioPlan): boolean {
+    if (plan.then.length > 0) {
+        return true;
+    }
+
+    return plan.when.some((entry) => {
+        if (typeof entry !== "object" || entry === null) {
+            return false;
+        }
+        const thenSteps: unknown = Reflect.get(entry, "then");
+        const refuses: unknown = Reflect.get(entry, "refuses");
+
+        return (Array.isArray(thenSteps) && thenSteps.length > 0) || refuses !== undefined;
+    });
 }
 
 /** Load the scenario page once on a pooled tab to read its compiled scenario definitions. */
