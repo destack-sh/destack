@@ -286,6 +286,69 @@ function groupOf(entry: MenuEntry): MenuGroup {
     }
 }
 
+/** The most properties a bar sets itself, as many as fit a phone's width beside the rest. */
+const BAR_SETTERS = 3;
+
+/** Pick the actions a bar lists itself: main properties to choose, one more, then removals. */
+export function mainActions(
+    entries: readonly MenuEntry[],
+    listed: readonly Action[],
+): readonly Action[] {
+    // take those acting on several objects, in the order of the menu
+    const byKey = new Map(
+        listed
+            .filter(({ inputs }) => inputs.some(({ objects }) => objects?.source === "selected"))
+            .map((action) => [DeclarationReference.key(action.reference), action]),
+    );
+    const bulk = entries.flatMap((entry) => {
+        const action = byKey.get(DeclarationReference.key(entry.action));
+
+        return action === undefined ? [] : [{ entry, action }];
+    });
+    const picks = bulk
+        .filter(({ entry }) => !entry.isRemoval && entry.state.kind === "pick")
+        .map(({ action }) => action);
+
+    // choose the first main properties in the order of the type, and one other thing, such as a tag
+    const setters = picks
+        .flatMap((action) => {
+            const place = propertyOf(action);
+
+            return place === undefined ? [] : [{ action, place }];
+        })
+        .toSorted((one, other) => one.place - other.place)
+        .map(({ action }) => action);
+    const others = picks.filter(
+        (action) => action.call?.object.setters().includes(action) !== true,
+    );
+
+    // remove the objects themselves, deleting last
+    const removals = bulk
+        .filter(({ entry, action }) => entry.isRemoval && action.call?.target !== undefined)
+        .map(({ action }) => action)
+        .toSorted((one, other) => Number(isDeletion(one)) - Number(isDeletion(other)));
+
+    return [...setters.slice(0, BAR_SETTERS), ...others.slice(0, 1), ...removals];
+}
+
+/** Report whether an action deletes objects. */
+function isDeletion({ call }: Action): boolean {
+    return call?.object.method(call.method).kind === "delete";
+}
+
+/** Find the place of the main property an action sets, absent for none and for personal data. */
+function propertyOf(action: Action): number | undefined {
+    const type = action.call?.object;
+    const place = type?.properties.findIndex(
+        (name) =>
+            type.isSettable(name) &&
+            type.setter(name) === action &&
+            type.fields[name]?.isPersonal !== true,
+    );
+
+    return place === -1 ? undefined : place;
+}
+
 /** Render the button whose menu lists every action on what it sits in, such as a page's object. */
 export function ActionMenuButton(properties: ButtonProperties): JSX.Element {
     const locale = useLocale();

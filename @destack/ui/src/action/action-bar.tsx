@@ -1,16 +1,33 @@
 import { t } from "@destack/locale";
+import type { Action } from "@destack/object";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
 import { text } from "@destack/theme/text";
 import { motion, space, weight } from "@destack/theme/tokens.stylex";
-import { createContext, type JSX, omit, Show, useContext, useLocale } from "@destack/view";
+import {
+    createContext,
+    createEffect,
+    createMemo,
+    createSignal,
+    For,
+    type JSX,
+    omit,
+    onSettled,
+    PageMenu,
+    Show,
+    untrack,
+    useActions,
+    useContext,
+    useLocale,
+} from "@destack/view";
 import { clearSelection } from "./action.ts";
 import { type ItemPlace, placeItems } from "./place.ts";
 import { Autocomplete } from "../autocomplete/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { Icon } from "../icon/index.ts";
-import { MenuActionList } from "./action-menu.tsx";
+import { ActionButton } from "./action-button.tsx";
+import { mainActions, MenuActionList } from "./action-menu.tsx";
 import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of an action bar and its parts. */
@@ -46,6 +63,9 @@ const styles = style.create({
         fontVariantNumeric: "tabular-nums",
         whiteSpace: "nowrap",
     },
+    actions: {
+        display: "flex",
+    },
     clear: {
         flexShrink: 0,
     },
@@ -55,6 +75,8 @@ const styles = style.create({
 interface ActionBarState {
     /** Read how many items are selected. */
     readonly count: () => number;
+    /** Read the selected items. */
+    readonly items: () => readonly string[];
     /** Read what clears the selection, absent where nothing does. */
     readonly clear: () => (() => void) | undefined;
 }
@@ -94,7 +116,11 @@ export function ActionBar(properties: ActionBarProperties): JSX.Element {
 
     return (
         <ActionBarContext
-            value={{ count: () => properties.items.length, clear: () => properties.onClear }}
+            value={{
+                count: () => properties.items.length,
+                items: () => properties.items,
+                clear: () => properties.onClear,
+            }}
         >
             <Show when={properties.items.length > 0}>
                 {renderElement(
@@ -123,6 +149,7 @@ export function ActionBar(properties: ActionBarProperties): JSX.Element {
                             return contentOr(properties, () => (
                                 <>
                                     <ActionBarCount />
+                                    <ActionBarActions />
                                     <ActionBarMenu />
                                     <ActionBarClear />
                                 </>
@@ -150,6 +177,53 @@ export function ActionBarCount(properties: ActionBarElementProperties): JSX.Elem
     });
 }
 
+/** Render the main actions on the selected items: what sets them, then what removes them. */
+export function ActionBarActions(): JSX.Element {
+    // read the actions on the selected items, again as the selection changes
+    const actions = useActions();
+    const { items } = useActionBar();
+    const [element, setElement] = createSignal<Element | null>(null, { ownedWrite: true });
+    const [listed, setListed] = createSignal<readonly Action[]>([], { ownedWrite: true });
+    let start: HTMLElement | undefined;
+    onSettled(() => {
+        // look for the bar once it is in the page
+        setElement(start ?? null);
+    });
+    createEffect(
+        () => ({ bar: element(), items: items() }),
+        ({ bar }) => {
+            // keep the last selection's answer alone
+            let isLast = true;
+            if (bar !== null) {
+                void untrack(() => actions.on(bar)).then(
+                    (found) => isLast && setListed(found),
+                    reportError,
+                );
+            }
+
+            return () => {
+                isLast = false;
+            };
+        },
+    );
+
+    // pick the main ones
+    const source = new PageMenu(actions, element, listed);
+    const main = createMemo(() => mainActions(source.entries(), listed()));
+
+    return (
+        <span
+            ref={(own) => (start = own)}
+            data-slot="action-bar-actions"
+            {...style.attrs(styles.actions)}
+        >
+            <For each={main()}>
+                {(action) => <ActionButton action={action} variant="ghost" size="sm" isIconOnly />}
+            </For>
+        </span>
+    );
+}
+
 /** Render the button whose menu lists every action on the selected items. */
 export function ActionBarMenu(properties: ButtonProperties): JSX.Element {
     const locale = useLocale();
@@ -161,14 +235,18 @@ export function ActionBarMenu(properties: ButtonProperties): JSX.Element {
                     render={(attributes) => (
                         <Button
                             {...attributes}
+                            isIconOnly
                             size="sm"
                             variant="ghost"
+                            aria-label={locale().render(t.context("label")`More actions`)}
                             data-slot="action-bar-menu"
                             {...properties}
                         />
                     )}
                 >
-                    {contentOr(properties, () => locale().render(t.context("title")`Actions`))}
+                    {contentOr(properties, () => (
+                        <Icon icon="ellipsis" />
+                    ))}
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="top">
                     <MenuActionList />

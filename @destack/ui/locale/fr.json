@@ -6873,7 +6873,7 @@
         "3soo5h4y214wt": {
             "source": "More actions",
             "context": "label",
-            "locations": ["src/action/action-menu.tsx"],
+            "locations": ["src/action/action-bar.tsx", "src/action/action-menu.tsx"],
             "translation": "Plus d’actions"
         },
         "3ssnk9lw8it9j": {

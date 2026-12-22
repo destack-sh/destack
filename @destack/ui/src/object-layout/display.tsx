@@ -39,7 +39,13 @@ import {
     useObjects,
     useSelection,
 } from "@destack/view";
-import { ActionBar, ActionBarClear, ActionBarCount, ActionBarMenu } from "../action/index.ts";
+import {
+    ActionBar,
+    ActionBarActions,
+    ActionBarClear,
+    ActionBarCount,
+    ActionBarMenu,
+} from "../action/index.ts";
 import * as board from "../board/index.ts";
 import {
     CalendarEvent,
@@ -487,6 +493,7 @@ export function ObjectLayoutActionBar(properties: ObjectLayoutActionBarPropertie
                 fallback={
                     <>
                         <ActionBarCount />
+                        <ActionBarActions />
                         <ActionBarMenu />
                         <ActionBarClear />
                     </>

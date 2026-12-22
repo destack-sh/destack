@@ -1,7 +1,17 @@
 import { t } from "@destack/locale";
-import { defineAction, field } from "@destack/object";
+import { principal, through } from "@destack/access";
+import {
+    type Action,
+    archivable,
+    defineAction,
+    defineObject,
+    field,
+    presentable,
+    trashable,
+} from "@destack/object";
 import { expect, test } from "@destack/test";
 import { DeclarationName } from "@destack/package";
+import { schema } from "@destack/schema";
 import { ActionRegistry, flush, type MenuEntry, type MenuSource, onCleanup } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import {
@@ -15,8 +25,40 @@ import {
     ActionMenu,
     MenuEntryList,
 } from "./index.ts";
+import { mainActions } from "./action-menu.tsx";
 import { Autocomplete } from "../autocomplete/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
+
+/** A chore with more properties than a bar has room for, which people archive and delete. */
+const chore = defineObject(
+    {
+        name: "chore",
+        plural: "chores",
+        icon: "circle",
+        title: t`chores`,
+        scope: [principal.space],
+        fields: {
+            title: field.string(schema.string().max(100)).labeled(t`title`),
+            room: field.enum(["kitchen", "garden"]).labeled(t`room`),
+            size: field.enum(["small", "large"]).labeled(t`size`),
+            effort: field.enum(["low", "high"]).labeled(t`effort`),
+            mood: field
+                .enum(["good", "bad"])
+                .personal()
+                .labeled(t`mood`),
+            status: field.enum(["open", "done"]).labeled(t`status`),
+        },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "write") },
+        },
+        traits: [
+            presentable({ properties: ["status", "mood", "effort", "size", "room"] }),
+            archivable({ by: "write" }),
+            trashable({ within: { days: 30 }, by: "write" }),
+        ],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
 
 /** Set the color of notes. */
 const paint = defineAction({
@@ -265,4 +307,38 @@ test("fold actions without keys", async () => {
         folded: ["copy", "More", "archive"],
         found: ["plain19"],
     });
+});
+
+test("list a bar's main properties, then archive and delete", () => {
+    // list the actions as a menu does, in another order and with one on a single note
+    const actions: readonly Action[] = [
+        chore.action("delete"),
+        chore.action("archive"),
+        ...["room", "size", "effort", "mood", "status", "title"].map((name) => chore.setter(name)),
+        openItem,
+    ];
+    const entries = actions.map((action): MenuEntry => {
+        const picked = action.inputs.find((input) => input !== action.target);
+
+        return {
+            action: action.reference,
+            title: action.name,
+            icon: null,
+            shortcut: null,
+            isDestructive: false,
+            isRemoval: action.isRemoval,
+            state:
+                picked === undefined
+                    ? { kind: "run" }
+                    : { kind: "pick", input: picked.describe(), isRepeated: false },
+        };
+    });
+
+    expect(mainActions(entries, actions).map(({ name }) => name)).toEqual([
+        "chore.setStatus",
+        "chore.setEffort",
+        "chore.setSize",
+        "chore.archive",
+        "chore.delete",
+    ]);
 });
