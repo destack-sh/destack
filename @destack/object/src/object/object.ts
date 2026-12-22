@@ -2010,6 +2010,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return Object.values(this.fields).some((field) => (field.machine?.final ?? []).length > 0);
     }
 
+    /** Check whether any field of an object is in a final state, such as a done task's status. */
+    isFinished(row: JsonObject): boolean {
+        return Object.entries(this.fields).some(([name, field]) =>
+            (field.machine?.final ?? []).some((state) => state === row[name]),
+        );
+    }
+
     /** List the conditions leaving out objects in a final state, but those finished in a window. */
     unfinished(window: Duration | undefined): JsonCondition[] {
         return Object.entries(this.fields).flatMap(([name, field]): JsonCondition[] => {

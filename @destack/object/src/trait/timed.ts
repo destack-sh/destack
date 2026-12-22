@@ -1,4 +1,4 @@
-import { t } from "@destack/locale";
+import { type Localization, t } from "@destack/locale";
 import { ObjectReference } from "@destack/sync";
 import {
     Instant,
@@ -436,6 +436,42 @@ export class Timed {
                 return { date, start, end: Math.max(start, end), isWholeDay };
             })
             .filter((each) => meets(each, window));
+    }
+
+    /** Write when an object takes place on one of its dates, absent when it does not. */
+    text(
+        row: JsonObject,
+        date: PlainDate,
+        locale: Localization,
+        moment: Moment,
+    ): string | undefined {
+        // find the time that starts on the date in the object's own time zone
+        const zone = this.zone(row, moment.timeZone);
+        const next = PlainDate.add(date, { days: 1 });
+        const window = {
+            start: TimeZone.instant(zone, date, "00:00"),
+            end: TimeZone.instant(zone, next, "00:00"),
+        };
+        const found = this.occurrences(row, window, moment).find((each) => each.date === date);
+        const day = { weekday: "short", day: "numeric", month: "short" } as const;
+        if (found === undefined) {
+            return undefined;
+        }
+
+        // write whole days as dates, the last one the day before the end
+        if (found.isWholeDay) {
+            const last = PlainDate.add(TimeZone.date(zone, found.end), { days: -1 });
+
+            return locale.plainDateRange(date, last, day);
+        }
+        // write a time with its day
+        else {
+            const time = { ...day, hour: "numeric", minute: "2-digit" } as const;
+
+            return found.end === found.start
+                ? locale.date(found.start, time)
+                : locale.dateRange(found.start, found.end, time);
+        }
     }
 
     /** Read when an object repeats, absent for one that happens once. */

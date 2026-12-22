@@ -1,8 +1,8 @@
 import { refuseInput } from "../error/error.ts";
 import { Timed, timed } from "./timed.ts";
 import { principal, Role, through } from "@destack/access";
-import { argument, plural, t } from "@destack/locale";
-import { present, Repeat, TimeZone } from "@destack/schema";
+import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
+import { PlainDate, present, Repeat, TimeZone } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Scope } from "@destack/sync";
 import { users } from "../../tests/fixture/user.ts";
@@ -642,4 +642,43 @@ test("refuse times of a field that holds none", () => {
                 traits: [timed({ start: "title", duration: "length" })],
             }).timed,
     ).toThrow(new TypeError("note is timed by 'title', which is no time or date field"));
+});
+
+test.for([
+    {
+        title: "a time in the reader's time zone",
+        when: {
+            kind: "timed" as const,
+            startsAt: Date.parse("2026-10-23T10:00+02:00"),
+            endsAt: Date.parse("2026-10-23T10:30+02:00"),
+            zone: "Europe/Zurich",
+        },
+        date: "2026-10-23",
+        text: "Fri, Oct 23, 8:00 – 8:30 AM",
+    },
+    {
+        title: "one whole day",
+        when: trip("2026-10-26", "2026-10-26"),
+        date: "2026-10-26",
+        text: "Mon, Oct 26",
+    },
+    {
+        title: "several whole days",
+        when: trip("2026-10-26", "2026-10-28"),
+        date: "2026-10-26",
+        text: "Mon, Oct 26 – Wed, Oct 28",
+    },
+    {
+        title: "nothing on another date",
+        when: trip("2026-10-26", "2026-10-26"),
+        date: "2026-10-27",
+        text: undefined,
+    },
+])("write $title", ({ when, date, text }) => {
+    const times = present(meeting.timed, "the meeting times");
+    const locale = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC", bidiIsolation: "none" });
+    const written = times.text({ when, repeat: null }, PlainDate.parse(date), locale, MOMENT);
+
+    // compare with plain spaces, as Intl writes narrow ones
+    expect(written?.replaceAll(/\s/gu, " ")).toEqual(text);
 });
