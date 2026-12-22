@@ -1529,6 +1529,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.table[TABLE].predefined;
     }
 
+    /** Read the scope of an object by its identifier: a predefined row's own, else the one given. */
+    scopeOf(id: string, scope: string): string {
+        const row = this.predefined.find((each) => each["id"] === id);
+
+        return row === undefined ? scope : schema.string().parse(row["scope"]);
+    }
+
     /** Build the refusal of a change in a phase, with the method that exits it. */
     refusal(id: string, phase: ObjectPhase): FamilyFailure<ObjectReason> {
         // find this type's method that exits the phase
