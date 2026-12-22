@@ -28,7 +28,7 @@ export class ReloadStream {
     /** The page's environment. */
     readonly #environment: Pick<
         Environment<BrowserCapability>,
-        "network" | "navigation" | "clock" | "telemetry"
+        "network" | "navigation" | "clock" | "telemetry" | "locks"
     >;
 
     /** Address the stream at an origin's reload path for the page's build. */
@@ -37,7 +37,7 @@ export class ReloadStream {
         build: string,
         environment: Pick<
             Environment<BrowserCapability>,
-            "network" | "navigation" | "clock" | "telemetry"
+            "network" | "navigation" | "clock" | "telemetry" | "locks"
         >,
     ) {
         // add the page's build to the path
@@ -46,8 +46,24 @@ export class ReloadStream {
         this.#environment = environment;
     }
 
-    /** Follow the stream until a change or a stop, reopening it when lost. */
+    /** Follow the build until a change or a stop, with one stream among the browser's tabs. */
     async follow(signal: AbortSignal): Promise<ReloadEnd> {
+        // wait while another tab reads the stream: browsers open six HTTP/1.1 connections per origin
+        const { locks } = this.#environment;
+
+        return await locks
+            .request(this.url, { signal }, async () => await this.#read(signal))
+            .catch((error: unknown) => {
+                // stop waiting once the page stops
+                if (signal.aborted) {
+                    return "stop";
+                }
+                throw error;
+            });
+    }
+
+    /** Read the stream until a change or a stop, reopening it when lost. */
+    async #read(signal: AbortSignal): Promise<ReloadEnd> {
         const { network, navigation, clock, telemetry } = this.#environment;
         while (!signal.aborted) {
             // open the stream
@@ -121,14 +137,14 @@ export class PageBuilds {
     /** The page's environment. */
     readonly #environment: Pick<
         Environment<BrowserCapability>,
-        "network" | "navigation" | "clock" | "telemetry"
+        "network" | "navigation" | "clock" | "telemetry" | "locks"
     >;
 
     /** Start with every build on the page current. */
     constructor(
         environment: Pick<
             Environment<BrowserCapability>,
-            "network" | "navigation" | "clock" | "telemetry"
+            "network" | "navigation" | "clock" | "telemetry" | "locks"
         >,
     ) {
         // start every build current
@@ -147,7 +163,7 @@ export class PageBuilds {
         }
         this.#builds.add(key);
 
-        // NOTE #Robustness: each build holds one stream, a connection apiece on HTTP/1.1
+        // mark or reload the page once its build changes
         new ReloadStream(path, build, this.#environment)
             .follow(signal)
             .then((ending) => {
