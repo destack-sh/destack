@@ -297,7 +297,7 @@ test("share page trees", async () => {
     const manage = `write page ${onboarding.id} / manage page ${onboarding.id}`;
     const managed = `${manage} / manage-direct page ${onboarding.id}`;
     const inherited = `${manage} / parent page ${handbook.id} / manage-direct page ${handbook.id}`;
-    const link = `commenter page ${handbook.id}`;
+    const link = `Commenter page ${handbook.id}`;
     expect([why.isAllowed, nodeLines(why.tree), why.paths.map(pathLine)]).toEqual([
         false,
         [
@@ -310,26 +310,26 @@ test("share page trees", async () => {
         ],
         [
             `${direct} / owner page ${onboarding.id}`,
-            `${direct} / editor page ${handbook.id}`,
-            `${direct} / owner space ${spaceId}`,
+            `${direct} / Editor page ${handbook.id}`,
+            `${direct} / Owner space ${spaceId}`,
             `${direct} / owner universe universe`,
             `${parent} / owner page ${handbook.id}`,
-            `${parent} / editor page ${handbook.id}`,
-            `${parent} / owner space ${spaceId}`,
+            `${parent} / Editor page ${handbook.id}`,
+            `${parent} / Owner space ${spaceId}`,
             `${parent} / owner universe universe`,
             `${managed} / owner page ${onboarding.id}`,
-            `${managed} / editor page ${handbook.id}`,
-            `${managed} / owner space ${spaceId}`,
+            `${managed} / Editor page ${handbook.id}`,
+            `${managed} / Owner space ${spaceId}`,
             `${managed} / owner universe universe`,
             `${inherited} / owner page ${handbook.id}`,
-            `${inherited} / editor page ${handbook.id}`,
-            `${inherited} / owner space ${spaceId}`,
+            `${inherited} / Editor page ${handbook.id}`,
+            `${inherited} / Owner space ${spaceId}`,
             `${inherited} / owner universe universe`,
-            `${manage} / editor page ${handbook.id}`,
-            `${manage} / owner space ${spaceId}`,
+            `${manage} / Editor page ${handbook.id}`,
+            `${manage} / Owner space ${spaceId}`,
             `${manage} / owner universe universe`,
-            `write page ${onboarding.id} / editor page ${handbook.id}`,
-            `write page ${onboarding.id} / owner space ${spaceId}`,
+            `write page ${onboarding.id} / Editor page ${handbook.id}`,
+            `write page ${onboarding.id} / Owner space ${spaceId}`,
             `write page ${onboarding.id} / owner universe universe`,
         ],
     ]);

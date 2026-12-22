@@ -1,6 +1,14 @@
 import { t } from "@destack/locale";
 import { definePackage } from "./declare/package.ts";
-import { grant, grantRequest, invitation, proof, relationship, role } from "./access/index.ts";
+import {
+    grant,
+    grantRequest,
+    invitation,
+    proof,
+    relationship,
+    role,
+    rolePermission,
+} from "./access/index.ts";
 import { call } from "./audit/call.ts";
 import { branch, branchChange, branchEntry } from "./branch/object.ts";
 import { approval } from "./approval/index.ts";
@@ -36,6 +44,7 @@ export default definePackage({
     objects: [
         call,
         role,
+        rolePermission,
         relationship,
         invitation,
         grant,

@@ -228,7 +228,7 @@ export class ChannelReplica<
         id: string,
         permission: PermissionOf<Object>,
     ): Subscription<boolean> {
-        return this.#remote.check(object.reference(this.$scope, id), permission);
+        return this.$source.check(object, object.reference(this.$scope, id), permission);
     }
 
     /** Describe what the store serving a scope serves. */

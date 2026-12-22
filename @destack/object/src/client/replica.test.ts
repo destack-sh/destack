@@ -2505,9 +2505,9 @@ test("show relationships to readers only", async () => {
             .toSorted();
     expect([await listed(users.alice), await listed(users.bob), await listed(users.carol)]).toEqual(
         [
-            ["editor:bob", "viewer:carol"],
-            ["editor:bob", "viewer:carol"],
-            ["editor:bob", "viewer:carol"],
+            ["Editor:bob", "Viewer:carol"],
+            ["Editor:bob", "Viewer:carol"],
+            ["Editor:bob", "Viewer:carol"],
         ],
     );
     expect(await listed(users.dave)).toEqual([]);

@@ -1,5 +1,5 @@
 import { testIdentity } from "../test/index.ts";
-import { none, principal } from "@destack/access";
+import { none, principal, Role } from "@destack/access";
 import { now } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/bun";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
@@ -14,6 +14,7 @@ import {
 } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
 import { expect, expectTypeOf, onTestFinished, refusal, test } from "@destack/test";
+import { relationship, role } from "../access/index.ts";
 import { ObjectRemote } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { testSimulation } from "../test/world.ts";
@@ -1929,4 +1930,32 @@ test("read declared place keys", async () => {
             ["BAD_REQUEST", "INPUT_INVALID", "invalid input: id: it takes issue, not string"],
         ],
     });
+});
+
+test("reference created objects once their home answers", () => {
+    // leave out a role its home has not answered, in the page and over a channel
+    const { call } = role.action("create");
+    const created = present(call, "the call of role.create");
+    expect(created.created([undefined, null])).toEqual([]);
+
+    // reference an answered one
+    const id = Role.VIEWER.id;
+    expect(created.created([{ scope: "space-1", id }])).toEqual([role.reference("space-1", id)]);
+});
+
+test("take a group's members as who to share with", () => {
+    // take a person, and everyone in a group
+    const { call } = relationship.action("create");
+    const subject = present(call, "the call of relationship.create").inputs.find(
+        ({ name }) => name === "subject",
+    );
+    const group = principal.group.reference("account-1", "group-1");
+    const taken = [principal.user.reference(Scope.universe.id, "user-1"), group].flatMap((each) => [
+        subject?.takes({ ...each }),
+        subject?.takes({ ...each, relation: "member" }),
+    ]);
+    expect(taken).toEqual([true, true, true, true]);
+
+    // refuse anything else
+    expect(subject?.takes("ada@example.test")).toBe(false);
 });

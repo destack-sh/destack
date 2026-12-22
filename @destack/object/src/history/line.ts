@@ -1,7 +1,7 @@
 import { argument, type Message, t } from "@destack/locale";
 import { type JsonValue, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
-import { type PredefinedRole, Role } from "@destack/access";
+import { type RoleName, Role } from "@destack/access";
 import { present } from "@destack/schema";
 
 /** What a revision did to its object: created, changed, restored, shared or stopped sharing it. */
@@ -41,11 +41,11 @@ export type RevisionLine =
       };
 
 /** The word for each predefined role in a revision line, such as "shared with Ada as editor". */
-const ROLE_TERMS: { readonly [Name in PredefinedRole["name"]]: Message } = {
-    owner: t.context("label")`owner`,
-    viewer: t.context("label")`viewer`,
-    commenter: t.context("label")`commenter`,
-    editor: t.context("label")`editor`,
+const ROLE_TERMS: { readonly [Name in RoleName]: Message } = {
+    Owner: t.context("label")`owner`,
+    Viewer: t.context("label")`viewer`,
+    Commenter: t.context("label")`commenter`,
+    Editor: t.context("label")`editor`,
 };
 
 /** A share: a subject's predefined role before and after. */

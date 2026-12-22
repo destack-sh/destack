@@ -198,7 +198,13 @@ export class ActionCall {
             return [];
         }
 
-        return results.map((result) => {
+        // leave out a creation only the home decides, which a channel answers as null
+        const isPredicted = object.method(this.method).isPredicted ?? true;
+        const rows = isPredicted
+            ? results
+            : results.filter((result) => result !== undefined && result !== null);
+
+        return rows.map((result) => {
             const { scope, id } = CREATED_ROW.parse(result);
 
             return object.reference(scope, id);

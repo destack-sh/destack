@@ -165,7 +165,13 @@ export const Orderable = {
             "the ordered object's scope",
         );
         const id = typeof values["id"] === "string" ? { id: { ne: values["id"] } } : {};
-        const siblings = { AND: [...shared, { ...id, scope }] };
+        const scopes = new Set([
+            scope,
+            ...object.predefined.map((row) => schema.string().parse(row["scope"])),
+        ]);
+        const siblings = {
+            AND: [...shared, { ...id, scope: scopes.size === 1 ? scope : { in: [...scopes] } }],
+        };
         const reader = context.read(object.table);
         const edge = async (direction: "asc" | "desc", where: OpenCondition) => {
             const [row] = await reader.findMany({

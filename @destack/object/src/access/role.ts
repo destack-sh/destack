@@ -1,12 +1,19 @@
 import * as access from "@destack/access";
-import { accessRole, Role, RoleDeclaration, RoleRequest } from "@destack/access";
+import {
+    accessRole,
+    accessRolePermission,
+    Role,
+    RoleDeclaration,
+    RoleRequest,
+} from "@destack/access";
 import { Empty } from "../method/procedure.ts";
-import { present, schema } from "@destack/schema";
+import { JsonValue, present, schema } from "@destack/schema";
 import { defineMethod } from "../method/method.ts";
 import { type MethodBuilder } from "../method/builder.ts";
 import { defineObject } from "../object/object.ts";
 import { field } from "../field/field.ts";
-import { propagated } from "../trait/index.ts";
+import { Layout } from "../presentation/layout.ts";
+import { Orderable, orderable, presentable, propagated } from "../trait/index.ts";
 import { ObjectPolicy } from "../object/access.ts";
 import type { MethodCall } from "../method/call.ts";
 import { type Select } from "@destack/db";
@@ -18,24 +25,63 @@ const ManagedRole = RoleDeclaration.extend({
     manager: access.Manager.schema,
 });
 
+/** The permissions the roles of a scope grant, changed through their role. */
+export const rolePermission = defineObject(
+    {
+        name: "role-permission",
+        plural: "role-permissions",
+        title: t`${plural(argument("count"), { one: "permission", other: "permissions" })}`,
+        mapping: ObjectPolicy.readMapping(accessRolePermission),
+        access: {
+            represents: access.rolePermission,
+            permissions: access.rolePermission.definition.permissions,
+        },
+    },
+    (method: MethodBuilder<typeof accessRolePermission>) => ({ list: method.list() }),
+);
+
 /** The roles of a scope, over the access role table. */
 export const role = defineObject(
     {
         name: "role",
         plural: "roles",
         title: t`${plural(argument("count"), { one: "role", other: "roles" })}`,
+        description: t`A role gives the people and agents who have it a set of permissions.`,
+        icon: "shield",
         mapping: ObjectPolicy.readMapping(accessRole),
         fields: {
-            name: field.string(),
-            description: field.string(),
+            /** The name, unique within the scope. */
+            name: field.string().labeled(t.context("label")`name`),
+            /** What the role is for. */
+            description: field.string().labeled(t.context("label")`description`),
         },
-        traits: [propagated({})],
+        traits: [
+            presentable({
+                title: "name",
+                subtitle: "description",
+                icon: true,
+                color: true,
+                layouts: [
+                    Layout.of({
+                        name: "all",
+                        title: t.context("title")`Roles`,
+                        icon: "shield",
+                        orderBy: { position: "asc" },
+                        display: { kind: "table" },
+                        fields: ["description"],
+                    }),
+                ],
+            }),
+            orderable({}),
+            propagated({}),
+        ],
         access: {
             represents: access.role,
             permissions: access.role.definition.permissions,
         },
     },
     (method: MethodBuilder<typeof accessRole>) => ({
+        list: method.list(),
         get: defineMethod<{
             kind: "custom";
             permission: "read";
@@ -70,16 +116,30 @@ export const role = defineObject(
         }),
         create: method
             .create({
-                fields: ["name", "description"],
-                input: RoleRequest.pick({ permissions: true }),
+                title: t.context("action")`New role`,
+                fields: ["name", "description", "icon", "color"],
+                input: schema.object({ permissions: RoleRequest.shape.permissions.default([]) }),
                 isPredicted: false,
             })
             .replace(async (call) => {
                 // create the role through the access role API
-                const { name, description, permissions } = call.input;
+                const { name, description = "", permissions } = call.input;
+                const place = JsonValue.object(call.input);
+                const position = await Orderable.at(
+                    call.object,
+                    { scope: call.scope },
+                    place,
+                    call,
+                );
                 const created = await Role.create(
                     await ObjectPolicy.scopeObject(call),
-                    { name, description, permissions },
+                    {
+                        name,
+                        description,
+                        permissions,
+                        ...Role.appearance(call.input),
+                        position,
+                    },
                     call.authorization,
                 );
 
@@ -87,7 +147,7 @@ export const role = defineObject(
             }),
         update: method
             .update({
-                fields: ["name", "description"],
+                fields: ["name", "description", "icon", "color"],
                 input: schema.object({
                     permissions: RoleRequest.shape.permissions.exactOptional(),
                 }),
@@ -103,6 +163,7 @@ export const role = defineObject(
                         ...(name === undefined ? {} : { name }),
                         ...(description === undefined ? {} : { description }),
                         ...(permissions === undefined ? {} : { permissions }),
+                        ...Role.appearance(call.input),
                         revision: call.target.revision,
                     },
                     call.authorization,

@@ -149,9 +149,7 @@ const Send = schema.discriminatedUnion("verb", [
     schema.object({
         verb: schema.literal("check"),
         scope: schema.string(),
-        package: schema.string(),
-        object: schema.string(),
-        id: schema.string(),
+        target: sync.ObjectReference,
         permission: schema.string(),
     }),
     schema.object({ verb: schema.literal("undo"), scope: schema.string() }),
@@ -180,6 +178,23 @@ const Send = schema.discriminatedUnion("verb", [
 ]);
 /** A verb a party sends the serving node. */
 type Send = schema.Infer<typeof Send>;
+
+/** A frame that reads or changes objects, whose types its node declares first. */
+type ObjectSend = Extract<
+    Send,
+    {
+        readonly verb:
+            | "rows"
+            | "results"
+            | "hits"
+            | "check"
+            | "find"
+            | "get"
+            | "measure"
+            | "mutate"
+            | "ask";
+    }
+>;
 
 /** A frame between a channel's parties and the node serving them, as structured clones. */
 export const ChannelFrame = schema.discriminatedUnion("kind", [
@@ -310,7 +325,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 8, oldest: 8 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 9, oldest: 9 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -761,7 +776,10 @@ export class ObjectChannel implements ObjectRemote {
                 this.#live(ObjectChannel.#read("results", scope, object, query), (value) =>
                     groups.parse(value),
                 ),
-            check: (_object, target, permission) => this.check(target, permission),
+            check: (_object, target, permission) =>
+                this.#live({ verb: "check", scope, target, permission }, (value) =>
+                    schema.boolean().parse(value),
+                ),
         };
     }
 
@@ -952,20 +970,6 @@ export class ObjectChannel implements ObjectRemote {
         base.#ready.set(scope, pending);
 
         return pending;
-    }
-
-    /** Follow at the node whether the caller has a permission on an object. */
-    check(target: sync.ObjectReference, permission: string): Subscription<boolean> {
-        const send: Send = {
-            verb: "check",
-            scope: target.scope,
-            package: target.packageId,
-            object: target.type,
-            id: target.id,
-            permission,
-        };
-
-        return this.#live(send, (value) => schema.boolean().parse(value));
     }
 
     /** The person's undo and redo at the node, for one scope. */
@@ -2018,30 +2022,33 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
+    /** List the object types a send reads, by package and name. */
+    static #types(send: ObjectSend): readonly { package: string; object: string }[] {
+        // a search's types
+        if (send.verb === "hits") {
+            return send.types ?? [];
+        }
+        // a checked object's type
+        else if (send.verb === "check") {
+            return [{ package: send.target.packageId, object: send.target.type }];
+        }
+        // a read's type
+        else if ("query" in send) {
+            return [send.query];
+        }
+        // a method's type
+        else {
+            return [send];
+        }
+    }
+
     /** Read a send's replica and declare its missing types. */
     static async #replica(
-        send: Extract<
-            Send,
-            {
-                readonly verb:
-                    | "rows"
-                    | "results"
-                    | "hits"
-                    | "check"
-                    | "find"
-                    | "get"
-                    | "measure"
-                    | "mutate"
-                    | "ask";
-            }
-        >,
+        send: ObjectSend,
         replicas: ChannelServed["replicas"],
     ): Promise<DeviceReplica> {
-        // list the send's types
-        const types =
-            send.verb === "hits" ? (send.types ?? []) : "query" in send ? [send.query] : [send];
-
-        // declare the missing ones
+        // declare the types the send reads that the replica lacks
+        const types = ObjectChannel.#types(send);
         const replica = await replicas(send.scope);
         const missing = types.filter(
             (each) => ObjectChannel.#find(replica, each.package, each.object) === undefined,
@@ -2064,9 +2071,7 @@ export class ObjectChannel implements ObjectRemote {
     ): Subscription<unknown> {
         // follow whether the caller has a permission on an object
         if (send.verb === "check") {
-            const object = ObjectChannel.#object(replica, send.package, send.object);
-
-            return replica.$check(object, send.id, send.permission);
+            return replica.$permits(send.target, send.permission);
         }
 
         // search the named types, sending each hit's type by reference
@@ -2153,7 +2158,7 @@ export class ObjectChannel implements ObjectRemote {
     static #object(replica: ObjectReplica, packageId: string, name: string): ObjectType {
         const object = ObjectChannel.#find(replica, packageId, name);
         if (object === undefined) {
-            throw new TypeError(`the replica has no object '${name}'`);
+            throw new TypeError(`the replica of '${replica.$scope}' has no object '${name}'`);
         }
 
         return object;

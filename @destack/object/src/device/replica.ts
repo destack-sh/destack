@@ -64,7 +64,7 @@ import {
 } from "../replica/remote.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
 import { Replay } from "../audit/replay.ts";
-import { accessTables, Caller, decisionTables } from "@destack/access";
+import { accessTables, Caller, decisionTables, PermissionReference } from "@destack/access";
 import { replicaCaller } from "../replica/caller.ts";
 import { Observable } from "../client/observable.ts";
 import {
@@ -401,25 +401,7 @@ export class DeviceReplica<
             call: (object, name, input) => this.$call(object, name, input),
             ask: (object, name, input) => this.$ask(object, name, input),
             upload: ObjectSource.refuseUpload("a device's replica"),
-            check: (_object, target, permission) => {
-                // refuse an object of another scope
-                if (target.scope !== this.$scope) {
-                    throw new TypeError(
-                        `object '${target.id}' is invalid: scope '${target.scope}' is not '${this.$scope}'`,
-                    );
-                }
-
-                // find the object's type among the replica's
-                const type = this.$objects.value.find(
-                    (each) => each.package.id === target.packageId && each.name === target.type,
-                );
-
-                return this.$check(
-                    present(type, `the object type '${target.type}'`),
-                    target.id,
-                    permission,
-                );
-            },
+            check: (_object, target, permission) => this.$permits(target, permission),
         };
 
         // read the store's replicas of the scope: durable, ephemeral and external objects
@@ -1536,7 +1518,21 @@ export class DeviceReplica<
         id: string,
         permission: PermissionOf<Object>,
     ): Subscription<boolean> {
+        return this.$permits(object.reference(this.$scope, id), permission);
+    }
+
+    /** Follow whether the caller has a permission on the scope or an object in it. */
+    $permits(object: ObjectReference, name: string): Subscription<boolean> {
+        // refuse an object another scope decides
+        if (object.scope !== this.$scope && object.id !== this.$scope) {
+            throw new TypeError(
+                `object '${object.id}' is invalid: neither '${this.$scope}' nor in it`,
+            );
+        }
+
         // decide in the store over the replicated access rows
+        const { packageId, type } = object;
+        const permission = PermissionReference.parse({ packageId, type, name });
         const database = this.$database;
         const decide = async (): Promise<boolean> => {
             // wait for the access rows, then read the caller's authorization
@@ -1546,8 +1542,7 @@ export class DeviceReplica<
             const authorization = await this.$store.authorize(transaction, this.$scope, caller);
 
             // check the permission on the object
-            const reference = object.reference(this.$scope, id);
-            const decision = await authorization.check(object.permission(permission), reference);
+            const decision = await authorization.check(permission, object);
 
             return decision.isAllowed;
         };

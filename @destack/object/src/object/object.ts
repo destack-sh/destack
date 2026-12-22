@@ -141,6 +141,7 @@ import {
     TITLE_MESSAGES,
 } from "../method/message.ts";
 import { InputSchema } from "../method/input.ts";
+import { EVERY_SCOPE } from "../method/kind.ts";
 import {
     callableProcedures,
     objectProcedures,
@@ -1107,6 +1108,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Whether the objects live in the universe, outside every scope. */
     get isGlobal(): boolean {
         return this.scope === Scope.universe.id;
+    }
+
+    /** Read every scope for a universe reference to objects that live elsewhere. */
+    scopeRead(scope: string): { readonly scope?: typeof EVERY_SCOPE } {
+        return scope === Scope.universe.id && !this.isGlobal ? { scope: EVERY_SCOPE } : {};
     }
 
     /** Report whether the objects live in scopes of a type: in any scope, or in that type's. */
@@ -6181,13 +6187,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** List a definition's traits with their options, readable alone over a foreign table. */
     static #traitsOf(definition: ObjectDefinition): TraitInstance[] {
-        return definition.mapping === undefined
-            ? ObjectType.#traits().flatMap((trait) => {
-                  const options = trait.options(definition);
+        // take the traits that leave a foreign table as it is, else every trait
+        const taken = definition.mapping === undefined ? ObjectType.#traits() : [presentableTrait];
+        const traits = taken.flatMap((trait) => {
+            const options = trait.options(definition);
 
-                  return options === undefined ? [] : [{ trait, options }];
-              })
-            : [{ trait: readable, options: {} }];
+            return options === undefined ? [] : [{ trait, options }];
+        });
+
+        return definition.mapping === undefined
+            ? traits
+            : [{ trait: readable, options: {} }, ...traits];
     }
 
     /** Read an object type's methods by name, as code reading them by a runtime name sees them. */

@@ -5634,6 +5634,12 @@ export class ObjectStore {
             return undefined;
         }
 
+        // read a predefined row, which everyone may read, in any scope
+        const predefined = object.predefined.find((row) => row["id"] === targetId);
+        if (predefined !== undefined && !method.mutates && method.permission === "read") {
+            return object.table[TABLE].record(predefined);
+        }
+
         // read a prediction's target, leaving a missing one to its home
         if (context.isPredicted) {
             const row = await context.load(targetId, context.transaction, dataflow.EVERYONE);

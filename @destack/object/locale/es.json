@@ -110,6 +110,11 @@
             "locations": ["src/object/object.ts"],
             "translation": ".input {$count :number} .match $count one {{{$type}}} * {{{$count} {$type}}}"
         },
+        "15p9d7lgj8twq": {
+            "source": "A role gives the people and agents who have it a set of permissions.",
+            "locations": ["src/access/role.ts"],
+            "translation": "Un rol da un conjunto de permisos a las personas y los agentes que lo tienen."
+        },
         "166vj1833ibqt": {
             "source": "Push",
             "context": "action",
@@ -723,6 +728,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "es"
         },
+        "2aepe6tkxu9bo": {
+            "source": "Roles",
+            "context": "title",
+            "locations": ["src/access/role.ts"],
+            "translation": "Roles"
+        },
         "2ag7v2qhjk1wg": {
             "source": "Reopen",
             "context": "action",
@@ -785,7 +796,7 @@
         "2fmc41jtfo5pn": {
             "source": "description",
             "context": "label",
-            "locations": ["src/file/object.ts"],
+            "locations": ["src/access/role.ts", "src/file/object.ts"],
             "translation": "descripción"
         },
         "2gnve0g4q29pu": {
@@ -948,7 +959,12 @@
         "2oy8fyg3032ec": {
             "source": "name",
             "context": "label",
-            "locations": ["src/file/object.ts", "src/property/property.ts", "src/tag/tag.ts"],
+            "locations": [
+                "src/access/role.ts",
+                "src/file/object.ts",
+                "src/property/property.ts",
+                "src/tag/tag.ts"
+            ],
             "translation": "nombre"
         },
         "2q4nw3owcwd7c": {
@@ -1357,6 +1373,12 @@
             "locations": ["src/presentation/value.ts"],
             "translation": "sí"
         },
+        "3jr4w2bluuq1r": {
+            "source": "New role",
+            "context": "action",
+            "locations": ["src/access/role.ts"],
+            "translation": "Nuevo rol"
+        },
         "3jx4ur4pri1lg": {
             "source": "changed the state of {$objects}",
             "locations": ["src/method/message.ts"],
@@ -1746,6 +1768,16 @@
             "source": "is less than",
             "locations": ["src/filter/comparison.ts"],
             "translation": "es menor que"
+        },
+        "is4atxfg6m9w": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{permission}}",
+                "* {{permissions}}"
+            ],
+            "locations": ["src/access/role.ts"],
+            "translation": ".input {$count :number} .match $count one {{permiso}} * {{permisos}}"
         },
         "izd41gfxg9u5": {
             "source": "Approve plan",
