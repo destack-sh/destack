@@ -1,4 +1,4 @@
-import { PlainDate, Recurrence, type Week } from "@destack/schema";
+import { PlainDate, Repeat } from "@destack/schema";
 import { CalendarEvent } from "./event.ts";
 
 /** A changed repeat of a repeating event and what it may change. */
@@ -15,8 +15,6 @@ export class CalendarRepeatChange {
     readonly isFirst: boolean;
     /** The time zone the series' wall times repeat in. */
     readonly #timeZone: string;
-    /** The weeks the series' rules count in. */
-    readonly #week: Week;
 
     /** Describe a repeat's change from where it stood to where the person left it. */
     constructor(
@@ -25,43 +23,47 @@ export class CalendarRepeatChange {
         repeat: CalendarEvent,
         moved: CalendarEvent,
         timeZone: string,
-        week: Week,
     ) {
-        // record the change and the zone and weeks it happened in
+        // record the change and the zone it happened in
         this.event = event;
         this.recurrenceId = recurrenceId;
         this.repeat = repeat;
         this.moved = moved;
         this.isFirst = recurrenceId === CalendarEvent.first(event, timeZone);
         this.#timeZone = timeZone;
-        this.#week = week;
     }
 
-    /** Change this repeat alone: the event with the repeat's override. */
-    only(): CalendarEvent {
-        return CalendarEvent.override(this.event, this.recurrenceId, this.moved);
+    /** Whether the person changed how long the repeat runs. */
+    get isResize(): boolean {
+        return CalendarEvent.length(this.repeat) !== CalendarEvent.length(this.moved);
+    }
+
+    /** Change this repeat alone: the series without its date, and an event of its own. */
+    only(key: string): readonly [CalendarEvent, CalendarEvent] {
+        return [CalendarEvent.skip(this.event, this.recurrenceId), { ...this.moved, key }];
     }
 
     /** Change every repeat: the series moved as this repeat moved, at the repeat's new length. */
     all(): CalendarEvent {
-        // move the series by the wall minutes from the repeat's place by the rules to its new one
+        // move the series by the wall minutes from the repeat's place to its new one
         const zone = this.#timeZone;
         const placed = CalendarEvent.repeatOn(this.event, this.recurrenceId, zone);
         const travel = CalendarEvent.travel(placed, this.moved, zone);
-        const moved = CalendarEvent.shiftSeries(this.event, travel, zone, this.recurrenceId);
-        const timed =
-            CalendarEvent.isTimed(moved) && CalendarEvent.isTimed(this.moved)
-                ? { ...moved, end: moved.start + this.moved.end - this.moved.start }
-                : moved;
+        const series = CalendarEvent.shiftSeries(this.event, travel, zone, this.recurrenceId);
 
-        // let this repeat follow the series again, its override dropped at its new date
-        const date = CalendarEvent.first(this.moved, zone);
+        // end it as long after its start as the repeat, in time or in days
+        const { moved } = this;
+        if (CalendarEvent.isTimed(series) && CalendarEvent.isTimed(moved)) {
+            return { ...series, end: series.start + moved.end - moved.start };
+        } else if (!CalendarEvent.isTimed(series) && !CalendarEvent.isTimed(moved)) {
+            const days = PlainDate.daysUntil(moved.start, moved.end);
 
-        return CalendarEvent.withRepeats(
-            timed,
-            timed.recurrenceRules ?? [],
-            (each) => each !== date,
-        );
+            return { ...series, end: PlainDate.add(series.start, { days }) };
+        }
+        // refuse a repeat moved into the other kind
+        else {
+            throw new TypeError(`calendar repeat of '${this.event.key}' changed kind as it moved`);
+        }
     }
 
     /** Change this repeat and the later ones: the series ended the day before, and a new one. */
@@ -71,27 +73,22 @@ export class CalendarRepeatChange {
             throw new TypeError(`calendar repeat '${this.recurrenceId}' is its series' first`);
         }
 
-        // end the series' rules the day before this repeat, with the earlier overrides
+        // end the series the day before this repeat
         const zone = this.#timeZone;
-        const rules = this.event.recurrenceRules ?? [];
         const first = CalendarEvent.first(this.event, zone);
-        const { before, after } = Recurrence.split(rules, first, this.recurrenceId, this.#week);
-        const ended = CalendarEvent.withRepeats(
-            this.event,
-            before,
-            (date) => date < this.recurrenceId,
-        );
+        const repeat = CalendarEvent.repeat(this.event);
+        const { before, after } = Repeat.split(repeat, first, this.recurrenceId);
+        const ended = { ...this.event, repeat: before };
 
-        // go on from the moved repeat, the rules left and the later overrides moved as it moved
-        const placed = CalendarEvent.repeatOn(this.event, this.recurrenceId, zone);
-        const travel = CalendarEvent.travel(placed, this.moved, zone);
+        // go on from the moved repeat, once when it is the last
         const since = CalendarEvent.first(this.moved, zone);
-        const continued = CalendarEvent.withRepeats(
-            { ...this.moved, key },
-            Recurrence.move(after, this.recurrenceId, since),
-            (date) => date > since,
-            CalendarEvent.shiftSeries(this.event, travel, zone, this.recurrenceId),
-        );
+        const continued = {
+            ...this.moved,
+            key,
+            ...(after === undefined
+                ? {}
+                : { repeat: Repeat.move(after, this.recurrenceId, since) }),
+        };
 
         return [ended, continued];
     }
@@ -107,22 +104,19 @@ export class CalendarRepeatRemoval {
     readonly isFirst: boolean;
     /** The time zone the series' wall times repeat in. */
     readonly #timeZone: string;
-    /** The weeks the series' rules count in. */
-    readonly #week: Week;
 
     /** Describe a repeat the person removed. */
-    constructor(event: CalendarEvent, recurrenceId: PlainDate, timeZone: string, week: Week) {
-        // record the removal and the zone and weeks it happened in
+    constructor(event: CalendarEvent, recurrenceId: PlainDate, timeZone: string) {
+        // record the removal and the zone it happened in
         this.event = event;
         this.recurrenceId = recurrenceId;
         this.isFirst = recurrenceId === CalendarEvent.first(event, timeZone);
         this.#timeZone = timeZone;
-        this.#week = week;
     }
 
     /** Remove this repeat alone: the event with this repeat left out. */
     only(): CalendarEvent {
-        return CalendarEvent.exclude(this.event, this.recurrenceId);
+        return CalendarEvent.skip(this.event, this.recurrenceId);
     }
 
     /** Remove this repeat and the later ones: the event ended the day before. */
@@ -132,12 +126,12 @@ export class CalendarRepeatRemoval {
             throw new TypeError(`calendar repeat '${this.recurrenceId}' is its series' first`);
         }
 
-        // end the event's rules the day before this repeat
-        const rules = this.event.recurrenceRules ?? [];
+        // end the series the day before this repeat
         const first = CalendarEvent.first(this.event, this.#timeZone);
-        const { before } = Recurrence.split(rules, first, this.recurrenceId, this.#week);
+        const repeat = CalendarEvent.repeat(this.event);
+        const { before } = Repeat.split(repeat, first, this.recurrenceId);
 
-        return CalendarEvent.withRepeats(this.event, before, (date) => date < this.recurrenceId);
+        return { ...this.event, repeat: before };
     }
 
     /** Remove every repeat: the repeating event, which the handler removes. */

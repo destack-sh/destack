@@ -152,10 +152,12 @@ export interface EventCalendarOptions extends CalendarAvailabilityOptions {
     readonly defaultDate?: PlainDate;
     /** Handle the person moving to another date. */
     readonly onDateChange?: (date: PlainDate) => void;
-    /** Handle the person moving or resizing an event, a moved repeat as that repeat's override. */
+    /** Handle the person moving or resizing an event that happens once, or skipping repeats. */
     readonly onEventChange?: (event: CalendarEvent) => void;
     /** Handle the person moving a repeat, which changes it, it and the later ones, or all. */
     readonly onRepeatChange?: (move: CalendarRepeatChange) => void;
+    /** Handle the person moving repeats off their series, which skips their dates. */
+    readonly onSeriesSplit?: (series: CalendarEvent, moved: readonly CalendarEventDraft[]) => void;
     /** Handle the person removing a repeat, which removes it, it and the later ones, or all. */
     readonly onRepeatRemove?: (removal: CalendarRepeatRemoval) => void;
     /** Handle the person opening an event, with the date of the repeat they opened. */
@@ -440,7 +442,7 @@ export class EventCalendarState {
             const byEvent = new Map(
                 options.events.map((event) => [
                     event,
-                    reused.get(event) ?? CalendarEvent.occurrences(event, range, zone, this.week),
+                    reused.get(event) ?? CalendarEvent.occurrences(event, range, zone),
                 ]),
             );
             const byKey = new Map(
@@ -692,7 +694,7 @@ export class EventCalendarState {
         );
     }
 
-    /** Hand on a changed event: one happening once, or a repeat to its choice or as an override. */
+    /** Hand on a changed event: one happening once, or a repeat to its choice or off its series. */
     change(key: string, moved: CalendarEvent): void {
         // change an event that happens once as it is
         const { of, recurrenceId } = this.#occurrenceOf(key);
@@ -708,26 +710,26 @@ export class EventCalendarState {
                     this.eventOf(key),
                     moved,
                     this.timeZone(),
-                    this.week,
                 ),
             );
         }
-        // else override this repeat alone with its new times, after JSCalendar
+        // else make this repeat an event of its own
         else {
-            this.#handler("onEventChange")(CalendarEvent.override(of, recurrenceId, moved));
+            this.#handler("onSeriesSplit")(CalendarEvent.skip(of, recurrenceId), [
+                CalendarEvent.draft(moved),
+            ]);
         }
     }
 
     /** Report whether the calendar can hand on changes of events, a lone one or several. */
     canChange(keys: readonly string[]): boolean {
-        // change events that happen once, and repeats by their choice alone or as overrides
+        // change events that happen once, and repeats by their choice alone or off their series
         const options = this.options;
         const hasRepeat = keys.some((key) => this.#occurrenceOf(key).of !== undefined);
         const hasOnce = keys.some((key) => this.#occurrenceOf(key).of === undefined);
         const canRepeat =
-            keys.length === 1
-                ? options.onRepeatChange !== undefined || options.onEventChange !== undefined
-                : options.onEventChange !== undefined;
+            options.onSeriesSplit !== undefined ||
+            (keys.length === 1 && options.onRepeatChange !== undefined);
 
         return (
             keys.length > 0 &&
@@ -755,7 +757,7 @@ export class EventCalendarState {
     }
 
     /** Read one of the calendar's handlers, refusing one it lacks, which its offers rule out. */
-    #handler<Name extends "onEventChange" | "onEventRemove">(
+    #handler<Name extends "onEventChange" | "onSeriesSplit" | "onEventRemove">(
         name: Name,
     ): NonNullable<EventCalendarOptions[Name]> {
         const handler = this.options[name];
@@ -1082,25 +1084,25 @@ export class EventCalendarState {
             return;
         }
 
-        // group the changes by the series they repeat, overriding each series' repeats in one change
-        const groups = Map.groupBy(changes, ([key]) => this.#occurrenceOf(key).of ?? key);
+        // change events that happen once, and make each repeat an event of its own
+        const groups = Map.groupBy(changes, ([key]) => this.#occurrenceOf(key).of);
         for (const [series, group] of groups) {
-            const folded =
-                typeof series === "string"
-                    ? group.map(([, moved]) => moved)
-                    : [
-                          group.reduce(
-                              (event, [key, moved]) =>
-                                  CalendarEvent.override(
-                                      event,
-                                      this.#occurrenceOf(key).recurrenceId,
-                                      moved,
-                                  ),
-                              series,
-                          ),
-                      ];
-            folded.forEach((event) => this.#handler("onEventChange")(event));
+            if (series === undefined) {
+                group.forEach(([, moved]) => this.#handler("onEventChange")(moved));
+            } else {
+                const keys = group.map(([key]) => key);
+                const moved = group.map(([, event]) => CalendarEvent.draft(event));
+                this.#handler("onSeriesSplit")(this.#skipped(series, keys), moved);
+            }
         }
+    }
+
+    /** Leave shown repeats out of their series. */
+    #skipped(series: CalendarEvent, keys: readonly string[]): CalendarEvent {
+        return keys.reduce(
+            (event, key) => CalendarEvent.skip(event, this.#occurrenceOf(key).recurrenceId),
+            series,
+        );
     }
 
     /** List the ids of the actions an event allows: those whose handler the calendar has. */
@@ -1348,7 +1350,7 @@ export class EventCalendarState {
             this.options.onRepeatRemove !== undefined
         ) {
             this.options.onRepeatRemove(
-                new CalendarRepeatRemoval(lone.of, lone.recurrenceId, this.timeZone(), this.week),
+                new CalendarRepeatRemoval(lone.of, lone.recurrenceId, this.timeZone()),
             );
             return;
         }
@@ -1359,12 +1361,7 @@ export class EventCalendarState {
             if (typeof series === "string") {
                 group.forEach((key) => this.#handler("onEventRemove")(this.eventOf(key)));
             } else {
-                const excluded = group.reduce(
-                    (event, key) =>
-                        CalendarEvent.exclude(event, this.#occurrenceOf(key).recurrenceId),
-                    series,
-                );
-                this.#handler("onEventChange")(excluded);
+                this.#handler("onEventChange")(this.#skipped(series, group));
             }
         }
     }

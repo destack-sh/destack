@@ -133,6 +133,7 @@ export function EventCalendar(properties: EventCalendarProperties): JSX.Element 
         "onDateChange",
         "onEventChange",
         "onRepeatChange",
+        "onSeriesSplit",
         "onAction",
         "onCreate",
         "mode",

@@ -1,6 +1,11 @@
 import { Locale, Localization } from "@destack/locale";
-import { TimeZone } from "@destack/schema";
-import { present } from "@destack/schema";
+import {
+    type PlainDate,
+    present,
+    type RecurrenceRule,
+    type Repeat,
+    TimeZone,
+} from "@destack/schema";
 import { beforeEach, expect, test } from "@destack/test";
 import { createSignal, Errored, flush, For, LocaleContext } from "@destack/view";
 import { render, stubPopovers, testWorld } from "@destack/view/test";
@@ -68,14 +73,20 @@ function drawCalendar(
 ): {
     readonly container: HTMLElement;
     readonly changes: CalendarEvent[];
+    readonly added: CalendarEventDraft[];
     readonly created: { readonly start: number; readonly end: number }[];
 } {
     const changes: CalendarEvent[] = [];
+    const added: CalendarEventDraft[] = [];
     const created: { readonly start: number; readonly end: number }[] = [];
     const { container } = render(() => (
         <LocaleContext value={() => Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
             <EventCalendar
                 timeZone={ZONE}
+                onSeriesSplit={(series, moved) => {
+                    changes.push(series);
+                    added.push(...moved);
+                }}
                 {...options}
                 events={events}
                 defaultDate={date}
@@ -94,10 +105,15 @@ function drawCalendar(
         </LocaleContext>
     ));
 
-    return { container, changes, created };
+    return { container, changes, added, created };
 }
 
 beforeEach(() => stubPopovers());
+
+/** Repeat by one rule in weeks from Monday, leaving dates out. */
+function repeating(rule: RecurrenceRule, skipped: readonly PlainDate[] = []): Repeat {
+    return { rules: [rule], firstDay: 1, added: [], skipped: [...skipped] };
+}
 
 /** Read each week row's events as their titles and first and last days. */
 function weeksOf(container: HTMLElement): string[][] {
@@ -842,28 +858,29 @@ function agendaOf(container: HTMLElement): (string | undefined)[][] {
 }
 
 test("repeat across DST", () => {
-    // a standup each weekday from Monday 19 October, Wednesday's left out and Friday's an hour later
+    // a weekday standup, one Wednesday's left out and one Friday's its own event an hour later
     const standup: CalendarEvent = {
         key: "standup",
         title: "Standup",
         start: zurich("2026-10-19", "09:00"),
         end: zurich("2026-10-19", "09:15"),
-        recurrenceRules: [
-            {
-                frequency: "weekly",
-                byDay: [1, 2, 3, 4, 5].map((day) => ({ day })),
-            },
-        ],
-        recurrenceOverrides: {
-            "2026-10-28": { excluded: true },
-            "2026-10-30": {
-                start: zurich("2026-10-30", "10:00"),
-                end: zurich("2026-10-30", "10:15"),
-            },
-        },
+        repeat: repeating({ frequency: "weekly", byDay: [1, 2, 3, 4, 5].map((day) => ({ day })) }, [
+            "2026-10-28",
+            "2026-10-30",
+        ]),
     };
-    const before = agendaOf(drawCalendar("en-GB", "2026-10-21", [standup], "agenda").container);
-    const after = agendaOf(drawCalendar("en-GB", "2026-10-28", [standup], "agenda").container);
+    const later: CalendarEvent = {
+        key: "later",
+        title: "Standup",
+        start: zurich("2026-10-30", "10:00"),
+        end: zurich("2026-10-30", "10:15"),
+    };
+    const before = agendaOf(
+        drawCalendar("en-GB", "2026-10-21", [standup, later], "agenda").container,
+    );
+    const after = agendaOf(
+        drawCalendar("en-GB", "2026-10-28", [standup, later], "agenda").container,
+    );
 
     expect({ before, after }).toEqual({
         before: [
@@ -890,7 +907,7 @@ test("repeat in the event's zone", () => {
         start: TimeZone.instant("America/New_York", "2026-10-19", "09:00"),
         end: TimeZone.instant("America/New_York", "2026-10-19", "09:30"),
         timeZone: "America/New_York",
-        recurrenceRules: [{ frequency: "weekly" }],
+        repeat: repeating({ frequency: "weekly" }),
     };
     const weeks = ["2026-10-19", "2026-10-26", "2026-11-02"].map((date) =>
         agendaOf(drawCalendar("en-GB", date, [sync], "agenda").container),
@@ -903,9 +920,9 @@ test("repeat in the event's zone", () => {
     ]);
 });
 
-test("override one repeat by keys", () => {
+test("move one repeat by keys", () => {
     // a weekly review on Wednesdays, this week's lifted and moved a day on
-    const { container, changes } = drawCalendar(
+    const { container, changes, added } = drawCalendar(
         "en-GB",
         "2026-11-18",
         [
@@ -914,7 +931,7 @@ test("override one repeat by keys", () => {
                 title: "Review",
                 start: zurich("2026-11-04", "15:00"),
                 end: zurich("2026-11-04", "16:00"),
-                recurrenceRules: [{ frequency: "weekly" }],
+                repeat: repeating({ frequency: "weekly" }),
             },
         ],
         "week",
@@ -927,21 +944,26 @@ test("override one repeat by keys", () => {
     for (const key of [" ", "ArrowRight", " "]) {
         press(container, key);
     }
-    const [change] = changes;
 
+    // the series skips the date, and the repeat becomes an event of its own
     expect({
-        key: change?.key,
-        start: change === undefined ? undefined : wall(change),
-        overrides: change?.recurrenceOverrides,
+        changes: changes.map((change) => [change.key, wall(change), change.repeat]),
+        added,
     }).toEqual({
-        key: "review",
-        start: "2026-11-04 15:00-16:00",
-        overrides: {
-            "2026-11-18": {
+        changes: [
+            [
+                "review",
+                "2026-11-04 15:00-16:00",
+                repeating({ frequency: "weekly" }, ["2026-11-18"]),
+            ],
+        ],
+        added: [
+            {
+                title: "Review",
                 start: zurich("2026-11-19", "15:00"),
                 end: zurich("2026-11-19", "16:00"),
             },
-        },
+        ],
     });
 });
 
@@ -957,8 +979,7 @@ test("choose how far a move applies", () => {
                 title: "Review",
                 start: zurich("2026-11-04", "15:00"),
                 end: zurich("2026-11-04", "16:00"),
-                recurrenceRules: [{ frequency: "weekly" }],
-                recurrenceOverrides: { "2026-11-11": { excluded: true } },
+                repeat: repeating({ frequency: "weekly" }, ["2026-11-11"]),
             },
         ],
         "week",
@@ -981,26 +1002,26 @@ test("choose how far a move applies", () => {
     // the plain change handler hears nothing once the choice is the caller's
     expect({
         changes,
-        only: move.only().recurrenceOverrides,
+        only: move.only("review-19").map((each) => [each.key, wall(each), each.repeat]),
         all: wall(move.all()),
-        ended: [wall(ended), ended.recurrenceRules, ended.recurrenceOverrides],
-        continued: [continued.key, wall(continued), continued.recurrenceRules],
+        ended: [wall(ended), ended.repeat],
+        continued: [continued.key, wall(continued), continued.repeat],
     }).toEqual({
         changes: [],
-        only: {
-            "2026-11-11": { excluded: true },
-            "2026-11-18": {
-                start: zurich("2026-11-19", "15:00"),
-                end: zurich("2026-11-19", "16:00"),
-            },
-        },
+        only: [
+            [
+                "review",
+                "2026-11-04 15:00-16:00",
+                repeating({ frequency: "weekly" }, ["2026-11-11", "2026-11-18"]),
+            ],
+            ["review-19", "2026-11-19 15:00-16:00", undefined],
+        ],
         all: "2026-11-05 15:00-16:00",
         ended: [
             "2026-11-04 15:00-16:00",
-            [{ frequency: "weekly", until: "2026-11-17" }],
-            { "2026-11-11": { excluded: true } },
+            repeating({ frequency: "weekly", until: "2026-11-17" }, ["2026-11-11"]),
         ],
-        continued: ["review-from-19", "2026-11-19 15:00-16:00", [{ frequency: "weekly" }]],
+        continued: ["review-from-19", "2026-11-19 15:00-16:00", repeating({ frequency: "weekly" })],
     });
 });
 
@@ -1404,7 +1425,7 @@ test("delete and duplicate by keys", () => {
                 title: "Standup",
                 start: zurich("2026-11-16", "09:00"),
                 end: zurich("2026-11-16", "09:15"),
-                recurrenceRules: [{ frequency: "daily" }],
+                repeat: repeating({ frequency: "daily" }),
             },
         ],
         "day",
@@ -1423,7 +1444,7 @@ test("delete and duplicate by keys", () => {
     expect({
         added: added.map((event) => event.title),
         removed: removed.map((event) => event.key),
-        changes: changes.map((change) => Object.keys(change.recurrenceOverrides ?? {})),
+        changes: changes.map((change) => change.repeat?.skipped),
     }).toEqual({
         added: ["Meeting"],
         removed: ["meeting"],
@@ -1745,13 +1766,13 @@ test("list a week's times", () => {
             title: "Sync",
             start: zurich("2026-11-18", "09:00"),
             end: zurich("2026-11-18", "10:00"),
-            recurrenceRules: [{ frequency: "weekly" }],
-            recurrenceOverrides: {
-                "2026-11-25": {
-                    start: zurich("2026-11-20", "15:00"),
-                    end: zurich("2026-11-20", "16:00"),
-                },
-            },
+            repeat: repeating({ frequency: "weekly" }, ["2026-11-25"]),
+        },
+        {
+            key: "moved",
+            title: "Sync",
+            start: zurich("2026-11-20", "15:00"),
+            end: zurich("2026-11-20", "16:00"),
         },
         {
             key: "party",
@@ -1844,7 +1865,7 @@ function drawStandups(): ReturnType<typeof drawCalendar> & {
                 title: "Standup",
                 start: zurich("2026-11-16", "09:00"),
                 end: zurich("2026-11-16", "09:15"),
-                recurrenceRules: [{ frequency: "daily" }],
+                repeat: repeating({ frequency: "daily" }),
             },
         ],
         "week",
@@ -1862,22 +1883,19 @@ function drawStandups(): ReturnType<typeof drawCalendar> & {
 
 test("move two repeats at once", () => {
     // lift Monday's repeat and move it to Tuesday, which takes Tuesday's to Wednesday
-    const { container, changes, chips } = drawStandups();
+    const { container, changes, added, chips } = drawStandups();
     chips()[0]?.focus();
     press(container, " ");
     press(container, "ArrowRight");
     press(container, " ");
-    const overrides = changes
-        .filter((change) => CalendarEvent.isTimed(change))
-        .map((change) =>
-            Object.entries(change.recurrenceOverrides ?? {}).map(([date, override]) =>
-                "excluded" in override
-                    ? date
-                    : `${date} ${TimeZone.date(ZONE, override.start)} ${TimeZone.time(ZONE, override.start)}`,
-            ),
-        );
 
-    expect(overrides).toEqual([["2026-11-16 2026-11-17 09:00", "2026-11-17 2026-11-18 09:00"]]);
+    expect({
+        changes: changes.map((change) => change.repeat?.skipped),
+        added: added.map((event) => wall({ ...event, key: event.title })),
+    }).toEqual({
+        changes: [["2026-11-16", "2026-11-17"]],
+        added: ["2026-11-17 09:00-09:15", "2026-11-18 09:00-09:15"],
+    });
 });
 
 test("delete two repeats at once", () => {
@@ -1893,7 +1911,7 @@ test("delete two repeats at once", () => {
 
     expect({
         during,
-        changes: changes.map((change) => Object.keys(change.recurrenceOverrides ?? {})),
+        changes: changes.map((change) => change.repeat?.skipped),
     }).toEqual({ during: 0, changes: [["2026-11-16", "2026-11-17"]] });
 });
 
@@ -1953,9 +1971,6 @@ test("refuse an unoffered view", () => {
 
     expect(container.textContent).toBe("TypeError: calendar view 'year' has no view part");
 });
-
-/** The ISO week: Monday first, the weekend on Saturday and Sunday. */
-const ISO = { firstDay: 1, weekend: [6, 7], minimalDays: 4 } as const;
 
 /** Read the top and height of each timed event in percent, to three places. */
 function boxesOf(container: HTMLElement): number[][] {
@@ -2057,35 +2072,24 @@ test("stretch an overnight end", () => {
 });
 
 test("change all repeats from a move", () => {
-    // a daily meeting from Monday, Wednesday's moved to three and then dragged to four
+    // a daily meeting from Monday, Wednesday's dragged from nine to four and made longer
     const series: CalendarEvent = {
         key: "sync",
         title: "Sync",
         start: zurich("2026-11-16", "09:00"),
         end: zurich("2026-11-16", "10:00"),
-        recurrenceRules: [{ frequency: "daily" }],
-        recurrenceOverrides: {
-            "2026-11-18": {
-                start: zurich("2026-11-18", "15:00"),
-                end: zurich("2026-11-18", "16:00"),
-            },
-        },
+        repeat: repeating({ frequency: "daily" }),
     };
-    const repeat: CalendarEvent = {
-        ...series,
-        key: "sync@2026-11-18",
-        start: zurich("2026-11-18", "15:00"),
-        end: zurich("2026-11-18", "16:00"),
-    };
+    const repeat = CalendarEvent.repeatOn(series, "2026-11-18", ZONE);
     const moved: CalendarEvent = {
         ...repeat,
         start: zurich("2026-11-18", "16:00"),
-        end: zurich("2026-11-18", "17:00"),
+        end: zurich("2026-11-18", "17:30"),
     };
-    const change = new CalendarRepeatChange(series, "2026-11-18", repeat, moved, ZONE, ISO);
+    const change = new CalendarRepeatChange(series, "2026-11-18", repeat, moved, ZONE);
     const all = change.all();
-    const first = new CalendarRepeatChange(series, "2026-11-16", series, series, ZONE, ISO);
-    const removal = new CalendarRepeatRemoval(series, "2026-11-16", ZONE, ISO);
+    const first = new CalendarRepeatChange(series, "2026-11-16", series, series, ZONE);
+    const removal = new CalendarRepeatRemoval(series, "2026-11-16", ZONE);
     const refusals = [() => first.following("next"), () => removal.following()].map((refuse) => {
         try {
             return refuse();
@@ -2095,13 +2099,15 @@ test("change all repeats from a move", () => {
     });
 
     expect({
-        all: [wall(all), all.recurrenceOverrides],
+        all: [wall(all), all.repeat],
         isFirst: [change.isFirst, first.isFirst, removal.isFirst],
+        isResize: [change.isResize, first.isResize],
         refusals,
     }).toEqual({
-        // the series moves to four, where Wednesday's repeat was dropped, which follows it again
-        all: ["2026-11-16 16:00-17:00", {}],
+        // the series moves to four, as long as Wednesday's repeat
+        all: ["2026-11-16 16:00-17:30", repeating({ frequency: "daily" })],
         isFirst: [false, true, true],
+        isResize: [true, false],
         refusals: [
             new TypeError("calendar repeat '2026-11-16' is its series' first"),
             new TypeError("calendar repeat '2026-11-16' is its series' first"),
@@ -2229,15 +2235,15 @@ test("move a weekday series", () => {
         title: "Standup",
         start: zurich("2026-11-16", "09:00"),
         end: zurich("2026-11-16", "09:15"),
-        recurrenceRules: [{ frequency: "weekly", byDay: [{ day: 1 }, { day: 3 }, { day: 5 }] }],
+        repeat: repeating({ frequency: "weekly", byDay: [{ day: 1 }, { day: 3 }, { day: 5 }] }),
     };
     const repeat = CalendarEvent.repeatOn(series, "2026-11-18", ZONE);
     const moved = CalendarEvent.shift(repeat, 24 * 60, ZONE);
-    const all = new CalendarRepeatChange(series, "2026-11-18", repeat, moved, ZONE, ISO).all();
+    const all = new CalendarRepeatChange(series, "2026-11-18", repeat, moved, ZONE).all();
 
-    expect([wall(all), all.recurrenceRules]).toEqual([
+    expect([wall(all), all.repeat]).toEqual([
         "2026-11-17 09:00-09:15",
-        [{ frequency: "weekly", byDay: [{ day: 1 }, { day: 4 }, { day: 5 }] }],
+        repeating({ frequency: "weekly", byDay: [{ day: 1 }, { day: 4 }, { day: 5 }] }),
     ]);
 });
 
@@ -2249,7 +2255,7 @@ test("follow a repeat across zones", () => {
         timeZone: "Asia/Tokyo",
         start: TimeZone.instant("Asia/Tokyo", "2026-11-02", "08:00"),
         end: TimeZone.instant("Asia/Tokyo", "2026-11-02", "09:00"),
-        recurrenceRules: [{ frequency: "weekly", byDay: [{ day: 1 }] }],
+        repeat: repeating({ frequency: "weekly", byDay: [{ day: 1 }] }),
     };
     const zone = "America/Los_Angeles";
     const repeat = CalendarEvent.repeatOn(series, "2026-11-16", zone);
@@ -2260,17 +2266,15 @@ test("follow a repeat across zones", () => {
         repeat,
         moved,
         zone,
-        ISO,
     ).following("later");
     const dates = CalendarEvent.occurrences(
         continued,
         { from: "2026-11-14", to: "2026-11-30" },
         zone,
-        ISO,
     ).map((each) => CalendarEvent.first(each.event, zone));
 
-    expect({ rules: continued.recurrenceRules, dates }).toEqual({
-        rules: [{ frequency: "weekly", byDay: [{ day: 1 }] }],
+    expect({ repeat: continued.repeat, dates }).toEqual({
+        repeat: repeating({ frequency: "weekly", byDay: [{ day: 1 }] }),
         // tokyo's Mondays, the 16th, 23rd and 30th
         dates: ["2026-11-16", "2026-11-23", "2026-11-30"],
     });
@@ -2284,14 +2288,13 @@ test("show far-zone daily repeats", () => {
         timeZone: "Pacific/Kiritimati",
         start: TimeZone.instant("Pacific/Kiritimati", "2026-11-01", "08:00"),
         end: TimeZone.instant("Pacific/Kiritimati", "2026-11-01", "09:00"),
-        recurrenceRules: [{ frequency: "daily" }],
+        repeat: repeating({ frequency: "daily" }),
     };
     const zone = "Pacific/Honolulu";
     const days = CalendarEvent.occurrences(
         event,
         { from: "2026-11-09", to: "2026-11-15" },
         zone,
-        ISO,
     ).map((each) => CalendarEvent.span(each.event, zone).start);
 
     expect(days).toEqual([
@@ -2345,7 +2348,7 @@ test("remove repeats by handler", () => {
                         title: "Standup",
                         start: zurich("2026-11-16", "09:00"),
                         end: zurich("2026-11-16", "09:15"),
-                        recurrenceRules: [{ frequency: "daily" }],
+                        repeat: repeating({ frequency: "daily" }),
                     },
                 ]}
                 defaultDate="2026-11-18"
@@ -2374,9 +2377,9 @@ test("remove repeats by handler", () => {
 
     expect({
         removals: removals.map((removal) => removal.recurrenceId),
-        rules: later?.recurrenceRules,
+        repeat: later?.repeat,
     }).toEqual({
         removals: ["2026-11-18"],
-        rules: [{ frequency: "daily", until: "2026-11-17" }],
+        repeat: repeating({ frequency: "daily", until: "2026-11-17" }),
     });
 });

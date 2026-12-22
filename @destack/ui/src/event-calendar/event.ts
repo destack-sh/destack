@@ -1,14 +1,5 @@
 import type { Hue } from "@destack/style";
-import {
-    type DateSpan,
-    Duration,
-    PlainDate,
-    PlainTime,
-    Recurrence,
-    type RecurrenceRule,
-    TimeZone,
-    type Week,
-} from "@destack/schema";
+import { type DateSpan, Duration, PlainDate, PlainTime, Repeat, TimeZone } from "@destack/schema";
 
 /** The milliseconds of a day, from which a timed event shows among the all-day ones. */
 const DAY = Duration.milliseconds({ days: 1 });
@@ -31,19 +22,6 @@ const HOUR = Duration.milliseconds({ hours: 1 });
 /** How an event shows, after FullCalendar: as an event, or as shading behind the others. */
 export type CalendarEventDisplay = "auto" | "background";
 
-/** A change to one repeat of an event, after JSCalendar's recurrence overrides. */
-export type RecurrenceOverride<Time> =
-    | {
-          /** The repeat does not happen. */
-          readonly excluded: true;
-      }
-    | {
-          /** The repeat's start. */
-          readonly start: Time;
-          /** The repeat's end. */
-          readonly end: Time;
-      };
-
 /** The fields every event has, over whole days or over a time. */
 interface CalendarEventFields<Time> {
     /** The event's key. */
@@ -58,10 +36,8 @@ interface CalendarEventFields<Time> {
     readonly color?: Hue;
     /** How the event shows, as an event by default. */
     readonly display?: CalendarEventDisplay;
-    /** The rules it repeats by, from its first day, once when absent. */
-    readonly recurrenceRules?: readonly RecurrenceRule[];
-    /** The changes to single repeats, by the date each repeat would start on. */
-    readonly recurrenceOverrides?: Readonly<Record<PlainDate, RecurrenceOverride<Time>>>;
+    /** When it repeats from its first day, once when absent. */
+    readonly repeat?: Repeat;
     /** The key of the calendar it belongs to, whose color and display it takes. */
     readonly source?: string;
     /** The key of the resource it belongs to, such as a person, whose column it shows in. */
@@ -92,7 +68,7 @@ export interface CalendarOccurrence {
     readonly event: CalendarEvent;
     /** The repeating event, none for an event that happens once. */
     readonly of: CalendarEvent | undefined;
-    /** The date the repeat would start on, which keys its override. */
+    /** The date of the series the repeat falls on. */
     readonly recurrenceId: PlainDate;
 }
 
@@ -106,6 +82,13 @@ export const CalendarEvent = {
     /** Report whether an event shows among the all-day ones: over whole days, or a day or more. */
     isAllDay(event: CalendarEvent): boolean {
         return !CalendarEvent.isTimed(event) || event.end - event.start >= DAY;
+    },
+
+    /** Read how long an event runs, in milliseconds, or in days after its first. */
+    length(event: CalendarEvent): number {
+        return CalendarEvent.isTimed(event)
+            ? event.end - event.start
+            : PlainDate.daysUntil(event.start, event.end);
     },
 
     /** Report whether an event shows as shading behind the others. */
@@ -134,7 +117,7 @@ export const CalendarEvent = {
         return shifterOf(event, timeZone)(minutes);
     },
 
-    /** Read a series' repeat on a date where its rules place it, before any override. */
+    /** Read a series' repeat on one of its dates. */
     repeatOn(event: CalendarEvent, date: PlainDate, timeZone: string): CalendarEvent {
         // move the series to the date at its wall times
         const days = PlainDate.daysUntil(CalendarEvent.first(event, timeZone), date);
@@ -168,64 +151,39 @@ export const CalendarEvent = {
         event: CalendarEvent,
         range: { readonly from: PlainDate; readonly to: PlainDate },
         timeZone: string,
-        week: Week,
     ): CalendarOccurrence[] {
         // take an event that happens once while it touches the range
         const span = CalendarEvent.span(event, timeZone);
-        const rules = event.recurrenceRules;
-        if (rules === undefined || rules.length === 0) {
+        const { repeat } = event;
+        if (repeat === undefined) {
             return CalendarEvent.isIn(event, range, timeZone)
                 ? [{ event, of: undefined, recurrenceId: span.start }]
                 : [];
         }
 
-        // list the repeats that start near the range, and those an override moves into it
+        // list the repeats that start near the range
         const first = CalendarEvent.first(event, timeZone);
         const shift = shifterOf(event, timeZone);
         const isLocal = !CalendarEvent.isTimed(event) || (event.timeZone ?? timeZone) === timeZone;
         const length = PlainDate.daysUntil(span.start, span.end);
         const margin = isLocal ? 0 : ZONE_DAYS;
-        const near = Recurrence.dates(
-            rules,
+        const near = Repeat.dates(
+            repeat,
             first,
             PlainDate.add(range.from, { days: -length - margin }),
             PlainDate.add(range.to, { days: margin }),
-            week,
         );
-        const isNear = new Set(near);
-        const moved = Object.keys(event.recurrenceOverrides ?? {}).filter((date) => {
-            // check the override's times first, and that a rule repeats on its date last
-            const override = event.recurrenceOverrides?.[date];
 
-            return (
-                override !== undefined &&
-                !isNear.has(date) &&
-                !("excluded" in override) &&
-                CalendarEvent.isIn(CalendarEvent.retime(event, override), range, timeZone) &&
-                Recurrence.dates(rules, first, date, date, week).length > 0
-            );
-        });
-
-        // take each repeat in the range but an excluded one, at its date or its override's times
-        return [...near, ...moved].flatMap((date): CalendarOccurrence[] => {
-            // move the event to the repeat's date, keyed by it
-            const override = event.recurrenceOverrides?.[date];
-            const repeat = repeatOf(
-                event.key,
-                shift(PlainDate.daysUntil(first, date) * DAY_MINUTES),
-                date,
-            );
-            const retimed =
-                override === undefined || "excluded" in override
-                    ? repeat
-                    : CalendarEvent.retime(repeat, override);
+        // move the event to each date in the range
+        return near.flatMap((date): CalendarOccurrence[] => {
+            // place the repeat, and check it where a far zone moves it off its date
+            const days = PlainDate.daysUntil(first, date);
+            const placed = repeatOf(event.key, shift(days * DAY_MINUTES), date);
             const isShown =
-                override === undefined
-                    ? (isLocal && PlainDate.compare(date, range.from) >= 0) ||
-                      CalendarEvent.isIn(retimed, range, timeZone)
-                    : !("excluded" in override) && CalendarEvent.isIn(retimed, range, timeZone);
+                (isLocal && PlainDate.compare(date, range.from) >= 0) ||
+                CalendarEvent.isIn(placed, range, timeZone);
 
-            return isShown ? [{ event: retimed, of: event, recurrenceId: date }] : [];
+            return isShown ? [{ event: placed, of: event, recurrenceId: date }] : [];
         });
     },
 
@@ -265,7 +223,7 @@ export const CalendarEvent = {
         return CalendarEvent.shiftSeries(event, minutes, timeZone, first);
     },
 
-    /** Move a series by wall minutes, its rules with one of its dates, its overrides alike. */
+    /** Move a series by wall minutes, its repeat with one of its dates. */
     shiftSeries(
         event: CalendarEvent,
         minutes: number,
@@ -278,66 +236,14 @@ export const CalendarEvent = {
             CalendarEvent.first(event, timeZone),
             CalendarEvent.first(moved, timeZone),
         );
-        const dated = (date: string) => PlainDate.add(date, { days });
-        const rules =
-            event.recurrenceRules === undefined
-                ? {}
-                : {
-                      recurrenceRules: Recurrence.move(
-                          event.recurrenceRules,
-                          anchor,
-                          dated(anchor),
-                      ),
-                  };
+        const { repeat } = event;
 
-        // move a timed series' overrides at their wall times
-        if (CalendarEvent.isTimed(event) && CalendarEvent.isTimed(moved)) {
-            const zone = event.timeZone ?? timeZone;
-            const overrides = Object.keys(event.recurrenceOverrides ?? {}).map((date) => {
-                const override = event.recurrenceOverrides?.[date];
-                const times =
-                    override === undefined || "excluded" in override
-                        ? { excluded: true as const }
-                        : {
-                              start: wallOf(override.start, zone)(minutes),
-                              end: wallOf(override.end, zone)(minutes),
-                          };
-
-                return [dated(date), times] as const;
-            });
-
-            return {
-                ...moved,
-                ...rules,
-                ...(event.recurrenceOverrides === undefined
-                    ? {}
-                    : { recurrenceOverrides: Object.fromEntries(overrides) }),
-            };
-        }
-        // move a whole-day series' overrides by its days
-        else if (!CalendarEvent.isTimed(event) && !CalendarEvent.isTimed(moved)) {
-            const overrides = Object.keys(event.recurrenceOverrides ?? {}).map((date) => {
-                const override = event.recurrenceOverrides?.[date];
-                const times =
-                    override === undefined || "excluded" in override
-                        ? { excluded: true as const }
-                        : { start: dated(override.start), end: dated(override.end) };
-
-                return [dated(date), times] as const;
-            });
-
-            return {
-                ...moved,
-                ...rules,
-                ...(event.recurrenceOverrides === undefined
-                    ? {}
-                    : { recurrenceOverrides: Object.fromEntries(overrides) }),
-            };
-        }
-        // refuse a move that changes the event's kind, which minutes never do
-        else {
-            throw new TypeError(`calendar series '${event.key}' changed kind as it moved`);
-        }
+        return repeat === undefined
+            ? moved
+            : {
+                  ...moved,
+                  repeat: Repeat.move(repeat, anchor, PlainDate.add(anchor, { days })),
+              };
     },
 
     /** Read an event as a timed one from an instant: at its length, or an hour for whole days. */
@@ -355,127 +261,32 @@ export const CalendarEvent = {
         return { ...fieldsOf(event), start: date, end: PlainDate.add(date, { days }) };
     },
 
-    /** Give an event a repeat's override of its times, refusing times of the other kind. */
-    retime(
-        event: CalendarEvent,
-        override: { readonly start: PlainDate | number; readonly end: PlainDate | number },
-    ): CalendarEvent {
-        // take instants for a timed event and dates for one over whole days
-        const { start, end } = override;
-        if (CalendarEvent.isTimed(event) && typeof start === "number" && typeof end === "number") {
-            return { ...event, start, end };
-        } else if (
-            !CalendarEvent.isTimed(event) &&
-            typeof start === "string" &&
-            typeof end === "string"
-        ) {
-            return { ...event, start, end };
-        }
-        // refuse times of the other kind
-        else {
-            throw new TypeError(
-                `calendar override of '${event.key}' is invalid: its times are another kind`,
-            );
-        }
-    },
-
-    /** Add a moved repeat's times to its repeating event as the override of that repeat. */
-    override(event: CalendarEvent, recurrenceId: PlainDate, moved: CalendarEvent): CalendarEvent {
-        // override a timed event with instants, and one over whole days with dates
-        if (CalendarEvent.isTimed(event) && CalendarEvent.isTimed(moved)) {
-            const override = { start: moved.start, end: moved.end };
-
-            return {
-                ...event,
-                recurrenceOverrides: { ...event.recurrenceOverrides, [recurrenceId]: override },
-            };
-        } else if (!CalendarEvent.isTimed(event) && !CalendarEvent.isTimed(moved)) {
-            const override = { start: moved.start, end: moved.end };
-
-            return {
-                ...event,
-                recurrenceOverrides: { ...event.recurrenceOverrides, [recurrenceId]: override },
-            };
-        }
-        // refuse a repeat moved into the other kind
-        else {
-            throw new TypeError(
-                `calendar repeat of '${event.key}' moved into another kind of event`,
-            );
-        }
-    },
-
     /** Read an event as a draft of a new one that happens once, without its key and repeats. */
     draft(event: CalendarEvent): CalendarEventDraft {
-        const {
-            key: _key,
-            recurrenceRules: _rules,
-            recurrenceOverrides: _overrides,
-            ...draft
-        } = event;
+        const { key: _key, repeat: _repeat, ...draft } = event;
 
         return draft;
     },
 
-    /** Leave one repeat of an event out, after JSCalendar's excluded overrides. */
-    exclude(event: CalendarEvent, recurrenceId: PlainDate): CalendarEvent {
-        // exclude by the kind of times the event has, which the override map takes
-        const excluded = { excluded: true } as const;
-        if (CalendarEvent.isTimed(event)) {
-            return {
-                ...event,
-                recurrenceOverrides: { ...event.recurrenceOverrides, [recurrenceId]: excluded },
-            };
-        } else {
-            return {
-                ...event,
-                recurrenceOverrides: { ...event.recurrenceOverrides, [recurrenceId]: excluded },
-            };
-        }
+    /** Leave one date out of a series, refusing an event that happens once. */
+    skip(event: CalendarEvent, date: PlainDate): CalendarEvent {
+        return { ...event, repeat: Repeat.skip(CalendarEvent.repeat(event), date) };
     },
 
-    /** Give an event rules, and another event's overrides on the dates a test passes. */
-    withRepeats(
-        event: CalendarEvent,
-        rules: readonly RecurrenceRule[],
-        passes: (date: PlainDate) => boolean,
-        from: CalendarEvent = event,
-    ): CalendarEvent {
-        // use instants for a timed event and dates for one over whole days
-        if (CalendarEvent.isTimed(event) && CalendarEvent.isTimed(from)) {
-            return {
-                ...event,
-                recurrenceRules: rules,
-                recurrenceOverrides: filtered(from.recurrenceOverrides, passes),
-            };
-        } else if (!CalendarEvent.isTimed(event) && !CalendarEvent.isTimed(from)) {
-            return {
-                ...event,
-                recurrenceRules: rules,
-                recurrenceOverrides: filtered(from.recurrenceOverrides, passes),
-            };
+    /** Read when a series repeats, refusing an event that happens once. */
+    repeat(event: CalendarEvent): Repeat {
+        if (event.repeat === undefined) {
+            throw new TypeError(`calendar event '${event.key}' happens once`);
         }
-        // refuse repeats moved onto the other kind
-        else {
-            throw new TypeError(
-                `calendar repeats of '${from.key}' moved onto another kind of event`,
-            );
-        }
+
+        return event.repeat;
     },
 };
-
-/** Select the overrides on the dates a test passes. */
-function filtered<Time>(
-    overrides: Readonly<Record<PlainDate, RecurrenceOverride<Time>>> | undefined,
-    passes: (date: PlainDate) => boolean,
-): Record<PlainDate, RecurrenceOverride<Time>> {
-    return Object.fromEntries(Object.entries(overrides ?? {}).filter(([date]) => passes(date)));
-}
 
 /** Read the fields an event takes into another kind: all but its times and repeats. */
 function fieldsOf(
     event: CalendarEvent,
-): Omit<CalendarEventFields<never>, "start" | "end" | "recurrenceRules" | "recurrenceOverrides"> {
+): Omit<CalendarEventFields<never>, "start" | "end" | "repeat"> {
     return {
         key: event.key,
         title: event.title,
@@ -486,9 +297,9 @@ function fieldsOf(
     };
 }
 
-/** Read a series moved to a date as that repeat: keyed by the date, without the series' rules. */
+/** Read a series moved to a date as that repeat: keyed by the date, without the series' repeat. */
 function repeatOf(series: string, moved: CalendarEvent, date: PlainDate): CalendarEvent {
-    const { recurrenceRules: _rules, recurrenceOverrides: _overrides, ...single } = moved;
+    const { repeat: _repeat, ...single } = moved;
 
     return { ...single, key: `${series}@${date}` };
 }
