@@ -245,7 +245,22 @@ local *arguments:
         fi
         if [ ! -x "$cli_bin" ] || [ ! -f "$cli_stamp" ] || [ "$(cat "$cli_stamp")" != "$key" ]; then
             mkdir -p "$cli_dir"
-            bun run --silent --cwd @platform/distribution src/main.ts distribution cli "$cli_bin"
+            if [ -t 2 ]; then
+                bun run --silent --cwd @platform/distribution src/main.ts distribution cli "$cli_bin" &
+                build_pid=$!
+                frames='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+                frame=0
+                while kill -0 "$build_pid" 2>/dev/null; do
+                    printf '\r\033[2K%s compiling local cli…' "${frames:frame%10:1}" >&2
+                    frame=$((frame + 1))
+                    sleep 0.1
+                done
+                wait "$build_pid"
+                printf '\r\033[2K' >&2
+            else
+                echo "compiling local cli…" >&2
+                bun run --silent --cwd @platform/distribution src/main.ts distribution cli "$cli_bin"
+            fi
             printf '%s' "$key" > "$cli_stamp"
         fi
         exec "$cli_bin" "${arguments[@]:index}"
