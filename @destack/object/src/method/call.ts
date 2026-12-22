@@ -651,15 +651,16 @@ export class MethodCall<
         }
         await transaction.write(...constrained);
 
-        // clear the access of removed scopes and principals
+        // clear the access of removed objects, scopes and principals
         const { authorization } = location;
         for (const change of constrained) {
             const type = this.objects.find((object) => object.table === change.table);
 
-            // delete a removed scope's access and a removed principal's standing
+            // delete the requests for a removed object, a scope's access and a principal's standing
             if (type !== undefined && change.before !== null && change.after === null) {
                 const { scope, id } = REMOVED.parse(change.before);
                 const removed = type.reference(scope, id);
+                await authorization.removeRequests(type, removed);
                 if (type.policy.definition.scope === true) {
                     await authorization.remove(removed);
                 }

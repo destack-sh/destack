@@ -1447,6 +1447,22 @@ export async function shareWithBob(
 }
 ```
 
+### Ask for access
+
+A person who opens a shareable object by its identifier without access learns that it exists, and asks for a role below owner with `accessRequest`.
+Whoever shares the object answers with `approve`, which shares it, or `reject`.
+
+```ts
+import { Role } from "@destack/access";
+import { accessRequest } from "@destack/object";
+import type { ObjectReference } from "@destack/sync";
+
+/** Ask to view an object. */
+export function ask({ scope, ...object }: ObjectReference) {
+    return accessRequest.call("create", { ...accessRequest.in(scope), object, role: Role.VIEWER });
+}
+```
+
 ### Convert stored rows
 
 `convert` reads the rows and inputs of an earlier edition into the current fields.

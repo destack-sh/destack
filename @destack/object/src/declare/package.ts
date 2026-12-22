@@ -26,6 +26,8 @@ import { RelationGraph } from "../query/query.ts";
 import { ObjectType } from "../object/object.ts";
 import { presentableTrait } from "../trait/presentable.ts";
 import { tracked } from "../trait/tracked.ts";
+import { Shareable } from "../trait/shareable.ts";
+import { accessRequest } from "../access/ask.ts";
 
 /** A package's error family. */
 export type PackageErrors = Pick<
@@ -415,9 +417,19 @@ function capabilitiesOf(
     const isTemplated = Object.values(objects).some((object) => object.isTemplated);
     const templates = isTemplated ? [{ space: { space: [template.permission("create")] } }] : [];
 
+    // let view users ask for access to its types people share by role, and answer
+    const isRequested = Object.values(objects).some(
+        (object) => object instanceof ObjectType && Shareable.of(object.declared) !== undefined,
+    );
+    const asking = (["read", "open", "withdraw", "decide"] as const).map((name) =>
+        accessRequest.permission(name),
+    );
+    const requests = views.length > 0 && isRequested ? [{ user: { space: asking } }] : [];
+
     // merge them with the main grants and each view's permissions
     const grants = GrantDeclaration.merge([
         ...shown.map((object) => ({ user: object.permissionSet })),
+        ...requests,
         ...templates,
         GrantDeclaration.parse(main.grants ?? {}),
         ...views.map((view) => view.permissions),

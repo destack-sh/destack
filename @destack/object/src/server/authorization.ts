@@ -19,6 +19,8 @@ import { EventLog } from "../query/event.ts";
 import type { MethodKind } from "../method/kind.ts";
 import { SCOPE_LIST, SCOPE_READ, ObjectType } from "../object/object.ts";
 import { ObjectPolicy } from "../object/access.ts";
+import { Shareable } from "../trait/shareable.ts";
+import { accessRequest } from "../access/ask.ts";
 
 /** How a decision treats replicas of other scopes: passed as included, or checked as local rows. */
 type ReplicaDecision = "included" | "checked";
@@ -521,6 +523,34 @@ export class Authorization extends access.Authorization {
 
         // refuse a reader waiting for approvals, else deny it
         return await this.refuse(permission, object, target, governing, select, denial);
+    }
+
+    /** Decide whether people request access to a type's objects here: a space's, shared by role. */
+    #isRequested(object: ObjectType): boolean {
+        const [scope] = this.access.scopes;
+
+        return (
+            scope !== undefined &&
+            accessRequest.livesIn(scope) &&
+            Shareable.of(object.declared) !== undefined
+        );
+    }
+
+    /** Delete the requests for access to a removed object. */
+    async removeRequests(object: ObjectType, removed: ObjectReference): Promise<void> {
+        // leave out types without requests
+        if (!this.#isRequested(object)) {
+            return;
+        }
+
+        // delete each request
+        const { packageId, type, id } = removed;
+        const requests = await this.transaction
+            .read(accessRequest.table)
+            .findMany({ where: { object: { packageId, type, id } } });
+        await this.transaction.write(
+            ...requests.map((row) => ({ table: accessRequest.table, before: row, after: null })),
+        );
     }
 
     /** Throw the refusal of a denied call: the approvals it waits for, else its denial. */

@@ -2,6 +2,7 @@ import { t } from "@destack/locale";
 import { definePackage } from "./declare/package.ts";
 import {
     grant,
+    accessRequest,
     grantRequest,
     invitation,
     proof,
@@ -55,6 +56,7 @@ export default definePackage({
         branchEntry,
         branchChange,
         approval,
+        accessRequest,
         grantRequest,
         revision,
         layout,

@@ -7,6 +7,7 @@ import {
     Policy,
     principal,
     type RelationInput,
+    referencesOf,
     relationsOf,
     ACCESS_MAPPINGS,
     type TableMapping,
@@ -188,10 +189,37 @@ export const ObjectPolicy = {
                 ]),
             ),
             relations,
+            references: ObjectPolicy.fieldReferences(type),
             ...(type.owner === undefined ? {} : { owner: type.owner }),
             ...propagated,
             ...placed,
         };
+    },
+
+    /** Map the fields the permissions decide by the granters or readers of, to their columns. */
+    fieldReferences(type: ObjectType): NonNullable<TableMapping["references"]> {
+        // find the reference fields the permissions decide by
+        const decided = new Set(
+            Object.values(type.policy.definition.permissions).flatMap(referencesOf),
+        );
+        const fields = Object.entries(type.source.fields ?? {}).filter(
+            ([name, field]) => decided.has(Casing.kebab(name)) && field.reference === "object",
+        );
+
+        // map each to its columns, in the object's own scope where it has none
+        const columns = type.table[TABLE].columns;
+
+        return Object.fromEntries(
+            fields.map(([name]) => [
+                Casing.kebab(name),
+                {
+                    packageId: `${name}PackageId`,
+                    type: `${name}Type`,
+                    scope: Object.hasOwn(columns, `${name}Scope`) ? `${name}Scope` : "scope",
+                    id: `${name}Id`,
+                },
+            ]),
+        );
     },
 
     /** Decide a subject's permission on an object the call's scope decides. */

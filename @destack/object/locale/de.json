@@ -149,6 +149,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} wiederherstellen?"
         },
+        "183wh6mq33zac": {
+            "source": "object",
+            "context": "label",
+            "locations": ["src/access/ask.ts"],
+            "translation": "Objekt"
+        },
         "18pji2tos7fil": {
             "source": "The file is damaged, too large or of another kind.",
             "locations": ["src/error/error.ts"],
@@ -584,11 +590,27 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} konnte nicht in den Papierkorb verschoben werden"
         },
+        "1v9qoukg2ywvr": {
+            "source": "note",
+            "context": "label",
+            "locations": ["src/access/ask.ts"],
+            "translation": "Notiz"
+        },
         "1vak460upjtip": {
             "source": "status",
             "context": "label",
-            "locations": ["src/access/request.ts", "src/presence/availability.ts"],
+            "locations": [
+                "src/access/ask.ts",
+                "src/access/request.ts",
+                "src/presence/availability.ts"
+            ],
             "translation": "Status"
+        },
+        "1vrepi06wola7": {
+            "source": "Withdraw",
+            "context": "action",
+            "locations": ["src/access/ask.ts"],
+            "translation": "Zurückziehen"
         },
         "1w93h9yvzifug": {
             "source": "Phone",
@@ -981,6 +1003,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} bearbeitet"
         },
+        "2jy5ki9a87vky": {
+            "source": "Approve",
+            "context": "action",
+            "locations": ["src/access/ask.ts"],
+            "translation": "Genehmigen"
+        },
         "2k02cdfmtzk78": {
             "source": "Board",
             "context": "option",
@@ -1195,7 +1223,7 @@
         "2w23srbg3vxom": {
             "source": "requested by",
             "context": "label",
-            "locations": ["src/access/request.ts"],
+            "locations": ["src/access/ask.ts", "src/access/request.ts"],
             "translation": "angefragt von"
         },
         "2xnst6zffxit": {
@@ -1209,6 +1237,12 @@
             "context": "label",
             "locations": ["src/link/link.ts"],
             "translation": "Ziel"
+        },
+        "2znbd3oskvwmw": {
+            "source": "Request access",
+            "context": "action",
+            "locations": ["src/access/ask.ts"],
+            "translation": "Zugriff anfragen"
         },
         "308xavl0yzilg": {
             "source": [
@@ -1261,6 +1295,21 @@
             "source": "Read and change everything you can here.",
             "locations": ["src/object/description.ts"],
             "translation": "Alles lesen und ändern, was du hier kannst."
+        },
+        "32dlk3hb0n0ds": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{access request}}",
+                "* {{access requests}}"
+            ],
+            "locations": ["src/access/ask.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Zugriffsanfrage}}",
+                "* {{Zugriffsanfragen}}"
+            ]
         },
         "32nkiqk5z92q8": {
             "source": "flagged by",
@@ -1517,6 +1566,12 @@
             "context": "action",
             "locations": ["src/file/object.ts"],
             "translation": "Datei löschen"
+        },
+        "3j575ncxao69q": {
+            "source": "Reject",
+            "context": "action",
+            "locations": ["src/access/ask.ts"],
+            "translation": "Ablehnen"
         },
         "3j9atg3gzd9k4": {
             "source": "Drop",
@@ -2143,6 +2198,12 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "heute"
+        },
+        "v2w60ogtlb6b": {
+            "source": "role",
+            "context": "label",
+            "locations": ["src/access/ask.ts"],
+            "translation": "Rolle"
         },
         "vl62a65k7erz": {
             "source": [
