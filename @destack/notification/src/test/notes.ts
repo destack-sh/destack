@@ -152,7 +152,7 @@ export const draft = defineObject(
                 manage: union(relation("owner"), through("scope", "manage")),
             },
         },
-        traits: [shareable({}), tracked({ by: "write", session: { minutes: 1 } })],
+        traits: [shareable({ isPublic: true }), tracked({ by: "write", session: { minutes: 1 } })],
     },
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title", "folder"] }),

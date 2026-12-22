@@ -93,6 +93,13 @@ export function implementNotice(server: NotificationServer): typeof notice {
                                 ...(after === undefined ? {} : { after }),
                             }),
                         ]);
+                        // try again once the author's profile arrived
+                        if (result.isWaiting === true) {
+                            throw ObjectError.of(
+                                "REPLICA_UNAVAILABLE",
+                                `the author of '${key.data}' is unavailable: their profile has not replicated yet`,
+                            );
+                        }
                         after = result.after;
                     } while (after !== undefined);
                 },
@@ -129,8 +136,28 @@ async function notify(
         return {};
     }
 
-    // read the rules, the revision and its notices
+    // subscribe the author, whose profile the space then follows
     const { after } = call.input;
+    const author = Subject.object(session.caller);
+    if (after === undefined) {
+        const reason = session.kind === "create" ? "author" : "participating";
+        await call.mutate(call.caller, [
+            subscription.call("findOrCreate", {
+                ...subscription.in(call.scope),
+                parent: session.parent,
+                owner: author,
+                reason,
+            }),
+        ]);
+    }
+
+    // wait for the profile
+    const actorTitle = await findTitle(call, author);
+    if (actorTitle === undefined) {
+        return { isWaiting: true };
+    }
+
+    // read the rules, the revision and its notices
     const rules = await server.rules(call, type);
     const start = after === undefined ? 0 : rules.findIndex((rule) => rule.is(after));
     const { fields } = type.upgradeRevision(session);
@@ -180,21 +207,6 @@ async function notify(
 
     // read the predefined role a share grants
     const role = Role.predefined(session.share?.after ?? null);
-
-    // subscribe the author, and read their title
-    const author = Subject.object(session.caller);
-    const actorTitle = await readTitle(call, author);
-    if (after === undefined) {
-        const reason = session.kind === "create" ? "author" : "participating";
-        await call.mutate(call.caller, [
-            subscription.call("findOrCreate", {
-                ...subscription.in(call.scope),
-                parent: session.parent,
-                owner: author,
-                reason,
-            }),
-        ]);
-    }
 
     // notify each rule from the position on
     for (const rule of rules.slice(start)) {
@@ -448,8 +460,21 @@ export async function readApp(
     return found === undefined ? outer.package.id : await readApp(call, outer, found);
 }
 
-/** Read a principal's title from its row, or name a principal without one. */
+/** Read a principal's title, refusing one whose row has yet to arrive. */
 export async function readTitle(call: MethodCall, subject: Subject): Promise<string> {
+    const title = await findTitle(call, subject);
+    if (title === undefined) {
+        throw ObjectError.of(
+            "REPLICA_UNAVAILABLE",
+            `principal '${subject.id}' is unavailable: its row has not replicated yet`,
+        );
+    }
+
+    return title;
+}
+
+/** Read a principal's title from its row, or name one without a row, absent before it arrives. */
+async function findTitle(call: MethodCall, subject: Subject): Promise<string | undefined> {
     // name a caller without identity
     if (principal.anonymous.is(subject)) {
         return SOURCE_LOCALIZATION.render(t.context("label")`anonymous`);
@@ -463,16 +488,12 @@ export async function readTitle(call: MethodCall, subject: Subject): Promise<str
         return Contact.read(subject.id).address;
     }
 
-    // read its row, retried until it arrives
+    // read its row
     const reference = Subject.object(subject);
     const type = call.requireType(reference);
     const row = await call.read(type.table).findFirst({ where: { id: reference.id } });
-    if (row === undefined) {
-        throw ObjectError.of(
-            "REPLICA_UNAVAILABLE",
-            `principal '${reference.id}' is unavailable: its row has not replicated yet`,
-        );
-    }
 
-    return ObjectAppearance.title(type, type.table[TABLE].encode(row), SOURCE_LOCALIZATION);
+    return row === undefined
+        ? undefined
+        : ObjectAppearance.title(type, type.table[TABLE].encode(row), SOURCE_LOCALIZATION);
 }

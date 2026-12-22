@@ -147,6 +147,8 @@ export const notice = defineObject(
             output: schema.object({
                 /** The position of the next page, absent once done. */
                 after: Position.exactOptional(),
+                /** Whether the author's profile has yet to arrive. */
+                isWaiting: schema.literal(true).exactOptional(),
             }),
         }),
         tell: method.mutation({

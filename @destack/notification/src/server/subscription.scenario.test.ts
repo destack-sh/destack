@@ -1,8 +1,9 @@
 import { relationship } from "@destack/object";
-import { Role } from "@destack/access";
+import { anyone, Role } from "@destack/access";
+import { user } from "@destack/account/object";
 import { expect, test } from "@destack/test";
 import { subscription } from "../object/index.ts";
-import { draft, journal, outline } from "../test/notes.ts";
+import { draft, journal, notesPackage, outline } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
 
 test("notify subscribers following all of each session of changes", async () => {
@@ -107,4 +108,40 @@ test("notify of changes to an untitled top outline", async () => {
     // expect the change noticed, with no host read for a top outline
     const notices = (await fixture.noticesOf("alice")).map((row) => row.name);
     expect(notices).toEqual(["change"]);
+});
+
+test("keep the profile of someone who has only a link", async () => {
+    // let anyone edit alice's draft, and follow all of it as alice
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+    const plan = await fixture.call("alice", draft.call("create", { ...scope, title: "Plan" }));
+    await fixture.call(
+        "alice",
+        relationship.call("create", {
+            object: draft.reference(scope.spaceId, plan.id),
+            role: Role.EDITOR,
+            subject: anyone.reference("*", "*"),
+        }),
+    );
+    const parent = { packageId: draft.package.id, type: draft.name, id: plan.id };
+    await fixture.call("alice", subscription.call("create", { ...scope, parent, level: "all" }));
+    await fixture.simulation.idle();
+
+    // rename it as a person the space has never seen
+    const stranger = await fixture.space.universe.signIn("stranger@example.test");
+    const { draft: drafts } = fixture.space.person(stranger).client(notesPackage);
+    await drafts.update({ ...scope, id: plan.id, title: "Trip" });
+    await fixture.wait(1);
+    const notices = await fixture.noticesOf("alice");
+    expect(notices.map((row) => [row.name, row.actor.id, row.change.title])).toEqual([
+        ["change", stranger.id, "Trip"],
+    ]);
+
+    // keep their profile once the one read for their call expired
+    await fixture.wait(30);
+    const profiles = await fixture.space.database
+        .snapshot()
+        .read(user.table)
+        .findMany({ where: { id: stranger.id } });
+    expect(profiles.map((row) => row.id)).toEqual([stranger.id]);
 });

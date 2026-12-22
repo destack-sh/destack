@@ -15,8 +15,9 @@ import { reply, thread } from "../object/thread.ts";
 import type { TableCondition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { principal } from "@destack/access";
-import { Account, account, space } from "@destack/account/object";
+import { Account, account, agent, space, user } from "@destack/account/object";
 import { notice } from "../object/notice.ts";
+import { subscription } from "../object/subscription.ts";
 import type { ImplementationInput } from "@destack/object/server";
 import type { PackageId } from "@destack/package";
 import { NotificationError } from "../error/error.ts";
@@ -41,6 +42,9 @@ import { implementSubscription } from "./subscription.ts";
 
 /** The engine's rules, which every package takes after the rules its release declares. */
 export const ENGINE_RULES = [change, mention, share, thread, reply, reminded];
+
+/** The principals who take part in objects. */
+const PARTICIPANTS = [user, agent] as const;
 
 /** How long a push service stores a message for an offline browser by default: one day. */
 const PUSH_TTL: Duration = { days: 1 };
@@ -175,9 +179,32 @@ export class NotificationServer {
                         ),
                 },
             ],
-            follows: [relationship, space, notice],
-            shapes: NotificationServer.#homeShapes(),
+            follows: [relationship, space, notice, ...PARTICIPANTS],
+            shapes: [...NotificationServer.#homeShapes(), NotificationServer.#participants()],
         };
+    }
+
+    /** Follow the profile of each principal who takes part in the space's objects. */
+    static #participants(): RowShape {
+        return Shape.per(subscription, {
+            parameters: async () => undefined,
+            where: () => ({ owner: { packageId: principal.user.package.id } }),
+            shape: async ({ owner }) => {
+                const type = PARTICIPANTS.find((each) => each.identifies(owner.id));
+
+                return type === undefined
+                    ? undefined
+                    : {
+                          scope: Scope.universe.id,
+                          queries: [
+                              type.query({
+                                  scope: EVERY_SCOPE,
+                                  where: { id: type.identifier(owner.id) },
+                              }),
+                          ],
+                      };
+            },
+        });
     }
 
     /** Follow a home's person's relationships and notices in related spaces, on their behalf. */
