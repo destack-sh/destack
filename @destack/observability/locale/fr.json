@@ -61,6 +61,12 @@
             "locations": ["src/object/issue.ts"],
             "translation": "type d'erreur"
         },
+        "1gr8ixcgg0e5v": {
+            "source": "Resolved",
+            "context": "title",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Résolus"
+        },
         "1lz75ed36q71m": {
             "source": [
                 ".input {$count :number}",
@@ -88,11 +94,6 @@
             ],
             "translation": "session"
         },
-        "1qbnfw3j5r1c4": {
-            "source": "An issue you follow fails again after its resolution.",
-            "locations": ["src/object/notification.ts"],
-            "translation": "Un problème que tu suis échoue de nouveau après sa résolution."
-        },
         "1rh5fzvgekcxm": {
             "source": [
                 ".input {$count :number}",
@@ -102,11 +103,6 @@
             ],
             "locations": ["src/object/action.ts"],
             "translation": ".input {$count :number} .match $count one {{action}} * {{actions}}"
-        },
-        "1t5lh4c96bi1s": {
-            "source": "Someone resolves an issue you follow.",
-            "locations": ["src/object/notification.ts"],
-            "translation": "Quelqu'un résout un problème que tu suis."
         },
         "1vak460upjtip": {
             "source": "status",
@@ -130,6 +126,11 @@
             "context": "label",
             "locations": ["src/object/log.ts"],
             "translation": "attributs"
+        },
+        "29lpcvzegyet0": {
+            "source": "Someone resolves a problem you follow.",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Quelqu’un résout un problème que tu suis."
         },
         "2a34xbzp2qbeu": {
             "source": "OK",
@@ -214,11 +215,6 @@
             ],
             "translation": "nom"
         },
-        "2qqb17029e8ct": {
-            "source": "Regressed: {$title}",
-            "locations": ["src/object/notification.ts"],
-            "translation": "Régression : {$title}"
-        },
         "2tcjor6rmmgio": {
             "source": "comment",
             "context": "label",
@@ -235,21 +231,20 @@
             "locations": ["src/object/exception.ts"],
             "translation": ".input {$count :number} .match $count one {{exception}} * {{exceptions}}"
         },
-        "2xchsjeag3dgn": {
-            "source": "An alert of a rule you follow resolves.",
+        "2vf8x4qx1dp6y": {
+            "source": "A problem you follow is back.",
             "locations": ["src/object/notification.ts"],
-            "translation": "Une alerte d'une règle que tu suis est résolue."
+            "translation": "Un problème que tu suis est de retour."
+        },
+        "2yog84gv3mypx": {
+            "source": "An alert you follow goes off.",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Une alerte que tu suis se déclenche."
         },
         "30db81fo3w88i": {
             "source": "Deploy apps when your alert rules fire",
             "locations": ["src/package.ts"],
             "translation": "Déployer des apps quand tes règles d'alerte se déclenchent"
-        },
-        "30t2yxqocb4y3": {
-            "source": "Regressions",
-            "context": "title",
-            "locations": ["src/object/notification.ts"],
-            "translation": "Régressions"
         },
         "30ude4a15kpro": {
             "source": "Alerts",
@@ -355,6 +350,11 @@
             "locations": ["src/object/metric.ts"],
             "translation": ".input {$count :number} .match $count one {{métrique}} * {{métriques}}"
         },
+        "3uc0pmvfupwjm": {
+            "source": "An alert you follow is over.",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Une alerte que tu suis est terminée."
+        },
         "3v07pxdveyhny": {
             "source": [
                 ".input {$count :number}",
@@ -375,11 +375,22 @@
             "locations": ["src/object/silence.ts"],
             "translation": ".input {$count :number} .match $count one {{silence}} * {{silences}}"
         },
+        "65ai2x3hvezk": {
+            "source": "Back again: {$title}",
+            "locations": ["src/object/notification.ts"],
+            "translation": "De retour : {$title}"
+        },
         "69njkldr711r": {
             "source": "resolved",
             "context": "label",
             "locations": ["src/object/alert.ts"],
             "translation": "résolu"
+        },
+        "70zbk4btpw28": {
+            "source": "Back again",
+            "context": "title",
+            "locations": ["src/object/notification.ts"],
+            "translation": "De retour"
         },
         "7vw3ughlmzc2": {
             "source": "events",
@@ -432,28 +443,22 @@
             "locations": ["src/object/metric.ts"],
             "translation": "instrument"
         },
-        "pg03gkj5f49p": {
-            "source": "An alert rule you follow fires.",
-            "locations": ["src/object/notification.ts"],
-            "translation": "Une règle d'alerte que tu suis se déclenche."
-        },
         "pnx05qr39oig": {
             "source": "Respond",
             "context": "title",
             "locations": ["src/object/alert.ts"],
             "translation": "Réagir"
         },
+        "r4tnj36lt6n6": {
+            "source": "{$actor} resolved {$title}",
+            "locations": ["src/object/notification.ts"],
+            "translation": "{$actor} a résolu {$title}"
+        },
         "sp9dj9lyc8j0": {
             "source": "route",
             "context": "label",
             "locations": ["src/object/action.ts", "src/object/visit.ts"],
             "translation": "route"
-        },
-        "sr6gqtsd480m": {
-            "source": "Resolutions",
-            "context": "title",
-            "locations": ["src/object/notification.ts"],
-            "translation": "Résolutions"
         },
         "ukrc0g3p6yk": {
             "source": "value",

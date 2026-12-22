@@ -7,7 +7,7 @@ import { issue } from "./issue.ts";
 export const alertFiring = defineNotification({
     name: "alertFiring",
     title: t.context("title")`Alerts`,
-    description: t`An alert rule you follow fires.`,
+    description: t`An alert you follow goes off.`,
     icon: "triangle-exclamation-point",
     interruption: "timeSensitive",
     content: { title: t`${argument("title")}` },
@@ -23,7 +23,7 @@ export const alertFiring = defineNotification({
 export const alertResolved = defineNotification({
     name: "alertResolved",
     title: t.context("title")`Resolved alerts`,
-    description: t`An alert of a rule you follow resolves.`,
+    description: t`An alert you follow is over.`,
     icon: "circle-check",
     interruption: "passive",
     content: { title: t`Resolved: ${argument("title")}` },
@@ -38,11 +38,11 @@ export const alertResolved = defineNotification({
 /** A resolved issue the recipient follows fails again. */
 export const issueRegressed = defineNotification({
     name: "issueRegressed",
-    title: t.context("title")`Regressions`,
-    description: t`An issue you follow fails again after its resolution.`,
+    title: t.context("title")`Back again`,
+    description: t`A problem you follow is back.`,
     icon: "bug",
     interruption: "active",
-    content: { title: t`Regressed: ${argument("title")}` },
+    content: { title: t`Back again: ${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# issue", other: "# issues" })} regressed`,
     on: {
         object: issue,
@@ -54,11 +54,11 @@ export const issueRegressed = defineNotification({
 /** Someone resolves an issue the recipient follows. */
 export const issueResolved = defineNotification({
     name: "issueResolved",
-    title: t.context("title")`Resolutions`,
-    description: t`Someone resolves an issue you follow.`,
+    title: t.context("title")`Resolved`,
+    description: t`Someone resolves a problem you follow.`,
     icon: "circle-check",
     interruption: "passive",
-    content: { title: t`Resolved: ${argument("title")}` },
+    content: { title: t`${argument("actor")} resolved ${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# issue", other: "# issues" })} resolved`,
     on: {
         object: issue,
