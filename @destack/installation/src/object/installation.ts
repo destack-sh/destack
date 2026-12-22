@@ -341,11 +341,11 @@ export const installation = defineObject(
             /** Whether the space lets its views run in Home's page, else in their own frame. */
             trust: field
                 .enum({
-                    trusted: { title: t.context("option")`Inside Home`, icon: "app-window" },
-                    untrusted: { title: t.context("option")`In its own frame`, icon: "frame" },
+                    trusted: { title: t.context("option")`Trusted`, icon: "shield-check" },
+                    untrusted: { title: t.context("option")`Isolated`, icon: "frame" },
                 })
                 .default("untrusted")
-                .labeled(t.context("label")`runs`),
+                .labeled(t.context("label")`trust`),
             /** What removing the installation does with its data. */
             reclaim: field
                 .enum(["retain", "delete"])

@@ -25,12 +25,6 @@
             "locations": ["src/object/build.ts"],
             "translation": "Übertragen"
         },
-        "17iczkneo6ljz": {
-            "source": "Inside Home",
-            "context": "option",
-            "locations": ["src/object/installation.ts"],
-            "translation": "In Home"
-        },
         "18cv2c7hy52dq": {
             "source": [
                 ".input {$count :number}",
@@ -73,11 +67,11 @@
             "locations": ["src/object/installation.ts"],
             "translation": "{$objects} konnte nicht entfernt werden"
         },
-        "1enaygoqpohlc": {
-            "source": "In its own frame",
+        "1dm8yms5a2hw7": {
+            "source": "Trusted",
             "context": "option",
             "locations": ["src/object/installation.ts"],
-            "translation": "In einem eigenen Rahmen"
+            "translation": "Vertrauenswürdig"
         },
         "1fpw0xfngh3zf": {
             "source": [
@@ -188,6 +182,12 @@
             "locations": ["src/object/installation.ts"],
             "translation": "hat {$objects} entfernt"
         },
+        "27127icjsfsnn": {
+            "source": "Isolated",
+            "context": "option",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Isoliert"
+        },
         "2do8qbt69y5zq": {
             "source": "Deploy",
             "context": "action",
@@ -220,6 +220,12 @@
             ],
             "locations": ["src/object/transfer.ts"],
             "translation": ".input {$count :number} .match $count one {{Übertragung}} * {{Übertragungen}}"
+        },
+        "2j3y9pe2kkwh7": {
+            "source": "trust",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Vertrauen"
         },
         "2neypl22fzs2k": {
             "source": "release",
@@ -459,12 +465,6 @@
             ],
             "locations": ["src/object/snapshot.ts"],
             "translation": ".input {$count :number} .match $count one {{Wiederherstellung}} * {{Wiederherstellungen}}"
-        },
-        "dkjltc17emqx": {
-            "source": "runs",
-            "context": "label",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Läufe"
         },
         "ekxth2pcqvp8": {
             "source": "Remove {$objects} from this space?",
