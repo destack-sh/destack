@@ -14,7 +14,6 @@ import {
     BuildImage,
     BuildManifest,
     type BuildReader,
-    ImportMap,
     MANIFEST_PATH,
     ViewDescription,
 } from "@destack/package/manifest";
@@ -37,6 +36,9 @@ import { VIEW_PARAMETER } from "../scenario/page/address.ts";
 import { ViewError } from "../error/error.ts";
 import { CallError } from "@destack/object";
 import { Failure } from "@destack/error";
+
+/** The path prefix for shared post-setup memory space snapshots across tabs. */
+const SNAPSHOT_PATH = `${OriginPath.scenario}/snapshot/`;
 
 /** The session a scenario page answers token exchanges with. */
 const SCENARIO_SESSION = "scenario";
@@ -217,6 +219,8 @@ interface ScenarioBuild {
     readonly site: StaticHost | undefined;
     /** The linked bundle the page loads. */
     readonly bundle: BuildBundle;
+    /** Cached bundle chunk bytes by path, avoiding repeated store reads across concurrent tabs. */
+    readonly chunks: Map<string, Promise<Uint8Array<ArrayBuffer>>>;
 }
 
 /** Shared resolver, opened workspaces, and progress hook across scenario servers of one run. */
@@ -286,6 +290,8 @@ export class ScenarioServer {
     #build: ScenarioBuild | Error | undefined;
     /** An in-flight initial build, coalesced across concurrent requests. */
     #building: Promise<void> | undefined;
+    /** Serialized post-setup memory space snapshots shared across tabs, cleared on rebuild. */
+    readonly #snapshots = new Map<string, Uint8Array<ArrayBuffer>>();
 
     /** Serve a package over its builds' store and workspaces. */
     private constructor(
@@ -449,7 +455,8 @@ export class ScenarioServer {
 
     /** Run one build pass and store either the built page or its failure. */
     async #rebuildOnce(): Promise<void> {
-        // keep the build, or report its failure and answer with it
+        // drop snapshots from the previous build, then keep the build or its failure
+        this.#snapshots.clear();
         try {
             this.#build = await this.#compose();
         } catch (error) {
@@ -504,13 +511,6 @@ export class ScenarioServer {
             const imageDigest = await store.putImage(image);
             const built = clock.now();
 
-            // resolve the package's imported builds
-            note("resolution");
-            const base = `${OriginPath.build}/`;
-            const map = await BuildImage.imports(image, "browser", base, (digest) =>
-                store.contents(digest),
-            );
-
             // describe the page's context
             const page = present(
                 reader.manifest.outputs["browser"]?.scenario,
@@ -557,7 +557,7 @@ export class ScenarioServer {
             // index the public files, build assets and static site
             note("assets");
             const files = StaticHost.publicFiles(reader.manifest, await reader.files());
-            const builds = new Set([image.root, ...ImportMap.builds(map, base)]);
+            const builds = new Set(BuildImage.builds(image));
             const assets = await AssetIndex.of(
                 builds,
                 async (digest) => await store.contents(digest),
@@ -574,6 +574,7 @@ export class ScenarioServer {
                 head,
                 siteHead,
                 bundle,
+                chunks: new Map(),
                 assets,
                 site,
             };
@@ -616,18 +617,29 @@ export class ScenarioServer {
     }
 
     /** Answer a file of the page's bundle, unchanging under its digest. */
-    async #chunk(path: string, bundle: BuildBundle): Promise<Response> {
-        // refuse a path outside the bundle and its bound platform host
-        const file = bundle.file(path) ?? bundle.host?.file(path);
-        if (file === undefined) {
-            throw ViewError.of("VIEW_NOT_FOUND", `chunk '${path}' of the scenario page not found`);
+    async #chunk(path: string, build: ScenarioBuild): Promise<Response> {
+        // read from the build's in-memory chunk cache, refusing paths outside the bundle
+        let loading = build.chunks.get(path);
+        if (loading === undefined) {
+            const file = build.bundle.file(path) ?? build.bundle.host?.file(path);
+            if (file === undefined) {
+                throw ViewError.of(
+                    "VIEW_NOT_FOUND",
+                    `chunk '${path}' of the scenario page not found`,
+                );
+            }
+            loading = file.catch((error: unknown) => {
+                build.chunks.delete(path);
+                throw error;
+            });
+            build.chunks.set(path, loading);
         }
 
         // answer it by its type
         const type = MediaType.of(path);
         const headers = { "content-type": type, "cache-control": IMMUTABLE };
 
-        return new Response(await file, { headers });
+        return new Response(await loading, { headers });
     }
 
     /** Answer the scenario page, a module, an asset, or a path of the package's static site. */
@@ -647,6 +659,20 @@ export class ScenarioServer {
         if (pathname === OriginPath.scenario) {
             return PageHead.document(build.context, build.head, null);
         }
+        // share serialized post-setup memory space snapshots across tabs of this build
+        else if (pathname.startsWith(SNAPSHOT_PATH)) {
+            const key = pathname.slice(SNAPSHOT_PATH.length);
+            if (request.method === "PUT") {
+                this.#snapshots.set(key, new Uint8Array(await request.arrayBuffer()));
+
+                return new Response(null, { status: 204 });
+            }
+            const cached = this.#snapshots.get(key);
+
+            return cached === undefined
+                ? new Response(null, { status: 404 })
+                : new Response(cached, { headers: { "content-type": "application/json" } });
+        }
         // frame every view
         else if (pathname === OriginPath.token) {
             return Response.json({ access_token: SCENARIO_SESSION, mount_blocked: true });
@@ -663,13 +689,13 @@ export class ScenarioServer {
             pathname.startsWith(`${OriginPath.chunk}/`) &&
             !pathname.startsWith(`${OriginPath.chunk}/${BuildBundle.published("")}`)
         ) {
-            return await this.#chunk(pathname.slice(`${OriginPath.chunk}/`.length), build.bundle);
+            return await this.#chunk(pathname.slice(`${OriginPath.chunk}/`.length), build);
         }
         // answer an asset the page's bundle publishes
         else if (pathname.startsWith(`${OriginPath.asset}/`)) {
             return await this.#chunk(
                 BuildBundle.published(pathname.slice(`${OriginPath.asset}/`.length)),
-                build.bundle,
+                build,
             );
         }
         // answer the page's image by its context's digest

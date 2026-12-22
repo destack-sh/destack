@@ -36,7 +36,7 @@ import {
     RemoteStore,
 } from "@destack/object/server";
 import { type Entitlement, implementAccount, implementSpace } from "@destack/account/server";
-import { PackageVersion } from "@destack/package";
+import { OriginPath, PackageId, PackageVersion } from "@destack/package";
 import accountPackage from "@destack/account/package";
 import settingPackage from "@destack/setting/package";
 import { WasmClient } from "@destack/db/browser";
@@ -98,7 +98,6 @@ import type { Endpoint } from "@destack/object/client";
 import { IconSpriteContext } from "../../declare/icon.ts";
 import { type ActionRegistry, useActions } from "../../page/action.ts";
 import type { ActionDeclaration } from "../../palette/declaration.ts";
-import { PackageId } from "@destack/package";
 import { ViewPath } from "@destack/package/manifest";
 import { ViewContent } from "../../page/mount.ts";
 
@@ -240,6 +239,56 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     });
 }
 
+/** A serialized home database with the keyring text that derives its keys. */
+interface HomeSnapshot {
+    /** The serialized SQLite database bytes. */
+    readonly bytes: Uint8Array;
+    /** The serialized local keyring JSON text. */
+    readonly keyringText: string;
+}
+
+/** A wire-encoded home snapshot shared across tabs through ScenarioServer. */
+const WireHomeSnapshot = schema.object({
+    /** Base64-encoded SQLite database bytes. */
+    bytes: schema.string(),
+    /** Serialized local keyring JSON text. */
+    keyringText: schema.string(),
+});
+
+/** A wire-encoded post-setup space snapshot shared across tabs through ScenarioServer. */
+const WireSpaceSnapshot = schema.object({
+    /** The universe home snapshot. */
+    universe: WireHomeSnapshot,
+    /** Space home snapshots keyed by scope id. */
+    homes: schema.record(schema.string(), WireHomeSnapshot),
+    /** Bound call outputs recorded during setup. */
+    outputs: schema.record(schema.string(), schema.array(schema.json())),
+    /** Signed-up people recorded during setup, by handle. */
+    people: schema.record(schema.string(), schema.string()),
+});
+
+/** Decode one wire-encoded home snapshot back to raw bytes and keyring text. */
+function decodeHomeSnapshot(home: schema.Infer<typeof WireHomeSnapshot>): HomeSnapshot {
+    return { bytes: Uint8Array.fromBase64(home.bytes), keyringText: home.keyringText };
+}
+
+/** Encode one home snapshot to base64 bytes and keyring text for transport. */
+function encodeHomeSnapshot(home: HomeSnapshot): schema.Infer<typeof WireHomeSnapshot> {
+    return { bytes: home.bytes.toBase64(), keyringText: home.keyringText };
+}
+
+/** A captured post-setup state of a memory space's homes, bindings, and people. */
+interface SpaceSnapshot {
+    /** The universe home's serialized database and keys. */
+    readonly universe: HomeSnapshot;
+    /** Each distinct space home's serialized database and keys, by scope id. */
+    readonly homes: ReadonlyMap<string, HomeSnapshot>;
+    /** The bound call outputs recorded during setup. */
+    readonly outputs: ReadonlyMap<string, readonly JsonValue[]>;
+    /** The signed-up people recorded during setup, by handle. */
+    readonly people: ReadonlyMap<string, ViewContext["user"]>;
+}
+
 /** A space in memory: the homes of the scopes a view opens, and the person's replicas of them. */
 export class MemorySpace {
     /** The space a view opens in. */
@@ -300,6 +349,20 @@ export class MemorySpace {
     // NOTE #Performance: the page keeps each image until it unloads, as an image is a function of its stamp
     /** The images of migrated databases by stamp, which every space of the page copies. */
     static readonly #images = new Map<string, Promise<Uint8Array>>();
+    // NOTE #Performance: package declaration builds depend only on their object types, so reuse them across homes and scenarios
+    /** The declaration builds of packages by package id and object type names. */
+    static readonly #packageBuilds = new Map<string, Promise<BuildReader>>();
+    // NOTE #Performance: scenarios sharing the same starting point restore serialized homes instead of replaying setup calls
+    /** Captured post-setup snapshots keyed by opened scopes, object types, and setup calls. */
+    static readonly #snapshots = new Map<string, SpaceSnapshot>();
+    /** Backing WASM client and keyring text for each home store. */
+    static readonly #homeStates = new WeakMap<
+        ObjectStore,
+        {
+            readonly client: WasmClient;
+            readonly keyringText: string;
+        }
+    >();
 
     /** The person, signed up in the universe's home. */
     readonly person: ViewContext["user"];
@@ -392,6 +455,7 @@ export class MemorySpace {
         dependencies: () => Promise<readonly BuildReader[]>,
         environment: BrowserEnvironment,
         signal: AbortSignal,
+        restored?: HomeSnapshot,
     ): Promise<MemorySpace> {
         // close what the space opens once the signal aborts
         const lifetime = MemoryLifetime.on(signal);
@@ -409,13 +473,14 @@ export class MemorySpace {
                     object.package.id !== settingPackage.id &&
                     !always.some((other) => other.same(object)),
             );
-            const memory = await MemorySpace.#memory(
+            const { homeState, ...memory } = await MemorySpace.#memory(
                 Scope.universe.id,
                 [settingPackage, ...MemorySpace.#packages([...always, ...served])],
                 {},
                 dependencies,
                 environment,
                 lifetime,
+                restored,
             );
             const universe = await ObjectStore.memory(Scope.universe, {
                 ...memory,
@@ -426,8 +491,9 @@ export class MemorySpace {
                 principal: Scope.universe,
                 environment,
             });
+            MemorySpace.#homeStates.set(universe, homeState);
 
-            // sign the person up and follow their scope
+            // sign the person up unless restoring a captured universe, then follow their scope
             const created = new MemorySpace(
                 person,
                 objects,
@@ -437,7 +503,9 @@ export class MemorySpace {
                 environment,
                 lifetime,
             );
-            await MemorySpace.#onboard(universe, person);
+            if (restored === undefined) {
+                await MemorySpace.#onboard(universe, person);
+            }
             await created.#follow();
 
             return created;
@@ -542,9 +610,32 @@ export class MemorySpace {
         environment: BrowserEnvironment,
         signal: AbortSignal,
     ): Promise<MemorySpace> {
-        // open a new space, or join the space of the framing page
+        // check for a captured post-setup snapshot when homing a space without fixture installs
         const person = principal.user.reference(Scope.universe.id, MemorySpace.user);
         const { objects: types, space: joined } = properties;
+        const openedScopes = CONTEXT_SCOPES.filter((name) => properties.view.isOpening(name));
+        const isSnapshotable =
+            joined === null && !properties.calls.some((step) => step.call === INSTALL_CALL);
+        const snapshotDigest = isSnapshotable
+            ? await Digest.json(
+                  {
+                      scopes: openedScopes,
+                      objects: types.map((object) => `${object.package.id}:${object.name}`),
+                      calls: properties.calls,
+                  },
+                  environment.crypto,
+              )
+            : undefined;
+        let snapshot =
+            snapshotDigest === undefined ? undefined : MemorySpace.#snapshots.get(snapshotDigest);
+        if (snapshot === undefined && snapshotDigest !== undefined) {
+            snapshot = await MemorySpace.#fetchSnapshot(snapshotDigest, environment);
+            if (snapshot !== undefined) {
+                MemorySpace.#snapshots.set(snapshotDigest, snapshot);
+            }
+        }
+
+        // open a new space, restoring a captured universe when available, or join the framing page's
         const memory =
             joined === null
                 ? await MemorySpace.open(
@@ -554,37 +645,163 @@ export class MemorySpace {
                       properties.dependencies,
                       environment,
                       signal,
+                      snapshot?.universe,
                   )
                 : await MemorySpace.join(person, types, joined, environment, signal);
 
         // hand the space to the page's steps, which cut its link and make later calls in it
         properties.opened(memory);
 
-        // open each scope of the context
+        // open each scope of the context, restoring captured home databases when available
         const scopes = {
             space: MemorySpace.space,
             account: MemorySpace.#account,
             home: MemorySpace.#userHome,
         };
-        for (const name of CONTEXT_SCOPES) {
-            if (properties.view.isOpening(name)) {
-                await memory.scope(scopes[name], name === "account" ? account : space);
-            }
+        for (const name of openedScopes) {
+            await memory.scope(
+                scopes[name],
+                name === "account" ? account : space,
+                snapshot?.homes.get(scopes[name]),
+            );
         }
 
-        // make the scenario's calls on the page that homes the space, failing the play on a refusal
-        if (joined === null && properties.calls.length > 0) {
-            try {
-                await memory.calls(properties.calls);
-            } catch (error) {
-                const failure = Failure.of(error);
-                throw new TypeError(`scenario calls are invalid: ${failure.message}`, {
-                    cause: error,
-                });
+        // restore captured bindings and people on a hit, else run setup calls and capture a snapshot
+        if (snapshot !== undefined) {
+            for (const [name, values] of snapshot.outputs) {
+                memory.outputs.set(name, [...values]);
+            }
+            for (const [name, member] of snapshot.people) {
+                memory.#people.set(name, member);
+            }
+        } else if (joined === null) {
+            let hasEphemeral = false;
+            if (properties.calls.length > 0) {
+                try {
+                    hasEphemeral = await memory.calls(properties.calls);
+                } catch (error) {
+                    const failure = Failure.of(error);
+                    throw new TypeError(`scenario calls are invalid: ${failure.message}`, {
+                        cause: error,
+                    });
+                }
+            }
+            if (snapshotDigest !== undefined && !hasEphemeral) {
+                const captured = await memory.#capture();
+                MemorySpace.#snapshots.set(snapshotDigest, captured);
+                await MemorySpace.#storeSnapshot(snapshotDigest, captured, environment);
             }
         }
 
         return memory;
+    }
+
+    /** Compute the ScenarioServer snapshot URL for a digest, absent outside scenario pages. */
+    static #snapshotUrl(digest: Digest, environment: BrowserEnvironment): string | undefined {
+        const parsed = URL.parse(environment.navigation.currentEntry.url);
+        if (parsed === null || parsed.pathname !== OriginPath.scenario) {
+            return undefined;
+        }
+
+        return `${parsed.origin}${OriginPath.scenario}/snapshot/${digest}`;
+    }
+
+    /** Fetch a shared post-setup snapshot from ScenarioServer when another tab has captured it. */
+    static async #fetchSnapshot(
+        digest: Digest,
+        environment: BrowserEnvironment,
+    ): Promise<SpaceSnapshot | undefined> {
+        // skip outside HTTP scenario pages
+        const url = MemorySpace.#snapshotUrl(digest, environment);
+        if (url === undefined) {
+            return undefined;
+        }
+
+        // read and decode a cached snapshot, returning undefined on a miss
+        const response = await environment.network.fetch(new Request(url)).catch(() => undefined);
+        if (response === undefined || !response.ok) {
+            return undefined;
+        }
+        const wire = WireSpaceSnapshot.parse(await response.json());
+
+        return {
+            universe: decodeHomeSnapshot(wire.universe),
+            homes: new Map(
+                Object.entries(wire.homes).map(([scope, home]) => [
+                    scope,
+                    decodeHomeSnapshot(home),
+                ]),
+            ),
+            outputs: new Map(Object.entries(wire.outputs)),
+            people: new Map(
+                Object.entries(wire.people).map(([name, value]) => [
+                    name,
+                    principal.user.reference(
+                        Scope.universe.id,
+                        schema.identifier("user").parse(value),
+                    ),
+                ]),
+            ),
+        };
+    }
+
+    /** Upload a captured post-setup snapshot to ScenarioServer so other tabs can reuse it. */
+    static async #storeSnapshot(
+        digest: Digest,
+        snapshot: SpaceSnapshot,
+        environment: BrowserEnvironment,
+    ): Promise<void> {
+        // skip outside HTTP scenario pages
+        const url = MemorySpace.#snapshotUrl(digest, environment);
+        if (url === undefined) {
+            return;
+        }
+
+        // encode and upload the snapshot, ignoring best-effort transport errors
+        const body = JSON.stringify({
+            universe: encodeHomeSnapshot(snapshot.universe),
+            homes: Object.fromEntries(
+                [...snapshot.homes].map(([scope, home]) => [scope, encodeHomeSnapshot(home)]),
+            ),
+            outputs: Object.fromEntries(snapshot.outputs),
+            people: Object.fromEntries(
+                [...snapshot.people].map(([name, member]) => [name, member.id]),
+            ),
+        });
+        await environment.network
+            .fetch(new Request(url, { method: "PUT", body }))
+            .catch(() => undefined);
+    }
+
+    /** Capture the current homes, bindings, and people so matching scenarios can restore them. */
+    async #capture(): Promise<SpaceSnapshot> {
+        // serialize the universe home and each distinct space home
+        const { universe } = this;
+        if (universe instanceof MemoryPort) {
+            throw new TypeError("cannot capture a snapshot of a framed memory space");
+        }
+        const serializeHome = async (store: ObjectStore): Promise<HomeSnapshot> => {
+            const state = present(MemorySpace.#homeStates.get(store), "the home's database state");
+
+            return {
+                bytes: await state.client.serialize(),
+                keyringText: state.keyringText,
+            };
+        };
+        const capturedUniverse = await serializeHome(universe);
+        const capturedHomes = new Map<string, HomeSnapshot>();
+        for (const [scope, home] of this.homes) {
+            if (home !== universe) {
+                capturedHomes.set(scope, await serializeHome(home));
+            }
+        }
+
+        return {
+            universe: capturedUniverse,
+            homes: capturedHomes,
+            outputs: new Map([...this.outputs].map(([name, values]) => [name, [...values]])),
+            people: new Map(this.#people),
+        };
     }
 
     /** Mount a view in the space in the person's language and time zone, as a page loads. */
@@ -689,7 +906,7 @@ export class MemorySpace {
     }
 
     /** Open a scope's home and the person's replica of it. */
-    async scope(scope: string, lives: ObjectType): Promise<ObjectReplica> {
+    async scope(scope: string, lives: ObjectType, restored?: HomeSnapshot): Promise<ObjectReplica> {
         // open the scope's replica with the types that live in it
         const opened = Object.values(
             DeviceRole.objects(this.objects, [lives.same(space) ? "space" : "account", "device"]),
@@ -704,7 +921,10 @@ export class MemorySpace {
             }
             // home a space on a store of its own
             else {
-                this.homes.set(scope, await this.#home(universe, scope, opened, this.#lifetime));
+                this.homes.set(
+                    scope,
+                    await this.#home(universe, scope, opened, this.#lifetime, restored),
+                );
             }
         }
 
@@ -774,13 +994,14 @@ export class MemorySpace {
         this.machine.signOut();
     }
 
-    /** Make scenario calls at their scopes' homes, batching consecutive independent mutations. */
-    async calls(steps: readonly CallStep[]): Promise<void> {
+    /** Make scenario calls at their scopes' homes, reporting ephemeral writes. */
+    async calls(steps: readonly CallStep[]): Promise<boolean> {
         // sign up the steps' people
         await this.#join(steps);
 
         // group consecutive independent mutating calls targeting the same home and caller
         const maxBatch = 64;
+        let hasEphemeral = false;
         let index = 0;
         while (index < steps.length) {
             const first = steps[index];
@@ -802,6 +1023,9 @@ export class MemorySpace {
             // gather consecutive mutations sharing the same home, scope, caller and writer with no intra-batch dependency
             const batch = [firstResolved];
             const { writerId } = firstResolved.built;
+            if (writerId !== undefined) {
+                hasEphemeral = true;
+            }
             const boundInBatch = new Set<string>(first.bind === undefined ? [] : [first.bind]);
             const callerKey = Subject.key(firstResolved.caller);
             index++;
@@ -861,6 +1085,8 @@ export class MemorySpace {
                 ]);
             }
         }
+
+        return hasEphemeral;
     }
 
     /** Read a person's principal by name. */
@@ -1009,7 +1235,7 @@ export class MemorySpace {
         const server: PackageServer = {
             kind: "builtin",
             implementation: implementPackage(served, {}),
-            build: await ObjectPackage.build(served, home.environment.crypto),
+            build: await MemorySpace.#packageBuild(served, home.environment.crypto),
             // NOTE #Incomplete: a fixture app runs with its types' build only, since its image lives at its own origin
             dependencies: async () => [],
         };
@@ -1133,6 +1359,7 @@ export class MemorySpace {
         scope: string,
         objects: readonly ObjectType[],
         lifetime: MemoryLifetime,
+        restored?: HomeSnapshot,
     ): Promise<ObjectStore> {
         // open within the lifetime
         return await lifetime.open(async () => {
@@ -1164,13 +1391,14 @@ export class MemorySpace {
                     },
                 ],
             };
-            const memory = await MemorySpace.#memory(
+            const { homeState, ...memory } = await MemorySpace.#memory(
                 scope,
                 [settingPackage, ...MemorySpace.#packages(served)],
                 follow,
                 this.#dependencies,
                 environment,
                 lifetime,
+                restored,
             );
             const home = await ObjectStore.memory(reference, {
                 ...memory,
@@ -1186,6 +1414,7 @@ export class MemorySpace {
                 principal: principalOf,
                 environment,
             });
+            MemorySpace.#homeStates.set(home, homeState);
             const signal = lifetime.run((running) => home.run(running));
             this.machine.serve(home, [scope]);
 
@@ -1273,6 +1502,26 @@ export class MemorySpace {
         return ObjectStore.declare(packages, [account.table, space.table], follows);
     }
 
+    /** Build a package's declaration reader once per package and object type set. */
+    static #packageBuild(
+        served: ObjectPackage,
+        crypto: Environment["crypto"],
+    ): Promise<BuildReader> {
+        // key by package id, version, and sorted object type names
+        const types = Object.keys(served.objects).toSorted().join(",");
+        const key = `${served.id}@${served.version}:${types}`;
+        let building = MemorySpace.#packageBuilds.get(key);
+        if (building === undefined) {
+            building = ObjectPackage.build(served, crypto).catch((error: unknown) => {
+                MemorySpace.#packageBuilds.delete(key);
+                throw error;
+            });
+            MemorySpace.#packageBuilds.set(key, building);
+        }
+
+        return building;
+    }
+
     /** Open a scope's home servers, database and event log in memory. */
     static async #memory(
         scope: string,
@@ -1281,11 +1530,16 @@ export class MemorySpace {
         dependencies: () => Promise<readonly BuildReader[]>,
         environment: Environment,
         lifetime: MemoryLifetime,
+        restored?: HomeSnapshot,
     ): Promise<{
         readonly servers: readonly PackageServer[];
         readonly events: EventStore;
         readonly callKey: CallKey;
         readonly ephemeral?: EphemeralStorage;
+        readonly homeState: {
+            readonly client: WasmClient;
+            readonly keyringText: string;
+        };
     }> {
         // serve each package with its build, the first following the scope's rows
         const servers = await Promise.all(
@@ -1297,12 +1551,15 @@ export class MemorySpace {
                     ),
                     ...(index === 0 ? follow : {}),
                 }),
-                build: await ObjectPackage.build(each, environment.crypto),
+                build: await MemorySpace.#packageBuild(each, environment.crypto),
                 dependencies,
             })),
         );
         const declared = MemorySpace.#declare(packages, follow.follows ?? []);
         const stored = await WasmClient.memory(environment);
+        if (restored !== undefined) {
+            await stored.deserialize(restored.bytes);
+        }
         const database = new SqliteDatabase(stored, declared, "embedded", "writer", {
             environment,
             name: "memory",
@@ -1311,9 +1568,11 @@ export class MemorySpace {
         await database.migrate(declared.tables, { scope });
         lifetime.resources.defer(async () => stored.close());
 
-        // key its sensitive columns
-        const keyring = await LocalKeyring.read(LocalKeyring.generate(environment), environment);
-        database.key(await AesColumnCipher.derive(keyring, environment.random));
+        // key its sensitive columns, reusing the snapshot's keyring text when restoring
+        const keyringText = restored?.keyringText ?? LocalKeyring.generate(environment);
+        const keyring = await LocalKeyring.read(keyringText, environment);
+        const cipher = await AesColumnCipher.derive(keyring, environment.random);
+        database.key(cipher);
 
         // log calls and events in memory
         const storage = new MemoryBlobStorage(environment.crypto);
@@ -1355,6 +1614,7 @@ export class MemorySpace {
             servers,
             events,
             callKey: (crypto) => CallKey.of(keyring, crypto),
+            homeState: { client: stored, keyringText },
             ...(ephemeral === undefined ? {} : { ephemeral }),
         };
     }
