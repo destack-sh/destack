@@ -56,6 +56,7 @@ export const reading = defineObject(
     (method) => ({
         /** Append the readings a machine measured. */
         append: method.createMany({
+            isUndoable: false,
             visibility: "package",
             fields: ["meter", "installation", "sku", "account", "value", "data"],
         }),

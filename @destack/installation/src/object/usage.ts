@@ -66,6 +66,7 @@ export const usage = defineObject(
     (method) => ({
         /** Append measured uses. */
         append: method.createMany({
+            isUndoable: false,
             fields: [
                 "meter",
                 "sku",
