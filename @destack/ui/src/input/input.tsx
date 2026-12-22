@@ -11,6 +11,7 @@ import {
     weight,
     swatch,
 } from "@destack/theme/tokens.stylex";
+import { surface } from "@destack/theme/surface";
 import { text } from "@destack/theme/text";
 import { type JSX, merge, omit, onSettled } from "@destack/view";
 import { readText, takeText, useFieldState, useFieldValue } from "../field/state.ts";
@@ -72,9 +73,15 @@ const styles = style.create({
             fontWeight: weight.medium,
         },
     },
-    // set a dense panel's input a small control high
+    // set a dense panel's input a small control high, filled instead of framed
     sm: {
         height: size[1],
+        borderColor: {
+            default: "transparent",
+            ":focus-visible": color.ring,
+            ":is([aria-invalid=true])": swatch.destructiveMark,
+        },
+        boxShadow: "none",
     },
 });
 
@@ -190,7 +197,11 @@ export const Input = defineComponent({
             () => [
                 inputStyle({ variant: properties.variant, invalid: isInvalid() }),
                 styles.input,
-                fieldSize === "sm" && [text.chrome, styles.sm],
+                fieldSize === "sm" && [
+                    properties.variant !== "plain" && surface.track,
+                    text.chrome,
+                    styles.sm,
+                ],
                 join(),
             ],
             merge(fieldState?.attributes() ?? {}, { ref: bind }),

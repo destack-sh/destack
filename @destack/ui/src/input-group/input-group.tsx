@@ -12,6 +12,7 @@ import {
     weight,
     swatch,
 } from "@destack/theme/tokens.stylex";
+import { surface } from "@destack/theme/surface";
 import { text } from "@destack/theme/text";
 import { type JSX, merge, omit } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -109,8 +110,14 @@ const styles = style.create({
                 `color-mix(in oklab, ${swatch.destructiveMark} 20%, transparent)`,
         },
     },
-    // set a dense panel's group a small control high, multiline ones still growing
+    // set a dense panel's group a small control high and filled, multiline ones still growing
     sm: {
+        borderColor: {
+            default: "transparent",
+            [style.when.descendant(":focus-visible", controlMarker)]: color.ring,
+            [style.when.descendant('[aria-invalid="true"]', controlMarker)]: swatch.destructiveMark,
+        },
+        boxShadow: "none",
         height: {
             default: size[1],
             [style.when.descendant('[data-slot="input-group-control"]', multilineMarker)]: "auto",
@@ -217,7 +224,12 @@ export function InputGroup(properties: InputGroupElementProperties): JSX.Element
     const join = useJoin();
     const fieldSize = useFieldSize();
     const rest = omit(properties, "children");
-    const look = () => [styles.group, groupMarker, fieldSize === "sm" && styles.sm, join()];
+    const look = () => [
+        styles.group,
+        groupMarker,
+        fieldSize === "sm" && [surface.track, styles.sm],
+        join(),
+    ];
 
     return renderElement("div", "input-group", rest, look, {
         role: "group" as const,
