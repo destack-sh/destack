@@ -1046,7 +1046,7 @@ export class GridListState<Item> {
             : this.#virtualizer.spacers();
     }
 
-    /** Measure a rendered row's element once it is in the document, and stop as it unmounts. */
+    /** Measure a row's element whenever it mounts, and stop as it unmounts. */
     measure(element: Accessor<Element | undefined>): void {
         this.#virtualizer.measure(element);
     }
@@ -1748,8 +1748,10 @@ function roomBefore<Item>(grid: GridListState<Item>, index: number): style.Style
 /** Number a row from 1 for assistive technology and from 0 for its measuring. */
 function rowAttributes<Item>(grid: GridListState<Item>, index: Accessor<number>) {
     // measure the row's element once it is in the document
-    let element: Element | undefined;
-    grid.measure(() => element);
+    const [element, setElement] = createSignal<Element | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    grid.measure(element);
 
     return {
         role: "row" as const,
@@ -1759,7 +1761,7 @@ function rowAttributes<Item>(grid: GridListState<Item>, index: Accessor<number>)
         get "data-index"() {
             return String(index());
         },
-        ref: (mounted: Element) => (element = mounted),
+        ref: (mounted: Element) => void setElement(mounted),
     };
 }
 
