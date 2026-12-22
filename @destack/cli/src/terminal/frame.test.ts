@@ -17,7 +17,7 @@ import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Embed } from "@destack/object/markdown";
 import { TestCli } from "../test/cli.ts";
-import { Frame } from "./frame.ts";
+import { Frame, References } from "./frame.ts";
 
 /** A card titled by its headline, with fields that sort before it. */
 const card = defineObject({
@@ -230,6 +230,36 @@ test("show one object", () => {
         program: "id\tcard-1\nheadline\tLaunch\nauthor\tada\nbody\tWrite the post\ncolor\t-",
         colored: "id\tcard-2\nheadline\tIntel start\nauthor\tgrace\nbody\tFix it\ncolor\tred",
     });
+});
+
+test("list the people a value of a related object refers to", () => {
+    // declare a project led by who wrote its last report
+    const project = defineObject({
+        name: "project",
+        plural: "projects",
+        title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
+        scope: space,
+        fields: { lead: field.rollup("last", "reports", { column: "writer", by: "createdAt" }) },
+    });
+    const report = defineObject({
+        name: "report",
+        plural: "reports",
+        title: t`${plural(argument("count"), { one: "report", other: "reports" })}`,
+        scope: space,
+        fields: { project: field.reference(project), writer: field.subject() },
+    });
+    const ada = principal.user.reference("universe", "user-1");
+    const rows = [{ id: "project-1", lead: ada }];
+
+    expect(References.rows(project, rows, new RelationGraph([project, report]))).toEqual([
+        {
+            column: "lead",
+            packageId: ada.packageId,
+            type: "user",
+            ids: new Map([["user-1", "universe"]]),
+            isKey: false,
+        },
+    ]);
 });
 
 test("show a person by their address", () => {

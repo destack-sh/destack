@@ -183,7 +183,10 @@ export class Frame {
         }
 
         // read each referenced type's objects
-        const references = await References.read(context, References.rows(noun.type, rows));
+        const references = await References.read(
+            context,
+            References.rows(noun.type, rows, noun.relations),
+        );
 
         return new Frame(terminal, acting, references, noun.relations, properties);
     }
@@ -199,7 +202,7 @@ export class Frame {
         const { terminal } = context;
         const { type } = noun;
         const mentions = terminal.isTerminal
-            ? References.rows(type, [row])
+            ? References.rows(type, [row], noun.relations)
             : References.texts(type, row);
         const references = await References.read(context, mentions);
 
@@ -913,10 +916,14 @@ export class References {
     }
 
     /** List the objects that rows refer to. */
-    static rows(type: ObjectType, rows: readonly JsonObject[]): Reference[] {
+    static rows(
+        type: ObjectType,
+        rows: readonly JsonObject[],
+        relations: RelationGraph,
+    ): Reference[] {
         // read reference fields and rich text mentions and embeds
         const referred = Object.entries(type.fields).flatMap(([column, field]) => {
-            const { valueType } = field;
+            const valueType = relations.valueType(type, column);
 
             return rows.flatMap((row) => {
                 const value = row[column];
@@ -924,9 +931,9 @@ export class References {
                     return [];
                 } else if (field.isObjectReference) {
                     return [{ column, reference: ObjectReference.parse(value) }];
-                } else if (valueType?.kind === "person") {
+                } else if (valueType.kind === "person") {
                     return [{ column, reference: Subject.object(Subject.parse(value)) }];
-                } else if (valueType?.kind === "text" && valueType.form === "spans") {
+                } else if (valueType.kind === "text" && valueType.form === "spans") {
                     return References.#spanned(schema.array(TextSpan).parse(value)).map(
                         (reference) => ({
                             column,
@@ -946,7 +953,7 @@ export class References {
     static texts(type: ObjectType, row: JsonObject): Reference[] {
         return Object.entries(type.fields).flatMap(([column, { valueType }]) => {
             const value = row[column];
-            const isText = valueType?.kind === "text" && valueType.form === "spans";
+            const isText = valueType.kind === "text" && valueType.form === "spans";
 
             return isText && value !== null && value !== undefined
                 ? References.spans(column, schema.array(TextSpan).parse(value))
