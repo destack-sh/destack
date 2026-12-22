@@ -1,6 +1,13 @@
 import { t } from "@destack/locale";
 import { DeclarationReference } from "@destack/package/declare";
-import { type Action, ActionInput, type ActionInputs, type ValuesOf } from "@destack/object";
+import type { IconName } from "@destack/icon";
+import {
+    type Action,
+    ActionInput,
+    type ActionInputs,
+    toggleFavorite,
+    type ValuesOf,
+} from "@destack/object";
 import {
     type ActionRegistry,
     createEffect,
@@ -27,7 +34,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { type Shell, useShell } from "@destack/view/frame";
-import { openItem, openMenu } from "./action.ts";
+import { openItem, openMenu, openTab } from "./action.ts";
 import { Autocomplete, AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { type CommandCopy, useCommandCopy } from "../copy-button/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -46,6 +53,7 @@ import {
     MenuEmpty,
     type MenuFocus,
     MenuItem,
+    MenuMedia,
     MenuSearch,
     MenuSeparator,
     MenuShortcut,
@@ -113,7 +121,7 @@ export function MenuEntryList(properties: {
 
     // fold a long menu's entries without keys, unless the person searches them
     const listed = createMemo(() => {
-        // keep those with keys, and those that open or remove
+        // keep those with keys, and those that open, set or remove
         const entries = properties.entries ?? source.entries();
         const main = entries.filter((entry) => isMain(entry));
         const isWhole =
@@ -131,12 +139,16 @@ export function MenuEntryList(properties: {
     const groups = createMemo(() => {
         const byGroup = Map.groupBy(listed().shown, (entry) => groupOf(entry));
 
-        return [...byGroup].toSorted(([one], [other]) => one - other);
+        return MENU_GROUPS.flatMap((name) => {
+            const entries = byGroup.get(name);
+
+            return entries === undefined ? [] : [{ name, entries }];
+        });
     });
     const grouped = (isRemoval: boolean) => (
         <For
-            each={groups().filter(([place]) => (place === REMOVAL) === isRemoval)}
-            keyed={([place]) => place}
+            each={groups().filter(({ name }) => (name === "remove") === isRemoval)}
+            keyed={({ name }) => name}
         >
             {(group, index) => (
                 <>
@@ -144,7 +156,7 @@ export function MenuEntryList(properties: {
                         <MenuSeparator />
                     </Show>
                     <For
-                        each={group()[1]}
+                        each={group().entries}
                         keyed={(entry) => DeclarationReference.key(entry.action)}
                     >
                         {(entry) => <MenuEntryItem entry={entry()} source={source} />}
@@ -237,32 +249,40 @@ function select(
     }
 }
 
-/** The place of the group of what removes, the last in a menu. */
-const REMOVAL = 3;
+/** The groups of a menu's entries in its order: open and star, set, the rest, and remove. */
+const MENU_GROUPS = ["open", "set", "rest", "remove"] as const;
 
-/** Report whether a long menu lists an entry itself: with keys, opening or removing. */
+/** A group of a menu's entries. */
+type MenuGroup = (typeof MENU_GROUPS)[number];
+
+/** The actions of the first group in a menu, which open an object or star it. */
+const OPENING: ReadonlySet<string> = new Set(
+    [openItem, openTab, toggleFavorite].map(({ reference }) => DeclarationReference.key(reference)),
+);
+
+/** Report whether a long menu lists an entry itself: with keys, or outside the rest. */
 function isMain(entry: MenuEntry): boolean {
-    return entry.shortcut !== null || groupOf(entry) === 0 || groupOf(entry) === REMOVAL;
+    return entry.shortcut !== null || groupOf(entry) !== "rest";
 }
 
-/** Read the place of an entry's group in a menu: open, set, the rest, and remove. */
-function groupOf(entry: MenuEntry): number {
-    // open first
+/** Read the group of an entry in a menu. */
+function groupOf(entry: MenuEntry): MenuGroup {
+    // open and star first
     const { kind } = entry.state;
-    if (DeclarationReference.key(entry.action) === DeclarationReference.key(openItem.reference)) {
-        return 0;
+    if (OPENING.has(DeclarationReference.key(entry.action))) {
+        return "open";
     }
     // remove last
     else if (entry.isRemoval) {
-        return REMOVAL;
+        return "remove";
     }
     // put what sets a property a person picks or enters before the rest
     else if (kind === "pick" || kind === "enter") {
-        return 1;
+        return "set";
     }
     // the rest
     else {
-        return 2;
+        return "rest";
     }
 }
 
@@ -490,23 +510,23 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
             when={isAsked()}
             fallback={
                 <Show
-                    when={check()}
+                    when={check() !== undefined}
                     fallback={
                         <MenuItem
                             variant={properties.entry.isDestructive ? "destructive" : "default"}
                             onSelect={run}
                         >
+                            <MenuEntryIcon icon={properties.entry.icon} />
                             {properties.entry.title}
                             <MenuEntryKeys keys={properties.entry.shortcut} />
                         </MenuItem>
                     }
                 >
-                    {(checked) => (
-                        <MenuCheckboxItem checked={checked().isOn} onCheckedChange={run}>
-                            {properties.entry.title}
-                            <MenuEntryKeys keys={properties.entry.shortcut} />
-                        </MenuCheckboxItem>
-                    )}
+                    <MenuCheckboxItem checked={check()?.isOn === true} onCheckedChange={run}>
+                        <MenuEntryIcon icon={properties.entry.icon} />
+                        {properties.entry.title}
+                        <MenuEntryKeys keys={properties.entry.shortcut} />
+                    </MenuCheckboxItem>
                 </Show>
             }
         >
@@ -514,6 +534,7 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
             <Autocomplete filter={null}>
                 <Menu>
                     <MenuSubTrigger>
+                        <MenuEntryIcon icon={properties.entry.icon} />
                         {properties.entry.title}
                         <Show when={properties.entry.shortcut}>
                             {(pressed) => <MenuShortcut keys={pressed()} />}
@@ -524,6 +545,22 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
                     </MenuContent>
                 </Menu>
             </Autocomplete>
+        </Show>
+    );
+}
+
+/** Render an entry's icon before its title, in the room the menu reserves for every row. */
+function MenuEntryIcon(properties: {
+    /** The icon, null for none. */
+    readonly icon: IconName | null;
+}): JSX.Element {
+    return (
+        <Show when={properties.icon}>
+            {(icon) => (
+                <MenuMedia>
+                    <Icon icon={icon()} />
+                </MenuMedia>
+            )}
         </Show>
     );
 }

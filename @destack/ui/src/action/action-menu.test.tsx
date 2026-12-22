@@ -103,11 +103,17 @@ function askAt(element: Element | null | undefined): boolean {
     return event.defaultPrevented;
 }
 
+/** Read an item's title: its text without its icon and keys. */
+function titleOf(item: Element): string {
+    return [...item.childNodes]
+        .filter((node) => node.nodeType === Node.TEXT_NODE)
+        .map((node) => node.textContent)
+        .join("");
+}
+
 /** List the titles of the open menu's items, the submenu's after it. */
 function listed(): (string | undefined)[] {
-    return [...document.querySelectorAll("[data-menu-item]")].map(
-        (item) => item.firstChild?.textContent ?? undefined,
-    );
+    return [...document.querySelectorAll("[data-menu-item]")].map((item) => titleOf(item));
 }
 
 test("run a grouped item action", async () => {
@@ -124,7 +130,7 @@ test("run a grouped item action", async () => {
     // open the move submenu, which offers the directions the list takes, and move down
     askAt(container.querySelector("[data-key=b]"));
     const move = [...document.querySelectorAll<HTMLElement>("[data-menu-item]")].find(
-        (item) => item.firstChild?.textContent === "Move",
+        (item) => titleOf(item) === "Move",
     );
     move?.click();
     await wait(0);
@@ -180,7 +186,7 @@ test("run an item action with the day picked in its submenu", async () => {
     const { container, ran } = drawNotes();
     askAt(container.querySelector("[data-key=a]"));
     const due = [...document.querySelectorAll<HTMLElement>("[data-menu-item]")].find(
-        (item) => item.firstChild?.textContent === "Schedule",
+        (item) => titleOf(item) === "Schedule",
     );
     due?.click();
     await wait(0);
@@ -244,8 +250,8 @@ test("fold actions without keys", async () => {
     });
     flush();
     const shown = () =>
-        [...container.querySelectorAll<HTMLElement>("[data-menu-item]:not([hidden])")].map(
-            (each) => each.firstChild?.textContent,
+        [...container.querySelectorAll<HTMLElement>("[data-menu-item]:not([hidden])")].map((each) =>
+            titleOf(each),
         );
     const folded = shown();
     const input = container.querySelector("input");
