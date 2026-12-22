@@ -1,7 +1,7 @@
 import type { Search } from "@destack/db";
 import { type MarkdownLine, TITLE_LINE } from "@destack/object";
 import * as style from "@destack/style";
-import { color, font, radius } from "@destack/theme/tokens.stylex";
+import { color, font, radius, weight } from "@destack/theme/tokens.stylex";
 import { createMemo, For, type JSX, Show } from "@destack/view";
 import { Highlight } from "../highlight/index.ts";
 
@@ -15,6 +15,10 @@ const styles = style.create({
         fontFamily: font.code,
         fontSize: "0.9em",
         lineHeight: 1,
+    },
+    // set the title of a linked object apart, as the whole line is often a link itself
+    link: {
+        fontWeight: weight.medium,
     },
 });
 
@@ -46,6 +50,11 @@ export function LineText(properties: LineTextProperties): JSX.Element {
 
                     return "text" in shown && shown.marks?.["code"] !== undefined;
                 };
+                const isLink = () => {
+                    const shown = span();
+
+                    return "text" in shown && shown.marks?.["link"] !== undefined;
+                };
                 const words = () => (
                     <Show when={properties.search} fallback={text()}>
                         {(search) => <Highlight text={text()} search={search()} />}
@@ -53,7 +62,16 @@ export function LineText(properties: LineTextProperties): JSX.Element {
                 );
 
                 return (
-                    <Show when={isCode()} fallback={words()}>
+                    <Show
+                        when={isCode()}
+                        fallback={
+                            <Show when={isLink()} fallback={words()}>
+                                <span data-slot="line-text-link" {...style.attrs(styles.link)}>
+                                    {words()}
+                                </span>
+                            </Show>
+                        }
+                    >
                         <code data-slot="line-text-code" {...style.attrs(styles.code)}>
                             {words()}
                         </code>
