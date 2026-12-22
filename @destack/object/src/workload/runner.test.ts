@@ -195,6 +195,7 @@ test("start and export telemetry", async () => {
         {
             environment,
             log: new LineExporter(unprinted),
+            ratio: 1,
             ephemeral: refusingEphemeral,
             workload: defineWorkload(
                 {
@@ -359,6 +360,7 @@ test("stop a runner whose last export fails, reporting the failure", async () =>
         {
             environment,
             log: new LineExporter(unprinted),
+            ratio: 1,
             ephemeral: refusingEphemeral,
             workload: defineWorkload(
                 { name: "main", start: async () => ({ packages: [] }) },
@@ -418,6 +420,7 @@ test("relay hibernated sockets", async () => {
         {
             environment: node,
             log: new LineExporter(unprinted),
+            ratio: 1,
             ephemeral: refusingEphemeral,
             workload: defineWorkload(
                 {

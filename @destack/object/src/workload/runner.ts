@@ -53,6 +53,8 @@ export interface WorkloadRunnerOptions {
     readonly environment: Environment;
     /** The host's own log of the workload's records, absent where the host reads their export. */
     readonly log: LineExporter | undefined;
+    /** The ratio of ordinary traces kept, from 0 to 1, the exporter's own when absent. */
+    readonly ratio?: number;
 }
 
 /** The telemetry a runner exports through, flushed after its work and shut down at its end. */
@@ -244,6 +246,7 @@ export class WorkloadRunner implements AsyncDisposable {
         return exporter.options(runner.workload.package, {
             local: runner.log,
             delay: start.telemetry.delay,
+            ...(runner.ratio === undefined ? {} : { ratio: runner.ratio }),
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         });
     }
