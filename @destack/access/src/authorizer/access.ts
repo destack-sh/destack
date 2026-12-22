@@ -880,8 +880,14 @@ export class Access {
             return false;
         }
 
-        // check the gates, then the chain
-        return this.blocked(permission) === undefined && this.has(permission);
+        // check the gates, then the chain, whose roles leave out what is limited
+        const mapping = this.#authorizer.schema.mapping(permission);
+        const isLimitable = mapping !== undefined && this.#authorizer.schema.isLimitable(mapping);
+
+        return (
+            this.blocked(permission) === undefined &&
+            (isLimitable ? this.owns(permission) : this.has(permission))
+        );
     }
 
     /** Report whether the caller has a permission on the chain, by a role or as an owner. */

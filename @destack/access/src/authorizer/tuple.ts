@@ -108,6 +108,8 @@ export class Reader {
     readonly #ancestry: Map<string, Promise<ReadonlyMap<string, string[]>>>;
     /** The rows read so far, absent where none exists, by type, scope and identifier. */
     readonly #loaded: Map<string, Promise<Row | undefined>>;
+    /** Whether each object read so far is in a limited one, by object key. */
+    readonly #enclosed = new Map<string, boolean>();
     /** The target trees resolved through single direct references within this reader. */
     readonly #throughTrees: Map<string, Promise<Tree>>;
 
@@ -252,6 +254,9 @@ export class Reader {
         rows: readonly Row[],
         permission?: PermissionReference,
     ): Promise<void> {
+        // decide at once which rows are in a limited object
+        await this.#enclose(mapping, rows);
+
         // read the ancestry of each scope's rows in every tree of their type
         const definition = mapping.policy.definition;
         const typed = (id: string, within: string): ObjectReference => ({
@@ -1130,12 +1135,14 @@ export class Reader {
         row: Row,
         trail: Trail,
     ): Promise<Tuple[]> {
-        // collect the covering bindings in parallel, only the row's own on a limited row
+        // collect the covering bindings in parallel, the scopes' only where nothing above is limited
         const id = Reader.object(mapping, row).id;
-        const isLimited = this.#authorizer.schema.isLimited(mapping, row);
+        const isCut =
+            this.#authorizer.schema.isLimited(mapping, row) ||
+            (await this.#isEnclosed(mapping, row));
         const [covering, scoped] = await Promise.all([
-            isLimited ? this.#direct(mapping, row) : this.#covering(mapping, row),
-            isLimited
+            this.#covering(mapping, row),
+            isCut
                 ? []
                 : this.#rowChain(mapping, TableMapping.scope(mapping, row)).then((chain) =>
                       this.#scopeBindings(chain),
@@ -1162,8 +1169,131 @@ export class Reader {
         return [...bound, ...(await this.#owners(permission, mapping, row, trail))];
     }
 
+    /** List the rows that are in no limited object, at any depth. */
+    async open(mapping: TableMapping, rows: readonly Row[]): Promise<readonly Row[]> {
+        await this.#enclose(mapping, rows);
+
+        return rows.filter(
+            (row) => !found(this.#enclosed, Reader.#objectKey(Reader.object(mapping, row))),
+        );
+    }
+
+    /** Report whether a row is in a limited object, at any depth. */
+    async #isEnclosed(mapping: TableMapping, row: Row): Promise<boolean> {
+        await this.#enclose(mapping, [row]);
+
+        return found(this.#enclosed, Reader.#objectKey(Reader.object(mapping, row)));
+    }
+
+    /** Note for each row whether it is in a limited object, reading what they are in by level. */
+    async #enclose(mapping: TableMapping, rows: readonly Row[]): Promise<void> {
+        // start at the rows not decided before
+        const key = (row: Row) => Reader.#objectKey(Reader.object(mapping, row));
+        const undecided = rows.filter((row) => !this.#enclosed.has(key(row)));
+
+        // walk up a level at a time, noting what each object is in and which ones are limited
+        const above = new Map<string, readonly string[]>();
+        const limited = new Set<string>();
+        let level = [{ mapping, rows: undecided }];
+        while (level.length > 0) {
+            // group what the level's rows are in by type and scope, each object once
+            const groups = new Map<string, Map<string, ObjectReference>>();
+            for (const each of level) {
+                for (const row of each.rows) {
+                    // stop at a limited object
+                    const name = Reader.#objectKey(Reader.object(each.mapping, row));
+                    const isLimited = this.#authorizer.schema.isLimited(each.mapping, row);
+                    if (isLimited) {
+                        limited.add(name);
+                    }
+
+                    // group what any other is in
+                    const objects = isLimited ? [] : this.#containers(each.mapping, row);
+                    above.set(
+                        name,
+                        objects.map((object) => Reader.#objectKey(object)),
+                    );
+                    for (const object of objects) {
+                        const type = Reader.#objectKey({ ...object, id: "" });
+                        const group = groups.get(type) ?? new Map<string, ObjectReference>();
+                        groups.set(type, group.set(Reader.#objectKey(object), object));
+                    }
+                }
+            }
+
+            // read each group's objects not met before
+            const next = await Promise.all(
+                [...groups.values()].map(async (group) => {
+                    // skip a group whose objects a lower level met
+                    const unread = [...group].filter(([name]) => !above.has(name));
+                    const [first] = unread;
+                    if (first === undefined) {
+                        return [];
+                    }
+
+                    // read them to walk on from
+                    const target = this.#authorizer.schema.requireMapping(first[1]);
+                    const read = await this.#rows(
+                        target,
+                        first[1].scope,
+                        unread.map(([, { id }]) => id),
+                    );
+
+                    // note those that are gone as limited
+                    const names = new Set(
+                        read.map((row) => Reader.#objectKey(Reader.object(target, row))),
+                    );
+                    for (const [name] of unread) {
+                        if (!names.has(name)) {
+                            limited.add(name);
+                        }
+                    }
+
+                    return [{ mapping: target, rows: read }];
+                }),
+            );
+            level = next.flat();
+        }
+
+        // follow each row up to a limited object
+        for (const row of undecided) {
+            const seen = new Set([key(row)]);
+            for (const name of seen) {
+                for (const container of above.get(name) ?? []) {
+                    seen.add(container);
+                }
+            }
+            this.#enclosed.set(
+                key(row),
+                [...seen].some((name) => name !== key(row) && limited.has(name)),
+            );
+        }
+    }
+
+    /** List the objects a row is in that can be limited, or are in one that can. */
+    #containers(mapping: TableMapping, row: Row): readonly ObjectReference[] {
+        const { schema: declared } = this.#authorizer;
+
+        return declared.containerRelations(mapping).flatMap((relation) => {
+            // skip an empty relation, a scope, and an object stored elsewhere
+            if (!TableMapping.isRelated(mapping, relation, row)) {
+                return [];
+            }
+            const field = TableMapping.field(mapping, relation);
+            const object = Reader.fieldSubject(declared, relation, mapping, field, row);
+            const target = declared.mapping(object);
+
+            return target === undefined || target.policy.definition.scope === true ? [] : [object];
+        });
+    }
+
     /** Read the bindings on a row, its ancestors and its owner. */
     async #covering(mapping: TableMapping, row: Row): Promise<RoleBinding[]> {
+        // stop at a limited row
+        if (this.#authorizer.schema.isLimited(mapping, row)) {
+            return this.#direct(mapping, row);
+        }
+
         // read the owner's bindings for a row with a stored chain
         const scope = TableMapping.scope(mapping, row);
         const isChained = mapping.owner !== undefined && (await this.#stored(scope)) !== undefined;
@@ -1210,12 +1340,20 @@ export class Reader {
             field.key ?? target.id,
         );
         const bindings = await Promise.all(
-            owners.map(async (owner) => [
-                ...(await this.#covering(target, owner)),
-                ...(await this.#scopeBindings(
-                    await this.#rowChain(target, TableMapping.scope(target, owner)),
-                )),
-            ]),
+            owners.map(async (owner) => {
+                // leave out the scopes' bindings where the owner is cut off from them
+                const isCut =
+                    this.#authorizer.schema.isLimited(target, owner) ||
+                    (await this.#isEnclosed(target, owner));
+                const chain = isCut
+                    ? []
+                    : await this.#rowChain(target, TableMapping.scope(target, owner));
+
+                return [
+                    ...(await this.#covering(target, owner)),
+                    ...(await this.#scopeBindings(chain)),
+                ];
+            }),
         );
 
         return bindings.flat();

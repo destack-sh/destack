@@ -71,11 +71,10 @@ export class Lookup {
 
     /** Match exactly the rows a caller has a permission on, when SQL alone decides it. */
     exact(permission: PermissionReference, table: Table): SQL | undefined {
-        // require the permission everywhere on the chain, on a type without limited rows
+        // require the permission everywhere on the chain
         const access = this.#access;
         const mapping = this.#authorizer.schema.requireMapping(permission);
-        const isLimited = mapping.policy.definition.limit !== undefined && !access.owns(permission);
-        if (!access.hasEverywhere(permission) || isLimited) {
+        if (!access.hasEverywhere(permission)) {
             return undefined;
         }
 

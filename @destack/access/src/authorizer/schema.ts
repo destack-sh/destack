@@ -21,6 +21,7 @@ import {
     CONTAINED,
     type ConditionExpression,
     subjectSet,
+    throughRelations,
     union,
 } from "../declare/expression.ts";
 import { type RelationDescription, type SubjectType } from "../declare/subject.ts";
@@ -152,6 +153,8 @@ export class AccessSchema {
 
     /** The role limit checks built so far, by type. */
     readonly #limits = new Map<string, (row: Row) => boolean>();
+    /** The relations to what each type's objects are in, where that can be limited. */
+    readonly #containerRelations = new Map<string, readonly string[]>();
 
     /** The scope types that take subject sets from the scopes enclosing them. */
     readonly #enclosedTypes: Set<string>;
@@ -865,6 +868,70 @@ export class AccessSchema {
         this.#limits.set(key, check);
 
         return check(row);
+    }
+
+    /** Report whether a type's objects, or anything they are in, can be limited. */
+    isLimitable(mapping: TableMapping): boolean {
+        return (
+            mapping.policy.definition.limit !== undefined ||
+            this.containerRelations(mapping).length > 0
+        );
+    }
+
+    /** List a type's field relations to what its objects are in, where that can be limited. */
+    containerRelations(mapping: TableMapping): readonly string[] {
+        // reuse the relations found before
+        const { packageId, name } = mapping.policy.definition;
+        const key = ObjectTypeReference.key({ packageId, type: name });
+        const known = this.#containerRelations.get(key);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // keep the relations that lead to a type with a limit
+        const relations = AccessSchema.#within(mapping).filter((relation) =>
+            this.#leadsToLimit(mapping, relation, new Set()),
+        );
+        this.#containerRelations.set(key, relations);
+
+        return relations;
+    }
+
+    /** List a type's field relations its permissions go through, and its owner parent. */
+    static #within(mapping: TableMapping): readonly string[] {
+        const through = throughRelations(Object.values(mapping.policy.definition.permissions));
+        const parent = Object.hasOwn(mapping.relations, "parent") ? ["parent"] : [];
+
+        return [...new Set([...through, ...parent])].filter((relation) =>
+            Object.hasOwn(mapping.relations, relation),
+        );
+    }
+
+    /** Report whether a relation leads to a type with a limit, however many steps away. */
+    #leadsToLimit(mapping: TableMapping, relation: string, seen: Set<TableMapping>): boolean {
+        // take a relation to objects of any type
+        if (mapping.relations[relation]?.subject !== undefined) {
+            return true;
+        }
+
+        // follow each type the relation accepts once, but scopes, whose roles these are
+        return this.relation(mapping.policy, relation).subjects.some((subject) => {
+            // skip a type stored elsewhere, a scope and a type met before
+            const target = this.mapping(subject);
+            if (
+                target === undefined ||
+                target.policy.definition.scope === true ||
+                seen.has(target)
+            ) {
+                return false;
+            }
+            seen.add(target);
+
+            return (
+                target.policy.definition.limit !== undefined ||
+                AccessSchema.#within(target).some((next) => this.#leadsToLimit(target, next, seen))
+            );
+        });
     }
 
     /** Build whether a row takes only the roles bound on itself, by its type's `limit`. */

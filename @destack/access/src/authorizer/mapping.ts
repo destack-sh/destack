@@ -79,6 +79,23 @@ export const TableMapping = {
         };
     },
 
+    /** List the columns the access rules read: the relations' and the attributes'. */
+    accessColumns(mapping: TableMapping): readonly string[] {
+        const relations = Object.values(mapping.relations).flatMap(({ column, subject }) => [
+            column,
+            ...Object.values(subject ?? {}),
+        ]);
+
+        return [...new Set([...relations, ...Object.values(mapping.attributes)])];
+    },
+
+    /** Report whether a row's field relation refers to an object. */
+    isRelated(mapping: TableMapping, relation: string, row: Row): boolean {
+        const value = row[TableMapping.field(mapping, relation).column];
+
+        return value !== null && value !== undefined;
+    },
+
     /** Decide whether the scopes below a row's scope receive it. */
     isPropagated(mapping: TableMapping, row: Row): boolean {
         // propagate scope objects, global rows, and the rows of propagated types their condition matches

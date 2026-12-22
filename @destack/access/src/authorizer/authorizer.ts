@@ -904,6 +904,27 @@ export class Authorizer {
         }
     }
 
+    /** Decide which rows a role on the scope chain covers, reading only what the rows are in. */
+    async #covers(
+        permission: PermissionReference,
+        mapping: TableMapping,
+        rows: readonly { readonly row: Row; readonly evaluated: Access }[],
+        reader: Reader,
+    ): Promise<ReadonlySet<Row>> {
+        // take the rows whose scope's roles give the permission, leaving out grants and gates
+        const chained = rows.flatMap(({ row, evaluated }) =>
+            evaluated.permissions === undefined &&
+            evaluated.blocked(permission) === undefined &&
+            evaluated.has(permission) &&
+            TableMapping.scope(mapping, row) === evaluated.scope &&
+            !this.schema.isLimited(mapping, row)
+                ? [row]
+                : [],
+        );
+
+        return new Set(await reader.open(mapping, chained));
+    }
+
     /** Decide whether an ungated permission holds on a row without reading relationships. */
     #permitsRow(
         permission: PermissionReference,
@@ -917,11 +938,16 @@ export class Authorizer {
             return false;
         }
 
-        // allow a caller whose scope chain grants the permission on the row's scope, unless limited
+        // allow a caller whose scope chain grants the permission on the row's scope, unless the row
+        //  is limited or in something that may be
         if (
             access.has(permission) &&
             TableMapping.scope(mapping, row) === access.scope &&
-            (access.owns(permission) || !this.schema.isLimited(mapping, row))
+            (access.owns(permission) ||
+                (!this.schema.isLimited(mapping, row) &&
+                    this.schema
+                        .containerRelations(mapping)
+                        .every((relation) => !TableMapping.isRelated(mapping, relation, row))))
         ) {
             return true;
         }
@@ -1370,12 +1396,19 @@ export class Authorizer {
 
         // allow rows the caller's scope chain or row fields already grant, reading grant trees only for the rest
         const evaluatedRows = zip(rows, accesses);
-        const unchecked = evaluatedRows.flatMap(([row, evaluated], position) =>
+        const unpermitted = evaluatedRows.flatMap(([row, evaluated], position) =>
             Authorizer.#isListed(mapping, row, evaluated) &&
             this.#permitsRow(permission, mapping, row, evaluated)
                 ? []
                 : [{ position, row, evaluated }],
         );
+
+        // allow the rows the chain's roles cover, as nothing they are in is limited
+        const listed = unpermitted.filter(({ row, evaluated }) =>
+            Authorizer.#isListed(mapping, row, evaluated),
+        );
+        const covered = await this.#covers(permission, mapping, listed, reader);
+        const unchecked = unpermitted.filter(({ row }) => !covered.has(row));
         if (unchecked.length === 0) {
             const until = earliest([access.until, ...accesses.map((evaluated) => evaluated.until)]);
 
