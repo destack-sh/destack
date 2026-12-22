@@ -212,7 +212,7 @@ export class WebSocketUpgrade {
 }
 
 /** The client end of an in-memory connection, as a browser's WebSocket holds it. */
-export class MemoryWebSocket extends EventTarget implements ClientSocket {
+export class MemoryWebSocket implements ClientSocket {
     /** The state before the connection opens. */
     static readonly CONNECTING = 0;
     /** The state while the connection is open. */
@@ -254,6 +254,8 @@ export class MemoryWebSocket extends EventTarget implements ClientSocket {
     readonly #send: (message: string | Uint8Array<ArrayBuffer>) => void;
     /** Close the connection from this end. */
     readonly #close: (code: number, reason: string) => void;
+    /** The event target matching the active global Event family at construction time. */
+    readonly #events = new EventTarget();
 
     /** Create a client's end of a connection over a network's send and close. */
     constructor(
@@ -262,32 +264,31 @@ export class MemoryWebSocket extends EventTarget implements ClientSocket {
         close: (code: number, reason: string) => void,
     ) {
         // connect the socket's sends and close to the network
-        super();
         this.url = url;
         this.#send = send;
         this.#close = close;
     }
 
     /** Take the open or a failure. */
-    override addEventListener(
+    addEventListener(
         type: "open" | "error",
         listener: (event: Event) => void,
         options?: AddEventListenerOptions,
     ): void;
     /** Take a message. */
-    override addEventListener(
+    addEventListener(
         type: "message",
         listener: (event: MessageEvent) => void,
         options?: AddEventListenerOptions,
     ): void;
     /** Take the close. */
-    override addEventListener(
+    addEventListener(
         type: "close",
         listener: (event: CloseEvent) => void,
         options?: AddEventListenerOptions,
     ): void;
     /** Take an event. */
-    override addEventListener(
+    addEventListener(
         type: string,
         listener:
             | ((event: MessageEvent) => void)
@@ -296,7 +297,7 @@ export class MemoryWebSocket extends EventTarget implements ClientSocket {
         options?: AddEventListenerOptions,
     ): void {
         // hand the event to the listener
-        super.addEventListener(
+        this.#events.addEventListener(
             type,
             (event: Event) => {
                 Reflect.apply(listener, this, [event]);
@@ -390,7 +391,7 @@ export class MemoryWebSocket extends EventTarget implements ClientSocket {
         handler: ((event: Fired) => unknown) | null,
     ): void {
         handler?.(event);
-        this.dispatchEvent(event);
+        this.#events.dispatchEvent(event);
     }
 }
 
