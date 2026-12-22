@@ -71,7 +71,7 @@ import {
     MachineOrigin,
 } from "@destack/account/address";
 import { Browser } from "./browser.ts";
-import { Scenarios } from "./scenarios.ts";
+import { ScenarioPool } from "./scenarios.ts";
 import { ComputerServer } from "./server/index.ts";
 import { BunSpaceStorage } from "../bun/storage.ts";
 import { computer, type MachineEnrollment, signIn } from "./device/object/index.ts";
@@ -222,7 +222,7 @@ export class Computer implements AsyncDisposable {
     /** The lazy headless Chromium shared across local scenario runs. */
     readonly browser: Browser;
     /** The warm scenario servers for local checkouts. */
-    readonly scenarios: Scenarios;
+    readonly scenarios: ScenarioPool;
     /** The machine's local store of every build, which its builds compile into with their trees. */
     readonly packages: LocalBuildStore;
     /** The runtime of the spaces' instances. */
@@ -569,7 +569,9 @@ export class Computer implements AsyncDisposable {
 
                 // own the lazy headless browser and warm scenario servers, disposed on shutdown
                 const browser = stack.use(new Browser(options.environment));
-                const scenarios = stack.use(new Scenarios(builds, compilers, options.environment));
+                const scenarios = stack.use(
+                    new ScenarioPool(builds, compilers, options.environment),
+                );
 
                 // take the composed computer, and let the tunnel's held requests through
                 const composed = new Computer(

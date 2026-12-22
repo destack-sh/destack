@@ -62,7 +62,7 @@ interface ScenarioEntry {
 }
 
 /** Warm scenario servers owned by a Computer, sharing its LocalBuildStore and CompilerPool. */
-export class Scenarios implements AsyncDisposable {
+export class ScenarioPool implements AsyncDisposable {
     /** The machine's build store. */
     readonly #store: LocalBuildStore;
     /** The machine's warm compiler pool. */
