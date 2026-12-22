@@ -1116,7 +1116,7 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
     const listed = object?.properties ?? [];
     const rank = ({ name }: ActionInput) =>
         listed.includes(name) ? listed.indexOf(name) : listed.length;
-    const ordered = chips.toSorted((one, other) => rank(one) - rank(other));
+    const ordered = [...fields, ...chips].toSorted((one, other) => rank(one) - rank(other));
 
     // take the properties people add where the creation takes their values
     const customized =
@@ -1124,16 +1124,16 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
             ? object
             : undefined;
 
-    // show those a card shows, those with a value and lists such as tags, the others once picked
+    // show those a card or the icon shows, those given and lists such as tags, others once picked
     const given = untrack(values);
     const [picked, setPicked] = createSignal<readonly string[]>([]);
     const isFirst = (input: ActionInput) =>
         isSentence ||
         object === undefined ||
         input.presence === "required" ||
-        input.default !== undefined ||
         given[input.name] !== undefined ||
         object.card.includes(input.name) ||
+        input.name === choiceOf(presentation?.icon) ||
         (input.type.kind === "object" && input.type.isSeveral);
     const others = ordered.filter((input) => !isFirst(input));
     const isLone = (input: ActionInput) =>
@@ -1238,8 +1238,8 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
             </div>
 
             {/* Other fields */}
-            <Show when={fields.length > 0}>
-                <ActionFields {...properties} inputs={fields} />
+            <Show when={fields.some(isShown)}>
+                <ActionFields {...properties} inputs={fields.filter(isShown)} />
             </Show>
 
             {/* Properties, as a sentence for a relation without a title */}
@@ -1249,7 +1249,7 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                     isSentence ? [typography.text.base, styles.sentence] : styles.chips,
                 )}
             >
-                <For each={ordered.filter(isShown)}>
+                <For each={ordered.filter((input) => chips.includes(input) && isShown(input))}>
                     {(input) => (
                         <ActionChip
                             prompt={properties.prompt}
@@ -1314,11 +1314,10 @@ function ActionCustomProperties(properties: {
         }),
     );
 
-    // show those with a default or a value at first, and those the person picks
+    // show those given at first, and those the person picks
     const given = untrack(() => properties.value);
     const [picked, setPicked] = createSignal<readonly string[]>([]);
-    const isShown = ({ name, default: initial }: ActionInput) =>
-        given[name] !== undefined || initial !== undefined || picked().includes(name);
+    const isShown = ({ name }: ActionInput) => given[name] !== undefined || picked().includes(name);
     const rest = () => inputs().filter((input) => !isShown(input));
     const pick = (input: ActionInput) =>
         properties.rest.includes(input)
@@ -1827,6 +1826,11 @@ function inputsOf(question: ActionQuestion): readonly ActionInput[] {
 /** Read the field a presentation's icon or color is stored in, none for a fixed one. */
 function fieldOf(piece: Presentation["icon"] | Presentation["color"]): string | undefined {
     return piece !== undefined && "field" in piece ? piece.field : undefined;
+}
+
+/** Read the field whose choice a presentation's icon shows, such as a task's status. */
+function choiceOf(piece: Presentation["icon"]): string | undefined {
+    return piece !== undefined && "choice" in piece ? piece.choice : undefined;
 }
 
 /** Read the objects an object input's value refers to, one or several, none without a value. */

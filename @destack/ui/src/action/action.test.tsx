@@ -156,7 +156,7 @@ const project = defineObject({
     fields: { name: field.string(schema.string()).labeled(t`name`) },
 });
 
-/** A note, with a title, a stage, a due date and a project. */
+/** A note, with a title, a stage, a due date, a project and two switches. */
 const note = defineObject(
     {
         name: "note",
@@ -177,12 +177,20 @@ const note = defineObject(
                 .reference(project, { delete: "keep" })
                 .optional()
                 .labeled(t`project`),
+            isPinned: field
+                .boolean()
+                .default(false)
+                .labeled(t`pinned`),
+            isPrivate: field
+                .boolean()
+                .default(false)
+                .labeled(t`private`),
         },
         access: { permissions: { create: none() } },
     },
     (method) => ({
         create: method.create({
-            fields: ["title", "stage", "dueOn", "project"],
+            fields: ["title", "stage", "dueOn", "project", "isPinned", "isPrivate"],
             title: t`New note`,
         }),
     }),
@@ -214,10 +222,27 @@ test("create from a title and chips", async () => {
 
     // read the form, type the title, and create
     const form = document.querySelector("form");
-    const chips = [...(form?.querySelectorAll("[data-slot=action-chips] button") ?? [])];
+    const chips = [
+        ...(form?.querySelectorAll<HTMLElement>("[data-slot=action-chips] button") ?? []),
+    ];
     const heading = form?.querySelector<HTMLInputElement>("input[type=text]");
     const submit = form?.querySelector<HTMLButtonElement>("button[type=submit]");
     const before = submit?.disabled;
+    const switches = () =>
+        [...(form?.querySelectorAll("[data-slot=field]:has([role=switch])") ?? [])].map(
+            (each) => each.textContent,
+        );
+    const hidden = switches();
+
+    // show a field from the menu
+    chips.at(-1)?.click();
+    await wait(0);
+    flush();
+    const items = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    items.find((each) => each.textContent === "Pinned")?.click();
+    await wait(0);
+    flush();
+    const shown = switches();
     if (heading === null || heading === undefined) {
         throw new TypeError("the form has no title");
     }
@@ -230,12 +255,18 @@ test("create from a title and chips", async () => {
     expect({
         placeholder: heading.placeholder,
         chips: chips.map((chip) => chip.textContent),
+        items: items.map((item) => item.textContent),
+        hidden,
+        shown,
         before,
         ran,
     }).toEqual({
         placeholder: "Title",
         // show the stage's default, and the others by their labels
-        chips: ["idea", "Due", "Project"],
+        chips: ["idea", "Due", "Project", "More"],
+        items: ["Pinned", "Private"],
+        hidden: [],
+        shown: ["Pinned"],
         before: true,
         ran: [{ title: "Plan" }],
     });
