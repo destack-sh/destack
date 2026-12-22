@@ -19,7 +19,7 @@ test("place a drawer against its side", () => {
         </>
     ));
     expect(markup(container)).toBe(
-        '<dialog id="id-1" data-open="" closedby="any" data-side="bottom" data-slot="drawer-content" aria-labelledby="id-2" open=""><div data-slot="drawer-handle" aria-hidden="true"></div><h2 id="id-2" data-slot="drawer-title">Share</h2></dialog><dialog id="id-3" data-open="" closedby="any" data-side="right" data-slot="drawer-content" aria-labelledby="id-4" open=""><h2 id="id-4" data-slot="drawer-title">Details</h2></dialog>',
+        '<dialog id="id-1" data-open="" closedby="closerequest" data-side="bottom" data-slot="drawer-content" aria-labelledby="id-2" open=""><div data-slot="drawer-handle" aria-hidden="true"></div><h2 id="id-2" data-slot="drawer-title">Share</h2></dialog><dialog id="id-3" data-open="" closedby="closerequest" data-side="right" data-slot="drawer-content" aria-labelledby="id-4" open=""><h2 id="id-4" data-slot="drawer-title">Details</h2></dialog>',
     );
 });
 

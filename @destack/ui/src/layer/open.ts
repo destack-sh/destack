@@ -348,6 +348,14 @@ export class Dismissal {
         ownerDocument.addEventListener("pointerdown", listen, true);
         ownerDocument.addEventListener("keydown", listen, true);
 
+        // wait for a new press before a press outside closes a dialog
+        const isDismissible = content.getAttribute("closedby") === "any";
+        const allow = () => content.setAttribute("closedby", "any");
+        if (isDismissible) {
+            content.setAttribute("closedby", "closerequest");
+            ownerDocument.addEventListener("pointerdown", allow, { capture: true, once: true });
+        }
+
         // close as focus leaves the document for another frame, which the platform misses
         const view = present(ownerDocument.defaultView, "the window of an open overlay");
         const leave = (event: FocusEvent) => {
@@ -362,9 +370,16 @@ export class Dismissal {
         };
         view.addEventListener("blur", leave);
         this.#stop = () => {
+            // stop listening
             ownerDocument.removeEventListener("pointerdown", listen, true);
             ownerDocument.removeEventListener("keydown", listen, true);
+            ownerDocument.removeEventListener("pointerdown", allow, true);
             view.removeEventListener("blur", leave);
+
+            // allow a press outside again
+            if (isDismissible) {
+                allow();
+            }
         };
     }
 

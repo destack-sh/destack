@@ -159,6 +159,28 @@ test("dismiss a popover as focus leaves its frame", () => {
     expect([isKept, popover.matches(":popover-open")]).toEqual([true, false]);
 });
 
+test("wait for a new press to close a dialog", () => {
+    // open a dialog that a press outside closes
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("closedby", "any");
+    document.body.append(dialog);
+    onTestFinished(() => dialog.remove());
+    const dismissal = new Dismissal();
+    dismissal.start(dialog);
+
+    // release the first press, press again, then start and stop once more
+    const seen = [dialog.getAttribute("closedby")];
+    document.dispatchEvent(new PointerEvent("pointerup"));
+    seen.push(dialog.getAttribute("closedby"));
+    document.dispatchEvent(new PointerEvent("pointerdown"));
+    seen.push(dialog.getAttribute("closedby"));
+    dismissal.start(dialog);
+    dismissal.stop();
+    seen.push(dialog.getAttribute("closedby"));
+
+    expect(seen).toEqual(["closerequest", "closerequest", "any", "any"]);
+});
+
 test("show an overlay once its content is ready", () => {
     // open two overlays whose content waits, on a clock that fires on demand
     const timers: (() => void)[] = [];
