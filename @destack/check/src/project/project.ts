@@ -539,15 +539,25 @@ export class Project {
               readonly isWholePackageBrowser: boolean;
           }
         | undefined {
-        // fall back to Vitest for list/open, snapshots, profiling, matrix, observations, or space runs
+        // fall back to Vitest for list/open, snapshots, profiling, matrix, observations, space, or StyleX-only packages
         const mode = options.mode ?? "run";
+        const hasView = planned.targets.some(
+            (target) =>
+                target.kind === "dom" ||
+                target.kind === "server" ||
+                target.kind === "hydration" ||
+                target.kind === "browser",
+        );
+        const isStylexWithoutView =
+            !hasView && this.manifest.dependencies?.["@stylexjs/stylex"] !== undefined;
         if (
             (mode !== "run" && mode !== "watch") ||
             options.isUpdating === true ||
             options.isProfiling === true ||
             options.observe !== undefined ||
             (options.matrix ?? []).length > 0 ||
-            options.space !== undefined
+            options.space !== undefined ||
+            isStylexWithoutView
         ) {
             return undefined;
         }
