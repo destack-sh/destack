@@ -67,17 +67,27 @@ export async function runBrowserScenarios(
     const selected =
         pattern === undefined ? plans : plans.filter((plan) => pattern.test(plan.name));
 
-    // provide the scenario host context directly and play each selected scenario
-    const results: ScenarioOutcome[] = [];
+    // provide the scenario host context directly and play selected scenarios concurrently
+    const results: ScenarioOutcome[] = Array.from({ length: selected.length });
     const restore = inject.provide({
         tier: "scenario",
         targets: { database: "sqlite" },
         host: { kind: "memory", endpoint: options.endpoint, origin: options.origin },
     });
     try {
-        for (const plan of selected) {
-            results.push(await playOne(plan, options.origin, options.endpoint));
-        }
+        const concurrency = Math.min(4, Math.max(1, selected.length));
+        let nextIndex = 0;
+        const worker = async (): Promise<void> => {
+            while (nextIndex < selected.length) {
+                const current = nextIndex;
+                nextIndex += 1;
+                const plan = selected[current];
+                if (plan !== undefined) {
+                    results[current] = await playOne(plan, options.origin, options.endpoint);
+                }
+            }
+        };
+        await Promise.all(Array.from({ length: concurrency }, () => worker()));
     } finally {
         restore();
     }
