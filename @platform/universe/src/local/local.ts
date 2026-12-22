@@ -1,5 +1,5 @@
 import { TelemetryScope } from "@destack/telemetry";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Invitation } from "@destack/access";
 import { Directory, IssuerCredential, MachineKey, Session } from "@destack/account/client";
@@ -156,7 +156,14 @@ const SnapshotKey = schema.object({
     distribution: schema.string(),
     /** The git HEAD commit of each seeded app package, by package name. */
     apps: schema.record(schema.string(), schema.string()),
+    /** Whether the snapshot includes the published apps. */
+    hasApps: schema.literal(true),
+    /** The clean checkout HEAD commit when the snapshot was captured, absent when dirty. */
+    checkout: schema.string().exactOptional(),
 });
+
+/** The prefix of directories moved aside for background deletion during a reset. */
+const TRASH_PREFIX = ".trash-";
 
 /** The region a local Bun universe runs by default: the platform's own. */
 const LOCAL_REGIONS = REGIONS.filter((region) => region.code === PLATFORM.regionId);
@@ -443,9 +450,12 @@ export class LocalUniverse {
         printStatus(name, line, this.environment);
     }
 
-    /** Serve the universe and its machines until aborted, yielding each time all of them serve. */
     /** Serve the universe until a signal, exiting on distribution changes when supervised. */
-    async *serve(signal: AbortSignal, isSupervised = false): AsyncGenerator<void, void, undefined> {
+    async *serve(
+        signal: AbortSignal,
+        isSupervised = false,
+        isRestored = false,
+    ): AsyncGenerator<void, void, undefined> {
         // create the database once, and record the universe's cli variables
         const { deployment, environment } = this;
         await this.#administer((pool) => pool.create(this.database, environment));
@@ -497,6 +507,7 @@ export class LocalUniverse {
         });
         const changes = watched[Symbol.asyncIterator]();
         let shipped = await this.manifest();
+        let isUpToDate = isRestored;
 
         // restart the universe on each new distribution until a signal
         while (!signal.aborted) {
@@ -516,13 +527,21 @@ export class LocalUniverse {
                 if (signal.aborted) {
                     break;
                 }
-                if (!isFresh) {
-                    // ship the checkout's platform, which restarts the universe when it changed
-                    await this.#phase("platform publish", () => this.publish("distribution"));
+                // publish the apps before snapshotting so warm restores skip both publishes
+                if (isFresh) {
+                    await this.#phase("apps publish", () => this.#publishApps());
+                    isUpToDate = true;
+                }
+                // publish the platform and apps unless a fresh setup or matching snapshot already did
+                else {
+                    if (!isUpToDate) {
+                        // ship the checkout's platform, which restarts the universe when it changed
+                        await this.#phase("platform publish", () => this.publish("distribution"));
 
-                    // publish the apps once the machines run that platform
-                    if ((await this.manifest()) === shipped) {
-                        await this.#phase("apps publish", () => this.#publishApps());
+                        // publish the apps once the machines run that platform
+                        if ((await this.manifest()) === shipped) {
+                            await this.#phase("apps publish", () => this.#publishApps());
+                        }
                     }
 
                     // record the start while it serves, as publish and restart wait on it
@@ -535,6 +554,7 @@ export class LocalUniverse {
                         break;
                     }
                     shipped = next;
+                    isUpToDate = false;
                     this.scope.log.info("platform.universe.restarted", {
                         "file.path": this.distribution,
                     });
@@ -975,11 +995,14 @@ export class LocalUniverse {
         return result;
     }
 
-    /** Drop the universe's state, restoring a matching seeded snapshot unless forced fresh. */
-    async reset(isFresh = false): Promise<void> {
+    /** Drop the universe's state, answering whether a matching snapshot matches the checkout. */
+    async reset(isFresh = false): Promise<boolean> {
         // restore the seeded snapshot when its stored formats and app commits still match
-        if (!isFresh && (await this.#phase("restore snapshot", () => this.#restoreSnapshot()))) {
-            return;
+        const restored = isFresh
+            ? "none"
+            : await this.#phase("restore snapshot", () => this.#restoreSnapshot());
+        if (restored !== "none") {
+            return restored === "exact";
         }
 
         // erase the universe's machine, refused while it runs, then the database and stale snapshot
@@ -993,18 +1016,89 @@ export class LocalUniverse {
                 directory,
                 (service) => new BunKeychain(service, environment.files, store),
                 environment,
+                (path) => this.#trash([path]),
             );
             await this.#administer(async (pool) => {
                 await pool.drop(this.database, environment);
                 await pool.drop(this.#snapshotDatabase, environment);
             });
 
-            // remove the universe's state, keeping the built distribution and content-addressed build store
-            for (const state of [...STATE_DIRECTORIES, SNAPSHOT_DIRECTORY]) {
-                const path = join(this.directory, state);
-                await environment.files.remove(path, { recursive: true, force: true });
-            }
+            // move stale state directories aside immediately and remove them in the background
+            const paths = [...STATE_DIRECTORIES, SNAPSHOT_DIRECTORY].map((state) =>
+                join(this.directory, state),
+            );
+            await this.#trash(paths);
         });
+
+        return false;
+    }
+
+    /** Rename existing paths aside on the same filesystem, then delete them in the background. */
+    async #trash(paths: readonly string[]): Promise<void> {
+        // schedule background deletion, logging any failure rather than swallowing it
+        const { clock, files } = this.environment;
+        const stamp = clock.now();
+        const removeLater = (aside: string) => {
+            void files.remove(aside, { recursive: true, force: true }).catch((error: unknown) => {
+                this.scope.log.warn("platform.universe.trash.failed", {
+                    "file.path": aside,
+                    "error.message": String(error),
+                });
+            });
+        };
+
+        // sweep any leftover trash directories from an earlier interrupted reset
+        if (await files.exists(this.directory)) {
+            for (const entry of await files.readDirectory(this.directory)) {
+                if (entry.name.startsWith(TRASH_PREFIX)) {
+                    removeLater(join(this.directory, entry.name));
+                }
+            }
+        }
+
+        // rename each existing path aside for O(1) clearance, falling back to blocking removal on error
+        await Promise.all(
+            paths.map(async (path, index) => {
+                if (!(await files.exists(path))) {
+                    return;
+                }
+                const aside = join(
+                    dirname(path),
+                    `${TRASH_PREFIX}${stamp}-${index}-${basename(path)}`,
+                );
+                try {
+                    await files.rename(path, aside);
+                    removeLater(aside);
+                } catch {
+                    await files.remove(path, { recursive: true, force: true });
+                }
+            }),
+        );
+    }
+
+    /** Read the checkout's HEAD commit when workspace packages are clean, else absent. */
+    async #cleanCheckout(): Promise<string | undefined> {
+        // check workspace packages and lockfile for uncommitted changes
+        const result = await Command.run(
+            this.environment,
+            [
+                "git",
+                "-C",
+                CHECKOUT,
+                "status",
+                "--porcelain",
+                "--",
+                "@destack",
+                "@platform",
+                "bun.lock",
+            ],
+            {},
+        );
+        if (result.output.trim() !== "") {
+            return undefined;
+        }
+
+        return await readCommit(CHECKOUT, this.environment);
     }
 
     /** The template database storing this universe's seeded snapshot. */
@@ -1035,7 +1129,15 @@ export class LocalUniverse {
             ),
         );
 
-        return { distribution, apps: Object.fromEntries(commits) };
+        // include the clean checkout commit so warm restores skip publishes only without local edits
+        const checkout = await this.#cleanCheckout();
+
+        return {
+            distribution,
+            apps: Object.fromEntries(commits),
+            hasApps: true,
+            ...(checkout === undefined ? {} : { checkout }),
+        };
     }
 
     /** Snapshot the quiescent seeded database and state directories for fast resets. */
@@ -1078,7 +1180,7 @@ export class LocalUniverse {
     }
 
     /** Restore a matching seeded snapshot into the universe's database and state directories. */
-    async #restoreSnapshot(): Promise<boolean> {
+    async #restoreSnapshot(): Promise<"exact" | "restored" | "none"> {
         // verify the snapshot key, home directory and template database all exist and match
         const { environment } = this;
         const snapshot = join(this.directory, SNAPSHOT_DIRECTORY);
@@ -1087,28 +1189,32 @@ export class LocalUniverse {
             !(await environment.files.exists(keyFile)) ||
             !(await environment.files.exists(this.home.directory))
         ) {
-            return false;
+            return "none";
         }
         const current = await this.#snapshotKey();
         if (current === undefined) {
-            return false;
+            return "none";
         }
         let parsed: unknown;
         try {
             parsed = JSON.parse(await environment.files.readTextFile(keyFile));
         } catch {
-            return false;
+            return "none";
         }
         const stored = SnapshotKey.safeParse(parsed);
-        if (!stored.success || JSON.stringify(stored.data) !== JSON.stringify(current)) {
-            return false;
+        const isMatching =
+            stored.success &&
+            stored.data.distribution === current.distribution &&
+            JSON.stringify(stored.data.apps) === JSON.stringify(current.apps);
+        if (!isMatching) {
+            return "none";
         }
         let hasDatabase = false;
         await this.#administer(async (pool) => {
             hasDatabase = await pool.exists(this.#snapshotDatabase, environment);
         });
         if (!hasDatabase) {
-            return false;
+            return "none";
         }
 
         // refuse restoring while the local machine is still running
@@ -1132,10 +1238,10 @@ export class LocalUniverse {
             ),
             [join(snapshot, "home"), this.home.directory] as const,
         ];
+        await this.#trash(directories.map(([, target]) => target));
         await Promise.all(
             directories.map(async ([source, target]) => {
-                // remove stale state and restore snapshotted directories
-                await environment.files.remove(target, { recursive: true, force: true });
+                // restore each snapshotted directory
                 if (await environment.files.exists(source)) {
                     await environment.files.copy(source, target);
                 }
@@ -1145,8 +1251,9 @@ export class LocalUniverse {
             "db.namespace": this.database,
             "file.path": snapshot,
         });
+        const isExact = current.checkout !== undefined && stored.data.checkout === current.checkout;
 
-        return true;
+        return isExact ? "exact" : "restored";
     }
 
     /** Print how to open the universe in a browser and the cli. */
