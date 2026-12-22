@@ -41,11 +41,11 @@ test("count a group's places on its tile while closed only", () => {
         <Rail aria-label="Apps">
             <RailContent>
                 <RailGroup isOpen={false} color="blue">
-                    <RailGroupTrigger aria-label="Closed" count={4} />
+                    <RailGroupTrigger aria-label="Closed" badge={{ count: 4, isUrgent: false }} />
                     <RailGroupContent />
                 </RailGroup>
                 <RailGroup isOpen color="green">
-                    <RailGroupTrigger aria-label="Open" count={4} />
+                    <RailGroupTrigger aria-label="Open" badge={{ count: 4, isUrgent: false }} />
                     <RailGroupContent />
                 </RailGroup>
             </RailContent>
@@ -53,7 +53,7 @@ test("count a group's places on its tile while closed only", () => {
     ));
     const counts = [...container.querySelectorAll("[data-slot=rail-item]")].map((tile) => [
         tile.getAttribute("aria-label"),
-        tile.querySelector("[data-slot=rail-count]")?.textContent ?? null,
+        tile.querySelector("[data-slot=counter-badge]")?.textContent ?? null,
     ]);
 
     // the open group leaves its count to its places

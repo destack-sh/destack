@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
 import {
     color,
     icon,
@@ -9,7 +8,6 @@ import {
     space,
     stroke,
     swatch,
-    weight,
 } from "@destack/theme/tokens.stylex";
 import { transitionProperty } from "@destack/theme/motion.stylex";
 import { icons, weights } from "../icon/icons.stylex.ts";
@@ -29,10 +27,12 @@ import {
     untrack,
     useContext,
 } from "@destack/view";
+import { type FrameBadge } from "@destack/view/frame";
 import { present } from "@destack/schema";
 import { swatches } from "@destack/theme/swatch";
 import type { SwatchName } from "@destack/style";
 import { Icon } from "../icon/index.ts";
+import { CounterBadge } from "../counter-badge/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
 import { BoundaryFailure } from "../boundary/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -206,15 +206,6 @@ const styles = style.create({
             transitionTimingFunction: motion.easingStandard,
         },
     },
-    // show a short pill while anything there is unread
-    waiting: {
-        "::before": {
-            blockSize: {
-                default: space[2],
-                ":hover": { default: null, [media.hover]: `calc(${size[3]} / 2)` },
-            },
-        },
-    },
     // fill a card while shown
     selected: {
         boxShadow: `${TILE_RING}, ${TILE_FILL}`,
@@ -307,22 +298,11 @@ const styles = style.create({
         padding: space[1],
     },
     // sit on the tile's top end corner, small enough to leave the tile readable
-    count: {
+    counter: {
         position: "absolute",
         insetBlockStart: `calc(-1 * ${space[1]})`,
         insetInlineEnd: `calc(-1 * ${space[1]})`,
-        boxSizing: "border-box",
-        minInlineSize: space[4],
-        blockSize: space[4],
-        paddingInline: space[1],
-        borderRadius: radius.full,
         boxShadow: `0 0 0 ${stroke.mark} ${surfaces.ground}`,
-        backgroundColor: swatch.destructiveSolid,
-        color: swatch.destructiveLabel,
-        lineHeight: space[4],
-        fontWeight: weight.semibold,
-        fontVariantNumeric: "tabular-nums",
-        textAlign: "center",
     },
     // part the rail's first place from the rest
     separator: {
@@ -501,27 +481,15 @@ export type RailItemProperties = Omit<ButtonProperties, "isIconOnly" | "variant"
     readonly active?: boolean | undefined;
     /** The color of the place's app, which fills its tile. */
     readonly color?: SwatchName | undefined;
-    /** How many things there need the person, such as mentions. */
-    readonly count?: number | undefined;
-    /** How many things there are unread, which the short pill shows. */
-    readonly unread?: number | undefined;
+    /** The badge there. */
+    readonly badge?: FrameBadge | undefined;
 };
 
 /** Render a place of a rail as its mark, named in a hint beside the rail and marked while shown. */
 export function RailItem(properties: RailItemProperties): JSX.Element {
     // render a link for an address, else a button
-    const rest = omit(
-        properties,
-        "active",
-        "color",
-        "xstyle",
-        "href",
-        "count",
-        "unread",
-        "children",
-    );
-    const countId = createUniqueId();
-    const isCounted = () => (properties.count ?? 0) > 0;
+    const rest = omit(properties, "active", "color", "xstyle", "href", "badge", "children");
+    const badgeId = createUniqueId();
     const link =
         untrack(() => properties.href) === undefined
             ? {}
@@ -542,13 +510,12 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                         variant="ghost"
                         aria-current={properties.active === true ? "page" : undefined}
                         {...mergeProperties(attributes, rest)}
-                        aria-describedby={isCounted() ? countId : undefined}
+                        aria-describedby={properties.badge ? badgeId : undefined}
                         data-slot="rail-item"
                         data-drag-face=""
                         xstyle={[
                             styles.item,
                             plateFill(properties.color),
-                            (isCounted() || (properties.unread ?? 0) > 0) && styles.waiting,
                             properties.active === true && styles.shown,
                             properties.active === true &&
                                 properties.color === undefined &&
@@ -559,16 +526,12 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                         {/* Mark */}
                         {properties.children}
 
-                        {/* Count */}
-                        <Show when={isCounted()}>
-                            <span
-                                id={countId}
-                                data-slot="rail-count"
-                                {...style.attrs(text.xs, styles.count)}
-                            >
-                                {properties.count}
-                            </span>
-                        </Show>
+                        {/* Badge */}
+                        <CounterBadge
+                            id={badgeId}
+                            badge={properties.badge}
+                            xstyle={styles.counter}
+                        />
                     </Button>
                 )}
             />
@@ -637,14 +600,13 @@ export function RailGroupTrigger(properties: RailItemProperties): JSX.Element {
     // read the group's color
     const group = useRailGroup();
     const solid = () => swatches[group.color()].solid;
-    const rest = omit(properties, "children", "count", "unread", "xstyle");
+    const rest = omit(properties, "children", "badge", "xstyle");
 
     return (
         <RailItem
             aria-expanded={group.isOpen() ? "true" : "false"}
             {...rest}
-            count={group.isOpen() ? undefined : properties.count}
-            unread={group.isOpen() ? undefined : properties.unread}
+            badge={group.isOpen() ? undefined : properties.badge}
             xstyle={[
                 group.isOpen() ? styles.folder(solid()) : styles.closed(solid()),
                 properties.xstyle,

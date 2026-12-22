@@ -110,7 +110,7 @@ export const railSpaces = defineScenario({
             <RailContent>
                 {/* Own space under Destack's mark, its apps below it */}
                 <RailTile>
-                    <RailItem aria-label="Your space" count={3}>
+                    <RailItem aria-label="Your space" badge={{ count: 3, isUrgent: true }}>
                         <Mark variant="tile" />
                     </RailItem>
                 </RailTile>
@@ -118,7 +118,7 @@ export const railSpaces = defineScenario({
                     <RailItem aria-label="Tasks" active>
                         <Icon icon="app/tasks" />
                     </RailItem>
-                    <RailItem aria-label="Pages" unread={2}>
+                    <RailItem aria-label="Pages" badge={{ count: 0, isUrgent: false }}>
                         <Icon icon="app/pages" />
                     </RailItem>
                 </RailList>
@@ -147,7 +147,7 @@ export const railSpaces = defineScenario({
 
                 {/* A closed group, its apps' marks on its tile */}
                 <RailGroup isOpen={false} color="orange">
-                    <RailGroupTrigger aria-label="Writing" count={1}>
+                    <RailGroupTrigger aria-label="Writing" badge={{ count: 1, isUrgent: false }}>
                         <RailGroupMark color="orange">
                             <Icon icon="app/pages" />
                         </RailGroupMark>
@@ -205,7 +205,7 @@ export const railCounts = defineScenario({
     render: () => (
         <Rail aria-label="Apps">
             <RailContent>
-                <RailItem aria-label="Home" count={3}>
+                <RailItem aria-label="Home" badge={{ count: 3, isUrgent: true }}>
                     <Icon icon="house" />
                 </RailItem>
                 <RailItem aria-label="Tasks" active>
