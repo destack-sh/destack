@@ -29,6 +29,7 @@ import { ActionButton } from "../action/action-button.tsx";
 import { indentItems, moveItems, outdentItems } from "../action/action.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { INDENT } from "../disclosure/index.ts";
+import { nest } from "../disclosure/nest.stylex.ts";
 import { DragAnnouncer, Draggable, useDragManager } from "../drag/index.ts";
 import { useObjectNavigation } from "../object-chip/index.ts";
 import {
@@ -73,7 +74,7 @@ const styles = style.create({
     drop: (top: number, depth: number) => ({
         position: "absolute",
         top: `${String(top)}px`,
-        insetInlineStart: `calc(${space.rowInset} + ${String(depth)} * ${INDENT})`,
+        insetInlineStart: `calc(${space.rowInset} + ${nest.inset} + ${String(depth)} * ${INDENT})`,
         insetInlineEnd: 0,
         height: stroke.ring,
         marginBlockStart: `calc(${stroke.ring} / -2)`,

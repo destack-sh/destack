@@ -32,6 +32,7 @@ import {
 import { BoundaryFailure } from "../boundary/index.ts";
 import { CollapsibleIndicator, CollapsibleTrigger } from "../collapsible/index.ts";
 import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
+import { nest } from "../disclosure/nest.stylex.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 import { Icon } from "../icon/index.ts";
 import { icons, weights } from "../icon/icons.stylex.ts";
@@ -164,6 +165,10 @@ const styles = style.create({
             },
         },
     },
+    // start a sub-entry's icon inside its nest
+    menuSubButton: {
+        paddingInlineStart: `calc(${space.rowInset} + ${nest.inset})`,
+    },
     // push an action's keys to the end of its entry
     menuKeys: {
         marginInlineStart: "auto",
@@ -190,7 +195,8 @@ const styles = style.create({
         alignItems: "center",
         gap: space.rowGap,
         height: size.row,
-        paddingInline: space.rowInset,
+        paddingInlineStart: `calc(${space.rowInset} + ${nest.inset})`,
+        paddingInlineEnd: space.rowInset,
     },
     skeletonIcon: {
         width: icon.base,
@@ -208,9 +214,9 @@ const styles = style.create({
         height: space[4],
     },
     menuSub: { display: "flex", flexDirection: "column", gap: space[1] },
-    // start the children's icons under the parent's title
+    // start the children's icons under the parent's title, their fill as wide as the parent's
     menuNest: {
-        paddingInlineStart: `calc(${icon.base} + ${space.rowGap})`,
+        [nest.inset]: `calc(${icon.base} + ${space.rowGap})`,
         paddingBlockStart: stroke.border,
     },
 });
@@ -660,6 +666,7 @@ export const PanelMenuSubButton = defineComponent({
                 state.focus,
                 state.hover,
                 styles.menuButton,
+                styles.menuSubButton,
                 sizes.sm,
                 properties.active && state.current,
             ],

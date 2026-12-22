@@ -1,5 +1,6 @@
 import * as style from "@destack/style";
 import { color, space, stroke } from "@destack/theme/tokens.stylex";
+import { nest } from "./nest.stylex.ts";
 
 /** The indent of a nested row per level of depth, which the theme scales. */
 export const INDENT = space[4];
@@ -7,7 +8,7 @@ export const INDENT = space[4];
 /** The styles of nested rows: their indent by depth, and the lines of the rows they are under. */
 export const indent = style.create({
     by: (gutter: string, depth: number) => ({
-        paddingInlineStart: `calc(${gutter} + ${String(depth)} * ${INDENT})`,
+        paddingInlineStart: `calc(${gutter} + ${nest.inset} + ${String(depth)} * ${INDENT})`,
     }),
     // draw a line below each parent's indicator
     guide: {
@@ -22,7 +23,7 @@ export const indent = style.create({
         pointerEvents: "none",
     },
     guideAt: (gutter: string, depth: number) => ({
-        insetInlineStart: `calc(${gutter} + ${INDENT} / 2)`,
+        insetInlineStart: `calc(${gutter} + ${nest.inset} + ${INDENT} / 2)`,
         width: `calc(${String(depth)} * ${INDENT})`,
     }),
 });
