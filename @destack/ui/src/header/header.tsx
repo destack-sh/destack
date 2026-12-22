@@ -4,19 +4,19 @@ import { icon, space, weight } from "@destack/theme/tokens.stylex";
 import { bar } from "../shell/bands.stylex.ts";
 import {
     children,
-    createEffect,
     createSignal,
     For,
     isServer,
     type JSX,
     omit,
+    onSettled,
     Show,
 } from "@destack/view";
 import {
     Overflow,
-    type OverflowEntry,
     OverflowHiddenContext,
     OverflowMenu,
+    type OverflowState,
     useOverflow,
 } from "../overflow/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -98,12 +98,14 @@ export function HeaderTitle(properties: HeaderElementProperties<HTMLHeadingEleme
 
 /** Render the actions at a header's end, those that do not fit in its menu. */
 export function HeaderActions(properties: HeaderElementProperties<HTMLDivElement>): JSX.Element {
-    // tell the actions' own menu what hides
-    const [hidden, setHidden] = createSignal<readonly OverflowEntry[]>([], { ownedWrite: true });
+    // tell the actions' own menu what hides in the overflow
+    const [overflow, setOverflow] = createSignal<OverflowState | undefined>(undefined, {
+        ownedWrite: true,
+    });
 
     return (
-        <OverflowHiddenContext value={hidden}>
-            <HeaderActionList {...properties} onHide={setHidden} />
+        <OverflowHiddenContext value={() => overflow()?.hidden() ?? []}>
+            <HeaderActionList {...properties} onOverflow={setOverflow} />
         </OverflowHiddenContext>
     );
 }
@@ -111,8 +113,8 @@ export function HeaderActions(properties: HeaderElementProperties<HTMLDivElement
 /** Render a header's actions in an overflow, after a menu unless they have their own. */
 function HeaderActionList(
     properties: HeaderElementProperties<HTMLDivElement> & {
-        /** Take the actions that do not fit. */
-        readonly onHide: (hidden: readonly OverflowEntry[]) => void;
+        /** Take the overflow the actions stand in. */
+        readonly onOverflow: (overflow: OverflowState) => void;
     },
 ): JSX.Element {
     const actions = children(() => properties.children);
@@ -124,7 +126,7 @@ function HeaderActionList(
     return renderElement(
         "div",
         "header-actions",
-        omit(properties, "children", "onHide"),
+        omit(properties, "children", "onOverflow"),
         styles.actions,
         {
             get children() {
@@ -145,7 +147,7 @@ function HeaderActionList(
                                 )
                             }
                         </For>
-                        <HeaderHidden onHide={properties.onHide} />
+                        <HeaderOverflow onOverflow={properties.onOverflow} />
                     </Overflow>
                 );
             },
@@ -153,18 +155,15 @@ function HeaderActionList(
     );
 }
 
-/** Hand on what the overflow around it hides. */
-function HeaderHidden(properties: {
-    /** Take the entries that do not fit. */
-    readonly onHide: (hidden: readonly OverflowEntry[]) => void;
+/** Hand on the overflow around it. */
+function HeaderOverflow(properties: {
+    /** Take the overflow. */
+    readonly onOverflow: (overflow: OverflowState) => void;
 }): JSX.Element {
     const overflow = useOverflow();
-    createEffect(
-        () => overflow.hidden(),
-        (hidden) => {
-            properties.onHide(hidden);
-        },
-    );
+    onSettled(() => {
+        properties.onOverflow(overflow);
+    });
 
     return null;
 }
