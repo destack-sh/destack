@@ -192,6 +192,7 @@ test("ask the managers for access, and grant it from the inbox", async () => {
     // ask to edit the space's drafts as alice, whose role may ask
     await using fixture = await TestNotification.open();
     const { scope } = fixture;
+    const until = Date.UTC(2026, 9, 1, 12, 0);
     const asking = [grantRequest.permission("open"), draft.permission("read")];
     await fixture.space.role("asker", asking, [fixture.subject("alice")]);
     const asked = await fixture.space
@@ -205,14 +206,19 @@ test("ask the managers for access, and grant it from the inbox", async () => {
                 {
                     permission: draft.permission("write"),
                     scope: scope.spaceId,
-                    until: Date.UTC(2026, 9, 1, 12, 0),
+                    until,
                 },
             ],
             reason: t`Publish the plan`,
         });
     await fixture.simulation.idle();
 
-    // tell the owner who asks, and for what
+    // tell the owner who asks, and for what, with the time as the platform writes it
+    const time = new Intl.DateTimeFormat("en", {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: "UTC",
+    }).format(until);
     const told = async () => (await fixture.notices()).filter((row) => row.name === "approval");
     const waiting = await told();
     expect(
@@ -221,7 +227,7 @@ test("ask the managers for access, and grant it from the inbox", async () => {
         [
             fixture.space.owner.subject,
             "alice asks you to approve Publish the plan",
-            "See drafts · Change drafts until Oct 1, 2026 at 12:00 PM · Until you take it back",
+            `See drafts · Change drafts until ${time} · Until you take it back`,
             grantRequest.name,
         ],
     ]);
