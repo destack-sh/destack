@@ -18,7 +18,7 @@ import { TelemetryScope } from "@destack/telemetry";
 /** Milliseconds per second: the clock reads milliseconds, and durations record seconds. */
 const MILLISECONDS = 1000;
 
-/** The failed pushes in a row past which a change counts as failing: about seven seconds of retries. */
+/** The failed pushes in a row past which a change is failing, about seven seconds of retries. */
 const LASTING_FAILURES = 3;
 
 /** The refusals only the person lifts, by a sign-in or a grant, which no retry passes. */
