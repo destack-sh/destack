@@ -27,6 +27,7 @@
         "./markdown": "./src/markdown/index.ts",
         "./marker": "./src/marker/index.ts",
         "./message": "./src/message/index.ts",
+        "./counter-badge": "./src/counter-badge/index.ts",
         "./message-scroller": "./src/message-scroller/index.ts",
         "./button": "./src/button/index.ts",
         "./button-group": "./src/button-group/index.ts",

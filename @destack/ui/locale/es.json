@@ -1130,7 +1130,10 @@
         "1h74gzeqee6xb": {
             "source": "Drafts",
             "context": "title",
-            "locations": ["src/object-presence/object-presence.browser.scenario.tsx"],
+            "locations": [
+                "src/object-presence/object-presence.browser.scenario.tsx",
+                "src/panel/end.browser.scenario.tsx"
+            ],
             "translation": "Borradores"
         },
         "1h7t3qv1snjdq": {
@@ -3660,7 +3663,8 @@
                 "src/object-presence/object-presence.browser.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx",
-                "src/object-verification/object-verification.scenario.tsx"
+                "src/object-verification/object-verification.scenario.tsx",
+                "src/panel/end.browser.scenario.tsx"
             ],
             "translation": "título"
         },
@@ -6832,6 +6836,12 @@
             "locations": ["src/action/action-menu.tsx"],
             "translation": "Más acciones"
         },
+        "3ssnk9lw8it9j": {
+            "source": "New",
+            "context": "label",
+            "locations": ["src/counter-badge/counter-badge.tsx"],
+            "translation": "Nuevo"
+        },
         "3sw1un92qt78r": {
             "source": "Reposition",
             "context": "action",
@@ -7604,7 +7614,10 @@
         },
         "c05k55td13y2": {
             "source": [".input {$count :number}", ".match $count", "one {{draft}}", "* {{drafts}}"],
-            "locations": ["src/object-presence/object-presence.browser.scenario.tsx"],
+            "locations": [
+                "src/object-presence/object-presence.browser.scenario.tsx",
+                "src/panel/end.browser.scenario.tsx"
+            ],
             "translation": ".input {$count :number} .match $count one {{borrador}} * {{borradores}}"
         },
         "c0gw1soa7xj": {
