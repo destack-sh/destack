@@ -4647,3 +4647,61 @@ function refusedActor(...permissions: string[]): Error {
         `roles cannot grant permissions of one actor: reserve '${permissions.join("', '")}'`,
     );
 }
+
+test("decide a nested type's permission across a scope", async () => {
+    // store a folder in an organization, with leaves in its documents
+    await using simulation = testSimulation();
+    const environment = simulation.environment("access");
+    const storage = await TestDatabase.create(fixtureDatabase, {
+        environment: environment,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const example = org.reference("universe", "example");
+    const plans = folder.reference("example", "plans");
+    const replicas = new TestAccess(database, environment);
+    await replicas.replicateScope(example, org);
+    await replicas.replicateScope(plans, folder);
+    const leaves = defineTable("example_leaf", {
+        id: text("id").primaryKey(),
+        scope: text("scope").notNull(),
+        parent: text("parent").notNull(),
+    });
+    const leaf = new Policy(module1.package, {
+        name: "leaf",
+        relations: { parent: { subjects: [document], grantedBy: null } },
+        permissions: { read: through("parent", "read") },
+    });
+    const authorizer = new Authorizer(
+        [org, folder, document, leaf],
+        [
+            documentMapping,
+            {
+                policy: leaf,
+                table: leaves,
+                id: "id",
+                scope: "scope",
+                attributes: {},
+                relations: { parent: { column: "parent" } },
+            },
+        ],
+    );
+
+    // ask for carol through an app her grant lets read everything
+    const context = {
+        ...AccessContext.of(Caller.of(people.carol), 1000),
+        actors: [principal.installation.reference("plans", "notes")],
+        grants: [Identifier.create("grant", environment)],
+        permissions: [{ permission: "*" as const }],
+    };
+    const access = await authorizer.resolve(database.snapshot(), "plans", context);
+    const decision = await authorizer.check(
+        database.snapshot(),
+        leaf.permission("read"),
+        plans,
+        access,
+    );
+
+    expect(decision).toEqual({ isAllowed: false });
+});

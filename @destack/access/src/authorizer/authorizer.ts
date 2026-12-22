@@ -1605,6 +1605,12 @@ export class Authorizer {
             return [{ ...from, permission: { ...from.permission, name: source.permission } }];
         }
 
+        // stop at a scope asked about its objects, as it has none of their fields
+        const { packageId, name } = from.mapping.policy.definition;
+        if (packageId !== from.permission.packageId || name !== from.permission.type) {
+            return [];
+        }
+
         // record the object the relation refers to, none for an empty field
         const target = await this.schema.related(snapshot, from.mapping, source.relation, from.row);
         if (target === undefined) {
