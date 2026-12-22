@@ -777,9 +777,11 @@ async function invoke(
     // declare the types the call's inputs take, as the store describes them
     const inputTypes = await Promise.all(
         call.inputs
-            .flatMap(({ type }) =>
-                type.kind === "object" && type.types !== "any" ? type.types : [],
-            )
+            .flatMap((input) => {
+                const types = input.type.kind === "object" ? input.objectTypes(values) : "any";
+
+                return types === "any" ? [] : types;
+            })
             .map((each) => noun.entry.type(each)),
     );
     const typeOf = (reference: ObjectTypeReference) =>
@@ -792,8 +794,9 @@ async function invoke(
     const { revision } = values;
     const required = revision === undefined ? {} : { revision };
     const referred = Object.fromEntries(
-        call.inputs.flatMap(({ name, type: takes }) => {
+        call.inputs.flatMap((input) => {
             // leave out an input nobody gave
+            const { name, type: takes } = input;
             const value = values[name];
             if (value === undefined) {
                 return [];
@@ -805,7 +808,8 @@ async function invoke(
             }
             // find an object's type by its identifier's prefix, refusing an input of any type
             else if (typeof value === "string" && takes.kind === "object") {
-                const candidates = takes.types === "any" ? [] : takes.types.map(typeOf);
+                const types = input.objectTypes(values);
+                const candidates = types === "any" ? [] : types.map(typeOf);
                 const type = present(
                     candidates.find((each) => each.idSchema.safeParse(value).success),
                     `the type of '${value}' for input '${name}': give its full reference`,
