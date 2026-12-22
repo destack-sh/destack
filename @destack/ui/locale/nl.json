@@ -3797,7 +3797,10 @@
         "2ldwe2t0h2f8q": {
             "source": "Manual",
             "context": "option",
-            "locations": ["src/popover/popover.tsx"],
+            "locations": [
+                "src/object-layout-options/object-layout-options.tsx",
+                "src/popover/popover.tsx"
+            ],
             "translation": "Handmatig"
         },
         "2lh20cpka3kws": {
@@ -6274,6 +6277,12 @@
             "context": "label",
             "locations": ["src/value-field/box.tsx", "src/value-field/position.tsx"],
             "translation": "Rechts"
+        },
+        "3lla2weaxfyf9": {
+            "source": "No ordering",
+            "context": "option",
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
+            "translation": "Geen sortering"
         },
         "3lmwjv83fq1uw": {
             "source": "Dark skin tone",

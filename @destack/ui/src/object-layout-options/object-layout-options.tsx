@@ -13,7 +13,7 @@ import {
 } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
-import { color, radius, size, space, text, weight } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke, text, weight } from "@destack/theme/tokens.stylex";
 import {
     createContext,
     For,
@@ -69,25 +69,33 @@ const CHILDREN_TITLES: Readonly<Record<ObjectChildren, Message>> = {
 /** The value HTML gives a select's option of none, here no sub-grouping or no slicing. */
 const NONE = "";
 
+/** The most displays in one row, one of each kind a type of tasks offers. */
+const DISPLAY_COLUMNS = 5;
+
 /** The styles of a layout's display options. */
 const styles = style.create({
+    // fit a full row of displays, each as wide as its longest title
     content: {
+        width: `calc(${String(DISPLAY_COLUMNS)} * (1.5 * ${size[3]} + ${space[1]}) + 2 * ${space[4]})`,
         padding: 0,
     },
+    // join the lines around an empty section into one
     section: {
         display: "flex",
         flexDirection: "column",
         gap: 0,
-        paddingBlock: space[2],
+        paddingBlock: { default: space[2], ":empty": 0 },
+        marginBlockEnd: { default: null, ":empty": `calc(-1 * ${stroke.border})` },
         paddingInline: space[4],
     },
-    // wrap the tiles once each would fall under the width of its longest title
     displays: {
         display: "grid",
-        gridTemplateColumns: `repeat(auto-fill, minmax(calc(1.5 * ${size[3]}), 1fr))`,
         gap: space[1],
         width: "100%",
     },
+    columns: (count: number) => ({
+        gridTemplateColumns: `repeat(${String(count)}, minmax(0, 1fr))`,
+    }),
     // a tile with its icon above its title
     tile: {
         flexDirection: "column",
@@ -293,6 +301,13 @@ export function ObjectLayoutOptionsDisplay(): JSX.Element {
             (display) => display.kind !== "board" || grouping() !== undefined,
         );
 
+    // fill one row, or two even ones
+    const columns = () => {
+        const { length } = displays();
+
+        return length > DISPLAY_COLUMNS ? Math.ceil(length / 2) : length;
+    };
+
     // show a display, a board by the first grouping without one
     const show = (key: string) => {
         // find the display
@@ -315,7 +330,7 @@ export function ObjectLayoutOptionsDisplay(): JSX.Element {
             value={keyOf(options.layout.display)}
             disallowEmptySelection
             onValueChange={show}
-            xstyle={styles.displays}
+            xstyle={[styles.displays, styles.columns(columns())]}
         >
             <For each={displays()}>
                 {(display) => (
@@ -329,7 +344,7 @@ export function ObjectLayoutOptionsDisplay(): JSX.Element {
     );
 }
 
-/** Render the choice of the field the objects group by. */
+/** Render the choice of the field the objects group by, nothing for bars and events. */
 export function ObjectLayoutOptionsGrouping(): JSX.Element {
     // read the options and relations
     const locale = useLocale();
@@ -337,47 +352,49 @@ export function ObjectLayoutOptionsGrouping(): JSX.Element {
     const relations = useRelations();
 
     return (
-        <Field orientation="horizontal" xstyle={styles.row}>
-            <FieldLabel xstyle={styles.label}>
-                {locale().render(t.context("label")`Grouping`)}
-            </FieldLabel>
-            <Select
-                size="sm"
-                xstyle={styles.choice}
-                value={options.layout.groupBy?.[0] ?? NONE}
-                onValueChange={(by) => {
-                    // clear the grouping
-                    if (by === NONE) {
-                        return options.arrange({ groupBy: undefined, collapsed: [] });
-                    }
+        <Show when={!ObjectDisplay.isTimed(options.layout.display)}>
+            <Field orientation="horizontal" xstyle={styles.row}>
+                <FieldLabel xstyle={styles.label}>
+                    {locale().render(t.context("label")`Grouping`)}
+                </FieldLabel>
+                <Select
+                    size="sm"
+                    xstyle={styles.choice}
+                    value={options.layout.groupBy?.[0] ?? NONE}
+                    onValueChange={(by) => {
+                        // clear the grouping
+                        if (by === NONE) {
+                            return options.arrange({ groupBy: undefined, collapsed: [] });
+                        }
 
-                    // group by the field first, keeping a sub-grouping by another
-                    const inner = (options.layout.groupBy ?? [])
-                        .slice(1)
-                        .filter((each) => each !== by);
+                        // group by the field first, keeping a sub-grouping by another
+                        const inner = (options.layout.groupBy ?? [])
+                            .slice(1)
+                            .filter((each) => each !== by);
 
-                    return options.arrange({ groupBy: [by, ...inner], collapsed: [] });
-                }}
-            >
-                <SelectTrigger>
-                    <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                    <Show when={options.layout.display.kind !== "board"}>
-                        <SelectItem value={NONE}>
-                            {locale().render(t.context("option")`No grouping`)}
-                        </SelectItem>
-                    </Show>
-                    <For each={options.object.groupings({}, relations())}>
-                        {(grouping) => (
-                            <SelectItem value={grouping.name}>
-                                {grouping.title(locale())}
+                        return options.arrange({ groupBy: [by, ...inner], collapsed: [] });
+                    }}
+                >
+                    <SelectTrigger>
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <Show when={options.layout.display.kind !== "board"}>
+                            <SelectItem value={NONE}>
+                                {locale().render(t.context("option")`No grouping`)}
                             </SelectItem>
-                        )}
-                    </For>
-                </SelectContent>
-            </Select>
-        </Field>
+                        </Show>
+                        <For each={options.object.groupings({}, relations())}>
+                            {(grouping) => (
+                                <SelectItem value={grouping.name}>
+                                    {grouping.title(locale())}
+                                </SelectItem>
+                            )}
+                        </For>
+                    </SelectContent>
+                </Select>
+            </Field>
+        </Show>
     );
 }
 
@@ -387,7 +404,8 @@ export function ObjectLayoutOptionsSubgrouping(): JSX.Element {
     const locale = useLocale();
     const options = useOptions();
     const relations = useRelations();
-    const outer = () => options.layout.groupBy?.[0];
+    const outer = () =>
+        ObjectDisplay.isTimed(options.layout.display) ? undefined : options.layout.groupBy?.[0];
     const groupings = () =>
         options.object.groupings({}, relations()).filter((grouping) => grouping.name !== outer());
 
@@ -471,7 +489,7 @@ export function ObjectLayoutOptionsFacet(): JSX.Element {
     );
 }
 
-/** Render the choice of the field the objects are ordered by, and its direction. */
+/** Render the choice of the field the objects are ordered by, or none, and its direction. */
 export function ObjectLayoutOptionsOrdering(): JSX.Element {
     // read the order as one field and its direction
     const locale = useLocale();
@@ -514,13 +532,24 @@ export function ObjectLayoutOptionsOrdering(): JSX.Element {
             <Select
                 size="sm"
                 xstyle={styles.choice}
-                value={ordering()?.[0] ?? ""}
-                onValueChange={(name) => order(name, direction())}
+                value={ordering()?.[0] ?? NONE}
+                onValueChange={(name) =>
+                    name === NONE
+                        ? options.arrange({ orderBy: undefined })
+                        : order(name, direction())
+                }
             >
                 <SelectTrigger>
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                    <SelectItem value={NONE}>
+                        {locale().render(
+                            options.object.ordering === undefined
+                                ? t.context("option")`No ordering`
+                                : t.context("option")`Manual`,
+                        )}
+                    </SelectItem>
                     <For each={options.object.sorts({}, relations())}>
                         {(sort) => (
                             <SelectItem value={sort.name}>{sort.title(locale())}</SelectItem>
@@ -532,22 +561,24 @@ export function ObjectLayoutOptionsOrdering(): JSX.Element {
     );
 }
 
-/** Render the switch that shows groups without objects. */
+/** Render the switch that shows groups without objects, nothing for bars and events. */
 export function ObjectLayoutOptionsEmptyGroups(): JSX.Element {
     const locale = useLocale();
     const options = useOptions();
 
     return (
-        <Field orientation="horizontal" xstyle={styles.row}>
-            <FieldLabel xstyle={styles.label}>
-                {locale().render(t.context("label")`Empty groups`)}
-            </FieldLabel>
-            <Switch
-                size="sm"
-                checked={Layout.showsEmptyGroups(options.layout)}
-                onCheckedChange={(hasEmptyGroups) => options.arrange({ hasEmptyGroups })}
-            />
-        </Field>
+        <Show when={!ObjectDisplay.isTimed(options.layout.display)}>
+            <Field orientation="horizontal" xstyle={styles.row}>
+                <FieldLabel xstyle={styles.label}>
+                    {locale().render(t.context("label")`Empty groups`)}
+                </FieldLabel>
+                <Switch
+                    size="sm"
+                    checked={Layout.showsEmptyGroups(options.layout)}
+                    onCheckedChange={(hasEmptyGroups) => options.arrange({ hasEmptyGroups })}
+                />
+            </Field>
+        </Show>
     );
 }
 
@@ -594,7 +625,11 @@ export function ObjectLayoutOptionsChildren(): JSX.Element {
     const options = useOptions();
 
     return (
-        <Show when={options.object.tree !== undefined}>
+        <Show
+            when={
+                options.object.tree !== undefined && !ObjectDisplay.isTimed(options.layout.display)
+            }
+        >
             <Field orientation="horizontal" xstyle={styles.row}>
                 <FieldLabel xstyle={styles.label}>
                     {locale().render(t.context("label")`Children`)}
@@ -625,7 +660,7 @@ export function ObjectLayoutOptionsChildren(): JSX.Element {
     );
 }
 
-/** Render the choice of fields a row or a card shows beside the title. */
+/** Render the choice of fields rows and cards show, nothing for bars and events. */
 export function ObjectLayoutOptionsFields(properties: {
     /** The fields a row or a card can show. */
     readonly fields: readonly string[];
@@ -640,7 +675,7 @@ export function ObjectLayoutOptionsFields(properties: {
         properties.properties[name]?.label ?? options.object.label(name);
 
     return (
-        <>
+        <Show when={!ObjectDisplay.isTimed(options.layout.display)}>
             <span {...style.attrs(styles.heading)}>
                 {locale().render(t.context("label")`Properties`)}
             </span>
@@ -666,7 +701,7 @@ export function ObjectLayoutOptionsFields(properties: {
                     )}
                 </For>
             </ToggleGroup>
-        </>
+        </Show>
     );
 }
 

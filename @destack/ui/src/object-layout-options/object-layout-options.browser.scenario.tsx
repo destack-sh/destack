@@ -14,15 +14,38 @@ export const objectLayoutOptionsBoard = defineScenario({
         { click: { role: "combobox", name: "Grouping" } },
         {
             click: { role: "option", name: "No grouping" },
-            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["No grouping", "Title"] }],
+            then: [
+                { texts: { css: "[data-slot=select-value]" }, is: ["No grouping", "No ordering"] },
+            ],
         },
         {
             click: { role: "radio", name: "Board" },
             then: [
                 { count: { css: "[role=radio][aria-checked=true]" }, is: 1 },
                 { text: { css: "[role=radio][aria-checked=true]" }, is: "Board" },
-                { texts: { css: "[data-slot=select-value]" }, is: ["Priority", "Title"] },
+                { texts: { css: "[data-slot=select-value]" }, is: ["Priority", "No ordering"] },
             ],
+        },
+    ],
+});
+
+/** Order the notes by when they are due, then clear the order again. */
+export const objectLayoutOptionsOrdering = defineScenario({
+    of: ObjectLayoutOptions,
+    interaction: viewInteraction,
+    name: "ordering",
+    from: objectLayoutOptionsNotes,
+    parameters: {},
+    when: [
+        { click: { role: "combobox", name: "Ordering" } },
+        {
+            click: { role: "option", name: "Due" },
+            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["Priority", "Due"] }],
+        },
+        { click: { role: "combobox", name: "Ordering" } },
+        {
+            click: { role: "option", name: "No ordering" },
+            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["Priority", "No ordering"] }],
         },
     ],
 });
