@@ -1,6 +1,7 @@
 import { type MethodCall, type Receipt, receipt } from "@destack/object";
+import { present } from "@destack/schema";
 import { ObjectReference, type Subject } from "@destack/sync";
-import { type InterruptionLevel, Notice, notice } from "../object/notice.ts";
+import { INTERRUPTION_LEVELS, type InterruptionLevel, Notice, notice } from "../object/notice.ts";
 import type { Notification } from "../object/notification.ts";
 
 /** A notification as an inbox reads it, with its notice included. */
@@ -73,6 +74,55 @@ export class InboxEntry {
     }
 }
 
+/** The notifications about one object, such as those on a page and its comments. */
+export class InboxGroup {
+    /** The notifications, the strongest first. */
+    readonly entries: readonly InboxEntry[];
+
+    /** Order the notifications about an object by their strength. */
+    constructor(entries: readonly InboxEntry[]) {
+        this.entries = entries.toSorted((one, other) => InboxGroup.#compare(one, other));
+    }
+
+    /** The strongest notification. */
+    get first(): InboxEntry {
+        return present(this.entries[0], "the first notification of a group");
+    }
+
+    /** The object. */
+    get host(): Notice["host"] {
+        return this.first.notice.host;
+    }
+
+    /** When the latest of them occurred. */
+    get occurredAt(): number {
+        return Math.max(...this.entries.map(({ notice: { occurredAt } }) => occurredAt));
+    }
+
+    /** Whether the person has not read one of them. */
+    get isUnread(): boolean {
+        return this.entries.some((entry) => entry.isUnread);
+    }
+
+    /** Whether one of them waits for the person. */
+    get isActionable(): boolean {
+        return this.entries.some((entry) => entry.isActionable);
+    }
+
+    /** Compare by what waits for the person, how strongly it interrupts, and the latest. */
+    static #compare(one: InboxEntry, other: InboxEntry): number {
+        const levels = [one, other].map(({ notice: { interruption } }) =>
+            INTERRUPTION_LEVELS.indexOf(interruption),
+        );
+
+        return (
+            Number(other.isActionable) - Number(one.isActionable) ||
+            (levels[1] ?? 0) - (levels[0] ?? 0) ||
+            other.notice.occurredAt - one.notice.occurredAt
+        );
+    }
+}
+
 /** A person's inbox: their notifications joined with their notices, latest occurrence first. */
 export class Inbox {
     /** The entries, latest occurrence first. */
@@ -127,6 +177,15 @@ export class Inbox {
     /** List the active entries: unarchived and unsnoozed. */
     active(): readonly InboxEntry[] {
         return this.entries.filter((entry) => !entry.isArchived && !entry.isSnoozed);
+    }
+
+    /** List the active entries by the object they are about, the latest first. */
+    groups(): readonly InboxGroup[] {
+        const byHost = Map.groupBy(this.active(), ({ notice: { host } }) =>
+            ObjectReference.key(host),
+        );
+
+        return [...byHost.values()].map((entries) => new InboxGroup(entries));
     }
 
     /** Count the unread entries, of one space, app or set of levels, or not muted, where given. */

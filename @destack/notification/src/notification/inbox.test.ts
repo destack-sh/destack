@@ -1,19 +1,23 @@
 import { user } from "@destack/account/object";
 import { Table } from "@destack/db";
+import { PackageId } from "@destack/package";
+import { present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { type Notice, notice } from "../object/notice.ts";
 import { notification } from "../object/notification.ts";
-import { InboxEntry } from "./inbox.ts";
+import { Inbox, InboxEntry, type InboxRow } from "./inbox.ts";
 
 /** The space the notices are in. */
 const SPACE = "space-01a2a3e4-0000-7000-8000-000000000001";
 
 /** The revision a notice of an event tells of. */
-const REVISION = "revision-01a2a3e4-0000-7000-8000-000000000002";
+const REVISION = schema
+    .identifier("revision")
+    .parse("revision-01a2a3e4-0000-7000-8000-000000000002");
 
 /** The package of the notices' objects. */
-const PACKAGE = "package-01a2a3e4-0000-7000-8000-000000000003";
+const PACKAGE = PackageId.parse("package-01a2a3e4-0000-7000-8000-000000000003");
 
 /** The person the notices are for. */
 const ADA = user.reference(Scope.universe.id, "user-01a2a3e4-0000-7000-8000-000000000004");
@@ -29,7 +33,14 @@ const REPLY = {
 };
 
 /** Read an entry of the inbox whose notice tells a revision or a state, with some actions. */
-function entryOf(revisionId: string | null, actions: Notice["actions"]): InboxEntry {
+function entryOf(revisionId: Notice["revisionId"], actions: Notice["actions"]): InboxEntry {
+    const { notice: told, ...noted } = inboxRow({ revisionId, actions });
+
+    return new InboxEntry(noted, present(told, "the notice"), undefined, 0);
+}
+
+/** Read a notification with its notice, whose fields a test gives. */
+function inboxRow(given: Partial<Notice>): InboxRow {
     const common = { scope: SPACE, createdAt: 0, updatedAt: 0, revision: 1, labels: {} };
     const told = rowOf(notice.table, {
         ...common,
@@ -42,17 +53,18 @@ function entryOf(revisionId: string | null, actions: Notice["actions"]): InboxEn
         name: "overdue",
         thread: "task-1",
         reason: "assigned",
-        revisionId,
+        revisionId: null,
         change: { title: "Plan", text: "" },
         count: 1,
         firstOccurredAt: 0,
         occurredAt: 0,
-        title: "A task of yours is overdue",
+        title: "Plan is overdue",
         body: "",
         icon: { icon: "clock" },
         summary: "",
-        actions,
+        actions: [],
         interruption: "active",
+        ...given,
     });
     const noted = rowOf(notification.table, {
         ...common,
@@ -62,7 +74,7 @@ function entryOf(revisionId: string | null, actions: Notice["actions"]): InboxEn
         notice: notice.reference(SPACE, told.id),
     });
 
-    return new InboxEntry(noted, told, undefined, 0);
+    return { ...noted, notice: told };
 }
 
 /** Read a row as its table selects it, every column absent unless given. */
@@ -86,4 +98,31 @@ test("wait for the person on a state with an action", () => {
     ];
 
     expect(entries.map((entry) => entry.isActionable)).toEqual([true, false, false, false]);
+});
+
+test("group by the object, what waits for the person first", () => {
+    // tell a page of its comments and reaction, a task of its assignment and state
+    const page = { packageId: PACKAGE, type: "page", scope: SPACE, id: "page-1" };
+    const event = { revisionId: REVISION };
+    const rows = [
+        inboxRow({ ...event, name: "comment", host: page, occurredAt: 1 }),
+        inboxRow({ ...event, name: "reaction", host: page, occurredAt: 5, interruption: "silent" }),
+        inboxRow({ ...event, name: "mention", host: page, occurredAt: 3 }),
+        inboxRow({ ...event, name: "assigned", occurredAt: 4 }),
+        inboxRow({ name: "overdue", occurredAt: 2, actions: [DONE] }),
+    ];
+    const groups = new Inbox(rows, [], 0).groups();
+
+    // expect the latest object first, and in each the strongest, then the latest
+    expect(
+        groups.map((group) => [
+            group.host.id,
+            group.entries.map((entry) => entry.notice.name),
+            group.occurredAt,
+            group.isActionable,
+        ]),
+    ).toEqual([
+        ["page-1", ["mention", "comment", "reaction"], 5, false],
+        ["task-1", ["overdue", "assigned"], 4, true],
+    ]);
 });
