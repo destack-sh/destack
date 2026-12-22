@@ -73,8 +73,10 @@ export interface ObjectReplica<
     ) => Subscription<boolean>;
     /** Hold more object types in the replica's scope, as the scope's home describes them. */
     readonly $declare: (types: readonly ObjectTypeReference[]) => Promise<void>;
-    /** Remove a refused change once its person dismisses it. */
+    /** Remove a refused or a stuck change once its person dismisses it. */
     readonly $dismiss: (id: string) => Promise<void>;
+    /** Push a stuck change again at once. */
+    readonly $retry: () => Promise<void>;
     /** Stop following and close. */
     readonly $close: () => Promise<void>;
 }

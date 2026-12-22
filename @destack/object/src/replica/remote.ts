@@ -146,6 +146,8 @@ const objectSync = schema.object({
         waiting: schema.array(schema.uuidv7()),
         /** The changes their homes refused, until dismissed. */
         refusals: schema.array(ObjectRefusal),
+        /** The change whose pushes keep failing, which the later ones wait for, null for none. */
+        stuck: ObjectRefusal.nullable(),
     }),
     /** The queries the node pulls from their homes. */
     pull: schema.object({
@@ -161,7 +163,7 @@ export const ObjectSync = Object.assign(objectSync, {
     /** The sync before a remote's first answer, with nothing to push or pull. */
     connecting: {
         connection: CONNECTING,
-        push: { waiting: [], refusals: [] },
+        push: { waiting: [], refusals: [], stuck: null },
         pull: { isPending: false },
     } satisfies ObjectSync,
 });
