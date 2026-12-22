@@ -246,6 +246,11 @@ export const ValueType = {
         );
     },
 
+    /** Report whether a value has members, unlike a scalar, a linked object or a person. */
+    isStructure(type: ValueType): boolean {
+        return !ValueType.isScalar(type) && type.kind !== "object" && type.kind !== "person";
+    },
+
     /** Write a value as plain text in a locale, a structure as its items or pairs. */
     plain(type: ValueType, value: JsonValue, localization: Localization): string {
         // write a choice by its title
@@ -613,10 +618,8 @@ function plainStructure(
 /** Write a value inside a structure, itself a structure in parentheses. */
 function plainInner(type: ValueType, value: JsonValue, localization: Localization): string {
     const text = ValueType.plain(type, value, localization);
-    const isStructure =
-        !ValueType.isScalar(type) && type.kind !== "object" && type.kind !== "person";
 
-    return isStructure && text !== "" ? `(${text})` : text;
+    return ValueType.isStructure(type) && text !== "" ? `(${text})` : text;
 }
 
 /** Write a JSON value of no schema by its shape: lists as items, objects as pairs. */

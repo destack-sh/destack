@@ -234,6 +234,29 @@ test("write every structure as plain text", () => {
     ).toEqual([false, false, false, false, false]);
 });
 
+test("tell a structure from a linked object, a person and a scalar", () => {
+    // declare a visit with a value of each
+    const visit = defineObject({
+        name: "visit",
+        plural: "visits",
+        title: t`${plural(argument("count"), { one: "visit", other: "visits" })}`,
+        scope: space,
+        fields: {
+            at: field.struct({ x: field.number().labeled(t`x`) }),
+            space: field.reference(space),
+            guest: field.subject(),
+            note: field.string(),
+        },
+        access: { permissions: { read: through("scope", "read") } },
+    });
+
+    expect(
+        ["at", "space", "guest", "note"].map((name) =>
+            ValueType.isStructure(visit.valueType(name, {})),
+        ),
+    ).toEqual([true, false, false, false]);
+});
+
 test("write a timing as how often it repeats", () => {
     // declare a repeating report
     const report = defineObject({
