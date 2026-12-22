@@ -622,8 +622,8 @@ export class ScenarioPage {
         // expose the page to the driver
         TestGlobal.expose("page", page);
 
-        // open the address's scenario unless loaded idle for listing plans
-        if (!url.searchParams.has(IDLE_PARAMETER)) {
+        // open the address's scenario unless the top-level page loaded idle for listing plans
+        if (space !== null || !url.searchParams.has(IDLE_PARAMETER)) {
             await page.#open(url, space).catch((error: unknown) => {
                 space?.fail(error);
                 throw error;
