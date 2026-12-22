@@ -3,7 +3,11 @@ export { RoleGrant } from "./grant.ts";
 export {
     accessRole,
     accessRolePermission,
-    type PredefinedRole,
+    COMMENTER_ROLE,
+    EDITOR_ROLE,
+    OWNER_ROLE,
+    type RoleName,
     SHARE_PERMISSIONS,
     type SharePermission,
+    VIEWER_ROLE,
 } from "./table.ts";

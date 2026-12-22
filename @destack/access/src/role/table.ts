@@ -3,6 +3,7 @@ import {
     identifier,
     index,
     integer,
+    json,
     text,
     textEnum,
     unique,
@@ -13,6 +14,27 @@ import { schema } from "@destack/schema";
 import { nameCheck } from "../declare/expression.ts";
 import { Manager } from "../manager/manager.ts";
 
+/** A role's icon: one of an icon set by its name, or an emoji of at most 15 UTF-16 units. */
+export const RoleIcon = schema.union([
+    schema.object({
+        /** The icon's name in its set, such as `crown` or `app/tasks`. */
+        icon: schema
+            .string()
+            .max(64)
+            .regex(/^[a-z0-9]+([-/][a-z0-9]+)*$/u),
+    }),
+    schema.object({
+        /** The emoji. */
+        emoji: schema.emoji().max(15),
+    }),
+]);
+
+/** The hue of a role's icon by its name, such as `yellow`. */
+export const RoleColor = schema
+    .string()
+    .max(32)
+    .regex(/^[a-z]+$/u);
+
 /** The one owner role, bound in each scope to its owners: every permission but reserved ones. */
 export const OWNER_ROLE = {
     id: schema.identifier("role").parse("role-00000000-0000-7000-8000-000000000001"),
@@ -21,32 +43,44 @@ export const OWNER_ROLE = {
     revision: 1,
     ...Manager.values(null),
     scope: "universe",
-    name: "owner",
-    description: "Every permission in the scope it is bound in except reserved ones",
+    name: "Owner",
+    description: "Can do everything, including managing access",
+    icon: { icon: "crown" },
+    color: "yellow",
+    position: "Zz",
 } as const;
 
 /** The role reading what it is given on. */
 export const VIEWER_ROLE = {
     ...OWNER_ROLE,
     id: schema.identifier("role").parse("role-00000000-0000-7000-8000-000000000002"),
-    name: "viewer",
-    description: "Views what it is given on",
+    name: "Viewer",
+    description: "Can view",
+    icon: { icon: "eye" },
+    color: "gray",
+    position: "b02",
 } as const;
 
 /** The viewer role that also comments. */
 export const COMMENTER_ROLE = {
     ...OWNER_ROLE,
     id: schema.identifier("role").parse("role-00000000-0000-7000-8000-000000000003"),
-    name: "commenter",
-    description: "Views and comments on what it is given on",
+    name: "Commenter",
+    description: "Can view and comment",
+    icon: { icon: "message-circle" },
+    color: "green",
+    position: "b01",
 } as const;
 
 /** The commenter role that also edits. */
 export const EDITOR_ROLE = {
     ...OWNER_ROLE,
     id: schema.identifier("role").parse("role-00000000-0000-7000-8000-000000000004"),
-    name: "editor",
-    description: "Views, comments on and edits what it is given on",
+    name: "Editor",
+    description: "Can view, comment and edit",
+    icon: { icon: "pencil" },
+    color: "blue",
+    position: "b00",
 } as const;
 
 /** The verbs of the types that take the share roles, lowest first. */
@@ -59,9 +93,9 @@ export type SharePermission = (typeof SHARE_PERMISSIONS)[number];
 const SHARE_VERBS: {
     readonly [Role in (typeof SHARE_ROLES)[number]["name"]]: readonly SharePermission[];
 } = {
-    viewer: ["read"],
-    commenter: ["read", "comment"],
-    editor: ["read", "comment", "write"],
+    Viewer: ["read"],
+    Commenter: ["read", "comment"],
+    Editor: ["read", "comment", "write"],
 } as const;
 
 /** The predefined share roles below owner, lowest first. */
@@ -70,8 +104,8 @@ export const SHARE_ROLES = [VIEWER_ROLE, COMMENTER_ROLE, EDITOR_ROLE] as const;
 /** The roles every database predefines, owner first. */
 export const PREDEFINED_ROLES = [OWNER_ROLE, ...SHARE_ROLES] as const;
 
-/** A role every database predefines. */
-export type PredefinedRole = (typeof PREDEFINED_ROLES)[number];
+/** The name of a predefined role. */
+export type RoleName = (typeof PREDEFINED_ROLES)[number]["name"];
 
 /** A named set of permissions defined within a scope. */
 export const accessRole = defineTable(
@@ -91,7 +125,13 @@ export const accessRole = defineTable(
         /** The name, unique within the scope. */
         name: text("name").notNull(),
         /** The purpose shown when granting the role. */
-        description: text("description").notNull(),
+        description: text("description").notNull().default(""),
+        /** The icon, as a glyph. */
+        icon: json("icon", RoleIcon),
+        /** The hue of its icon. */
+        color: text("color").validate(RoleColor),
+        /** The place among the scope's roles, for lists alone. */
+        position: text("position").notNull().default("a0"),
     },
     {
         log: { retention: "history" },

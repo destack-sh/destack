@@ -51,6 +51,7 @@ test("depend on a relation's subject type given by reference", () => {
         "grant",
         "relationship",
         "role",
+        "role_permission",
         "scope",
     ];
     expect([dependencies(reference), dependencies(group)]).toEqual([tables, tables]);

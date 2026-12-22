@@ -771,7 +771,7 @@ test("explain grants", async () => {
             isAllowed: false,
             tree: tree(false),
             paths,
-            roles: ["owner", "viewer", "commenter", "editor"],
+            roles: ["Owner", "Viewer", "Commenter", "Editor"],
         },
         {
             permission: node.permission("read"),
@@ -779,7 +779,7 @@ test("explain grants", async () => {
             isAllowed: true,
             tree: tree(true),
             paths,
-            roles: ["owner", "viewer", "commenter", "editor"],
+            roles: ["Owner", "Viewer", "Commenter", "Editor"],
         },
     ]);
 });

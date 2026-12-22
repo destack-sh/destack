@@ -1,7 +1,7 @@
 import type { Table } from "@destack/db";
 import { Scope, replicaTables } from "@destack/sync";
 import type { TableMapping } from "../authorizer/mapping.ts";
-import { grant, invitation, relationship, role } from "../declare/principal.ts";
+import { grant, invitation, relationship, role, rolePermission } from "../declare/principal.ts";
 import { accessRelationship } from "../relationship/table.ts";
 import { accessRole, accessRolePermission } from "../role/table.ts";
 import { accessInvitation } from "../invitation/table.ts";
@@ -31,6 +31,14 @@ export const accessTables: readonly Table[] = [
 /** The mappings of access's tables. */
 export const ACCESS_MAPPINGS: readonly TableMapping[] = [
     { policy: role, table: accessRole, id: "id", scope: "scope", attributes: {}, relations: {} },
+    {
+        policy: rolePermission,
+        table: accessRolePermission,
+        id: "id",
+        scope: "scope",
+        attributes: {},
+        relations: { role: { column: "roleId" } },
+    },
     {
         policy: relationship,
         table: accessRelationship,

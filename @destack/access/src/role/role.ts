@@ -16,7 +16,8 @@ import {
     EDITOR_ROLE,
     OWNER_ROLE,
     PREDEFINED_ROLES,
-    type PredefinedRole,
+    RoleColor,
+    RoleIcon,
     VIEWER_ROLE,
 } from "./table.ts";
 
@@ -104,6 +105,12 @@ export const RoleRequest = schema.object({
     description: schema.string().max(1000),
     /** The permissions the role grants, each once. */
     permissions: schema.array(RolePermission),
+    /** The icon, as a glyph. */
+    icon: RoleIcon.nullable().exactOptional(),
+    /** The hue of its icon. */
+    color: RoleColor.nullable().exactOptional(),
+    /** The place among the scope's roles, for lists alone. */
+    position: schema.string().min(1).exactOptional(),
 });
 /** The name, purpose and permissions of a role to define or change. */
 export type RoleRequest = schema.Infer<typeof RoleRequest>;
@@ -133,7 +140,7 @@ export const Role = {
     EDITOR: policies.role.reference(EDITOR_ROLE.scope, EDITOR_ROLE.id),
 
     /** Find a predefined role by identifier, absent for a role a scope defines. */
-    predefined(id: string | null): PredefinedRole | undefined {
+    predefined(id: string | null): (typeof PREDEFINED_ROLES)[number] | undefined {
         return PREDEFINED_ROLES.find((role) => role.id === id);
     },
 
@@ -198,12 +205,28 @@ export const Role = {
                 scope,
                 name: request.name,
                 description: request.description,
+                ...Role.appearance(request),
                 ...Manager.values(manager),
             }),
         });
         await Role.permit(transaction, id, scope, request.permissions, environment);
 
         return id;
+    },
+
+    /** Read the icon, color and place a request gives a role. */
+    appearance({
+        icon,
+        color,
+        position,
+    }: Partial<RoleRequest>): Partial<
+        Pick<Select<typeof accessRole>, "icon" | "color" | "position">
+    > {
+        return {
+            ...(icon === undefined ? {} : { icon }),
+            ...(color === undefined ? {} : { color }),
+            ...(position === undefined ? {} : { position }),
+        };
     },
 
     /** Write the permissions a role grants. */
@@ -407,6 +430,7 @@ export const Role = {
                     ...(changes.description === undefined
                         ? {}
                         : { description: changes.description }),
+                    ...Role.appearance(changes),
                     revision: record.revision + 1,
                     updatedAt: context.now,
                 };

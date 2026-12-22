@@ -1,7 +1,7 @@
 import { DeclarationName } from "@destack/package";
 import { type DigestCrypto, Identifier, type JsonObject, schema, type Uuid } from "@destack/schema";
 import { type ObjectReference, Scope, SYNC_PACKAGE, type Subject } from "@destack/sync";
-import { grantersOf, none, relation, readersOf, union } from "./expression.ts";
+import { grantersOf, none, relation, readersOf, through, union } from "./expression.ts";
 import { Policy } from "./policy.ts";
 
 /** Destack's installation namespace: the DNS namespace's UUIDv8 of installation.destack.app. */
@@ -117,6 +117,13 @@ export const role = new Policy(OWNER, {
     },
 });
 
+/** One permission a role grants, read by the role's readers. */
+export const rolePermission = new Policy(OWNER, {
+    name: "role-permission",
+    relations: { role: { subjects: ["role"] } },
+    permissions: { read: through("role", "read") },
+});
+
 /** A relation or role binding between a subject and an object. */
 export const relationship = new Policy(OWNER, {
     name: "relationship",
@@ -183,6 +190,7 @@ export const INTRINSIC_POLICIES: readonly Policy[] = [
     principal.group,
     anyone,
     role,
+    rolePermission,
     relationship,
     invitation,
     grant,
