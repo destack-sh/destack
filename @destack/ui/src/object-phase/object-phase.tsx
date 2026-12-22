@@ -169,8 +169,8 @@ function ObjectPhaseList<Row extends ObjectRow>(properties: {
                     <SectionActions>
                         <ObjectPhaseActions query={query} />
                     </SectionActions>
+                    <ObjectPhaseDescription query={query} />
                 </SectionHeader>
-                <ObjectPhaseDescription query={query} />
 
                 {/* Objects, templates with their schedule */}
                 <Show when={!query.isEmpty()}>
