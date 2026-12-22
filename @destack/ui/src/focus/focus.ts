@@ -244,7 +244,8 @@ export class Focus<Key> {
                     const target = element();
                     const isFocusing = isTaking && latest(this.isFocused);
                     if (isFocusing && target !== undefined && target !== document.activeElement) {
-                        target.focus();
+                        // leave the scrolling to an owner that reveals items itself
+                        target.focus({ preventScroll: this.#options.reveal !== undefined });
                     }
                 });
             },
