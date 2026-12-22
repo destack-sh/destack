@@ -278,6 +278,54 @@ test("number issues across the space, each reading its nearest key", async () =>
     });
 });
 
+test("rename a project of more issues than a condition has terms", async () => {
+    // file an issue in alice's tracker
+    await using objects = await TestObjectStore.open({
+        packages: [issuesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000322"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(issuesPackage);
+    const spaceId = objects.scope;
+    const tracker = await client.project.create({ spaceId, key: "TRK" });
+    const first = await client.issue.create({
+        spaceId,
+        project: project.reference(spaceId, tracker.id),
+        title: "Export",
+    });
+
+    // write a thousand more like it, past the terms of one condition
+    const { database } = objects;
+    const rows = database.snapshot().read(issue.table);
+    const filed = present(await rows.findFirst({ where: { id: first.id } }), "the filed issue");
+    await database.commit(async (transaction) => {
+        const numbers = Array.from({ length: 1_000 }, (_, index) => index + 2);
+        await transaction.write(
+            ...numbers.map((number) => ({
+                table: issue.table,
+                before: null,
+                after: {
+                    ...filed,
+                    id: issue.identifier(
+                        `${first.id.slice(0, -12)}${String(number).padStart(12, "0")}`,
+                    ),
+                    number,
+                    identifier: `TRK-${number}`,
+                },
+            })),
+        );
+    });
+
+    // rename the tracker's key, and find the last issue by its new and its former identifier
+    await client.project.update({ spaceId, id: tracker.id, key: "TR" });
+    const reader = database.snapshot();
+    const found = await Promise.all(
+        ["TR-1001", "TRK-1001"].map((named) => Numbered.find(issue, spaceId, named, reader)),
+    );
+
+    expect(found.map((each) => each?.["identifier"])).toEqual(["TR-1001", "TR-1001"]);
+});
+
 test("refuse moving an issue into a missing project", async () => {
     await using objects = await TestObjectStore.open({
         packages: [issuesPackage],

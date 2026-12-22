@@ -1,9 +1,12 @@
-import { type Condition, TABLE, defineTable, identifier, index, text } from "@destack/db";
+import { type Select, TABLE, defineTable, identifier, index, text } from "@destack/db";
 import type { RowChange, Snapshot, Transaction } from "@destack/db/database";
 import { schema } from "@destack/schema";
 import type { ObjectType } from "./object.ts";
 import type { ObjectStore } from "../server/store.ts";
 import { ObjectError } from "../error/error.ts";
+
+/** The most values one read releases former keys for, half the 1000 terms of a condition. */
+const RELEASE_BATCH = 500;
 
 /** The keys and identifiers objects held before, each resolving until another object takes it. */
 export const formerKey = defineTable(
@@ -26,10 +29,13 @@ export const formerKey = defineTable(
     },
 );
 
+/** The scope and type former keys are unique within. */
+type FormerOwner = Pick<Select<typeof formerKey>, "scope" | "packageId" | "type">;
+
 /** The rows of one type and scope a transaction wrote, whose former keys the store follows. */
 interface FormerWrite {
     /** The scope and type the keys are unique within. */
-    readonly owner: { readonly scope: string } & ReturnType<typeof FormerKey.of>;
+    readonly owner: FormerOwner;
     /** The type. */
     readonly type: ObjectType;
     /** The written rows. */
@@ -107,12 +113,8 @@ export const FormerKey = {
         }
 
         // free the taken names and those of removed objects, then keep the former ones
-        if (taken.length > 0) {
-            await FormerKey.release(transaction, { ...owner, key: { in: taken } });
-        }
-        if (removed.length > 0) {
-            await FormerKey.release(transaction, { ...owner, objectId: { in: removed } });
-        }
+        await FormerKey.release(transaction, owner, "key", taken);
+        await FormerKey.release(transaction, owner, "objectId", removed);
         if (kept.length > 0) {
             await transaction.write(
                 ...kept.map((former) => ({
@@ -156,20 +158,29 @@ export const FormerKey = {
     },
 
     /** Read a type's columns in the table. */
-    of(type: ObjectType): {
-        readonly packageId: ObjectType["package"]["id"];
-        readonly type: string;
-    } {
+    of(type: ObjectType): Pick<FormerOwner, "packageId" | "type"> {
         return { packageId: type.package.id, type: type.name };
     },
 
-    /** Delete the former keys a condition selects, at the rows the transaction reads. */
-    async release(transaction: Transaction, where: Condition): Promise<void> {
-        const rows = await transaction.view().read(formerKey).findMany({ where });
-        if (rows.length > 0) {
-            await transaction.write(
-                ...rows.map((before) => ({ table: formerKey, before, after: null })),
-            );
+    /** Delete the former keys of an owner with any of the given values, a batch at a time. */
+    async release(
+        transaction: Transaction,
+        owner: FormerOwner,
+        column: "key" | "objectId",
+        values: readonly string[],
+    ): Promise<void> {
+        for (let start = 0; start < values.length; start += RELEASE_BATCH) {
+            // read the batch's former keys
+            const batch = values.slice(start, start + RELEASE_BATCH);
+            const where = { ...owner, [column]: { in: batch } };
+            const rows = await transaction.view().read(formerKey).findMany({ where });
+
+            // delete them at the rows read
+            if (rows.length > 0) {
+                await transaction.write(
+                    ...rows.map((before) => ({ table: formerKey, before, after: null })),
+                );
+            }
         }
     },
 };
