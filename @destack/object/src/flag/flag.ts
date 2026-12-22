@@ -461,7 +461,7 @@ export class FlagSet {
             return FlagSet.of(type, [find, ...textInputs(type)], "text");
         }
 
-        // take the inputs of fields people see, the required ones, and the others
+        // take the inputs of fields people see, a creation's parent, the required ones, and the others
         const shown = new Set([...type.properties, ...Presentation.fields(type.presentation)]);
         const inputs = type
             .inputs(method)
@@ -470,6 +470,7 @@ export class FlagSet {
                     type.fields[name] === undefined ||
                     type.fields[name].textSchema !== undefined ||
                     shown.has(name) ||
+                    (declared.kind === "create" && name === "parent") ||
                     presence === "required",
             );
 
