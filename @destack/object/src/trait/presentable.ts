@@ -101,9 +101,9 @@ export interface PresentableProperty {
     readonly members?: Readonly<Record<string, OpenCondition>>;
 }
 
-/** The enum or state field whose current choice gives each object its icon or color. */
+/** The field whose current choice gives each object its icon or color. */
 export interface PresentableChoice {
-    /** The field, such as a task's status. */
+    /** The enum or state field, such as a task's status, or for an icon a variant's kind. */
     readonly choice: string;
 }
 
@@ -341,7 +341,8 @@ export const Presentable = {
         for (const chosen of [icon, color]) {
             const name = Presentable.choiceField(chosen);
             const type = name === undefined ? undefined : fields[name]?.type;
-            if (name !== undefined && type !== "enum" && type !== "state") {
+            const isKind = type === "variant" && chosen === icon;
+            if (name !== undefined && type !== "enum" && type !== "state" && !isKind) {
                 throw new TypeError(
                     `object '${definition.name}' presents the choice of '${name}', which is not an enum or a state field`,
                 );

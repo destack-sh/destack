@@ -260,7 +260,7 @@ test("show a property only on objects meeting its condition", () => {
     }).toEqual({ properties: ["state", "reason"], blocked: [true, true], done: [true, false] });
 });
 
-test("show a struct's member only on objects meeting its condition", () => {
+test("show an object by its kind, and a member only on objects meeting its condition", () => {
     // define marks of two kinds, whose dash shows only on lines
     const mark = defineObject({
         name: "mark",
@@ -288,6 +288,7 @@ test("show a struct's member only on objects meeting its condition", () => {
         traits: [
             presentable({
                 title: "label",
+                icon: { choice: "form" },
                 properties: [{ field: "look", members: { dash: { form: { kind: "line" } } } }],
             }),
         ],
@@ -296,15 +297,19 @@ test("show a struct's member only on objects meeting its condition", () => {
     const line = { id: "m1", scope: "space-1", label: "", look, form: { kind: "line" } };
     const text = { id: "m2", scope: "space-1", label: "Hi", look, form: { kind: "text" } };
 
-    // list the members each row shows
-    const read = (row: typeof line) =>
-        ["color", "dash"].filter((member) =>
+    // read each row's look, and the members it shows
+    const read = (row: typeof line) => {
+        const { title, isUntitled, icon } = ObjectAppearance.of(mark, row, CONTEXT, SOURCE);
+        const shown = ["color", "dash"].filter((member) =>
             ObjectAppearance.isShown(mark, `look.${member}`, row, CONTEXT),
         );
 
+        return { title, isUntitled, icon, shown };
+    };
+
     expect([read(line), read(text)]).toEqual([
-        ["color", "dash"],
-        ["color"],
+        { title: "Line", isUntitled: true, icon: { icon: "minus" }, shown: ["color", "dash"] },
+        { title: "Hi", isUntitled: false, icon: { icon: "type" }, shown: ["color"] },
     ]);
 });
 

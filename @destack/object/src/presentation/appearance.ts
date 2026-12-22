@@ -6,7 +6,7 @@ import { type Localization, t } from "@destack/locale";
 import type { ObjectType } from "../object/object.ts";
 import { Numbered } from "../trait/numbered.ts";
 import { Icon, Presentation } from "../trait/presentable.ts";
-import type { Choice } from "./choice.ts";
+import { Choice } from "./choice.ts";
 import { ChoiceValue } from "../field/choice.ts";
 import { ValueType } from "./value.ts";
 
@@ -205,6 +205,15 @@ export const ObjectAppearance = {
         // read the value as the field's choice, none without one
         const value = row[name];
         const field = present(type.fields[name], `field '${name}'`);
+        const { valueType } = field;
+
+        // read the kind of a variant
+        if (valueType.kind === "variant") {
+            const tag = schema.jsonObject().nullish().parse(value)?.[valueType.tag];
+            const kind = valueType.kinds.find((each) => each.value === tag);
+
+            return kind === undefined ? undefined : Choice.of(kind, localization);
+        }
 
         return value === null || value === undefined
             ? undefined
@@ -219,7 +228,22 @@ export const ObjectAppearance = {
             return localization.capitalize(localization.render(type.title));
         }
 
-        return titled ?? ObjectAppearance.untitled(localization);
+        return (
+            titled ??
+            ObjectAppearance.kind(type, row, localization)?.title ??
+            ObjectAppearance.untitled(localization)
+        );
+    },
+
+    /** Read the kind of an object that takes its icon from a variant, such as a shape's box. */
+    kind(type: ObjectType, row: JsonObject, localization: Localization): Choice | undefined {
+        // read the field the icon is chosen by
+        const { icon } = type.presentation;
+        const name = icon !== undefined && "choice" in icon ? icon.choice : undefined;
+
+        return name !== undefined && type.fields[name]?.type === "variant"
+            ? ObjectAppearance.chosen(type, name, row, localization)
+            : undefined;
     },
 
     /** Read what an object without a title of its own reads as. */
