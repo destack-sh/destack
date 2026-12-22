@@ -822,10 +822,7 @@ export class View<State extends schema.Object = schema.Object> {
 
     /** Find the route the view opens at: its root's, else its first list's, absent for neither. */
     start(): Route | undefined {
-        return (
-            this.routes.find((route) => route.path === "/") ??
-            this.routes.find((route) => route.collection !== null)
-        );
+        return ViewRoute.start(this.routes);
     }
 
     /** Find the route listing the view's objects in a lifecycle phase, absent where none does. */
