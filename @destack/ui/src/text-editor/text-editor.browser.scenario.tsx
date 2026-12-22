@@ -391,6 +391,29 @@ export const textEditorEditTable = defineScenario({
     ],
 });
 
+/** Cross a table's border to the bar under it, which stays in reach, and add a row. */
+export const textEditorReachTableBar = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "reachTableBar",
+    from: textEditorDocument,
+    parameters: {},
+    when: [
+        { pointerMove: { role: "heading", name: "Budget" } },
+        { wheel: { deltaY: 700 } },
+        { pointerMove: { text: "Linus" } },
+        // cross the border slowly, up to the bar over it
+        ...[22, 24, 26, 28].map((y) => ({
+            pointerMove: { text: "Linus" },
+            position: { x: 10, y },
+        })),
+        {
+            click: { role: "button", name: "Add row" },
+            then: [{ count: { role: "row" }, is: 4 }],
+        },
+    ],
+});
+
 /** A small square image, as a person drags one from the desktop. */
 const SQUARE =
     "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAOklEQVR42u3OQQ0AAAgEoAtmMBObwxbOBxsByHS9EiEhISEhISEhISEhISEhISEhISEhISEhISGhOwuBTmrTsUFXjQAAAABJRU5ErkJggg==";

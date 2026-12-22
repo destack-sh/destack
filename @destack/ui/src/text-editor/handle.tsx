@@ -42,6 +42,9 @@ const GAP = 4;
 /** The size of a row or column grip, which sits across the table's border, in pixels. */
 const CELL_GRIP = 16;
 
+/** The thickness of a bar that adds a row or a column, short of the next line, in pixels. */
+const EDGE_BAR = 12;
+
 /** The drag item kind of an editor's lines. */
 const LINE = "text-editor-line";
 
@@ -95,26 +98,39 @@ const styles = style.create({
         borderColor: color.border,
         cursor: "pointer",
     },
-    // a bar along a whole table edge, as long as the table
+    // a bar along a whole table edge, touching the table so the pointer crosses no gap
     bottom: {
         inlineSize: "anchor-size(width)",
+        paddingBlockStart: `${String(GAP)}px`,
     },
     end: {
         blockSize: "anchor-size(height)",
+        paddingInlineStart: `${String(GAP)}px`,
     },
     // fill the bar with a quiet button, tinted under the pointer
     add: {
-        inlineSize: "100%",
-        blockSize: "100%",
-        minInlineSize: `${String(CELL_GRIP)}px`,
-        minBlockSize: `${String(CELL_GRIP)}px`,
+        minInlineSize: 0,
+        minBlockSize: 0,
         padding: 0,
+        borderWidth: 0,
         borderRadius: radius[2],
         color: color.mutedForeground,
         backgroundColor: {
             default: color.muted,
             ":hover": { default: color.muted, [media.hover]: color.hover },
         },
+    },
+    addRow: {
+        inlineSize: "100%",
+        blockSize: `${String(EDGE_BAR)}px`,
+    },
+    addColumn: {
+        inlineSize: `${String(EDGE_BAR)}px`,
+        blockSize: "100%",
+    },
+    plus: {
+        inlineSize: `${String(EDGE_BAR)}px`,
+        blockSize: `${String(EDGE_BAR)}px`,
     },
     drop: {
         position: "fixed",
@@ -259,8 +275,12 @@ export class TextEditorHandleState {
 
         // point at a table for a cell in it, and at the cell's row and column
         const table = TextTable.around(this.editor.state.current(), index);
+        const isBorder = table !== undefined && table.index === untrack(this.line);
         this.#setLine(table?.index ?? index);
-        this.#setCell(table?.place(index));
+
+        // stay at the last cell on the table's border, where the grips are
+        const cell = table?.place(index) ?? (isBorder ? untrack(this.cell) : undefined);
+        this.#setCell(cell);
     }
 
     /** Hide when the pointer leaves the text and handle. */
@@ -685,10 +705,12 @@ export function TextEditorHandle(): JSX.Element {
         }
         const stopping = new AbortController();
         const { signal } = stopping;
-        element.addEventListener("pointermove", (event) => handle.point(event.target), {
-            signal,
-            passive: true,
-        });
+        // leave the grips still while a press selects
+        element.addEventListener(
+            "pointermove",
+            (event) => event.buttons === 0 && handle.point(event.target),
+            { signal, passive: true },
+        );
 
         // follow the tapped line too, as a finger moves no pointer before it taps
         element.addEventListener("pointerdown", (event) => handle.point(event.target), {
@@ -838,7 +860,7 @@ function TextEditorTableAdd(properties: {
             onPointerLeave={(event) => handle.leave(event.relatedTarget)}
             {...style.attrs(
                 ...Position.beside(side, "center"),
-                Position.offset(side, GAP),
+                Position.offset(side, 0),
                 styles.content,
                 edge === "bottom" ? styles.bottom : styles.end,
             )}
@@ -849,9 +871,9 @@ function TextEditorTableAdd(properties: {
                 isIconOnly
                 aria-label={properties.label}
                 onClick={() => handle.add(edge, Uuid.v4(random))}
-                xstyle={styles.add}
+                xstyle={[styles.add, edge === "bottom" ? styles.addRow : styles.addColumn]}
             >
-                <Icon icon="plus" />
+                <Icon icon="plus" xstyle={styles.plus} />
             </Button>
         </div>
     );
