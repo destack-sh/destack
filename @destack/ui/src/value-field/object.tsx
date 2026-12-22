@@ -1,5 +1,7 @@
 import { t } from "@destack/locale";
 import type { ActionType } from "@destack/object";
+import * as style from "@destack/style";
+import { weight } from "@destack/theme/tokens.stylex";
 import { ObjectReference } from "@destack/sync";
 import { createMemo, type JSX, Show, useActions, useLocale } from "@destack/view";
 import { Button } from "../button/index.ts";
@@ -10,6 +12,15 @@ import { ObjectChip, ObjectChipIcon, ObjectChipTitle } from "../object-chip/inde
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { MenuPick, useMenuInput } from "../menu/index.ts";
 import type { ValueInputProperties } from "./value-field.tsx";
+
+/** The styles of an object's input. */
+const styles = style.create({
+    // set the chosen object at the start, as a select sets its value
+    chosen: {
+        justifyContent: "flex-start",
+        fontWeight: weight.regular,
+    },
+});
 
 /** Render the input of an object: its chip opening a picker, else a search. */
 export function ObjectValueInput(
@@ -46,6 +57,7 @@ function ObjectChipInput(
                             {...attributes}
                             variant="outline"
                             size={fieldSize}
+                            xstyle={styles.chosen}
                             aria-label={properties["aria-label"]}
                             disabled={properties.disabled}
                         />
