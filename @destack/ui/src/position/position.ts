@@ -115,13 +115,14 @@ const styles = style.create({
 
 /** The area of each side and alignment, a gap from its anchor and from the edges of the screen. */
 const areas = style.create({
+    // list five other places at most, as Chromium tries no more
     "top-start": {
         marginBlock: space[1],
         marginInlineStart: 0,
         marginInlineEnd: space[1],
         positionArea: "self-block-start span-self-inline-end",
         positionTryFallbacks:
-            "flip-block, flip-inline, flip-block flip-inline, --destack-position-fit, self-block-start, self-block-end",
+            "flip-block, flip-inline, self-block-start, self-block-end, --destack-position-fit",
         transformOrigin: { default: "bottom left", ":dir(rtl)": "bottom right" },
     },
     "top-center": {
@@ -138,7 +139,7 @@ const areas = style.create({
         marginInlineEnd: 0,
         positionArea: "self-block-start span-self-inline-start",
         positionTryFallbacks:
-            "flip-block, flip-inline, flip-block flip-inline, --destack-position-fit, self-block-start, self-block-end",
+            "flip-block, flip-inline, self-block-start, self-block-end, --destack-position-fit",
         transformOrigin: { default: "bottom right", ":dir(rtl)": "bottom left" },
     },
     "right-start": {
@@ -171,7 +172,7 @@ const areas = style.create({
         marginInlineEnd: space[1],
         positionArea: "self-block-end span-self-inline-end",
         positionTryFallbacks:
-            "flip-block, flip-inline, flip-block flip-inline, --destack-position-fit, self-block-end, self-block-start",
+            "flip-block, flip-inline, self-block-end, self-block-start, --destack-position-fit",
         transformOrigin: { default: "top left", ":dir(rtl)": "top right" },
     },
     "bottom-center": {
@@ -188,7 +189,7 @@ const areas = style.create({
         marginInlineEnd: 0,
         positionArea: "self-block-end span-self-inline-start",
         positionTryFallbacks:
-            "flip-block, flip-inline, flip-block flip-inline, --destack-position-fit, self-block-end, self-block-start",
+            "flip-block, flip-inline, self-block-end, self-block-start, --destack-position-fit",
         transformOrigin: { default: "top right", ":dir(rtl)": "top left" },
     },
     "left-start": {

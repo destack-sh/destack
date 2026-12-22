@@ -215,6 +215,31 @@ export const popoverSelection = defineScenario({
     },
 });
 
+/** A wide popover whose trigger has room for it only above, and to neither side. */
+export const popoverAbove = defineScenario({
+    of: Popover,
+    interaction: viewInteraction,
+    name: "above",
+    layout: "fullscreen",
+    parameters: {},
+    render: () => (
+        <div style={{ position: "absolute", top: "440px", left: "500px" }}>
+            <Popover>
+                <PopoverTrigger render={(attributes) => <Button {...attributes}>Emoji</Button>} />
+                <PopoverContent width="fit" align="end">
+                    <div style={{ width: "900px", height: "380px" }}>Smileys</div>
+                </PopoverContent>
+            </Popover>
+        </div>
+    ),
+    when: [
+        { click: { role: "button", name: "Emoji" }, then: [{ count: { text: "Smileys" }, is: 1 }] },
+
+        // press the trigger again, which the popover leaves free
+        { click: { role: "button", name: "Emoji" }, then: [{ count: { text: "Smileys" }, is: 0 }] },
+    ],
+});
+
 /** Hand the focus back to a modal popover's trigger as it closes. */
 export const popoverRefocusTriggerOnClose = defineScenario({
     of: Popover,
