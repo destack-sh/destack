@@ -21,6 +21,7 @@ import {
     nested,
     trashable,
     shareable,
+    suspendable,
 } from "../index.ts";
 import { implementPackage } from "../server/index.ts";
 import { found, present, schema } from "@destack/schema";
@@ -219,7 +220,7 @@ const badge = defineObject(
         scope: space,
         fields: { label: field.string(), color: field.string() },
         constraints: { label: { kind: "unique", on: ["scope", "label"] } },
-        traits: [shareable({})],
+        traits: [shareable({}), suspendable({ by: "write" })],
     },
     (method) => ({
         create: method.create({
@@ -859,6 +860,29 @@ test("redo past changes the home refused", async () => {
         true,
         ["Draft"],
     ]);
+});
+
+test("undo and redo a suspension only the home runs", async () => {
+    // suspend a badge at the home
+    const { client, loops } = await serveBadges();
+    const { id } = await client.badge.create({ label: "Lead", color: "red" });
+    await client.badge.suspend({ id });
+    const isSuspended = async () => {
+        const row = present(await client.badge.findFirst({ where: { id } }), "the badge");
+
+        return row.suspendedAt !== null;
+    };
+    const suspended = await isSuspended();
+
+    // undo it, then redo it
+    await client.$undoStack.undo();
+    const undone = await isSuspended();
+    await client.$undoStack.redo();
+    const redone = await isSuspended();
+    await loops.close();
+    await client.$close();
+
+    expect({ suspended, undone, redone }).toEqual({ suspended: true, undone: false, redone: true });
 });
 
 test("leave redo entries behind once a change after them is accepted", async () => {

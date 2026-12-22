@@ -77,7 +77,14 @@ export const Undoable = {
                         ? undefined
                         : await context.transaction.row(table, { id: target });
                 const current = row ? table[TABLE].encodeRecord(row) : undefined;
-                await context.mutate(context.caller, Step.inverse(step, current));
+
+                // leave a call only the home runs to it in a prediction
+                const calls = Step.inverse(step, current).filter(
+                    ({ type, method }) =>
+                        !context.isPredicted ||
+                        context.type(type)?.method(method).isPredicted !== false,
+                );
+                await context.mutate(context.caller, calls);
             }
 
             return null;

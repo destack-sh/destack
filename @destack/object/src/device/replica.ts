@@ -3359,14 +3359,18 @@ export class DeviceReplica<
                           (change.after ?? change.before)?.["id"] === created,
                   )
                 : undefined;
+
+        // leave the row after open where only the home runs the method
+        const isOpen = !method.isPredicted;
         const stored =
-            returned !== undefined || created === undefined
+            returned !== undefined || created === undefined || isOpen
                 ? undefined
                 : written !== undefined
                   ? (written.after ?? undefined)
                   : before !== undefined && created === given
                     ? before
                     : await this.$row(database, object, created);
+
         // store the step and the steps of the calls it ran
         const step = StoredStep.of(
             object,
