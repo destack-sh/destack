@@ -55,9 +55,9 @@ export const statusPanel = defineScenario({
 });
 
 /** The panel of a sync whose home keeps failing on a change, with what a person can do. */
-export const statusStuck = defineScenario({
+export const statusFailing = defineScenario({
     of: StatusPanel,
-    name: "stuck",
+    name: "failing",
     render: () => (
         <Popover open>
             <PopoverContent>

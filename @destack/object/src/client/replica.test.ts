@@ -3068,9 +3068,9 @@ test("tell of a change whose pushes keep failing, until it passes or is dropped"
     const second = client.note.create({ title: "Second" });
     await second.predicted;
     await pass(2_000);
-    const early = sync().stuck;
+    const early = sync().failing;
     await pass(10_000);
-    expect([early, sync().stuck?.error.code, sync().waiting.length]).toEqual([
+    expect([early, sync().failing?.error.code, sync().waiting.length]).toEqual([
         null,
         "INTERNAL_SERVER_ERROR",
         2,
@@ -3078,14 +3078,14 @@ test("tell of a change whose pushes keep failing, until it passes or is dropped"
 
     // drop the first change, then let the second pass at once
     const dropped = refusal(first);
-    await simulation.wait(client.$dismiss(present(sync().stuck, "the stuck change").id));
+    await simulation.wait(client.$dismiss(present(sync().failing, "the failing change").id));
     isBroken = false;
     await client.$retry();
     await simulation.wait(second);
     expect([await dropped, await titles(database), sync()]).toEqual([
         ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "the home is broken"],
         ["Second"],
-        { waiting: [], refusals: [], stuck: null },
+        { waiting: [], refusals: [], failing: null },
     ]);
 
     // log each failed push, whose message the person does not read
@@ -3106,7 +3106,7 @@ test("fail a drop the device closes before", async () => {
     const created = client.note.create({ title: "First" });
     await created.predicted;
     await pass(30_000);
-    const { id } = present(client.$sync.value.push.stuck, "the stuck change");
+    const { id } = present(client.$sync.value.push.failing, "the failing change");
     const dropped = client.$dismiss(id);
     const failure = expect(dropped).rejects.toThrow(
         new DOMException("the outbox stopped before it dropped the change", "AbortError"),

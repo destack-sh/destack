@@ -11,9 +11,9 @@ import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
 export interface ViewSync {
     /** The sync of the view's replicas and frames, combined. */
     readonly sync: Accessor<FrameSync>;
-    /** Remove a refused or a stuck change once its person dismisses it, where it was made. */
+    /** Remove a refused or a failing change once its person dismisses it, where it was made. */
     readonly dismiss: (id: string) => Promise<void>;
-    /** Push the stuck changes again at once, where they were made. */
+    /** Push the failing changes again at once, where they were made. */
     readonly retry: () => Promise<void>;
 }
 
@@ -53,7 +53,7 @@ export function useSync(): ViewSync {
                     push: {
                         ...each.push,
                         refusals: each.push.refusals.map(title),
-                        stuck: each.push.stuck === null ? null : title(each.push.stuck),
+                        failing: each.push.failing === null ? null : title(each.push.failing),
                     },
                 })),
                 ...frames()
@@ -66,12 +66,13 @@ export function useSync(): ViewSync {
             const refusals = new Map(
                 all.flatMap((each) => each.push.refusals).map((refusal) => [refusal.id, refusal]),
             );
-            const stuck = all.map((each) => each.push.stuck).find((each) => each !== null) ?? null;
+            const failing =
+                all.map((each) => each.push.failing).find((each) => each !== null) ?? null;
             const isPending = all.some((each) => each.pull.isPending);
 
             return {
                 connection: ObjectConnectionState.combine(all.map((each) => each.connection)),
-                push: { waiting: [...waiting], refusals: [...refusals.values()], stuck },
+                push: { waiting: [...waiting], refusals: [...refusals.values()], failing },
                 pull: { isPending },
             };
         },
@@ -94,13 +95,13 @@ export function useSync(): ViewSync {
             await Promise.all(framed.map((frame) => frame.dismiss(id)));
         },
         retry: async () => {
-            // retry at each replica and frame with a stuck change
+            // retry at each replica and frame with a failing change
             const listing = [...mount().clients().values()].filter(
-                (replica) => replica.$sync.value.push.stuck !== null,
+                (replica) => replica.$sync.value.push.failing !== null,
             );
             const framed = frames()
                 .frames()
-                .filter((frame) => frame.sync().push.stuck !== null);
+                .filter((frame) => frame.sync().push.failing !== null);
             await Promise.all([
                 ...listing.map((replica) => replica.$retry()),
                 ...framed.map((frame) => frame.retryChanges()),
@@ -109,7 +110,7 @@ export function useSync(): ViewSync {
     };
 }
 
-/** Report whether a sync lists a change as refused or stuck. */
+/** Report whether a sync lists a change as refused or failing. */
 function isListed({ push }: ObjectSync | FrameSync, id: string): boolean {
-    return push.stuck?.id === id || push.refusals.some((refusal) => refusal.id === id);
+    return push.failing?.id === id || push.refusals.some((refusal) => refusal.id === id);
 }

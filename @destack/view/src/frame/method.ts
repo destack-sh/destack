@@ -215,7 +215,7 @@ export const FrameSync = ObjectSync.extend({
         /** The changes their homes refused, until dismissed. */
         refusals: schema.array(FrameRefusal),
         /** The change whose pushes keep failing, which the later ones wait for, null for none. */
-        stuck: FrameRefusal.nullable(),
+        failing: FrameRefusal.nullable(),
     }),
 });
 /** A frame's sync. */
@@ -317,13 +317,13 @@ export const FRAME_METHODS = {
         }),
         result: schema.string(),
     }),
-    /** Remove a refused or a stuck change of the app once its person dismisses it. */
+    /** Remove a refused or a failing change of the app once its person dismisses it. */
     "sync.dismiss": FrameMethod.define({
         from: "shell",
         parameters: schema.object({ id: schema.string() }),
         result: schema.null(),
     }),
-    /** Push a stuck change of the app again at once. */
+    /** Push a failing change of the app again at once. */
     "sync.retry": FrameMethod.define({
         from: "shell",
         parameters: schema.object({}),

@@ -19,7 +19,7 @@ import type { FrameRefusal } from "@destack/view/frame";
 /** The view's sync status. */
 export const sync = defineStatus({ name: "sync", title: t.context("title")`Sync` });
 
-/** The refused or stuck change a status row acts on, by its mutation's id. */
+/** The refused or failing change a status row acts on, by its mutation's id. */
 export const refusal = definePlaceKey({ name: "refusal", schema: schema.uuidv7() });
 
 /** Dismiss a change its home refused. */
@@ -55,13 +55,13 @@ export function SyncStatus(): JSX.Element {
     const locale = useLocale();
     const viewSync = useSync();
     const actions = useActions();
-    const stuck = () => viewSync.sync().push.stuck;
+    const failing = () => viewSync.sync().push.failing;
     const handlers = [
         actions.handle(dismissRefusal, { run: async ({ values: { id } }) => viewSync.dismiss(id) }),
         actions.handle(discardChange, { run: async ({ values: { id } }) => viewSync.dismiss(id) }),
         actions.handle(retryChanges, {
             run: async () => viewSync.retry(),
-            isEnabled: () => stuck() !== null,
+            isEnabled: () => failing() !== null,
         }),
     ];
     onCleanup(() => handlers.forEach((stop) => stop()));
@@ -75,7 +75,7 @@ export function SyncStatus(): JSX.Element {
     });
 
     // read the change that keeps failing as a row, with why and what a person can do
-    const stuckRow = (change: FrameRefusal): StatusRow => ({
+    const failingRow = (change: FrameRefusal): StatusRow => ({
         text: change.title,
         detail: locale().render(
             ViewState.of(change.error) === "not-found"
@@ -116,14 +116,14 @@ export function SyncStatus(): JSX.Element {
             };
         }
         // failing, with the change the others wait for
-        else if (state.push.stuck !== null && connection !== "offline") {
+        else if (state.push.failing !== null && connection !== "offline") {
             return {
                 text: locale().render(
                     t`${plural(Math.max(count, 1), { one: "# change not saved yet", other: "# changes not saved yet" })}`,
                 ),
                 icon: "triangle-exclamation-point",
                 tone: "warning",
-                rows: [stuckRow(state.push.stuck)],
+                rows: [failingRow(state.push.failing)],
             };
         }
         // offline, with changes waiting to sync

@@ -469,13 +469,13 @@ export class Frame {
         }
     }
 
-    /** Remove a refused or a stuck change of the app once its person dismisses it. */
+    /** Remove a refused or a failing change of the app once its person dismisses it. */
     async dismiss(id: string): Promise<void> {
         const channel = await this.#channel.promise;
         await channel.request("sync.dismiss", { id });
     }
 
-    /** Push a stuck change of the app again at once. */
+    /** Push a failing change of the app again at once. */
     async retryChanges(): Promise<void> {
         const channel = await this.#channel.promise;
         await channel.request("sync.retry", {});

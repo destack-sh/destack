@@ -945,12 +945,12 @@ export class ObjectChannel implements ObjectRemote {
         return pending;
     }
 
-    /** Remove a refused or a stuck change at the scope's node once its person dismisses it. */
+    /** Remove a refused or a failing change at the scope's node once its person dismisses it. */
     async dismiss(scope: string, mutation: string): Promise<void> {
         await this.#send({ verb: "dismiss", scope, mutation });
     }
 
-    /** Push a stuck change of the scope's node again at once. */
+    /** Push a failing change of the scope's node again at once. */
     async retry(scope: string): Promise<void> {
         await this.#send({ verb: "retry", scope });
     }
@@ -1680,7 +1680,7 @@ export class ObjectChannel implements ObjectRemote {
                 await (await replicas(send.scope)).$dismiss(send.mutation);
                 channel.notify({ kind: "answer", to, id, value: null });
             }
-            // push a stuck change again at the scope's node
+            // push a failing change again at the scope's node
             else if (send.verb === "retry") {
                 await (await replicas(send.scope)).$retry();
                 channel.notify({ kind: "answer", to, id, value: null });
