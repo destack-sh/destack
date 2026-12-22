@@ -155,6 +155,7 @@ async function advance(
             description: packed.presentation?.description ?? null,
             icon: packed.presentation === null ? null : { icon: packed.presentation.icon },
             color: packed.presentation?.color ?? null,
+            category: packed.presentation?.category ?? null,
         }),
     ]);
 }
