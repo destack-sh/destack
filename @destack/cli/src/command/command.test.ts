@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { CommandFailure } from "./failure.ts";
 import { TestCli } from "../test/cli.ts";
 import { CliError } from "../error/index.ts";
-import { type Command, CommandTree } from "./command.ts";
+import { type Command, CommandOption, type CommandOptionValue, CommandTree } from "./command.ts";
 import { Terminal } from "../terminal/index.ts";
 import { testHost } from "@destack/test/host";
 
@@ -267,4 +267,41 @@ test("exit on interrupt", async () => {
         codes: [130, 2],
         written: ["error  answer is invalid: must be yes\n"],
     });
+});
+
+test("parse single, array, and NDJSON inputs", async () => {
+    // prepare a terminal and host environment for inline and stdin reads
+    const host = testHost();
+    const read = async (value: CommandOptionValue, stdin?: string) => {
+        const running = TestCli.process({}, host, stdin === undefined ? {} : { stdin });
+        const terminal = new Terminal(running, { timeZone: "UTC", locale: "en-US" });
+
+        return await CommandOption.jsonInput(value, "input", host, terminal);
+    };
+
+    // parse omitted, single object, JSON array, NDJSON stream, and empty stream
+    expect({
+        omitted: await read(undefined),
+        single: await read('{"title":"One"}'),
+        array: await read('[{"title":"One"},{"title":"Two"}]'),
+        ndjson: await read("-", '{"title":"One"}\n\n{"title":"Two"}\n'),
+        empty: await read("-", "  \n"),
+    }).toEqual({
+        omitted: { kind: "single", item: {} },
+        single: { kind: "single", item: { title: "One" } },
+        array: { kind: "array", items: [{ title: "One" }, { title: "Two" }] },
+        ndjson: { kind: "stream", items: [{ title: "One" }, { title: "Two" }] },
+        empty: { kind: "stream", items: [] },
+    });
+
+    // refuse non-object array elements and invalid NDJSON lines
+    await expect(read('[{"title":"One"}, 42]')).rejects.toThrow(
+        "option '--input' item 1 is invalid: must be a JSON object",
+    );
+    await expect(read("-", '{"title":"One"}\n"bad"\n')).rejects.toThrow(
+        "option '--input' line 2 is invalid: must be a JSON object",
+    );
+    await expect(read("-", '{"title":"One"}\n{broken\n')).rejects.toThrow(
+        "option '--input' line 2 is invalid: must be a JSON object",
+    );
 });

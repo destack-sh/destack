@@ -664,6 +664,55 @@ function wrap(names: readonly string[], width: number): string[] {
     return rows;
 }
 
+/** JSON input read from `--input`: one object, a JSON array, or NDJSON lines. */
+export type JsonInput =
+    | { readonly kind: "single"; readonly item: JsonObject }
+    | { readonly kind: "array"; readonly items: readonly JsonObject[] }
+    | { readonly kind: "stream"; readonly items: readonly JsonObject[] };
+
+/** Read the raw text of an option from stdin, a file, or the option value itself. */
+async function readOptionText(
+    given: string,
+    option: string,
+    environment: Environment<"files">,
+    terminal: Terminal,
+): Promise<string> {
+    // read standard input
+    if (given === STDIN_VALUE) {
+        return await terminal.prompt.rest();
+    }
+    // read the file after the prefix, refusing a file that does not exist
+    else if (given.startsWith(FILE_PREFIX)) {
+        const file = given.slice(FILE_PREFIX.length);
+
+        return await environment.files.readTextFile(file).catch((error: unknown) => {
+            if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
+                throw CliError.of(
+                    "USAGE_INVALID",
+                    `option '--${option}' file '${file}' is invalid: does not exist`,
+                );
+            }
+            throw error;
+        });
+    }
+
+    return given;
+}
+
+/** Require a parsed JSON value to be a plain JSON object. */
+function requireJsonObject(value: unknown, option: string, position?: string): JsonObject {
+    const fields = schema.jsonObject().safeParse(value);
+    if (!fields.success) {
+        const message =
+            position === undefined
+                ? `option '--${option}' is invalid: must be a JSON object`
+                : `option '--${option}' ${position} is invalid: must be a JSON object`;
+        throw CliError.of("USAGE_INVALID", message);
+    }
+
+    return fields.data;
+}
+
 /** The values of command options, read by their option. */
 export const CommandOption = {
     /** Read an option's JSON object inline, from stdin or from a file, none when absent. */
@@ -679,26 +728,8 @@ export const CommandOption = {
             return {};
         }
 
-        // read standard input, a file, or the value itself
-        let text = given;
-        if (given === STDIN_VALUE) {
-            text = await terminal.prompt.rest();
-        }
-        // read the file after the prefix, refusing a file that does not exist
-        else if (given.startsWith(FILE_PREFIX)) {
-            const file = given.slice(FILE_PREFIX.length);
-            text = await environment.files.readTextFile(file).catch((error: unknown) => {
-                if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
-                    throw CliError.of(
-                        "USAGE_INVALID",
-                        `option '--${option}' file '${file}' is invalid: does not exist`,
-                    );
-                }
-                throw error;
-            });
-        }
-
-        // require a JSON object
+        // parse a single JSON object
+        const text = await readOptionText(given, option, environment, terminal);
         let parsed: unknown;
         try {
             parsed = JSON.parse(text);
@@ -709,15 +740,78 @@ export const CommandOption = {
                 `option '--${option}' is invalid: must be a JSON object ('${reason}')`,
             );
         }
-        const fields = schema.jsonObject().safeParse(parsed);
-        if (!fields.success) {
-            throw CliError.of(
-                "USAGE_INVALID",
-                `option '--${option}' is invalid: must be a JSON object`,
-            );
+
+        return requireJsonObject(parsed, option);
+    },
+
+    /** Read one JSON object, a JSON array of objects, or NDJSON lines from an option. */
+    async jsonInput(
+        value: CommandOptionValue,
+        option: string,
+        environment: Environment<"files">,
+        terminal: Terminal,
+    ): Promise<JsonInput> {
+        // read an absent option as one empty object
+        const given = CommandOption.string(value, option);
+        if (given === undefined) {
+            return { kind: "single", item: {} };
+        }
+        const text = (await readOptionText(given, option, environment, terminal)).trim();
+        if (text === "") {
+            return { kind: "stream", items: [] };
         }
 
-        return fields.data;
+        // parse as one JSON object or a JSON array of objects first
+        let parsed: unknown;
+        let parseError: unknown;
+        let isParsed = false;
+        try {
+            parsed = JSON.parse(text);
+            isParsed = true;
+        } catch (error) {
+            parseError = error;
+        }
+        if (isParsed) {
+            if (Array.isArray(parsed)) {
+                const items = parsed.map((entry, index) =>
+                    requireJsonObject(entry, option, `item ${index}`),
+                );
+
+                return { kind: "array", items };
+            }
+
+            return {
+                kind: "single",
+                item: requireJsonObject(parsed, option),
+            };
+        }
+
+        // fall back to newline-delimited JSON when multiple lines were supplied
+        const lines = text.split(/\r?\n/u).filter((line) => line.trim() !== "");
+        if (lines.length <= 1) {
+            const reason = parseError instanceof Error ? parseError.message : String(parseError);
+            throw CliError.of(
+                "USAGE_INVALID",
+                `option '--${option}' is invalid: must be a JSON object ('${reason}')`,
+            );
+        }
+        const items = lines.map((line, index) => {
+            // parse each NDJSON line as a JSON object
+            let lineValue: unknown;
+            try {
+                lineValue = JSON.parse(line);
+            } catch (lineError) {
+                const reason = lineError instanceof Error ? lineError.message : String(lineError);
+                throw CliError.of(
+                    "USAGE_INVALID",
+                    `option '--${option}' line ${index + 1} is invalid: must be a JSON object ('${reason}')`,
+                );
+            }
+
+            return requireJsonObject(lineValue, option, `line ${index + 1}`);
+        });
+
+        return { kind: "stream", items };
     },
 
     /** Read an option's text as a positive whole number, absent when not given. */

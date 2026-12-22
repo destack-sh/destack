@@ -22,6 +22,7 @@ import {
     Identifier,
     type JsonObject,
     JsonValue,
+    nth,
     present,
     schema,
     type TimeScale,
@@ -1184,8 +1185,27 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                 await requireConfirmation(method, method, noun, id, options, context);
             }
 
-            // read the method's flags
+            // read the method's flags and JSON input
             const flags = FlagSet.method(noun.type, method);
+            const parsed = await CommandOption.jsonInput(
+                options["input"],
+                "input",
+                context.environment,
+                context.terminal,
+            );
+
+            // run batch input (JSON array or NDJSON) over one connection for scope methods
+            if (parsed.kind !== "single") {
+                if (id !== undefined) {
+                    throw CliError.of(
+                        "USAGE_INVALID",
+                        "option '--input' is invalid: batch input requires a scope method",
+                    );
+                }
+                await runBatch(noun, method, flags, options, parsed, json, context);
+
+                return;
+            }
 
             // locate the object, else take the type's store
             const { remote, id: target } =
@@ -1194,7 +1214,8 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                     : await noun.locate(id, context);
 
             // build the input from the JSON option, the flags and the object's identifier
-            const written = await methodInput(noun, flags, options, remote, context);
+            const flagSet = new CommandFlagSet(flags, await flagContext(noun, remote, context));
+            const written = await flagSet.input(options, parsed.item);
             const input =
                 target === undefined
                     ? written
@@ -1485,6 +1506,93 @@ async function methodInput(
     const flags = new CommandFlagSet(set, await flagContext(noun, remote, context));
 
     return await flags.input(options, given);
+}
+
+/** Run a batch of scope-method calls (JSON array or NDJSON) over one connection. */
+async function runBatch(
+    noun: DiscoveryType,
+    method: string,
+    flags: FlagSet,
+    options: CommandCall["options"],
+    parsed: Exclude<Awaited<ReturnType<typeof CommandOption.jsonInput>>, { kind: "single" }>,
+    json: boolean,
+    context: CommandContext,
+): Promise<void> {
+    // open one connection and parse shared flags once for the entire batch
+    const remote = await noun.client(context);
+    const flagSet = new CommandFlagSet(flags, await flagContext(noun, remote, context));
+    const shared = await flagSet.parse(options);
+    const read = noun.type.method(method).locate;
+    const renderContext = json ? undefined : await noun.context(context, remote);
+
+    // merge and validate every item before sending mutations
+    const inputs = parsed.items.map((item) => {
+        const written = CommandFlagSet.merge(item, shared);
+        flags.require(written);
+
+        return written;
+    });
+
+    // run batches over one connection, grouping by target connection when located per item
+    let results: JsonValue[];
+    if (read === undefined) {
+        results = await remote.runMany(noun.type, method, inputs);
+    } else {
+        results = [];
+        let index = 0;
+        while (index < inputs.length) {
+            const first = nth(inputs, index);
+            const called = await noun.client(context, read(first));
+            const group: JsonObject[] = [first];
+            index += 1;
+            while (index < inputs.length) {
+                const next = nth(inputs, index);
+                const nextClient = await noun.client(context, read(next));
+                if (nextClient !== called) {
+                    break;
+                }
+                group.push(next);
+                index += 1;
+            }
+            results.push(...(await called.runMany(noun.type, method, group)));
+        }
+    }
+
+    // format each result as JSON or a rendered terminal line
+    const format = async (result: JsonValue) =>
+        json
+            ? JSON.stringify(result)
+            : await renderResult(
+                  context,
+                  noun,
+                  method,
+                  result,
+                  undefined,
+                  present(renderContext, "render context"),
+              );
+
+    // print NDJSON line by line, or JSON array once all items succeed
+    if (parsed.kind === "stream") {
+        for (const result of results) {
+            await context.terminal.print(await format(result));
+        }
+    } else if (json) {
+        await context.terminal.print(JSON.stringify(results));
+    } else {
+        const rendered = await Promise.all(results.map(format));
+        if (rendered.length > 0) {
+            await context.terminal.print(rendered.join("\n"));
+        }
+    }
+
+    // wait for each result to settle when requested
+    if (options["wait"] === true) {
+        const isDelete = noun.type.method(method).kind === "delete";
+        for (const result of results) {
+            const follow = await noun.watch(result, undefined, remote, context);
+            await follow.settle(isDelete, json);
+        }
+    }
 }
 
 /** Read flags where a command acts: as the person, finding objects through discovery. */

@@ -120,13 +120,18 @@ export class CommandFlagSet {
 
     /** Build a call's input: the JSON of --input, with the given flags written over it. */
     async input(options: CommandCall["options"], given: JsonObject): Promise<JsonObject> {
+        return CommandFlagSet.merge(given, await this.parse(options));
+    }
+
+    /** Parse the given flags and revision option once for one or more calls. */
+    async parse(options: CommandCall["options"]): Promise<JsonObject> {
         // read the flags, and the revision the change expects
         const read = await this.set.parse(CommandFlagSet.#given(options), this.context);
         const written = CommandOption.string(options["revision"], "revision");
         const revision =
             written === undefined ? {} : { revision: CommandFlagSet.#revision(written) };
 
-        return CommandFlagSet.#merge(given, { ...read, ...revision });
+        return { ...read, ...revision };
     }
 
     /** Read a revision as its whole number. */
@@ -179,7 +184,7 @@ export class CommandFlagSet {
     }
 
     /** Write the flags' values over a JSON input, nested objects member by member. */
-    static #merge(base: JsonObject, over: JsonObject): JsonObject {
+    static merge(base: JsonObject, over: JsonObject): JsonObject {
         return Object.fromEntries([
             ...JsonValue.entries(base).filter(([name]) => over[name] === undefined),
             ...JsonValue.entries(over).map(([name, value]) => {
@@ -188,7 +193,7 @@ export class CommandFlagSet {
                 const isNested =
                     below !== undefined && JsonValue.isObject(below) && JsonValue.isObject(value);
 
-                return [name, isNested ? CommandFlagSet.#merge(below, value) : value] as const;
+                return [name, isNested ? CommandFlagSet.merge(below, value) : value] as const;
             }),
         ]);
     }

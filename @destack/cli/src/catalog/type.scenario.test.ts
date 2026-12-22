@@ -805,3 +805,50 @@ test("watch every row past a list page", async () => {
         error: "",
     });
 });
+
+test("create many cards with array and NDJSON input", async () => {
+    // create cards from a JSON array
+    const terminal = await open(boardHome);
+    const arrayRun = await line(terminal, [
+        "card",
+        "create",
+        "--input",
+        JSON.stringify([{ title: "First" }, { title: "Second" }]),
+        "--json",
+    ]);
+    const arrayRows = schema
+        .array(schema.looseObject({ id: schema.string(), title: schema.string() }))
+        .parse(JSON.parse(arrayRun.output));
+
+    // create cards from NDJSON over stdin
+    const streamRun = await terminal.run(
+        ["--space", "home", "card", "create", "--input", "-", "--json"],
+        {
+            stdin: `${JSON.stringify({ title: "Third" })}\n${JSON.stringify({ title: "Fourth" })}\n`,
+        },
+    );
+    const streamRows = jsonLines(streamRun.output).map((row) =>
+        schema.looseObject({ id: schema.string(), title: schema.string() }).parse(row),
+    );
+
+    // refuse batch input on an object method
+    const [first] = arrayRows;
+    const refused = await line(terminal, [
+        "card",
+        present(first, "first created card").id,
+        "update",
+        "--input",
+        JSON.stringify([{ title: "Nope" }]),
+    ]);
+
+    // verify all four cards were created in order and the object method refused batch input
+    expect({
+        array: [arrayRun.code, arrayRun.error, arrayRows.map((row) => row.title)],
+        stream: [streamRun.code, streamRun.error, streamRows.map((row) => row.title)],
+        refused: [refused.code, refused.error.trim()],
+    }).toEqual({
+        array: [0, "", ["First", "Second"]],
+        stream: [0, "", ["Third", "Fourth"]],
+        refused: [2, "error  option '--input' is invalid: batch input requires a scope method"],
+    });
+});
