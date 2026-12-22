@@ -61,6 +61,15 @@ const styles = style.create({
     },
 });
 
+/** The styles of a control in a table's cell, reading as the cell's text under its heading. */
+export const tableControl = style.create({
+    cell: {
+        justifyContent: "flex-start",
+        marginInlineStart: `calc(-1 * ${space[2]})`,
+        fontWeight: weight.regular,
+    },
+});
+
 /** The properties of an element of a table, the native element's attributes included. */
 export type TableElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 

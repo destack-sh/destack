@@ -1,6 +1,6 @@
 import { creating, Place, type ObjectRow, type ObjectType } from "@destack/object";
 import * as style from "@destack/style";
-import { color, space } from "@destack/theme/tokens.stylex";
+import { color, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type JSX,
     omit,
@@ -16,7 +16,7 @@ import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Button } from "../button/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { ABSENT, ObjectFieldValue } from "../value-field/index.ts";
-import { Table, type TableElementProperties, TableRow } from "../table/index.ts";
+import { Table, type TableElementProperties, TableRow, tableControl } from "../table/index.ts";
 
 /** The styles of a table of objects: its title buttons and value cells. */
 const styles = style.create({
@@ -31,13 +31,13 @@ const styles = style.create({
     // a title that starts where its column's heading does
     title: {
         marginInlineStart: `calc(-1 * ${space[2]})`,
-        fontWeight: "inherit",
     },
     // lay out a title nothing opens as the link's content
     plain: {
         display: "inline-flex",
         alignItems: "center",
         gap: space[2],
+        fontWeight: weight.medium,
     },
     // gray a title that reads untitled, as an empty value's placeholder is
     untitled: {
@@ -46,8 +46,6 @@ const styles = style.create({
     // a value that fills its cell, so an empty one still takes a press
     value: {
         width: "100%",
-        justifyContent: "flex-start",
-        marginInlineStart: `calc(-1 * ${space[2]})`,
     },
 });
 
@@ -161,7 +159,7 @@ export function ObjectTableValue(properties: ObjectTableValueProperties): JSX.El
                 placeholder={ABSENT}
                 variant="ghost"
                 size="sm"
-                xstyle={styles.value}
+                xstyle={[tableControl.cell, styles.value]}
             />
         </Show>
     );

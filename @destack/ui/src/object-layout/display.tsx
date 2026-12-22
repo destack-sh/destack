@@ -461,8 +461,30 @@ export function ObjectLayoutActionBar(properties: ObjectLayoutActionBarPropertie
 // Table
 // ================================================================================
 
+/** The row a table's columns render a cell of, null in its header. */
+const TableRowContext = createContext<Accessor<ObjectRow> | null>(null);
+
+/** Render a table's column of what the objects' own fields do not hold, such as a role's access. */
+export function ObjectLayoutTableColumn(properties: {
+    /** The heading. */
+    readonly title: string;
+    /** Render an object's cell. */
+    readonly children: (row: ObjectRow) => JSX.Element;
+}): JSX.Element {
+    const row = useContext(TableRowContext);
+
+    return row === null ? (
+        <TableHead>{properties.title}</TableHead>
+    ) : (
+        <TableCell>{properties.children(row())}</TableCell>
+    );
+}
+
 /** Render the objects as a table, a column per value the layout shows, while it shows a table. */
-export function ObjectLayoutTable(): JSX.Element {
+export function ObjectLayoutTable(properties: {
+    /** The columns after those of the layout. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
     // follow the display while it shows a table
     const display = useDisplay();
     const shows = useShows("table");
@@ -487,6 +509,7 @@ export function ObjectLayoutTable(): JSX.Element {
                                     </TableHead>
                                 )}
                             </For>
+                            {properties.children}
                         </TableRow>
                     </TableHeader>
 
@@ -509,6 +532,9 @@ export function ObjectLayoutTable(): JSX.Element {
                                             </TableCell>
                                         )}
                                     </For>
+                                    <TableRowContext value={row}>
+                                        {properties.children}
+                                    </TableRowContext>
                                 </ObjectTableRow>
                             )}
                         </For>
