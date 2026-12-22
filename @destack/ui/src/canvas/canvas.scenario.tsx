@@ -1,7 +1,7 @@
 import { Submission } from "@destack/object/client";
 import { present } from "@destack/schema";
 import { defineScenario } from "@destack/scenario";
-import { createSignal, type JSX, Show, untrack } from "@destack/view";
+import { createSignal, type JSX, untrack } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import {
     Canvas,
@@ -13,8 +13,7 @@ import {
     CanvasViewport,
     CanvasZoom,
 } from "./canvas.tsx";
-import { type CanvasShape, type CanvasStyle, useCanvas } from "./state.ts";
-import { CanvasSvg } from "./svg.ts";
+import type { CanvasShape, CanvasStyle } from "./state.ts";
 
 /** The look of the plan's steps. */
 const STEP: CanvasStyle = {
@@ -216,7 +215,7 @@ export const PLAN: readonly CanvasShape[] = [
 ];
 
 /** Render shapes the page keeps, created, changed and deleted as a person draws. */
-function Plan(properties: {
+export function Plan(properties: {
     /** The shapes it starts with, the plan's by default. */
     readonly shapes?: readonly CanvasShape[];
     /** What the canvas shows besides its own parts. */
@@ -296,10 +295,10 @@ export const canvasPlan = defineScenario({
 });
 
 /** The canvas's plane, where the pointer draws. */
-const PLANE = { css: "[data-slot=canvas-viewport]" };
+export const PLANE = { css: "[data-slot=canvas-viewport]" };
 
 /** The editor of a shape's text. */
-const EDITOR = { css: "[data-slot=canvas-viewport] textarea" };
+export const EDITOR = { css: "[data-slot=canvas-viewport] textarea" };
 
 /** Draw a box and name it, pin a note beside it, and join the two with an arrow. */
 export const canvasDraw = defineScenario({
@@ -378,34 +377,6 @@ export const canvasSmall = defineScenario({
             then: [
                 { count: { text: "Yes" }, is: 1 },
                 { count: { css: "[data-shape]" }, is: 2 },
-            ],
-        },
-    ],
-});
-
-/** Write three notes from the keyboard, across and down, then back into the first. */
-export const canvasNotes = defineScenario({
-    of: Canvas,
-    interaction: viewInteraction,
-    name: "notes",
-    layout: "fullscreen",
-    render: () => <Plan shapes={[]} />,
-    when: [
-        { focus: PLANE },
-        { press: "n" },
-        { click: PLANE, position: { x: 420, y: 300 } },
-        { fill: EDITOR, value: "Faster search" },
-        { press: "Tab", then: [{ count: EDITOR, is: 1 }] },
-        { fill: EDITOR, value: "Dark mode" },
-        { press: "ControlOrMeta+Enter", then: [{ count: EDITOR, is: 1 }] },
-        { fill: EDITOR, value: "Shared calendars" },
-        { press: "ControlOrMeta+Shift+Enter", then: [{ value: EDITOR, is: "Dark mode" }] },
-        {
-            press: "Escape",
-            then: [
-                { count: { text: "Faster search" }, is: 1 },
-                { count: { text: "Dark mode" }, is: 1 },
-                { count: { text: "Shared calendars" }, is: 1 },
             ],
         },
     ],
@@ -551,46 +522,7 @@ export const canvasDrag = defineScenario({
     ],
 });
 
-/** Draw an ellipse from the toolbar's outlines, copy it by a drag with Alt, and bend an arrow. */
-export const canvasShape = defineScenario({
-    of: Canvas,
-    interaction: viewInteraction,
-    name: "shape",
-    layout: "fullscreen",
-    render: () => <Plan />,
-    when: [
-        // pick the ellipse, which the tool then draws
-        { click: { role: "button", name: "Outline" } },
-        { click: { role: "menuitemradio", name: "Ellipse" } },
-        { pointerMove: PLANE, position: { x: 120, y: 690 } },
-        { pointerDown: {} },
-        { pointerMove: PLANE, position: { x: 240, y: 750 } },
-        { pointerUp: {}, then: [{ count: { css: "[data-shape=shape-1]" }, is: 1 }] },
-
-        // drag a copy off it
-        { pointerMove: PLANE, position: { x: 180, y: 720 } },
-        { keyDown: "Alt" },
-        { pointerDown: {} },
-        { pointerMove: PLANE, position: { x: 420, y: 720 } },
-        { pointerUp: {} },
-        {
-            keyUp: "Alt",
-            then: [
-                { count: { css: "[data-shape=shape-1]" }, is: 1 },
-                { count: { css: "[data-shape=shape-2]" }, is: 1 },
-            ],
-        },
-
-        // bend the arrow between two steps by its middle
-        { click: { text: "yes" }, then: [{ count: { css: "[data-handle=bend]" }, is: 1 }] },
-        { pointerMove: { css: "[data-handle=bend]" } },
-        { pointerDown: {} },
-        { pointerMove: { text: "Reviewed?" }, position: { x: 170, y: -40 } },
-        { pointerUp: {} },
-    ],
-});
-
-/** Open the menu of the empty ground, select all by it, and copy and paste a step by it. */
+/** Copy a step, then open the menu of the empty ground. */
 export const canvasMenu = defineScenario({
     of: Canvas,
     interaction: viewInteraction,
@@ -608,10 +540,6 @@ export const canvasMenu = defineScenario({
                 { count: { role: "menuitem", name: "Paste" }, is: 1 },
                 { count: { role: "menuitem", name: "Zoom to fit" }, is: 1 },
             ],
-        },
-        {
-            click: { role: "menuitem", name: "Paste" },
-            then: [{ count: { text: "Reviewed?" }, is: 2 }],
         },
     ],
 });
@@ -638,45 +566,6 @@ export const canvasStyle = defineScenario({
                 { count: { css: "[aria-label='Text size']" }, is: 1 },
             ],
         },
-    ],
-});
-
-/** Draw a closed path with the pen, move a point of it, add one and take it out again. */
-export const canvasPen = defineScenario({
-    of: Canvas,
-    interaction: viewInteraction,
-    name: "pen",
-    layout: "fullscreen",
-    render: () => <Plan />,
-    when: [
-        // click two corners, drag a curve, and close at the start
-        { focus: PLANE },
-        { press: "p" },
-        { click: PLANE, position: { x: 1010, y: 520 } },
-        { click: PLANE, position: { x: 1210, y: 520 } },
-        { pointerMove: PLANE, position: { x: 1210, y: 660 } },
-        { pointerDown: {} },
-        { pointerMove: PLANE, position: { x: 1150, y: 700 } },
-        { pointerUp: {} },
-        {
-            click: PLANE,
-            position: { x: 1010, y: 520 },
-            then: [{ count: { css: "[data-shape=shape-1]" }, is: 1 }],
-        },
-
-        // edit its points
-        { press: "Enter", then: [{ count: { css: "[data-handle^='node:']" }, is: 3 }] },
-        { pointerMove: { css: "[data-handle='node:1:place']" } },
-        { pointerDown: {} },
-        { pointerMove: PLANE, position: { x: 1180, y: 480 } },
-        { pointerUp: {} },
-        {
-            click: PLANE,
-            position: { x: 1095, y: 500 },
-            then: [{ count: { css: "[data-handle$=':place']" }, is: 4 }],
-        },
-        { press: "Delete", then: [{ count: { css: "[data-handle$=':place']" }, is: 3 }] },
-        { press: "Escape", then: [{ count: { css: "[data-handle^='node:']" }, is: 0 }] },
     ],
 });
 
@@ -738,62 +627,5 @@ export const canvasGrowOn = defineScenario({
         { press: "ControlOrMeta+Alt+c" },
         { click: { text: "Draft the changes" } },
         { press: "ControlOrMeta+Alt+v" },
-    ],
-});
-
-/** Write the plan as an SVG document on request, shown as an image. */
-function Picture(): JSX.Element {
-    // write the plan from the canvas around it
-    const canvas = useCanvas();
-    const [source, setSource] = createSignal<string | undefined>(undefined);
-    const write = (event: MouseEvent & { readonly currentTarget: HTMLElement }): void => {
-        const view = present(
-            event.currentTarget.closest<HTMLElement>("[data-slot=canvas]"),
-            "the canvas",
-        );
-        const svg = new CanvasSvg(canvas, view).write(canvas.exportable());
-        setSource(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
-    };
-
-    return (
-        <Show
-            when={source()}
-            fallback={
-                <button
-                    type="button"
-                    style={{ position: "absolute", top: "20px", left: "80px" }}
-                    onClick={write}
-                >
-                    Write SVG
-                </button>
-            }
-        >
-            {(address) => (
-                <img
-                    alt="Plan"
-                    src={address()}
-                    style={{ position: "absolute", top: "80px", left: "0", width: "55%" }}
-                />
-            )}
-        </Show>
-    );
-}
-
-/** Write the plan as an SVG image, which looks as the canvas does. */
-export const canvasSvg = defineScenario({
-    of: Canvas,
-    interaction: viewInteraction,
-    name: "svg",
-    layout: "fullscreen",
-    render: () => (
-        <Plan>
-            <Picture />
-        </Plan>
-    ),
-    when: [
-        {
-            click: { role: "button", name: "Write SVG" },
-            then: [{ count: { role: "img", name: "Plan" }, is: 1 }],
-        },
     ],
 });
