@@ -2,7 +2,19 @@ import { argument, t } from "@destack/locale";
 import { defineAction, definePlaceKey, field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { DIRECTIONS } from "../action/action.ts";
-import { type CanvasOutline, CanvasPoint, type CanvasTool } from "./state.ts";
+import type { CanvasOutline, CanvasTool } from "./state.ts";
+
+/** A point in canvas or screen pixels. */
+export const CanvasPoint = schema
+    .object({
+        /** The distance from the left. */
+        x: schema.number(),
+        /** The distance from the top. */
+        y: schema.number(),
+    })
+    .readonly();
+/** A point in canvas or screen pixels. */
+export type CanvasPoint = schema.Infer<typeof CanvasPoint>;
 
 /** The titles and icons of the tools a press on a canvas works with. */
 export const TOOLS = {

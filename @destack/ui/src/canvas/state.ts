@@ -26,6 +26,7 @@ import {
     tidyShapes,
     alignShapes,
     arrangeShapes,
+    CanvasPoint,
     distributeShapes,
     editShape,
     flipShapes,
@@ -190,17 +191,7 @@ const FIRST_STYLE: CanvasStyle = {
     opacity: 1,
 };
 
-/** A point in canvas or screen pixels. */
-export const CanvasPoint = schema
-    .object({
-        /** The distance from the left. */
-        x: schema.number(),
-        /** The distance from the top. */
-        y: schema.number(),
-    })
-    .readonly();
-/** A point in canvas or screen pixels. */
-export type CanvasPoint = schema.Infer<typeof CanvasPoint>;
+export { CanvasPoint };
 
 /** A box in canvas or screen pixels. */
 export interface CanvasBox extends CanvasPoint {
