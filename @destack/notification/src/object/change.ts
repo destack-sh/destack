@@ -6,6 +6,7 @@ export const change = defineNotification({
     name: "change",
     title: t.context("title")`Changes`,
     description: t`Changes to things you follow.`,
+    icon: "pencil",
     interruption: "passive",
     content: { title: t`${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# change", other: "# changes" })}`,

@@ -36,6 +36,7 @@ export const assigned = defineNotification({
     name: "assigned",
     title: t`Assignments`,
     description: t`Someone assigns you a task.`,
+    icon: "user-plus",
     interruption: "active",
     content: { title: t`Assigned to you: ${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# assignment", other: "# assignments" })}`,
@@ -65,6 +66,8 @@ export interface NotificationDefinition<
     readonly title: Message;
     /** The description settings show, such as "Someone mentions you". */
     readonly description: Message;
+    /** The icon of what happened, such as an at sign for a mention. */
+    readonly icon: IconName;
     /** How the notification alerts. */
     readonly interruption: InterruptionLevel;
     /** The content every channel shows. */
@@ -155,6 +158,8 @@ export interface NotificationStateDefinition<
         readonly object: Rows;
         /** The field referring to the object, the parent by default. */
         readonly by?: keyof InstanceOf<Rows> & string;
+        /** The field with an emoji to show in place of the icon, the icon when absent. */
+        readonly emoji?: keyof InstanceOf<Rows> & string;
         /** The rows that count, every row when absent. */
         readonly where?: TableCondition<Rows["table"]>;
     };
@@ -183,6 +188,7 @@ export const draftOverdue = defineNotification(
         name: "draftOverdue",
         title: t`Overdue drafts`,
         description: t`A draft of yours is overdue.`,
+        icon: "clock",
         interruption: "active",
         content: { title: write`A draft of yours is overdue` },
         summary: write`${plural(argument("count"), { one: "# overdue draft", other: "# overdue drafts" })}`,
@@ -249,6 +255,7 @@ export const review = defineNotification({
     name: "review",
     title: t`Review requests`,
     description: t`A document waits for your review.`,
+    icon: "eye",
     interruption: "timeSensitive",
     content: { title: t`Review requested: ${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# review", other: "# reviews" })}`,

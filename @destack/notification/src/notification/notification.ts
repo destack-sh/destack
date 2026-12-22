@@ -1,4 +1,5 @@
 import { principal } from "@destack/access";
+import { IconName } from "@destack/icon/name";
 import { type Localization, Message } from "@destack/locale";
 import { Condition, type JsonCondition, Now, type TableCondition } from "@destack/db";
 import {
@@ -50,6 +51,8 @@ export const NotificationMetadata = schema.object({
     title: Message,
     /** What it tells. */
     description: Message,
+    /** The icon of what happened, absent in releases before notifications had one. */
+    icon: IconName.exactOptional(),
     /** How strongly it interrupts. */
     interruption: schema.enum(INTERRUPTION_LEVELS),
 });
@@ -142,6 +145,8 @@ export interface NotificationStateDefinition<
         readonly object: Rows;
         /** The field referring to the object, the parent by default. */
         readonly by?: keyof InstanceOf<Rows> & string;
+        /** The field with an emoji to show in place of the icon, the icon when absent. */
+        readonly emoji?: keyof InstanceOf<Rows> & string;
         /** The rows that count, every row when absent. */
         readonly where?: TableCondition<Rows["table"]>;
     };
@@ -174,6 +179,8 @@ export const NotificationState = Object.assign(
                 object: ObjectTypeReference,
                 /** The field referring to the object. */
                 by: schema.string().min(1),
+                /** The field with an emoji to show in place of the icon. */
+                emoji: schema.string().min(1).exactOptional(),
                 /** The rows that count. */
                 where: Condition.schema.exactOptional(),
             })
@@ -236,6 +243,7 @@ export const NotificationState = Object.assign(
                           rows: {
                               object: rows.object.typeReference,
                               by: rows.by ?? "parent",
+                              ...(rows.emoji === undefined ? {} : { emoji: rows.emoji }),
                               ...(rows.where === undefined
                                   ? {}
                                   : { where: Condition.json(rows.where) }),
@@ -393,6 +401,8 @@ export interface NotificationDefinition<
     readonly title: Message;
     /** The description settings show, such as "Someone mentions you". */
     readonly description: Message;
+    /** The icon of what happened, such as an at sign for a mention. */
+    readonly icon: IconName;
     /** How the notification alerts. */
     readonly interruption: InterruptionLevel;
     /** The content every channel shows. */
@@ -537,7 +547,7 @@ export class NotificationType {
     /** Render a notice's fields in its recipient's locale, counting its occurrences. */
     render(input: NotifyInput, occurrence: Occurrence, count: number) {
         // fill the headline and the summary
-        const { content, summary, actions, interruption } = this.description;
+        const { content, summary, actions, icon, interruption } = this.description;
         const { change, body, locale } = occurrence;
         const linked = Mention.link(input.parent, TITLE_LINE.plain(change.title));
         const headline = locale.render(content.title, {
@@ -550,11 +560,9 @@ export class NotificationType {
         const lines = [...(isTitled ? [] : [TITLE_LINE.plain(change.title)]), body];
 
         return {
-            title: locale.render(content.title, {
-                title: change.title,
-                actor: input.actor(locale),
-            }),
-            body,
+            title: headline,
+            body: lines.filter((line) => line !== "").join("\n"),
+            icon: input.emoji === undefined ? { icon: icon ?? "bell" } : { emoji: input.emoji },
             summary: locale.render(summary, { count }),
             actions: actions.map(({ name, title, isDestructive, text }) => ({
                 name,
@@ -1012,6 +1020,8 @@ export interface NotifyInput {
     readonly revisionId?: string;
     /** How many people a state is of, absent for a revision. */
     readonly count?: number;
+    /** The emoji it shows in place of the notification's icon. */
+    readonly emoji?: string;
     /** The thread it collapses in. */
     readonly thread: string;
     /** Render the body in a recipient's locale. */

@@ -2,7 +2,7 @@ import { intersection, none, relation, through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { Expression, type SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, expiring, field, nested, presentable } from "@destack/object";
+import { defineObject, expiring, field, nested, presentable, Glyph } from "@destack/object";
 import { DeclarationName, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { NotificationAction } from "../notification/content.ts";
@@ -100,6 +100,8 @@ export const notice = defineObject(
             title: field.string().labeled(t.context("label")`title`),
             /** The text below the headline, in its recipient's locale. */
             body: field.string().labeled(t.context("label")`text`),
+            /** What happened, as an icon or an emoji. */
+            icon: field.json(Glyph).hidden(),
             /** The line a summary shows for it, such as "3 mentions", in its recipient's locale. */
             summary: field.string().hidden(),
             /** The actions offered beside it, the first the default. */
@@ -107,8 +109,11 @@ export const notice = defineObject(
             /** How strongly it interrupts. */
             interruption: field.enum(INTERRUPTION_LEVELS).labeled(t.context("label")`interruption`),
         },
-        // take the package of the object for notices of the first edition
-        convert: { 2: { appId: Expression.column("parent_package_id") } },
+        // take the package of the object for the first edition, and a bell for the second
+        convert: {
+            2: { appId: Expression.column("parent_package_id") },
+            3: { icon: Expression.json({ icon: "bell" }) },
+        },
         constraints: {
             revisionId: { kind: "index", on: ["scope", "parent", "revisionId"] },
             thread: { kind: "index", on: ["scope", "recipient", "thread", "packageId", "name"] },

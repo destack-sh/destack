@@ -108,6 +108,9 @@ export async function tell(
         const named =
             last?.by === undefined ? "" : Mention.link(last.by, await readTitle(call, last.by));
         const others = first.size - 1;
+        const marked = state.rows?.emoji;
+        const emoji =
+            marked === undefined ? undefined : schema.string().parse(last?.fields[marked]);
         await server.notify(
             call,
             declared,
@@ -118,6 +121,7 @@ export async function tell(
                 reason,
                 change: (locale) => ({ title: title(locale), text: passage }),
                 count: Math.max(1, first.size),
+                ...(emoji === undefined ? {} : { emoji }),
                 thread: id,
                 body: () => passage,
                 actor: (locale) =>

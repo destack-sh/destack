@@ -20,9 +20,8 @@ export function defineNotification<Object extends ObjectType, Rows extends Objec
     const owner = ModuleMetadata.require(module, "defineNotification").package;
 
     // validate the metadata
-    const { actions = [], on, while: state, collapse, ...declared } = definition;
-    const { name, title, description, interruption } = declared;
-    NotificationMetadata.parse({ name, title, description, interruption });
+    const { actions = [], on, while: state, collapse, content, summary, ...metadata } = definition;
+    const { name } = NotificationMetadata.parse(metadata);
     const followed =
         owner.id === subscription.package.id ? [owner.id, objectPackage.id] : [owner.id];
 
@@ -67,7 +66,9 @@ export function defineNotification<Object extends ObjectType, Rows extends Objec
     });
 
     return new NotificationType({
-        ...declared,
+        ...metadata,
+        content,
+        summary,
         package: owner,
         actions: described,
         ...(collapse === undefined ? {} : { collapse }),

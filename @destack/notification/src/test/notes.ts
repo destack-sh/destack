@@ -303,6 +303,7 @@ export const review = defineNotification(
         name: "review",
         title: t`Review requests`,
         description: t`A document waits for your approval.`,
+        icon: "eye",
         interruption: "timeSensitive",
         content: { title: write`Approval requested: ${argument("title")}` },
         summary: write`${plural(argument("count"), { one: "# approval requested", other: "# approvals requested" })}`,
@@ -325,6 +326,7 @@ export const edit = defineNotification(
         name: "edit",
         title: t`Edits`,
         description: t`A document you follow changed.`,
+        icon: "pencil",
         interruption: "active",
         content: { title: changed },
         summary: changes,
@@ -343,6 +345,7 @@ export const status = defineNotification(
         name: "status",
         title: t`Publishing status`,
         description: t`Where publishing your document stands.`,
+        icon: "circle-dot",
         interruption: "passive",
         content: { title: write`Publishing ${argument("title")}` },
         summary: write`${plural(argument("count"), { one: "# publishing update", other: "# publishing updates" })}`,
@@ -361,6 +364,7 @@ export const release = defineNotification(
         name: "release",
         title: t`Releases`,
         description: t`A document you read is published.`,
+        icon: "megaphone",
         interruption: "active",
         content: { title: write`Published: ${argument("title")}` },
         summary: write`${plural(argument("count"), { one: "# release", other: "# releases" })}`,
@@ -379,6 +383,7 @@ export const draftAssigned = defineNotification(
         name: "draftAssigned",
         title: t`Assignments`,
         description: t`Someone assigns you a draft.`,
+        icon: "user-plus",
         interruption: "active",
         content: { title: write`Assigned to you: ${argument("title")}` },
         summary: write`${plural(argument("count"), { one: "# assignment", other: "# assignments" })}`,
@@ -397,6 +402,7 @@ export const draftDone = defineNotification(
         name: "draftDone",
         title: t`Done drafts`,
         description: t`A draft you take part in is done.`,
+        icon: "circle-check",
         interruption: "passive",
         content: { title: write`Done: ${argument("title")}` },
         summary: write`${plural(argument("count"), { one: "# done draft", other: "# done drafts" })}`,
@@ -415,6 +421,7 @@ export const draftCreated = defineNotification(
         name: "draftCreated",
         title: t`New drafts`,
         description: t`Someone creates a draft in a folder you follow.`,
+        icon: "plus",
         interruption: "passive",
         content: { title: write`New draft: ${argument("title")}` },
         summary: write`${plural(argument("count"), { one: "# new draft", other: "# new drafts" })}`,
@@ -433,6 +440,7 @@ export const draftDue = defineNotification(
         name: "draftDue",
         title: t`Due drafts`,
         description: t`A draft of yours is due within a day.`,
+        icon: "clock",
         interruption: "active",
         content: { title: write`${argument("title")} is due soon` },
         summary: write`${plural(argument("count"), { one: "# due draft", other: "# due drafts" })}`,
@@ -451,6 +459,7 @@ export const draftOverdue = defineNotification(
         name: "draftOverdue",
         title: t`Overdue drafts`,
         description: t`A draft of yours is overdue.`,
+        icon: "clock",
         interruption: "active",
         content: { title: write`A draft of yours is overdue` },
         summary: write`${plural(argument("count"), { one: "# overdue draft", other: "# overdue drafts" })}`,
@@ -463,12 +472,32 @@ export const draftOverdue = defineNotification(
     { package: NOTES },
 );
 
+/** Tells a draft's assignee once the day to send it is over where they are. */
+export const draftUnsent = defineNotification(
+    {
+        name: "draftUnsent",
+        title: t`Unsent drafts`,
+        description: t`The day to send a draft of yours is over.`,
+        icon: "clock",
+        interruption: "active",
+        content: { title: write`${argument("title")} was not sent` },
+        summary: write`${plural(argument("count"), { one: "# unsent draft", other: "# unsent drafts" })}`,
+        while: {
+            object: draft,
+            where: { status: "open", sendOn: { lt: now.date() } },
+            audience: { kind: "field", field: "assignee", reason: "assigned" },
+        },
+    },
+    { package: NOTES },
+);
+
 /** Tells a folder's owner of the open drafts others left in it. */
 export const folderOpen = defineNotification(
     {
         name: "folderOpen",
         title: t`Open drafts`,
         description: t`Drafts of others are open in a folder of yours.`,
+        icon: "inbox",
         interruption: "passive",
         content: { title: write`${argument("actor")} left drafts in ${argument("title")}` },
         summary: write`${plural(argument("count"), { one: "# open draft", other: "# open drafts" })}`,

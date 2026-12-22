@@ -6,6 +6,7 @@ export const share = defineNotification({
     name: "share",
     title: t.context("title")`Shares`,
     description: t`Someone shares something with you.`,
+    icon: "user-plus",
     interruption: "active",
     content: { title: t`${argument("actor")} shared ${argument("title")} with you` },
     summary: t`${plural(argument("count"), { one: "# share", other: "# shares" })}`,
