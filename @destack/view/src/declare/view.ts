@@ -256,6 +256,8 @@ export type RouteDefinition<Path extends string, Declared extends RouteParameter
     readonly priority?: ViewRoutePriority;
     /** Who reads the search, the view by default. */
     readonly search?: ViewRouteSearch;
+    /** The scope its objects are looked up in, by default the one their types live in. */
+    readonly scope?: string;
     /** Load the module whose default export shows the route's parameters. */
     readonly component: RouteComponent<NoInfer<Declared>>;
 } & ([PathParameters<Path>] extends [never]
@@ -300,6 +302,8 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
     readonly priority: ViewRoutePriority;
     /** The object type the route lists, null for a route listing none. */
     readonly collection: ObjectType | null;
+    /** The scope its objects are looked up in, undefined for the one their types live in. */
+    readonly scope: string | undefined;
     /** The declared title, null for a route its object or its listed type titles. */
     readonly #title: Message | null;
     /** The component, loaded as it first draws. */
@@ -314,6 +318,7 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
         collection: ObjectType | null,
         title: Message | null,
         component: RouteComponent<Declared>,
+        scope?: string,
     ) {
         // copy the definition
         this.path = path;
@@ -321,6 +326,7 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
         this.parameters = parameters;
         this.priority = priority;
         this.collection = collection;
+        this.scope = scope;
         this.#title = title;
         this.component = lazyModule<never>(component);
     }
@@ -524,6 +530,7 @@ export function defineRoute<
         collection,
         title,
         definition.component,
+        definition.scope,
     );
 }
 
