@@ -279,6 +279,15 @@
             "rules": { "destack/no-overload-cast": "off" }
         },
         {
+            "files": ["@destack/test/src/runner/bun.ts"],
+            "rules": {
+                "typescript/consistent-type-assertions": "off",
+                "typescript/no-unsafe-type-assertion": "off",
+                "typescript/no-unsafe-return": "off",
+                "typescript/no-unnecessary-type-assertion": "off"
+            }
+        },
+        {
             "files": ["@destack/theme/src/state/state.ts"],
             "rules": { "destack/style-focus": "off" }
         },
@@ -695,6 +704,8 @@
                 "@destack/test/src/bench/main.ts",
                 "@destack/test/src/host/host.ts",
                 "@destack/test/src/plan/vitest.ts",
+                "@destack/test/src/runner/bun.ts",
+                "@destack/test/src/runner/preload.ts",
                 "@destack/test/src/setup/abort.ts",
                 "@destack/theme/src/token/generate.ts",
                 "@destack/ui/src/chart/generate.ts",
@@ -704,6 +715,7 @@
                 "@destack/view/src/build/prerender/program.ts",
                 "@destack/view/src/test/browser.ts",
                 "@destack/view/src/test/inject.ts",
+                "@destack/view/src/test/preload.ts",
                 "@platform/brand/generate.ts",
                 "@platform/distribution/src/key/tests/bitwarden.ts",
                 "@platform/pricing/scripts/refresh.ts",
