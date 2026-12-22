@@ -391,6 +391,8 @@ export interface MutateOptions {
     readonly observed?: Bookmark;
     /** Take the names of the tables the calls wrote, once committed here for the first time. */
     readonly written?: (tables: readonly string[]) => void;
+    /** Take the position of the submitted call that failed, before the mutation throws. */
+    readonly failed?: (position: number) => void;
     /** The watermarks the calls follow. */
     readonly after?: readonly Watermark[];
     /** The signal stopping the mutation's waits, such as a controller pass's. */
@@ -3618,7 +3620,7 @@ export class ObjectStore {
     async #executeDurable(
         planned: MutationRun,
         progress: MutationProgress,
-        { signal, written }: Pick<MutateOptions, "signal" | "written">,
+        { signal, written, failed }: Pick<MutateOptions, "signal" | "written" | "failed">,
     ): Promise<unknown[]> {
         // reject a key expired or in the future
         RequestId.expiry(planned.request.requestId, this.clock.now());
@@ -3715,6 +3717,10 @@ export class ObjectStore {
             // record the failed call for audit and retries
             if (failedIndex !== undefined) {
                 await this.#recordFailure(planned, failedIndex, failure);
+
+                // count the submitted calls before it, as an expansion runs before its own call
+                const before = planned.calls.slice(0, failedIndex);
+                failed?.(before.filter((call) => call.as === undefined).length);
             }
             throw failure;
         }
