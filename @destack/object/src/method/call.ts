@@ -1548,6 +1548,10 @@ export class MethodCall<
         const { authorization } = this;
         const authorizer = authorization.authorizer;
         if (declared.object === "any") {
+            // require the parent's type, which an installation may still start
+            this.requireType(parent);
+
+            // require a host of the object
             const hosts = authorizer.schema.relation(this.object.policy, "parent").subjects;
             if (
                 !hosts.some(

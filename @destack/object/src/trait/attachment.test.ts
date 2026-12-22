@@ -331,6 +331,26 @@ test("attach and count remarks", async () => {
     ).toEqual(["NOT_FOUND", "OBJECT_NOT_FOUND", `article '${draft.id}' not found`]);
     as(users.alice);
 
+    // refuse a host whose installation starts as unavailable
+    const starting = schema
+        .identifier("installation")
+        .parse("installation-01996ab0-0000-7000-8000-00000000a008");
+    const sketch = { type: "sketch", id: "sketch-01996ab0-0000-7000-8000-00000000a009" };
+    store.setPending(new Map([[starting, article.package.id]]));
+    expect(
+        await refusal(
+            call(remark, "create", {
+                parent: { ...host(article, draft.id).parent, ...sketch },
+                text: "Wait",
+            }),
+        ),
+    ).toEqual([
+        "SERVICE_UNAVAILABLE",
+        "SERVER_UNAVAILABLE",
+        `server '${article.package.id}' is unavailable: the store does not serve its sketch until '${starting}' start`,
+    ]);
+    store.setPending(new Map());
+
     // include each article's remarks, and only those, sharing identifiers with no photo
     const pages = store.source.relay(
         {
