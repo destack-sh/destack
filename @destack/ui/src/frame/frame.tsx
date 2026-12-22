@@ -17,6 +17,7 @@ import {
     useActions,
     useContext,
     useEnvironment,
+    useFavoriteToggle,
     useLink,
     useRouteObjects,
     useLocale,
@@ -44,7 +45,13 @@ import { type PanelRegion, type ViewPanel, ViewPath } from "@destack/package/man
 import { present } from "@destack/schema";
 import { usePalette } from "@destack/view/palette";
 import { shell } from "@destack/view/setting";
-import { ActionDialog, ActionMenu, ShortcutDialog, ShortcutHint } from "../action/index.ts";
+import {
+    ActionDialog,
+    ActionMenu,
+    openTab,
+    ShortcutDialog,
+    ShortcutHint,
+} from "../action/index.ts";
 import { Button } from "../button/index.ts";
 import { tabbablesIn } from "../focus/index.ts";
 import { Header, type HeaderElementProperties } from "../header/index.ts";
@@ -156,6 +163,20 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
         enter: (reference) => link.enter(reference),
         show: (location, placement) => link.show(location, placement),
     };
+
+    // open the object a person is on in a tab, and star it, on a page and in its panels alike
+    const actions = useActions();
+    onCleanup(
+        actions.handle(openTab, {
+            isEnabled: (element) => {
+                const object = actions.object(element);
+
+                return object !== undefined && navigation.link(object) !== undefined;
+            },
+            run: ({ values: { object } }) => navigation.open(object, "tab"),
+        }),
+    );
+    useFavoriteToggle(untrack(() => properties.view));
 
     return (
         <ViewStateRoot>

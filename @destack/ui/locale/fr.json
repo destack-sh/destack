@@ -503,6 +503,12 @@
             "locations": ["src/object-header/edited.tsx"],
             "translation": "Modifié {$when}"
         },
+        "186tn4280cevt": {
+            "source": "Open in new tab",
+            "context": "action",
+            "locations": ["src/action/action.ts"],
+            "translation": "Ouvrir dans un nouvel onglet"
+        },
         "187ey1zqsvan5": {
             "source": "Go to slide {$p0}",
             "locations": ["src/carousel/carousel.tsx"],

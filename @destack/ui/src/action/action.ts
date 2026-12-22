@@ -1,5 +1,11 @@
 import { argument, t } from "@destack/locale";
-import { defineAction, definePlaceKey, field, METHOD_KEYBINDINGS } from "@destack/object";
+import {
+    currentObject,
+    defineAction,
+    definePlaceKey,
+    field,
+    METHOD_KEYBINDINGS,
+} from "@destack/object";
 import { schema } from "@destack/schema";
 
 /** The items a person is on in a list: the selection the one they are at is in, else that one. */
@@ -40,6 +46,15 @@ export const openItem = defineAction({
     category: t.context("title")`Edit`,
     keybinding: "enter",
     input: { items },
+});
+
+/** Open the object the person is on in a tab of its own. */
+export const openTab = defineAction({
+    name: "object.openTab",
+    title: t.context("action")`Open in new tab`,
+    icon: "square-arrow-up-right",
+    category: t.context("title")`Navigation`,
+    input: { object: currentObject },
 });
 
 /** Close the item, returning to where it was opened. */
