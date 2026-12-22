@@ -1,7 +1,6 @@
 import type { Environment, HostCapability } from "@destack/environment";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { developDistribution } from "@platform/distribution";
 import { LocalUniverse, SUPERVISOR_PID_FILE } from "./local.ts";
 
 /** The path to the universe package's CLI entrypoint, spawned by the local supervisor. */
@@ -30,7 +29,7 @@ export async function universeLocal(
     }
 
     // supervise a Bun worker process so `local publish` and `local restart` reload fresh engine code
-    let isFirstRestored = arguments_.includes("--restored");
+    let isNextRestored = arguments_.includes("--restored");
     const flags = arguments_.filter((argument) => argument !== "--restored");
     const local = await LocalUniverse.of(flags, environment);
     const pidPath = join(local.directory, SUPERVISOR_PID_FILE);
@@ -55,8 +54,8 @@ export async function universeLocal(
         while (!stopping.aborted) {
             // spawn a fresh Bun child importing the latest workspace engine source
             isRestarting = false;
-            const workerFlags = isFirstRestored ? ["--restored", ...flags] : flags;
-            isFirstRestored = false;
+            const workerFlags = isNextRestored ? ["--restored", ...flags] : flags;
+            isNextRestored = false;
             const child = environment.process.spawn(
                 [
                     environment.process.executable,
@@ -76,6 +75,11 @@ export async function universeLocal(
             }
             if (!isRestarting && code !== 0) {
                 throw new Error(`local universe worker exited with code '${String(code)}'`);
+            }
+
+            // skip re-publishing when the previous worker exited cleanly after setup or publish
+            if (!isRestarting && code === 0) {
+                isNextRestored = true;
             }
         }
     } finally {
@@ -114,6 +118,7 @@ export async function desktopLocal(
     if ((await served.next()).done === true) {
         return;
     }
+    const { developDistribution } = await import("@platform/distribution");
     const desktop = developDistribution(environment, local.variables).finally(() =>
         exited.abort("desktop exited"),
     );

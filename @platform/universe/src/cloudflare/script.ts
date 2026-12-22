@@ -475,6 +475,8 @@ export class WorkerScript {
         await using bundle = await rolldown({
             input: this.entry,
             platform: "browser",
+            // prefer ESM module entries (e.g. @opentelemetry/semantic-conventions) for tree-shaking
+            resolve: { conditionNames: ["workerd", "worker", "browser", "module"] },
             // define the production mode as wrangler's bundler does
             transform: { define: { "process.env.NODE_ENV": JSON.stringify("production") } },
             // leave the runtime's modules as imports

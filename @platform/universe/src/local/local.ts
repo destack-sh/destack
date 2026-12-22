@@ -5,9 +5,6 @@ import { Invitation } from "@destack/access";
 import { Directory, IssuerCredential, MachineKey, Session } from "@destack/account/client";
 import { LocalBucket } from "@destack/bucket/bun";
 import { S3Server } from "@destack/bucket/s3";
-import { configurePackage } from "@destack/check";
-import { CommandLine } from "@destack/cli/command";
-import { Toolchain } from "@destack/package/toolchain";
 import { PostgresPool } from "@destack/db/postgres";
 import { DESKTOP_OBJECTS } from "@destack/desktop/object";
 import {
@@ -49,14 +46,7 @@ import { Digest, type Identifier, present, schema, Version } from "@destack/sche
 import type { UniverseDefinition } from "@destack/universe";
 import { BunUniverse } from "@destack/universe/bun";
 import { Profile, Release } from "@destack/update/release";
-import {
-    CHECKOUT,
-    PlatformBuild,
-    type PlatformBuildOptions,
-    printStatus,
-    readCommit,
-    releaseVersion,
-} from "@platform/distribution";
+import type { PlatformBuild, PlatformBuildOptions } from "@platform/distribution";
 import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";
 import { type Supply, WorkerScript, type WranglerConfiguration } from "../cloudflare/script.ts";
 import { Custody } from "../deployment/custody.ts";
@@ -73,6 +63,9 @@ import { LocalTransport } from "@destack/mail/local";
 import { LocalPublisher } from "./publisher.ts";
 import { LocalProcess } from "./process.ts";
 import { LocalPorts, LOCAL_DOMAIN } from "./ports.ts";
+
+/** The root of this repository checkout. */
+const CHECKOUT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
 /** The local PostgreSQL server, the test server of `just postgres up`. */
 export const SERVER = "postgres://postgres@127.0.0.1:55432";
@@ -430,6 +423,7 @@ export class LocalUniverse {
 
             return own;
         };
+        const { CommandLine } = await import("@destack/cli/command");
         const code = await CommandLine.run(
             command,
             open,
@@ -447,7 +441,7 @@ export class LocalUniverse {
 
     /** Print a status line under the name of the process it concerns. */
     print(name: string, line: string): void {
-        printStatus(name, line, this.environment);
+        this.environment.process.stdout.writeSync(`${name.padEnd(15)}| ${line}\n`);
     }
 
     /** Serve the universe until a signal, exiting on distribution changes when supervised. */
@@ -489,6 +483,7 @@ export class LocalUniverse {
             !(await environment.files.exists(index)) ||
             !(await environment.files.exists(this.home.directory))
         ) {
+            const { PlatformBuild } = await import("@platform/distribution");
             const version = Version.first(environment.clock.now());
             const build = await this.#phase("build distribution", () =>
                 PlatformBuild.build(CHECKOUT, environment, this.#buildOptions(version)),
@@ -549,6 +544,11 @@ export class LocalUniverse {
                         if ((await this.manifest()) === shipped) {
                             await this.#phase("apps publish", () => this.#publishApps());
                         }
+
+                        // hand off to a clean supervised worker without the build toolchain in memory
+                        if (isSupervised) {
+                            break;
+                        }
                     }
 
                     // record the start while it serves, as publish and restart wait on it
@@ -574,6 +574,11 @@ export class LocalUniverse {
             // snapshot the seeded state once before serving
             if (isFresh && !signal.aborted) {
                 await this.#phase("snapshot", () => this.#saveSnapshot());
+
+                // hand off to a clean supervised worker without the build toolchain in memory
+                if (isSupervised) {
+                    break;
+                }
             }
         }
         this.scope.log.info("platform.universe.signaled", {
@@ -862,8 +867,9 @@ export class LocalUniverse {
     }
 
     /** Build for release in a release universe, else in development for its machines. */
-    #options(version: string): PlatformBuildOptions {
+    async #options(version: string): Promise<PlatformBuildOptions> {
         // build a release universe for release
+        const { releaseVersion } = await import("@platform/distribution");
         if (Version.isRelease(releaseVersion(this.environment))) {
             return { version, mode: "release" };
         }
@@ -911,6 +917,7 @@ export class LocalUniverse {
         );
 
         // reuse the initial build on a fresh universe, else build the next version
+        const { PlatformBuild, readCommit } = await import("@platform/distribution");
         await using owned = new AsyncDisposableStack();
         let build: PlatformBuild;
         if (initial !== undefined) {
@@ -1126,6 +1133,9 @@ export class LocalUniverse {
         if (result.output.trim() !== "") {
             return undefined;
         }
+
+        // read the checkout's commit hash
+        const { readCommit } = await import("@platform/distribution");
 
         return await readCommit(CHECKOUT, this.environment);
     }
@@ -1445,8 +1455,10 @@ export class LocalUniverse {
                 ...distribution,
                 trees: Computer.ownedTrees(located),
                 keychain,
-                toolchain: async () => Toolchain.workspace(),
-                configure: configurePackage,
+                toolchain: async () =>
+                    (await import("@destack/package/toolchain")).Toolchain.workspace(),
+                configure: async (...args) =>
+                    (await import("@destack/check")).configurePackage(...args),
                 machineId: id,
                 enrollment,
                 process: {
@@ -1472,10 +1484,11 @@ export class LocalUniverse {
     ): Promise<AsyncDisposableStack> {
         // build the checkout at the distribution's version
         const { deployment, environment } = this;
+        const { PlatformBuild } = await import("@platform/distribution");
         await using build = await PlatformBuild.build(
             CHECKOUT,
             environment,
-            this.#options(await this.#version()),
+            await this.#options(await this.#version()),
         );
 
         // serve the universe's files from a local bucket over S3
