@@ -25,6 +25,7 @@ import { template } from "../template/template.ts";
 import { RelationGraph } from "../query/query.ts";
 import { ObjectType } from "../object/object.ts";
 import { presentableTrait } from "../trait/presentable.ts";
+import { tracked } from "../trait/tracked.ts";
 
 /** A package's error family. */
 export type PackageErrors = Pick<
@@ -232,23 +233,38 @@ function handleOf<const Options extends PackageOptions, Identity extends object>
         );
     }
 
-    // refuse history contents naming no inverse of a single reference among the package's objects
-    const graph = new RelationGraph(
-        Object.values(objects).filter((each) => each instanceof ObjectType),
+    // collect the package's object types with their extensions without assembling unused definitions
+    const extended: ObjectType[] = Object.values(objects).filter(
+        (each): each is ObjectType => each instanceof ObjectType,
     );
-    for (const object of graph.objects) {
-        const related = new Set(graph.contents(object).map((content) => content.relation));
-        const missing = object.definition.tracked?.contents?.find((name) => !related.has(name));
-        if (missing !== undefined) {
-            throw PackageError.of(
-                "DEFINITION_INVALID",
-                `history content '${missing}' of object '${object.name}' is invalid: names no inverse of a single reference`,
-            );
+    for (const type of extended) {
+        for (const extension of type.extensions) {
+            if (!extended.some((each) => each.same(extension))) {
+                extended.push(extension);
+            }
+        }
+    }
+
+    // refuse history contents naming no inverse of a single reference among the package's objects
+    const hasTrackedContents = extended.some(
+        (object) => object.has(tracked) && (object.definition.tracked?.contents?.length ?? 0) > 0,
+    );
+    if (hasTrackedContents) {
+        const graph = new RelationGraph(extended);
+        for (const object of graph.objects) {
+            const related = new Set(graph.contents(object).map((content) => content.relation));
+            const missing = object.definition.tracked?.contents?.find((name) => !related.has(name));
+            if (missing !== undefined) {
+                throw PackageError.of(
+                    "DEFINITION_INVALID",
+                    `history content '${missing}' of object '${object.name}' is invalid: names no inverse of a single reference`,
+                );
+            }
         }
     }
 
     // refuse a shown field without a label on a presentable type
-    for (const object of graph.objects.filter((each) => each.has(presentableTrait))) {
+    for (const object of extended.filter((each) => each.has(presentableTrait))) {
         const [name] =
             Object.entries(object.fields).find(
                 ([, field]) => field.isShown && field.label === undefined,
