@@ -659,7 +659,9 @@ export class FlagSet {
             const texts = textInputs(type);
             const nodes = ({ name }: ActionInput) => type.fields[name]?.textSchema?.nodes.size ?? 0;
             const [widest] = texts.toSorted((one, other) => nodes(other) - nodes(one));
-            const find = present(widest, "a text of a type that splices").as("find");
+            const find = present(widest, "a text of a type that splices")
+                .as("find")
+                .labeled("Passage to replace");
 
             return FlagSet.of(type, [find, ...texts], "text");
         }
@@ -780,12 +782,16 @@ export class FlagSet {
         return input;
     }
 
-    /** Read a call's JSON input, with each word in it as its flag's text. */
+    /** Read a call's JSON input by the names people give fields, each word as its flag's text. */
     async read(input: JsonObject, context: FlagContext): Promise<JsonObject> {
-        let read = input;
+        // name each field as its flag does
+        const keyed = this.#keyed(input, context);
+        let read = keyed;
+
+        // read each flag's words
         for (const flag of this.flags) {
             // move each given value from where people read it to its input
-            const given = valueAt(input, flag.key);
+            const given = valueAt(keyed, flag.key);
             if (given !== undefined) {
                 const value = given === null ? null : await flag.read(given, context);
                 read = assign(omit(read, flag.key), flag.path, value);
@@ -793,6 +799,32 @@ export class FlagSet {
         }
 
         return read;
+    }
+
+    /** Move each value of a name people give a field to the field's key. */
+    #keyed(input: JsonObject, { localization }: FlagContext): JsonObject {
+        let keyed = input;
+        for (const name of Object.keys(input)) {
+            // leave a value under its key or a field's own name, and a name no flag has
+            const isKey =
+                Object.hasOwn(this.type.fields, name) ||
+                this.flags.some(({ key }) => key[0] === name);
+            const flag = isKey ? undefined : this.find(name, localization);
+
+            // refuse a field given under two names
+            if (flag !== undefined && valueAt(keyed, flag.key) !== undefined) {
+                throw ObjectError.of(
+                    "FLAG_INVALID",
+                    `'${name}' is invalid: '${flag.key.join(".")}' is given too`,
+                );
+            }
+            // move the value to the key
+            else if (flag !== undefined) {
+                keyed = assign(omit(keyed, [name]), flag.key, present(input[name], name));
+            }
+        }
+
+        return keyed;
     }
 
     /**

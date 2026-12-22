@@ -324,13 +324,17 @@ test("take text flags as Markdown", async () => {
     expect([
         await refusal(() => replace.require({})),
         replace.require({ body: [] }),
-        usages(splice).map(([name]) => name),
+        usages(splice).map(([name, description]) => [name, description?.split(":")[0]]),
         await refusal(() => splice.require({ find: "plan" })),
         splice.require({ summary: [] }),
     ]).toEqual([
         ["BAD_REQUEST", "FLAG_REQUIRED", "one of '--body', '--summary' is required"],
         undefined,
-        ["find", "body", "summary"],
+        [
+            ["find", "Passage to replace"],
+            ["body", "Body"],
+            ["summary", "Summary"],
+        ],
         ["BAD_REQUEST", "FLAG_REQUIRED", "one of '--body', '--summary' is required"],
         undefined,
     ]);
@@ -347,7 +351,11 @@ test("read the words of a JSON input", async () => {
             fields: {
                 title: field.string(),
                 rank: field.integer({ 0: { title: t`No rank` }, 1: { title: t`Urgent` } }),
-                at: field.time().optional(),
+                at: field
+                    .time()
+                    .optional()
+                    .labeled(t.context("label")`arrival`),
+                arrival: field.string().optional().hidden(),
                 guest: field.reference(principal.user).optional(),
                 note: field.text(),
             },
@@ -379,6 +387,19 @@ test("read the words of a JSON input", async () => {
         await flags.read(words, contextOf()),
         await flags.read({ ...values, at: null }, contextOf()),
     ]).toEqual([values, { ...values, at: null }]);
+
+    // read names as people write them, leaving an unknown one, and refuse a field given twice
+    expect([
+        await flags.read({ Arrival: "@today" }, contextOf()),
+        await flags.read({ arrival: "@today" }, contextOf()),
+        await flags.read({ Title: "Tea", RANK: "urgent", mood: "calm" }, contextOf()),
+        await refusal(() => flags.read({ rank: 1, Rank: 0 }, contextOf())),
+    ]).toEqual([
+        { at: day(10, 6) },
+        { arrival: "@today" },
+        { title: "Tea", rank: 1, mood: "calm" },
+        ["BAD_REQUEST", "FLAG_INVALID", "'Rank' is invalid: 'rank' is given too"],
+    ]);
 
     // write an update's text by itself, after its other fields
     expect([
