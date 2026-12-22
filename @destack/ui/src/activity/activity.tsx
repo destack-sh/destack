@@ -521,7 +521,7 @@ export function ActivityChange(properties: ActivityChangeProperties): JSX.Elemen
         const type = properties.object.valueType(line.field, properties.properties);
 
         // write a change of members, or of a list of them, as an edit
-        if (!ValueType.isScalar(ActionInput.item(type) ?? type)) {
+        if (ValueType.isStructure(ActionInput.item(type) ?? type)) {
             return undefined;
         }
 
