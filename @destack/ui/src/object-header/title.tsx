@@ -128,15 +128,19 @@ function TitleEditor(properties: {
     const appearance = useAppearance(object);
     const { clock } = useEnvironment();
 
-    // write the field through its action where the title is, and report a failed write
+    // write the field of its own object through its action, and report a failed write
     const actions = useActions();
     let element: HTMLElement | undefined;
     const write = (name: string, value: JsonValue): void => {
         const setter = object.setter(name);
+        const values = {
+            ...setter.on([object.reference(properties.row.scope, properties.row.id)]),
+            [name]: value,
+        };
         actions
-            .run(setter, element ?? null, { [name]: value })
+            .run(setter, element ?? null, values)
             .catch((error: unknown) =>
-                actions.fail(ActionRegistry.change(setter, { [name]: value }, null), error),
+                actions.fail(ActionRegistry.change(setter, values, null), error),
             );
     };
 
