@@ -13,7 +13,14 @@ import {
     type ViewRoutePriority,
     type ViewRouteSearch,
 } from "@destack/package/manifest";
-import { Action, ActionDescription, Keybinding, ObjectType } from "@destack/object";
+import {
+    type CamelCase,
+    Casing,
+    Action,
+    ActionDescription,
+    Keybinding,
+    ObjectType,
+} from "@destack/object";
 import {
     draft,
     type Package,
@@ -534,8 +541,8 @@ export function defineRoute<
     );
 }
 
-/** The parameters of a type's object route: the object, under the type's name. */
-type ObjectParameters<Type extends ObjectType> = Readonly<Record<Type["name"], Type>>;
+/** The parameters of a type's object route: the object, under the type's name in camel case. */
+type ObjectParameters<Type extends ObjectType> = Readonly<Record<CamelCase<Type["name"]>, Type>>;
 
 /** The components of a type's routes: the list of its objects, an object's page, or both. */
 export type RoutesDefinition<Type extends ObjectType> =
@@ -581,16 +588,17 @@ export function defineRoutes<
     const Definition extends RoutesDefinition<Type>,
 >(type: Type, definition: Definition): Routes<Type, Definition> {
     // list the type's objects at its plural
-    const path: `/${string}` = `/${type.plural}`;
+    const path: `/${string}` = `/${Casing.kebab(type.plural)}`;
     const list =
         definition.list === undefined
             ? {}
             : { list: defineRoute(path, { collection: type, component: definition.list }) };
 
     // show one object below the list, under the type's name
-    const below: `/${string}` = `${path}/:${type.name}`;
+    const name = Casing.camel(type.name);
+    const below: `/${string}` = `${path}/:${name}`;
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the record has the one key the type's name types
-    const parameters = { [type.name]: type } as ObjectParameters<Type>;
+    const parameters = { [name]: type } as ObjectParameters<Type>;
     const object =
         definition.object === undefined
             ? {}

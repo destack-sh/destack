@@ -1579,8 +1579,14 @@ test("offer the actions the caller may run", async () => {
             create: method.create({ permission: "read" }),
             update: method.update(),
             delete: method.delete({ permission: "read" }),
+            seal: method.mutation({
+                title: t`Seal`,
+                permission: "write",
+                isPredicted: false,
+                output: schema.object({}),
+            }),
         }),
-    );
+    ).implement({ methods: { seal: async () => await Promise.resolve({}) } });
     const [client] = await openBoards({ memo });
     const { id } = await client.memo.create({ title: "Plan" }).predicted;
 
@@ -1606,10 +1612,17 @@ test("offer the actions the caller may run", async () => {
         () => new Place().with(selected(memo), [memo.policy.reference(client.$scope, id)]),
         part,
     );
+
+    // handle an action named for the method the caller may not call, and one of its own
+    for (const name of ["memo.seal", "memo.print"]) {
+        const input = { memo: selected(memo) };
+        const action = defineAction({ name, title: t`Go`, icon: "circle", input });
+        onTestFinished(actions.handle(action, { run: () => undefined }));
+    }
     const listed = (await actions.at(part)).map(({ name }) => name);
 
-    // offer the delete alone: editing needs a permission the caller lacks
-    expect(listed).toEqual(["reload", "memo.delete"]);
+    // leave out editing and sealing, which need a permission the caller lacks
+    expect(listed).toEqual(["reload", "memo.print", "memo.delete"]);
 });
 
 test("ask for the fields the caller may write", async () => {
@@ -2041,10 +2054,9 @@ test("title a chosen object by its row", async () => {
     const [after] = actions.asked(follow, null);
     const localization = Localization.of("en", [], { timeZone: "UTC" });
     const chosen = await actions.choice(
-        follow,
         present(after, "the input 'after'"),
-        null,
         present(bread, "bread"),
+        [],
         localization,
     );
 
@@ -2054,6 +2066,45 @@ test("title a chosen object by its row", async () => {
         title: "Bread",
         isUntitled: false,
         card: { owner: PERSON, status: "open" },
+    });
+});
+
+test("title a value once while its place is given anew", async () => {
+    // show the state of a card
+    const { actions, cards } = await openPage();
+    const apples = present(cards[0], "apples");
+    const [edit, setEdit] = createSignal(0);
+    actions.place(() => {
+        edit();
+
+        return Place.selected([apples]);
+    });
+    const titled = vi.spyOn(actions, "choice");
+    const { container } = render(
+        () => {
+            const own = useAction(() => ({ action: markCard, element: null }));
+
+            return <output>{titlesOf(own.current())}</output>;
+        },
+        { actions },
+    );
+    await expect
+        .poll(() => {
+            flush();
+
+            return container.textContent;
+        })
+        .toBe("open");
+
+    // give the same place again, as an edit of another property does
+    for (const count of [1, 2, 3]) {
+        setEdit(count);
+        flush();
+    }
+
+    expect({ shown: container.textContent, titled: titled.mock.calls.length }).toEqual({
+        shown: "open",
+        titled: 1,
     });
 });
 

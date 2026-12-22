@@ -169,22 +169,31 @@ export function useAction<Inputs extends ActionInputs>(
     );
     const keys = createMemo(() => new Set(values().map((value) => JSON.stringify(value))));
 
+    // follow the choices the handler gives, anew only when they differ
+    const offered = createMemo(
+        () => {
+            const own = followed();
+
+            return own === undefined ? [] : actions.handled(own.action, own.input, own.element);
+        },
+        { equals: (one, other) => Choice.reuse(one, other) === one },
+    );
+
     // title each current value
     const current = createMemo(
         (): readonly Choice[] | Promise<readonly Choice[]> => {
             // drop an unset value unless the input lists one, such as no priority
-            const own = place();
             const asked = input();
             const isNoneListed =
                 asked?.type.kind === "choice" &&
                 asked.type.choices.some((choice) => choice.value === null);
             const set = values().filter((value) => value !== null || isNoneListed);
-            if (own === undefined || asked === undefined || set.length === 0) {
+            if (asked === undefined || set.length === 0) {
                 return [];
             }
 
             return Promise.all(
-                set.map((value) => actions.choice(own.action, asked, own.element, value, locale())),
+                set.map((value) => actions.choice(asked, value, offered(), locale())),
             );
         },
         { equals: (one, other) => Choice.reuse(one, other) === one },

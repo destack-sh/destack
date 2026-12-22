@@ -801,7 +801,8 @@ export class ActionRegistry {
             ),
         );
         const lists: Action[] = [];
-        const listed = new Set<ObjectType>();
+        const listed: ObjectType[] = [];
+        const refused = new Set<Action>();
         for (const type of types) {
             // read each scope's referenced rows at once on its client, the page's clients sharing one moment
             const references = selected(type).read(places);
@@ -821,16 +822,23 @@ export class ActionRegistry {
 
             // list the actions the rows allow and the caller may run on every one of them
             if (context !== undefined && known.length > 0) {
-                listed.add(type);
+                listed.push(type);
                 const actions = type.actions(known, running, context);
-                const allowed = await permitted(type, actions, held);
+                const named = running.filter(
+                    (action) => action.call === undefined && type.methodOf(action) !== undefined,
+                );
+                const allowed = await permitted(type, [...actions, ...named], held);
                 lists.push(...actions.filter((action) => allowed(action)));
+                named.filter((action) => !allowed(action)).forEach((action) => refused.add(action));
             }
         }
 
-        // put the rest of the running actions first
+        // put the rest of the running actions first, without those named for a refused method
         const others = running.filter(
-            ({ call }) => call?.target === undefined || !listed.has(call.object),
+            (action) =>
+                !refused.has(action) &&
+                (action.call?.target === undefined ||
+                    !listed.some((type) => type.same(action.call?.object))),
         );
 
         return [...others, ...lists];
@@ -1005,7 +1013,7 @@ export class ActionRegistry {
         return (
             kind === "object" ||
             kind === "choice" ||
-            kind === "variant" ||
+            (input.type.kind === "variant" && isKindOnly(input.type)) ||
             kind === "person" ||
             this.#handling(key, element)?.handler.choices !== undefined
         );
@@ -1087,8 +1095,8 @@ export class ActionRegistry {
                 )
                 .map((each) => Choice.of(each, localization));
         }
-        // else a variant's kinds, each the value of its tag
-        else if (taken.kind === "variant") {
+        // else a variant's kinds, each the value of its tag, where none asks for more
+        else if (taken.kind === "variant" && isKindOnly(taken)) {
             return taken.kinds
                 .filter((each) => Choice.isOffered(each))
                 .map((each) => ({
@@ -1156,13 +1164,13 @@ export class ActionRegistry {
         element: Element | null,
         localization: Localization,
     ): Promise<Choice[]> {
-        // find the kinds the input's field takes, people for none given
+        // find the kinds the input's field takes, people for none given and for a variant's member
         const { call } = action;
         const field = call?.template.fieldOf(input.name);
         const declared = field === undefined ? undefined : call?.object.fields[field];
         const kinds = (declared?.principals ?? [principal.user]).map((kind) => kind.typeReference);
         const reading = call?.object.reading;
-        if (call === undefined || declared === undefined || reading === undefined) {
+        if (call === undefined || field === undefined || reading === undefined) {
             throw new TypeError(`input '${input.name}' of '${action.name}' writes no person field`);
         }
 
@@ -1461,17 +1469,21 @@ export class ActionRegistry {
             : undefined;
     }
 
-    /** Read a value of an input as a choice. */
+    /** List the choices the handler at an element gives an input, none where it gives none. */
+    handled(action: Action, input: ActionInput, element: Element | null): readonly Choice[] {
+        const key = DeclarationReference.key(action.reference);
+
+        return this.#handling(key, element)?.handler.choices?.(input.name, element) ?? [];
+    }
+
+    /** Read a value of an input as a choice, one of the handler's where it lists the value. */
     async choice(
-        action: Action,
         input: ActionInput,
-        element: Element | null,
         value: JsonValue,
+        handled: readonly Choice[],
         localization: Localization,
     ): Promise<Choice> {
-        // take the handler's listed choice, else the input's title of a value other than an object
-        const key = DeclarationReference.key(action.reference);
-        const handled = this.#handling(key, element)?.handler.choices?.(input.name, element) ?? [];
+        // take the handler's choice, else the input's title of a value other than an object
         const listed = handled.find((each) => JSON.stringify(each.value) === JSON.stringify(value));
         const { kind } = input.type;
         if (listed !== undefined) {
@@ -3156,16 +3168,17 @@ async function permitted(
     const needs = (action: Action) => {
         // need nothing for an action on no object of the type
         const { call } = action;
-        if (call?.object !== type || call.target === undefined) {
+        const method = type.methodOf(action);
+        if (method === undefined) {
             return { permission: undefined, guards: [] };
         }
 
         // need the method's permission, and the guard of each field but the target
-        const guards = call.inputs
-            .filter(({ name }) => name !== call.target)
+        const guards = (call?.inputs ?? [])
+            .filter(({ name }) => name !== call?.target)
             .map(({ name }) => type.fields[name]?.access?.write ?? null);
 
-        return { permission: type.method(call.method).permission, guards };
+        return { permission: method.permission, guards };
     };
     const permissions = new Set(
         actions.flatMap((action) => {
@@ -3199,4 +3212,9 @@ async function permitted(
 
         return isCalled && isWritten;
     };
+}
+
+/** Report whether a variant's kind says it all, as no kind has members people set. */
+function isKindOnly({ kinds }: Extract<ActionType, { readonly kind: "variant" }>): boolean {
+    return kinds.every(({ members }) => members.every(({ isHidden }) => isHidden));
 }

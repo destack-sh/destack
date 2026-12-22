@@ -502,10 +502,15 @@ export class LayoutQuery<Row extends ObjectRow> {
         return totals === undefined || Number(totals["count"]) === 0;
     }
 
-    /** Report whether it shows nothing: no objects, and no empty groups the layout keeps. */
+    /** Report whether it shows nothing: no objects, days or empty groups the layout keeps. */
     isEmpty(): boolean {
-        // count the empty groups a grouped layout keeps as shown, such as a board's columns
+        // keep the days of a calendar, whatever they hold
         const shown = this.layout();
+        if (shown.display.kind === "calendar") {
+            return false;
+        }
+
+        // count the empty groups a grouped layout keeps as shown, such as a board's columns
         const isKept = (shown.groupBy ?? []).length > 0 && Layout.showsEmptyGroups(shown);
 
         return this.count() === 0 && !(isKept && this.groups().length > 0);

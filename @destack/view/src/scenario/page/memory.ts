@@ -44,6 +44,7 @@ import { AesColumnCipher, BlobStore } from "@destack/db/database";
 import { MemoryBlobStorage } from "@destack/resource";
 import { SqliteDatabase } from "@destack/db/sqlite";
 import {
+    Casing,
     EVERY_SCOPE,
     call,
     CallKey,
@@ -1125,11 +1126,12 @@ export class MemorySpace {
         }
     }
 
-    /** Find the home of the scope holding a type, else the universe's home for its global types. */
+    /** Find the home of a type by its name in camel case, else the universe's for global types. */
     #holder(type: string, universe: ObjectStore) {
         // take a scope's home first
+        const isType = ({ name }: ObjectType) => Casing.camel(name) === type;
         const held = [...this.homes].flatMap(([scope, home]) => {
-            const object = home.objects.find((each) => each.name === type);
+            const object = home.objects.find(isType);
 
             return object === undefined ? [] : [{ scope, object, home }];
         })[0];
@@ -1138,10 +1140,7 @@ export class MemorySpace {
         }
 
         // fall back to the universe's own types, such as spaces
-        const object = present(
-            universe.objects.find((each) => each.name === type),
-            `the scope holding '${type}'`,
-        );
+        const object = present(universe.objects.find(isType), `the scope holding '${type}'`);
 
         return { scope: Scope.universe.id, object, home: universe };
     }
