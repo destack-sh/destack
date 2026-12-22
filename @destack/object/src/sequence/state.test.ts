@@ -485,6 +485,73 @@ test("mark text by Markdown characters", () => {
     ]);
 });
 
+test("write below a line without text", () => {
+    // put the caret on a divider alone, then type
+    const { state } = edit();
+    state.insert([{ node: { type: "divider", value: null, depth: 0 } }]);
+    state.select(state.start(state.lineAt(0)));
+    state.write("After");
+
+    expect(outline(state)).toEqual(["divider", "paragraph After"]);
+});
+
+test("write block marks in a cell as text", () => {
+    // mention someone in a cell, then type on, a heading's mark and a fence after breaks
+    const { state } = edit();
+    state.paste(Markdown.parse("| Day | Plan |\n| --- | --- |\n| Fri | Rest |"));
+    const cell = present(
+        state.current().find(({ type }) => type === "tableCell"),
+        "the first cell",
+    );
+    const start = state.start(cell);
+    state.select(start, state.end(state.lineIndex(start)));
+    state.erase("backward");
+    state.put({
+        type: "mention",
+        value: { packageId: "p", type: "user", scope: "universe", id: "ada" },
+    });
+    for (const character of " x") {
+        state.write(character);
+    }
+    const mentioned = state.from() - start;
+    state.select(start, state.from());
+    for (const character of "# a") {
+        state.write(character);
+    }
+    state.select(start, state.from());
+    for (const character of "```ts") {
+        state.write(character);
+    }
+    state.split();
+
+    expect([mentioned, outline(state)]).toEqual([
+        3,
+        [
+            "table",
+            "  tableRow",
+            "    tableCell ```ts\n",
+            "    tableCell Plan",
+            "  tableRow",
+            "    tableCell Fri",
+            "    tableCell Rest",
+        ],
+    ]);
+});
+
+test("start code by a fence and Enter", () => {
+    // type a fence with a language, then a line in it
+    const { state } = edit();
+    for (const character of "```ts") {
+        state.write(character);
+    }
+    state.split();
+    state.write("let a");
+
+    expect(read(state).lines).toEqual([
+        { type: "codeBlock", value: { language: "ts" }, depth: 0, text: "let a" },
+    ]);
+});
+
 test("write and remove a divider", () => {
     // type dashes and a line after them, then erase back over the divider
     const { state } = edit();

@@ -39,6 +39,12 @@ const ENCLOSED: readonly { readonly pattern: RegExp; readonly type: TextMarkType
 /** Inline TeX between dollar signs, closed by the one just typed. */
 const ENCLOSED_MATH = /(?:^|[\s(])(\$([^$\s](?:[^$]*[^$\s])?)\$)$/u;
 
+/** The type of a table's cell. */
+const CELL = "tableCell";
+
+/** A typed fence of a code block, with its language if any. */
+const FENCE = /^```\S*$/u;
+
 /** A task box typed at a line's start, `[] `, `[ ] ` or `[x] `, as rich text editors take it. */
 const TASK_BOX = /^\[( |x)?\] $/u;
 
@@ -481,9 +487,31 @@ export class TextState {
         this.restore(edges);
     }
 
+    /** Open an empty paragraph below a line and its nested ones, and put the caret in it. */
+    openBelow(index: number): void {
+        this.edit(() => {
+            // add it at the line's depth, after its last nested one
+            const { depth } = nth(this.current(), index);
+            const end = this.end(this.last(index));
+            this.#change({ from: end, to: end, insert: { ...PARAGRAPH, depth } });
+            this.select(end + 1);
+        });
+    }
+
+    /** Move a caret off a line without text, such as a table or a rule, to a paragraph below. */
+    #land(): void {
+        const index = this.lineIndex(this.from());
+        if (this.from() === this.to() && this.contentOf(nth(this.current(), index)) === "none") {
+            this.openBelow(index);
+        }
+    }
+
     /** Write characters over the selection, and apply Markdown shortcuts. */
     write(characters: string): void {
         this.edit(() => {
+            // write below a line without text
+            this.#land();
+
             // read the line's text up to the caret
             const from = this.from();
             const to = this.to();
@@ -499,6 +527,7 @@ export class TextState {
             const marked = Markdown.prefix(Markdown.stringify([block]) + prefix);
             const kind =
                 marked !== undefined &&
+                line.type !== CELL &&
                 this.#offered.has(marked.type) &&
                 JSON.stringify([marked.type, marked.value]) !==
                     JSON.stringify([line.type, line.value])
@@ -563,6 +592,10 @@ export class TextState {
     /** Put an inline node, such as a mention, over the selection. */
     put(node: TextNode): void {
         this.edit(() => {
+            // write below a line without text
+            this.#land();
+
+            // put it over the selection
             const from = this.from();
             this.#change({ from, to: this.to(), insert: node });
             this.select(from + 1);
@@ -592,8 +625,16 @@ export class TextState {
             const content = this.contentOf(line);
             const next = this.schema.block(line.type)?.next ?? null;
 
+            // read a fence typed up to the caret as the line's whole text
+            const written = this.characters(this.start(line), this.end(index));
+            const isAtEnd = from === this.end(index) && this.to() === from;
+            const isFence = isAtEnd && line.type === PARAGRAPH.type && FENCE.test(written);
+            const marked = isFence ? Markdown.prefix(`${written} `) : undefined;
+            const fenced =
+                marked !== undefined && this.#offered.has(marked.type) ? marked : undefined;
+
             // break a line of a cell or code
-            if (line.type === "tableCell") {
+            if (line.type === CELL) {
                 this.write("\n");
             } else if (content === "code") {
                 this.#breakCode();
@@ -608,9 +649,13 @@ export class TextState {
             }
             // open a paragraph after a line with no text
             else if (content === "none") {
-                const end = this.end(this.last(index));
-                this.#change({ from: end, to: end, insert: { ...PARAGRAPH, depth: line.depth } });
-                this.select(end + 1);
+                this.openBelow(index);
+            }
+            // turn a typed fence into code, with its language
+            else if (fenced !== undefined) {
+                this.#change({ from: this.start(line), to: from, insert: "" });
+                this.select(this.start(line));
+                this.turn(fenced);
             }
             // push the line down from its start
             else if (from === this.start(line) && this.to() === from) {
@@ -703,6 +748,11 @@ export class TextState {
 
     /** Turn the selected lines into a block type. */
     turn({ type, value }: Pick<TextBlockNode, "type" | "value">): boolean {
+        // keep a table's cells, which are no blocks of their own
+        if (this.isCell) {
+            return false;
+        }
+
         this.edit(() => {
             // read the lines and whether the type has text
             this.#materialize();
@@ -983,7 +1033,7 @@ export class TextState {
     indent(by: 1 | -1): boolean {
         // step to the next or previous cell
         const line = this.lineAt(this.from());
-        if (line.type === "tableCell") {
+        if (line.type === CELL) {
             present(this.table(), "a table around the caret").step(by, this);
 
             return true;
@@ -1126,6 +1176,11 @@ export class TextState {
         return isCovered;
     }
 
+    /** Report whether the caret is in a table's cell, which takes text alone. */
+    get isCell(): boolean {
+        return this.lineAt(this.from()).type === CELL;
+    }
+
     /** Read the table at the selection. */
     table(): TextTable | undefined {
         return TextTable.around(this.current(), this.lineIndex(this.from()));
@@ -1231,7 +1286,7 @@ export class TextState {
         const lines = this.current();
         const line = lines[index];
         const previous = lines[index - 1];
-        if (line === undefined || this.start(line) === 0 || line.type === "tableCell") {
+        if (line === undefined || this.start(line) === 0 || line.type === CELL) {
             return;
         }
 
