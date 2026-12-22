@@ -25,7 +25,13 @@ import {
     RelationGraph,
 } from "@destack/object";
 import { principal } from "@destack/access";
-import { type ObjectReference, ObjectTypeReference, Scope, type Subject } from "@destack/sync";
+import {
+    type ObjectReference,
+    ObjectTypeReference,
+    RequestId,
+    Scope,
+    type Subject,
+} from "@destack/sync";
 import {
     Identifier,
     type JsonObject,
@@ -189,6 +195,16 @@ export class DiscoveryType {
             typeof this.#relations === "function" ? this.#relations() : this.#relations;
 
         return this.#builtRelations;
+    }
+
+    /** Whether the type's undo takes a method's call back, a creation by its delete. */
+    isUndoable(method: string): boolean {
+        // take back a creation by deleting what it made
+        const { methods } = this.type;
+        const { kind, inverse } = this.type.method(method);
+        const isInverted = kind !== "create" || methods["delete"] !== undefined;
+
+        return methods["undo"] !== undefined && inverse !== undefined && isInverted;
     }
 
     /** Read the properties people added to the type in its space, by their name in queries. */
@@ -1439,14 +1455,11 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             const flagSet = await flagSetOf(noun, flags, remote, context);
             const given = await flagSet.readFiles(options, context.environment, context.terminal);
             const written = await flagSet.input(given, parsed.item);
-            const input =
+            const placed =
                 target === undefined
-                    ? written
-                    : {
-                          ...(await keyOf(noun, method, target, written, remote)),
-                          ...written,
-                          id: target,
-                      };
+                    ? {}
+                    : { ...(await keyOf(noun, method, target, written, remote)), id: target };
+            const input = { ...written, ...placed };
 
             // refuse an input that lacks a required one before calling
             flags.require(input);
@@ -1455,19 +1468,16 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             const read = noun.type.method(method).locate;
             const called = read === undefined ? remote : await noun.client(context, read(input));
 
-            // take the texts the type's replace writes
-            const kind = noun.type.method(method).kind;
-            const isText = (field: string) => noun.type.fields[field]?.textSchema !== undefined;
-            const texts =
-                kind === "replace" || kind === "splice" || kind === "update"
-                    ? Object.fromEntries(Object.entries(written).filter(([field]) => isText(field)))
-                    : {};
+            // write each text beside the other fields, all under the request undo takes
+            const run = () => Uuid.v7(context.environment);
+            const requestId = RequestId.create(context.environment);
+            const isUndoable = noun.isUndoable(method);
+            const calls = flags.calls(method, written, run).map((each, index) => {
+                const named = isUndoable && index === 0 ? { requestId } : {};
+                const complete: JsonObject = { ...each.input, ...placed, ...named };
 
-            // take an update's other fields
-            const rest =
-                kind === "update"
-                    ? Object.fromEntries(Object.entries(input).filter(([field]) => !isText(field)))
-                    : input;
+                return { object: noun.type, method: each.method, input: complete };
+            });
 
             // read the target for the receipt
             const isValue = noun.type.method(method).result === "value";
@@ -1476,11 +1486,13 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                     ? undefined
                     : (await noun.get(remote, target)).row;
 
-            // call the method and show its result, unless only texts change
-            const hasTexts = Object.keys(texts).length > 0;
-            const hasFields = Object.keys(rest).some((field) => field !== "id");
-            if (kind !== "replace" && kind !== "splice" && (hasFields || !hasTexts)) {
-                const result = await called.run(noun.type, method, rest);
+            // run them, and show the result of the method unless only texts change
+            const [result = null] = await called.runMany(calls);
+            const texts = calls.flatMap(({ method: writer, input: { field } }) =>
+                isTextWrite(noun, writer) ? [schema.string().parse(field)] : [],
+            );
+            const { kind } = noun.type.method(method);
+            if (texts.length < calls.length) {
                 await context.terminal.print(
                     json
                         ? JSON.stringify(result)
@@ -1500,16 +1512,19 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                 }
             }
 
-            // replace the texts after, so their report reads the new title
-            if (hasTexts) {
-                await writeTexts(
-                    noun,
-                    present(target, `the ${noun.name} to edit`),
-                    texts,
-                    kind === "splice" ? input : undefined,
-                    remote,
-                    context,
-                );
+            // report the texts after, by the new title
+            if (texts.length > 0) {
+                const edited = present(target, `the ${noun.name} to edit`);
+                const action = kind === "splice" ? "Edited" : "Replaced";
+                await reportTexts(noun, edited, texts, action, remote, context);
+            }
+
+            // tell a person how to take it back
+            const changed =
+                target ?? schema.looseObject({ id: schema.string() }).safeParse(result).data?.id;
+            if (isUndoable && !json && context.terminal.isTerminal && changed !== undefined) {
+                const undo = `destack ${noun.entry.qualify(noun.name)} ${id ?? changed} undo --request ${requestId}`;
+                await context.terminal.print(context.terminal.hint("undo", undo));
             }
         },
     };
@@ -1767,9 +1782,10 @@ async function runBatch(
     });
 
     // run batches over one connection, grouping by target connection when located per item
+    const callOf = (input: JsonObject) => ({ object: noun.type, method, input });
     let results: JsonValue[];
     if (read === undefined) {
-        results = await remote.runMany(noun.type, method, inputs);
+        results = await remote.runMany(inputs.map(callOf));
     } else {
         results = [];
         let index = 0;
@@ -1787,7 +1803,7 @@ async function runBatch(
                 group.push(next);
                 index += 1;
             }
-            results.push(...(await called.runMany(noun.type, method, group)));
+            results.push(...(await called.runMany(group.map(callOf))));
         }
     }
 
@@ -1850,6 +1866,7 @@ async function flagContext(
 
     return {
         names: "value",
+        option: ({ name }) => `--${name}`,
         me: await context.me(),
         now: context.environment.clock.now(),
         timeZone: context.environment.timeZone,
@@ -1943,36 +1960,30 @@ async function identifierOf(
     );
 }
 
-/** Write an object's texts, each in its own run. */
-async function writeTexts(
+/** Whether a method writes one text. */
+function isTextWrite(noun: DiscoveryType, method: string): boolean {
+    const { kind } = noun.type.method(method);
+
+    return kind === "replace" || kind === "splice";
+}
+
+/** Report the texts a call wrote. */
+async function reportTexts(
     noun: DiscoveryType,
     id: string,
-    texts: JsonObject,
-    splice: JsonObject | undefined,
+    texts: readonly string[],
+    action: "Edited" | "Replaced",
     remote: ObjectConnection,
     context: CommandContext,
 ): Promise<void> {
-    // write each text in its own call
-    const kind = splice === undefined ? "replace" : "splice";
-    const [method] = present(
-        Object.entries(noun.type.methods).find(([, each]) => each.kind === kind),
-        `the ${kind} method of '${noun.name}'`,
-    );
-    const find = splice?.["find"] === undefined ? {} : { find: splice["find"] };
-    for (const [field, text] of Object.entries(texts)) {
-        const run = Uuid.v7(context.environment);
-        await remote.run(noun.type, method, { id, field, text, run, ...find });
-    }
-
     // report each replaced text by the object's title and the identifier people use
     const read = await remote.run(noun.type, noun.method("get"), { id });
     const row = schema.jsonObject().parse(read);
     const acting = await noun.context(context, remote);
     const frame = new Frame(context.terminal, acting, new Map(), noun.relations, {});
-    for (const field of Object.keys(texts)) {
+    for (const field of texts) {
         const subject = `${Casing.kebab(field)} of ${noun.name}`;
-        const verb = kind === "splice" ? "Edited" : "Replaced";
-        await context.terminal.print(frame.event(verb, subject, noun.type, row, id));
+        await context.terminal.print(frame.event(action, subject, noun.type, row, id));
     }
 }
 

@@ -75,6 +75,7 @@ function listFlags(): CommandFlagSet {
 function flagsOf(set: FlagSet): CommandFlagSet {
     const context: FlagContext = {
         names: "value",
+        option: ({ name }) => `--${name}`,
         me: "user-1",
         now: NOW,
         timeZone: "UTC",
