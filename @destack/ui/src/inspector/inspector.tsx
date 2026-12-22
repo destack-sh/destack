@@ -85,9 +85,14 @@ import { FileItem, FileItemGroup } from "../file-item/index.ts";
 import { ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
 import { LineText } from "../line-text/index.ts";
+import { ObjectTypeLink } from "../object-type/index.ts";
 
 /** The styles of an inspector. */
 const styles = style.create({
+    // end the header's type at the edge of the rows below
+    headerType: {
+        marginInlineEnd: space.rowInset,
+    },
     // line a lone add button's icon up with the labels, as a property's
     add: {
         alignSelf: "flex-start",
@@ -192,7 +197,21 @@ export function InspectorHeader(): JSX.Element {
     );
 }
 
-/** Render a found object's icon and title in a header. */
+/** Render the type of the objects at the end of their first title, unless the header has it. */
+export function InspectorType(properties: {
+    /** The type. */
+    readonly object: ObjectType;
+}): JSX.Element {
+    const selection = useSelection();
+
+    return (
+        <Show when={selection.items().length !== 1}>
+            <ObjectTypeLink object={properties.object} />
+        </Show>
+    );
+}
+
+/** Render a found object's icon and title in a header, then its type. */
 function InspectorTitle(properties: { readonly object: LookupObject }): JSX.Element {
     // read its type, which stays while its row changes
     const type = untrack(() => properties.object.type);
@@ -219,6 +238,7 @@ function InspectorTitle(properties: { readonly object: LookupObject }): JSX.Elem
             <HeaderTitle>
                 <ObjectTitleInput object={type} row={properties.object.row} />
             </HeaderTitle>
+            <ObjectTypeLink object={type} xstyle={styles.headerType} />
         </>
     );
 }
@@ -345,6 +365,7 @@ function InspectorPropertiesValues(properties: {
         <ObjectProperties>
             <ObjectPropertiesTitle>
                 {locale().render(t.context("title")`Properties`)}
+                <InspectorType object={type()} />
             </ObjectPropertiesTitle>
             {/* The type's own properties */}
             <ObjectPropertiesValues>

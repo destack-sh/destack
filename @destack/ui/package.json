@@ -196,6 +196,7 @@
         "./object-upload": "./src/object-upload/index.ts",
         "./object-properties": "./src/object-properties/index.ts",
         "./object-summary": "./src/object-summary/index.ts",
+        "./object-type": "./src/object-type/index.ts",
         "./object-table": "./src/object-table/index.ts",
         "./favicon": "./src/favicon/index.ts",
         "./icon": "./src/icon/index.ts",

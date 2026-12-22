@@ -1,7 +1,6 @@
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import {
-    createContext,
     createSignal,
     createEffect,
     For,
@@ -53,6 +52,7 @@ import {
     ShortcutHint,
 } from "../action/index.ts";
 import { Button } from "../button/index.ts";
+import { FrameContext } from "./context.ts";
 import { tabbablesIn } from "../focus/index.ts";
 import { Header, type HeaderElementProperties } from "../header/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -121,9 +121,6 @@ const styles = style.create({
         display: "none",
     },
 });
-
-/** The view a frame shows, absent outside a frame. */
-const FrameContext = createContext<View | undefined>(undefined);
 
 /** The properties of a frame's root. */
 export interface FrameRootProperties {
