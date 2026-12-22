@@ -165,6 +165,7 @@ function day(month: number, date: number): number {
 /** Read flags as user-1 in a time zone, finding Ben, sending a path as its name. */
 function contextOf(options: Partial<FlagContext> = {}): FlagContext {
     return {
+        names: "value",
         me: "user-1",
         now: NOW,
         timeZone: "UTC",
@@ -435,6 +436,42 @@ test("filter lists by flags", async () => {
     ).toEqual({
         OR: [{ due: { lt: day(10, 9) } }, { due: day(10, 6) }, { due: { gt: day(10, 12) } }],
     });
+});
+
+test("keep @me and named days as variables in a stored condition", async () => {
+    // read the same names as flags and in a filter
+    const relations = new RelationGraph([task]);
+    const flags = FlagSet.filter(task, relations);
+    const context = contextOf({ names: "variable" });
+    const options = FlagSet.options(task, relations, context);
+    const mine = { assignee: { id: { placeholder: "me.id" } } };
+
+    expect({
+        flags: await flags.condition({ assignee: "@me", due: "@tomorrow" }, context),
+        filters: ["assignee:@me", "assignee != @me", "due < @today", "due:@today,@tomorrow"].map(
+            (filter) => Filter.parse(filter, options),
+        ),
+    }).toEqual({
+        flags: [mine, { due: { placeholder: "now1_86400000_day" } }],
+        filters: [
+            mine,
+            { assignee: { id: { ne: { placeholder: "me.id" } } } },
+            { due: { lt: { placeholder: "now1_0_day" } } },
+            {
+                due: {
+                    OR: [
+                        { eq: { placeholder: "now1_0_day" } },
+                        { eq: { placeholder: "now1_86400000_day" } },
+                    ],
+                },
+            },
+        ],
+    });
+
+    // refuse a weekday, which would stay this week's
+    expect(() => Filter.parse("due < @friday", options)).toThrow(
+        "'due' value '@friday' is invalid: save @today, @tomorrow or a date",
+    );
 });
 
 test("build input from flags", async () => {

@@ -1,5 +1,14 @@
 import { principal } from "@destack/access";
-import { Comparable, type FilterOptions, type JsonCondition, TABLE } from "@destack/db";
+import {
+    Comparable,
+    Condition,
+    type FilterOptions,
+    type JsonCondition,
+    Now,
+    type OpenCondition,
+    Placeholder,
+    TABLE,
+} from "@destack/db";
 import type { Localization, Message } from "@destack/locale";
 import {
     Duration,
@@ -16,6 +25,7 @@ import {
 } from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { ActionInput } from "../declare/input.ts";
+import { me } from "../declare/variable.ts";
 import { ObjectError } from "../error/error.ts";
 import type { FieldChoice } from "../field/choice.ts";
 import type { Field } from "../field/field.ts";
@@ -52,6 +62,9 @@ const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "satur
 /** The named schema of a stored file, from the `object.file` id of `ObjectFile`. */
 const FILE_SCHEMA = "object.file";
 
+/** The milliseconds of a day. */
+const DAY_MILLISECONDS = 86_400_000;
+
 /** The units a duration flag writes, largest first, as `Duration.read` reads them. */
 const DURATION_UNITS = [
     ["w", 604_800_000],
@@ -64,6 +77,8 @@ const DURATION_UNITS = [
 
 /** What reading and writing flags needs from where they run. */
 export interface FlagContext {
+    /** Whether a condition's `@name` reads as its value now, or as a variable each reader fills. */
+    readonly names: "value" | "variable";
     /** The person's identifier, which `@me` reads as, absent when no one is signed in. */
     readonly me: string | undefined;
     /** The time now in milliseconds, which `@today` and the weekdays count from. */
@@ -616,7 +631,9 @@ export class FlagSet {
             const texts = typeof given === "boolean" ? [String(given)] : given.split(",");
             const read = await Promise.all(
                 texts.map(async (text) =>
-                    conditionOf(flag, await this.#value(flag, text, context)),
+                    context.names === "variable" && NAMED_VALUE.test(text)
+                        ? variableCondition(flag, text.slice(1), context)
+                        : conditionOf(flag, await this.#value(flag, text, context)),
                 ),
             );
             const [only] = read;
@@ -646,7 +663,10 @@ export class FlagSet {
             ),
             references: new Set(
                 Object.entries(type.fields).flatMap(([name, field]) =>
-                    field.reference === "object" ? [name] : [],
+                    field.reference === "object" ||
+                    relations.valueType(type, name).kind === "person"
+                        ? [name]
+                        : [],
                 ),
             ),
             texts: new Set(
@@ -664,16 +684,30 @@ export class FlagSet {
             ? fields
             : {
                   ...fields,
-                  values: namedValues(context),
-                  convert: (path, literal) =>
-                      path.length === 1 && type.fields[nth(path, 0)] !== undefined
-                          ? literalOf(
-                                relations.valueType(type, nth(path, 0)),
-                                path,
-                                literal,
-                                context,
-                            )
-                          : literal,
+                  values:
+                      context.names === "variable" ? namedVariables(context) : namedValues(context),
+                  convert: (path, literal) => {
+                      // leave the value of a related object's field, a person's key by its identifier
+                      const name = nth(path, 0);
+                      const field = type.fields[name];
+                      if (field === undefined || path.length > 1) {
+                          const isKey =
+                              field !== undefined &&
+                              typeof literal === "string" &&
+                              literal.startsWith("[");
+
+                          return isKey && relations.valueType(type, name).kind === "person"
+                              ? Subject.read(literal).id
+                              : literal;
+                      }
+
+                      // read a variable in the field's units, and another value by its type
+                      const valueType = relations.valueType(type, name);
+
+                      return literal instanceof Placeholder
+                          ? variableOf(valueType, name, literal)
+                          : literalOf(valueType, path, literal, context);
+                  },
               };
     }
 
@@ -848,6 +882,63 @@ function namedValues(context: FlagContext): Record<string, Comparable> {
     }
 
     return values;
+}
+
+/** Read the variables `@name` stands for, a weekday as one no condition stores. */
+function namedVariables(context: FlagContext): Record<string, Placeholder> {
+    return {
+        ...(context.me === undefined ? {} : { me: me.id }),
+        now: new Now(),
+        ...Object.fromEntries(
+            Object.entries(RELATIVE_DAYS).map(([name, offset]) => [
+                name,
+                new Now(offset * DAY_MILLISECONDS, 1, "day"),
+            ]),
+        ),
+        ...Object.fromEntries(WEEKDAYS.map((name) => [name, new Placeholder(name)])),
+    };
+}
+
+/** Read a variable in a value's units, refusing a weekday, which no variable follows. */
+function variableOf(type: ValueType, name: string, variable: Placeholder): Placeholder {
+    // refuse a weekday, which would stay this week's
+    const written = variable.placeholder;
+    if (WEEKDAYS.includes(written)) {
+        throw ObjectError.of(
+            "FLAG_INVALID",
+            `'${name}' value '@${written}' is invalid: save @today, @tomorrow or a date`,
+        );
+    }
+
+    // count a time in the field's units, or as a date
+    if (variable instanceof Now && type.kind === "time") {
+        return new Now(variable.offset, TimeUnit.count(1, type.unit), variable.unit);
+    } else if (variable instanceof Now && type.kind === "date") {
+        return new Now(variable.offset, "date", variable.unit);
+    }
+
+    return variable;
+}
+
+/** Read the condition of a flag given `@name`, as a variable each reader fills. */
+function variableCondition(flag: Flag, name: string, context: FlagContext): JsonCondition {
+    // find the variable
+    const field = flag.path.join(".");
+    const found = namedVariables(context)[name];
+    if (found === undefined) {
+        throw ObjectError.of(
+            "FLAG_INVALID",
+            `option '--${flag.name}' value '@${name}' is invalid: unknown`,
+        );
+    }
+
+    // compare a person by its identifier
+    const variable = variableOf(flag.type, field, found);
+    const condition: OpenCondition = {
+        [field]: flag.type.kind === "person" ? { id: variable } : variable,
+    };
+
+    return Condition.json(condition);
 }
 
 /** Convert a literal for a value's type: an instant, a date, a duration, or a person's key. */
