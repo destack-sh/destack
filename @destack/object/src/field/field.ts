@@ -2364,9 +2364,12 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             return {};
         }
 
-        // index the reference's columns
+        // index the reference's columns, a local one's with the scope of its row
         const { packageId, type, scope, id } = Field.columnsOf(property);
-        const index: ObjectConstraint = { kind: "index", on: [packageId, type, scope, id] };
+        const index: ObjectConstraint = {
+            kind: "index",
+            on: [packageId, type, this.isLocal ? "scope" : scope, id],
+        };
 
         // allow only the declared types' package and type pairs, or no reference when optional
         const pairs: Condition[] = this.#pairs().map(([pairPackage, pairType]) => ({
@@ -2376,7 +2379,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             [property]: {
                 packageId: { isNull: true },
                 type: { isNull: true },
-                scope: { isNull: true },
+                ...(this.isLocal ? {} : { scope: { isNull: true } }),
                 id: { isNull: true },
             },
         };

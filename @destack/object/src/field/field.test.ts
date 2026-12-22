@@ -225,6 +225,26 @@ test("index references read by access", () => {
     }).toEqual({ task: ["task_project"], indexed: ["chore_by_project"] });
 });
 
+test("index a local reference to any type with its row's scope", () => {
+    // refer to any object beside the remark
+    const remark = defineObject(
+        {
+            name: "remark",
+            plural: "remarks",
+            title: t`${plural(argument("count"), { one: "remark", other: "remarks" })}`,
+            scope: space,
+            fields: { about: field.reference().local() },
+            access: { permissions: { read: none(), write: none() } },
+        },
+        (method) => ({ create: method.create({ permission: "read" }) }),
+    );
+    const names = remark.table[TABLE].constraints("sqlite").map((constraint) => constraint.name);
+
+    // expect its index, which reads the row's scope as the reference stores none
+    expect(names.filter((name) => name?.includes("about") === true)).toEqual(["remark_about"]);
+    expect(Object.hasOwn(remark.table[TABLE].columns, "aboutScope")).toBe(false);
+});
+
 /** List the names of a table's indexes on its project column. */
 function projectIndexes(table: Table): string[] {
     return table[TABLE]
