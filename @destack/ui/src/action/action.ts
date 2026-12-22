@@ -206,7 +206,7 @@ export const zoomToFit = defineAction({
     title: t`Zoom to fit`,
     icon: "scan",
     category: t.context("title")`View`,
-    keybinding: "0",
+    keybinding: ["shift+1", "0"],
 });
 
 /** Show the selected items as close as they fit. */
@@ -215,6 +215,7 @@ export const zoomToSelection = defineAction({
     title: t.context("action")`Zoom to selection`,
     icon: "scan-search",
     category: t.context("title")`View`,
+    keybinding: "shift+2",
 });
 
 /** Add an item where the person is. */
