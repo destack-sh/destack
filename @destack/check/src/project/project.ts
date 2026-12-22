@@ -229,7 +229,15 @@ export class Project {
         // run directly on bun test and the optional browser runner without Vitest or TestStore setup
         const direct = this.#directTargets(options, planned);
         if (direct !== undefined) {
-            return await this.#runDirect(options, direct, !planned.isBunOnly);
+            const hasView = planned.targets.some(
+                (target) =>
+                    target.kind === "dom" ||
+                    target.kind === "server" ||
+                    target.kind === "hydration" ||
+                    target.kind === "browser",
+            );
+
+            return await this.#runDirect(options, direct, hasView);
         }
 
         // run listings, updates, benches, filtered, observed and matrix runs and lone packages as asked
@@ -810,7 +818,7 @@ export class Project {
                         ...(options.mode === "watch" ? ["--watch"] : []),
                         ...(options.grep === undefined
                             ? []
-                            : ["--test-name-pattern", options.grep]),
+                            : ["--pass-with-no-tests", "--test-name-pattern", options.grep]),
                         ...files.map((file) => (file.startsWith("./") ? file : `./${file}`)),
                     ];
 
