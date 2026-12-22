@@ -38,7 +38,7 @@ function occurrence(id: string, body: string): Banner["notice"] {
         id: schema.identifier("notice").parse(id),
         scope: SPACE,
         packageId: PACKAGE,
-        title: "Bob mentioned you",
+        title: "[Bob](destack:bob) mentioned you",
         body,
         interruption: "active",
         actions: [
@@ -107,6 +107,7 @@ function stored(occurred: Banner["notice"]): Notice {
         firstOccurredAt: OCCURRED_AT,
         occurredAt: OCCURRED_AT,
         summary: occurred.title,
+        icon: { icon: "at-sign" },
     };
 }
 

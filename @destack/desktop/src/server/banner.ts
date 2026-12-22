@@ -5,7 +5,7 @@ import { Subscription } from "@destack/object/client";
 import { type DeviceClient } from "@destack/object/device";
 import { type Message, message } from "@destack/message/client";
 import { notice, type Notice, Inbox, notification } from "@destack/notification/client";
-import type { receipt } from "@destack/object";
+import { type receipt, TITLE_LINE } from "@destack/object";
 import { banners } from "@destack/notification/setting";
 import { deviceSetting } from "@destack/setting/object";
 import { type Identifier, present } from "@destack/schema";
@@ -139,8 +139,8 @@ export class Banner {
                 {
                     action: "banner.show",
                     id: banner.id,
-                    title,
-                    body,
+                    title: TITLE_LINE.plain(title),
+                    body: TITLE_LINE.plain(body),
                     interruption: banner.notice.interruption,
                     actions: capabilities.isActionable
                         ? Banner.#actions(banner.notice.actions)
