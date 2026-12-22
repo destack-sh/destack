@@ -1,8 +1,8 @@
-import { Message } from "@destack/locale";
+import { Message, t } from "@destack/locale";
 import { IconDeclaration } from "@destack/icon/declare";
 import * as accessExports from "@destack/access";
 import * as objectExports from "./exports.ts";
-import { Policy, PolicySubject } from "@destack/access";
+import { type GrantPermission, Policy, PolicySubject, PRESENT, WILDCARD } from "@destack/access";
 import { TABLE, Table, DatabaseState, Placeholder } from "@destack/db";
 import {
     defineKind,
@@ -33,6 +33,12 @@ import { MethodDescription, ObjectType, type ObjectDefinition } from "./object.t
 import { TEXT_READ } from "../text/policy.ts";
 import { SYSTEM_TABLES } from "../stack/db.ts";
 import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
+
+/** The description of a wildcard. */
+const WILDCARD_DESCRIPTION = t`Read and change everything you can here.`;
+
+/** The description of PRESENT. */
+const PRESENT_DESCRIPTION = t`See the titles of everything you can read here.`;
 
 /** The key with a described object's keys in written order, which sorted keys alone would lose. */
 const ORDER_KEY = "$order";
@@ -273,6 +279,30 @@ export const ObjectDescription = Object.assign(objectDescription, {
                 return reference?.packageId === packageId && reference.type === name;
             })
         );
+    },
+
+    /** Describe a granted permission as a person reads it, absent where its type is unknown. */
+    explain(
+        permission: GrantPermission["permission"],
+        find: (reference: ObjectTypeReference) => ObjectDescription | undefined,
+    ): Message | undefined {
+        // explain a wildcard
+        if (permission === WILDCARD) {
+            return WILDCARD_DESCRIPTION;
+        }
+        // explain PRESENT
+        else if (permission === PRESENT) {
+            return PRESENT_DESCRIPTION;
+        }
+        // describe one type's permission
+        else {
+            const { packageId, type, name } = permission;
+            const description = find({ packageId, type });
+
+            return description === undefined
+                ? undefined
+                : ObjectDescription.describe(description, name);
+        }
     },
 
     /** Describe a type's permission as a person reads it: as declared, else from its phrase. */

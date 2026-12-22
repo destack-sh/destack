@@ -1257,6 +1257,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "Ripristinato: {$objects}"
         },
+        "32be5bbi8ncvq": {
+            "source": "Read and change everything you can here.",
+            "locations": ["src/object/description.ts"],
+            "translation": "Leggere e modificare tutto ciò che puoi qui."
+        },
         "32nkiqk5z92q8": {
             "source": "flagged by",
             "context": "label",
@@ -2015,6 +2020,11 @@
             "source": "See who has access and who is invited",
             "locations": ["src/trait/shareable.ts"],
             "translation": "Vedere chi ha accesso e chi è invitato"
+        },
+        "l2d4hz2ynpd1": {
+            "source": "See the titles of everything you can read here.",
+            "locations": ["src/object/description.ts"],
+            "translation": "Vedere i titoli di tutto ciò che puoi leggere qui."
         },
         "lft0lfjvnzoo": {
             "source": "Rebuild",
