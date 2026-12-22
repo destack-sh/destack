@@ -274,6 +274,7 @@ test("flush per request", async () => {
     const telemetry = await startTelemetry(
         exporter.options(source, {
             local: undefined,
+            ratio: 1,
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         }),
         environment,
@@ -309,6 +310,7 @@ test("join pending flushes", async () => {
     const telemetry = await startTelemetry(
         exporter.options(source, {
             local: undefined,
+            ratio: 1,
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         }),
         environment,

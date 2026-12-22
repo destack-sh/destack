@@ -40,6 +40,9 @@ const ENDPOINT_VARIABLE = "OTEL_EXPORTER_OTLP_ENDPOINT";
 /** The variable setting how long spans batch before an export, as OpenTelemetry names it. */
 const DELAY_VARIABLE = "OTEL_BSP_SCHEDULE_DELAY";
 
+/** The variable setting the ratio of traces kept, as OpenTelemetry names it. */
+const RATIO_VARIABLE = "OTEL_TRACES_SAMPLER_ARG";
+
 /** An OTLP/HTTP export response, reporting rejected items in its partial success. */
 const ExportResponse = schema.looseObject({
     partialSuccess: schema
@@ -125,6 +128,9 @@ export interface OtlpExporterOptions {
 export class OtlpExporter {
     /** How long spans and records batch before an export by default: OpenTelemetry's 5 s. */
     static readonly DEFAULT_DELAY = 5000;
+
+    /** The ratio of ordinary traces kept by default: 1 in 100, beside every failed or slow one. */
+    static readonly DEFAULT_RATIO = 0.01;
 
     /** Deliver one request. */
     readonly #send: OtlpSend;
@@ -222,6 +228,15 @@ export class OtlpExporter {
         return set === undefined
             ? OtlpExporter.DEFAULT_DELAY
             : schema.number().int().positive().parse(Number(set));
+    }
+
+    /** Read the ratio of ordinary traces kept from variables, from 0 to 1. */
+    static ratio(variables: Readonly<Record<string, string | undefined>>): number {
+        const set = variables[RATIO_VARIABLE];
+
+        return set === undefined
+            ? OtlpExporter.DEFAULT_RATIO
+            : schema.number().min(0).max(1).parse(Number(set));
     }
 
     /** Post spans as one OTLP/JSON request to the endpoint variables set, none without one. */
@@ -356,6 +371,7 @@ export class OtlpExporter {
         options: {
             /** Make the application's meter provider, an exporting one on a server. */
             readonly meters: (resource: Resource) => TelemetryMeterProvider;
+            /** The ratio of ordinary traces kept, from 0 to 1, else 1 in 100. */
             readonly ratio?: number;
             /** The runtime's log printing every record beside the export, if any. */
             readonly local: LineExporter | undefined;
@@ -385,7 +401,7 @@ export class OtlpExporter {
 
                 return {
                     traces: {
-                        sampler: new RatioSampler(options.ratio ?? 1),
+                        sampler: new RatioSampler(options.ratio ?? OtlpExporter.DEFAULT_RATIO),
                         spanProcessors:
                             options.local === undefined
                                 ? [tail.spans]

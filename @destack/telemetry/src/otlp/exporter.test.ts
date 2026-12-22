@@ -68,6 +68,7 @@ test("export logs within spans", async () => {
     const telemetry = await startTelemetry(
         exporter.options(source, {
             local: undefined,
+            ratio: 1,
             meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
         }),
         environment,
