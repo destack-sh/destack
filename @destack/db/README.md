@@ -311,10 +311,13 @@ A filter a person writes should list its `fields`: the columns the view shows.
 export interface FilterOptions {
     /** The fields a filter may use, any when absent. */
     readonly fields?: ReadonlySet<string>;
-    /** The values `@name` stands for, such as `@me` for the person. */
-    readonly values?: Readonly<Record<string, Comparable>>;
+    /** The values or variables `@name` stands for, such as `@me` for the person. */
+    readonly values?: Readonly<Record<string, Comparable | Placeholder>>;
     /** Convert a field's literal, such as a date for a time field, leaving it when absent. */
-    readonly convert?: (path: readonly string[], literal: Comparable) => Comparable;
+    readonly convert?: (
+        path: readonly string[],
+        literal: Comparable | Placeholder,
+    ) => Comparable | Placeholder;
     /** Whether a dotted name walks relations, by default, or is one field like an attribute. */
     readonly isRelational?: boolean;
     /** The fields a dotted name reads one key of, like an AIP-160 map, such as JSON columns. */

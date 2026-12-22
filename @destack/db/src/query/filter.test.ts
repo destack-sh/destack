@@ -1,5 +1,7 @@
 import { expect, test, refusal } from "@destack/test";
 import { Filter } from "./filter.ts";
+import type { Placeholder } from "../sql/index.ts";
+import type { Comparable } from "./condition.ts";
 
 test("parse filter comparisons", () => {
     // compare by equality, order, containment, null and patterns
@@ -115,7 +117,7 @@ test("refuse conditions a filter cannot write", async () => {
 });
 
 /** Convert a date literal for the due field. */
-function convert(path: readonly string[], literal: string | number | boolean) {
+function convert(path: readonly string[], literal: Comparable | Placeholder) {
     return path[0] === "due" && typeof literal === "string" ? Date.parse(literal) : literal;
 }
 

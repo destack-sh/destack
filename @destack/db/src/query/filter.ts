@@ -1,6 +1,8 @@
 import type { FamilyError } from "@destack/error";
+import { schema } from "@destack/schema";
 import { DatabaseError } from "../error/error.ts";
 import { type Comparable, COMPARISONS, Condition, type JsonCondition } from "./condition.ts";
+import { Placeholder } from "../sql/index.ts";
 import { Predicate } from "./predicate.ts";
 import type { Row } from "../table/row.ts";
 
@@ -57,10 +59,13 @@ type Token =
 export interface FilterOptions {
     /** The fields a filter may use, any when absent. */
     readonly fields?: ReadonlySet<string>;
-    /** The values `@name` stands for, such as `@me` for the person. */
-    readonly values?: Readonly<Record<string, Comparable>>;
+    /** The values or variables `@name` stands for, such as `@me` for the person. */
+    readonly values?: Readonly<Record<string, Comparable | Placeholder>>;
     /** Convert a field's literal, such as a date for a time field, leaving it when absent. */
-    readonly convert?: (path: readonly string[], literal: Comparable) => Comparable;
+    readonly convert?: (
+        path: readonly string[],
+        literal: Comparable | Placeholder,
+    ) => Comparable | Placeholder;
     /** Whether a dotted name walks relations, by default, or is one field like an attribute. */
     readonly isRelational?: boolean;
     /** The fields a dotted name reads one key of, like an AIP-160 map, such as JSON columns. */
@@ -327,14 +332,22 @@ class FilterReader {
         // find text inside a text field
         const [only] = present;
         if (this.#options.texts?.has(path.join(".")) ?? true) {
-            const matches = present.map((value) => ({ ilike: `%${escape(String(value))}%` }));
+            const matches = present.map((value) =>
+                isComparable(value) ? { ilike: `%${escape(String(value))}%` } : { eq: value },
+            );
             const [match] = matches;
 
             return matches.length === 1 && match !== undefined ? match : { OR: matches };
         }
-        // match one of the values of another field
-        else {
-            return present.length === 1 && only !== undefined ? only : { in: present };
+        // match one of the values of another field, a variable by its own comparison
+        else if (present.length === 1 && only !== undefined) {
+            return only;
+        } else {
+            const scalars = present.filter(isComparable);
+
+            return scalars.length === present.length
+                ? { in: scalars }
+                : { OR: present.map((value) => ({ eq: value })) };
         }
     }
 
@@ -362,7 +375,7 @@ class FilterReader {
     }
 
     /** Read a restriction's value: quoted text, a named value, null, boolean, number or word. */
-    #value(path: readonly string[]): Comparable | null {
+    #value(path: readonly string[]): Comparable | JsonCondition | null {
         // read the literal
         const token = this.#tokens[this.#position];
         if (token?.kind !== "word" && token?.kind !== "text") {
@@ -376,7 +389,7 @@ class FilterReader {
     }
 
     /** Read a word as a named value, null, a boolean, a number or text, converted for its field. */
-    #literal(word: string, path: readonly string[], start = 0): Comparable | null {
+    #literal(word: string, path: readonly string[], start = 0): Comparable | JsonCondition | null {
         // read a named value
         if (word.startsWith("@")) {
             const named = this.#options.values?.[word.slice(1)];
@@ -398,9 +411,16 @@ class FilterReader {
         return this.#convert(path, word);
     }
 
-    /** Convert a literal for its field. */
-    #convert(path: readonly string[], literal: Comparable): Comparable {
-        return this.#options.convert === undefined ? literal : this.#options.convert(path, literal);
+    /** Convert a literal for its field, a variable to its JSON form. */
+    #convert(
+        path: readonly string[],
+        literal: Comparable | Placeholder,
+    ): Comparable | JsonCondition {
+        const converted = this.#options.convert?.(path, literal) ?? literal;
+
+        return converted instanceof Placeholder
+            ? { placeholder: schema.string().parse(converted.placeholder) }
+            : converted;
     }
 
     /** Report whether the next token is a keyword. */
@@ -713,7 +733,7 @@ function tokenize(filter: string): Token[] {
 /** Compare a field with a value by a comparator before one value. */
 function compare(
     comparator: Exclude<Comparator, ":">,
-    value: Comparable | null,
+    value: Comparable | JsonCondition | null,
 ): Comparable | JsonCondition {
     // match a missing value, or a present one
     if (value === null) {
@@ -785,7 +805,7 @@ function isSearch(condition: JsonCondition): condition is { readonly SEARCH: str
 }
 
 /** Report whether a literal is present. */
-function isPresent(value: Comparable | null | undefined): value is Comparable {
+function isPresent<Value>(value: Value | null | undefined): value is Value {
     return value !== null && value !== undefined;
 }
 
