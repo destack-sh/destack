@@ -247,7 +247,13 @@ test("open the block menu from the grip", async () => {
     const menu = document.querySelector("[data-slot=action-menu]");
     const items = [...(menu?.querySelectorAll("[data-menu-item]") ?? [])]
         .filter((item) => item.closest("[role=menu]") === menu)
-        .map((item) => item.firstChild?.textContent);
+        .map((item) =>
+            // read its title past its icon
+            [...item.childNodes]
+                .filter((node) => node.nodeType === Node.TEXT_NODE)
+                .map((node) => node.textContent)
+                .join(""),
+        );
 
     // expect the line selected as a block, and the block actions listed
     expect({ selected: line.closest("[data-selected]") !== null, items }).toEqual({
