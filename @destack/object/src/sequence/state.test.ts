@@ -495,6 +495,31 @@ test("write below a line without text", () => {
     expect(outline(state)).toEqual(["divider", "paragraph After"]);
 });
 
+test("leave code by Enter after two empty rows", () => {
+    // write code, break two rows, then leave it by the third Enter
+    const { state } = edit();
+    state.turn({ type: "codeBlock", value: { language: null } });
+    state.write("let a");
+    state.split();
+    state.split();
+    state.split();
+    state.write("After");
+
+    expect(outline(state)).toEqual(["codeBlock let a", "paragraph After"]);
+});
+
+test("find the link around a caret", () => {
+    // write a link with a bold word between plain text
+    const { state } = edit();
+    state.paste(Markdown.parse("See [the **plan** now](https://destack.app) today"));
+    const start = state.start(state.lineAt(0));
+    const found = [3, 4, 5, 10, 16, 17, 18].map((at) => state.linkAt(start + at));
+
+    // expect it inside its text only, its edges left out
+    const link = { from: start + 4, to: start + 16, href: "https://destack.app" };
+    expect(found).toEqual([undefined, undefined, link, link, undefined, undefined, undefined]);
+});
+
 test("write block marks in a cell as text", () => {
     // mention someone in a cell, then type on, a heading's mark and a fence after breaks
     const { state } = edit();

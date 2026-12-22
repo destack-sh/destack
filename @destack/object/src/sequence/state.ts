@@ -45,6 +45,9 @@ const CELL = "tableCell";
 /** A typed fence of a code block, with its language if any. */
 const FENCE = /^```\S*$/u;
 
+/** Code that ends in two empty rows, after which Enter leaves it. */
+const LEAVING = /[^\n]\n\n$/u;
+
 /** A task box typed at a line's start, `[] `, `[ ] ` or `[x] `, as rich text editors take it. */
 const TASK_BOX = /^\[( |x)?\] $/u;
 
@@ -636,6 +639,11 @@ export class TextState {
             // break a line of a cell or code
             if (line.type === CELL) {
                 this.write("\n");
+            }
+            // leave code after two empty rows, dropping them
+            else if (content === "code" && isAtEnd && LEAVING.test(written)) {
+                this.#change({ from: from - 2, to: from, insert: "" });
+                this.openBelow(index);
             } else if (content === "code") {
                 this.#breakCode();
             }
@@ -1150,6 +1158,32 @@ export class TextState {
         }
 
         return undefined;
+    }
+
+    /** Find the link a caret stands inside, with its first and last offset. */
+    linkAt(
+        offset: number,
+    ): { readonly from: number; readonly to: number; readonly href: string } | undefined {
+        // join the line's neighboring spans of one address, as other marks split a link
+        const line = this.lineAt(offset);
+        let from = this.start(line);
+        let to = from;
+        let href: string | undefined;
+        for (const span of line.spans) {
+            const value = "text" in span ? span.marks?.[TextType.link.name] : undefined;
+            const own = value === undefined ? undefined : TextValue.link.parse(value).href;
+            if (own !== href) {
+                // stop after the link around the caret
+                if (href !== undefined && from < offset && offset < to) {
+                    break;
+                }
+                from = to;
+                href = own;
+            }
+            to += "text" in span ? span.text.length : 1;
+        }
+
+        return href !== undefined && from < offset && offset < to ? { from, to, href } : undefined;
     }
 
     /** Report whether every character between two offsets has a mark type. */
