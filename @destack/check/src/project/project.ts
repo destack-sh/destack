@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { type Environment, FileSystemError } from "@destack/environment";
 import { BunFileSystem } from "@destack/environment/bun";
 import { checkPackage, fixPackage } from "../check/check.ts";
@@ -13,8 +14,8 @@ import { Readme } from "../markdown/index.ts";
 import { checkPackageDirectory, Toolchain } from "../toolchain/index.ts";
 import { listChangedModules, packageDigests, Workspace } from "../workspace/index.ts";
 import { schema } from "@destack/schema";
-import type { TestPlan } from "@destack/test/plan";
-import type { TestTier } from "@destack/test/config";
+import type { TestPlan, TestTarget } from "@destack/test/plan";
+import { TEST_TIERS, type TestTier } from "@destack/test/config";
 import { TestStore } from "./store.ts";
 
 /** Vitest's JSON report: each test file's outcome and span per project, in epoch milliseconds. */
@@ -86,6 +87,8 @@ export interface TestOptions {
     readonly isProfiling?: boolean;
     /** The space the view scenarios play in, as a ScenarioSpace in JSON, in memory when absent. */
     readonly space?: string;
+    /** Optional direct runner for browser scenario targets, avoiding Vitest. */
+    readonly browser?: (scenarios: readonly string[] | undefined) => Promise<number>;
 }
 
 /** A plain TypeScript diagnostic line. */
@@ -223,6 +226,12 @@ export class Project {
         const planned = await TestPlan.of(this.directory, this.environment.files, view);
         const hasNode = planned.targets.some((target) => target.kind === "node");
 
+        // run directly on bun test and the optional browser runner without Vitest or TestStore setup
+        const direct = this.#directTargets(options, planned);
+        if (direct !== undefined) {
+            return await this.#runDirect(options, direct, !planned.isBunOnly);
+        }
+
         // run listings, updates, benches, filtered, observed and matrix runs and lone packages as asked
         const { isLocked } = await this.#workspace();
         const isRecorded =
@@ -259,7 +268,7 @@ export class Project {
                 directory,
                 named.length > 0,
             );
-            if (code === 0) {
+            if (code === 0 && (await this.environment.files.exists(join(directory, "bun.json")))) {
                 const { durations, firstStarted } = await this.#passes(directory);
                 const setup =
                     isScenarioRun && firstStarted !== undefined
@@ -503,6 +512,323 @@ export class Project {
         });
 
         return await child.exited;
+    }
+
+    /** Return targets eligible for direct Bun + browser execution, else undefined for Vitest. */
+    #directTargets(
+        options: TestOptions,
+        planned: TestPlan,
+    ):
+        | {
+              readonly bun: readonly {
+                  readonly tier: TestTarget["tier"];
+                  readonly kind: "bun" | "dom" | "server" | "hydration";
+                  readonly database: TestTarget["database"];
+                  readonly files: readonly string[];
+                  readonly setups: readonly string[];
+              }[];
+              readonly browser: readonly string[];
+              readonly isWholePackageBrowser: boolean;
+          }
+        | undefined {
+        // fall back to Vitest for list/open, snapshots, profiling, matrix, observations, or space runs
+        const mode = options.mode ?? "run";
+        if (
+            (mode !== "run" && mode !== "watch") ||
+            options.isUpdating === true ||
+            options.isProfiling === true ||
+            options.observe !== undefined ||
+            (options.matrix ?? []).length > 0 ||
+            options.space !== undefined
+        ) {
+            return undefined;
+        }
+
+        // select matching targets and verify every one runs directly without Vitest
+        const tiers = options.tiers ?? DEFAULT_TIERS;
+        const requested = (options.files ?? []).map((file) => this.#file(file));
+        const filterSet = requested.length > 0 ? new Set(requested) : undefined;
+        const targets = planned.targets.filter((target) => {
+            if (!tiers.includes(target.tier)) {
+                return false;
+            }
+            if (options.database !== undefined && target.database !== options.database) {
+                return false;
+            }
+            if (filterSet === undefined) {
+                return true;
+            }
+
+            return target.files.some((file) => filterSet.has(file));
+        });
+        if (targets.length === 0) {
+            return undefined;
+        }
+        const bun: {
+            readonly tier: TestTarget["tier"];
+            readonly kind: "bun" | "dom" | "server" | "hydration";
+            readonly database: TestTarget["database"];
+            readonly files: readonly string[];
+            readonly setups: readonly string[];
+        }[] = [];
+        const browserFiles: string[] = [];
+        for (const target of targets) {
+            const files = target.files
+                .filter((file) => filterSet === undefined || filterSet.has(file))
+                .toSorted();
+            if (files.length === 0) {
+                continue;
+            }
+            if (target.tier === "scenario" && target.kind === "browser") {
+                if (options.browser === undefined || mode !== "run") {
+                    return undefined;
+                }
+                browserFiles.push(...files);
+            } else if (
+                (target.tier === "unit" || target.tier === "scenario") &&
+                (target.kind === "bun" ||
+                    target.kind === "dom" ||
+                    target.kind === "server" ||
+                    target.kind === "hydration")
+            ) {
+                bun.push({
+                    tier: target.tier,
+                    kind: target.kind,
+                    database: target.database,
+                    files,
+                    setups: target.setups,
+                });
+            } else {
+                return undefined;
+            }
+        }
+        const browser = [...new Set(browserFiles)].toSorted();
+        if (bun.length === 0 && browser.length === 0) {
+            return undefined;
+        }
+
+        return {
+            bun,
+            browser,
+            isWholePackageBrowser: filterSet === undefined && browser.length > 0,
+        };
+    }
+
+    /** Run eligible Bun targets concurrently, then any browser scenarios directly. */
+    async #runDirect(
+        options: TestOptions,
+        direct: {
+            readonly bun: readonly {
+                readonly tier: TestTarget["tier"];
+                readonly kind: "bun" | "dom" | "server" | "hydration";
+                readonly database: TestTarget["database"];
+                readonly files: readonly string[];
+                readonly setups: readonly string[];
+            }[];
+            readonly browser: readonly string[];
+            readonly isWholePackageBrowser: boolean;
+        },
+        hasView: boolean,
+    ): Promise<number> {
+        // run Bun targets concurrently when independent, capping total workers to MOST_WORKERS
+        if (direct.bun.length > 0) {
+            const from = checkPackageDirectory();
+            const test = createRequire(
+                join(this.toolchain.locate(["@destack/test"], from), "package.json"),
+            );
+            const preload = test.resolve("@destack/package/bun/preload");
+            const testPreload = test.resolve("@destack/test/runner/preload");
+            const workers = Math.max(
+                1,
+                Math.min(
+                    MOST_WORKERS,
+                    Math.floor(this.environment.process.availableParallelism() / 2),
+                ),
+            );
+            // allocate shards proportional to file count while running targets concurrently
+            const totalFiles = direct.bun.reduce((sum, each) => sum + each.files.length, 0);
+            const codes = await Promise.all(
+                direct.bun.map((target) => {
+                    const share = Math.max(
+                        1,
+                        Math.round((target.files.length / Math.max(1, totalFiles)) * workers),
+                    );
+
+                    return this.#bunTarget(
+                        this.environment.process.executable,
+                        preload,
+                        testPreload,
+                        options,
+                        target,
+                        share,
+                        hasView,
+                    );
+                }),
+            );
+            const failed = codes.find((code) => code !== 0);
+            if (failed !== undefined) {
+                return failed;
+            }
+        }
+
+        // run browser scenarios directly when selected
+        if (direct.browser.length > 0 && options.browser !== undefined) {
+            return await options.browser(direct.isWholePackageBrowser ? undefined : direct.browser);
+        }
+
+        return 0;
+    }
+
+    /** Run one target directly on `bun test`, including its global setups. */
+    async #bunTarget(
+        executable: string,
+        preload: string,
+        testPreload: string,
+        options: TestOptions,
+        target: {
+            readonly tier: TestTarget["tier"];
+            readonly kind: "bun" | "dom" | "server" | "hydration";
+            readonly database: TestTarget["database"];
+            readonly files: readonly string[];
+            readonly setups: readonly string[];
+        },
+        workers: number,
+        hasView: boolean,
+    ): Promise<number> {
+        // run global setups in-process and collect provided context values for workers
+        const provided: Record<string, unknown> = {
+            tier: target.tier,
+            targets: { database: target.database },
+        };
+        const root = this.directory;
+        const project = {
+            config: { root },
+            provide(key: string, value: unknown): void {
+                provided[key] = value;
+            },
+            getProvidedContext(): Readonly<Record<string, unknown>> {
+                return provided;
+            },
+            async globTestFiles(
+                filters?: readonly string[],
+            ): Promise<{ readonly testFiles: readonly string[] }> {
+                const matched =
+                    filters === undefined || filters.length === 0
+                        ? target.files
+                        : target.files.filter((file) =>
+                              filters.some((filter) => file.includes(filter)),
+                          );
+
+                return { testFiles: matched.map((file) => join(root, file)) };
+            },
+        };
+        const teardowns: (() => Promise<void> | void)[] = [];
+        try {
+            for (const setup of target.setups) {
+                const loaded: unknown = await import(
+                    pathToFileURL(join(this.directory, setup)).href
+                );
+                if (typeof loaded !== "object" || loaded === null) {
+                    throw CheckError.of(
+                        "CONFIGURATION_INVALID",
+                        `setup '${setup}' is invalid: missing default export`,
+                    );
+                }
+                const runSetup: unknown = Reflect.get(loaded, "default");
+                if (typeof runSetup !== "function") {
+                    throw CheckError.of(
+                        "CONFIGURATION_INVALID",
+                        `setup '${setup}' is invalid: default export is not a function`,
+                    );
+                }
+                const teardown: unknown = await Reflect.apply(runSetup, undefined, [project]);
+                if (typeof teardown === "function") {
+                    teardowns.push(() => {
+                        const settled: unknown = Reflect.apply(teardown, undefined, []);
+
+                        return settled instanceof Promise
+                            ? settled.then(() => undefined)
+                            : undefined;
+                    });
+                }
+            }
+
+            // resolve view preload and scenario driver modules when needed
+            const { process } = this.environment;
+            const viewFlags: string[] = [];
+            const transformMode = target.kind !== "bun" ? target.kind : hasView ? "bun" : undefined;
+            const viewRequire =
+                transformMode !== undefined
+                    ? createRequire(
+                          join(
+                              this.toolchain.locate(["@destack/view"], this.directory),
+                              "package.json",
+                          ),
+                      )
+                    : undefined;
+            if (transformMode !== undefined && viewRequire !== undefined) {
+                viewFlags.push(`--preload=${viewRequire.resolve("@destack/view/test/preload")}`);
+                if (transformMode === "dom" || transformMode === "hydration") {
+                    viewFlags.push("--conditions=browser");
+                }
+            }
+            const hasScenarioModules = target.files.some((file) => /\.scenario\.tsx?$/u.test(file));
+            const scenarioDrivers = hasScenarioModules
+                ? target.kind === "dom" && viewRequire !== undefined
+                    ? [viewRequire.resolve("@destack/view/test")]
+                    : [join(this.directory, "src/test/index.ts")]
+                : undefined;
+
+            // shard large suites across parallel bun test processes
+            const shardCount =
+                options.mode === "watch" || target.files.length < workers * 2 ? 1 : workers;
+            const shards = Array.from({ length: shardCount }, (_, shard) =>
+                target.files.filter((_file, index) => index % shardCount === shard),
+            ).filter((shard) => shard.length > 0);
+            const variables = {
+                ...process.variables,
+                DESTACK_VERSION: import.meta.destack.package.version,
+                ...(transformMode === undefined
+                    ? {}
+                    : { DESTACK_TEST_TRANSFORM_MODE: transformMode }),
+                ...(scenarioDrivers === undefined
+                    ? {}
+                    : { DESTACK_TEST_SCENARIO_DRIVERS: JSON.stringify(scenarioDrivers) }),
+                DESTACK_TEST_CONTEXT: JSON.stringify(provided),
+            };
+            const timeout = TEST_TIERS[target.tier].hang;
+            const codes = await Promise.all(
+                shards.map((files) => {
+                    const command = [
+                        executable,
+                        "test",
+                        `--preload=${preload}`,
+                        ...viewFlags,
+                        `--preload=${testPreload}`,
+                        "--conditions=development",
+                        `--timeout=${timeout}`,
+                        ...(options.mode === "watch" ? ["--watch"] : []),
+                        ...(options.grep === undefined
+                            ? []
+                            : ["--test-name-pattern", options.grep]),
+                        ...files.map((file) => (file.startsWith("./") ? file : `./${file}`)),
+                    ];
+
+                    return process.spawn(command, {
+                        workingDirectory: this.directory,
+                        variables,
+                        stdout: "inherit",
+                        stderr: "inherit",
+                    }).exited;
+                }),
+            );
+
+            return codes.find((code) => code !== 0) ?? 0;
+        } finally {
+            for (const teardown of teardowns.toReversed()) {
+                await teardown();
+            }
+        }
     }
 
     /** Link the engine's packages and the `link:` devDependencies into an app on the engine. */
