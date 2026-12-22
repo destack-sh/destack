@@ -25,12 +25,14 @@ const BROWSER: ReadonlySet<string> = new Set([
     "object-activity",
     "object-chip",
     "object-embed",
+    "object-item",
     "object-layout",
     "object-mention",
     "object-phase",
     "object-picture",
     "object-presence",
     "object-share",
+    "object-type",
     "object-upload",
 ]);
 
