@@ -2081,7 +2081,7 @@ test("search no objects for a place without a text", async () => {
     flush();
     const closed = { searches: searched.mock.calls.length, shown: container.textContent };
 
-    // open it with an empty text, and wait for the cards of apples' board
+    // open it with an empty text, and wait for the other cards of apples' board
     setText("");
     await expect
         .poll(() => {
@@ -2089,7 +2089,7 @@ test("search no objects for a place without a text", async () => {
 
             return container.textContent;
         })
-        .toBe("Apples,Bread");
+        .toBe("Bread");
 
     // expect no search while closed, one once a text lists
     expect({ closed, searches: searched.mock.calls.length }).toEqual({

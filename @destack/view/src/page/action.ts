@@ -1279,13 +1279,14 @@ export class ActionRegistry {
             conditions.push(shared ?? { id: { in: [] } });
         }
 
-        // leave out the objects the other inputs have, such as a link's parent
-        const held = action.inputs
+        // leave out the action's targets, and the objects other inputs have, such as a link's parent
+        const others = action.inputs
             .filter((other) => other.name !== input.name && other.type.kind === "object")
             .flatMap((other) => [values[other.name] ?? []].flat())
-            .map((each) => ObjectReference.parse(each).id);
-        if (held.length > 0) {
-            conditions.push({ id: { notIn: held } });
+            .map((each) => ObjectReference.parse(each));
+        const excluded = [...this.targets(action, element), ...others].map(({ id }) => id);
+        if (excluded.length > 0) {
+            conditions.push({ id: { notIn: excluded } });
         }
 
         return { AND: conditions };
