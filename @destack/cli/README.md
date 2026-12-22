@@ -88,6 +88,13 @@ destack user @me invitations
 destack user @me accept --invitation invitation-…
 ```
 
+`access-request new` asks for access to an object you cannot open, and `access-requests` lists the requests you made or may answer.
+
+```sh
+destack access-request new --object page-01a0f4c2-… --role editor
+destack access-request access-request-01a0f4c2-… approve
+```
+
 `<noun> <id> can <permission>` checks a permission on an object for you, for another person with `--as`, or through an app with `--app`.
 It shows the shortest path that allows it, or every path with `--json`.
 

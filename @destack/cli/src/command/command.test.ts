@@ -1,3 +1,6 @@
+import { PermissionReference } from "@destack/access";
+import { space } from "@destack/account/object";
+import { ObjectError } from "@destack/object/error";
 import { expect, test } from "@destack/test";
 import { CommandFailure } from "./failure.ts";
 import { TestCli } from "../test/cli.ts";
@@ -246,6 +249,29 @@ test("report causes outermost first", async () => {
                 causes: ["cannot replace the application", "the volume is read-only"],
             },
         })}\n`,
+    ]);
+});
+
+test("report how to ask for access", async () => {
+    // report a refusal to read an object and one to change it
+    const running = TestCli.process({}, testHost());
+    const terminal = new Terminal(running, { timeZone: "UTC", locale: "en-US" });
+    const target = space.reference("universe", "space-01996ab0-0000-7000-8000-000000000001");
+    for (const name of ["read", "write"] as const) {
+        const data = PermissionReference.denial(space.permission(name), target);
+        const refused = ObjectError.of(
+            "PERMISSION_DENIED",
+            `space '${target.id}' is forbidden: you cannot '${name}'`,
+            { data },
+        );
+        await new CommandFailure(refused).report(false, terminal);
+    }
+    const written = running.stderr.chunks.map((chunk) => new TextDecoder().decode(chunk));
+
+    // expect the command asking for the unreadable one alone
+    expect(written).toEqual([
+        `error  space '${target.id}' is forbidden: you cannot 'read'\nreason  @destack/object PERMISSION_DENIED\nask  destack access-request new --object ${target.id}\n`,
+        `error  space '${target.id}' is forbidden: you cannot 'write'\nreason  @destack/object PERMISSION_DENIED\n`,
     ]);
 });
 

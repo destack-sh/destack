@@ -85,6 +85,7 @@ test("call cards from the command line", async () => {
         await refused(["cards", "--sort", "-title"]),
         await refused(["card", "list"]),
         await refused(["card", id, "can", "read", "--app", "work"]),
+        await refused(["access-request", "new", "--object", id]),
     ];
     const work = await InstallationId.of(
         { id: schema.string().parse(created["scope"]) },
@@ -222,6 +223,10 @@ test("call cards from the command line", async () => {
             [
                 1,
                 `error  user '${terminal.login.subject.id}' is forbidden: missing grant for installation '${work}'\nreason  @destack/access GRANT_DENIED`,
+            ],
+            [
+                1,
+                `error  object '${id}' is invalid: must be shared by role\nreason  @destack/object OBJECT_INVALID`,
             ],
         ],
         retitled: await printedOf(action),

@@ -1,3 +1,4 @@
+import { PermissionReference } from "@destack/access";
 import { Failure } from "@destack/error";
 import { schema } from "@destack/schema";
 import type { Terminal } from "../terminal/index.ts";
@@ -149,7 +150,9 @@ export class CommandFailure {
     /** Report the failure, quietly for an interrupt, and return its exit status. */
     async report(json: boolean, terminal: Terminal): Promise<number> {
         if (!CliError.is(this.error, "COMMAND_CANCELLED")) {
-            const { reason, trace } = this;
+            const { reason, trace, failure } = this;
+            const unreadable =
+                failure === undefined ? undefined : PermissionReference.unreadable(failure);
             const reported = {
                 code: this.code,
                 ...(reason === undefined ? {} : { reason }),
@@ -161,6 +164,14 @@ export class CommandFailure {
                 ...(reason === undefined ? [] : [terminal.hint("reason", reason)]),
                 ...reported.causes.map((cause) => terminal.hint("cause", cause)),
                 ...(trace === undefined ? [] : [terminal.hint("trace", trace)]),
+                ...(unreadable === undefined
+                    ? []
+                    : [
+                          terminal.hint(
+                              "ask",
+                              `destack access-request new --object ${unreadable.id}`,
+                          ),
+                      ]),
             ];
             await terminal.printDiagnostic(
                 json ? JSON.stringify({ error: reported }) : lines.join("\n"),
