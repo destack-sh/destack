@@ -304,11 +304,22 @@ export class TextSchema {
      * A block with no text takes the text of its first paragraph.
      * Blocks of unknown types become paragraphs, with their nested blocks after them.
      * Disallowed marks and inline nodes are dropped, and code has neither.
+     * A field without blocks takes each block's text as a line.
      */
     flatten(blocks: readonly TextBlock[]): TextSpan[] {
-        return this.repair(this.#flatten(blocks, 0)).lines.flatMap(
-            ({ type, value, depth, spans }) => [{ node: { type, value, depth } }, ...spans],
-        );
+        // join the lines of a field without blocks by line breaks
+        const lines = this.#flatten(blocks, 0);
+        if (this.block("paragraph") === undefined) {
+            return lines.flatMap(({ spans }, index) =>
+                index === 0 ? spans : [{ text: "\n" }, ...spans],
+            );
+        }
+
+        // write each line after its block
+        return this.repair(lines).lines.flatMap(({ type, value, depth, spans }) => [
+            { node: { type, value, depth } },
+            ...spans,
+        ]);
     }
 
     /** Flatten blocks at a depth, with nested blocks one deeper. */
