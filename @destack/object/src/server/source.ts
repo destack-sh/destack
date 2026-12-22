@@ -113,8 +113,9 @@ export class ObjectSource {
                 });
             }
 
-            // compile the queries against the followed types first
-            const compiled = Object.values(this.store.followed.queries(named, [scope]));
+            // compile the queries of the types served now, as an app still starting serves none
+            const served = this.#served(named, true);
+            const compiled = Object.values(this.store.followed.queries(served, [scope]));
 
             // follow each queried table's rows under its queries' conditions
             const tables = [...new Set(compiled.map((query) => query.table))];
