@@ -109,8 +109,8 @@ export class Shell {
             appearances: ReadonlyMap<string, ObjectAppearance | Error | null>,
         ) => ReadonlyMap<string, ObjectAppearance | Error | null>,
     ) => void;
-    /** Remove a refused change the shell dismisses, which the app's sync gives. */
-    readonly #dismiss = Promise.withResolvers<(id: string) => Promise<void>>();
+    /** The app's sync, through which the shell dismisses and retries its changes. */
+    readonly #sync = Promise.withResolvers<ViewSync>();
     /** The menu the shell shows for the app, null while none is open. */
     #menu: ShellMenu | null = null;
     /** The early keys waiting for a field. */
@@ -194,8 +194,15 @@ export class Shell {
             "setting.preview": ({ values }) => preview.replace(values),
             "sync.dismiss": async ({ id }) => {
                 // dismiss through the app's sync, once it follows
-                const dismiss = await this.#dismiss.promise;
-                await dismiss(id);
+                const sync = await this.#sync.promise;
+                await sync.dismiss(id);
+
+                return null;
+            },
+            "sync.retry": async () => {
+                // retry through the app's sync, once it follows
+                const sync = await this.#sync.promise;
+                await sync.retry();
 
                 return null;
             },
@@ -463,13 +470,13 @@ export class Shell {
         this.#channel.notify("toast.dismiss", { id });
     }
 
-    /** Tell the shell each sync of the app, and dismiss what it dismisses. */
+    /** Tell the shell each sync of the app, and dismiss and retry what it asks for. */
     sync(sync: ViewSync): void {
         // tell each change
         createEffect(sync.sync, (state) => this.#channel.notify("sync.set", state));
 
-        // dismiss through it from now
-        this.#dismiss.resolve(sync.dismiss);
+        // dismiss and retry through it from now
+        this.#sync.resolve(sync);
     }
 
     /** List the app's visible elements a person tabs to, in order. */
