@@ -27,7 +27,13 @@ import { User } from "../object/user.ts";
 import { SignUp } from "./sign-up.ts";
 import { type ProviderClients, SignInProvider } from "./provider.ts";
 import { Identifier, type UuidEnvironment, Uuid } from "@destack/schema";
-import { type Clock, type Environment, Random, type Scheduler } from "@destack/environment";
+import {
+    type Clock,
+    type Environment,
+    HostAddress,
+    Random,
+    type Scheduler,
+} from "@destack/environment";
 import { AccountError } from "../error/error.ts";
 import { AccountAuthentication } from "./authentication.ts";
 import {
@@ -472,10 +478,12 @@ function settings(
     audit: BetterAuthAudit,
     secrets: NonNullable<BetterAuthOptions["secrets"]>,
 ) {
+    const issuer = new URL(options.universe.issuer);
+
     return {
         appName: "Destack",
-        baseURL: new URL(options.universe.issuer).origin,
-        basePath: new URL(options.universe.issuer).pathname,
+        baseURL: issuer.origin,
+        basePath: issuer.pathname,
         secrets,
         database: betterAuthAdapter(options.database, options.objects),
         trustedOrigins: [options.universe.origin],
@@ -529,6 +537,10 @@ function settings(
                 generateId: ({ model }) => generateIdentifier(model, options.objects.environment),
             },
             crossSubDomainCookies: { enabled: false },
+            // name cookies by port on this computer, whose ports share them in a browser
+            ...(HostAddress.isLoopbackName(issuer.hostname) && {
+                cookiePrefix: `better-auth-${issuer.port}`,
+            }),
             ipAddress: options.ipAddress,
         },
         // limit the sign-up form's reads and Home's location as any other read

@@ -293,7 +293,7 @@ test("sign in by mailed link", async () => {
         page: `${link.origin}${link.pathname}`,
         query: Object.fromEntries(link.searchParams),
         signedIn: signedIn.status,
-        isSignedIn: browser.cookies.has("better-auth.session_token"),
+        isSignedIn: browser.cookies.has(`better-auth-${new URL(ORIGIN).port}.session_token`),
     }).toEqual({
         page: `${ORIGIN}/sign-in`,
         query: { email: "ada@example.com", code: await fixture.code() },
