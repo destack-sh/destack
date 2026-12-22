@@ -8,10 +8,9 @@ import {
     MCP_PACKAGE_ID,
     type McpBackend,
     type McpCallInput,
+    type McpDescribeInput,
     type McpFindInput,
     type McpGetInput,
-    type McpObject,
-    type McpObjectDetail,
     type McpResourceContent,
     type McpSearchInput,
     type McpSpace,
@@ -48,8 +47,7 @@ const RPC_REPLY = schema.looseObject({
 /** Minimal MCP `tools/call` result shape returned by a space's `/mcp` endpoint. */
 const TOOL_REPLY = schema.looseObject({
     isError: schema.boolean().exactOptional(),
-    content: schema.array(schema.looseObject({ text: schema.string() })).exactOptional(),
-    structuredContent: schema.jsonObject().exactOptional(),
+    content: schema.tuple([schema.looseObject({ text: schema.string() })]),
 });
 
 /** Minimal MCP `resources/read` result shape returned by a space's `/mcp` endpoint. */
@@ -155,45 +153,16 @@ export class UniverseMcpBackend implements McpBackend {
         }));
     }
 
-    /** List installed objects in the target space. */
-    async objects(targetSpace?: string): Promise<readonly McpObject[]> {
-        const structured = await this.#forwardTool("objects", {}, targetSpace);
-
-        return schema
-            .looseObject({
-                objects: schema.array(
-                    schema.object({
-                        name: schema.string(),
-                        plural: schema.string(),
-                        package: schema.string(),
-                        verbs: schema.array(schema.string()),
-                    }),
-                ),
-            })
-            .parse(structured).objects;
+    /** List the names of the object types of the target space, by package. */
+    async objects(targetSpace?: string): Promise<JsonObject> {
+        return await this.#forwardTool("objects", {}, targetSpace);
     }
 
-    /** Describe one object type in the target space. */
-    async describe(object: string, targetSpace?: string): Promise<McpObjectDetail> {
-        const structured = await this.#forwardTool("describe", { object }, targetSpace);
+    /** Describe an object type or one of its methods in the target space. */
+    async describe(input: McpDescribeInput): Promise<JsonObject> {
+        const { space: targetSpace, ...described } = input;
 
-        return schema
-            .object({
-                name: schema.string(),
-                plural: schema.string(),
-                package: schema.string(),
-                fields: schema.array(
-                    schema.object({ name: schema.string(), kind: schema.string() }),
-                ),
-                verbs: schema.array(
-                    schema.object({
-                        name: schema.string(),
-                        mutates: schema.boolean(),
-                        inputSchema: schema.jsonObject(),
-                    }),
-                ),
-            })
-            .parse(structured);
+        return await this.#forwardTool("describe", described, targetSpace);
     }
 
     /** Find rows of an object type in the target space. */
@@ -240,7 +209,7 @@ export class UniverseMcpBackend implements McpBackend {
             "query",
             {
                 object: input.object,
-                verb: input.verb,
+                method: input.method,
                 ...(input.id === undefined ? {} : { id: input.id }),
                 ...(input.input === undefined ? {} : { input: input.input }),
             },
@@ -256,7 +225,7 @@ export class UniverseMcpBackend implements McpBackend {
             "call",
             {
                 object: input.object,
-                verb: input.verb,
+                method: input.method,
                 ...(input.id === undefined ? {} : { id: input.id }),
                 ...(input.input === undefined ? {} : { input: input.input }),
             },
@@ -291,13 +260,13 @@ export class UniverseMcpBackend implements McpBackend {
             { name, arguments: toolArguments },
             targetSpace,
         );
-        const reply = TOOL_REPLY.parse(raw);
-        if (reply.isError === true) {
-            const detail = reply.content?.[0]?.text ?? "tool call failed";
-            throw UniverseError.of("MCP_CALL_INVALID", `tool '${name}' is invalid: ${detail}`);
+        const { content, isError } = TOOL_REPLY.parse(raw);
+        const [{ text }] = content;
+        if (isError === true) {
+            throw UniverseError.of("MCP_CALL_INVALID", `tool '${name}' is invalid: '${text}'`);
         }
 
-        return reply.structuredContent ?? {};
+        return schema.jsonObject().parse(JSON.parse(text));
     }
 
     /** Forward one JSON-RPC call to the target space's placed machine using token exchange. */

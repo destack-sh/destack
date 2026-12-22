@@ -95,8 +95,6 @@ export interface McpTextContent {
 export interface McpToolResult {
     /** The content blocks returned to the model. */
     readonly content: readonly McpTextContent[];
-    /** Optional structured JSON payload mirroring the text content. */
-    readonly structuredContent?: JsonObject;
     /** Whether the tool invocation failed with a domain or validation error. */
     readonly isError?: boolean;
 }

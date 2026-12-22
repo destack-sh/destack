@@ -3,7 +3,7 @@ import { space } from "@destack/account/object";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, Package } from "@destack/object";
 import { TestObjectStore } from "@destack/object/test";
-import { schema } from "@destack/schema";
+import { type JsonObject, type JsonValue, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { MCP_PATH, MCP_PROTECTED_RESOURCE_PATH, StreamableHttp } from "../http/http.ts";
@@ -74,173 +74,206 @@ async function openMcp() {
     });
     const server = new McpServer(backend);
 
-    return { served, server };
+    return { served, server, backend };
 }
 
-test("list objects, describe, create, find, get, and read resources over MCP", async () => {
-    const { served, server } = await openMcp();
+/** Call a tool, reading its answer as JSON. */
+async function callTool(server: McpServer, name: string, given: JsonObject): Promise<JsonValue> {
+    const answer = await server.handle({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name, arguments: given },
+    });
+    const { content } = schema
+        .object({
+            content: schema.tuple([
+                schema.object({ type: schema.literal("text"), text: schema.string() }),
+            ]),
+        })
+        .parse(answer?.result);
 
-    // initialize and list tools
+    return schema.json().parse(JSON.parse(content[0].text));
+}
+
+/** List a server's tools by name. */
+async function toolNames(server: McpServer): Promise<string[]> {
+    const answer = await server.handle({ jsonrpc: "2.0", id: 1, method: "tools/list" });
+
+    return schema
+        .object({ tools: schema.array(schema.looseObject({ name: schema.string() })) })
+        .parse(answer?.result)
+        .tools.map(({ name }) => name);
+}
+
+/** The tools that only read. */
+const READ_TOOLS = ["spaces", "objects", "describe", "search", "find", "get", "query"];
+
+test("list tools, those that only read on a read-only server", async () => {
+    const { server, backend } = await openMcp();
+    const reading = new McpServer(backend, { isReadOnly: true });
+    const refused = await reading.handle({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "call", arguments: { object: "task", method: "create" } },
+    });
+
+    expect([await toolNames(server), await toolNames(reading), refused?.result]).toEqual([
+        [...READ_TOOLS, "call"],
+        READ_TOOLS,
+        {
+            isError: true,
+            content: [{ type: "text", text: "FORBIDDEN: this MCP endpoint is read-only" }],
+        },
+    ]);
+});
+
+test("describe a space, an object and a method", async () => {
+    const { served, server } = await openMcp();
     const initialized = await server.handle({
         jsonrpc: "2.0",
         id: 1,
         method: "initialize",
         params: { protocolVersion: "2025-11-25" },
     });
-    const listed = await server.handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+    const objects = schema
+        .record(schema.string(), schema.array(schema.string()))
+        .parse(await callTool(server, "objects", {}));
+    const listed = Object.entries(objects).map(([name, types]) => `${name}: ${types.join(", ")}`);
 
-    // discover objects and describe task
-    const objects = await server.handle({
-        jsonrpc: "2.0",
-        id: 3,
-        method: "tools/call",
-        params: { name: "objects", arguments: {} },
-    });
-    const described = await server.handle({
-        jsonrpc: "2.0",
-        id: 4,
-        method: "tools/call",
-        params: { name: "describe", arguments: { object: "task" } },
-    });
+    // list each served type once, under its package
+    const instructions =
+        "Destack space '@alice/home'. Call 'describe' with an object for its fields and methods, " +
+        `and with a method for its input. Objects by package: \n${listed.join("\n")}`;
+    expect([initialized?.result, objects["@example/tasks"], Object.values(objects).flat()]).toEqual(
+        [
+            {
+                protocolVersion: "2025-11-25",
+                capabilities: {
+                    tools: { listChanged: false },
+                    resources: { subscribe: false, listChanged: false },
+                },
+                serverInfo: { name: "destack", version: "0.1.0" },
+                instructions,
+            },
+            ["task"],
+            expect.toSatisfy(
+                (types: readonly string[]) =>
+                    types.toSorted().join() ===
+                    served.store.objects
+                        .map(({ name }) => name)
+                        .toSorted()
+                        .join(),
+            ),
+        ],
+    );
+    expect(await callTool(server, "describe", { object: "task" })).toMatchInlineSnapshot(`
+      {
+        "call": [
+          "create",
+          "update",
+          "delete",
+          "detach",
+          "attach",
+          "undo",
+        ],
+        "fields": {
+          "createdBy": "subject",
+          "done": "boolean",
+          "owner": "subject",
+          "title": "string",
+          "updatedBy": "subject",
+        },
+        "object": "task",
+        "package": "@example/tasks",
+        "query": [
+          "list",
+          "get",
+        ],
+      }
+    `);
+    expect(await callTool(server, "describe", { object: "task", method: "create" }))
+        .toMatchInlineSnapshot(`
+      {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "pattern": "^task-[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "type": "string",
+            },
+            "labels": {
+              "additionalProperties": {
+                "maxLength": 256,
+                "type": "string",
+              },
+              "propertyNames": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string",
+              },
+              "type": "object",
+            },
+            "spaceId": {
+              "minLength": 1,
+              "type": "string",
+            },
+            "title": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "spaceId",
+            "title",
+          ],
+          "type": "object",
+        },
+        "method": "create",
+        "object": "task",
+        "tool": "call",
+      }
+    `);
+});
 
-    // create a task via call, then find, get, and read it as a resource
-    const created = await server.handle({
-        jsonrpc: "2.0",
-        id: 5,
-        method: "tools/call",
-        params: {
-            name: "call",
-            arguments: { object: "task", verb: "create", input: { title: "Ship MCP" } },
-        },
-    });
-    const createdId = schema
-        .looseObject({
-            structuredContent: schema.looseObject({
-                result: schema.looseObject({ id: schema.string() }),
-            }),
-        })
-        .parse(created?.result).structuredContent.result.id;
-    const found = await server.handle({
-        jsonrpc: "2.0",
-        id: 6,
-        method: "tools/call",
-        params: { name: "find", arguments: { object: "task" } },
-    });
-    await server.handle({
-        jsonrpc: "2.0",
-        id: 8,
-        method: "tools/call",
-        params: {
-            name: "call",
-            arguments: { object: "task", verb: "create", input: { title: "Draft notes" } },
-        },
-    });
-    const filtered = await server.handle({
-        jsonrpc: "2.0",
-        id: 9,
-        method: "tools/call",
-        params: { name: "find", arguments: { object: "task", where: { title: "Ship MCP" } } },
-    });
+test("create, find, filter and read an object", async () => {
+    const { served, server } = await openMcp();
+    const created: JsonValue[] = [];
+    for (const title of ["Ship MCP", "Draft notes"]) {
+        const input = { object: "task", method: "create", input: { title } };
+        const { result } = schema
+            .object({ result: schema.looseObject({ id: schema.string() }) })
+            .parse(await callTool(server, "call", input));
+        created.push(schema.json().parse(result));
+    }
+    const [first] = schema.array(schema.looseObject({ id: schema.string() })).parse(created);
+    const id = first?.id ?? "";
     const resource = await server.handle({
         jsonrpc: "2.0",
-        id: 7,
+        id: 1,
         method: "resources/read",
-        params: { uri: `destack://${served.scope}/@example/tasks/task/${createdId}` },
+        params: { uri: `destack://${served.scope}/@example/tasks/task/${id}` },
     });
-
-    const tools = schema
-        .looseObject({ tools: schema.array(schema.looseObject({ name: schema.string() })) })
-        .parse(listed?.result)
-        .tools.map((entry) => entry.name);
-    const objectNames = schema
-        .looseObject({
-            structuredContent: schema.looseObject({
-                objects: schema.array(schema.looseObject({ name: schema.string() })),
-            }),
-        })
-        .parse(objects?.result)
-        .structuredContent.objects.map((entry) => entry.name);
-    const verbs = schema
-        .looseObject({
-            structuredContent: schema.looseObject({
-                verbs: schema.array(schema.looseObject({ name: schema.string() })),
-            }),
-        })
-        .parse(described?.result)
-        .structuredContent.verbs.map((entry) => entry.name);
-    const items = schema
-        .looseObject({
-            structuredContent: schema.looseObject({
-                items: schema.array(schema.looseObject({ title: schema.string() })),
-            }),
-        })
-        .parse(found?.result)
-        .structuredContent.items.map((entry) => entry.title);
-    const filteredItems = schema
-        .looseObject({
-            structuredContent: schema.looseObject({
-                items: schema.array(schema.looseObject({ title: schema.string() })),
-            }),
-        })
-        .parse(filtered?.result)
-        .structuredContent.items.map((entry) => entry.title);
-    const resourceText = schema
-        .looseObject({ contents: schema.array(schema.looseObject({ text: schema.string() })) })
-        .parse(resource?.result).contents[0]?.text;
-
-    const initializedSchema = schema.looseObject({
-        protocolVersion: schema.string(),
-        instructions: schema.string(),
-    });
-    const initializedResult = initializedSchema.parse(initialized?.result);
-    const readOnlyServer = new McpServer(
-        new ObjectStoreBackend({
-            store: served.store,
-            spaceId: served.scope,
-            spaceAddress: "@alice/home",
-            caller: AccessContext.of(Caller.of(alice), served.environment.clock.now()),
-        }),
-        { isReadOnly: true },
-    );
-    const readOnlyTools = schema
-        .looseObject({ tools: schema.array(schema.looseObject({ name: schema.string() })) })
-        .parse(
-            (await readOnlyServer.handle({ jsonrpc: "2.0", id: 10, method: "tools/list" }))?.result,
-        )
-        .tools.map((tool) => tool.name);
-    const refusedCall = schema.looseObject({ isError: schema.boolean() }).parse(
-        (
-            await readOnlyServer.handle({
-                jsonrpc: "2.0",
-                id: 11,
-                method: "tools/call",
-                params: { name: "call", arguments: { object: "task", verb: "create" } },
-            })
-        )?.result,
-    );
 
     expect([
-        initializedResult.protocolVersion,
-        initializedResult.instructions.includes("task ("),
-        tools,
-        readOnlyTools,
-        refusedCall.isError,
-        objectNames.includes("task"),
-        verbs.includes("create"),
-        items,
-        filteredItems,
-        resourceText !== undefined && resourceText.includes("Ship MCP"),
+        await callTool(server, "find", { object: "task" }),
+        await callTool(server, "find", { object: "task", where: { title: "Ship MCP" } }),
+        await callTool(server, "get", { object: "task", id }),
+        resource?.result,
     ]).toEqual([
-        "2025-11-25",
-        true,
-        ["spaces", "objects", "describe", "search", "find", "get", "query", "call"],
-        ["spaces", "objects", "describe", "search", "find", "get", "query"],
-        true,
-        true,
-        true,
-        ["Ship MCP"],
-        ["Ship MCP"],
-        true,
+        { cursor: null, items: created },
+        { cursor: null, items: [created[0]] },
+        created[0],
+        {
+            contents: [
+                {
+                    uri: `destack://${served.scope}/@example/tasks/task/${id}`,
+                    mimeType: "application/json",
+                    text: JSON.stringify(created[0]),
+                },
+            ],
+        },
     ]);
 });
 

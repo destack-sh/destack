@@ -14,34 +14,14 @@ export interface McpSpace {
     readonly address: string;
 }
 
-/** An object type served in a space. */
-export interface McpObject {
-    /** The object name, such as `task` or `page`. */
-    readonly name: string;
-    /** The plural name, such as `tasks` or `pages`. */
-    readonly plural: string;
-    /** The declaring package name, such as `@destack/tasks`. */
-    readonly package: string;
-    /** The public method names on this object. */
-    readonly verbs: readonly string[];
-}
-
-/** Detailed field and verb schema for one object type. */
-export interface McpObjectDetail {
-    /** The object name. */
-    readonly name: string;
-    /** The plural name. */
-    readonly plural: string;
-    /** The declaring package name. */
-    readonly package: string;
-    /** The field names and value kinds. */
-    readonly fields: readonly { readonly name: string; readonly kind: string }[];
-    /** Each public verb with whether it mutates and its input JSON Schema. */
-    readonly verbs: readonly {
-        readonly name: string;
-        readonly mutates: boolean;
-        readonly inputSchema: JsonObject;
-    }[];
+/** Input for describing an object type or one of its methods via `describe`. */
+export interface McpDescribeInput {
+    /** The object name, optionally qualified as `<package>:<object>`. */
+    readonly object: string;
+    /** The method to describe, absent to describe the object. */
+    readonly method?: string;
+    /** Optional space identifier or address. */
+    readonly space?: string;
 }
 
 /** Input for searching across objects in a space via `search`. */
@@ -101,7 +81,7 @@ export interface McpCallInput {
     /** The object name, optionally qualified as `<package>:<object>`. */
     readonly object: string;
     /** The method name to invoke. */
-    readonly verb: string;
+    readonly method: string;
     /** Optional target identifier for instance methods. */
     readonly id?: string;
     /** Optional space identifier or address. */
@@ -116,10 +96,10 @@ export interface McpBackend {
     readonly instructions?: () => Promise<string | undefined>;
     /** List spaces accessible to the caller. */
     readonly spaces: () => Promise<readonly McpSpace[]>;
-    /** List object types served in a space. */
-    readonly objects: (space?: string) => Promise<readonly McpObject[]>;
-    /** Describe one object type's fields and verb schemas. */
-    readonly describe: (object: string, space?: string) => Promise<McpObjectDetail>;
+    /** List the names of the object types served in a space, by package. */
+    readonly objects: (space?: string) => Promise<JsonObject>;
+    /** Describe an object type's fields and methods, or one method's input. */
+    readonly describe: (input: McpDescribeInput) => Promise<JsonObject>;
     /** Search across indexed objects in a space. */
     readonly search: (input: McpSearchInput) => Promise<JsonObject>;
     /** Find rows of an object type. */
@@ -210,14 +190,14 @@ export class ObjectStoreBackend implements McpBackend {
         this.#caller = options.caller;
     }
 
-    /** Generate compact live instructions listing this space's installed objects and verbs. */
+    /** Generate live instructions listing this space's object types by package. */
     async instructions(): Promise<string> {
-        const entries = this.#store.objects.map(
-            (type) => `${type.name} (${publicVerbs(type).join(", ")})`,
+        const listed = Object.entries(this.#packages()).map(
+            ([name, objects]) => `${name}: ${objects.join(", ")}`,
         );
-        const catalog = entries.length === 0 ? "none" : entries.join("; ");
+        const catalog = listed.length === 0 ? "none" : `\n${listed.join("\n")}`;
 
-        return `Destack space '${this.#spaceAddress}'. Installed objects: ${catalog}. Call 'describe' for a verb's input schema before calling 'query' or 'call'.`;
+        return `Destack space '${this.#spaceAddress}'. Call 'describe' with an object for its fields and methods, and with a method for its input. Objects by package: ${catalog}`;
     }
 
     /** Return this space as the single accessible space on a space-scoped backend. */
@@ -225,42 +205,43 @@ export class ObjectStoreBackend implements McpBackend {
         return [{ id: this.#spaceId, address: this.#spaceAddress }];
     }
 
-    /** List every public object type served in this space. */
-    async objects(space?: string): Promise<readonly McpObject[]> {
+    /** List the names of the object types served in this space, by package. */
+    async objects(space?: string): Promise<JsonObject> {
         this.#requireSpace(space);
 
-        return this.#store.objects.map((type) => ({
-            name: type.name,
-            plural: type.plural,
-            package: type.package.name,
-            verbs: publicVerbs(type),
-        }));
+        return this.#packages();
     }
 
-    /** Describe one object type's fields and public verb input schemas. */
-    async describe(object: string, space?: string): Promise<McpObjectDetail> {
-        // verify space and collect each field's kind and each public verb's JSON Schema
-        this.#requireSpace(space);
-        const type = this.#resolve(object);
-        const fields = Object.keys(type.fields).map((name) => ({
-            name,
-            kind: type.fields[name]?.type ?? "unknown",
-        }));
-        const verbs = publicVerbs(type).map((name) => {
-            // convert the verb's Zod schema to plain JSON Schema
-            const declared = type.method(name);
-            const raw: unknown = toJsonSchema(type.input(name));
-            const inputSchema = schema.jsonObject().parse(raw);
+    /** Describe an object type's fields and public methods, or one method's input. */
+    async describe(input: McpDescribeInput): Promise<JsonObject> {
+        // describe the input of one method as its JSON Schema
+        this.#requireSpace(input.space);
+        const type = this.#resolve(input.object);
+        if (input.method !== undefined) {
+            const { mutates } = this.#resolveMethod(type, input.method);
+            const described: unknown = toJsonSchema(type.input(input.method));
 
-            return { name, mutates: declared.mutates, inputSchema };
-        });
+            return {
+                object: type.name,
+                method: input.method,
+                tool: mutates ? "call" : "query",
+                input: schema.jsonObject().parse(described),
+            };
+        }
+
+        // list the fields by kind, and the methods by the tool that runs them
+        const fields = Object.entries(type.fields).map(([name, field]): [string, string] => [
+            name,
+            field.type,
+        ]);
+        const methods = publicMethods(type);
 
         return {
-            name: type.name,
-            plural: type.plural,
+            object: type.name,
             package: type.package.name,
-            fields,
-            verbs,
+            fields: Object.fromEntries(fields),
+            query: methods.filter((name) => !type.method(name).mutates),
+            call: methods.filter((name) => type.method(name).mutates),
         };
     }
 
@@ -330,17 +311,17 @@ export class ObjectStoreBackend implements McpBackend {
 
     /** Invoke a read-only object method. */
     async query(input: McpCallInput): Promise<JsonValue> {
-        // verify space, resolve verb, and refuse mutating verbs on the read-only query tool
+        // verify space, resolve the method, and refuse mutating methods on the read-only query tool
         this.#requireSpace(input.space);
         const type = this.#resolve(input.object);
-        const declared = this.#resolveVerb(type, input.verb);
+        const declared = this.#resolveMethod(type, input.method);
         if (declared.mutates) {
             throw McpError.of(
-                "VERB_INVALID",
-                `verb '${input.verb}' on '${type.name}' is invalid: mutating verbs require 'call'`,
+                "METHOD_INVALID",
+                `method '${input.method}' on '${type.name}' is invalid: mutating methods require 'call'`,
             );
         }
-        const call = type.call(input.verb, this.#arguments(type, input));
+        const call = type.call(input.method, this.#arguments(type, input));
         const result = await this.#store.query(this.#caller, call, CallSite.client);
 
         return schema.json().parse(result);
@@ -348,17 +329,17 @@ export class ObjectStoreBackend implements McpBackend {
 
     /** Invoke a mutating object method. */
     async call(input: McpCallInput): Promise<JsonValue> {
-        // verify space, resolve verb, and refuse read-only verbs on the mutating call tool
+        // verify space, resolve the method, and refuse read-only methods on the mutating call tool
         this.#requireSpace(input.space);
         const type = this.#resolve(input.object);
-        const declared = this.#resolveVerb(type, input.verb);
+        const declared = this.#resolveMethod(type, input.method);
         if (!declared.mutates) {
             throw McpError.of(
-                "VERB_INVALID",
-                `verb '${input.verb}' on '${type.name}' is invalid: read-only verbs require 'query'`,
+                "METHOD_INVALID",
+                `method '${input.method}' on '${type.name}' is invalid: read-only methods require 'query'`,
             );
         }
-        const call = type.call(input.verb, this.#arguments(type, input));
+        const call = type.call(input.method, this.#arguments(type, input));
         const [result] = await this.#store.mutate(
             this.#caller,
             { id: RequestId.create(this.#store.environment), calls: [call] },
@@ -368,7 +349,7 @@ export class ObjectStoreBackend implements McpBackend {
         return result ?? null;
     }
 
-    /** Read a `destack://<space>/<package>/<object>/<id>` resource as formatted JSON. */
+    /** Read a `destack://<space>/<package>/<object>/<id>` resource as JSON. */
     async readResource(uri: string): Promise<McpResourceContent> {
         const parsed = ResourceUri.parse(uri);
         const row = await this.get({
@@ -380,8 +361,18 @@ export class ObjectStoreBackend implements McpBackend {
         return {
             uri,
             mimeType: "application/json",
-            text: JSON.stringify(row, null, 2),
+            text: JSON.stringify(row),
         };
+    }
+
+    /** Group the names of the served object types by package. */
+    #packages(): Record<string, string[]> {
+        const packages: Record<string, string[]> = {};
+        for (const type of this.#store.objects) {
+            (packages[type.package.name] ??= []).push(type.name);
+        }
+
+        return packages;
     }
 
     /** Refuse a space argument that does not match this backend's space. */
@@ -456,21 +447,21 @@ export class ObjectStoreBackend implements McpBackend {
         return matched;
     }
 
-    /** Resolve a public verb on an object type, hinting available verbs when missing. */
-    #resolveVerb(type: ObjectType, verb: string) {
-        const available = publicVerbs(type);
-        if (!available.includes(verb)) {
+    /** Resolve a public method on an object type, hinting available methods when missing. */
+    #resolveMethod(type: ObjectType, method: string) {
+        const available = publicMethods(type);
+        if (!available.includes(method)) {
             throw McpError.of(
-                "VERB_NOT_FOUND",
-                `verb '${verb}' not found: available verbs on '${type.name}' are '${available.join(", ")}'`,
+                "METHOD_NOT_FOUND",
+                `method '${method}' not found: available methods on '${type.name}' are '${available.join(", ")}'`,
             );
         }
 
-        return type.method(verb);
+        return type.method(method);
     }
 }
 
 /** List public method names on an object type, omitting package-internal methods. */
-function publicVerbs(type: ObjectType): string[] {
+function publicMethods(type: ObjectType): string[] {
     return Object.keys(type.methods).filter((name) => type.method(name).visibility !== "package");
 }

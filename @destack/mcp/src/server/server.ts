@@ -28,7 +28,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
     },
     {
         name: "objects",
-        description: "List installed object types and their verbs in a space.",
+        description: "List a space's object types by package.",
         inputSchema: {
             type: "object",
             properties: {
@@ -40,7 +40,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
     },
     {
         name: "describe",
-        description: "Describe one object's fields and each verb's input JSON Schema.",
+        description: "Describe an object's fields and methods, or the input of one method.",
         inputSchema: {
             type: "object",
             properties: {
@@ -48,6 +48,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
                     type: "string",
                     description: "Object name, optionally qualified as <package>:<object>.",
                 },
+                method: { type: "string", description: "Method to describe (optional)." },
                 space: { type: "string", description: "Space address or identifier (optional)." },
             },
             required: ["object"],
@@ -127,7 +128,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
     },
     {
         name: "query",
-        description: "Run a read-only object query verb.",
+        description: "Run a read-only object query method.",
         inputSchema: {
             type: "object",
             properties: {
@@ -135,19 +136,19 @@ export const MCP_TOOLS: readonly McpTool[] = [
                     type: "string",
                     description: "Object name, optionally qualified as <package>:<object>.",
                 },
-                verb: { type: "string", description: "Read-only verb name." },
+                method: { type: "string", description: "Read-only method name." },
                 id: { type: "string", description: "Target object identifier (optional)." },
                 space: { type: "string", description: "Space address or identifier (optional)." },
-                input: { type: "object", description: "Verb input fields." },
+                input: { type: "object", description: "Method input fields." },
             },
-            required: ["object", "verb"],
+            required: ["object", "method"],
             additionalProperties: false,
         },
         annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
     {
         name: "call",
-        description: "Run a mutating object verb (create, update, delete, or custom action).",
+        description: "Run a mutating object method (create, update, delete, or custom action).",
         inputSchema: {
             type: "object",
             properties: {
@@ -155,12 +156,12 @@ export const MCP_TOOLS: readonly McpTool[] = [
                     type: "string",
                     description: "Object name, optionally qualified as <package>:<object>.",
                 },
-                verb: { type: "string", description: "Mutating verb name." },
+                method: { type: "string", description: "Mutating method name." },
                 id: { type: "string", description: "Target object identifier (optional)." },
                 space: { type: "string", description: "Space address or identifier (optional)." },
-                input: { type: "object", description: "Verb input fields." },
+                input: { type: "object", description: "Method input fields." },
             },
-            required: ["object", "verb"],
+            required: ["object", "method"],
             additionalProperties: false,
         },
         annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
@@ -196,6 +197,7 @@ const ObjectsInput = schema.object({
 /** Input schema for `describe` tool input. */
 const DescribeInput = schema.object({
     object: schema.string().min(1),
+    method: schema.string().min(1).exactOptional(),
     space: schema.string().min(1).exactOptional(),
 });
 
@@ -234,7 +236,7 @@ const GetInput = schema.object({
 /** Input schema for `query` and `call` tool input. */
 const CallInput = schema.object({
     object: schema.string().min(1),
-    verb: schema.string().min(1),
+    method: schema.string().min(1),
     id: schema.string().min(1).exactOptional(),
     space: schema.string().min(1).exactOptional(),
     input: schema.jsonObject().exactOptional(),
@@ -337,7 +339,7 @@ export class McpServer {
 
             return { tools: tools.map((tool) => toolToJson(tool)) };
         }
-        // invoke one generic tool and return structured + text content
+        // invoke one generic tool and return its text content
         else if (method === "tools/call") {
             const call = ToolCallParameters.safeParse(parameters);
             if (!call.success) {
@@ -404,33 +406,14 @@ export class McpServer {
             // list installed objects in a space
             else if (name === "objects") {
                 const { space } = parseInput(ObjectsInput, toolInput);
-                const objects = await this.#backend.objects(space);
 
-                return okResult({
-                    objects: objects.map((entry) => ({
-                        name: entry.name,
-                        plural: entry.plural,
-                        package: entry.package,
-                        verbs: [...entry.verbs],
-                    })),
-                });
+                return okResult(await this.#backend.objects(space));
             }
-            // describe one object's fields and verb schemas
+            // describe an object or one of its methods
             else if (name === "describe") {
-                const { object, space } = parseInput(DescribeInput, toolInput);
-                const detail = await this.#backend.describe(object, space);
+                const parsed = parseInput(DescribeInput, toolInput);
 
-                return okResult({
-                    name: detail.name,
-                    plural: detail.plural,
-                    package: detail.package,
-                    fields: detail.fields.map((field) => ({ name: field.name, kind: field.kind })),
-                    verbs: detail.verbs.map((verb) => ({
-                        name: verb.name,
-                        mutates: verb.mutates,
-                        inputSchema: verb.inputSchema,
-                    })),
-                });
+                return okResult(await this.#backend.describe(parsed));
             }
             // search across indexed objects in a space
             else if (name === "search") {
@@ -456,7 +439,7 @@ export class McpServer {
 
                 return okResult({ result: await this.#backend.query(parsed) });
             }
-            // run a mutating object verb (refused in read-only mode)
+            // run a mutating object method (refused in read-only mode)
             else if (name === "call") {
                 if (this.#isReadOnly) {
                     return {
@@ -518,12 +501,9 @@ function errorResponse(id: JsonRpcId | null, code: number, message: string): Jso
     return { jsonrpc: "2.0", id, error: { code, message } };
 }
 
-/** Wrap a JSON object result as both text and structured MCP tool content. */
+/** Write a JSON object result as one compact text, the content every MCP client reads. */
 function okResult(payload: JsonObject): McpToolResult {
-    return {
-        content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
-        structuredContent: payload,
-    };
+    return { content: [{ type: "text", text: JSON.stringify(payload) }] };
 }
 
 /** Serialize an MCP tool definition to plain JSON. */
@@ -557,9 +537,6 @@ function toolToJson(tool: McpTool): JsonObject {
 function toolResultToJson(result: McpToolResult): JsonObject {
     return {
         content: result.content.map((item) => ({ type: item.type, text: item.text })),
-        ...(result.structuredContent === undefined
-            ? {}
-            : { structuredContent: result.structuredContent }),
         ...(result.isError === undefined ? {} : { isError: result.isError }),
     };
 }

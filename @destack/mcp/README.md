@@ -7,7 +7,7 @@ Expose Destack spaces and installed objects over the Model Context Protocol (Str
 `@destack/mcp` is Destack's Model Context Protocol server, like an MCP SDK derived directly from a space's live `ObjectStore` declarations.
 You wrap a space's `ObjectStore` in `ObjectStoreBackend` and `McpServer`, and agents discover and call every installed object with no MCP-specific code in apps.
 
-1. **Server**: expose spaces, objects, verbs and `destack://` resources with `McpServer` and `ObjectStoreBackend`.
+1. **Server**: expose spaces, objects, methods and `destack://` resources with `McpServer` and `ObjectStoreBackend`.
 2. **Streamable HTTP**: serve `POST /mcp`, `OPTIONS` preflight, Origin checks and RFC 9728 metadata with `StreamableHttp`.
 3. **Stdio**: serve local CLI agents over newline-delimited JSON-RPC with `StdioTransport`.
 

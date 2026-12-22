@@ -58,18 +58,15 @@ test("serve RFC 9728 metadata, 401 challenge, and authenticated MCP calls on a s
         }),
         voucher,
     );
-    const objects = new Set(
-        schema
-            .looseObject({
-                result: schema.looseObject({
-                    structuredContent: schema.looseObject({
-                        objects: schema.array(schema.looseObject({ name: schema.string() })),
-                    }),
-                }),
-            })
-            .parse(await objectsResponse.json())
-            .result.structuredContent.objects.map((entry) => entry.name),
-    );
+    const listed = schema
+        .looseObject({
+            result: schema.looseObject({
+                content: schema.tuple([schema.looseObject({ text: schema.string() })]),
+            }),
+        })
+        .parse(await objectsResponse.json()).result.content[0].text;
+    const packages = schema.record(schema.string(), schema.array(schema.string()));
+    const objects = new Set(Object.values(packages.parse(JSON.parse(listed))).flat());
 
     // read-only endpoint hides `call` and initialize returns live object instructions
     const readOnlyToolsResponse = await gateway.serve(
