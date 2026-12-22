@@ -121,7 +121,7 @@ export function MenuEntryList(properties: {
 
     // fold a long menu's entries without keys, unless the person searches them
     const listed = createMemo(() => {
-        // keep those with keys, and those that open or remove
+        // keep those with keys, and those that open, set or remove
         const entries = properties.entries ?? source.entries();
         const main = entries.filter((entry) => isMain(entry));
         const isWhole =
@@ -245,6 +245,9 @@ function select(
     }
 }
 
+/** The place of the group of the rest, which a long menu folds. */
+const REST = 2;
+
 /** The place of the group of what removes, the last in a menu. */
 const REMOVAL = 3;
 
@@ -253,9 +256,9 @@ const OPENING: ReadonlySet<string> = new Set(
     [openItem, openTab, toggleFavorite].map(({ reference }) => DeclarationReference.key(reference)),
 );
 
-/** Report whether a long menu lists an entry itself: with keys, opening or removing. */
+/** Report whether a long menu lists an entry itself: with keys, or outside the rest. */
 function isMain(entry: MenuEntry): boolean {
-    return entry.shortcut !== null || groupOf(entry) === 0 || groupOf(entry) === REMOVAL;
+    return entry.shortcut !== null || groupOf(entry) !== REST;
 }
 
 /** Read the place of an entry's group in a menu: open, set, the rest, and remove. */
@@ -275,7 +278,7 @@ function groupOf(entry: MenuEntry): number {
     }
     // the rest
     else {
-        return 2;
+        return REST;
     }
 }
 
