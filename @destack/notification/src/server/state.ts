@@ -51,6 +51,12 @@ const ObjectRow = schema.looseObject({
     scope: schema.string(),
 });
 
+/** A permission that ends, as people read it. */
+const ENDING = t`${argument("permission")} until ${argument("time")}`;
+
+/** How long permissions without an end hold. */
+const LASTING = t`Until you take it back`;
+
 /** What a grant request asks for. */
 const GrantRow = schema.looseObject({
     /** The permissions. */
@@ -156,13 +162,14 @@ export async function tell(
     return {};
 }
 
-/** Read what a grant request asks for, as people read each permission, once per permission. */
+/** Read what a grant request asks for and for how long, as people read each permission. */
 function readPermissions(
     call: MethodCall,
     row: SelectRecord<Table>,
 ): (locale: Localization) => string {
+    // describe each permission, and see whether one has no end
     const { permissions } = GrantRow.parse(row);
-    const names = permissions.map(({ permission }) => {
+    const asked = permissions.map(({ permission, until }) => {
         // describe it by its type, else by its name
         const description = ObjectDescription.explain(permission, (reference) => {
             const type = call.type(reference);
@@ -170,15 +177,27 @@ function readPermissions(
             return type === undefined ? undefined : ObjectDescription.of(type);
         });
 
-        return description ?? GrantPermission.name(permission);
+        return { description: description ?? GrantPermission.name(permission), until };
     });
+    const isLasting = asked.some(({ until }) => until === undefined);
 
     return (locale) => {
-        const written = names.map((each) =>
-            typeof each === "string" ? each : locale.render(each).replace(/\.$/u, ""),
-        );
+        // write each permission once, with its end where it has one
+        const written = asked.map(({ description, until }) => {
+            const permission =
+                typeof description === "string"
+                    ? description
+                    : locale.render(description).replace(/\.$/u, "");
 
-        return [...new Set(written)].join(" · ");
+            return until === undefined
+                ? permission
+                : locale.render(ENDING, {
+                      permission,
+                      time: locale.date(until, { dateStyle: "medium", timeStyle: "short" }),
+                  });
+        });
+
+        return [...new Set(written), ...(isLasting ? [locale.render(LASTING)] : [])].join(" · ");
     };
 }
 

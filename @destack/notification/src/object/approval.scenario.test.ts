@@ -200,10 +200,14 @@ test("ask the managers for access, and grant it from the inbox", async () => {
         .grantRequest.create({
             ...grantRequest.in(scope.spaceId),
             delegate: fixture.subject("alice"),
-            permissions: ["read", "write"].map((name) => ({
-                permission: { ...draft.typeReference, name },
-                scope: scope.spaceId,
-            })),
+            permissions: [
+                { permission: draft.permission("read"), scope: scope.spaceId },
+                {
+                    permission: draft.permission("write"),
+                    scope: scope.spaceId,
+                    until: Date.UTC(2026, 9, 1, 12, 0),
+                },
+            ],
             reason: t`Publish the plan`,
         });
     await fixture.simulation.idle();
@@ -217,7 +221,7 @@ test("ask the managers for access, and grant it from the inbox", async () => {
         [
             fixture.space.owner.subject,
             "alice asks you to approve Publish the plan",
-            "See drafts · Change drafts",
+            "See drafts · Change drafts until Oct 1, 2026 at 12:00 PM · Until you take it back",
             grantRequest.name,
         ],
     ]);
