@@ -121,7 +121,7 @@ export class LayoutCatalog {
         };
 
         // list the layouts as the person sees them
-        this.layouts = createMemo(() => {
+        this.layouts = createMemo((earlier: readonly Layout[] = []) => {
             // read the saved layouts over the type's, each replacing the one of its name
             const listed = Layout.under(type.layouts, this.#saved());
 
@@ -137,10 +137,12 @@ export class LayoutCatalog {
 
             // list the objects of a layout whose display the type no longer offers
             const offered = new Set(type.displays.map((each) => each.kind));
-
-            return arranged.map((each) =>
+            const layouts = arranged.map((each): Layout =>
                 offered.has(each.display.kind) ? each : { ...each, display: { kind: "list" } },
             );
+
+            // keep each layout that stays the same, so its tab stays mounted
+            return Layout.reuse(earlier, layouts);
         });
     }
 
