@@ -1,18 +1,10 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { ViewState } from "../declare/state.ts";
 import type { JSX } from "@solidjs/web";
-import {
-    creating,
-    favorite,
-    ObjectType,
-    Place,
-    presence,
-    presentableTrait,
-    toggleFavorite,
-} from "@destack/object";
+import { creating, ObjectType, Place, presence } from "@destack/object";
 import { canonicalize, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
-import { ObjectReference, ObjectTypeReference } from "@destack/sync";
+import { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
     type Component,
@@ -35,7 +27,7 @@ import type { ObjectLookup } from "../scope/lookup.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
 import { useObject, useObjects } from "../scope/lookup.ts";
-import { useActionContext, useClient, useQuery } from "../scope/query.ts";
+import { useActionContext } from "../scope/query.ts";
 import { followRoute } from "../scope/presence.ts";
 import { LocationState, type Navigate, useLocation, type ViewLocation } from "./location.ts";
 
@@ -91,11 +83,6 @@ export function Outlet<State extends schema.Object>(
             return type === undefined ? new Place() : new Place().with(creating(type), {});
         }),
     );
-
-    // star the object the person is on, where the view opens favorites
-    if (properties.view.objects.some((type) => type.same(favorite))) {
-        useFavoriteToggle(properties.view);
-    }
 
     // hold the route's element, where a lost focus moves
     let root: HTMLDivElement | undefined;
@@ -215,52 +202,6 @@ export function useRouteObjects(): Accessor<readonly ObjectReference[]> {
     const outlet = useContext(OutletContext);
 
     return () => (outlet === null ? [] : Object.values(outlet[0]().objects));
-}
-
-/** Star the one object the person is on, or take its star away, through the page's actions. */
-function useFavoriteToggle(view: View): void {
-    // follow the person's stars, matched by the whole reference of what each stars
-    const actions = useActions();
-    const client = useClient({ favorite });
-    const stars = useQuery(() => client.favorite.findMany({}));
-
-    // star only the objects of the view's types a sidebar titles
-    const starrable = new Set(
-        view.objects
-            .filter((type) => type.has(presentableTrait))
-            .map((type) => ObjectTypeReference.key(type.typeReference)),
-    );
-
-    // find the star of the object an element acts on
-    const starOf = (element: Element | null) => {
-        const object = actions.object(element);
-        const key = object === undefined ? undefined : ObjectReference.key(object);
-
-        return stars().find((row) => ObjectReference.key(row.object) === key);
-    };
-
-    // star an object without one, else take its star away
-    onCleanup(
-        actions.handle(toggleFavorite, {
-            isEnabled: (element) => {
-                const object = actions.object(element);
-
-                return object !== undefined && starrable.has(ObjectTypeReference.key(object));
-            },
-            isOn: (element) => starOf(element) !== undefined,
-            run: async ({ element, values: { object } }) => {
-                const starred = starOf(element);
-                // star it
-                if (starred === undefined) {
-                    await client.favorite.create({ object });
-                }
-                // take its star away
-                else {
-                    await client.favorite.delete({ id: starred.id });
-                }
-            },
-        }),
-    );
 }
 
 /** Fail the route as missing its object. */
