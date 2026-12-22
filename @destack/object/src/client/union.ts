@@ -1,5 +1,6 @@
 import type { OrderBy, Row } from "@destack/db";
 import type { ObjectQuery } from "./query.ts";
+import type { ObjectType } from "../object/object.ts";
 
 /** How a union orders and limits its members' rows. */
 export interface UnionOptions<Read = Row> {
@@ -7,7 +8,12 @@ export interface UnionOptions<Read = Row> {
     readonly orderBy: OrderBy<Read>;
     /** The most rows the union has. */
     readonly limit: number;
+    /** Where the rows of each type come from, their home by default. */
+    readonly source?: (type: ObjectType) => QuerySource;
 }
+
+/** Where a live query's rows come from: their home, which it follows, or the device alone. */
+export type QuerySource = "home" | "device";
 
 /** The items of a union's members, whose shared fields the union orders by. */
 export type MemberItem<Members extends Readonly<Record<string, ObjectQuery<readonly object[]>>>> =
