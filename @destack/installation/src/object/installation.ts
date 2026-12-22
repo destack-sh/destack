@@ -60,7 +60,13 @@ import {
     PackageVersion,
     Sandbox,
 } from "@destack/package";
-import { type BuildReader, ViewDescription, ViewPanel, ViewPath } from "@destack/package/manifest";
+import {
+    type BuildReader,
+    ViewDescription,
+    ViewPanel,
+    ViewPath,
+    ViewRoute,
+} from "@destack/package/manifest";
 import { DeclarationReference } from "@destack/package/declare";
 import { Plan } from "@destack/resource";
 import { Failure, type FamilyError } from "@destack/error";
@@ -387,6 +393,8 @@ export const installation = defineObject(
             view: field.string(DeclarationName).optional().hidden(),
             /** The panels of the main view, drawn by a shell beside the package's tabs. */
             panels: field.json(schema.array(ViewPanel)).default([]),
+            /** The routes of the main view, by which a shell opens a list or an object in it. */
+            routes: field.json(schema.array(ViewRoute)).default([]),
             /** The main view's actions that run without a selection, offered in its app's menu. */
             actions: field.json(schema.array(DeclarationReference)).default([]),
         },
@@ -450,6 +458,7 @@ export const installation = defineObject(
                     "packageId",
                     "view",
                     "panels",
+                    "routes",
                     "revision",
                     "trust",
                 ],
@@ -652,6 +661,8 @@ export interface InstallationPresentation {
     readonly view: string | null;
     /** The panels of the main view, drawn by a shell beside its tabs. */
     readonly panels: readonly ViewPanel[];
+    /** The routes of the main view. */
+    readonly routes: readonly ViewRoute[];
     /** The actions of the main view that run without a selection. */
     readonly actions: readonly DeclarationReference[];
 }
@@ -661,9 +672,11 @@ export const InstallationPresentation = {
     /** Present a package by its description and its views, by name. */
     from(
         description: Pick<PackageDescription, "title" | "icon" | "color">,
-        views: Readonly<Record<string, Pick<ViewDescription, "categories" | "panels" | "actions">>>,
+        views: Readonly<
+            Record<string, Pick<ViewDescription, "categories" | "panels" | "routes" | "actions">>
+        >,
     ): InstallationPresentation {
-        // take its main view, and that view's panels and actions, none for a service
+        // take its main view, and that view's panels, routes and actions, none for a service
         const { title, icon, color } = description;
         const view = ViewDescription.main(views) ?? null;
         const main = view === null ? undefined : present(views[view], `the view '${view}'`);
@@ -674,6 +687,7 @@ export const InstallationPresentation = {
             color,
             view,
             panels: main?.panels ?? [],
+            routes: main?.routes ?? [],
             actions: main?.actions ?? [],
         };
     },
