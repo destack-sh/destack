@@ -80,11 +80,11 @@ export type Quota = SelectRecord<typeof quota.table>;
 /** An account's usage of a feature nears its limit. */
 export const usageNear = defineNotification({
     name: "usageNear",
-    title: t.context("title")`Usage near the limit`,
-    description: t`Your account's usage nears its plan's included usage.`,
+    title: t.context("title")`Most of your plan used`,
+    description: t`You have used most of what your plan includes.`,
     icon: "gauge",
     interruption: "timeSensitive",
-    content: { title: t`${argument("title")} at ${NEAR_SHARE * 100} percent` },
+    content: { title: t`You have used ${NEAR_SHARE * 100}% of your ${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# usage limit", other: "# usage limits" })}`,
     on: {
         object: quota,
@@ -96,11 +96,11 @@ export const usageNear = defineNotification({
 /** An account's usage of a feature passes its included usage, billing the rest. */
 export const usageOver = defineNotification({
     name: "usageOver",
-    title: t.context("title")`Usage past the included usage`,
-    description: t`Your account's usage passes its plan's included usage and bills at unit prices.`,
+    title: t.context("title")`All of your plan used`,
+    description: t`You have used everything in your plan. More costs extra.`,
     icon: "gauge",
     interruption: "timeSensitive",
-    content: { title: t`${argument("title")} past the plan's included usage` },
+    content: { title: t`You have used all the ${argument("title")} in your plan` },
     summary: t`${plural(argument("count"), { one: "# usage limit", other: "# usage limits" })}`,
     on: {
         object: quota,
@@ -112,11 +112,11 @@ export const usageOver = defineNotification({
 /** An account's usage of a feature stops at its limit, refusing writes. */
 export const usageBlocked = defineNotification({
     name: "usageBlocked",
-    title: t.context("title")`Usage stopped at the limit`,
-    description: t`Your account's usage stops at its limit until the plan changes or the next period starts.`,
+    title: t.context("title")`Limit reached`,
+    description: t`You reached your limit. Change your plan or wait for the next period.`,
     icon: "gauge",
     interruption: "timeSensitive",
-    content: { title: t`${argument("title")} stopped at its limit` },
+    content: { title: t`Limit reached: ${argument("title")} is paused` },
     summary: t`${plural(argument("count"), { one: "# usage limit", other: "# usage limits" })}`,
     on: {
         object: quota,

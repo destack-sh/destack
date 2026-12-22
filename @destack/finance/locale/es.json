@@ -44,6 +44,12 @@
             "locations": ["src/object/product-feature.ts"],
             "translation": ".input {$count :number} .match $count one {{función del producto}} * {{funciones del producto}}"
         },
+        "1gjgizhqht4e2": {
+            "source": "All of your plan used",
+            "context": "title",
+            "locations": ["src/object/quota.ts"],
+            "translation": "Plan agotado"
+        },
         "1j5jz3gvjyoyg": {
             "source": "Close period",
             "context": "action",
@@ -77,21 +83,16 @@
             "locations": ["src/object/checkout-session.ts"],
             "translation": "Liquidar"
         },
+        "1z3b1gd3pcuj4": {
+            "source": "Limit reached",
+            "context": "title",
+            "locations": ["src/object/quota.ts"],
+            "translation": "Límite alcanzado"
+        },
         "27ipjcqt23gs5": {
             "source": "Handle billing for this space",
             "locations": ["src/package.ts"],
             "translation": "Gestionar la facturación de este espacio"
-        },
-        "2aqpndmi6r5fw": {
-            "source": "Usage stopped at the limit",
-            "context": "title",
-            "locations": ["src/object/quota.ts"],
-            "translation": "Uso detenido en el límite"
-        },
-        "2cmuwrlc7s7i0": {
-            "source": "{$title} past the plan's included usage",
-            "locations": ["src/object/quota.ts"],
-            "translation": "{$title} por encima del uso incluido en el plan"
         },
         "2d51izz5v2b5u": {
             "source": "Sync",
@@ -109,10 +110,11 @@
             "locations": ["src/object/quota.ts"],
             "translation": ".input {$count :number} .match $count one {{{$count} límite de uso}} * {{{$count} límites de uso}}"
         },
-        "2glo1ih14wtdn": {
-            "source": "Your account's usage passes its plan's included usage and bills at unit prices.",
+        "2foy3vg0ic2qs": {
+            "source": "Most of your plan used",
+            "context": "title",
             "locations": ["src/object/quota.ts"],
-            "translation": "El uso de tu cuenta supera el uso incluido en su plan y se factura a precio unitario."
+            "translation": "Plan casi agotado"
         },
         "2lfwddg33anfc": {
             "source": "Onboard",
@@ -130,10 +132,10 @@
             "locations": ["src/object/subscription.ts"],
             "translation": ".input {$count :number} .match $count one {{elemento de suscripción}} * {{elementos de suscripción}}"
         },
-        "2xtnidlr7gph0": {
-            "source": "{$title} at {$p1} percent",
+        "2mqszfa35u7ky": {
+            "source": "Limit reached: {$title} is paused",
             "locations": ["src/object/quota.ts"],
-            "translation": "{$title} al {$p1} por ciento"
+            "translation": "Límite alcanzado: {$title} está en pausa"
         },
         "2yrwyqifq4sn6": {
             "source": [
@@ -144,6 +146,11 @@
             ],
             "locations": ["src/object/customer.ts"],
             "translation": ".input {$count :number} .match $count one {{cliente}} * {{clientes}}"
+        },
+        "30joa8d6l5qyg": {
+            "source": "You have used {$p0}% of your {$title}",
+            "locations": ["src/object/quota.ts"],
+            "translation": "Has usado el {$p0} % de {$title}"
         },
         "30yf1c83tbzl1": {
             "source": "Change",
@@ -161,12 +168,6 @@
             "locations": ["src/object/invoice.ts"],
             "translation": ".input {$count :number} .match $count one {{factura}} * {{facturas}}"
         },
-        "36i3y343pwrlc": {
-            "source": "Usage past the included usage",
-            "context": "title",
-            "locations": ["src/object/quota.ts"],
-            "translation": "Uso por encima del uso incluido"
-        },
         "38egjfcjovarf": {
             "source": "feature",
             "context": "label",
@@ -183,21 +184,10 @@
             "locations": ["src/object/charge.ts"],
             "translation": ".input {$count :number} .match $count one {{cargo}} * {{cargos}}"
         },
-        "3bzhz0vebtq9n": {
-            "source": "Your account's usage nears its plan's included usage.",
+        "3pegbuzxcx1uy": {
+            "source": "You have used all the {$title} in your plan",
             "locations": ["src/object/quota.ts"],
-            "translation": "El uso de tu cuenta se acerca al uso incluido en su plan."
-        },
-        "3lgjnp1qzbi3s": {
-            "source": "Usage near the limit",
-            "context": "title",
-            "locations": ["src/object/quota.ts"],
-            "translation": "Uso cerca del límite"
-        },
-        "3m550vpemz0ux": {
-            "source": "Your account's usage stops at its limit until the plan changes or the next period starts.",
-            "locations": ["src/object/quota.ts"],
-            "translation": "El uso de tu cuenta se detiene en su límite hasta que cambie el plan o empiece el siguiente periodo."
+            "translation": "Has usado todo lo que tu plan incluye de {$title}"
         },
         "3qs66gzit0zpq": {
             "source": [
@@ -220,10 +210,20 @@
             "locations": ["src/declare/setting.ts"],
             "translation": "Proveedor de pagos"
         },
-        "hsc1kt6vlpyw": {
-            "source": "{$title} stopped at its limit",
+        "nrxyua6bx96": {
+            "source": "You have used most of what your plan includes.",
             "locations": ["src/object/quota.ts"],
-            "translation": "{$title} detenido en su límite"
+            "translation": "Has usado casi todo lo que incluye tu plan."
+        },
+        "r7npjucwlcnu": {
+            "source": "You reached your limit. Change your plan or wait for the next period.",
+            "locations": ["src/object/quota.ts"],
+            "translation": "Has alcanzado tu límite. Cambia tu plan o espera al próximo período."
+        },
+        "z3rfspaq9as2": {
+            "source": "You have used everything in your plan. More costs extra.",
+            "locations": ["src/object/quota.ts"],
+            "translation": "Has usado todo lo que incluye tu plan. Usar más tiene un costo adicional."
         },
         "zrdk0lt2f6q6": {
             "source": [
