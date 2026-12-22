@@ -67,11 +67,12 @@ destack notebook plans rename --name 'Plans 2027'
 
 #### Sharing
 
-`<noun> <id> invite` invites a person to a relationship on a shareable object, by `@handle` or email.
+`<noun> <id> share` gives a role on a shareable object at once, and `<noun> <id> invite` offers it by `@handle` or email.
 `user @me invitations` lists the invitations to the person, and `user @me accept` accepts one.
 
 ```sh
-destack space desk invite --relation editor --subject ada@example.com
+destack space desk invite --subject ada@example.com --role editor
+destack page P-3 share --subject agent-01a0f4c2-… --role viewer
 destack user @me invitations
 destack user @me accept --invitation invitation-…
 ```
@@ -88,7 +89,6 @@ destack task T-12 can read --app pages
 `--subject` and `--as` take a `@handle`, an email, or the identifier of a user, agent, installation or group; a group stands for its members.
 
 ```sh
-destack page P-3 grant --relation viewer --subject agent-01a0f4c2-…
 destack space desk can read --as group-01a0f4c2-…
 ```
 
