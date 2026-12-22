@@ -1,7 +1,13 @@
 import { t } from "@destack/locale";
 import { DeclarationReference } from "@destack/package/declare";
 import type { IconName } from "@destack/icon";
-import { type Action, ActionInput, type ActionInputs, type ValuesOf } from "@destack/object";
+import {
+    type Action,
+    ActionInput,
+    type ActionInputs,
+    toggleFavorite,
+    type ValuesOf,
+} from "@destack/object";
 import {
     type ActionRegistry,
     createEffect,
@@ -28,7 +34,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { type Shell, useShell } from "@destack/view/frame";
-import { openItem, openMenu } from "./action.ts";
+import { openItem, openMenu, openTab } from "./action.ts";
 import { Autocomplete, AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { type CommandCopy, useCommandCopy } from "../copy-button/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -242,6 +248,11 @@ function select(
 /** The place of the group of what removes, the last in a menu. */
 const REMOVAL = 3;
 
+/** The actions of the first group in a menu, which open an object or star it. */
+const OPENING: ReadonlySet<string> = new Set(
+    [openItem, openTab, toggleFavorite].map(({ reference }) => DeclarationReference.key(reference)),
+);
+
 /** Report whether a long menu lists an entry itself: with keys, opening or removing. */
 function isMain(entry: MenuEntry): boolean {
     return entry.shortcut !== null || groupOf(entry) === 0 || groupOf(entry) === REMOVAL;
@@ -249,9 +260,9 @@ function isMain(entry: MenuEntry): boolean {
 
 /** Read the place of an entry's group in a menu: open, set, the rest, and remove. */
 function groupOf(entry: MenuEntry): number {
-    // open first
+    // open and star first
     const { kind } = entry.state;
-    if (DeclarationReference.key(entry.action) === DeclarationReference.key(openItem.reference)) {
+    if (OPENING.has(DeclarationReference.key(entry.action))) {
         return 0;
     }
     // remove last
