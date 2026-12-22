@@ -15,7 +15,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 31, oldest: 31 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 32, oldest: 32 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -262,12 +262,6 @@ export const FRAME_METHODS = {
     }),
     /** Set the entry the app shows. */
     "navigation.entry": FrameMethod.define({ from: "shell", parameters: FrameEntry }),
-    /** Ask the app to move to its route showing an object, as a navigation of its own. */
-    "object.show": FrameMethod.define({
-        from: "shell",
-        parameters: schema.object({ object: ObjectReference }),
-        result: schema.null(),
-    }),
     /** Move focus into the app, to its page or its first or last element. */
     "focus.enter": FrameMethod.define({
         from: "shell",

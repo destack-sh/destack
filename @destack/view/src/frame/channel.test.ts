@@ -73,7 +73,6 @@ function openPair(run: (action: DeclarationReference) => void) {
             "keybindings.forward": ignore,
             "setting.preview": ignore,
             "navigation.entry": ignore,
-            "object.show": () => null,
             "action.run": ({ action }) => {
                 run(action);
 

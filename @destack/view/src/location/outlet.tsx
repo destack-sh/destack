@@ -4,7 +4,6 @@ import type { JSX } from "@solidjs/web";
 import {
     creating,
     favorite,
-    layout,
     ObjectType,
     Place,
     presence,
@@ -39,9 +38,6 @@ import { useObject, useObjects } from "../scope/lookup.ts";
 import { useActionContext, useClient, useQuery } from "../scope/query.ts";
 import { followRoute } from "../scope/presence.ts";
 import { LocationState, type Navigate, useLocation, type ViewLocation } from "./location.ts";
-
-/** The identifier of a saved layout. */
-const LayoutId = schema.identifier("layout");
 
 /** The styles of an outlet. */
 const styles = style.create({
@@ -119,10 +115,6 @@ export function Outlet<State extends schema.Object>(
         onBrowser(() => followRoute(found, () => root));
     }
 
-    // wait for the next shown route or object to settle
-    let waiting: PromiseWithResolvers<void> | undefined;
-    const settled = () => (waiting ??= Promise.withResolvers()).promise;
-
     // keep the path's looked up objects in its entry for the panels
     const { navigation } = useEnvironment();
     const { log } = TelemetryScope.of(import.meta.destack.package, useEnvironment().telemetry);
@@ -142,7 +134,7 @@ export function Outlet<State extends schema.Object>(
     const shell = useShell();
     onBrowser(() => {
         if (shell !== null) {
-            followShell(properties.view, location, objects, navigate, settled, shell);
+            followShell(properties.view, location, objects, shell);
         }
     });
 
@@ -185,10 +177,6 @@ export function Outlet<State extends schema.Object>(
                         if (isMoved) {
                             restoreFocus(present(root, "the outlet's route"));
                         }
-
-                        // answer who waits for it
-                        waiting?.resolve();
-                        waiting = undefined;
                     },
                     get children() {
                         return createComponent(component, { parameters: parameters() });
@@ -384,13 +372,11 @@ function routeComponent(
     return component as Component<{ readonly parameters: Readonly<Record<string, unknown>> }>;
 }
 
-/** Tell the shell what the app shows, and move the app to the objects it asks for. */
+/** Tell the shell what the app shows. */
 function followShell<State extends schema.Object>(
     view: View<State>,
     location: Accessor<ViewLocation<State>>,
     objects: Accessor<readonly ObjectReference[]>,
-    navigate: Navigate<State>,
-    settled: () => Promise<void>,
     shell: Shell,
 ): void {
     // read the route, then the innermost object it shows, else the page's current one
@@ -445,56 +431,4 @@ function followShell<State extends schema.Object>(
         },
     );
     createEffect(document, (described) => shell.describe(described));
-
-    // move to the route showing an object of its type, a saved layout on its type's list
-    const client = useClient({ layout });
-    onCleanup(
-        shell.route(async (target) => {
-            // show the first route for the target's type
-            const destination = view.destination(target);
-            const isLayout =
-                ObjectTypeReference.key(target) === ObjectTypeReference.key(layout.typeReference);
-            // show the target's route and wait for it to settle, unless it shows already
-            if (destination !== undefined) {
-                const isShown = objects().some(
-                    (each) => ObjectReference.key(each) === ObjectReference.key(target),
-                );
-                if (!isShown) {
-                    const next = settled();
-                    navigate(destination, { history: "push" });
-                    await next;
-                }
-            }
-            // show a saved layout picked on the list of its type
-            else if (isLayout) {
-                const saved = present(
-                    await client.layout.findFirst({ where: { id: LayoutId.parse(target.id) } }),
-                    `layout '${target.id}'`,
-                );
-                const key = ObjectTypeReference.key(saved.of);
-                const listing = view.routes.find(
-                    (each) =>
-                        each.collection !== null &&
-                        ObjectTypeReference.key(each.collection.typeReference) === key,
-                );
-                if (listing === undefined) {
-                    throw ViewError.of(
-                        "ROUTE_NOT_FOUND",
-                        `route listing ${saved.of.type} in view '${view.name}' not found`,
-                    );
-                }
-                navigate(
-                    { route: listing, parameters: {}, query: { layout: saved.name } },
-                    { history: "push" },
-                );
-            }
-            // fail on a type the view shows nowhere
-            else {
-                throw ViewError.of(
-                    "ROUTE_NOT_FOUND",
-                    `route of ${target.type} '${target.id}' in view '${view.name}' not found`,
-                );
-            }
-        }),
-    );
 }

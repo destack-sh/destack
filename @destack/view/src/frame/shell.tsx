@@ -109,8 +109,6 @@ export class Shell {
             appearances: ReadonlyMap<string, ObjectAppearance | Error | null>,
         ) => ReadonlyMap<string, ObjectAppearance | Error | null>,
     ) => void;
-    /** Move the app to its route showing an object, which the outlet showing its routes gives. */
-    #navigate = Promise.withResolvers<(object: ObjectReference) => void | Promise<void>>();
     /** Remove a refused change the shell dismisses, which the app's sync gives. */
     readonly #dismiss = Promise.withResolvers<(id: string) => Promise<void>>();
     /** The menu the shell shows for the app, null while none is open. */
@@ -176,13 +174,6 @@ export class Shell {
             },
             "keybindings.forward": ({ keybindings: forwarded }) => void setKeybindings(forwarded),
             "navigation.entry": (entry) => this.navigation.show(entry),
-            "object.show": async ({ object }) => {
-                // move through the outlet showing the app's routes, once it shows
-                const navigate = await this.#navigate.promise;
-                await navigate(object);
-
-                return null;
-            },
             "action.prompt": async (question) => await actions.ask(question),
             "action.run": ({ action, input }) => {
                 // start it with its input where the person last was, the app telling them where it fails
@@ -276,20 +267,6 @@ export class Shell {
         const address = URL.parse(href);
 
         return address?.origin === this.origin ? ObjectPath.from(address.pathname) : undefined;
-    }
-
-    /** Move the app for the shell, as the outlet showing its routes does, until stopped. */
-    route(navigate: (object: ObjectReference) => void | Promise<void>): () => void {
-        // move through it from now, the moves waiting for an outlet first
-        const routed = this.#navigate;
-        routed.resolve(navigate);
-
-        return () => {
-            // let later moves wait for the next outlet
-            if (this.#navigate === routed) {
-                this.#navigate = Promise.withResolvers();
-            }
-        };
     }
 
     /** Tell the shell what the app shows. */

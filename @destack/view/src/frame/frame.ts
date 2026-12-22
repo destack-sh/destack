@@ -456,12 +456,6 @@ export class Frame {
         this.#followed.delete(key);
     }
 
-    /** Ask the app to move to its route showing an object after it opens a channel. */
-    async navigate(object: ObjectReference): Promise<void> {
-        const channel = await this.#channel.promise;
-        await channel.request("object.show", { object });
-    }
-
     /** Show the app an entry of its history. */
     show(entry: FrameEntry): void {
         // skip the same entry, else keep it and tell this channel
