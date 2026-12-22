@@ -54,8 +54,8 @@ const LOCAL_SPECIFIER = /^(?:workspace|file|link):/u;
 /** The lockfile Bun writes at a workspace's root. */
 const LOCKFILE = "bun.lock";
 
-/** The test runner package, excluded as an optional peer since ./test is stripped. */
-const TEST_PACKAGE = "@destack/test";
+/** Toolchain packages excluded as optional peers from shipped closures. */
+const DEV_PEER_PACKAGES: ReadonlySet<string> = new Set(["@destack/test", "@destack/build"]);
 
 /** A member's evaluation: its declarations, and whether its build renders pages. */
 const MemberEvaluation = schema.object({
@@ -853,13 +853,13 @@ export class Workspace {
         const candidates = [...new Set([...Object.keys(dependencies), ...peers, ...listed])];
         const inspected = await Promise.all(
             candidates.map(async (dependency) => {
-                // leave optional test peers and type-only npm packages out of shipped closures
+                // leave optional toolchain peers and type-only npm packages out of shipped closures
                 const isPeer =
                     peers.includes(dependency) && !Object.hasOwn(dependencies, dependency);
                 const isOptional =
                     !listed.includes(dependency) && PackageJson.isOptional(packageJson, dependency);
                 if (
-                    (isPeer && isOptional && dependency === TEST_PACKAGE) ||
+                    (isPeer && isOptional && DEV_PEER_PACKAGES.has(dependency)) ||
                     dependency.startsWith("@types/")
                 ) {
                     return undefined;
