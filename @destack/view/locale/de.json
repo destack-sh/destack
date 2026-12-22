@@ -441,7 +441,7 @@
             "source": "Appearance",
             "context": "title",
             "locations": ["src/setting/display.ts"],
-            "translation": "Erscheinungsbild"
+            "translation": "Darstellung"
         },
         "dculu1llebrk": {
             "source": "Dark",
@@ -528,7 +528,7 @@
             "source": "Theme",
             "context": "title",
             "locations": ["src/setting/display.ts"],
-            "translation": "Thema"
+            "translation": "Design"
         },
         "pln54mgmh85u": {
             "source": "Font",
