@@ -14,6 +14,9 @@ const LOGO_PATTERN = /^logo\/[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 /** The prefix of a filled icon's name. */
 const FILL_PREFIX = "fill/";
 
+/** The prefixes of a name before its words: filled, of an app, or a logo. */
+const PREFIXES = /^(?:fill\/)?(?:app\/|logo\/)?/u;
+
 /** The start of the names drawn one way only: filled icons, logos and brands. */
 const SINGLE = /^(?:fill\/|logo\/|brand-)/u;
 
@@ -42,6 +45,23 @@ export type CatalogIconName =
     | LogoName
     | (typeof APP_ICON_NAMES)[number]
     | (typeof FILL_APP_ICON_NAMES)[number];
+
+/** A catalog icon's shape: a well-formed name or a logo. */
+const CATALOG_SHAPE = schema
+    .union([schema.string().regex(NAME_PATTERN), schema.string().regex(LOGO_PATTERN)])
+    .meta({ id: "icon.catalog-name", title: "Icon" });
+
+/** The name of a catalog icon, checked by its shape. */
+export const CatalogIconName = Object.assign(
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- authors name catalog icons, data may name a newer catalog's
+    CATALOG_SHAPE as schema.Schema<CatalogIconName>,
+    {
+        /** Write a name as words, such as `alarm clock`. */
+        words(name: CatalogIconName): string {
+            return name.replace(PREFIXES, "").replaceAll("-", " ");
+        },
+    },
+);
 
 /** An icon a package declares, by its package and its name there. */
 export const IconReference = schema.object({

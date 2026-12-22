@@ -5,7 +5,7 @@ import { IconDrawing } from "../icon/icon.ts";
 import { PackageVersion } from "@destack/package";
 import { toJsonSchema } from "@destack/schema";
 import { IconLibrary } from "../library/library.ts";
-import { type CatalogIconName, IconName } from "./name.ts";
+import { CatalogIconName, IconName } from "./name.ts";
 
 /** A package declaring its own icons. */
 const TASKS = PackageVersion.parse({
@@ -116,6 +116,21 @@ test("find the filled version of catalog icons", () => {
         undefined,
         undefined,
     ]);
+});
+
+test("write catalog names as words", () => {
+    // a core icon, a filled one, an app's, and a logo
+    const names = ["alarm-clock", "fill/bell-ring", "fill/app/tasks", "logo/github"] as const;
+    expect(names.map((name) => CatalogIconName.words(name))).toEqual([
+        "alarm clock",
+        "bell ring",
+        "tasks",
+        "github",
+    ]);
+
+    // refuse a package's own icon
+    const own = CatalogIconName.safeParse({ package: TASKS, name: "priority-high" });
+    expect(own.success).toBe(false);
 });
 
 test("draw an icon by its other names", async () => {
