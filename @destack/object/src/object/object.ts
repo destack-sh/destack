@@ -313,8 +313,8 @@ interface ObjectCache<Self extends ObjectType = ObjectType> {
     readonly input: Map<string, InputSchema>;
     /** The sensitive values of the methods' inputs, by method. */
     readonly redaction: Map<string, schema.Redaction>;
-    /** Whether the methods' calls have secrets, by method. */
-    readonly secret: Map<string, boolean>;
+    /** Whether the methods' results and steps have secrets, by method. */
+    readonly secret: Map<string, { readonly result: boolean; readonly step: boolean }>;
     /** The audit actions recording the methods, by method. */
     readonly audit: Map<string, AuditAction>;
     /** The table mapping access reads the objects through. */
@@ -4033,17 +4033,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return built;
     }
 
-    /** Report whether a method's calls have secrets, in the input, the output or the object. */
-    isSecret(name: string): boolean {
+    /** Report whether a method's result has a secret, or its step, input and rows included. */
+    isSecret(name: string, of: "result" | "step"): boolean {
         // walk each method's schemas once
-        const known =
-            this.cache.secret.get(name) ??
-            (this.sensitive.length > 0 ||
-                this.redaction(name).isSecret ||
-                new schema.Redaction(this.output(name)).isSecret);
-        this.cache.secret.set(name, known);
+        const known = this.cache.secret.get(name);
+        if (known !== undefined) {
+            return known[of];
+        }
+        const result = new schema.Redaction(this.output(name)).isSecret;
+        const step = result || this.sensitive.length > 0 || this.redaction(name).isSecret;
+        const secret = { result, step };
+        this.cache.secret.set(name, secret);
 
-        return known;
+        return secret[of];
     }
 
     /** Describe the methods callers call, by name, with the schema parts they share. */

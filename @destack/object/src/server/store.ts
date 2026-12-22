@@ -6813,8 +6813,8 @@ export class ObjectStore {
             ...(component === undefined ? {} : { component }),
         });
         const isSecret =
-            object.isSecret(name) ||
-            steps.some((step) => context.requireType(step.object).isSecret(step.name));
+            object.isSecret(name, "result") ||
+            steps.some((step) => context.requireType(step.object).isSecret(step.name, "step"));
         transaction.batch(this.#calls, () => {
             const record = recorder.ended(
                 object.audit(name),

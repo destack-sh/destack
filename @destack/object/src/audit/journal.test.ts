@@ -10,7 +10,7 @@ import { defineObject, definePackage, field } from "../index.ts";
 import { testIdentity, TestObjectStore } from "../test/index.ts";
 import { space } from "../test/space.ts";
 
-/** A ticket, whose issue answers a secret code. */
+/** A ticket, whose issue answers a secret code and whose admission takes one. */
 const ticket = defineObject(
     {
         name: "ticket",
@@ -29,6 +29,13 @@ const ticket = defineObject(
             input: schema.object({ seat: schema.string() }),
             output: schema.object({ code: schema.sensitive(schema.string()) }),
         }),
+        admit: method.mutation({
+            title: t`Admit`,
+            permission: "write",
+            target: "scope",
+            input: schema.object({ code: schema.sensitive(schema.string()) }),
+            output: schema.object({ gate: schema.string() }),
+        }),
     }),
 ).implement({
     methods: {
@@ -40,6 +47,7 @@ const ticket = defineObject(
 
             return { code: "hunter2" };
         },
+        admit: async () => ({ gate: "north gate" }),
     },
 });
 
@@ -61,8 +69,8 @@ test("append one event per ended call", async () => {
     }
 });
 
-test("replay a call's secret, which the log stores encrypted", async () => {
-    // create a ticket, and issue another with a secret code
+test("replay a call's secret answer, which the log stores encrypted", async () => {
+    // create a ticket, issue another with a secret code, and admit its holder
     const spaceId = "space-01996ab0-0000-7000-8000-000000000342";
     await using objects = await TestObjectStore.open({
         packages: [definePackage({ ...testIdentity, objects: [ticket] })],
@@ -79,17 +87,21 @@ test("replay a call's secret, which the log stores encrypted", async () => {
     };
     const issued = await store.mutate(alice, issue);
     const replayed = await store.mutate(alice, issue);
+    const admit = ticket.call("admit", { spaceId, code: "hunter2" });
+    await store.mutate(alice, { id: RequestId.create(environment), calls: [admit] });
 
     // read which seats and codes the log has in clear
     const rows = await store.database.all(
         sql`SELECT results, steps FROM ${sql.relation("__destack_log")} WHERE request IS NOT NULL ORDER BY sequence`,
     );
     const clear = rows.map((row) =>
-        ["front row", "back row", "hunter2"].filter((word) => JSON.stringify(row).includes(word)),
+        ["front row", "back row", "north gate", "hunter2"].filter((word) =>
+            JSON.stringify(row).includes(word),
+        ),
     );
     expect({ issued, replayed, clear }).toEqual({
         issued: [{ code: "hunter2" }],
         replayed: [{ code: "hunter2" }],
-        clear: [["front row"], []],
+        clear: [["front row"], [], ["north gate"]],
     });
 });
