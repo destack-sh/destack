@@ -2784,12 +2784,18 @@ test("perform an action as one", async () => {
     );
     await client.$undoStack.undo();
     const undone = await state();
-    const [, , third] = ids;
-    await client.$call(job, "grab", { id: third ?? "" });
+    const grab = job.action("grab");
+    const grabbed = await client.$perform(grab, { values: grab.on(references.slice(2)) });
     await expect.poll(async () => (await state())[0]).toEqual(["Mend", "taken", users.alice]);
     await tasks.close();
 
-    expect({ predicted, undone, refused, stored: await state() }).toEqual({
+    const answered = schema
+        .array(schema.looseObject({ id: schema.string(), name: schema.string() }))
+        .parse(grabbed)
+        .map((row) => [row.id, row.name]);
+    expect({ predicted, undone, refused, answered, stored: await state() }).toEqual({
+        // the store's own answer
+        answered: ids.slice(2).map((id) => [id, "Mend"]),
         // both taken at once, before the store confirmed
         predicted: [
             ["Mend", "open", undefined],

@@ -121,11 +121,11 @@ export const ObjectReplica = {
             },
         );
 
-        // run an ephemeral or local method call by call, and any other as one mutation
+        // run ephemeral and local methods and a lone call one by one, and others as one mutation
         const { object, method } = call;
         const isSingle = object.storage === "ephemeral" || object.storage === "local";
         const submitted = calls.then((each): Submission<readonly unknown[]>[] =>
-            isSingle
+            isSingle || each.length === 1
                 ? each.map(({ input }) => {
                       const submission = replica.$call(object, method, input);
 
