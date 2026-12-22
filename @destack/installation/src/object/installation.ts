@@ -356,7 +356,7 @@ export const installation = defineObject(
             reclaim: field
                 .enum(["retain", "delete"])
                 .default("retain")
-                .labeled(t.context("label")`data on removal`),
+                .labeled(t.context("label")`data on uninstall`),
             /** The installation of its space it is browsable below, absent at the top. */
             parent: field
                 .reference((): ObjectOf<{ identity: "installation" }> => installation)
@@ -516,24 +516,24 @@ export const installation = defineObject(
             ],
         }),
         delete: method.delete({
-            title: t.context("action")`Remove`,
-            question: t`Remove ${argument("objects")} from this space?`,
+            title: t.context("action")`Uninstall`,
+            question: t`Uninstall ${argument("objects")} from this space?`,
             description: t`Its data stays in this space.`,
-            success: t`${argument("objects")} removed`,
-            failure: t`Could not remove ${argument("objects")}`,
-            event: t`removed ${argument("objects")}`,
+            success: t`${argument("objects")} uninstalled`,
+            failure: t`Could not uninstall ${argument("objects")}`,
+            event: t`uninstalled ${argument("objects")}`,
         }),
 
-        /** Remove the installation and delete its data. */
+        /** Uninstall the installation and delete its data. */
         purge: method.mutation({
-            title: t.context("action")`Remove and delete data`,
+            title: t.context("action")`Uninstall and delete data`,
             icon: "trash",
             permission: "delete",
-            question: t`Remove ${argument("objects")} and delete its data?`,
+            question: t`Uninstall ${argument("objects")} and delete its data?`,
             description: t`Its data is deleted from this space. This cannot be undone.`,
-            success: t`${argument("objects")} removed`,
-            failure: t`Could not remove ${argument("objects")}`,
-            event: t`removed ${argument("objects")} and deleted its data`,
+            success: t`${argument("objects")} uninstalled`,
+            failure: t`Could not uninstall ${argument("objects")}`,
+            event: t`uninstalled ${argument("objects")} and deleted its data`,
             isPredicted: false,
             isUndoable: false,
         }),

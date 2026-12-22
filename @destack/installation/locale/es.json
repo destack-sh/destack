@@ -2,11 +2,6 @@
     "package": "package-01a0c80b-614e-739c-9b50-70e5119010b1",
     "locale": "es",
     "messages": {
-        "10kuzsucjannj": {
-            "source": "{$objects} removed",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Quitado: {$objects}"
-        },
         "13zd1ppfrrxu7": {
             "source": "installation",
             "context": "label",
@@ -18,6 +13,11 @@
             "context": "action",
             "locations": ["src/object/bucket.ts"],
             "translation": "Cancelar subida"
+        },
+        "15qqavo9aj8ss": {
+            "source": "Uninstall {$objects} from this space?",
+            "locations": ["src/object/installation.ts"],
+            "translation": "¿Desinstalar {$objects} de este espacio?"
         },
         "166vj1833ibqt": {
             "source": "Push",
@@ -62,16 +62,16 @@
             "locations": ["src/object/installation.ts"],
             "translation": ".input {$count :number} .match $count one {{instalación}} * {{instalaciones}}"
         },
-        "1dgls4tadfdcd": {
-            "source": "Could not remove {$objects}",
-            "locations": ["src/object/installation.ts"],
-            "translation": "No se pudo quitar {$objects}"
-        },
         "1dm8yms5a2hw7": {
             "source": "Trusted",
             "context": "option",
             "locations": ["src/object/installation.ts"],
             "translation": "De confianza"
+        },
+        "1dtm0v3ncosks": {
+            "source": "uninstalled {$objects} and deleted its data",
+            "locations": ["src/object/installation.ts"],
+            "translation": "desinstaló {$objects} y eliminó sus datos"
         },
         "1fpw0xfngh3zf": {
             "source": [
@@ -177,16 +177,22 @@
             "locations": ["src/object/graph.ts"],
             "translation": ".input {$count :number} .match $count one {{catálogo}} * {{catálogos}}"
         },
-        "25bryllehzbe3": {
-            "source": "removed {$objects}",
-            "locations": ["src/object/installation.ts"],
-            "translation": "quitó {$objects}"
-        },
         "27127icjsfsnn": {
             "source": "Isolated",
             "context": "option",
             "locations": ["src/object/installation.ts"],
             "translation": "Aislada"
+        },
+        "2bopdh8w6he4d": {
+            "source": "Could not uninstall {$objects}",
+            "locations": ["src/object/installation.ts"],
+            "translation": "No se pudo desinstalar {$objects}"
+        },
+        "2deiqcpe4hxpd": {
+            "source": "Uninstall",
+            "context": "action",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Desinstalar"
         },
         "2do8qbt69y5zq": {
             "source": "Deploy",
@@ -233,6 +239,11 @@
             "locations": ["src/object/revision.ts"],
             "translation": "versión"
         },
+        "2nvriyx60l65b": {
+            "source": "Install, update and uninstall apps in this space",
+            "locations": ["src/package.ts"],
+            "translation": "Instalar, actualizar y desinstalar apps en este espacio"
+        },
         "2oeb6r5ruy6": {
             "source": "Install apps in a space with their dependencies, and apply their resources, bindings and deployments.",
             "locations": ["src/package.ts"],
@@ -262,6 +273,11 @@
             "locations": ["src/object/transfer.ts"],
             "translation": "Completar"
         },
+        "2tfzd1z2usbxk": {
+            "source": "Uninstall {$objects} and delete its data?",
+            "locations": ["src/object/installation.ts"],
+            "translation": "¿Desinstalar {$objects} y eliminar sus datos?"
+        },
         "2y7so7vemytqy": {
             "source": [
                 ".input {$count :number}",
@@ -288,6 +304,11 @@
             "context": "label",
             "locations": ["src/object/installation.ts"],
             "translation": "actualizaciones"
+        },
+        "3637yuwal6yv8": {
+            "source": "{$objects} uninstalled",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Desinstalado: {$objects}"
         },
         "36kqa7e3ry4c0": {
             "source": "Publish",
@@ -327,16 +348,10 @@
             "locations": ["src/package.ts"],
             "translation": "Pila"
         },
-        "3e4z54tl6hu2g": {
-            "source": "Remove {$objects} and delete its data?",
+        "3kivf23u6j48m": {
+            "source": "uninstalled {$objects}",
             "locations": ["src/object/installation.ts"],
-            "translation": "¿Quitar {$objects} y eliminar sus datos?"
-        },
-        "3faa7bm3li2xs": {
-            "source": "data on removal",
-            "context": "label",
-            "locations": ["src/object/installation.ts"],
-            "translation": "datos al quitar"
+            "translation": "desinstaló {$objects}"
         },
         "3likbb8dq1bo2": {
             "source": [
@@ -384,6 +399,12 @@
                 "* {{estados de base de datos}}"
             ]
         },
+        "3tx7wlepg89k5": {
+            "source": "Uninstall and delete data",
+            "context": "action",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Desinstalar y eliminar datos"
+        },
         "3u7llg40vupbx": {
             "source": "Stop",
             "context": "action",
@@ -406,6 +427,12 @@
             "locations": ["src/object/graph.ts"],
             "translation": ".input {$count :number} .match $count one {{declaración}} * {{declaraciones}}"
         },
+        "8175ah828jsq": {
+            "source": "data on uninstall",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "datos al desinstalar"
+        },
         "8nbvzknb5kmy": {
             "source": "Plan",
             "context": "action",
@@ -417,12 +444,6 @@
             "context": "action",
             "locations": ["src/object/bucket.ts"],
             "translation": "Leer archivo"
-        },
-        "8zftulto2wnd": {
-            "source": "Remove and delete data",
-            "context": "action",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Quitar y eliminar datos"
         },
         "913nfw92dmkt": {
             "source": "Declare",
@@ -451,11 +472,6 @@
             "locations": ["src/error/error.ts"],
             "translation": "Sus cambios esperan aprobación."
         },
-        "c8wdddtzeclf": {
-            "source": "removed {$objects} and deleted its data",
-            "locations": ["src/object/installation.ts"],
-            "translation": "quitó {$objects} y eliminó sus datos"
-        },
         "cya7m9m0glqm": {
             "source": [
                 ".input {$count :number}",
@@ -465,11 +481,6 @@
             ],
             "locations": ["src/object/snapshot.ts"],
             "translation": ".input {$count :number} .match $count one {{restauración}} * {{restauraciones}}"
-        },
-        "ekxth2pcqvp8": {
-            "source": "Remove {$objects} from this space?",
-            "locations": ["src/object/installation.ts"],
-            "translation": "¿Quitar {$objects} de este espacio?"
         },
         "g0htjesqnk0y": {
             "source": [
@@ -496,11 +507,6 @@
             "source": "The app has no release yet.",
             "locations": ["src/error/error.ts"],
             "translation": "La app aún no tiene versión."
-        },
-        "pdeifu9o6r5d": {
-            "source": "Install, update and remove apps in this space",
-            "locations": ["src/package.ts"],
-            "translation": "Instalar, actualizar y quitar apps en este espacio"
         },
         "q0uab499m9j0": {
             "source": [
@@ -537,7 +543,7 @@
         "u3wuxywryzd1": {
             "source": "Remove",
             "context": "action",
-            "locations": ["src/object/bucket.ts", "src/object/installation.ts"],
+            "locations": ["src/object/bucket.ts"],
             "translation": "Quitar"
         },
         "valegblxfj3s": {

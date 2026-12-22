@@ -65,7 +65,7 @@ export default definePackage({
     capabilities: [
         {
             name: "main",
-            reason: t`Install, update and remove apps in this space`,
+            reason: t`Install, update and uninstall apps in this space`,
             on: "install",
             grants: {
                 // install, change and uninstall the space's declared and installed packages, as reconciling them does

@@ -2,11 +2,6 @@
     "package": "package-01a0c80b-614e-739c-9b50-70e5119010b1",
     "locale": "it",
     "messages": {
-        "10kuzsucjannj": {
-            "source": "{$objects} removed",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Rimosso: {$objects}"
-        },
         "13zd1ppfrrxu7": {
             "source": "installation",
             "context": "label",
@@ -18,6 +13,11 @@
             "context": "action",
             "locations": ["src/object/bucket.ts"],
             "translation": "Annulla caricamento"
+        },
+        "15qqavo9aj8ss": {
+            "source": "Uninstall {$objects} from this space?",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Disinstallare {$objects} da questo spazio?"
         },
         "166vj1833ibqt": {
             "source": "Push",
@@ -62,16 +62,16 @@
             "locations": ["src/object/installation.ts"],
             "translation": ".input {$count :number} .match $count one {{installazione}} * {{installazioni}}"
         },
-        "1dgls4tadfdcd": {
-            "source": "Could not remove {$objects}",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Impossibile rimuovere {$objects}"
-        },
         "1dm8yms5a2hw7": {
             "source": "Trusted",
             "context": "option",
             "locations": ["src/object/installation.ts"],
             "translation": "Attendibile"
+        },
+        "1dtm0v3ncosks": {
+            "source": "uninstalled {$objects} and deleted its data",
+            "locations": ["src/object/installation.ts"],
+            "translation": "ha disinstallato {$objects} ed eliminato i suoi dati"
         },
         "1fpw0xfngh3zf": {
             "source": [
@@ -177,16 +177,22 @@
             "locations": ["src/object/graph.ts"],
             "translation": ".input {$count :number} .match $count one {{catalogo}} * {{cataloghi}}"
         },
-        "25bryllehzbe3": {
-            "source": "removed {$objects}",
-            "locations": ["src/object/installation.ts"],
-            "translation": "ha rimosso {$objects}"
-        },
         "27127icjsfsnn": {
             "source": "Isolated",
             "context": "option",
             "locations": ["src/object/installation.ts"],
             "translation": "Isolata"
+        },
+        "2bopdh8w6he4d": {
+            "source": "Could not uninstall {$objects}",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Impossibile disinstallare {$objects}"
+        },
+        "2deiqcpe4hxpd": {
+            "source": "Uninstall",
+            "context": "action",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Disinstalla"
         },
         "2do8qbt69y5zq": {
             "source": "Deploy",
@@ -233,6 +239,11 @@
             "locations": ["src/object/revision.ts"],
             "translation": "release"
         },
+        "2nvriyx60l65b": {
+            "source": "Install, update and uninstall apps in this space",
+            "locations": ["src/package.ts"],
+            "translation": "Installare, aggiornare e disinstallare app in questo spazio"
+        },
         "2oeb6r5ruy6": {
             "source": "Install apps in a space with their dependencies, and apply their resources, bindings and deployments.",
             "locations": ["src/package.ts"],
@@ -262,6 +273,11 @@
             "locations": ["src/object/transfer.ts"],
             "translation": "Completa"
         },
+        "2tfzd1z2usbxk": {
+            "source": "Uninstall {$objects} and delete its data?",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Disinstallare {$objects} ed eliminare i suoi dati?"
+        },
         "2y7so7vemytqy": {
             "source": [
                 ".input {$count :number}",
@@ -288,6 +304,11 @@
             "context": "label",
             "locations": ["src/object/installation.ts"],
             "translation": "aggiornamenti"
+        },
+        "3637yuwal6yv8": {
+            "source": "{$objects} uninstalled",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Disinstallato: {$objects}"
         },
         "36kqa7e3ry4c0": {
             "source": "Publish",
@@ -327,16 +348,10 @@
             "locations": ["src/package.ts"],
             "translation": "Stack"
         },
-        "3e4z54tl6hu2g": {
-            "source": "Remove {$objects} and delete its data?",
+        "3kivf23u6j48m": {
+            "source": "uninstalled {$objects}",
             "locations": ["src/object/installation.ts"],
-            "translation": "Rimuovere {$objects} ed eliminare i suoi dati?"
-        },
-        "3faa7bm3li2xs": {
-            "source": "data on removal",
-            "context": "label",
-            "locations": ["src/object/installation.ts"],
-            "translation": "dati alla rimozione"
+            "translation": "ha disinstallato {$objects}"
         },
         "3likbb8dq1bo2": {
             "source": [
@@ -384,6 +399,12 @@
                 "* {{stati del database}}"
             ]
         },
+        "3tx7wlepg89k5": {
+            "source": "Uninstall and delete data",
+            "context": "action",
+            "locations": ["src/object/installation.ts"],
+            "translation": "Disinstalla ed elimina i dati"
+        },
         "3u7llg40vupbx": {
             "source": "Stop",
             "context": "action",
@@ -406,6 +427,12 @@
             "locations": ["src/object/graph.ts"],
             "translation": ".input {$count :number} .match $count one {{dichiarazione}} * {{dichiarazioni}}"
         },
+        "8175ah828jsq": {
+            "source": "data on uninstall",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "dati alla disinstallazione"
+        },
         "8nbvzknb5kmy": {
             "source": "Plan",
             "context": "action",
@@ -417,12 +444,6 @@
             "context": "action",
             "locations": ["src/object/bucket.ts"],
             "translation": "Leggi file"
-        },
-        "8zftulto2wnd": {
-            "source": "Remove and delete data",
-            "context": "action",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Rimuovi ed elimina i dati"
         },
         "913nfw92dmkt": {
             "source": "Declare",
@@ -451,11 +472,6 @@
             "locations": ["src/error/error.ts"],
             "translation": "Le sue modifiche attendono l'approvazione."
         },
-        "c8wdddtzeclf": {
-            "source": "removed {$objects} and deleted its data",
-            "locations": ["src/object/installation.ts"],
-            "translation": "ha rimosso {$objects} ed eliminato i suoi dati"
-        },
         "cya7m9m0glqm": {
             "source": [
                 ".input {$count :number}",
@@ -465,11 +481,6 @@
             ],
             "locations": ["src/object/snapshot.ts"],
             "translation": ".input {$count :number} .match $count one {{ripristino}} * {{ripristini}}"
-        },
-        "ekxth2pcqvp8": {
-            "source": "Remove {$objects} from this space?",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Rimuovere {$objects} da questo spazio?"
         },
         "g0htjesqnk0y": {
             "source": [
@@ -496,11 +507,6 @@
             "source": "The app has no release yet.",
             "locations": ["src/error/error.ts"],
             "translation": "L'app non ha ancora una release."
-        },
-        "pdeifu9o6r5d": {
-            "source": "Install, update and remove apps in this space",
-            "locations": ["src/package.ts"],
-            "translation": "Installare, aggiornare e rimuovere app in questo spazio"
         },
         "q0uab499m9j0": {
             "source": [
@@ -537,7 +543,7 @@
         "u3wuxywryzd1": {
             "source": "Remove",
             "context": "action",
-            "locations": ["src/object/bucket.ts", "src/object/installation.ts"],
+            "locations": ["src/object/bucket.ts"],
             "translation": "Rimuovi"
         },
         "valegblxfj3s": {
