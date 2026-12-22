@@ -23,6 +23,16 @@
                 "* {{recordatorios}}"
             ]
         },
+        "14gfj6dwmaewh": {
+            "source": [
+                ".input {$change :string}",
+                ".match $change",
+                "renamed {{{$actor} renamed {$title}}}",
+                "* {{{$actor} changed {$title}}}"
+            ],
+            "locations": ["src/object/change.ts"],
+            "translation": ".input {$change :string} .match $change renamed {{{$actor} cambió el nombre de {$title}}} * {{{$actor} cambió {$title}}}"
+        },
         "183wh6mq33zac": {
             "source": "object",
             "context": "label",
@@ -66,6 +76,11 @@
             "source": "Notifications wait in your inbox during these hours.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Las notificaciones esperan en tu bandeja durante estas horas."
+        },
+        "1euea7pasgsgz": {
+            "source": "{$field}: {$after}",
+            "locations": ["src/server/notice.ts"],
+            "translation": "{$field}: {$after}"
         },
         "1f9u35wzykkoa": {
             "source": "Tell",
@@ -119,6 +134,11 @@
             "context": "action",
             "locations": ["src/object/notification.ts"],
             "translation": "Desarchivar"
+        },
+        "1kjqvzhpejwvk": {
+            "source": "{$field}: {$before} → {$after}",
+            "locations": ["src/server/notice.ts"],
+            "translation": "{$field}: {$before} → {$after}"
         },
         "1l26k3zrikfog": {
             "source": [
@@ -299,6 +319,11 @@
             "locations": ["src/object/thread.ts"],
             "translation": ".input {$count :number} .match $count one {{{$count} respuesta}} * {{{$count} respuestas}}"
         },
+        "2wq1xzjcvvkwh": {
+            "source": "Was “{$title}”",
+            "locations": ["src/server/notice.ts"],
+            "translation": "Antes “{$title}”"
+        },
         "31sl1zn720dlu": {
             "source": "Scheduled summary",
             "context": "title",
@@ -355,7 +380,7 @@
         },
         "3f3097skvq0xl": {
             "source": "{$title}",
-            "locations": ["src/object/change.ts", "src/object/reminder.ts"],
+            "locations": ["src/object/reminder.ts"],
             "translation": "{$title}"
         },
         "3g25s7jqhlou7": {
@@ -377,6 +402,11 @@
                 "one {{{$count} elemento compartido}}",
                 "* {{{$count} elementos compartidos}}"
             ]
+        },
+        "3h3u8l3ilqnof": {
+            "source": "{$field} removed",
+            "locations": ["src/server/notice.ts"],
+            "translation": "{$field}: eliminado"
         },
         "3hlsquraqwcb8": {
             "source": "Schedule",

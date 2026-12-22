@@ -1,6 +1,6 @@
 import { Contact, type RoleName, principal, Role } from "@destack/access";
 import { Row, type SelectRecord, Table, TABLE } from "@destack/db";
-import { type Localization, type Message, SOURCE_LOCALIZATION, t } from "@destack/locale";
+import { argument, type Localization, type Message, SOURCE_LOCALIZATION, t } from "@destack/locale";
 import {
     Chunk,
     type MethodCall,
@@ -11,6 +11,7 @@ import {
     Property,
     type ResultOf,
     revision,
+    type RevisionLine,
     textChunk,
 } from "@destack/object";
 import { InlineIcon, Mention } from "@destack/object/markdown";
@@ -32,6 +33,23 @@ const ROLE_TITLES: { readonly [Name in RoleName]: Message } = {
     Commenter: t.context("label")`Can comment`,
     Viewer: t.context("label")`Can view`,
 };
+
+/** The text of a renamed object: its title before. */
+const RENAMED = t`Was “${argument("title")}”`;
+
+/** The text of each change of a field, which its label starts. */
+const FIELD_CHANGES = {
+    set: t`${argument("field")}: ${argument("after")}`,
+    changed: t`${argument("field")}: ${argument("before")} → ${argument("after")}`,
+    cleared: t`${argument("field")} removed`,
+};
+
+/** Write a changed field as its label and values, any other line as its history does. */
+function labeled(line: RevisionLine): RevisionLine {
+    return "before" in line
+        ? { ...line, message: { ...FIELD_CHANGES[line.kind], values: line.message.values } }
+        : line;
+}
 
 /** Implement notices. */
 export function implementNotice(server: NotificationServer): typeof notice {
@@ -185,6 +203,13 @@ async function notify(
     const properties = Property.fields(await Property.list(type, call));
     const lines = type.lines(session, properties);
 
+    // find the title before, where the revision changed the title alone
+    const [only, ...further] = lines;
+    const renamed =
+        only?.kind === "changed" && further.length === 0 && only.field === type.presentation.title
+            ? schema.string().parse(only.before)
+            : undefined;
+
     // render the start of the text
     const field = session.texts[0];
     const passage = field === undefined ? "" : await readPassage(call, type, source, field);
@@ -263,11 +288,16 @@ async function notify(
             else if (session.kind === "create") {
                 return "";
             }
+            // tell the title before
+            else if (renamed !== undefined) {
+                return locale.render(RENAMED, { title: renamed });
+            }
             // list the change's lines
             else {
                 return lines
-                    .map((line) => type.render(line, properties, locale, titled))
-                    .join(", ");
+                    .map((each) => type.render(labeled(each), properties, locale, titled))
+                    .map((written) => locale.capitalize(written))
+                    .join(" · ");
             }
         };
         const groups = Map.groupBy(recipients, (entry) => `${entry.reason}:${entry.thread}`);
@@ -276,6 +306,7 @@ async function notify(
             const input = {
                 parent: source,
                 host: about,
+                ...(renamed === undefined ? {} : { kind: "renamed" as const }),
                 recipients: entries.map((entry) => entry.owner),
                 reason,
                 change,

@@ -1,4 +1,4 @@
-import { relationship } from "@destack/object";
+import { relationship, TITLE_LINE } from "@destack/object";
 import { anyone, Role } from "@destack/access";
 import { user } from "@destack/account/object";
 import { expect, test } from "@destack/test";
@@ -108,6 +108,44 @@ test("notify of changes to an untitled top outline", async () => {
     // expect the change noticed, with no host read for a top outline
     const notices = (await fixture.noticesOf("alice")).map((row) => row.name);
     expect(notices).toEqual(["change"]);
+});
+
+test("tell who changed what, with the values before and after", async () => {
+    // let bob edit alice's draft, and follow all of it as alice
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+    const plan = await fixture.call("alice", draft.call("create", { ...scope, title: "Plan" }));
+    await fixture.call(
+        "alice",
+        relationship.call("create", {
+            object: draft.reference(scope.spaceId, plan.id),
+            role: Role.EDITOR,
+            subject: fixture.subject("bob"),
+        }),
+    );
+    const parent = { packageId: draft.package.id, type: draft.name, id: plan.id };
+    await fixture.call("alice", subscription.call("create", { ...scope, parent, level: "all" }));
+    await fixture.simulation.idle();
+
+    // rename it, then finish and reopen it in sessions of their own
+    const change = async (fields: {
+        readonly title?: string;
+        readonly status?: "open" | "done";
+    }) => {
+        const current = await fixture.call("bob", draft.call("get", { ...scope, id: plan.id }));
+        await fixture.call("bob", draft.call("update", { ...draft.target(current), ...fields }));
+        await fixture.wait(2);
+        const told = (await fixture.noticesOf("alice")).find((row) => row.name === "change");
+
+        return [TITLE_LINE.plain(told?.title ?? ""), told?.body];
+    };
+    const renamed = await change({ title: "Trip" });
+    await change({ status: "done" });
+    const reopened = await change({ status: "open" });
+    expect([renamed, reopened]).toEqual([
+        ["bob renamed Trip", "Was “Plan”"],
+        ["bob changed Trip", "Status: done → open"],
+    ]);
 });
 
 test("keep the profile of someone who has only a link", async () => {

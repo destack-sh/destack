@@ -584,6 +584,7 @@ export class NotificationType {
         const headline = locale.render(content.title, {
             title: linked,
             actor: input.actor(locale),
+            change: input.kind ?? "changed",
         });
 
         // start the text with the object's title where the headline leaves it out
@@ -1016,6 +1017,8 @@ export interface NotifyInput {
     readonly parent: ObjectReference;
     /** The object everything on it is about: the page of a comment, else the object itself. */
     readonly host: ObjectReference;
+    /** What the change did, for a headline to vary with, a change where absent. */
+    readonly kind?: "renamed" | "changed";
     /** The principals it notifies. */
     readonly recipients: readonly Subject[];
     /** Why they receive it. */

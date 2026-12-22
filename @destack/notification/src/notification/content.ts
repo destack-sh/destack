@@ -13,7 +13,7 @@ export const NotificationContent = schema.object({
 /** The content every channel shows, rendered in its recipient's locale. */
 export type NotificationContent = schema.Infer<typeof NotificationContent>;
 
-/** The content a declaration writes: the headline, with the object's title and the actor. */
+/** The content a declaration writes: the headline, over the title, the actor and the change. */
 export const NotificationContentDefinition = schema.object({
     /** The headline. */
     title: Message,
@@ -21,7 +21,7 @@ export const NotificationContentDefinition = schema.object({
 /** The content a declaration writes. */
 export interface NotificationContentDefinition {
     /** The headline. */
-    readonly title: Message<"title" | "actor">;
+    readonly title: Message<"title" | "actor" | "change">;
 }
 
 /** The text field a notification's action asks for, as Apple's text input actions do. */

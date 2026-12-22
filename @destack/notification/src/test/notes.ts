@@ -138,11 +138,14 @@ export const draft = defineObject(
             /** The principal who created the draft. */
             owner: field.subject().caller(),
             /** The title. */
-            title: field.string(schema.string().min(1)),
+            title: field.string(schema.string().min(1)).labeled(t`title`),
             /** The person working on the draft, absent while nobody is. */
             assignee: field.subject().optional(),
             /** Whether the draft is open or done. */
-            status: field.enum(["open", "done"]).default("open"),
+            status: field
+                .enum(["open", "done"])
+                .default("open")
+                .labeled(t`status`),
             /** When the draft is due, absent without a deadline. */
             dueAt: field.time().optional(),
             /** Whether the draft waits for someone who may write it. */
