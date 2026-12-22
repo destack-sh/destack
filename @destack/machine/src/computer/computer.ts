@@ -1194,17 +1194,21 @@ export class Computer implements AsyncDisposable {
         return [...new Set(parsed)];
     }
 
-    /** Choose where the machine stores its keys: the keychain, else files on a headless Linux. */
+    /** Choose where the machine stores its keys: the keychain, else files. */
     static keychainStore(
         directory: string,
+        universe: string,
         environment: Pick<ComputerOptions["environment"], "host" | "process">,
     ): KeychainStore {
+        // store the keys of a universe on this computer in files, as its machine changes every build
+        const isLocal = HostAddress.isLoopbackName(new URL(universe).hostname);
+
         // store the keys in files on a Linux computer without a session bus, such as a server
         const isHeadless =
             environment.host.os === "linux" &&
             environment.process.variables["DBUS_SESSION_BUS_ADDRESS"] === undefined;
 
-        return isHeadless
+        return isLocal || isHeadless
             ? { kind: "file", directory: join(directory, KEYCHAIN_DIRECTORY) }
             : { kind: "system" };
     }
@@ -1241,7 +1245,7 @@ export class Computer implements AsyncDisposable {
         const environment = Environment.instrument(base, telemetry);
 
         // choose the keys' store, and log it
-        const store = Computer.keychainStore(directory, environment);
+        const store = Computer.keychainStore(directory, configuration.universe, environment);
         instruments.log.info("destack.keychain.chosen", { "destack.keychain.store": store.kind });
 
         // compose the machine with the system's keychains, this channel's distribution and its toolchain
