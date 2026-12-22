@@ -2,6 +2,7 @@ import type { SyntaxNode } from "@lezer/common";
 import { JsonValue, nth } from "@destack/schema";
 import type { TextSpan } from "../sequence/index.ts";
 import { TextValue } from "../sequence/rich.ts";
+import { InlineIcon } from "./icon.ts";
 import { Mention } from "./mention.ts";
 
 /** The characters Markdown names by entities, as writers use them. */
@@ -183,10 +184,11 @@ export class Inline {
             });
     }
 
-    /** Read a paragraph that is one image, undefined for any other. */
+    /** Read a paragraph that is one image but an icon, undefined for any other. */
     image(
         paragraph: SyntaxNode,
     ): { readonly source: string; readonly alternative: string } | undefined {
+        // find an image that is the whole paragraph
         const { firstChild } = paragraph;
         const isAlone =
             firstChild !== null &&
@@ -194,7 +196,12 @@ export class Inline {
             firstChild.from === paragraph.from &&
             firstChild.to === paragraph.to;
 
-        return isAlone ? this.#imageOf(firstChild) : undefined;
+        // leave an icon to the text
+        const image = isAlone ? this.#imageOf(firstChild) : undefined;
+
+        return image === undefined || InlineIcon.icon(image.source) !== undefined
+            ? undefined
+            : image;
     }
 
     /** Add a node's text from an offset to spans, with the marks around it. */
@@ -241,9 +248,15 @@ export class Inline {
         else if (child.name === "InlineMath") {
             spans.push({ node: { type: "math", value: written.slice(1, -1) } });
         }
-        // show an image within text by its words
+        // read an icon as its node, and show any other image within text by its words
         else if (child.name === "Image") {
-            this.#add(this.#imageOf(child).alternative, marks, spans);
+            const { source, alternative } = this.#imageOf(child);
+            const icon = InlineIcon.icon(source);
+            if (icon === undefined) {
+                this.#add(alternative, marks, spans);
+            } else {
+                spans.push({ node: InlineIcon.node(icon) });
+            }
         }
         // break the line
         else if (child.name === "HardBreak") {

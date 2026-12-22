@@ -1,3 +1,4 @@
+import { CatalogIconName } from "@destack/icon/name";
 import { schema, Url } from "@destack/schema";
 import { Hue } from "@destack/style";
 import { ObjectReference, Subject } from "@destack/sync";
@@ -245,6 +246,8 @@ export const TextType = {
     }),
     /** An inline TeX formula. */
     math: TextSchema.inline("math", { value: schema.string().min(1) }),
+    /** A catalog icon, in the size and color of the text. */
+    icon: TextSchema.inline("icon", { value: CatalogIconName }),
 };
 
 /** The rich text types: styles, links, colors, blocks, embeds and inline nodes. */

@@ -1,6 +1,7 @@
 import { canonicalize, type JsonValue, schema } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import type { TextSpan } from "../sequence/index.ts";
+import { InlineIcon } from "./icon.ts";
 import { Mention, type MentionForm } from "./mention.ts";
 
 /** The value of a link. */
@@ -29,8 +30,8 @@ const START = /^(\s*)(\d{1,9}(?=[.)])|(?=[>+=|-]))/gmu;
 interface Run {
     /** The text. */
     readonly text: string;
-    /** What it writes as: text, code or a formula. */
-    readonly kind: "text" | "code" | "math";
+    /** What it writes as: text, code, a formula or an icon. */
+    readonly kind: "text" | "code" | "math" | "icon";
     /** Its marks but code, by what tells them apart. */
     readonly marks: ReadonlyMap<string, { readonly type: string; readonly value: JsonValue }>;
 }
@@ -44,7 +45,7 @@ export class Writer {
     /** The marks that are open, the innermost last. */
     readonly #open: string[] = [];
 
-    /** Write spans: a mention in its form, a formula as its TeX, other inline nodes as nothing. */
+    /** Write spans: a mention in its form, a formula as TeX, an icon as an image or a word. */
     static write(
         spans: readonly TextSpan[],
         label: (subject: Subject) => string = (subject) => subject.id,
@@ -52,9 +53,12 @@ export class Writer {
     ): string {
         // write each mention as its label, linked to its subject in the link form
         const linked = spans.map((span): TextSpan => {
-            // keep text and other nodes
+            // write an icon as its word but in the link form, and keep text and other nodes
             const subject = "node" in span ? Mention.of(span.node) : undefined;
-            if (subject === undefined) {
+            const icon = "node" in span ? InlineIcon.of(span.node) : undefined;
+            if (icon !== undefined && form !== "link") {
+                return { text: InlineIcon.word(icon) };
+            } else if (subject === undefined) {
                 return span;
             }
 
@@ -99,7 +103,9 @@ export class Writer {
                 ? codeOf(run.text)
                 : run.kind === "math"
                   ? `$${run.text}$`
-                  : escaped(run.text);
+                  : run.kind === "icon"
+                    ? run.text
+                    : escaped(run.text);
         const isFirst = this.#open.length === 0 && run.marks.size === 1;
         if (
             isFirst &&
@@ -162,10 +168,14 @@ function runsOf(spans: readonly TextSpan[]): Run[] {
     // put what has the same marks together
     const joined: Run[] = [];
     for (const span of spans) {
-        // write a formula as its own stretch, and skip other inline nodes
+        // write a formula and an icon as their own stretch, and skip other inline nodes
         const math = "node" in span && span.node.type === "math" ? span.node.value : undefined;
+        const icon = "node" in span ? InlineIcon.of(span.node) : undefined;
         if (typeof math === "string") {
             joined.push({ text: math, kind: "math", marks: new Map() });
+            continue;
+        } else if (icon !== undefined) {
+            joined.push({ text: InlineIcon.markdown(icon), kind: "icon", marks: new Map() });
             continue;
         } else if (!("text" in span)) {
             continue;
@@ -190,7 +200,7 @@ function runsOf(spans: readonly TextSpan[]): Run[] {
         }
     }
 
-    // take the space around a text apart, but within code and formulas
+    // take the space around a text apart, but within code, formulas and icons
     const runs = joined.flatMap((run) => {
         const pieces =
             run.kind !== "text" ? [run.text] : run.text.match(/^\s+|\S(?:[\s\S]*\S)?|\s+$/gu);

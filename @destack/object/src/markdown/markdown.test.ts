@@ -533,6 +533,33 @@ test("roundtrip mentions as links", () => {
     });
 });
 
+test("roundtrip icons as images of their addresses", () => {
+    // write an icon within text, one alone, a filled one in a list, and an image that is no icon
+    const text = [
+        "Meet ![calendar](icon:calendar) on Friday",
+        "![logo/github](icon:logo/github)",
+        "- **Ship** ![fill/bell](icon:fill/bell)",
+        "![A cat](https://example.com/cat.png)",
+        "Not :calendar: or ![Bad](icon:Bad_Name)",
+    ].join("\n\n");
+    const blocks = Markdown.parse(text);
+
+    // expect the icon nodes and the Markdown written back, the last line as its words
+    expect(blocks.map((block) => [block.type, block.spans])).toEqual([
+        ["paragraph", [{ text: "Meet " }, iconSpan("calendar"), { text: " on Friday" }]],
+        ["paragraph", [iconSpan("logo/github")]],
+        ["list", [{ text: "Ship", marks: { bold: true } }, { text: " " }, iconSpan("fill/bell")]],
+        ["image", []],
+        ["paragraph", [{ text: "Not :calendar: or Bad" }]],
+    ]);
+    const written = Markdown.stringify(blocks.slice(0, 4));
+    expect(written).toEqual(text.split("\n\n").slice(0, 4).join("\n\n"));
+
+    // expect the word for a person to read
+    const read = Markdown.stringify(blocks.slice(0, 1), () => "", "text");
+    expect(read).toEqual("Meet :calendar: on Friday");
+});
+
 test("roundtrip embeds as images of their objects", () => {
     // embed a page below a paragraph
     const brief = Subject.object(
@@ -718,3 +745,8 @@ test("read and write math, callouts and toggles", () => {
             .replace("> [!unknown]", "> \\[!unknown\\]"),
     );
 });
+
+/** Write the span of an icon. */
+function iconSpan(name: string): TextSpan {
+    return { node: { type: "icon", value: name } };
+}
