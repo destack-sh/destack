@@ -67,8 +67,7 @@ destack notebook plans rename --name 'Plans 2027'
 
 #### Sharing
 
-`<noun> <id> invite` offers a person a role on a shareable object, by `@handle` or email.
-`<noun> <id> share` gives a role at once.
+`<noun> <id> share` gives a role on a shareable object at once, and `<noun> <id> invite` offers it by `@handle` or email.
 `user @me invitations` lists the invitations to the person, and `user @me accept` accepts one.
 
 ```sh
