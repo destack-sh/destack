@@ -55,6 +55,7 @@ export const session = defineObject(
     (method) => ({
         /** Append the sessions an export ends. */
         append: method.createMany({
+            isUndoable: false,
             visibility: "package",
             fields: ["installation", "build", "status", "visitor", "person", "data"],
         }),

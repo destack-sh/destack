@@ -52,6 +52,7 @@ export const exception = defineObject(
     (method) => ({
         /** Append the exceptions an export carries. */
         append: method.createMany({
+            isUndoable: false,
             visibility: "package",
             fields: ["issue", "installation", "person", "data"],
         }),

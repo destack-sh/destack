@@ -75,6 +75,7 @@ export const visit = defineObject(
     (method) => ({
         /** Append the records an export carries. */
         append: method.createMany({
+            isUndoable: false,
             visibility: "package",
             fields: [
                 "installation",
