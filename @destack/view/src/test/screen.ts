@@ -406,19 +406,53 @@ export class BrowserScreen {
         return schema.json().parse(await this.#call(frame, "screen", "observe", [entered]));
     }
 
+    /** Settle a frame's screen, finishing finite animations in the same call when asked. */
+    async #settle(frame: Frame, animations?: "finish"): Promise<void> {
+        // run screen.settle and finish finite animations in one page evaluation when asked
+        await frame.evaluate(
+            async ([global, shouldFinish]) => {
+                // settle the exposed screen, then finish finite animations when requested
+                const targets: unknown = Reflect.get(globalThis, global);
+                const screen: unknown = Reflect.get(Object(targets), "screen");
+                const settle: unknown = Reflect.get(Object(screen), "settle");
+                if (typeof settle !== "function") {
+                    throw new TypeError("the page does not expose a screen");
+                }
+                await Reflect.apply(settle, screen, []);
+                if (shouldFinish) {
+                    const ending = document
+                        .getAnimations()
+                        .filter((each) =>
+                            Number.isFinite(each.effect?.getComputedTiming().endTime),
+                        );
+                    for (const animation of ending) {
+                        animation.finish();
+                    }
+                    await Promise.allSettled(ending.map(async (each) => each.finished));
+                }
+            },
+            [TEST_GLOBAL, animations === "finish"] as const,
+        );
+    }
+
     /** Wait for the page's work, then its transitions and animations, to end. */
     async settle(): Promise<void> {
         // advance one frame on a paused clock so deferred frame callbacks run before settling
-        if (this.time === "paused") {
+        const isPaused = this.time === "paused";
+        if (isPaused) {
             await this.page.clock.runFor(FRAME_INTERVAL);
         }
 
-        // wait out the page's loads, refusing the page's errors first when they never end
+        // wait out the page's loads, finishing paused animations in the same call without child frames
         const { span } = this.#telemetry;
         const page = { "destack.test.frame": "" };
+        const hasFrames = this.#framed().length > 0;
         await span("destack.test.screen.settle", page, async () =>
             this.#untilError(
-                this.call("screen", "settle").catch(async (error: unknown) => {
+                this.#settle(
+                    this.page.mainFrame(),
+                    isPaused && !hasFrames ? "finish" : undefined,
+                ).catch(async (error: unknown) => {
                     await this.requireClean();
                     throw error;
                 }),
@@ -445,9 +479,9 @@ export class BrowserScreen {
                 }),
             );
 
-            // settle the page again for messages from the framed pages, such as a title
+            // settle the page again for messages from the framed pages, finishing paused animations
             await span("destack.test.screen.settle", page, async () =>
-                this.call("screen", "settle"),
+                this.#settle(this.page.mainFrame(), isPaused ? "finish" : undefined),
             );
         }
 
@@ -479,26 +513,29 @@ export class BrowserScreen {
             });
         }
 
-        // finish finite animations immediately on paused time, else wait for them to end
-        await span("destack.test.screen.animations", {}, async () => {
-            const isPaused = this.time === "paused";
-            const ended = this.page.evaluate(async (finishImmediately) => {
-                const ending = document
-                    .getAnimations()
-                    .filter((each) => Number.isFinite(each.effect?.getComputedTiming().endTime));
-                if (finishImmediately) {
-                    for (const animation of ending) {
-                        animation.finish();
+        // wait for finite animations on real time, or if child frames closed before the second settle
+        if (!isPaused || (hasFrames && framed.length === 0)) {
+            await span("destack.test.screen.animations", {}, async () => {
+                const ended = this.page.evaluate(async (finishImmediately) => {
+                    const ending = document
+                        .getAnimations()
+                        .filter((each) =>
+                            Number.isFinite(each.effect?.getComputedTiming().endTime),
+                        );
+                    if (finishImmediately) {
+                        for (const animation of ending) {
+                            animation.finish();
+                        }
                     }
+                    await Promise.allSettled(ending.map(async (each) => each.finished));
+                }, isPaused);
+                if (!isPaused) {
+                    await this.#pass(ended);
+                } else {
+                    await ended;
                 }
-                await Promise.allSettled(ending.map(async (each) => each.finished));
-            }, isPaused);
-            if (!isPaused) {
-                await this.#pass(ended);
-            } else {
-                await ended;
-            }
-        });
+            });
+        }
     }
 
     /** Refuse a page that threw or logged an error. */
