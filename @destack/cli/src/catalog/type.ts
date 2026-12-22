@@ -759,13 +759,16 @@ async function invoke(
                 remote.list(type, { where: { id: { in: references.map(({ id }) => id) } } }),
         },
     );
+    const discovery = await context.discovery();
     let result: JsonValue = null;
     for (const { scope, input } of calls) {
-        // run each call at its own scope's store
+        // run each call at the store of its scope, such as a space's own relationships
         const called =
             scope === undefined || scope === remote.scope
                 ? remote
-                : await noun.client(context, scope);
+                : await discovery
+                      .at(scope, call.object.typeReference, noun.entry)
+                      .client(context, scope);
         result = await called.run(call.object, call.method, { ...input, ...required });
     }
 
@@ -1529,7 +1532,7 @@ async function findOf(
         const found = await listed.open(context);
         const { remote: located, id } = await found.locate(key, context);
 
-        return found.type.reference(scopeOf(located), id);
+        return found.type.reference(found.type.scopeOf(id, scopeOf(located)), id);
     } else if (only !== undefined && others.length === 0) {
         return { ...only, scope: scopeOf(remote), id: word };
     }

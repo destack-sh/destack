@@ -19,7 +19,7 @@ import {
     ObjectConnection,
 } from "@destack/object/client";
 import { type Environment, FileSystemError, Once, TaskGroup } from "@destack/environment";
-import { Digest, nth, present, schema, Uuid } from "@destack/schema";
+import { Identifier, Digest, nth, present, schema, Uuid } from "@destack/schema";
 import { type ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import { principal } from "@destack/access";
 import type { DeviceClient } from "@destack/object/device";
@@ -163,6 +163,11 @@ export class DiscoveryEntry {
         const { packageName } = this.entry;
 
         return name ?? packageName.slice(packageName.lastIndexOf("/") + 1);
+    }
+
+    /** Report whether the noun is of a type. */
+    isOf({ packageId, type }: ObjectTypeReference): boolean {
+        return this.entry.packageId === packageId && this.entry.type === type;
     }
 
     /** Read the noun's qualified plural. */
@@ -735,9 +740,23 @@ export class Discovery {
 
     /** Find the noun of an object type. */
     noun({ packageId, type: name }: ObjectTypeReference): DiscoveryEntry | undefined {
-        return this.entries.find(
-            (noun) => noun.entry.packageId === packageId && noun.entry.type === name,
-        );
+        return this.entries.find((noun) => noun.isOf({ packageId, type: name }));
+    }
+
+    /** Find a type's noun at the store of a scope, starting from the noun a command is on. */
+    at(scope: string, type: ObjectTypeReference, from: DiscoveryEntry): DiscoveryEntry {
+        // read the level of the scope, which each store has its own of
+        const level =
+            scope === Scope.universe.id
+                ? scope
+                : Identifier.prefix(schema.anyIdentifier().parse(scope));
+        const isAt = ({ store }: DiscoveryEntry) =>
+            OWN_LEVELS[store].some((own: string) => own === level);
+
+        // take the command's own store, else the store listing the type at that level
+        const found = [from, ...this.entries.filter((noun) => noun.isOf(type))].find(isAt);
+
+        return present(found, `the store of '${type.type}' in '${scope}'`);
     }
 
     /** Find the noun of an object by its identifier's prefix, the longest prefix first. */
