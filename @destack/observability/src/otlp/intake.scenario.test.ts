@@ -1,3 +1,4 @@
+import { sql } from "@destack/db";
 import { BATCH_LIMIT } from "@destack/object";
 import { Digest, present, schema } from "@destack/schema";
 import type { EventFilter } from "@destack/event";
@@ -428,6 +429,20 @@ test("count retried exports once", async () => {
         logs: logs.events.length,
         issues: issues.map(({ count, people }) => ({ count, people })),
     }).toEqual({ logs: 2, issues: [{ count: 2, people: 2 }] });
+});
+
+test("log no results of an export", async () => {
+    // post a record and a failure
+    await using fixture = await TestObservability.open();
+    const now = fixture.clock.now();
+    await fixture.post("logs", fixture.emitter.logs([{ time: now, name: "note.saved" }]));
+    await fixture.post("logs", fixture.emitter.exceptions([fixture.renameFailure(now, "dana")]));
+
+    // read the results the log keeps of appended events
+    const requests = await fixture.space.database.all(
+        sql`SELECT results FROM ${sql.relation("__destack_log")} WHERE kind = 'begin' AND results LIKE '%"ids":%'`,
+    );
+    expect(requests).toEqual([]);
 });
 
 test("record page analytics", async () => {

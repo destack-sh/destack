@@ -17,6 +17,9 @@ const JSON_TYPE = "application/json";
 /** The event name of a log record that records an exception. */
 const EXCEPTION = "exception";
 
+/** The component appending exports, whose own requests are never repeated. */
+const INTAKE = "intake";
+
 /** The OTLP/HTTP signals by their paths below the mount's. */
 const SIGNALS: ReadonlyMap<string, OtlpSignal> = new Map([
     ["/traces", "traces"],
@@ -122,7 +125,10 @@ export class OtlpIntake {
             await this.#store.mutate(
                 caller,
                 { id: RequestId.create(this.#store.environment), calls },
-                { site: CallSite.package(log.package.id, (type) => this.#store.implementer(type)) },
+                {
+                    site: CallSite.package(log.package.id, (type) => this.#store.implementer(type)),
+                    component: INTAKE,
+                },
             );
         }
     }
