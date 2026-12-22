@@ -7,7 +7,7 @@ import { OriginPath } from "@destack/package";
 import { Digest, present, schema } from "@destack/schema";
 import { fileURLToPath } from "node:url";
 import { CONTEXT_ELEMENT } from "../declare/context.ts";
-import { ScenarioServer } from "./memory.ts";
+import { ScenarioOrigin, ScenarioServer } from "./memory.ts";
 
 // @vitest-environment node
 
@@ -94,4 +94,24 @@ test("list the packages a page is built from", async () => {
         directories.at(-1),
         expected.filter((directory) => directories.includes(directory)),
     ]).toEqual([NOTES.slice(0, -1), expected]);
+});
+
+test("refuse a package of another engine", async () => {
+    // copy the name of an engine package into another folder
+    const host = testHost();
+    const root = await host.files.realPath(await host.files.makeTemporaryDirectory("engine-"));
+    const manifest = new TextEncoder().encode('{ "name": "@destack/ui" }');
+    await host.files.writeFile(`${root}/package.json`, manifest);
+    const own = fileURLToPath(new URL("../../../ui", import.meta.url));
+
+    // open its page
+    const opened = refusal(() =>
+        ScenarioOrigin.open({ root, store, compilers, environment: host, isOpen: true }),
+    );
+
+    expect(await opened).toEqual([
+        "BAD_REQUEST",
+        "SOURCE_INVALID",
+        `source '${root}' is invalid: the running engine has '@destack/ui' at '${own}'`,
+    ]);
 });

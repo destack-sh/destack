@@ -352,6 +352,18 @@ class ScenarioWorkspace {
         this.#resolver ??= Resolver.host(files, import.meta.destack.package.version);
         const resolver = await this.#resolver;
 
+        // refuse a package of another engine, whose dependencies would come from this one
+        const { name } = PackageManifest.parse(
+            JSON.parse(await files.readTextFile(join(root, "package.json"))),
+        );
+        const own = resolver.packages.get(name);
+        if (own !== undefined && (await files.realPath(own)) !== (await files.realPath(root))) {
+            throw ViewError.of(
+                "SOURCE_INVALID",
+                `source '${root}' is invalid: the running engine has '${name}' at '${own}'`,
+            );
+        }
+
         // open a fresh workspace
         const opened = await Workspace.open(root, this.#compilers, { resolver });
         this.#opened.push(opened);
