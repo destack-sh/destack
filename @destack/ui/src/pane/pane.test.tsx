@@ -13,6 +13,8 @@ import {
     usePane,
     usePaneGroup,
 } from "./index.ts";
+import { t } from "@destack/locale";
+import { defineAction } from "@destack/object";
 import { PaneLayout, type PaneChange } from "@destack/view/frame/pane";
 import { Overflow, OverflowMenu } from "../overflow/index.ts";
 import { Tabs } from "../tabs/index.ts";
@@ -168,6 +170,25 @@ test("move focus by Tab", () => {
     }
 
     expect(focused).toEqual(["a", "a", "c", "c"]);
+});
+
+test("leave Tab to an action of the content", () => {
+    // indent in a pane's content, as a text in it does
+    const { container, actions } = renderGroup(PaneLayout.of(["a"], ["b"]));
+    const indent = defineAction({
+        name: "test.indent",
+        title: t.context("action")`Indent`,
+        icon: "list-indent-increase",
+        keybinding: "tab",
+        focus: "any",
+    });
+    let ran = 0;
+    const input = container.querySelector<HTMLElement>("input[aria-label=a]");
+    onTestFinished(actions.handle(indent, { run: () => void (ran += 1) }, input ?? undefined));
+    input?.focus();
+    press(input, "Tab");
+
+    expect([ran, document.activeElement]).toEqual([1, input]);
 });
 
 test("activate the pane a person focuses", () => {

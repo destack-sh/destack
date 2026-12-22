@@ -6,6 +6,7 @@ import { color, icon, motion, radius, size, space, stroke } from "@destack/theme
 import { bar } from "../shell/bands.stylex.ts";
 import { transitionProperty } from "@destack/theme/motion.stylex";
 import {
+    type ActionRegistry,
     createEffect,
     createMemo,
     For,
@@ -14,6 +15,7 @@ import {
     omit,
     Show,
     untrack,
+    useActions,
     useEnvironment,
     useLocale,
 } from "@destack/view";
@@ -213,6 +215,7 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
     const drags = useDragManager();
     const state = new PaneGroupState(properties, drags.manager);
     const locale = useLocale();
+    const actions = useActions();
     const rest = omit(
         properties,
         "layout",
@@ -234,7 +237,7 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
                     {renderElement("div", "pane-group", rest, styles.group, {
                         role: "group",
                         ref: [(element) => state.attach(element), ...state.handlers(locale)],
-                        onKeyDown: (event) => moveFocus(event, state),
+                        onKeyDown: (event) => moveFocus(event, state, actions),
                         get children() {
                             return (
                                 <Sortable
@@ -981,9 +984,15 @@ function isOnControl(target: EventTarget | null): boolean {
 function moveFocus(
     event: KeyboardEvent & { readonly currentTarget: HTMLElement },
     group: PaneGroupState,
+    actions: ActionRegistry,
 ): void {
-    // leave other keys, and Tab where something took it
+    // leave other keys, and a Tab something took
     if (event.key !== "Tab" || event.defaultPrevented) {
+        return;
+    }
+
+    // run an action of the content on it first, such as a text's indent
+    if (actions.nearest(event.target).press(event)) {
         return;
     }
     const root = event.currentTarget;
