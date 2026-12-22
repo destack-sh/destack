@@ -4,7 +4,12 @@
     "role": "library",
     "language": "typescript",
     "runtimes": ["browser", "bun", "workerd"],
-    "entrypoints": ["src/build/prerender/program.ts", "src/test/browser.ts", "src/test/inject.ts"],
+    "entrypoints": [
+        "src/build/prerender/program.ts",
+        "src/test/browser.ts",
+        "src/test/inject.ts",
+        "src/test/preload.ts"
+    ],
     "exports": {
         "./browser": {
             "runtimes": ["browser"],
@@ -23,6 +28,10 @@
         },
         "./static/bun": {
             "runtimes": ["bun"]
+        },
+        "./scenario/origin": {
+            "runtimes": ["bun"],
+            "internal": true
         },
         "./scenario/page": {
             "runtimes": ["browser"],

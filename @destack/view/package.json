@@ -30,6 +30,8 @@
         "./build": "./src/build/index.ts",
         "./test": "./src/test/index.ts",
         "./test/config": "./src/test/config.ts",
+        "./test/preload": "./src/test/preload.ts",
+        "./test/run": "./src/test/run.ts",
         "./palette": "./src/palette/index.ts",
         "./frame": "./src/frame/index.ts",
         "./primitives/active-element": "./src/primitives/active-element.ts",
@@ -80,6 +82,7 @@
         "./styles": "./src/styles/styles.ts",
         "./client": "./src/client.d.ts",
         "./scenario": "./src/scenario/index.ts",
+        "./scenario/origin": "./src/scenario/origin.ts",
         "./scenario/page": "./src/scenario/page/index.ts"
     },
     "dependencies": {

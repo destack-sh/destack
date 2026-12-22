@@ -127,7 +127,9 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     /** Reach a scenario's start by replaying its `from`'s steps on the page. */
     static readonly from = "replay";
     /** Render a scenario's `render` in a memory space, playing scenarios without an interaction. */
-    static readonly isRendering = inject("host").kind === "memory";
+    static get isRendering(): boolean {
+        return inject("host").kind === "memory";
+    }
     /** Play scenarios side by side, each in a browser context of its own. */
     static readonly isConcurrent = true;
     /** Leave host processes off its worlds' network. */
@@ -209,20 +211,34 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             tab.recordings.includes("strip.png") || tab.recordings.includes("report.html");
     }
 
+    /** Read compiled scenario plans from a pooled tab on the scenario origin. */
+    static plans(host: Extract<ScenarioHost, { readonly kind: "memory" }>): Promise<unknown> {
+        return ScenarioTab.plans(host);
+    }
+
     /** Open a page that plays the running scenario, where the run's setup says. */
     static async start(
         scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
         simulation: Simulation,
         testContext: TestContext | undefined,
+        explicitHost?: ScenarioHost,
+        explicitTier?: "unit" | "scenario" | "bench",
     ): Promise<BrowserViewDriver> {
         // show the scenario on a tab of the package's scenario page, else open its view in the space
         const { clock } = testHost();
         const opened = clock.now();
-        const host = inject("host");
+        const host = explicitHost ?? inject("host");
         const recordings = BrowserViewDriver.#recordings();
         const tab =
             host.kind === "memory"
-                ? await ScenarioTab.show(scenario, simulation, host, testContext, recordings)
+                ? await ScenarioTab.show(
+                      scenario,
+                      simulation,
+                      host,
+                      testContext,
+                      recordings,
+                      explicitTier,
+                  )
                 : await ScenarioTab.space(scenario, host, testContext, recordings);
         const load = present(tab.load, "the tab's load");
         const telemetry = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
@@ -523,10 +539,11 @@ class ScenarioTab {
         host: Extract<ScenarioHost, { readonly kind: "memory" }>,
         testContext: TestContext | undefined,
         recordings: readonly RecordingName[],
+        explicitTier?: "unit" | "scenario" | "bench",
     ): Promise<ScenarioTab> {
         // take an idle tab, else open one, rendering at the world's time unless a bench plays in real time
         const kind = scenario.globals?.pointer ?? "mouse";
-        const time: ScreenTime = inject("tier") === "bench" ? "real" : "paused";
+        const time: ScreenTime = (explicitTier ?? inject("tier")) === "bench" ? "real" : "paused";
         const isReused = recordings.length === 0;
         const tab =
             (isReused ? ScenarioTab.#idle.get(kind)?.pop() : undefined) ??
@@ -879,6 +896,87 @@ class ScenarioTab {
             this.page.off("pageerror", onError);
             this.page.off("response", onResponse);
         }
+    }
+
+    /** Open or reuse a pooled tab on the scenario origin and read its compiled scenario plans. */
+    static async plans(host: Extract<ScenarioHost, { readonly kind: "memory" }>): Promise<unknown> {
+        // reuse an idle mouse tab if already loaded on this origin, else open and load one
+        const existing = ScenarioTab.#idle.get("mouse")?.pop();
+        const tab =
+            existing !== undefined && existing.page.url().startsWith(host.origin)
+                ? existing
+                : await ScenarioTab.#open("scenarios", "mouse", "paused", host, true, []);
+        try {
+            if (tab.load === undefined) {
+                const url = new URL(OriginPath.scenario, host.origin);
+                url.searchParams.set(TIME_PARAMETER, "paused");
+                const loaded = await tab.page.goto(url.href, { timeout: LOAD_TIME });
+                await tab.page.waitForFunction((global) => {
+                    const parts: unknown = Reflect.get(globalThis, global);
+
+                    return (
+                        typeof parts === "object" &&
+                        parts !== null &&
+                        Reflect.get(parts, "page") !== undefined
+                    );
+                }, TEST_GLOBAL);
+                tab.load = present(loaded, "the server's answer to the scenario page");
+            }
+
+            return await tab.page.evaluate(async (global) => {
+                // read the exposed page's scenario listing function
+                const parts: unknown = Reflect.get(globalThis, global);
+                const pageObject: unknown =
+                    typeof parts === "object" && parts !== null
+                        ? Reflect.get(parts, "page")
+                        : undefined;
+                const scenariosFunction: unknown =
+                    typeof pageObject === "object" && pageObject !== null
+                        ? Reflect.get(pageObject, "scenarios")
+                        : undefined;
+                if (typeof scenariosFunction !== "function") {
+                    return [];
+                }
+                const listed: unknown = await Reflect.apply(scenariosFunction, pageObject, []);
+
+                return listed;
+            }, TEST_GLOBAL);
+        } finally {
+            // return the loaded tab to the idle pool so the first scenario replaces in place
+            if (!tab.page.isClosed()) {
+                const idle = ScenarioTab.#idle.get("mouse") ?? [];
+                idle.push(tab);
+                ScenarioTab.#idle.set("mouse", idle);
+            }
+        }
+    }
+
+    /** Close all idle tabs (or those matching an origin) so rebuilt bundles reload cleanly. */
+    static async clear(origin?: string): Promise<void> {
+        // drain matching idle tabs and close their browser contexts
+        const closing: Promise<void>[] = [];
+        for (const [kind, tabs] of ScenarioTab.#idle) {
+            const kept: ScenarioTab[] = [];
+            for (const tab of tabs) {
+                const matches = origin === undefined || tab.page.url().startsWith(origin);
+                if (matches) {
+                    closing.push(
+                        tab.page
+                            .context()
+                            .close()
+                            .catch(() => undefined),
+                    );
+                } else {
+                    kept.push(tab);
+                }
+            }
+            if (kept.length > 0) {
+                ScenarioTab.#idle.set(kind, kept);
+            } else {
+                ScenarioTab.#idle.delete(kind);
+            }
+        }
+        await Promise.all(closing);
     }
 
     /** Give the tab back for the next scenario, closing one its scenario left with errors. */

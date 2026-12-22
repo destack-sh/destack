@@ -659,6 +659,30 @@ export class ScenarioPage {
         await showing;
     }
 
+    /** Load and describe all scenarios in this page's library for the driver. */
+    async scenarios() {
+        // load each scenario module in parallel and return its serializable plan
+        const names = Object.keys(this.library);
+        const loaded = await Promise.all(names.map((name) => this.#load(name)));
+
+        return loaded.flatMap((value) => {
+            if (!isShowable(value)) {
+                return [];
+            }
+
+            return [
+                {
+                    name: value.name,
+                    globals: value.globals ?? {},
+                    start: Scenario.start(value),
+                    when: value.when ?? [],
+                    then: value.then ?? [],
+                    parameters: value.parameters ?? {},
+                },
+            ];
+        });
+    }
+
     /** Load a scenario by name. */
     async #load(name: string): Promise<unknown> {
         // load a scenario of the page

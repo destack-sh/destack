@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, refusal, test } from "@destack/test";
+import { testHost } from "@destack/test/host";
 import { CompilerPool, type LocalBuildStore } from "@destack/build";
 import { testStore } from "@destack/build/test";
 import { Toolchain } from "@destack/check/toolchain";
@@ -32,7 +33,16 @@ let server: ScenarioServer;
 beforeAll(async () => {
     store = await testStore();
     compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
-    server = await ScenarioServer.open(NOTES, store, compilers, true);
+    server = await ScenarioServer.open(
+        NOTES,
+        store,
+        compilers,
+        true,
+        undefined,
+        false,
+        undefined,
+        testHost(),
+    );
 });
 
 afterAll(async () => {
