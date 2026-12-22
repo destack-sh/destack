@@ -20,6 +20,8 @@ export type FieldButtonProperties = Omit<ButtonProperties, "onClick"> & {
     readonly object: ObjectType;
     /** The field's name. */
     readonly name: string;
+    /** The value as words, for a button that shows it as an icon alone. */
+    readonly value?: string;
 };
 
 /** Render a field's value as a quiet button that sets the field of the object it stands on. */
@@ -27,18 +29,24 @@ export function FieldButton(properties: FieldButtonProperties): JSX.Element {
     // name the button by what it does, left out of the tab order of its row
     const actions = useActions();
     const locale = useLocale();
-    const setter = () => properties.object.setter(properties.name);
+    const label = () => {
+        const title = actions.title(properties.object.setter(properties.name), locale());
+
+        return properties.value === undefined ? title : `${title}: ${properties.value}`;
+    };
 
     return (
         <Button
             variant="ghost"
             size="sm"
             tabindex={-1}
-            title={actions.title(setter(), locale())}
-            {...omit(properties, "object", "name", "xstyle")}
+            aria-label={properties.isIconOnly === true ? label() : undefined}
+            {...omit(properties, "object", "name", "value", "xstyle")}
             data-slot="field-button"
             xstyle={[styles.button, properties.xstyle]}
-            onClick={(event) => actions.start(setter(), event.currentTarget)}
+            onClick={(event) =>
+                actions.start(properties.object.setter(properties.name), event.currentTarget)
+            }
         />
     );
 }
