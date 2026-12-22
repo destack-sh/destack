@@ -439,7 +439,8 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         const rows = this.findMany<Computed, Options>(options);
 
         // list each level's values: its choices, else its referenced objects read live, else none
-        const levels = (layout.groupBy ?? []).map((by) => {
+        const groupBy = layout.groupBy ?? [];
+        const levels = groupBy.map((by) => {
             const listed = object.groupValues(layout, by, properties);
             const target = object.grouping(layout, by, properties).field.target?.();
 
@@ -455,19 +456,25 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                 listings: new Array<ObjectGroupListing>(),
             }));
 
-            return levels.reduce(
-                (read, level) =>
-                    level instanceof ObjectQuery
-                        ? Subscription.join(read, level.subscribe(), (earlier, found) => ({
-                              items: earlier.items,
-                              listings: earlier.listings.concat([found]),
-                          }))
-                        : Subscription.map(read, (earlier) => ({
-                              items: earlier.items,
-                              listings: earlier.listings.concat([level]),
-                          })),
-                start,
-            );
+            return levels.reduce((read, level, index) => {
+                // take the listed choices as they are
+                if (!(level instanceof ObjectQuery)) {
+                    return Subscription.map(read, ({ items, listings }) => ({
+                        items,
+                        listings: listings.concat([level]),
+                    }));
+                }
+
+                // join the objects, and wait for the group of every row
+                const by = present(groupBy[index], "the field of the level");
+                const joined = Subscription.join(read, level.subscribe(), (earlier, found) => ({
+                    items: earlier.items,
+                    listings: earlier.listings.concat([found]),
+                    hasGroups: object.hasGroups(layout, by, earlier.items, found, properties),
+                }));
+
+                return Subscription.whole(joined, ({ hasGroups }) => hasGroups);
+            }, start);
         }).map(({ items, listings }) =>
             // group them, all in one group for a layout grouping none
             levels.length === 0

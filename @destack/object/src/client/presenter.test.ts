@@ -4,7 +4,9 @@ import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/local
 import { Identifier } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
-import { ObjectRemote } from "./index.ts";
+import { ObjectCollection, ObjectRemote, type ObjectSource } from "./index.ts";
+import { QuerySubject, type Subscription } from "./query.ts";
+import type { FindResult } from "../query/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/index.ts";
@@ -142,6 +144,53 @@ test("group by reference", async () => {
             [someday.id, []],
         ],
     });
+});
+
+test("hold back groups while the list of a task is missing", async () => {
+    // place a task on a list, and give a source whose lists arrive after its tasks
+    const client = await openClient();
+    const inbox = await client.list.create({ name: "Inbox" }).predicted;
+    const reference = list.reference(inbox.scope, inbox.id);
+    await client.task.create({ title: "Ship", list: reference }).predicted;
+    const lists = new QuerySubject<readonly FindResult[]>();
+    const listed: Subscription<readonly FindResult[]> = {
+        ready: Promise.resolve(),
+        read: async () => [],
+        latest: () => lists.latest,
+        listen: (observer) => lists.listen(observer),
+        close: async () => {},
+    };
+    const source: ObjectSource = {
+        ...client.$source,
+        rows: (type, query) => (type === task ? client.$source.rows(type, query) : listed),
+    };
+
+    // follow the tasks by list, noting the groups shown
+    const layout: Layout = {
+        name: "lists",
+        title: t`By list`,
+        display: { kind: "list" },
+        groupBy: ["list"],
+    };
+    const collection = ObjectCollection.of(source, task, () => client.$context());
+    const live = collection.groups({ layout }).subscribe();
+    onTestFinished(() => live.close());
+    const seen: unknown[] = [];
+    live.listen({
+        next: ({ value, isComplete }) => void seen.push([titled(value), isComplete]),
+        error: reportError,
+        complete: () => undefined,
+    });
+    const tasks = client.task.findMany({}).subscribe();
+    onTestFinished(() => tasks.close());
+    await tasks.ready;
+
+    // give no list yet, then the list before its home answers
+    const position = await client.$database.log.position();
+    lists.next({ value: [], position, isComplete: false });
+    lists.next({ value: [inbox], position, isComplete: false });
+
+    expect(seen).toEqual([[[[inbox.id, ["Ship"]]], false]]);
 });
 
 test("group inside groups", async () => {

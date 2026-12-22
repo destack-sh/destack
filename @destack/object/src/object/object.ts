@@ -2089,6 +2089,27 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.#groupsAt(layout, rows, listings, properties, undefined);
     }
 
+    /** Report whether a listing has the group of every row. */
+    hasGroups(
+        layout: Layout,
+        by: string,
+        rows: readonly JsonObject[],
+        listing: readonly JsonObject[],
+        properties: Readonly<Record<string, Field>> = {},
+    ): boolean {
+        // read the field and the listing's groups
+        const { field, name, kind } = this.grouping(layout, by, properties);
+        const isPlain = !name.includes(".");
+        const groups = new Set<unknown>(listing.map((each) => each["id"]));
+
+        // find each row's group, none for a row without a value
+        return rows.every((row) => {
+            const value = ObjectType.#groupedValue(field, name, kind, isPlain, row);
+
+            return value === null || value === undefined || groups.has(value);
+        });
+    }
+
     /** Group rows by the layout's field after an outer group's, ordered by its listing. */
     #groupsAt<Item extends JsonObject>(
         layout: Layout,
