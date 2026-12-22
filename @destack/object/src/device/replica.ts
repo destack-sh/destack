@@ -1860,7 +1860,7 @@ export class DeviceReplica<
         return {
             compiled,
             containment: subscribed.containment,
-            measured: DeviceReplica.#queryName(split.query, this.$environment.crypto),
+            digest: DeviceReplica.#queryName(split.query, this.$environment.crypto),
             named: subscribed.named,
             ready,
             close: async () => {
@@ -2623,7 +2623,7 @@ export class DeviceReplica<
 
     /** Mark a watch's values complete once ready, skipping the incomplete pass if settled. */
     async *#complete<Value extends readonly unknown[]>(
-        { measured, named, ready }: Pick<QueryFollow, "measured" | "named" | "ready">,
+        { digest, named, ready }: Pick<QueryFollow, "digest" | "named" | "ready">,
         watch: (
             name: Promise<string>,
             signal: AbortSignal,
@@ -2651,12 +2651,12 @@ export class DeviceReplica<
             .catch((error: unknown) => globalThis.reportError(error));
 
         // read the rows the device has at once, skipping the incomplete pass where it has the query
-        await measured;
+        await digest;
         await Promise.resolve();
         if (!isSettled) {
             const halt = AbortSignal.any([signal, incomplete.signal]);
             try {
-                for await (const snapshot of watch(measured, halt)) {
+                for await (const snapshot of watch(digest, halt)) {
                     yield { ...snapshot, isComplete: false };
                 }
             } catch (error) {
@@ -3706,8 +3706,8 @@ interface QueryFollow {
     readonly compiled: sync.Query;
     /** How the query's storage shape relates to the followed shapes. */
     readonly containment: Containment;
-    /** The digest the device measures the query by, before its storage follows it. */
-    readonly measured: Promise<string>;
+    /** The digest the device names the query by, before its storage follows it. */
+    readonly digest: Promise<string>;
     /** The name of the query its storage follows, once subscribed. */
     readonly named: Promise<string>;
     /** Settles once the replica has the query. */
