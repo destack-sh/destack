@@ -351,8 +351,6 @@ export class ControlLoop {
     readonly #monotonic: Environment["telemetry"]["monotonic"];
     /** How a transiently failed key retries. */
     readonly #retry: RetryPolicy;
-    /** The due keys, earliest first. */
-    readonly #queue = new DueQueue();
     /** Whether the loop is stopping. */
     #isStopping = false;
     /** The instant the pass counts are for. */
@@ -524,11 +522,10 @@ export class ControlLoop {
             void releasing.then(forget, forget);
         }
 
-        // stop the removed jobs, and drop them from every map and the queue
+        // stop the removed jobs, and drop them from every map
         for (const job of removed) {
             this.#remove(job);
         }
-        this.#queue.drop(new Set(removed));
 
         // drop the positions of removed sets
         const positions = new Set(sets.flatMap((set) => set.position ?? []));
@@ -559,7 +556,9 @@ export class ControlLoop {
 
         // run each job by its latest definition, and group the jobs by set
         for (const [index, { definition }] of declared.entries()) {
-            nth(jobs, index).definition = definition;
+            const job = nth(jobs, index);
+            job.definition = definition;
+            job.watchedTables = Job.tablesOf(definition);
         }
         for (const [job, compiledJob] of compiled) {
             job.compiled = compiledJob;
@@ -1395,27 +1394,27 @@ export class ControlLoop {
         // leave an observation to the jobs reading observations, as they alone wait for it
         const isObservation = Change.isObservation(change);
 
-        // take a read table's change once the cursor's batch passed or its size filled
-        const active = this.#jobs.filter((job) => job.status === "active");
-        for (const job of active) {
-            const cursor = job.definition;
-            const isRead = (tables: readonly Table[]) =>
-                tables.some((table) => table[TABLE].sqlName === name);
-            if (
-                ControlLoop.#isCursor(cursor) &&
-                isRead(cursor.tables) &&
-                (!isObservation || isRead(cursor.observed ?? []))
-            ) {
-                const untaken = (job.due.get(ONE_CHECKPOINT)?.changes ?? 0) + 1;
-                const isFull = untaken >= (cursor.batch?.size ?? Infinity);
-                const wait = isFull ? 0 : (cursor.batch?.age ?? 0);
-                this.#enqueue(job, ONE_CHECKPOINT, at + wait, change);
+        // wake each active job that watches the changed table
+        for (const job of this.#jobs) {
+            if (job.status !== "active" || !job.watchedTables.has(name)) {
+                continue;
             }
-        }
-
-        // wake the active controllers and projections
-        for (const job of active.filter((each) => !ControlLoop.#isCursor(each.definition))) {
-            await this.#wakeJob(job, change, at);
+            const cursor = job.definition;
+            // take a read table's change once the cursor's batch passed or its size filled
+            if (ControlLoop.#isCursor(cursor)) {
+                const isRead = (tables: readonly Table[]) =>
+                    tables.some((table) => table[TABLE].sqlName === name);
+                if (!isObservation || isRead(cursor.observed ?? [])) {
+                    const untaken = (job.due.get(ONE_CHECKPOINT)?.changes ?? 0) + 1;
+                    const isFull = untaken >= (cursor.batch?.size ?? Infinity);
+                    const wait = isFull ? 0 : (cursor.batch?.age ?? 0);
+                    this.#enqueue(job, ONE_CHECKPOINT, at + wait, change);
+                }
+            }
+            // wake an active controller or projection
+            else {
+                await this.#wakeJob(job, change, at);
+            }
         }
     }
 
@@ -2113,7 +2112,7 @@ export class ControlLoop {
         if (at < entry.at) {
             entry.at = at;
             entry.wake = typeof by === "string" ? by : "change";
-            this.#queue.push({ controller, key, at });
+            controller.queue.push({ controller, key, at });
             if (typeof by !== "string") {
                 this.#metrics.wakes.add(1, {
                     "destack.controller.name": controller.name,
@@ -2462,41 +2461,83 @@ export class ControlLoop {
         readonly due?: number;
         readonly skipped?: number;
     } {
-        // skip running keys and keys of a full controller
-        const skipped: Due[] = [];
-        let taken: { readonly runnable?: Pass; readonly due?: number; readonly skipped?: number } =
-            {};
-        for (let next = this.#next(); next !== undefined; next = this.#next()) {
-            const { running, definition } = next.controller;
-            const limit = ControlLoop.#isCursor(definition) ? 1 : (definition.concurrency ?? 1);
-            const isFull = running.size >= limit;
-            if (next.at > at) {
-                taken = { due: next.at };
-                break;
-            } else if (isFull || running.has(next.key)) {
-                this.#queue.pop();
-                skipped.push(next);
-            } else {
-                this.#queue.pop();
-                const { due } = next.controller;
-                const { wake, links, transactions } = found(due, next.key);
-                due.delete(next.key);
-                taken = { runnable: { ...next, wake, links, transactions: [...transactions] } };
-                break;
+        // scan each job, skipping full controllers in O(1) without touching their queued keys
+        let earliestRunnable: Due | undefined;
+        let earliestDue: number | undefined;
+        let earliestSkipped: number | undefined;
+        for (const job of this.#jobs) {
+            if (job.status === "removed" || job.due.size === 0) {
+                continue;
+            }
+            const limit = ControlLoop.#isCursor(job.definition)
+                ? 1
+                : (job.definition.concurrency ?? 1);
+            if (job.running.size >= limit) {
+                const head = ControlLoop.#nextOf(job);
+                if (head !== undefined) {
+                    if (head.at > at) {
+                        earliestDue =
+                            earliestDue === undefined ? head.at : Math.min(earliestDue, head.at);
+                    } else if (earliestSkipped === undefined || head.at < earliestSkipped) {
+                        earliestSkipped = head.at;
+                    }
+                }
+                continue;
+            }
+
+            // find this job's earliest non-running due key (at most limit running keys held aside)
+            const holding: Due[] = [];
+            for (
+                let next = ControlLoop.#nextOf(job);
+                next !== undefined;
+                next = ControlLoop.#nextOf(job)
+            ) {
+                if (next.at > at) {
+                    earliestDue =
+                        earliestDue === undefined ? next.at : Math.min(earliestDue, next.at);
+                    break;
+                } else if (job.running.has(next.key)) {
+                    job.queue.pop();
+                    holding.push(next);
+                    if (earliestSkipped === undefined || next.at < earliestSkipped) {
+                        earliestSkipped = next.at;
+                    }
+                } else {
+                    if (earliestRunnable === undefined || next.at < earliestRunnable.at) {
+                        if (earliestRunnable !== undefined) {
+                            earliestRunnable.controller.queue.push(earliestRunnable);
+                        }
+                        job.queue.pop();
+                        earliestRunnable = next;
+                    }
+                    break;
+                }
+            }
+            for (const entry of holding) {
+                job.queue.push(entry);
             }
         }
 
-        // queue the skipped keys again
-        for (const entry of skipped) {
-            this.#queue.push(entry);
+        // return the winning runnable key (already popped from its queue)
+        if (earliestRunnable !== undefined) {
+            const { controller, key } = earliestRunnable;
+            const { wake, links, transactions } = found(controller.due, key);
+            controller.due.delete(key);
+
+            return {
+                runnable: {
+                    ...earliestRunnable,
+                    wake,
+                    links,
+                    transactions: [...transactions],
+                },
+            };
         }
 
-        // find the earliest skipped key
-        const [first] = skipped;
-
-        return first === undefined || taken.runnable !== undefined
-            ? taken
-            : { ...taken, skipped: first.at };
+        return {
+            ...(earliestDue === undefined ? {} : { due: earliestDue }),
+            ...(earliestSkipped === undefined ? {} : { skipped: earliestSkipped }),
+        };
     }
 
     /** Start a reconciliation or follow of a key. */
@@ -2963,13 +3004,13 @@ export class ControlLoop {
         await (due === undefined ? alarm.deleteAlarm() : alarm.setAlarm(due));
     }
 
-    /** Find the earliest due key. */
-    #next(): Due | undefined {
-        for (let next = this.#queue.peek(); next !== undefined; next = this.#queue.peek()) {
-            if (next.controller.due.get(next.key)?.at === next.at) {
+    /** Find a job's earliest due key, dropping superseded heap entries. */
+    static #nextOf(job: Job): Due | undefined {
+        for (let next = job.queue.peek(); next !== undefined; next = job.queue.peek()) {
+            if (job.due.get(next.key)?.at === next.at) {
                 return next;
             }
-            this.#queue.pop();
+            job.queue.pop();
         }
 
         return undefined;
@@ -3052,6 +3093,10 @@ class Job {
 
     /** Its due keys. */
     readonly due = new Map<string, DueKey>();
+    /** Its due keys in a min-heap by due time. */
+    readonly queue = new DueQueue();
+    /** The SQL names of every table whose changes can wake this job. */
+    watchedTables: ReadonlySet<string>;
     /** Its running keys with their abort controllers. */
     readonly running = new Map<string, AbortController>();
     /** The waiters for a change of each running key. */
@@ -3080,6 +3125,26 @@ class Job {
     constructor(identity: string, definition: JobDefinition) {
         this.identity = identity;
         this.definition = definition;
+        this.watchedTables = Job.tablesOf(definition);
+    }
+
+    /** Collect the SQL names of every table whose changes can wake a job. */
+    static tablesOf(definition: JobDefinition): ReadonlySet<string> {
+        // cursors read their declared tables
+        if ("take" in definition) {
+            return new Set(definition.tables.map((table) => table[TABLE].sqlName));
+        }
+        // projections watch their read tables
+        else if ("project" in definition) {
+            return new Set((definition.reads ?? []).map((watch) => watch.table[TABLE].sqlName));
+        }
+        // controllers watch their own table and any read tables
+        else {
+            return new Set([
+                definition.table[TABLE].sqlName,
+                ...(definition.reads ?? []).map((watch) => watch.table[TABLE].sqlName),
+            ]);
+        }
     }
 
     /** The job's name in reports and locks. */
@@ -3133,20 +3198,6 @@ class DueQueue {
             }
             [heap[parent], heap[index]] = [below, above];
             index = parent;
-        }
-    }
-
-    /** Remove every entry of some jobs. */
-    drop(jobs: ReadonlySet<Job>): void {
-        // leave a queue no job left
-        if (jobs.size === 0) {
-            return;
-        }
-
-        // push the other entries again
-        const entries = this.#heap.splice(0);
-        for (const entry of entries.filter((each) => !jobs.has(each.controller))) {
-            this.push(entry);
         }
     }
 
