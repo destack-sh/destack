@@ -3,6 +3,7 @@ import { MemoryNavigation } from "@destack/environment/browser";
 import { present } from "@destack/schema";
 import {
     createEffect,
+    createMemo,
     createSignal,
     type JSX,
     LocationState,
@@ -17,9 +18,10 @@ import {
     useView,
     usePrincipals,
 } from "@destack/view";
-import { Frame } from "@destack/view/frame";
+import { ViewState } from "@destack/view/declare";
+import { Frame, useFramePreload, useFrames } from "@destack/view/frame";
 import { FramePane } from "../frame/index.ts";
-import { type PaletteOpening, usePalette } from "@destack/view/palette";
+import { Palette, type PaletteOpening, usePalette } from "@destack/view/palette";
 import { Timeout } from "@destack/view/primitives/timer";
 import { CommandDialogContent, commandFrame } from "../command/index.ts";
 import { Dialog } from "../dialog/index.ts";
@@ -32,6 +34,29 @@ export function PaletteDialog(): JSX.Element {
     // open the palette on its action until the dialog goes
     const palette = usePalette();
     onCleanup(palette.handle());
+
+    // load the palette's view once an app shows, before the person opens it
+    const preload = useFramePreload();
+    const frames = useFrames();
+    const view = useView();
+    const isReady = createMemo(() =>
+        frames()
+            .frames()
+            .some((frame) => frame.isShown()),
+    );
+    const closing = new AbortController();
+    onCleanup(() => closing.abort());
+    createEffect(isReady, (ready) => {
+        // load it until the dialog goes, as an opening palette shares the load
+        if (ready) {
+            const address = Palette.view(untrack(() => view().address));
+            preload(address, closing.signal).catch((error: unknown) => {
+                if (!closing.signal.aborted) {
+                    ViewState.report(error);
+                }
+            });
+        }
+    });
 
     // show the palette in a command dialog while open, closing it with the dialog
     const locale = useLocale();
