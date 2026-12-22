@@ -35,7 +35,7 @@ export function AppRail<
                 <RailTile>
                     <RailItem
                         aria-label="Your space"
-                        count={3}
+                        badge={{ count: 3, isUrgent: true }}
                         active={properties.open === properties.home.name}
                         onClick={() => properties.onOpen(properties.home)}
                     >
