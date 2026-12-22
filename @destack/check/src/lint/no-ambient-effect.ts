@@ -68,6 +68,7 @@ const PURE_MEMBERS = new Set([
     // measure, strip, escape and inspect text and values
     "Bun.markdown",
     "Bun.stringWidth",
+    "Bun.wrapAnsi",
     "Bun.stripANSI",
     "Bun.escapeHTML",
     "Bun.inspect",
