@@ -87,6 +87,7 @@ export const approval = defineObject(
                 request: through("parent", "approve"),
                 decide: intersection(relation("approver"), through("parent", "approve")),
             },
+            reserved: ["decide"],
         },
         traits: [nested({ in: "any", add: "approve" })],
     },
