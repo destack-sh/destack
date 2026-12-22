@@ -193,8 +193,8 @@ export class DiscoveryEntry {
         return levels.length === 0 || levels.some((level) => own.includes(level));
     }
 
-    /** Report whether the store keeps the objects of a scope, by the scope's identifier. */
-    keeps(scope: string): boolean {
+    /** Report whether the store has the objects of a scope, by the scope's identifier. */
+    stores(scope: string): boolean {
         const own: readonly string[] = OWN_LEVELS[this.store];
 
         const level =
