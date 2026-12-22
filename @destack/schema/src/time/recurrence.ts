@@ -1,5 +1,6 @@
 import * as schema from "../validate/index.ts";
-import { PlainDate, WEEK_DAYS, Weekday } from "./plain.ts";
+import { PlainDate, PlainTime, WEEK_DAYS, Weekday } from "./plain.ts";
+import { TimeZone } from "./zone.ts";
 import { Week } from "./week.ts";
 
 /** The months of a year. */
@@ -13,6 +14,25 @@ const YEAR_WEEKS = 53;
 
 /** The longest year, whose dates a position counts within. */
 const YEAR_DAYS = 366;
+
+/** The weekdays as rules write them, Monday first, by RFC 5545 3.3.10. */
+const DAY_CODES = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
+
+/** The parts of a written rule it reads. */
+const PARTS: ReadonlySet<string> = new Set([
+    "FREQ",
+    "INTERVAL",
+    "COUNT",
+    "UNTIL",
+    "BYDAY",
+    "BYMONTHDAY",
+    "BYMONTH",
+    "BYSETPOS",
+    "WKST",
+]);
+
+/** The last minute of a day. */
+const DAY_END = PlainTime.of(24 * 60 - 1);
 
 /** How often a rule repeats, after JSCalendar's frequencies of whole days and longer. */
 export const RecurrenceFrequency = schema.enum(["daily", "weekly", "monthly", "yearly"]);
@@ -56,8 +76,88 @@ export const RecurrenceRule = schema
 /** A rule an event repeats by. */
 export type RecurrenceRule = schema.Infer<typeof RecurrenceRule>;
 
+/** A rule as iCalendar writes it, with the first day of the weeks it counts. */
+export interface RecurrenceLine {
+    /** The rule. */
+    readonly rule: RecurrenceRule;
+    /** The first day of its weeks. */
+    readonly firstDay: Weekday;
+}
+
 /** The dates of repeating rules, after JSCalendar's recurrence expansion. */
 export const Recurrence = {
+    /** Read a rule as iCalendar's RRULE writes it, its end a date in a time zone. */
+    parse(text: string, zone: TimeZone): RecurrenceLine {
+        // read the parts, refusing one no rule here has
+        const parts = new Map(
+            text.split(";").map((part) => {
+                const [name = "", value = ""] = part.split("=");
+
+                return [name.trim().toUpperCase(), value.trim().toUpperCase()] as const;
+            }),
+        );
+        const other = [...parts.keys()].find((name) => !PARTS.has(name));
+        if (other !== undefined) {
+            throw new TypeError(`rule '${text}' is unsupported: it has '${other}'`);
+        }
+
+        // read the numbers and the days
+        const numbers = (name: string) => parts.get(name)?.split(",").map(Number);
+        const interval = numbers("INTERVAL")?.[0];
+        const count = numbers("COUNT")?.[0];
+        const until = parts.get("UNTIL");
+        const byDay = parts
+            .get("BYDAY")
+            ?.split(",")
+            .map((day) => readDay(day));
+        const byMonthDay = numbers("BYMONTHDAY");
+        const byMonth = numbers("BYMONTH");
+        const bySetPosition = numbers("BYSETPOS");
+        const rule = RecurrenceRule.parse({
+            frequency: parts.get("FREQ")?.toLowerCase(),
+            ...(interval === undefined ? {} : { interval }),
+            ...(byDay === undefined ? {} : { byDay }),
+            ...(byMonthDay === undefined ? {} : { byMonthDay }),
+            ...(byMonth === undefined ? {} : { byMonth }),
+            ...(bySetPosition === undefined ? {} : { bySetPosition }),
+            ...(count === undefined ? {} : { count }),
+            ...(until === undefined ? {} : { until: readUntil(until, zone) }),
+        });
+
+        return { rule, firstDay: readDay(parts.get("WKST") ?? "MO").day };
+    },
+
+    /** Write a rule as iCalendar's RRULE, its end the last minute of its date in a time zone. */
+    format({ rule, firstDay }: RecurrenceLine, zone: TimeZone | undefined): string {
+        // write the end as a date for whole days, else as an instant
+        const { until } = rule;
+        const end =
+            until === undefined || zone === undefined
+                ? until?.replaceAll("-", "")
+                : new Date(TimeZone.instant(zone, until, DAY_END))
+                      .toISOString()
+                      .replaceAll(/[-:]|\.\d+/gu, "");
+        const byDay = rule.byDay?.map(
+            ({ day, nthOfPeriod }) => `${nthOfPeriod ?? ""}${DAY_CODES[day - 1] ?? ""}`,
+        );
+        const parts = {
+            FREQ: rule.frequency.toUpperCase(),
+            INTERVAL: rule.interval,
+            COUNT: rule.count,
+            UNTIL: end,
+            BYMONTH: rule.byMonth?.join(","),
+            BYMONTHDAY: rule.byMonthDay?.join(","),
+            BYDAY: byDay?.join(","),
+            BYSETPOS: rule.bySetPosition?.join(","),
+            WKST: firstDay === 1 ? undefined : DAY_CODES[firstDay - 1],
+        };
+
+        return Object.entries(parts)
+            .filter(([, value]) => value !== undefined)
+            .map(([name, value]) => `${name}=${String(value)}`)
+            .join(";");
+    },
+
     /** List the dates rules repeat a first date on within a range, the first date always one. */
     dates(
         rules: readonly RecurrenceRule[],
@@ -391,4 +491,26 @@ function nonZero(limit: number) {
         schema.number().int().min(-limit).max(-1),
         schema.number().int().min(1).max(limit),
     ]);
+}
+
+/** Read a written weekday, such as "-1FR" for the last Friday. */
+function readDay(text: string): RecurrenceDay {
+    // read the weekday, and which of its period before it
+    const code = text.slice(-2);
+    const day = DAY_CODES.findIndex((each) => each === code) + 1;
+    const nth = text.slice(0, -2);
+
+    return RecurrenceDay.parse({ day, ...(nth === "" ? {} : { nthOfPeriod: Number(nth) }) });
+}
+
+/** Read the last date of a written rule, an instant as its date in the time zone. */
+function readUntil(text: string, zone: TimeZone): string {
+    // read the date, and the time of an instant
+    const [year, month, day] = [text.slice(0, 4), text.slice(4, 6), text.slice(6, 8)];
+    const date = `${year}-${month}-${day}`;
+    const [hour, minute] = [text.slice(9, 11), text.slice(11, 13)];
+
+    return text.endsWith("Z")
+        ? TimeZone.date(zone, Date.parse(`${date}T${hour}:${minute}Z`))
+        : date;
 }

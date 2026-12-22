@@ -249,3 +249,40 @@ test("split rules after one of them is over", () => {
         after: [open],
     });
 });
+
+test.for([
+    ["FREQ=DAILY;COUNT=5", { frequency: "daily", count: 5 }, 1],
+    [
+        "FREQ=WEEKLY;INTERVAL=2;UNTIL=20261224T225900Z;BYDAY=TU,TH;WKST=SU",
+        { frequency: "weekly", interval: 2, until: "2026-12-24", byDay: [{ day: 2 }, { day: 4 }] },
+        7,
+    ],
+    ["FREQ=MONTHLY;BYDAY=-1FR", { frequency: "monthly", byDay: [{ day: 5, nthOfPeriod: -1 }] }, 1],
+    [
+        "FREQ=YEARLY;BYMONTH=3,9;BYMONTHDAY=-1;BYSETPOS=1",
+        { frequency: "yearly", byMonth: [3, 9], byMonthDay: [-1], bySetPosition: [1] },
+        1,
+    ],
+] as const)("read and write %s", ([text, rule, firstDay]) => {
+    const read = Recurrence.parse(text, "Europe/Zurich");
+
+    expect({ read, written: Recurrence.format(read, "Europe/Zurich") }).toEqual({
+        read: { rule, firstDay },
+        written: text,
+    });
+});
+
+test("read the end of a rule on its date in the time zone", () => {
+    // end at 23:00 UTC, which is the next day in Zurich, and on a date
+    const ends = ["20261224T230000Z", "20261224"].map(
+        (end) => Recurrence.parse(`FREQ=DAILY;UNTIL=${end}`, "Europe/Zurich").rule.until,
+    );
+
+    expect(ends).toEqual(["2026-12-25", "2026-12-24"]);
+});
+
+test("refuse a rule of parts it cannot repeat by", () => {
+    expect(() => Recurrence.parse("FREQ=YEARLY;BYWEEKNO=20", "UTC")).toThrow(
+        new TypeError("rule 'FREQ=YEARLY;BYWEEKNO=20' is unsupported: it has 'BYWEEKNO'"),
+    );
+});
