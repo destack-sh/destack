@@ -32,6 +32,7 @@ import { presence } from "@destack/object";
 import {
     Frame,
     FrameNavigation,
+    HEADER_INSET,
     INSPECTOR,
     useHeaderInset,
     useHost,
@@ -79,11 +80,9 @@ const REGIONS = ["start", "end"] as const satisfies readonly PanelRegion[];
 /** The styles of a frame's parts. */
 const styles = style.create({
     // keep the header's row clear of the shell's controls over its start and end
-    start: (inset: string) => ({
-        paddingInlineStart: `calc(${inset} + ${space[2]})`,
-    }),
-    end: (inset: string) => ({
-        paddingInlineEnd: inset,
+    room: (start: string, end: string) => ({
+        paddingInlineStart: `calc(max(${start}, ${space.rowInset}) + ${space[2]})`,
+        paddingInlineEnd: `max(${end}, ${space[2]})`,
     }),
     // fill the shell's region it mounts in, else its own frame's viewport
     fill: {
@@ -251,14 +250,13 @@ export function FrameHeader(properties: HeaderElementProperties): JSX.Element {
     const isToggled = useHost() === null && view.panels.some(({ region }) => region === "start");
     const inset = useHeaderInset();
 
+    // take the room the shell sets on a mounted app, else what it told a framed one
+    const room = (end: "start" | "end") => `var(${HEADER_INSET[end]}, ${String(inset()[end])}px)`;
+
     return (
         <Header
             {...omit(properties, "children", "xstyle")}
-            xstyle={[
-                inset().start > 0 && styles.start(`${inset().start}px`),
-                inset().end > 0 && styles.end(`${inset().end}px`),
-                properties.xstyle,
-            ]}
+            xstyle={[styles.room(room("start"), room("end")), properties.xstyle]}
         >
             <Show when={isToggled}>
                 <FrameToggle />
