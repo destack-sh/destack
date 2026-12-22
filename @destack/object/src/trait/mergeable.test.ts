@@ -1,7 +1,7 @@
 import { Step } from "../method/step.ts";
 import { principal, Role, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { RequestId, Scope, Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import {
@@ -91,6 +91,25 @@ const follow = defineObject(
     (method) => ({ create: method.create({ permission: "read" }), list: method.list() }),
 );
 
+/** Topics in a tree, whose duplicates merge in any direction. */
+const topic = defineObject(
+    {
+        name: "topic",
+        plural: "topics",
+        title: t`${plural(argument("count"), { one: "topic", other: "topics" })}`,
+        scope: [principal.space],
+        fields: { name: field.string().labeled(t.context("label")`name`) },
+        attachments: [comment.attach({ by: "comment" })],
+        traits: [
+            nested({ in: "self", optional: true, delete: "trash", add: "write", move: "write" }),
+            authored({ by: "write" }),
+            mergeable({ by: "write" }),
+            shareable({}),
+        ],
+    },
+    (method) => ({ create: method.create({ permission: "write" }) }),
+);
+
 /** List sixty nicknames after a prefix, of which a person takes 64. */
 function sixty(prefix: string): string[] {
     return Array.from({ length: 60 }, (_, index) => `${prefix}${index}`);
@@ -99,7 +118,7 @@ function sixty(prefix: string): string[] {
 /** People beside the platform's own types. */
 const peoplePackage = definePackage({
     ...testIdentity,
-    objects: [...Object.values(objectPackage.objects), person, follow],
+    objects: [...Object.values(objectPackage.objects), person, follow, topic],
 });
 
 test("merge a duplicate and undo it", async () => {
@@ -620,6 +639,73 @@ test("open the kept person at a duplicate's address", async () => {
             "INPUT_INVALID",
             "invalid input: duplicate: a duplicate merged into this person",
         ],
+    });
+});
+
+test.for([
+    {
+        title: "beside it",
+        kept: "Travel",
+        duplicate: "Trips",
+        merged: ["Bern < Italy", "Italy < Travel", "Spain < Travel", "Travel"],
+    },
+    {
+        title: "below it",
+        kept: "Trips",
+        duplicate: "Italy",
+        merged: ["Bern < Trips", "Spain < Trips", "Travel", "Trips"],
+    },
+    {
+        title: "above it",
+        kept: "Italy",
+        duplicate: "Trips",
+        merged: ["Bern < Italy", "Italy", "Spain < Italy", "Travel"],
+    },
+    {
+        title: "far above it",
+        kept: "Bern",
+        duplicate: "Trips",
+        merged: ["Bern", "Italy < Bern", "Spain < Bern", "Travel"],
+    },
+])("merge a topic $title and undo it", async ({ kept, duplicate, merged }) => {
+    // file two topics below trips, and one below italy
+    await using objects = await TestObjectStore.open({
+        packages: [peoplePackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { scope } = objects;
+    const client = objects.as(users.alice).client(peoplePackage);
+    const create = async (name: string, parent?: { readonly id: string }) =>
+        await client.topic.create({
+            scope,
+            name,
+            ...(parent === undefined ? {} : { parent: { id: parent.id } }),
+        });
+    await create("Travel");
+    const trips = await create("Trips");
+    const italy = await create("Italy", trips);
+    await create("Spain", trips);
+    await create("Bern", italy);
+
+    // merge the duplicate, then separate it, listing the topics in use after each
+    const topics = await client.topic.findMany({ scope });
+    const find = (name: string) => present(topics.find((each) => each.name === name)?.id, name);
+    const read = async () =>
+        (await client.topic.findMany({ scope }))
+            .map(({ name, parent }) => {
+                const above = topics.find((each) => each.id === parent?.id);
+
+                return above === undefined ? name : `${name} < ${above.name}`;
+            })
+            .toSorted();
+    const input = { scope, id: find(kept), duplicate: topic.reference(scope, find(duplicate)) };
+    await client.topic.merge(input);
+    const after = await read();
+    await client.topic.unmerge(input);
+
+    expect({ merged: after, undone: await read() }).toEqual({
+        merged,
+        undone: ["Bern < Italy", "Italy < Trips", "Spain < Trips", "Travel", "Trips"],
     });
 });
 

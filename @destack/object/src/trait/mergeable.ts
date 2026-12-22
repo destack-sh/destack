@@ -436,8 +436,9 @@ export class Merge {
 
         // fill the target, then move what refers to the duplicate
         const record = Row.parse(call.target);
-        const values = this.#filled(record, duplicate, take);
-        await this.#requireFields(Object.keys(values));
+        const filled = this.#filled(record, duplicate, take);
+        await this.#requireFields(Object.keys(filled));
+        const values = { ...filled, ...(await this.#raised(record, duplicate)) };
         const writes: MergeWrite[] = [{ type: object, record, values }];
         for (const type of call.objects.filter((each) => each.storage === "durable")) {
             writes.push(...(await this.#moved(type)));
@@ -606,6 +607,22 @@ export class Merge {
         }
 
         return values;
+    }
+
+    /** Move a target below the duplicate to the duplicate's parent, whose children it takes. */
+    async #raised(target: Row, duplicate: Row): Promise<Row> {
+        // look for the duplicate among the target's ancestors
+        const { object } = this.#call;
+        let above = object.definition.nested?.in === "self" ? target["parent"] : null;
+        while (above !== null && above !== undefined) {
+            const { id } = REFERENCE.parse(above);
+            if (id === this.#duplicateId) {
+                return { parent: duplicate["parent"] ?? null };
+            }
+            above = (await this.#find(object, id))?.["parent"];
+        }
+
+        return {};
     }
 
     /** Check a joined list against its field, such as the most entries it takes. */
