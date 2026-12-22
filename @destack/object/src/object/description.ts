@@ -459,8 +459,6 @@ export class ObjectTypePool {
         if (declaration instanceof ObjectType) {
             const key = ObjectTypeReference.key(declaration.typeReference);
             this.objects.set(key, declaration);
-            this.policies.set(key, declaration.policy);
-            this.tables.set(declaration.table[TABLE].sqlName, declaration.table);
         } else {
             this.policies.set(ObjectTypeReference.key(declaration.typeReference), declaration);
         }
@@ -480,7 +478,8 @@ export class ObjectTypePool {
                     return (
                         referred === key ||
                         !pending.has(referred) ||
-                        (kind === "policies" && this.policies.has(referred))
+                        (kind === "policies" &&
+                            (this.policies.has(referred) || this.objects.has(referred)))
                     );
                 }),
             );
@@ -535,10 +534,23 @@ export class ObjectTypePool {
         return [...new Map(missing.map((each) => [ObjectTypeReference.key(each), each])).values()];
     }
 
+    /** List every type and policy a description refers to, lazy ones too. */
+    static referencesOf(description: ObjectDescription): ObjectTypeReference[] {
+        const references = ObjectTypePool.#references(description.definition, true).map(
+            ({ reference }) => [ObjectTypeReference.key(reference), reference] as const,
+        );
+
+        return [...new Map(references).values()];
+    }
+
     /** List the types and policies a description refers to that the pool lacks, lazy ones too. */
     references(description: ObjectDescription): ObjectTypeReference[] {
         const references = ObjectTypePool.#references(description.definition, true)
-            .filter(({ reference, kind }) => !this[kind].has(ObjectTypeReference.key(reference)))
+            .filter(({ reference, kind }) => {
+                const key = ObjectTypeReference.key(reference);
+
+                return !this[kind].has(key) && !(kind === "policies" && this.objects.has(key));
+            })
             .map(({ reference }) => [ObjectTypeReference.key(reference), reference] as const);
 
         return [...new Map(references).values()];
@@ -546,7 +558,9 @@ export class ObjectTypePool {
 
     /** Report whether the pool knows a type or policy by its reference. */
     has(reference: ObjectTypeReference): boolean {
-        return this.policies.has(ObjectTypeReference.key(reference));
+        const key = ObjectTypeReference.key(reference);
+
+        return this.policies.has(key) || this.objects.has(key);
     }
 
     /** Rebuild a description's values, resolving each tag against the pool. */
@@ -576,7 +590,7 @@ export class ObjectTypePool {
             case "$object":
                 return this.#require(this.objects, value, "object type");
             case "$policy":
-                return this.#require(this.policies, value, "policy");
+                return this.#requirePolicy(value);
             case "$subject":
                 return this.#decodeSubject(value);
             case "$table":
@@ -604,7 +618,7 @@ export class ObjectTypePool {
     #decodeSubject(value: JsonValue | undefined): PolicySubject {
         // resolve the subject's policy in the pool
         const { policy, relation, isWildcard } = POLICY_SUBJECT.parse(value);
-        const resolved = this.#require(this.policies, policy.$policy, "policy");
+        const resolved = this.#requirePolicy(policy.$policy);
 
         return new PolicySubject(resolved, relation ?? undefined, isWildcard);
     }
@@ -676,11 +690,37 @@ export class ObjectTypePool {
         );
     }
 
-    /** Read a table by its tagged SQL name, refusing one the pool lacks. */
+    /** Read a policy by its tagged reference, resolving object policies on first use. */
+    #requirePolicy(value: JsonValue | undefined): Policy {
+        // look up a cached policy first, else resolve an object type's policy on demand
+        const reference = ObjectTypeReference.parse(value);
+        const key = ObjectTypeReference.key(reference);
+        const found = this.policies.get(key);
+        if (found !== undefined) {
+            return found;
+        }
+        const object = this.objects.get(key);
+        if (object !== undefined) {
+            const policy = object.policy;
+            this.policies.set(key, policy);
+
+            return policy;
+        }
+
+        return this.#require(this.policies, value, "policy");
+    }
+
+    /** Read a table by its tagged SQL name, resolving object tables on first miss. */
     #requireTable(value: JsonValue | undefined): Table {
-        // find the table by its SQL name
+        // find the table by its SQL name, indexing object tables lazily on first miss
         const name = schema.string().parse(value);
-        const table = this.tables.get(name);
+        let table = this.tables.get(name);
+        if (table === undefined) {
+            for (const object of this.objects.values()) {
+                this.tables.set(object.table[TABLE].sqlName, object.table);
+            }
+            table = this.tables.get(name);
+        }
         if (table === undefined) {
             throw new TypeError(
                 `a description maps table '${name}', but no known type or loaded package maps it`,
