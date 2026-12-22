@@ -260,6 +260,54 @@ test("show a property only on objects meeting its condition", () => {
     }).toEqual({ properties: ["state", "reason"], blocked: [true, true], done: [true, false] });
 });
 
+test("show a struct's member only on objects meeting its condition", () => {
+    // define marks of two kinds, whose dash shows only on lines
+    const mark = defineObject({
+        name: "mark",
+        plural: "marks",
+        title: t`${plural(argument("count"), { one: "mark", other: "marks" })}`,
+        scope: space,
+        fields: {
+            label: field.string().labeled(t`label`),
+            look: field
+                .struct({
+                    color: field.string().labeled(t`color`),
+                    dash: field.string().labeled(t`dash`),
+                })
+                .labeled(t`look`),
+            form: field
+                .variant({
+                    line: { title: t`Line`, icon: "minus", members: {} },
+                    text: { title: t`Text`, icon: "type", members: {} },
+                })
+                .labeled(t`kind`),
+        },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
+        traits: [
+            presentable({
+                title: "label",
+                properties: [{ field: "look", members: { dash: { form: { kind: "line" } } } }],
+            }),
+        ],
+    });
+    const look = { color: "red", dash: "solid" };
+    const line = { id: "m1", scope: "space-1", label: "", look, form: { kind: "line" } };
+    const text = { id: "m2", scope: "space-1", label: "Hi", look, form: { kind: "text" } };
+
+    // list the members each row shows
+    const read = (row: typeof line) =>
+        ["color", "dash"].filter((member) =>
+            ObjectAppearance.isShown(mark, `look.${member}`, row, CONTEXT),
+        );
+
+    expect([read(line), read(text)]).toEqual([
+        ["color", "dash"],
+        ["color"],
+    ]);
+});
+
 test("title every type", () => {
     // declare types titled by name, by a message, by a key, by a prefixed or plain number, or by none
     const base = {

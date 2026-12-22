@@ -86,12 +86,19 @@ export interface PresentableOptions {
     /** The fields a card shows beside the chip. */
     readonly card?: readonly string[];
     /** The fields people inspect and set on one object, in order, some under a condition. */
-    readonly properties?: readonly (
-        | string
-        | { readonly field: string; readonly where: OpenCondition }
-    )[];
+    readonly properties?: readonly (string | PresentableProperty)[];
     /** The layouts lists show the objects in, the first one by default. */
     readonly layouts?: readonly Layout[];
+}
+
+/** A field people inspect under a condition, whole or by its members. */
+export interface PresentableProperty {
+    /** The field. */
+    readonly field: string;
+    /** What an object meets to show the field, every object when absent. */
+    readonly where?: OpenCondition;
+    /** What an object meets to show a member of a struct field, by the member's name. */
+    readonly members?: Readonly<Record<string, OpenCondition>>;
 }
 
 /** The enum or state field whose current choice gives each object its icon or color. */
@@ -165,7 +172,11 @@ const PresentationSchema = schema.object({
         .array(
             schema.union([
                 schema.string().min(1),
-                schema.object({ field: schema.string().min(1), where: Condition.schema }),
+                schema.object({
+                    field: schema.string().min(1),
+                    where: Condition.schema.exactOptional(),
+                    members: schema.record(schema.string(), Condition.schema).exactOptional(),
+                }),
             ]),
         )
         .exactOptional(),
@@ -337,6 +348,21 @@ export const Presentable = {
             }
         }
 
+        // show members under conditions only of a struct field that has them
+        for (const property of options.properties ?? []) {
+            if (typeof property === "string" || property.members === undefined) {
+                continue;
+            }
+            const type = fields[property.field]?.valueType;
+            const known = type?.kind === "struct" ? type.members.map((each) => each.name) : [];
+            const unknown = Object.keys(property.members).find((member) => !known.includes(member));
+            if (unknown !== undefined) {
+                throw new TypeError(
+                    `object '${definition.name}' presents '${property.field}.${unknown}', which is not a member of a struct field`,
+                );
+            }
+        }
+
         return PresentationSchema.parse({
             ...(title === undefined ? {} : { title }),
             ...(options.subtitle === undefined ? {} : { subtitle: options.subtitle }),
@@ -400,9 +426,28 @@ export const Presentable = {
     property(
         property: NonNullable<PresentableOptions["properties"]>[number],
     ): NonNullable<Presentation["properties"]>[number] {
-        return typeof property === "string"
-            ? property
-            : { field: property.field, where: Condition.json(property.where) };
+        // keep a field without conditions as it is
+        if (typeof property === "string") {
+            return property;
+        }
+
+        // resolve the conditions on the field and its members
+        const { field: name, where, members } = property;
+
+        return {
+            field: name,
+            ...(where === undefined ? {} : { where: Condition.json(where) }),
+            ...(members === undefined
+                ? {}
+                : {
+                      members: Object.fromEntries(
+                          Object.entries(members).map(([member, each]) => [
+                              member,
+                              Condition.json(each),
+                          ]),
+                      ),
+                  }),
+        };
     },
 
     /** Resolve a declared color to the field it is read from, or to its conditions. */

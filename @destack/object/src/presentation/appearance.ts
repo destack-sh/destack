@@ -183,17 +183,16 @@ export const ObjectAppearance = {
         }
     },
 
-    /** Decide whether people inspect a field of an object, by its condition if it has one. */
-    isShown(type: ObjectType, name: string, row: JsonObject, context: ActionContext): boolean {
-        const property = type.presentation.properties?.find(
-            (each) => typeof each !== "string" && each.field === name,
-        );
+    /** Decide whether people inspect a field, or a struct's member such as `style.dash`. */
+    isShown(type: ObjectType, path: string, row: JsonObject, context: ActionContext): boolean {
+        // find the condition on the field or its member, none for one it always shows
+        const [name, member] = path.split(".");
+        const property = type.presentation.properties
+            ?.filter((each) => typeof each !== "string")
+            .find((each) => each.field === name);
+        const where = member === undefined ? property?.where : property?.members?.[member];
 
-        return (
-            property === undefined ||
-            (typeof property !== "string" &&
-                ActionContext.matches(property.where, type.table, row, context))
-        );
+        return where === undefined || ActionContext.matches(where, type.table, row, context);
     },
 
     /** Read the choice a field of an object has, as the field lists it, none without a value. */
