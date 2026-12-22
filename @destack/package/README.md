@@ -218,6 +218,18 @@ Name each file after the one thing it contains, in one singular word, and put it
 | `panel.scenario.tsx` | the scenarios of `Panel` |
 | `index.ts`           | re-exports only          |
 
+### Tests
+
+Test each behavior in the package that implements it.
+Write a test only when a mistake in the package's own code can break it.
+
+| What you declare                                | Its test                                                    |
+| ----------------------------------------------- | ----------------------------------------------------------- |
+| a method, controller or function                | a test beside it                                            |
+| a view                                          | one browser scenario per screen, through what a person does |
+| an access rule                                  | the scenario of the screen that shows it                    |
+| the fields, traits and constraints of an object | none: `@destack/object` tests how they work                 |
+
 ### README
 
 A package's README teaches a caller how to use the package, written in the [docs voice](../locale#docs) of `@destack/locale`.
