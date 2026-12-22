@@ -355,6 +355,14 @@ export type Property = {
     readonly archivedAt: number | null;
 };
 
+/** A property as a list returns it. */
+const PropertyRow = schema.looseObject({
+    key: PropertyKey,
+    name: schema.string(),
+    field: PropertyField,
+    archivedAt: schema.number().nullable(),
+});
+
 /** The properties of a type's objects: their fields, defaults and checks. */
 export const Property = {
     /** Draw the key of a property people add: a letter, then random letters, as `pK3x9aQ2`. */
@@ -413,6 +421,11 @@ export const Property = {
                 Property.field([...each.field, { builder: "labeled", arguments: [each.name] }]),
             ]),
         );
+    },
+
+    /** Read the rows of a list of properties as their fields, by their name in queries. */
+    read(rows: readonly JsonObject[]): Readonly<Record<string, Field>> {
+        return Property.fields(rows.map((row) => PropertyRow.parse(row)));
     },
 
     /** Read a property's key from its name in queries, as `priority` from `properties.priority`. */

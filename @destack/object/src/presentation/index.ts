@@ -6,3 +6,4 @@ export * from "./value.ts";
 export * from "./totals.ts";
 export * from "./facet.ts";
 export * from "./glyph.ts";
+export * from "./format.ts";
