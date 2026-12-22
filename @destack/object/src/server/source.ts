@@ -23,7 +23,7 @@ import { Scope, ObjectReference, RequestId, Subject, SyncError } from "@destack/
 import {
     Uuid,
     type JsonObject,
-    type JsonValue,
+    JsonValue,
     canonicalize,
     Duration,
     present,
@@ -62,6 +62,9 @@ const BROADCAST_BYTES = 16 * 1024;
 
 /** An event an object sends, with the object it is about. */
 const SENT_EVENT = ObjectReference.extend({ event: schema.json() });
+
+/** The parameters of any publication, whose queries narrow the types it copies. */
+const QueriedParameters = schema.looseObject({ queries: DurableParameters.shape.queries });
 
 /** The events sent to a followed scope's objects, waiting for the follow to yield them. */
 interface ScopeEvents {
@@ -113,9 +116,8 @@ export class ObjectSource {
                 });
             }
 
-            // compile the queries of the types served now, as an app still starting serves none
-            const served = this.#served(named, true);
-            const compiled = Object.values(this.store.followed.queries(served, [scope]));
+            // compile the queries against the followed types first
+            const compiled = Object.values(this.store.followed.queries(named, [scope]));
 
             // follow each queried table's rows under its queries' conditions
             const tables = [...new Set(compiled.map((query) => query.table))];
@@ -1385,6 +1387,33 @@ export class ObjectSource {
     /** Build the replica a request of a served publication asks for. */
     buildReplica(request: sync.SubscriptionRecord): dataflow.Replica {
         return this.publication(request).replica(request);
+    }
+
+    /** Build the replica a request asks for of one type alone, absent where it copies none. */
+    replicaOf(request: sync.SubscriptionRecord, object: ObjectType): dataflow.Replica | undefined {
+        // narrow the queries to the type, as each copies its own and others may be undeclared yet
+        const { queries } = QueriedParameters.parse(request.parameters);
+        const named =
+            queries === undefined
+                ? undefined
+                : Object.fromEntries(
+                      Object.entries(queries).filter(
+                          ([, query]) =>
+                              query.object === object.name && query.package === object.package.id,
+                      ),
+                  );
+        if (named !== undefined && Object.keys(named).length === 0) {
+            return undefined;
+        }
+
+        // build it, and take it where it copies the type's rows
+        const parameters =
+            named === undefined
+                ? request.parameters
+                : { ...request.parameters, queries: JsonValue.of(named) };
+        const replica = this.buildReplica({ ...request, parameters });
+
+        return replica.tables.includes(object.table) ? replica : undefined;
     }
 
     /** Find the served publication a request asks for, refusing any other. */

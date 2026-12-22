@@ -4235,11 +4235,11 @@ export class ObjectStore {
             return cached.routes.get(key);
         }
         const followed = (await this.sink.followed()).flatMap(({ subscription, publisher }) => {
-            const replica = this.source.buildReplica(subscription);
-            const isReplicating =
-                ObjectRemote.is(publisher) && replica.tables.includes(object.table);
+            const replica = this.source.replicaOf(subscription, object);
 
-            return isReplicating ? [{ replica, remote: publisher }] : [];
+            return replica !== undefined && ObjectRemote.is(publisher)
+                ? [{ replica, remote: publisher }]
+                : [];
         });
 
         // prefer the replica of the call's scope, else one that relays it

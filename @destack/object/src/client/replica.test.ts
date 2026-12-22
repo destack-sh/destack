@@ -2982,6 +2982,53 @@ test("fail the live queries of a refused follow", async () => {
     ]).toEqual([[[message], [message]], [message]]);
 });
 
+test("push a change while a followed type is undeclared", async () => {
+    // follow notebooks and notes on a device, then close it
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
+    const { connection, database, environment } = await serveNotes({ simulation });
+    const storage = await TestDatabase.create(DeviceReplica.tables({ notebook, note }), {
+        environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note });
+    const given = {
+        environment,
+        database: storage.database,
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice),
+    };
+    const before = await DeviceReplica.open({ ...given, objects: { notebook, note } });
+    const following = new TaskGroup();
+    following.run((signal) => before.$run(signal));
+    await simulation.wait(before.notebook.findMany().subscribe().ready);
+    await simulation.wait(before.note.findMany().subscribe().ready);
+    await following.close();
+    await before.$close();
+
+    // open it again with notes alone, as before an engine update's types arrive, and create one
+    const client = await DeviceReplica.open({ ...given, objects: { note } });
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
+    onTestFinished(async () => {
+        await tasks.close();
+        await client.$close();
+    });
+    await simulation.wait(client.note.create({ title: "Ideas" }));
+
+    // expect the note at home, and the follow alone failing on its undeclared type
+    const captured = new Set(
+        worldTelemetry(environment)
+            .take()
+            .map(({ message }) => message),
+    );
+    expect([await titles(database), [...captured]]).toEqual([
+        ["Ideas"],
+        ["object type 'notebook' not found"],
+    ]);
+});
+
 test("refuse a live query outside the grant, following the others", async () => {
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
     const { connection, database, environment } = await serveNotes({ simulation });
