@@ -698,6 +698,20 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         take(event.dataTransfer);
     };
 
+    // tell a press below a last block no caret fits after, such as a table
+    const isBelowLast = (content: Element, y: number): boolean => {
+        const last = [...content.querySelectorAll("[data-line]")].at(-1);
+        const root = editor.state.current().findLast(({ depth }) => depth === 0);
+
+        return (
+            properties.readonly !== true &&
+            last !== undefined &&
+            root !== undefined &&
+            editor.state.contentOf(root) === "none" &&
+            y > last.getBoundingClientRect().bottom
+        );
+    };
+
     // sweep lines into a block selection from a press beside them
     const sweep = (event: PointerEvent) => {
         // start in a gutter of the content with the primary button
@@ -707,6 +721,14 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         }
         const box = content.getBoundingClientRect();
         if (event.clientX > box.left + GUTTER && event.clientX < box.right - GUTTER) {
+            if (isBelowLast(content, event.clientY)) {
+                event.preventDefault();
+                editor.state.openBelow(
+                    editor.state.current().findLastIndex((each) => each.depth === 0),
+                );
+                editor.focus();
+            }
+
             return;
         }
         event.preventDefault();
