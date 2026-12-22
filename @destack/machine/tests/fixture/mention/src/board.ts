@@ -1,7 +1,15 @@
 import { space } from "@destack/account/object";
 import { principal, relation, through, union } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, nested, RICH_TEXT, tracked } from "@destack/object";
+import {
+    customizable,
+    defineObject,
+    field,
+    nested,
+    numbered,
+    RICH_TEXT,
+    tracked,
+} from "@destack/object";
 import { schema } from "@destack/schema";
 import { shareable } from "@destack/object";
 
@@ -56,10 +64,15 @@ export const card = defineObject(
                 manage: union(relation("owner"), through("scope", "manage")),
             },
         },
-        traits: [shareable({ by: "manage" }), tracked({ by: "read" })],
+        traits: [
+            shareable({ by: "manage" }),
+            tracked({ by: "read" }),
+            numbered({ defaultKey: "CARD", identifier: "live" }),
+            customizable(),
+        ],
     },
     (method) => ({
-        create: method.create({ permission: "manage", fields: ["title"] }),
+        create: method.create({ permission: "manage", fields: ["title", "properties"] }),
     }),
 );
 
