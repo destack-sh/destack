@@ -34,6 +34,7 @@ const PRAGMAS = [
     ["journal_mode", "WAL"],
     ["synchronous", SYNCHRONOUS],
     ["foreign_keys", "ON"],
+    ["legacy_alter_table", "OFF"],
     ["mmap_size", String(MMAP_BYTES)],
     ["journal_size_limit", String(JOURNAL_LIMIT_BYTES)],
     ["cache_size", String(CACHED_PAGES)],

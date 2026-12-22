@@ -19,6 +19,13 @@ import {
 import { SqliteScript } from "../sqlite/script.ts";
 import { present, Uuid } from "@destack/schema";
 
+/**
+ * The pragmas that enforce references, in rows and in the schema.
+ *
+ * Apple's SQLite renames a table despite broken triggers by default, which every other one refuses.
+ */
+const ENFORCED = "PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF";
+
 /** The work queue of each database file by its real path: one writer per file in the process. */
 const FILE_QUEUES = new Map<string, SqliteWorkQueue>();
 
@@ -213,7 +220,7 @@ export class BunClient extends BunQuery implements SqliteImageClient {
     /** Open an empty database in memory, enforcing foreign keys. */
     empty(environment: DatabaseEnvironment): Promise<BunClient> {
         const database = new Database(":memory:");
-        database.run("PRAGMA foreign_keys = ON");
+        database.run(ENFORCED);
 
         return Promise.resolve(new BunClient(database, environment));
     }
@@ -234,7 +241,7 @@ export class BunClient extends BunQuery implements SqliteImageClient {
             if (file === "") {
                 const replacement = Database.deserialize(image);
                 try {
-                    replacement.run("PRAGMA foreign_keys = ON");
+                    replacement.run(ENFORCED);
                 } catch (error) {
                     replacement.close();
                     throw error;
@@ -271,7 +278,7 @@ export class BunClient extends BunQuery implements SqliteImageClient {
                     if (this.#configure !== undefined) {
                         this.#configure(replacement);
                     } else {
-                        replacement.run("PRAGMA foreign_keys = ON");
+                        replacement.run(ENFORCED);
                     }
                 } catch (error) {
                     replacement.close();
