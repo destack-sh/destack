@@ -248,6 +248,23 @@ test("render only while enabled", () => {
     });
 });
 
+test("keep the estimate of an item that is not shown", () => {
+    // render the first item in a closed popover, which has no box
+    const list = createList(viewport());
+    const item = document.createElement("div");
+    item.dataset["index"] = "0";
+    item.getClientRects = () => Object.assign([], { item: () => null });
+    document.body.append(item);
+    onTestFinished(() => item.remove());
+    createRoot((dispose) => {
+        onTestFinished(dispose);
+        list.measure(() => item);
+    });
+    flush();
+
+    expect([list.items()[0]?.size, list.totalSize()]).toEqual([ITEM_HEIGHT, 100 * ITEM_HEIGHT]);
+});
+
 test("reuse measurements", () => {
     // resize the first item, then start a second virtualizer from the first one's snapshot
     const element = viewport();

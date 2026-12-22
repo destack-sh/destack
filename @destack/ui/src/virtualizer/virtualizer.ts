@@ -129,7 +129,7 @@ export class Virtualizer {
         const shared = {
             ...fixedOf(options),
             ...INERT,
-            measureElement: virtual.measureElement,
+            measureElement: measureShown,
             onChange: () => setRevision((count) => count + 1),
         };
 
@@ -411,6 +411,24 @@ function rangeOf(options: VirtualizerOptions): (range: VirtualRange) => number[]
 /** Read the engine's settings from a virtualizer's options as they stand. */
 function settingsOf(options: VirtualizerOptions) {
     return { ...fixedOf(options), ...reactiveOf(options) };
+}
+
+/** Measure an item's element, one that is not shown keeping the size it had or its estimate. */
+function measureShown<Scroller extends HTMLElement | Window>(
+    element: Element,
+    entry: ResizeObserverEntry | undefined,
+    core: virtual.Virtualizer<Scroller, Element>,
+): number {
+    // take the size of an element that has a box
+    const size = virtual.measureElement(element, entry, core);
+    if (size !== 0 || element.getClientRects().length > 0) {
+        return size;
+    }
+    const index = core.indexFromElement(element);
+
+    return (
+        core.itemSizeCache.get(core.options.getItemKey(index)) ?? core.options.estimateSize(index)
+    );
 }
 
 /** Some of the engine's settings, such as those its options give or the room before an item. */
