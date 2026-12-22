@@ -23,6 +23,7 @@ import { field } from "@destack/object";
 import { Button } from "../button/index.ts";
 import { Label, type LabelProperties } from "../label/index.ts";
 import { FieldContext, FieldState, useFieldState } from "./state.ts";
+import { sheet } from "./sheet.stylex.ts";
 import { Separator } from "../separator/index.ts";
 import { mergeProperties, renderElement, type Render } from "../render/index.ts";
 import {
@@ -255,7 +256,7 @@ const sizes = {
         // line labels and controls up in two columns, as a property sheet
         across: {
             display: "grid",
-            gridTemplateColumns: `minmax(calc(${size[4]} + ${size[1]}), 2fr) minmax(0, 5fr)`,
+            gridTemplateColumns: sheet.columns,
             columnGap: space[3],
         },
         // set fields further apart than a label from its control, so each pair reads as one
