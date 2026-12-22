@@ -247,6 +247,13 @@ export class ScenarioOrigin implements AsyncDisposable {
         );
     }
 
+    /** List the directories of the packages the latest builds compiled. */
+    directories(): readonly string[] {
+        const servers = [this.#server, ...this.#appServers];
+
+        return [...new Set(servers.flatMap((server) => server.directories))];
+    }
+
     /** Rebuild the root package and any built fixture apps after source edits. */
     async rebuild(): Promise<void> {
         // drop cached workspaces so reruns pick up edits, then rebuild built servers in parallel
@@ -340,14 +347,13 @@ class ScenarioWorkspace {
             return existing;
         }
 
-        // open a fresh workspace with the shared host resolver
-        this.#resolver ??= Resolver.host(
-            this.#environment.files,
-            import.meta.destack.package.version,
-        );
-        const opened = await Workspace.open(root, this.#compilers, {
-            resolver: await this.#resolver,
-        });
+        // open the shared host resolver
+        const { files } = this.#environment;
+        this.#resolver ??= Resolver.host(files, import.meta.destack.package.version);
+        const resolver = await this.#resolver;
+
+        // open a fresh workspace
+        const opened = await Workspace.open(root, this.#compilers, { resolver });
         this.#opened.push(opened);
 
         return opened;
@@ -380,6 +386,8 @@ export class ScenarioServer {
     readonly #isWarm: boolean;
     /** Relative scenario files to include in the scenario page, all scenarios when absent. */
     readonly #scenarios: readonly string[] | undefined;
+    /** The directories of the packages the latest build compiled, its own before the first. */
+    #directories: readonly string[];
     /** The latest build, or why it failed. */
     #build: ScenarioBuild | Error | undefined;
     /** An in-flight initial build, coalesced across concurrent requests. */
@@ -400,11 +408,17 @@ export class ScenarioServer {
         // store its name in a space, its directory, and its builds' store and workspaces
         this.installation = installation;
         this.#root = root;
+        this.#directories = [root];
         this.#store = store;
         this.#environment = environment;
         this.#workspaces = workspaces;
         this.#isWarm = isWarm;
         this.#scenarios = scenarios;
+    }
+
+    /** The directories of the packages the latest build compiled, its own before the first. */
+    get directories(): readonly string[] {
+        return this.#directories;
     }
 
     /** Report whether this server has completed at least one build. */
@@ -575,6 +589,7 @@ export class ScenarioServer {
             note("workspace");
             const opened = await this.#workspaces.open(this.#root);
             const workspace = await opened.package(this.#root, "development");
+            this.#directories = workspace.members.map((member) => member.directory);
             const available = outputsOf(workspace.root.packageJson);
             const isLibrary = workspace.root.packageJson.definition.role !== "app";
             const outputs =
