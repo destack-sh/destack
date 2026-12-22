@@ -90,7 +90,7 @@ const styles = style.create({
         transform: "rotate(-90deg)",
     },
     turning: {
-        animationName: { default: turn, [media.motionReduce]: "none" },
+        animationName: turn,
         animationDuration: `calc(2 * ${motion.durationLong})`,
         animationTimingFunction: "linear",
         animationIterationCount: "infinite",

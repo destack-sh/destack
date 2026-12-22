@@ -67,7 +67,7 @@ const styles = style.create({
             [media.forcedColors]: "none",
         },
         backgroundSize: "200% 100%",
-        animationName: { default: shimmer, [media.motionReduce]: "none" },
+        animationName: shimmer,
         animationDuration: `calc(6 * ${motion.durationLong})`,
         animationTimingFunction: "linear",
         animationIterationCount: "infinite",

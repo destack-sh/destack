@@ -5,6 +5,7 @@ import { DeclarationReference } from "@destack/package/declare";
 import { present } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 import * as style from "@destack/style";
+import { transition } from "@destack/theme/motion";
 import { color, radius, shadow, space, stroke, swatch, width } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -409,7 +410,7 @@ export function PaletteList(): JSX.Element {
 
     return (
         <CommandBody>
-            <CommandList>
+            <CommandList xstyle={transition.arrival}>
                 <CommandEmpty>
                     {content.state.isPending()
                         ? locale().render(t.context("option")`Searching…`)
@@ -443,7 +444,7 @@ export function PaletteList(): JSX.Element {
                 </For>
             </CommandList>
             <Show when={content.entries().some((item) => item.detail !== undefined)}>
-                <CommandDetail>
+                <CommandDetail xstyle={transition.arrival}>
                     {(value) =>
                         content
                             .entries()

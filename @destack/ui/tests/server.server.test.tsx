@@ -164,7 +164,8 @@ test("render shell regions and toaster", async () => {
             '<div _hk=000003000001041460 data-slot="shell-handle" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize"></div></aside>' +
             '<main _hk=00000300000104190 data-slot="shell-content"></main>' +
             '<section _hk=000003000001041l1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
-            '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section></div>',
+            '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section>' +
+            '<div _hk=000003000001045 data-slot="shell-scrim" aria-hidden="true"></div></div>',
     );
 });
 

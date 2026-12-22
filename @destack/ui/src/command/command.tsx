@@ -875,7 +875,7 @@ export function CommandDialogContent(properties: {
             xstyle={[
                 styles.dialog,
                 properties.size === "sm" && styles.small,
-                transition.instant,
+                transition.fade,
                 properties.isLoading === true && styles.clear,
             ]}
         >

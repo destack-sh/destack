@@ -6,11 +6,10 @@ import { contentMarker } from "../card/marker.stylex.ts";
 
 /** The styles of a section and its parts. */
 const styles = style.create({
-    // stack the heading over the content
+    // stack the heading right over the content, as its height leaves the room under its title
     section: {
         display: "flex",
         flexDirection: "column",
-        gap: space[2],
         minWidth: 0,
     },
     // align the title, count and actions at control height, and put the description below
@@ -31,7 +30,8 @@ const styles = style.create({
     description: {
         order: 1,
         flexBasis: "100%",
-        margin: 0,
+        marginBlock: `0 ${space[2]}`,
+        marginInline: 0,
         color: color.mutedForeground,
         textWrap: "pretty",
     },

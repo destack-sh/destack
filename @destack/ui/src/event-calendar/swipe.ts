@@ -1,4 +1,3 @@
-import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
 import { motion } from "@destack/theme/tokens.stylex";
 import { type Accessor, createSignal } from "@destack/view";
@@ -24,7 +23,7 @@ const styles = style.create({
     view: {
         touchAction: "pan-y pinch-zoom",
         transitionProperty: "translate",
-        transitionDuration: { default: motion.durationMedium, [media.motionReduce]: "0s" },
+        transitionDuration: motion.durationMedium,
         transitionTimingFunction: motion.easingStandard,
     },
     moving: {

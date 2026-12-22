@@ -80,7 +80,7 @@ const styles = style.create({
         // take the focus without a ring where nothing inside takes it
         outlineStyle: "none",
         // fade the backdrop with the dialog, which a drag may fade further
-        [scrim.fade]: { default: fade.dialog, ":is([data-instant])": "0s" },
+        [scrim.fade]: { default: fade.short, ":is([data-instant])": "0s" },
         [scrim.opacity]: {
             default: "0",
             ":modal": { default: "1", ":is(:modal *)": NESTED_SCRIM },

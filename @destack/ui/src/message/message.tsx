@@ -72,7 +72,7 @@ const styles = style.create({
     swipeable: {
         touchAction: "pan-y",
         transitionProperty: "translate",
-        transitionDuration: { default: motion.durationMedium, [media.motionReduce]: "0s" },
+        transitionDuration: motion.durationMedium,
         transitionTimingFunction: motion.easingStandard,
     },
     pulled: (distance: string) => ({

@@ -100,7 +100,7 @@ const styles = style.create({
         borderRadius: radius.full,
         boxShadow: shadow.raised,
         transitionProperty: "opacity, transform, translate",
-        transitionDuration: { default: motion.durationShort, [media.motionReduce]: "0s" },
+        transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
     },
     end: { insetBlockEnd: space[4] },

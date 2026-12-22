@@ -63,6 +63,9 @@ const TOGGLE_ICONS: Readonly<Record<PanelRegion, IconName>> = {
     end: "panel-right",
 };
 
+/** The width of a region beside the content, at most its share of the shell. */
+const BESIDE = `min(${bands.region}, ${String(LARGEST_SHARE * 100)}cqw)`;
+
 /** The shell around a part, null outside one. */
 const ShellContext = createContext<ShellState | null>(null);
 
@@ -76,6 +79,8 @@ const styles = style.create({
         position: "relative",
         containerType: "inline-size",
         blockSize: VIEWPORT_HEIGHT,
+        // cut a region off as it slides past the edge
+        overflow: "clip",
         // set the tab row's height while it shows
         [bands.tabs]: { default: "0px", ":has([data-slot=pane-header])": bar.height },
     },
@@ -94,8 +99,8 @@ const styles = style.create({
         borderInlineEndStyle: "solid",
         borderInlineEndColor: color.border,
         gridArea: "start",
-        inlineSize: width.sidebar,
-        maxInlineSize: `${String(LARGEST_SHARE * 100)}cqw`,
+        [bands.region]: width.sidebar,
+        inlineSize: BESIDE,
     },
     // stand apart from the content by a line
     end: {
@@ -103,8 +108,8 @@ const styles = style.create({
         borderInlineStartStyle: "solid",
         borderInlineStartColor: color.border,
         gridArea: "end",
-        inlineSize: width.inspector,
-        maxInlineSize: `${String(LARGEST_SHARE * 100)}cqw`,
+        [bands.region]: width.inspector,
+        inlineSize: BESIDE,
     },
     // draw a ground under the element below the tab row
     card: {
@@ -128,7 +133,7 @@ const styles = style.create({
         position: "absolute",
         insetBlock: 0,
         zIndex: 2,
-        maxInlineSize: `${String(SHEET_SHARE * 100)}cqw`,
+        inlineSize: `min(${bands.region}, ${String(SHEET_SHARE * 100)}cqw)`,
         boxShadow: shadow.overlay,
         "::before": { display: "none" },
     },
@@ -146,11 +151,14 @@ const styles = style.create({
         zIndex: 1,
         backgroundColor: color.scrim,
     },
-    folded: {
-        display: "none",
+    clear: {
+        opacity: 0,
+        visibility: "hidden",
     },
     // take the size the person set
-    inline: (length: string) => ({ inlineSize: length }),
+    inline: (length: string) => ({
+        [bands.region]: length,
+    }),
     // fill the room beside the rail, as the size container its frames measure
     content: {
         gridArea: "content",
@@ -191,11 +199,32 @@ const sheets = style.create({
     },
 });
 
-/** The slide each region's sheet comes in with, from its own edge. */
-const slides = {
-    start: transition.panelStart,
-    end: transition.panelEnd,
-} as const;
+/** Where each region beside the content folds to: past its own edge, the room it took free. */
+const folds = style.create({
+    start: {
+        marginInlineStart: `calc(-1 * ${BESIDE})`,
+        // cut off what slides under the rail
+        clipPath: {
+            default: `inset(0 0 0 ${BESIDE})`,
+            ":dir(rtl)": `inset(0 ${BESIDE} 0 0)`,
+        },
+    },
+    end: {
+        marginInlineEnd: `calc(-1 * ${BESIDE})`,
+    },
+});
+
+/** Where each region's closed sheet waits: past its own edge. */
+const closed = style.create({
+    start: {
+        opacity: 0,
+        translate: { default: "-100% 0", ":dir(rtl)": "100% 0" },
+    },
+    end: {
+        opacity: 0,
+        translate: { default: "100% 0", ":dir(rtl)": "-100% 0" },
+    },
+});
 
 /** The handle of each region, on the edge it moves. */
 const handles = style.create({
@@ -365,7 +394,9 @@ export function Shell(properties: ShellProperties): JSX.Element {
             }
             const front = new Set([`shell-${sheet}`, "shell-scrim"]);
             const behind = [...root.children].filter(
-                (child) => !front.has(child.getAttribute("data-slot") ?? ""),
+                (child) =>
+                    !front.has(child.getAttribute("data-slot") ?? "") &&
+                    !child.hasAttribute("inert"),
             );
             for (const each of behind) {
                 each.toggleAttribute("inert", true);
@@ -413,14 +444,16 @@ export function Shell(properties: ShellProperties): JSX.Element {
                                     </Show>
 
                                     {/* Scrim under an open sheet */}
-                                    <Show when={isModal()}>
-                                        <div
-                                            data-slot="shell-scrim"
-                                            aria-hidden="true"
-                                            onClick={() => shell.close()}
-                                            {...style.attrs(styles.scrim)}
-                                        />
-                                    </Show>
+                                    <div
+                                        data-slot="shell-scrim"
+                                        aria-hidden="true"
+                                        onClick={() => shell.close()}
+                                        {...style.attrs(
+                                            styles.scrim,
+                                            transition.fold,
+                                            !isModal() && [styles.clear, transition.folded],
+                                        )}
+                                    />
                                 </>
                             );
                         },
@@ -501,17 +534,20 @@ function ShellRegion(
                 properties.region === "start" && surface.sidebar,
                 properties.region === "end" && styles.card,
                 styles[properties.region],
+                transition.fold,
                 sized,
                 shell.arrangement() === "over" && [
                     [surface.page, styles.sheet],
                     sheets[properties.region],
-                    slides[properties.region],
                 ],
-                shell.isFolded(properties.region) && styles.folded,
+                shell.isFolded(properties.region) && [
+                    transition.folded,
+                    (shell.arrangement() === "over" ? closed : folds)[properties.region],
+                ],
             ];
         },
         {
-            get hidden() {
+            get inert() {
                 return shell.isFolded(properties.region);
             },
             onPointerEnter: () => leave.clear(),

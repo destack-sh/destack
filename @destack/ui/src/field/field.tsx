@@ -1,6 +1,5 @@
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
-import { media } from "@destack/style/media.stylex";
 import { color, motion, size, space, weight, swatch } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
@@ -150,7 +149,7 @@ const styles = style.create({
     },
     error: {
         color: swatch.destructiveText,
-        animationName: { default: appear, [media.motionReduce]: "none" },
+        animationName: appear,
         animationDuration: motion.durationShort,
         animationTimingFunction: motion.easingStandard,
     },

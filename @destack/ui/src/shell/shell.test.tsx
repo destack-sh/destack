@@ -28,6 +28,7 @@ test("render a shell around its regions and content", () => {
             '<aside data-slot="shell-start">Projects<div data-slot="shell-handle" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize"></div></aside>',
             '<main data-slot="shell-content">Tasks</main>',
             '<aside data-slot="shell-end">Details<div data-slot="shell-handle" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize"></div></aside>',
+            '<div data-slot="shell-scrim" aria-hidden="true"></div>',
             "</div>",
         ].join(""),
     );
@@ -56,22 +57,22 @@ test("fold and unfold a region from its toggle, saving each layout", () => {
     const start = present(container.querySelector("aside"), "the start");
     toggle.click();
     flush();
-    const folded = { hidden: start.hidden, pressed: toggle.getAttribute("aria-pressed") };
+    const folded = { inert: start.inert, pressed: toggle.getAttribute("aria-pressed") };
     toggle.click();
     flush();
 
     expect({
         saved,
         folded,
-        hidden: start.hidden,
+        inert: start.inert,
         pressed: toggle.getAttribute("aria-pressed"),
     }).toEqual({
         saved: [
             { sizes: {}, folded: ["start"], mode: "all" },
             { sizes: {}, folded: [], mode: "all" },
         ],
-        folded: { hidden: true, pressed: "false" },
-        hidden: false,
+        folded: { inert: true, pressed: "false" },
+        inert: false,
         pressed: "true",
     });
 });
@@ -100,11 +101,11 @@ test("fold the end from the shell's map", () => {
 
     expect({
         layout: layout(),
-        hidden: end.hidden,
+        inert: end.inert,
         pressed: region.getAttribute("aria-pressed"),
     }).toEqual({
         layout: { sizes: {}, folded: ["end"], mode: "all" },
-        hidden: true,
+        inert: true,
         pressed: "false",
     });
 });

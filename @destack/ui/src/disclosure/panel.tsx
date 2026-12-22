@@ -10,7 +10,10 @@ export const disclosure = style.create({
             display: "grid",
             gridTemplateRows: { default: "0fr", ":is([open])": "1fr" },
             transitionProperty: transitionProperty.disclosure,
-            transitionDuration: motion.durationMedium,
+            transitionDuration: {
+                default: `calc(${motion.durationShort} * 2 / 3)`,
+                ":is([open])": motion.durationShort,
+            },
             transitionTimingFunction: motion.easingStandard,
             transitionBehavior: "allow-discrete",
         },

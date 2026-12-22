@@ -10,4 +10,6 @@ export const bar = defineConsts({
 export const bands = defineVars({
     /** The height of the tab row, zero without tabs. */
     tabs: "0px",
+    /** The width a side region asks for. */
+    region: "0px",
 });

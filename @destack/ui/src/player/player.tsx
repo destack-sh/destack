@@ -163,7 +163,7 @@ const styles = style.create({
         textAlign: "center",
         pointerEvents: "none",
         transitionProperty: "transform",
-        transitionDuration: { default: motion.durationMedium, [media.motionReduce]: "0s" },
+        transitionDuration: motion.durationMedium,
         transitionTimingFunction: motion.easingStandard,
     },
     raised: {

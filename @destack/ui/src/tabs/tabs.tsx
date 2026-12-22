@@ -22,9 +22,11 @@ import {
     type Accessor,
     createContext,
     createEffect,
+    createSignal,
     type JSX,
     merge,
     omit,
+    onSettled,
     Show,
     untrack,
     useContext,
@@ -88,7 +90,9 @@ const TabsListContext = createContext<{
     readonly variant: Accessor<TabsVariant>;
     /** How wide an item's tab is. */
     readonly sizing: Accessor<TabsSizing>;
-}>({ variant: () => "default", sizing: () => "fit" });
+    /** Whether the list stands, so a tab that comes now opens beside the others. */
+    readonly isSettled: () => boolean;
+}>({ variant: () => "default", sizing: () => "fit", isSettled: () => false });
 
 /** The most width of a tab that is as wide as the others, 200 pixels, as page tabs have it. */
 const FIXED_WIDTH = `calc(5 * ${size[3]})`;
@@ -101,6 +105,11 @@ const LEAST_WIDTH = `calc(2 * ${size[3]})`;
 
 /** The most width of a tab that shrinks, some twenty letters, as browsers draw them. */
 const MOST_WIDTH = `calc(7 * ${size[2]})`;
+
+/** The fade of a tab that opens, at its full width so the row measures it once. */
+const appear = style.keyframes({
+    from: { opacity: 0 },
+});
 
 /** The styles of tabs and their elements. */
 const styles = style.create({
@@ -193,6 +202,12 @@ const styles = style.create({
         minWidth: ICON_WIDTH,
         containerType: "inline-size",
         containerName: "tab",
+    },
+    // fade in a tab that opens beside others
+    opening: {
+        animationName: appear,
+        animationDuration: motion.durationShort,
+        animationTimingFunction: motion.easingStandard,
     },
     // narrow a tab without an item from the width of its words, as an item narrows
     alone: {
@@ -829,11 +844,17 @@ export const TabsList = defineComponent({
         const variant = (): TabsVariant => properties.variant;
         const sizing = (): TabsSizing => properties.sizing;
 
+        // tell the tabs of its first render from those opened later
+        let isSettled = false;
+        onSettled(() => {
+            isSettled = true;
+        });
+
         // leave the ground to a row of more than tabs
         const isBare = (): boolean => isWhole && OVERLAID.has(variant());
 
         return (
-            <TabsListContext value={{ variant, sizing }}>
+            <TabsListContext value={{ variant, sizing, isSettled: () => isSettled }}>
                 {renderElement(
                     "div",
                     "tabs-list",
@@ -911,7 +932,8 @@ export type TabsItemProperties = TabsValueProperties<JSX.HTMLAttributes<HTMLDivE
 export function TabsItem(properties: TabsItemProperties): JSX.Element {
     // wrap one tab
     const strip = useTabs();
-    const { variant, sizing } = useContext(TabsListContext);
+    const { variant, sizing, isSettled } = useContext(TabsListContext);
+    const [isOpening, setOpening] = createSignal(isSettled());
     const value = untrack(() => properties.value);
     const closes = new CollectionBuilder<symbol>();
     let element: HTMLElement | undefined;
@@ -941,7 +963,11 @@ export function TabsItem(properties: TabsItemProperties): JSX.Element {
                         sizing() !== "fit" && [
                             strip.properties.orientation === "vertical"
                                 ? styles.stretch
-                                : [styles.shrink, sizing() === "fixed" && styles.fixed],
+                                : [
+                                      styles.shrink,
+                                      sizing() === "fixed" && styles.fixed,
+                                      isOpening() && styles.opening,
+                                  ],
                         ],
                         isSelected() && [styles.selected, markOf(variant())],
                     ],
@@ -956,6 +982,12 @@ export function TabsItem(properties: TabsItemProperties): JSX.Element {
                         },
                         ref: (created) => {
                             element = created;
+                        },
+                        onAnimationEnd: (event) => {
+                            // stop once it has appeared, so a tab that moves fades in only once
+                            if (event.target === event.currentTarget) {
+                                setOpening(false);
+                            }
                         },
                         onMouseDown: (event) => {
                             // close by the middle button in place of the browser's scrolling

@@ -42,3 +42,29 @@ export const shellRows = defineScenario({
     layout: "fullscreen",
     render: () => <SpaceFrame />,
 });
+
+/** Fold both side panels by keys, which leaves their room to the shown app, then unfold them. */
+export const shellFold = defineScenario({
+    of: Shell,
+    interaction: viewInteraction,
+    name: "fold",
+    layout: "fullscreen",
+    render: () => <SpaceFrame />,
+    when: [
+        {
+            press: "ControlOrMeta+b",
+            then: [
+                { count: { role: "complementary", name: "Projects" }, is: 0 },
+                { count: { role: "complementary", name: "Details" }, is: 1 },
+            ],
+        },
+        {
+            press: "ControlOrMeta+Alt+b",
+            then: [{ count: { role: "complementary", name: "Details" }, is: 0 }],
+        },
+        {
+            press: "ControlOrMeta+b",
+            then: [{ count: { role: "complementary", name: "Projects" }, is: 1 }],
+        },
+    ],
+});
