@@ -2517,8 +2517,7 @@ export class ControlLoop {
                 } else {
                     if (
                         earliestRunnable === undefined ||
-                        next.at < earliestRunnable.at ||
-                        (next.at === earliestRunnable.at && next.order < earliestRunnable.order)
+                        DueQueue.isBefore(next, earliestRunnable)
                     ) {
                         if (earliestRunnable !== undefined) {
                             earliestRunnable.controller.queue.push(earliestRunnable);
@@ -3196,6 +3195,11 @@ class DueQueue {
     /** The heap. */
     readonly #heap: Due[] = [];
 
+    /** Report whether an entry goes before another: by time, then by its place in line. */
+    static isBefore(entry: Due, other: Due): boolean {
+        return entry.at < other.at || (entry.at === other.at && entry.order < other.order);
+    }
+
     /** Read the earliest entry. */
     peek(): Due | undefined {
         return this.#heap[0];
@@ -3211,7 +3215,7 @@ class DueQueue {
             const parent = (index - 1) >> 1;
             const above = nth(heap, parent);
             const below = nth(heap, index);
-            if (above.at <= below.at) {
+            if (!DueQueue.isBefore(below, above)) {
                 break;
             }
             [heap[parent], heap[index]] = [below, above];
@@ -3236,10 +3240,10 @@ class DueQueue {
             const left = 2 * index + 1;
             const right = left + 1;
             let smallest = index;
-            if (left < heap.length && nth(heap, left).at < nth(heap, smallest).at) {
+            if (left < heap.length && DueQueue.isBefore(nth(heap, left), nth(heap, smallest))) {
                 smallest = left;
             }
-            if (right < heap.length && nth(heap, right).at < nth(heap, smallest).at) {
+            if (right < heap.length && DueQueue.isBefore(nth(heap, right), nth(heap, smallest))) {
                 smallest = right;
             }
             if (smallest === index) {

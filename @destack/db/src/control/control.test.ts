@@ -479,6 +479,42 @@ test("reconcile when time comes due", async () => {
     });
 });
 
+test("reconcile keys due at one time in the order they were enqueued", async () => {
+    // reconcile one open job at a time
+    const simulation = testSimulation();
+    const { database, write } = await openJobs(simulation);
+    const reconciled: string[] = [];
+    const controller: Controller<typeof job> = {
+        name: "job",
+        table: job,
+        when: { status: "open", dueAt: { lte: now } },
+        reconcile: async (rows) => {
+            for (const row of rows) {
+                reconciled.push(row.id);
+                await database.transaction((transaction) =>
+                    transaction
+                        .update(job)
+                        .set({ status: "done" })
+                        .where(eq(job.id, row.id))
+                        .execute(),
+                );
+            }
+        },
+    };
+    const loop = new ControlLoop(database, [
+        { projections: [], controllers: [controller], cursors: [] },
+    ]);
+    running(loop);
+    await loop.idle();
+
+    // open jobs due at once, in no order of their names
+    const names = ["delta", "alpha", "golf", "charlie", "foxtrot", "bravo", "echo"];
+    await write(names.map((id) => ({ id, status: "open", dueAt: simulation.clock.now() })));
+    await loop.idle();
+
+    expect(reconciled).toEqual(names);
+});
+
 test("reconcile when a date comes due", async () => {
     // record reminders due today, tomorrow and the day after, in UTC as the loop reads days
     const simulation = testSimulation();
