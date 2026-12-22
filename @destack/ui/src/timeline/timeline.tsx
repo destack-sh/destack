@@ -320,6 +320,7 @@ export function TimelineBody(properties: TimelinePartProperties): JSX.Element {
                 !event.ctrlKey &&
                 delta !== 0 &&
                 width !== undefined &&
+                width > 0 &&
                 Math.abs(event.deltaY) <= Math.abs(delta);
             if (isPanning) {
                 event.preventDefault();

@@ -1847,6 +1847,27 @@ test("pinch zoom and wheel pan", () => {
     });
 });
 
+test("keep the window while the track has no width", () => {
+    // wheel over a timeline whose columns leave no room
+    measureElements();
+    Element.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 0, ROWS_HEIGHT);
+    const windows: TimeScale[] = [];
+    const { container } = render(() => (
+        <Plan
+            items={PLAN}
+            timeZone="UTC"
+            window={{ start: 0, end: DAY_MS }}
+            onWindowChange={(window) => windows.push(window)}
+        />
+    ));
+    container
+        .querySelector("[data-slot=timeline-body]")
+        ?.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 80 }));
+    flush();
+
+    expect(windows).toEqual([]);
+});
+
 test("open links", () => {
     // a link from design to build, opened by its key and by the pointer, with every option set
     measureElements();
