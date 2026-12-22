@@ -15,6 +15,7 @@ import {
     defineObject,
     definePackage,
     field,
+    nested,
     picked,
     searchable,
     selected,
@@ -23,7 +24,7 @@ import {
 } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { schema, JsonValue, present } from "@destack/schema";
+import { schema, type JsonObject, JsonValue, present } from "@destack/schema";
 import {
     type ActionHandler,
     ActionHost,
@@ -33,7 +34,7 @@ import {
     place,
 } from "./action.ts";
 import { undo } from "../declare/action.ts";
-import { none, principal, relation } from "@destack/access";
+import { none, principal, relation, through } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { TestObjectStore, testIdentity } from "@destack/object/test";
 import { DeviceReplica } from "@destack/object/device";
@@ -1690,6 +1691,98 @@ test("ask for the fields the caller may write", async () => {
     expect({ listed: listed.map(({ name }) => name), asked }).toEqual({
         listed: ["reload", "memo.update", "memo.setStage"],
         asked: ["stage"],
+    });
+});
+
+test("write a command for each target or parent", async () => {
+    // keep memos people remark on
+    const remark = defineObject(
+        {
+            name: "remark",
+            plural: "remarks",
+            title: t`${plural(argument("count"), { one: "remark", other: "remarks" })}`,
+            scope: board,
+            fields: { tone: field.enum(["calm", "urgent"]).labeled(t`tone`) },
+            access: { permissions: { read: through("parent", "read") } },
+            traits: [nested({ in: "any", add: "read" })],
+        },
+        (method) => ({
+            create: method.create({ permission: "read", fields: ["tone"], title: t`Remark` }),
+            list: method.list(),
+        }),
+    );
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                stage: field
+                    .enum(["idea", "draft"])
+                    .default("idea")
+                    .labeled(t`stage`),
+            },
+            attachments: [remark.attach({ by: "read" })],
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({
+            list: method.list(),
+            create: method.create({ permission: "read" }),
+            update: method.update({ fields: ["stage"] }),
+        }),
+    );
+    const [client] = await openBoards({ memo, remark });
+    const first = await client.memo.create({}).predicted;
+    const second = await client.memo.create({}).predicted;
+
+    // select both memos in a part of the page
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+    const part = document.createElement("section");
+    document.body.append(part);
+    onTestFinished(() => part.remove());
+    const references = [first, second].map(({ id }) => memo.policy.reference(client.$scope, id));
+    actions.place(() => new Place().with(selected(memo), references), part);
+
+    // write the commands of a stage and of a remark
+    const offered = await actions.at(part);
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const command = async (name: string, values: JsonObject) => {
+        const action = present(
+            offered.find((each) => each.name === name),
+            name,
+        );
+
+        return await actions.command(action, part, values, localization);
+    };
+    const edited = await command("memo.setStage", { memos: references, stage: "draft" });
+    const remarked = await command("memo.remark.create", { memos: references, tone: "calm" });
+
+    expect({ edited, remarked }).toEqual({
+        edited: [
+            `destack memo ${first.id} set-stage --stage draft`,
+            `destack memo ${second.id} set-stage --stage draft`,
+        ].join("\n"),
+        remarked: [
+            `destack remark create --parent ${first.id} --tone calm`,
+            `destack remark create --parent ${second.id} --tone calm`,
+        ].join("\n"),
     });
 });
 

@@ -31,6 +31,7 @@ import {
     t,
 } from "@destack/locale";
 import {
+    Casing,
     type Action,
     type ActionCall,
     type ActionContext,
@@ -1556,23 +1557,25 @@ export class ActionRegistry {
         return () => closing.abort();
     }
 
-    /** Write the command that runs an action with values, a line for each target. */
+    /** Write the command that runs an action with values, a line for each target or parent. */
     async command(
         action: Action,
         element: Element | null,
         values: JsonObject,
         localization: Localization,
     ): Promise<string> {
-        // take the flags of the call's inputs but its target and files
+        // take the flags of the call's inputs but its target, its parent and files
         const call = present(action.call, `the call of action '${action.name}'`);
-        const inputs = call.inputs.filter(({ name }) => name !== call.target);
+        const inputs = call.inputs.filter(
+            ({ name }) => name !== call.target && name !== call.parent,
+        );
         const flags = FlagSet.of(call.object, inputs, "each").flags.filter((flag) => !flag.isFile);
         const set = new FlagSet(call.object, flags, "each");
         const me = this.#host?.person.id;
 
-        // note the objects the values name, beside the targets
-        const objects: ObjectReference[] =
-            call.target === undefined ? [] : this.targets(action, element);
+        // note the objects in the values, beside the targets or parents
+        const references = this.objects(action, element);
+        const objects = [...references];
         set.format(values, {
             me,
             timeZone: localization.timeZone,
@@ -1594,25 +1597,31 @@ export class ActionRegistry {
         const word = (subject: Subject): string =>
             present(words.get(Subject.key(subject)), `the word of object '${subject.id}'`);
 
-        // write a line for each target, or one on the scope
+        // write the values
         const written = set.format(values, {
             me,
             timeZone: localization.timeZone,
             word: (subject, type) =>
                 type !== "mention" && type.kind === "object" ? word(subject) : subject.id,
         });
-        const targets =
-            call.target === undefined
-                ? [[]]
-                : this.targets(action, element).map((target) => [word(target)]);
+        const { object } = call;
+        const line = (start: readonly string[]) =>
+            ["destack", object.name, ...start, ...written]
+                .map((each) => Flag.quote(each))
+                .join(" ");
 
-        return targets
-            .map((target) =>
-                ["destack", call.object.name, ...target, action.verb, ...written]
-                    .map((each) => Flag.quote(each))
-                    .join(" "),
-            )
-            .join("\n");
+        // write a line for each target
+        if (call.target !== undefined) {
+            return references.map((each) => line([word(each), action.verb])).join("\n");
+        }
+        // write a line under each parent
+        else if (call.parent !== undefined) {
+            const host = `--${Casing.kebab(object.host)}`;
+
+            return references.map((each) => line([action.verb, host, word(each)])).join("\n");
+        }
+
+        return line([action.verb]);
     }
 
     /** Read the word a command finds an object by, its identifier where it is out of reach. */
