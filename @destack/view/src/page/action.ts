@@ -1032,7 +1032,12 @@ export class ActionRegistry {
             const scope = this.#scopeAt(action, element);
             const where = await this.where(action, input, element, given);
 
-            return this.search({ ...taken, where }, text, scope, localization);
+            return this.search(
+                { ...taken, types: input.objectTypes(given), where },
+                text,
+                scope,
+                localization,
+            );
         }
 
         // else find the text in the titles and descriptions of the listed ones
