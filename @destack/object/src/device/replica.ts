@@ -2231,7 +2231,7 @@ export class DeviceReplica<
                                 };
                             }
                         }
-                        // emit each local snapshot immediately and queue the next read
+                        // emit each local snapshot at once, incomplete before the server's hits
                         else {
                             if (event.result.done === true) {
                                 break;
@@ -2242,6 +2242,7 @@ export class DeviceReplica<
                             yield {
                                 ...latest,
                                 value: mergeSearchResults(latest.value, remoteResult, options),
+                                isComplete: latest.isComplete && isRemoteDone,
                             };
                         }
                     }
