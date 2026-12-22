@@ -86,12 +86,23 @@ test("report personal marks", () => {
         token: schema.sensitive(schema.string()),
     });
 
-    // report the schemas marking any personal value
-    expect([
-        new schema.Redaction(call).isPersonal,
-        new schema.Redaction(plain).isPersonal,
-        new schema.Redaction(schema.lazy(() => call)).isPersonal,
-    ]).toEqual([true, false, true]);
+    // report the schemas marking any personal value or secret
+    const shown = [
+        call,
+        plain,
+        schema.lazy(() => call),
+        schema.object({ name: call.shape.names }),
+    ].map((each) => {
+        const { isPersonal, isSecret } = new schema.Redaction(each);
+
+        return { isPersonal, isSecret };
+    });
+    expect(shown).toEqual([
+        { isPersonal: true, isSecret: true },
+        { isPersonal: false, isSecret: true },
+        { isPersonal: true, isSecret: true },
+        { isPersonal: true, isSecret: false },
+    ]);
 });
 
 test("drop inside compound types", () => {

@@ -33,6 +33,8 @@ export function isSensitive(value: z.core.$ZodType): boolean {
 export class Redaction {
     /** Whether the schema marks a personal value at any depth. */
     readonly isPersonal: boolean;
+    /** Whether the schema marks a secret at any depth. */
+    readonly isSecret: boolean;
     /** The paths to the schema's sensitive values, none when it marks none. */
     readonly #node: RedactionNode | undefined;
 
@@ -43,6 +45,7 @@ export class Redaction {
             new Set(),
             (sensitivity) => sensitivity === "personal",
         );
+        this.isSecret = marksIn(definition, new Set(), (sensitivity) => sensitivity === "secret");
         this.#node = nodeOf(definition, new Map());
     }
 
