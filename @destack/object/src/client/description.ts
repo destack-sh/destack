@@ -5,6 +5,7 @@ import { Action } from "../declare/action.ts";
 import { ACTION_KIND, PACKAGE_KIND, type PackageDescription } from "../declare/description.ts";
 import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
 import { ObjectType } from "../object/object.ts";
+import type { Layout } from "../presentation/layout.ts";
 import type { ObjectRemote } from "../replica/remote.ts";
 import type { PackageImplementationDescription, StoreDescription } from "../replica/replica.ts";
 
@@ -21,6 +22,16 @@ export interface ObjectStoreReader {
         types?: readonly ObjectTypeReference[],
         signal?: AbortSignal,
     ) => Promise<ObjectDescription[]>;
+}
+
+/** A layout with the type it lists. */
+export interface TypeLayout {
+    /** The type's reference and the layout's name. */
+    readonly key: string;
+    /** The type. */
+    readonly type: ObjectType;
+    /** One of the type's layouts. */
+    readonly layout: Layout;
 }
 
 /** What a store serves, as it describes itself: its packages, types and declarations. */
@@ -129,6 +140,26 @@ export class ObjectStoreDescription {
         const types = await Promise.all(names.map((type) => this.type({ packageId, type })));
 
         return Object.fromEntries(names.map((name, index) => [name, nth(types, index)]));
+    }
+
+    /** List the layouts of a served app's types. */
+    async layouts(implementation: PackageImplementationDescription): Promise<TypeLayout[]> {
+        // skip the engine's packages, which offer no views
+        const declared = await this.package(implementation);
+        if (declared === undefined || declared.views.length === 0) {
+            return [];
+        }
+
+        // take the layouts of its types
+        const types = await this.types(implementation.packageId);
+
+        return Object.values(types).flatMap((type) =>
+            type.layouts.map((layout) => ({
+                key: `${ObjectTypeReference.key(type.typeReference)}/${layout.name}`,
+                type,
+                layout,
+            })),
+        );
     }
 
     /** Select a package's declarations of a kind from its build, read by the kind's schema. */
