@@ -16,6 +16,7 @@ import {
     createContext,
     For,
     type JSX,
+    Loading,
     Show,
     untrack,
     useLocale,
@@ -84,6 +85,16 @@ export interface ObjectTextProperties {
 
 /** Edit an object's text field in place, live, or show it read-only as it stood at a position. */
 export function ObjectText(properties: ObjectTextProperties): JSX.Element {
+    // load the text without holding back the view around it
+    return (
+        <Loading>
+            <ObjectTextEditor {...properties} />
+        </Loading>
+    );
+}
+
+/** Render an object's text in an editor once the text loads. */
+function ObjectTextEditor(properties: ObjectTextProperties): JSX.Element {
     // follow the one object's text, which a new object renders anew
     const { object, id, field, at } = untrack(() => ({
         object: properties.object,

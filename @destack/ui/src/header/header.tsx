@@ -8,6 +8,7 @@ import {
     For,
     isServer,
     type JSX,
+    Loading,
     omit,
     onSettled,
     Show,
@@ -105,7 +106,10 @@ export function HeaderActions(properties: HeaderElementProperties<HTMLDivElement
 
     return (
         <OverflowHiddenContext value={() => overflow()?.hidden() ?? []}>
-            <HeaderActionList {...properties} onOverflow={setOverflow} />
+            {/* Actions: all at once, without holding back the view around them */}
+            <Loading>
+                <HeaderActionList {...properties} onOverflow={setOverflow} />
+            </Loading>
         </OverflowHiddenContext>
     );
 }
