@@ -737,17 +737,17 @@ export function ObjectFilterEditor(properties: {
                                     }
                                     onSelect={() => toggle(choice.value)}
                                 >
+                                    <ChoiceIcon choice={choice} />
+                                    {choice.title}
+                                    <span {...style.attrs(styles.count)}>
+                                        {tally(choice.value)}
+                                    </span>
                                     <Icon
                                         icon="check"
                                         xstyle={styles.check(
                                             properties.rule.values.includes(choice.value),
                                         )}
                                     />
-                                    <ChoiceIcon choice={choice} />
-                                    {choice.title}
-                                    <span {...style.attrs(styles.count)}>
-                                        {tally(choice.value)}
-                                    </span>
                                 </CommandItem>
                             )}
                         </For>
@@ -849,7 +849,10 @@ export function ObjectFilterAdd(properties: ObjectFilterAddProperties): JSX.Elem
         flush();
 
         // focus what it compares with
-        const scope = trigger?.closest("[data-slot=filter-group], [data-slot=filter]");
+        const root = trigger?.getRootNode();
+        const scope =
+            trigger?.closest("[data-slot=filter-group], [data-slot=filter]") ??
+            (root instanceof Document || root instanceof ShadowRoot ? root : undefined);
         const value = scope?.querySelector<HTMLElement>(`[data-rule="${String(id)}"]`);
         value?.focus();
         if (isAsked) {
