@@ -75,7 +75,7 @@ export const linkListAddRelation = defineScenario({
         { click: { role: "menuitemradio", name: "Manager" } },
         {
             click: { role: "button", name: "Target" },
-            then: [{ texts: { role: "menuitemradio" }, is: ["Ben", "Carol"] }],
+            then: [{ texts: { role: "menuitemradio" }, is: ["Carol", "Ben"] }],
         },
         { click: { role: "menuitemradio", name: "Carol" } },
         {
@@ -106,7 +106,7 @@ export const linkListMerge = defineScenario({
         },
         {
             click: { role: "menuitem", name: "Merge" },
-            then: [{ texts: { role: "menuitemradio" }, is: ["Ben", "Carol"] }],
+            then: [{ texts: { role: "menuitemradio" }, is: ["Carol", "Ben"] }],
         },
         {
             click: { role: "menuitemradio", name: "Carol" },
