@@ -83,7 +83,11 @@ export const comment = defineObject(
         on: { trait: "authored", by: "read" },
         traits: [
             tracked({ by: "read" }),
-            nested({ in: "any", add: "comment" }),
+            nested({
+                in: "any",
+                add: "comment",
+                with: [reaction],
+            }),
             presentable({ card: ["parent", "author", "body"] }),
         ],
     },
