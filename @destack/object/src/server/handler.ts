@@ -61,8 +61,30 @@ const VERSION_CACHE_LIMIT = 64;
 export class RequestHandler<State extends RequestState> extends OpenAPIHandler<State> {
     /** The health. */
     readonly health: Health;
+    /** The options and connection router used to build the RPC handler on first connection. */
+    readonly #connectionOptions:
+        | {
+              readonly router: Router<ProcedureRouter, State>;
+              readonly options: HandlerOptions<State>;
+              readonly versions: Map<string, Version | undefined>;
+          }
+        | undefined;
+    /** The cached connection RPC handler, built on first connection. */
+    #connections: StandardRPCHandler<State> | undefined;
+
     /** The procedures a connection calls, checked and traced as requests are, absent for none. */
-    readonly connections: StandardRPCHandler<State> | undefined;
+    get connections(): StandardRPCHandler<State> | undefined {
+        // build the connection RPC handler once on first use
+        if (this.#connections === undefined && this.#connectionOptions !== undefined) {
+            this.#connections = RequestHandler.forConnections(
+                this.#connectionOptions.router,
+                this.#connectionOptions.options,
+                this.#connectionOptions.versions,
+            );
+        }
+
+        return this.#connections;
+    }
 
     /** Create the handler. */
     constructor(router: Router<ProcedureRouter, State>, options: HandlerOptions<State>) {
@@ -97,19 +119,17 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
         });
         this.health = options.health;
 
-        // dispatch a connection's calls through the same release checks and call interceptors
+        // defer connection RPC handler construction until a connection actually upgrades
         const { connections } = options;
-        this.connections =
-            connections === undefined
-                ? undefined
-                : RequestHandler.#connections(connections, options, versions);
+        this.#connectionOptions =
+            connections === undefined ? undefined : { router: connections, options, versions };
     }
 
     /** Build the handler of a connection's calls, checked and traced as requests are. */
-    static #connections<State extends RequestState>(
+    static forConnections<State extends RequestState>(
         connections: Router<ProcedureRouter, State>,
         options: HandlerOptions<State>,
-        versions: Map<string, Version | undefined>,
+        versions: Map<string, Version | undefined> = new Map(),
     ): StandardRPCHandler<State> {
         // reject missing enforcement, and collect each procedure's requirements
         const metas = new Map<string, ProcedureEntry>();

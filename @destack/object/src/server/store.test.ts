@@ -1054,10 +1054,11 @@ test("serve platform and package cards", async () => {
         { packageId: card.package.id, type: "card" },
         { packageId: OTHER_PACKAGE, type: "card" },
     ]);
-    expect(store.packages.map((served) => Object.keys(served.router))).toEqual([
-        ["card"],
-        ["card"],
-    ]);
+    expect(
+        store.packages.map((served) =>
+            Object.keys(typeof served.router === "function" ? served.router() : served.router),
+        ),
+    ).toEqual([["card"], ["card"]]);
 });
 
 test("describe both packages", async () => {

@@ -42,8 +42,10 @@ export class Server implements AsyncDisposable {
     readonly health: Health;
     /** The server options, which an update replaces. */
     #options: ServerOptions;
-    /** The HTTP handler, which an update replaces. */
-    #handler: RequestHandler<RequestContext>;
+    /** The HTTP handler, built on demand when the router is deferred, replaced by updates. */
+    #handler: RequestHandler<RequestContext> | undefined;
+    /** The connection RPC handler, built on first connection, replaced by updates. */
+    #rpcHandler: StandardRPCHandler<RequestContext> | undefined;
     /** The accepted requests by their controllers. */
     readonly #requests = new Map<AbortController, Request>();
     /** Resolve when accepted requests complete. */
@@ -73,13 +75,16 @@ export class Server implements AsyncDisposable {
 
     /** Create the server. */
     private constructor(options: ServerOptions) {
+        // validate server options eagerly, deferring router construction when given a factory
+        Server.#validateOptions(options);
         this.#options = options;
         this.health = options.health;
-        this.#handler = Server.#handlerOf(options);
+        this.#handler =
+            typeof options.router === "function" ? undefined : Server.#handlerOf(options);
     }
 
-    /** Check a server's options and build its handler. */
-    static #handlerOf(options: ServerOptions): RequestHandler<RequestContext> {
+    /** Validate a server's required enforcement callbacks and timeouts. */
+    static #validateOptions(options: ServerOptions): void {
         // reject missing enforcement
         for (const callback of ["authenticate", "authorizeMachine"] as const) {
             if (typeof options[callback] !== "function") {
@@ -97,31 +102,45 @@ export class Server implements AsyncDisposable {
                 "drain timeout must be a positive integer within the runtime timer limit",
             );
         }
+    }
 
-        // require a policy for every permission
-        Server.#requirePolicies(options.router, options.access);
+    /** Check a server's router and build its HTTP handler. */
+    static #handlerOf(options: ServerOptions): RequestHandler<RequestContext> {
+        // resolve the router and require a policy for every permission
+        const router = typeof options.router === "function" ? options.router() : options.router;
+        Server.#requirePolicies(router, options.access);
 
-        return new RequestHandler(options.router, {
+        return new RequestHandler(router, {
             ...options,
             authorize: (context) => Server.#authorize(context, options),
         });
     }
 
+    /** Read or build the HTTP handler for the current server options. */
+    #httpHandler(): RequestHandler<RequestContext> {
+        this.#handler ??= Server.#handlerOf(this.#options);
+
+        return this.#handler;
+    }
+
     /** Serve another handler of the same package in place, its connections calling the new one. */
     update(options: ServerOptions): void {
-        // require the same package
+        // require the same package and valid server options
         if (options.package.id !== this.#options.package.id) {
             throw new TypeError(
                 `a server of package '${this.#options.package.id}' serves no other package`,
             );
         }
+        Server.#validateOptions(options);
 
         // take the new handler and options
-        this.#handler = Server.#handlerOf(options);
         this.#options = options;
+        this.#handler =
+            typeof options.router === "function" ? undefined : Server.#handlerOf(options);
+        this.#rpcHandler = undefined;
 
         // end the connections of a handler that serves no store any more
-        if (this.#handler.connections === undefined) {
+        if (options.connections === undefined) {
             for (const id of this.#connections.keys()) {
                 this.#end(id).catch((error: unknown) =>
                     CallError.report(error, this.#options.environment.telemetry),
@@ -132,15 +151,22 @@ export class Server implements AsyncDisposable {
 
     /** Read the store procedures the connections call, refusing a package serving no store. */
     #procedures(): StandardRPCHandler<RequestContext> {
-        const handler = this.#handler.connections;
-        if (handler === undefined) {
+        // refuse a package that serves no store
+        const { connections } = this.#options;
+        if (connections === undefined) {
             throw ObjectError.of(
                 "CONNECTION_NOT_FOUND",
                 `connection not found: package '${this.#options.package.id}' serves no store`,
             );
         }
 
-        return handler;
+        // build the connection RPC handler once without materializing the HTTP procedure router
+        this.#rpcHandler ??= RequestHandler.forConnections(connections, {
+            ...this.#options,
+            authorize: (context) => Server.#authorize(context, this.#options),
+        });
+
+        return this.#rpcHandler;
     }
 
     /** Settle once the server serves, refusing once it fails or stops first. */
@@ -408,7 +434,7 @@ export class Server implements AsyncDisposable {
         }
 
         // serve a procedure, answering the watermarks it observed, refusing a route none serves
-        const result = await this.#handler.handle(request, { context });
+        const result = await this.#httpHandler().handle(request, { context });
         if (!result.matched) {
             const { pathname } = new URL(request.url);
             throw ObjectError.of(
@@ -792,8 +818,10 @@ export interface PackageHandler extends Omit<
     HandlerOptions<RequestContext>,
     "health" | "environment"
 > {
-    /** The procedures. */
-    router: Router<ProcedureRouter, RequestContext>;
+    /** The procedures, or a factory building them on first HTTP procedure dispatch. */
+    router:
+        | Router<ProcedureRouter, RequestContext>
+        | (() => Router<ProcedureRouter, RequestContext>);
     /** The headers of every response. */
     responseHeaders?: ConstructorParameters<typeof Headers>[0];
     /** The policies deciding permissions. */

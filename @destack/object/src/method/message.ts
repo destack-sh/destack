@@ -138,6 +138,6 @@ export const REMOVAL_KINDS: ReadonlySet<MessageKind> = new Set<MessageKind>([
 export const TITLE_MESSAGES: Readonly<Record<ChangeMessage, Message>> = {
     question: t`${argument("action")}?`,
     success: t`${argument("action")}: done`,
-    failure: t`“${argument("action")}” did not work`,
-    event: t`ran “${argument("action")}”`,
+    failure: t`\u201c${argument("action")}\u201d did not work`,
+    event: t`ran \u201c${argument("action")}\u201d`,
 };

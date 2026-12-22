@@ -54,6 +54,39 @@ import type { TransitionProcedures } from "../trait/transition.ts";
 /** The most spans a written text carries: 10,000 characters with a mark changing every five. */
 export const TEXT_SPANS = 2_000;
 
+/** Shared non-empty string validator for scope route parameters. */
+const NON_EMPTY_STRING = schema.string().min(1);
+
+/** Shared text spans validator for read rows. */
+const TEXT_SPANS_READ = schema.array(TextSpan);
+
+/** Shared optional text spans validator for written inputs. */
+const TEXT_SPANS_WRITE = schema.exactOptional(schema.array(TextSpan).max(TEXT_SPANS));
+
+/** Shared nullable rollup scalar validator. */
+const NULLABLE_ROLLUP_SCALAR = schema.nullable(ROLLUP_SCALAR);
+
+/** Shared integer rollup validator. */
+const REQUIRED_ROLLUP_NUMBER = schema.number().int();
+
+/** Shared nullable rollup number validator. */
+const NULLABLE_ROLLUP_NUMBER = schema.nullable(schema.number());
+
+/** Shared optional template reference validator. */
+const OPTIONAL_TEMPLATE = schema.exactOptional(ObjectReference);
+
+/** Shared optional fractional index validator. */
+const OPTIONAL_POSITION = schema.exactOptional(FractionalIndex);
+
+/** Shared optional reference fields for parent inputs. */
+const OPTIONAL_PACKAGE_ID = schema.exactOptional(ObjectReference.shape.packageId);
+
+/** Shared optional reference type for parent inputs. */
+const OPTIONAL_TYPE = schema.exactOptional(ObjectReference.shape.type);
+
+/** Shared optional reference scope for parent inputs. */
+const OPTIONAL_SCOPE = schema.exactOptional(ObjectReference.shape.scope);
+
 /** The schemas an object's procedures compose. */
 export interface ObjectSchema {
     /** The object as a write leaves it. */
@@ -141,7 +174,7 @@ export function objectProcedures<Object extends ObjectType>(
     return mapValues<
         Readonly<Record<string, Procedure<InputSchema, ProcedureOutput>>>,
         ObjectProcedures<Object>
-    >(callableProcedures(object), (procedure) => procedure);
+    >(object.callable, (procedure) => procedure);
 }
 
 /** Derive one procedure per callable method of an object type, each parsing its input to JSON. */
@@ -179,7 +212,7 @@ export function objectSchema(object: ObjectType): ObjectSchema {
     const id = object.table[TABLE].column("id").definition.json;
     const scopeField = object.route.field;
     const selection = schema.object(
-        scopeField === undefined ? {} : { [scopeField]: schema.string().min(1) },
+        scopeField === undefined ? {} : { [scopeField]: NON_EMPTY_STRING },
     );
 
     // read the written columns, and the caller columns a server-only creation writes
@@ -212,9 +245,14 @@ export function objectSchema(object: ObjectType): ObjectSchema {
         .filter(([, declared]) => declared.fill === "caller")
         .map(([name]) => name);
 
+    // build the row and read schemas once, reusing row when no rollups exist
+    const row = ObjectProcedure.rowSchema(object);
+    const read = ObjectProcedure.readSchema(object, row);
+    const nullableOptionalId = schema.exactOptional(schema.nullable(id));
+
     return {
-        row: ObjectProcedure.rowSchema(object),
-        read: ObjectProcedure.readSchema(object),
+        row,
+        read,
         written,
         required: (names) => Object.fromEntries(names.map((name) => [name, field(name).json])),
         recorded: (names) =>
@@ -233,18 +271,15 @@ export function objectSchema(object: ObjectType): ObjectSchema {
         created:
             object.storage === "events"
                 ? { id, time: object.table[TABLE].column("time").definition.json }
-                : { id: id.exactOptional() },
+                : { id: schema.exactOptional(id) },
         ...ObjectProcedure.parentShapes(object),
-        template:
-            object.lifecycle.templated === undefined
-                ? {}
-                : { template: ObjectReference.exactOptional() },
+        template: object.lifecycle.templated === undefined ? {} : { template: OPTIONAL_TEMPLATE },
         attached: attachedShape(object),
         placement: {
-            after: id.nullable().exactOptional(),
-            position: FractionalIndex.exactOptional(),
+            after: nullableOptionalId,
+            position: OPTIONAL_POSITION,
         },
-        anchor: object.ordering === undefined ? {} : { after: id.nullable().exactOptional() },
+        anchor: object.ordering === undefined ? {} : { after: nullableOptionalId },
         replay:
             object.storage === "ephemeral"
                 ? { writerId: WriterId }
@@ -769,27 +804,34 @@ const ObjectProcedure = {
             ...Object.fromEntries(
                 readable.map(([name, column]) => [
                     name,
-                    isAmong(name, Object.keys(object.guards)) ? column.exactOptional() : column,
+                    isAmong(name, Object.keys(object.guards))
+                        ? schema.exactOptional(column)
+                        : column,
                 ]),
             ),
-            ...Object.fromEntries(object.text.map((name) => [name, schema.array(TextSpan)])),
+            ...Object.fromEntries(object.text.map((name) => [name, TEXT_SPANS_READ])),
         });
     },
 
     /** Build the schema of an object's read rows. */
-    readSchema(object: ObjectType): ObjectSchema["read"] {
-        return ObjectProcedure.rowSchema(object).extend(
+    readSchema(object: ObjectType, row: ObjectSchema["row"]): ObjectSchema["read"] {
+        const rollupNames = Object.keys(object.rollups);
+        if (rollupNames.length === 0) {
+            return row;
+        }
+
+        return row.extend(
             Object.fromEntries(
-                Object.keys(object.rollups).map((name) => {
+                rollupNames.map((name) => {
                     // type each rollup's value
                     // TODO #Incomplete: type a value rollup as its measured field through RelationGraph
                     const field = present(object.fields[name], `the field of rollup '${name}'`);
                     if (field.valueRollup !== undefined) {
-                        return [name, ROLLUP_SCALAR.nullable()];
+                        return [name, NULLABLE_ROLLUP_SCALAR];
                     } else if (field.required) {
-                        return [name, schema.number().int()];
+                        return [name, REQUIRED_ROLLUP_NUMBER];
                     } else {
-                        return [name, schema.number().nullable()];
+                        return [name, NULLABLE_ROLLUP_NUMBER];
                     }
                 }),
             ),
@@ -808,9 +850,7 @@ const ObjectProcedure = {
                         // take a text field's spans, which its chunks store
                         const field = object.fields[name];
                         if (field?.type === "text") {
-                            const spans = schema.array(TextSpan).max(TEXT_SPANS);
-
-                            return [name, spans.exactOptional()];
+                            return [name, TEXT_SPANS_WRITE];
                         }
 
                         // take an update's merge patch of a JSON object, null clearing an optional one
@@ -818,10 +858,9 @@ const ObjectProcedure = {
                         if (patch !== undefined) {
                             return [
                                 name,
-                                (field?.required === true
-                                    ? patch
-                                    : patch.nullable()
-                                ).exactOptional(),
+                                schema.exactOptional(
+                                    field?.required === true ? patch : schema.nullable(patch),
+                                ),
                             ];
                         }
 
@@ -832,13 +871,15 @@ const ObjectProcedure = {
 
                         // require a guarded field its nullable column would leave optional
                         const required =
-                            field?.initial === undefined ? value : value?.exactOptional();
+                            field?.initial === undefined || value === undefined
+                                ? value
+                                : schema.exactOptional(value);
                         const declared = isRequired ? required : inserted[name];
                         if (declared === undefined) {
                             throw new TypeError(`${object.name} has no writable column '${name}'`);
                         }
 
-                        return [name, isPartial ? declared.exactOptional() : declared];
+                        return [name, isPartial ? schema.exactOptional(declared) : declared];
                     },
                 ),
             );
@@ -854,15 +895,18 @@ const ObjectProcedure = {
             parent: Object.fromEntries(
                 Object.entries(parent ?? {}).map(([name, column]) => [
                     name,
-                    nesting?.optional === true ? column.exactOptional() : column,
+                    nesting?.optional === true ? schema.exactOptional(column) : column,
                 ]),
             ),
             destination: Object.fromEntries(
                 Object.entries(parent ?? {}).map(([name, column]) => {
                     // clear an optional parent by null, and let an ordered object keep its parent
-                    const moved = nesting?.optional === true ? column.nullable() : column;
+                    const moved = nesting?.optional === true ? schema.nullable(column) : column;
 
-                    return [name, object.ordering === undefined ? moved : moved.exactOptional()];
+                    return [
+                        name,
+                        object.ordering === undefined ? moved : schema.exactOptional(moved),
+                    ];
                 }),
             ),
         };
@@ -875,9 +919,9 @@ const ObjectProcedure = {
                 parent === "any"
                     ? ParentInput
                     : schema.object({
-                          packageId: ObjectReference.shape.packageId.exactOptional(),
-                          type: ObjectReference.shape.type.exactOptional(),
-                          scope: ObjectReference.shape.scope.exactOptional(),
+                          packageId: OPTIONAL_PACKAGE_ID,
+                          type: OPTIONAL_TYPE,
+                          scope: OPTIONAL_SCOPE,
                           id: parent.addressSchema,
                       }),
         };

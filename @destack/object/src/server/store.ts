@@ -148,7 +148,6 @@ import { CallSite } from "../method/site.ts";
 import { Limits } from "../method/limits.ts";
 import { StoredStep } from "../method/step.ts";
 import { Method } from "../method/method.ts";
-import { callableProcedures } from "../method/procedure.ts";
 import { LIST_METHOD, type ObjectStorage, ObjectType } from "../object/object.ts";
 import { EVERY_SCOPE } from "../method/kind.ts";
 import { ObjectTypePool, ObjectDescription, type KnownDeclaration } from "../object/description.ts";
@@ -2268,7 +2267,7 @@ export class ObjectStore {
                 ),
             ),
             ready: (signal, health) => this.ready(signal, health),
-            router: this.router(routed),
+            router: () => this.router(routed),
             connections: { store: this.procedures() },
         };
     }
@@ -2712,9 +2711,9 @@ export class ObjectStore {
 
     /** Route an object's methods to the call pipeline. */
     #route(object: ObjectType): Record<string, Router<ProcedureRouter, RequestContext>> {
-        // bind each method's procedure to the call pipeline
+        // bind each method's cached procedure to the call pipeline
         const routes: Record<string, Router<ProcedureRouter, RequestContext>> = {};
-        for (const [name, procedure] of Object.entries(callableProcedures(object))) {
+        for (const [name, procedure] of Object.entries(object.callable)) {
             routes[name] = implement(procedure)
                 .$context<RequestContext>()
                 .handler(({ input, context }) => this.#answer(object, name, input, context));
@@ -2723,11 +2722,19 @@ export class ObjectStore {
         return routes;
     }
 
+    /** The store's cached connection procedures router, shared across served packages. */
+    #storeProcedures: Router<ObjectStoreProcedures, RequestContext> | undefined;
+
     /** Route the store procedures a connection calls. */
     procedures(): Router<ObjectStoreProcedures, RequestContext> {
+        // reuse the store's connection procedures across all served packages
+        if (this.#storeProcedures !== undefined) {
+            return this.#storeProcedures;
+        }
         const store = implement(objectStoreProcedures).$context<RequestContext>();
 
-        return store.router({
+        // build the store's connection router once
+        this.#storeProcedures = store.router({
             push: store.push.handler(async ({ input, context }) => {
                 // refuse a called type outside the protocol the caller connected through
                 for (const call of input.mutations.flatMap((mutation) => mutation.calls)) {
@@ -2892,6 +2899,8 @@ export class ObjectStore {
                     await this.address(input.scope, input.location, context),
             ),
         });
+
+        return this.#storeProcedures;
     }
 
     /** Read the protocol a request connected through, absent for a served package's own. */

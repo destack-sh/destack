@@ -338,6 +338,8 @@ interface ObjectCache<Self extends ObjectType = ObjectType> {
     related?: readonly ObjectType[];
     /** The methods callers call, described with the schema parts they share. */
     methods?: MethodDescriptions;
+    /** The callable procedures of the object's routed methods, shared across stores. */
+    callable?: ReturnType<typeof callableProcedures>;
     /** The references held within a field their row shares with their target, by reference. */
     withinFields?: ReadonlyMap<string, ActionWithin>;
 }
@@ -3537,7 +3539,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Read one object a change takes by its title, in quotes: “Groceries”. */
     titled(this: ObjectType, title: string | Message): Message {
-        return { ...t`“${argument("title")}”`, values: { title } };
+        return { ...t`\u201c${argument("title")}\u201d`, values: { title } };
     }
 
     /** Build the action creating an object, if the type has a titled creation clients call. */
@@ -4034,7 +4036,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Describe every callable method's input and output as one document. */
     #describeMethods(): MethodDescriptions {
         // collect each callable method's input and output schema
-        const procedures = Object.entries(callableProcedures(this));
+        const procedures = Object.entries(this.callable);
         const payloads = Object.fromEntries(
             procedures.flatMap(([name]) => [
                 [`${name}.input`, this.input(name)],
@@ -4072,6 +4074,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             this.events,
             `the event kind of ${this.name}, which is no events type`,
         );
+    }
+
+    /** The callable procedures of the object's routed methods, built once. */
+    get callable(): ReturnType<typeof callableProcedures> {
+        this.cache.callable ??= callableProcedures(this);
+
+        return this.cache.callable;
     }
 
     /** The procedures of the object's methods. */
