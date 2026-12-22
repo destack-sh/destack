@@ -658,13 +658,11 @@ export class Project {
             const testPreload = test.resolve("@destack/test/runner/preload");
             const workers = Math.max(
                 1,
-                Math.min(
-                    MOST_WORKERS,
-                    Math.floor(this.environment.process.availableParallelism() / 2),
-                ),
+                Math.min(MOST_WORKERS, this.environment.process.availableParallelism()),
             );
+
             // run each target's global setups serially to avoid shared fixture collisions,
-            //  then run all bun test targets concurrently across the runner's cores
+            //  then run all bun test shards across a shared worker pool
             const prepared: {
                 readonly target: (typeof direct.bun)[number];
                 readonly provided: Readonly<Record<string, unknown>>;
@@ -675,25 +673,39 @@ export class Project {
                     const setup = await this.#runBunSetups(target);
                     prepared.push({ target, ...setup });
                 }
-                const totalFiles = direct.bun.reduce((sum, each) => sum + each.files.length, 0);
-                const codes = await Promise.all(
-                    prepared.map(({ target, provided }) => {
-                        const share = Math.max(
-                            1,
-                            Math.round((target.files.length / Math.max(1, totalFiles)) * workers),
+                const runs = prepared.flatMap(({ target, provided }) =>
+                    this.#bunRuns(
+                        this.environment.process.executable,
+                        preload,
+                        testPreload,
+                        options,
+                        target,
+                        provided,
+                        workers,
+                        hasView,
+                    ),
+                );
+                let next = 0;
+                const codes: number[] = [];
+                const runNext = async (): Promise<void> => {
+                    while (next < runs.length) {
+                        const run = runs[next];
+                        next += 1;
+                        if (run === undefined) {
+                            return;
+                        }
+                        codes.push(
+                            await this.environment.process.spawn(run.command, {
+                                workingDirectory: this.directory,
+                                variables: run.variables,
+                                stdout: "inherit",
+                                stderr: "inherit",
+                            }).exited,
                         );
-
-                        return this.#bunTarget(
-                            this.environment.process.executable,
-                            preload,
-                            testPreload,
-                            options,
-                            target,
-                            provided,
-                            share,
-                            hasView,
-                        );
-                    }),
+                    }
+                };
+                await Promise.all(
+                    Array.from({ length: Math.min(workers, runs.length) }, () => runNext()),
                 );
                 const failed = codes.find((code) => code !== 0);
                 if (failed !== undefined) {
@@ -793,8 +805,8 @@ export class Project {
         return { provided, teardowns };
     }
 
-    /** Run one target directly on `bun test` with its prepared setup context. */
-    async #bunTarget(
+    /** Build `bun test` invocations for one target and its prepared setup context. */
+    #bunRuns(
         executable: string,
         preload: string,
         testPreload: string,
@@ -809,7 +821,10 @@ export class Project {
         provided: Readonly<Record<string, unknown>>,
         workers: number,
         hasView: boolean,
-    ): Promise<number> {
+    ): readonly {
+        readonly command: readonly string[];
+        readonly variables: Readonly<Record<string, string>>;
+    }[] {
         // resolve view preload and scenario driver modules when needed
         const { process } = this.environment;
         const viewFlags: string[] = [];
@@ -836,9 +851,13 @@ export class Project {
                 : [join(this.directory, "src/test/index.ts")]
             : undefined;
 
-        // shard multi-file suites across parallel bun test processes
+        // split scenario files individually to avoid stragglers, and batch fast unit files by worker count
         const shardCount =
-            options.mode === "watch" ? 1 : Math.min(workers, Math.max(1, target.files.length));
+            options.mode === "watch"
+                ? 1
+                : target.tier === "scenario"
+                  ? target.files.length
+                  : Math.min(workers, Math.max(1, target.files.length));
         const shards = Array.from({ length: shardCount }, (_, shard) =>
             target.files.filter((_file, index) => index % shardCount === shard),
         ).filter((shard) => shard.length > 0);
@@ -852,33 +871,24 @@ export class Project {
             DESTACK_TEST_CONTEXT: JSON.stringify(provided),
         };
         const timeout = TEST_TIERS[target.tier].hang;
-        const codes = await Promise.all(
-            shards.map((files) => {
-                const command = [
-                    executable,
-                    "test",
-                    `--preload=${preload}`,
-                    ...viewFlags,
-                    `--preload=${testPreload}`,
-                    "--conditions=development",
-                    `--timeout=${timeout}`,
-                    ...(options.mode === "watch" ? ["--watch"] : []),
-                    ...(options.grep === undefined
-                        ? []
-                        : ["--pass-with-no-tests", "--test-name-pattern", options.grep]),
-                    ...files.map((file) => (file.startsWith("./") ? file : `./${file}`)),
-                ];
 
-                return process.spawn(command, {
-                    workingDirectory: this.directory,
-                    variables,
-                    stdout: "inherit",
-                    stderr: "inherit",
-                }).exited;
-            }),
-        );
-
-        return codes.find((code) => code !== 0) ?? 0;
+        return shards.map((files) => ({
+            command: [
+                executable,
+                "test",
+                `--preload=${preload}`,
+                ...viewFlags,
+                `--preload=${testPreload}`,
+                "--conditions=development",
+                `--timeout=${timeout}`,
+                ...(options.mode === "watch" ? ["--watch"] : []),
+                ...(options.grep === undefined
+                    ? []
+                    : ["--pass-with-no-tests", "--test-name-pattern", options.grep]),
+                ...files.map((file) => (file.startsWith("./") ? file : `./${file}`)),
+            ],
+            variables,
+        }));
     }
 
     /** Link the engine's packages and the `link:` devDependencies into an app on the engine. */
