@@ -58,7 +58,7 @@ test("tell an assignee while a draft is due and overdue", async () => {
     expect([early, due, overdue]).toEqual([
         [],
         [["bob", "draftDue", "Plan is due soon", ""]],
-        [["bob", "draftOverdue", "A draft of yours is overdue", "Plan"]],
+        [["bob", "draftOverdue", "Plan is overdue", ""]],
     ]);
 
     // move it with the assignee, withdraw it once done, and tell it again once reopened
@@ -74,7 +74,7 @@ test("tell an assignee while a draft is due and overdue", async () => {
     await fixture.call("alice", draft.call("archive", draft.target(current)));
     await fixture.simulation.idle();
     const archived = await told();
-    const carol = [["carol", "draftOverdue", "A draft of yours is overdue", "Plan"]];
+    const carol = [["carol", "draftOverdue", "Plan is overdue", ""]];
     expect([moved, done, reopened, archived]).toEqual([carol, [], carol, []]);
 });
 

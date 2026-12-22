@@ -397,7 +397,7 @@ test("translate emails and summaries", async () => {
         3,
         [
             // NOTE #Broken: lines stay English, test builds lack engine catalogs (NOTICE-LINE-CATALOGS)
-            ["alice hat Launch plan mit dir geteilt", "Kann ansehen"],
+            ["alice hat Launch plan mit dir geteilt", "Du kannst ansehen"],
             ["Dokument geändert", "Rewrote the intro\nEdited document"],
             ["Geplante Zusammenfassung", "1 Änderung"],
         ],

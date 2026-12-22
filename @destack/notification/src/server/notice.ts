@@ -28,10 +28,10 @@ const PASSAGE_LENGTH = 280;
 
 /** What a share's recipient may do, as each predefined role tells them. */
 const ROLE_TITLES: { readonly [Name in RoleName]: Message } = {
-    Owner: t.context("label")`Owner`,
-    Editor: t.context("label")`Can edit`,
-    Commenter: t.context("label")`Can comment`,
-    Viewer: t.context("label")`Can view`,
+    Owner: t`You are an owner`,
+    Editor: t`You can edit`,
+    Commenter: t`You can comment`,
+    Viewer: t`You can view`,
 };
 
 /** The text of a renamed object: its title before. */

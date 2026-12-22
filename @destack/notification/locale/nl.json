@@ -2,6 +2,11 @@
     "package": "package-01a0e95b-c8db-7258-a257-e7661dbc93c3",
     "locale": "nl",
     "messages": {
+        "10kh9rddk30ex": {
+            "source": "You can view",
+            "locations": ["src/server/notice.ts"],
+            "translation": "Je kunt bekijken"
+        },
         "12or0glb5bmbs": {
             "source": "Cover",
             "context": "action",
@@ -38,12 +43,6 @@
             "context": "label",
             "locations": ["src/object/notice.ts"],
             "translation": "object"
-        },
-        "197ahj9qeasaq": {
-            "source": "Can comment",
-            "context": "label",
-            "locations": ["src/server/notice.ts"],
-            "translation": "Kan reageren"
         },
         "197arrx0syxww": {
             "source": [
@@ -174,12 +173,6 @@
             "locations": ["src/object/notice.ts"],
             "translation": "Uitvoeren"
         },
-        "1twt8z12k6woz": {
-            "source": "Shares",
-            "context": "title",
-            "locations": ["src/object/share.ts"],
-            "translation": "Gedeeld"
-        },
         "1v24vxdbr6vz0": {
             "source": "interruption",
             "context": "label",
@@ -196,6 +189,16 @@
             "locations": ["src/object/reaction.ts"],
             "translation": ".input {$count :number} .match $count one {{{$count} reactie}} * {{{$count} reacties}}"
         },
+        "1vz54iur6pir8": {
+            "source": "Someone comments on something you follow.",
+            "locations": ["src/object/thread.ts"],
+            "translation": "Iemand reageert op iets wat je volgt."
+        },
+        "1wu1kgfxkiv0t": {
+            "source": "You can comment",
+            "locations": ["src/server/notice.ts"],
+            "translation": "Je kunt reageren"
+        },
         "1xtu0pasq4lsa": {
             "source": "person",
             "context": "label",
@@ -208,16 +211,22 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Push"
         },
+        "2043pnz2p73qg": {
+            "source": "Something you set a reminder for starts soon.",
+            "locations": ["src/object/reminder.ts"],
+            "translation": "Iets waarvoor je een herinnering hebt ingesteld, begint binnenkort."
+        },
         "22wr1f76xzgax": {
             "source": "Show banners",
             "context": "title",
             "locations": ["src/setting/setting.ts"],
             "translation": "Banners tonen"
         },
-        "23ttw03m3tc3q": {
-            "source": "Someone replies in a comment thread you take part in.",
+        "24mo5nue8c599": {
+            "source": "Comments",
+            "context": "title",
             "locations": ["src/object/thread.ts"],
-            "translation": "Iemand reageert in een discussie waar je aan deelneemt."
+            "translation": "Reacties"
         },
         "273trtw5y1myv": {
             "source": "Send",
@@ -230,12 +239,6 @@
             "context": "title",
             "locations": ["src/object/reminder.ts"],
             "translation": "Herinneringen"
-        },
-        "2e88evwhkxawg": {
-            "source": "Threads",
-            "context": "title",
-            "locations": ["src/object/thread.ts"],
-            "translation": "Discussies"
         },
         "2ed9lhxuugx3o": {
             "source": [
@@ -292,11 +295,11 @@
             "locations": ["src/object/reminder.ts"],
             "translation": "Uitbreiden"
         },
-        "2mvmkmijl6b5u": {
-            "source": "Owner",
-            "context": "label",
-            "locations": ["src/server/notice.ts"],
-            "translation": "Eigenaar"
+        "2nymegg7hvh3t": {
+            "source": "Shared with you",
+            "context": "title",
+            "locations": ["src/object/share.ts"],
+            "translation": "Met jou gedeeld"
         },
         "2omk3kqkcxkc2": {
             "source": "Applies only to this device.",
@@ -318,6 +321,11 @@
             ],
             "locations": ["src/object/thread.ts"],
             "translation": ".input {$count :number} .match $count one {{{$count} antwoord}} * {{{$count} antwoorden}}"
+        },
+        "2v3c7lnrpi4a4": {
+            "source": "You can edit",
+            "locations": ["src/server/notice.ts"],
+            "translation": "Je kunt bewerken"
         },
         "2wq1xzjcvvkwh": {
             "source": "Was “{$title}”",
@@ -432,11 +440,10 @@
             "locations": ["src/object/thread.ts"],
             "translation": "Antwoorden"
         },
-        "3kim9z872xjq4": {
-            "source": "Can view",
-            "context": "label",
+        "3kuyy9lllo25c": {
+            "source": "You are an owner",
             "locations": ["src/server/notice.ts"],
-            "translation": "Kan bekijken"
+            "translation": "Je bent eigenaar"
         },
         "3o6n579nusnzb": {
             "source": "Snooze",
@@ -462,6 +469,21 @@
             "locations": ["src/object/notification.ts"],
             "translation": "Bezorgen"
         },
+        "3su5phwk62k6": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} comment}}",
+                "* {{{$count} comments}}"
+            ],
+            "locations": ["src/object/thread.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$count} reactie}} * {{{$count} reacties}}"
+        },
+        "3tfotjbfx37kk": {
+            "source": "Someone replies in a conversation you are in.",
+            "locations": ["src/object/thread.ts"],
+            "translation": "Iemand antwoordt in een gesprek waaraan je meedoet."
+        },
         "3vcs0mfvico4k": {
             "source": "Someone shares something with you.",
             "locations": ["src/object/share.ts"],
@@ -471,17 +493,6 @@
             "source": "Destack emails you the notifications you have not read.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Destack mailt je de meldingen die je nog niet hebt gelezen."
-        },
-        "3viqqg20455o5": {
-            "source": "Can edit",
-            "context": "label",
-            "locations": ["src/server/notice.ts"],
-            "translation": "Kan bewerken"
-        },
-        "6lcknf86lbqt": {
-            "source": "Someone starts a comment thread on something you take part in.",
-            "locations": ["src/object/thread.ts"],
-            "translation": "Iemand start een discussie over iets waar je aan deelneemt."
         },
         "6u583ub8gokk": {
             "source": "{$actor} shared {$title} with you",
@@ -506,16 +517,6 @@
             "locations": ["src/object/notification.ts"],
             "translation": "Archiveren"
         },
-        "99lrf2fxvitm": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} thread}}",
-                "* {{{$count} threads}}"
-            ],
-            "locations": ["src/object/thread.ts"],
-            "translation": ".input {$count :number} .match $count one {{{$count} discussie}} * {{{$count} discussies}}"
-        },
         "9cnr8qwd9tg1": {
             "source": "Reactions",
             "context": "title",
@@ -533,11 +534,6 @@
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "Na een dag"
-        },
-        "b8aretssgdex": {
-            "source": "Something you asked to be reminded of starts soon.",
-            "locations": ["src/object/reminder.ts"],
-            "translation": "Iets waaraan je herinnerd wilde worden, begint binnenkort."
         },
         "bbhqpgrrlt1s": {
             "source": "Send your notifications by email, push and to your desktop",

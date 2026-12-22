@@ -4,7 +4,7 @@ import { defineNotification } from "../declare/notification.ts";
 /** An object is shared with the recipient. */
 export const share = defineNotification({
     name: "share",
-    title: t.context("title")`Shares`,
+    title: t.context("title")`Shared with you`,
     description: t`Someone shares something with you.`,
     icon: "user-plus",
     interruption: "active",

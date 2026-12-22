@@ -208,7 +208,7 @@ export const Reminder = {
 export const reminded = defineNotification({
     name: "reminder",
     title: t.context("title")`Reminders`,
-    description: t`Something you asked to be reminded of starts soon.`,
+    description: t`Something you set a reminder for starts soon.`,
     icon: "alarm-clock",
     interruption: "timeSensitive",
     content: { title: t`${argument("title")}` },

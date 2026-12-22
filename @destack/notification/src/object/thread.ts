@@ -11,12 +11,12 @@ const answerInThread = {
 /** A comment starts a thread on an object the recipient takes part in. */
 export const thread = defineNotification({
     name: "thread",
-    title: t.context("title")`Threads`,
-    description: t`Someone starts a comment thread on something you take part in.`,
+    title: t.context("title")`Comments`,
+    description: t`Someone comments on something you follow.`,
     icon: "message-square",
     interruption: "active",
     content: { title: t`${argument("actor")} commented on ${argument("title")}` },
-    summary: t`${plural(argument("count"), { one: "# thread", other: "# threads" })}`,
+    summary: t`${plural(argument("count"), { one: "# comment", other: "# comments" })}`,
     actions: [answerInThread],
     on: {
         object: comment,
@@ -29,7 +29,7 @@ export const thread = defineNotification({
 export const reply = defineNotification({
     name: "reply",
     title: t.context("title")`Replies`,
-    description: t`Someone replies in a comment thread you take part in.`,
+    description: t`Someone replies in a conversation you are in.`,
     icon: "reply",
     interruption: "active",
     content: { title: t`${argument("actor")} replied in ${argument("title")}` },
