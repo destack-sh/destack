@@ -23,7 +23,7 @@ export const CalendarPage = {
         window?: TimeScale,
     ): Page {
         // group the rows under their days, below the month
-        const days = ObjectCalendarDisplay.days(display, rows, frame.terminal.timeZone, window)
+        const days = ObjectCalendarDisplay.days(display, rows, type, frame.context.moment, window)
             .filter((day) => day.rows.length > 0)
             .map((day) => ({
                 key: day.date,
@@ -65,17 +65,14 @@ export const CalendarPage = {
     ): string[] {
         // read the days, and the day the frame draws at
         const { terminal } = frame;
-        const days = ObjectCalendarDisplay.days(display, rows, terminal.timeZone, window);
+        const { moment } = frame.context;
+        const days = ObjectCalendarDisplay.days(display, rows, type, moment, window);
         const [start] = days;
         const end = days.at(-1);
         if (start === undefined || end === undefined) {
             return [`${MARGIN}${terminal.style("dim", `no ${type.plural} with ${display.by}`)}`];
         }
-        const [today] = ObjectCalendarDisplay.days(
-            display,
-            [{ [display.by]: frame.context.moment.now }],
-            terminal.timeZone,
-        );
+        const today = TimeZone.date(moment.timeZone, moment.now);
 
         // head the month by its name and the weekdays from the locale's first one
         const firstDay = Locale.week(terminal.locale).firstDay;
@@ -107,7 +104,7 @@ export const CalendarPage = {
                 const number =
                     day === undefined ? "" : String(PlainDate.day(day.date)).padStart(DAY_CELL - 1);
                 const styled =
-                    day?.date === today?.date
+                    day?.date === today
                         ? terminal.style("inverse", number)
                         : day !== undefined && day.rows.length > 0
                           ? terminal.style("bold", number)
@@ -141,9 +138,14 @@ export const CalendarPage = {
         type: ObjectType,
         window?: TimeScale,
     ): string[][] {
-        return ObjectCalendarDisplay.days(display, rows, frame.terminal.timeZone, window).flatMap(
-            (day) =>
-                day.rows.map((row) => [day.date, Frame.key(row["id"]), frame.titleText(type, row)]),
+        return ObjectCalendarDisplay.days(
+            display,
+            rows,
+            type,
+            frame.context.moment,
+            window,
+        ).flatMap((day) =>
+            day.rows.map((row) => [day.date, Frame.key(row["id"]), frame.titleText(type, row)]),
         );
     },
 };
