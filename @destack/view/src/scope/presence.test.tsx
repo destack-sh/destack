@@ -18,7 +18,7 @@ import { openOfflineReplica } from "@destack/object/test";
 import { settingReplica } from "@destack/setting/test";
 import type { ObjectReplica } from "@destack/object/client";
 import { presence } from "@destack/object";
-import { followPresence, type Presence } from "./presence.ts";
+import { followPresence, type PresenceState } from "./presence.ts";
 
 /** The space the article lives in. */
 const SPACE = "space-01996ab0-0000-7000-8000-000000000005";
@@ -121,7 +121,7 @@ test("show and leave a presence", async () => {
     const settings = await openOfflineReplica(USER, { ...settingReplica, objects: {} }, tab);
 
     // be on the article while viewing it
-    const [state, setState] = createSignal<Presence>({ status: "viewing", place: {} });
+    const [state, setState] = createSignal<PresenceState>({ status: "viewing", place: {} });
     const element = document.createElement("main");
     const stop = renderView(
         () => {
@@ -169,6 +169,7 @@ test("show and leave a presence", async () => {
         },
     );
     const parent = { packageId: ARTICLE.packageId, type: "article", id: "article-1" };
+    const party = client.$party;
     await expect.poll(() => calls.length).toBe(1);
 
     // edit, then type, within one interval, sending only the latest after it
@@ -191,8 +192,8 @@ test("show and leave a presence", async () => {
     expect([early, sent]).toEqual([
         1,
         [
-            ["set", { parent, status: "viewing", place: {}, scope: SPACE, id: "string" }],
-            ["set", { parent, status: "typing", place: {}, scope: SPACE, id: "string" }],
+            ["set", { parent, party, status: "viewing", place: {}, scope: SPACE, id: "string" }],
+            ["set", { parent, party, status: "typing", place: {}, scope: SPACE, id: "string" }],
             ["delete", { id: "presence-1", scope: SPACE }],
         ],
     ]);

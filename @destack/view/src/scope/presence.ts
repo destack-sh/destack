@@ -16,8 +16,10 @@ import {
     createSignal,
     mapArray,
     onCleanup,
+    untrack,
 } from "../solid/reactive.ts";
-import { useClient, useQuery } from "./query.ts";
+import { type ScopeOptions, useClient, useQuery } from "./query.ts";
+import { useReplica } from "./replica.ts";
 
 /** How often a writer moves its presence at most, five times a second for a moving cursor. */
 const MOVE_INTERVAL = 200;
@@ -25,30 +27,24 @@ const MOVE_INTERVAL = 200;
 /** How long a person goes without a key before they stop typing, a pause between words. */
 const TYPING_PAUSE = 2000;
 
-/** How active each status is, the most active of a person's views showing. */
-const ACTIVITY: Readonly<Record<PresenceStatus, number>> = {
-    idle: 0,
-    viewing: 1,
-    editing: 2,
-    typing: 3,
-};
-
 /** A stored presence. */
 type PresenceRow = FindResult<typeof presence, typeof presence>;
 
 /** What a present person does. */
 export type PresenceStatus = (typeof PRESENCE_STATES)[number];
 
-/** Where a person is on an object, as their writer shows it to the others on it. */
-export interface Presence {
+/** Where a person is on an object, as this view shows it to the others on it. */
+export interface PresenceState {
     /** What the person does. */
     readonly status: PresenceStatus;
     /** The shared values of the person's place, by place key. */
     readonly place: PresencePlace;
 }
 
-/** A person on an object, as the most active of their views on it shows them. */
-export interface PersonPresence {
+/** A presence on an object: one view of a person on it, such as a tab. */
+export interface Presence {
+    /** The identifier. */
+    readonly id: string;
     /** The person. */
     readonly principal: ObjectReference;
     /** What the person does. */
@@ -57,75 +53,76 @@ export interface PersonPresence {
     readonly place: Place;
 }
 
-/** Read the people on an object besides the person, each once, by their most active view. */
-export function usePresences(
-    object: Accessor<ObjectReference>,
-): Accessor<readonly PersonPresence[]> {
+/** Read the presences on an object besides this view's, the person's others included. */
+export function usePresences(object: Accessor<ObjectReference>): Accessor<readonly Presence[]> {
     // read the presences on the object
-    const client = useClient({ presence }, { scope: () => object().scope });
-    const view = useView();
+    const options = { scope: () => object().scope };
+    const client = useClient({ presence }, options);
+    const isOwn = useOwnPresence(options);
     const rows = useQuery(() => {
         const { packageId, type, id } = object();
 
         return client.presence.findMany({ where: { parent: { packageId, type, id } } });
     });
 
-    return createMemo(() => peopleOf(rows(), view().user.id), { equals: isSamePeople });
+    return createMemo(
+        () =>
+            rows()
+                .filter((row) => !isOwn(row))
+                .map(presenceOf),
+        { equals: isSame },
+    );
 }
 
-/** Read the people on each object of a type besides the person, by the object's identifier. */
+/** Read the presences on each object of a type besides this view's, by the object's identifier. */
 export function usePresencesOf(
     type: ObjectType,
-): Accessor<ReadonlyMap<string, readonly PersonPresence[]>> {
+): Accessor<ReadonlyMap<string, readonly Presence[]>> {
     // read the presences on the type's objects
     const client = useClient({ presence });
-    const view = useView();
+    const isOwn = useOwnPresence({});
     const { packageId, type: name } = type.typeReference;
     const rows = type.attaches(presence)
         ? useQuery(() => client.presence.findMany({ where: { parent: { packageId, type: name } } }))
         : () => [];
 
+    // group them by object
     return createMemo(() => {
-        // group them by object
-        const me = view().user.id;
-        const objects = Map.groupBy(rows(), (row) => row.parent.id);
+        const others = rows().filter((row) => !isOwn(row));
+        const objects = Map.groupBy(others, (row) => row.parent.id);
 
-        return new Map([...objects].map(([id, each]) => [id, peopleOf(each, me)]));
+        return new Map([...objects].map(([id, each]) => [id, each.map(presenceOf)]));
     });
 }
 
-/** List the people of presences besides one person, each by their most active view. */
-function peopleOf(
-    rows: readonly Pick<PresenceRow, "principal" | "status" | "place">[],
-    me: string,
-): readonly PersonPresence[] {
-    const people = new Map<string, PersonPresence>();
-    for (const { principal, status, place } of rows) {
-        const known = people.get(principal.id);
-        const isMoreActive = known === undefined || ACTIVITY[status] > ACTIVITY[known.status];
-        if (principal.id !== me && isMoreActive) {
-            people.set(principal.id, { principal, status, place: Place.of(place) });
-        }
-    }
+/** Check stored presences for this view's own, by the person and the party it writes as. */
+function useOwnPresence(options: ScopeOptions): (row: PresenceRow) => boolean {
+    // read the party this view writes as
+    const view = useView();
+    const opened = useReplica(presence, options);
+    const party = createMemo(async () => (await opened().replica).$party);
 
-    return [...people.values()];
+    return (row) => row.principal.id === view().user.id && row.party === party();
 }
 
-/** Check whether two lists of people show the same people, statuses and places. */
-function isSamePeople(one: readonly PersonPresence[], other: readonly PersonPresence[]): boolean {
-    // compare each person's identity, status and shared values in order
-    const key = (people: readonly PersonPresence[]) =>
-        JSON.stringify(people.map((each) => [each.principal.id, each.status, each.place]));
+/** Read a stored presence's place. */
+function presenceOf({ id, principal, status, place }: PresenceRow): Presence {
+    return { id, principal, status, place: Place.of(place) };
+}
 
-    return key(one) === key(other);
+/** Check whether two lists show the same presences, statuses and places in the same order. */
+function isSame(one: readonly Presence[], other: readonly Presence[]): boolean {
+    return JSON.stringify(one) === JSON.stringify(other);
 }
 
 /** Show the person on an object while the current scope lives, moving at most every interval. */
-export function followPresence(object: ObjectReference, state: Accessor<Presence>): void {
+export function followPresence(object: ObjectReference, state: Accessor<PresenceState>): void {
     // write the presence in the object's scope
-    const client = useClient({ presence }, { scope: () => object.scope });
+    const options = { scope: () => object.scope };
+    const client = useClient({ presence }, options);
+    const opened = useReplica(presence, options);
     const { clock } = useEnvironment();
-    let latest: Presence | undefined;
+    let latest: PresenceState | undefined;
     let sent = "";
     let handle: number | undefined;
     let shown: PromiseLike<{ readonly id: string }> | undefined;
@@ -142,7 +139,13 @@ export function followPresence(object: ObjectReference, state: Accessor<Presence
         if (next !== undefined && key !== sent) {
             sent = key;
             const { packageId, type, id } = object;
-            shown = client.presence.set({ parent: { packageId, type, id }, ...next });
+            const parent = { packageId, type, id };
+            shown = untrack(opened).replica.then(({ $party: party }) =>
+                client.presence.set({ parent, party, ...next }),
+            );
+
+            // leave a scope that cannot open to the route's queries, which show why
+            shown.then(undefined, () => undefined);
             handle = clock.setTimeout(send, MOVE_INTERVAL);
         }
     };
@@ -210,7 +213,7 @@ export function followRoute(
 
     // share the places at the person's focus and pointer
     const state = createMemo(
-        (): Presence => {
+        (): PresenceState => {
             // read where the person last was, and what they do there
             const last = actions.last();
             const isInside = last !== null && route()?.contains(last) === true;
