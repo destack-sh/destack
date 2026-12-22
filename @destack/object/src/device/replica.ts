@@ -2202,11 +2202,7 @@ export class DeviceReplica<
                     }
                 });
                 let latest: QuerySnapshot<SearchResult> | undefined;
-                let isRemoteDone = false;
-                const remote = remoteReady.finally(() => {
-                    isRemoteDone = true;
-                });
-                remote.catch(() => undefined);
+                let isRemoteMerged = false;
 
                 // start the first local read and keep an aborted read handled on exit
                 let pendingLocal = iterator.next();
@@ -2217,9 +2213,9 @@ export class DeviceReplica<
                         const event = await Promise.race([
                             pendingLocal.then((result) => ({ kind: "local" as const, result })),
                             aborted.then(() => ({ kind: "abort" as const })),
-                            ...(isRemoteDone
+                            ...(isRemoteMerged
                                 ? []
-                                : [remote.then(() => ({ kind: "remote" as const }))]),
+                                : [remoteReady.then(() => ({ kind: "remote" as const }))]),
                         ]);
 
                         // exit on abort
@@ -2228,6 +2224,7 @@ export class DeviceReplica<
                         }
                         // re-emit the latest local snapshot merged with the server hits
                         else if (event.kind === "remote") {
+                            isRemoteMerged = true;
                             if (latest !== undefined && remoteResult !== undefined) {
                                 yield {
                                     ...latest,
@@ -2246,7 +2243,7 @@ export class DeviceReplica<
                             yield {
                                 ...latest,
                                 value: mergeSearchResults(latest.value, remoteResult, options),
-                                isComplete: latest.isComplete && isRemoteDone,
+                                isComplete: latest.isComplete && isRemoteMerged,
                             };
                         }
                     }
