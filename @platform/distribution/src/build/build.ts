@@ -352,35 +352,45 @@ export class PlatformBuild implements AsyncDisposable {
                     return false;
                 }
 
-                // publish each handle's images into its account's forge, after the handles they require
+                // push each handle's unreleased images concurrently, then publish in dependency order
+                const runs = PlatformBuild.#runs(this.releases);
+                const pushed = await Promise.all(
+                    runs.map(async ({ handle, names }) => {
+                        // find the handle's images its forge has yet to release
+                        const located = await forge(handle);
+                        const { registry, home, url, fetch } = located;
+                        const items = await registry.release.findMany({
+                            scope: home,
+                            where: {
+                                image: { in: names.map((name) => found(this.images, name)) },
+                            },
+                            limit: names.length,
+                        });
+                        const released = new Set(items.map((item) => item.image));
+                        const unreleased = names.filter(
+                            (name) => !released.has(found(this.images, name)),
+                        );
+
+                        // push those images once below the handle
+                        const images = unreleased.map((name) => found(this.images, name));
+                        const builds = `${url}${registryPackage.mounts.builds.path}/${handle}/`;
+                        await new RemoteBuildStore(builds, fetch).push(this.store, images);
+                        PlatformBuild.#log(environment, "platform.images.pushed", handle, {
+                            "platform.image.count": images.length,
+                        });
+
+                        return { handle, located, unreleased, images };
+                    }),
+                );
+
+                // publish each handle's packages in one call, after the handles they require
                 let isPublished = false;
-                for (const { handle, names } of PlatformBuild.#runs(this.releases)) {
-                    // find the handle's images its forge has yet to release
-                    const { registry, home, owner, url, fetch } = await forge(handle);
-                    const items = await registry.release.findMany({
-                        scope: home,
-                        where: { image: { in: names.map((name) => found(this.images, name)) } },
-                        limit: names.length,
-                    });
-                    const released = new Set(items.map((item) => item.image));
-                    const unreleased = names.filter(
-                        (name) => !released.has(found(this.images, name)),
-                    );
-                    isPublished ||= unreleased.length > 0;
-
-                    // push those images once below the handle
-                    const images = unreleased.map((name) => found(this.images, name));
-                    const builds = `${url}${registryPackage.mounts.builds.path}/${handle}/`;
-                    await new RemoteBuildStore(builds, fetch).push(this.store, images);
-                    PlatformBuild.#log(environment, "platform.images.pushed", handle, {
-                        "platform.image.count": images.length,
-                    });
-
-                    // publish them in one call, which publishes each after what it requires
+                for (const { handle, located, unreleased, images } of pushed) {
                     if (unreleased.length > 0) {
-                        await registry.package.publish({
-                            spaceId: home,
-                            account: owner,
+                        isPublished = true;
+                        await located.registry.package.publish({
+                            spaceId: located.home,
+                            account: located.owner,
                             images,
                             ...options,
                         });
