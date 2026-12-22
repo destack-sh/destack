@@ -166,11 +166,7 @@ export class TabsState {
             onTab(
                 action,
                 (state, value) => state.closable(place, value).length >= least,
-                (state, value) => {
-                    for (const each of state.closable(place, value)) {
-                        state.close(each);
-                    }
-                },
+                (state, value) => state.close(...state.closable(place, value)),
             );
 
         return [
@@ -313,10 +309,13 @@ export class TabsState {
         });
     }
 
-    /** Ask the owner to close a tab, unless it has no close button. */
-    close(value: string): void {
-        if (untrack(() => this.isClosable(value))) {
-            this.#transition(() => this.properties.onClose?.(value));
+    /** Ask the owner to close tabs in one transition, those without a close button aside. */
+    close(...values: readonly string[]): void {
+        const closing = untrack(() => values.filter((value) => this.isClosable(value)));
+        if (closing.length > 0) {
+            this.#transition(() =>
+                Promise.all(closing.map((value) => this.properties.onClose?.(value))),
+            );
         }
     }
 

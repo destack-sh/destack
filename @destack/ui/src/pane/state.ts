@@ -127,10 +127,8 @@ export interface PaneInset {
     readonly bottom: number;
 }
 
-/** A layout asked of the owner, and the owner's layout it was made of. */
+/** A layout asked of the owner. */
 interface PaneRequest {
-    /** The owner's layout the request was made of. */
-    readonly given: PaneLayout;
     /** The layout after the change. */
     readonly next: PaneLayout;
 }
@@ -323,14 +321,13 @@ export class PaneGroupState {
 
     /** Change the layout, shown at once while the owner saves the change. */
     change(change: PaneChange): void {
-        // apply it to the last request on the owner's layout, else to the owner's layout
-        const given = untrack(() => this.options.layout);
-        const before = this.#latest?.given === given ? this.#latest.next : given;
+        // apply it to the last request until its write settles, else to the owner's layout
+        const before = this.#latest?.next ?? untrack(() => this.options.layout);
         const next = PaneLayout.apply(before, change);
 
         // ask the owner, showing the layout until its write settles
         if (next !== before) {
-            const request = { given, next };
+            const request = { next };
             this.#latest = request;
             const settled = Promise.resolve(this.options.onLayoutChange?.(change));
             flush();
