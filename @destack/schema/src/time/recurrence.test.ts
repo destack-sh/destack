@@ -82,6 +82,58 @@ test("repeat on month ends", () => {
     });
 });
 
+test("repeat at positions of a period", () => {
+    const workdays = [1, 2, 3, 4, 5].map((day) => ({ day }));
+
+    expect({
+        // RFC 5545's third Tuesday, Wednesday or Thursday of the month
+        thirds: datesOf(
+            {
+                frequency: "monthly",
+                count: 3,
+                byDay: [{ day: 2 }, { day: 3 }, { day: 4 }],
+                bySetPosition: [3],
+            },
+            "1997-09-04",
+        ),
+        // RFC 5545's second-to-last weekday of the month
+        secondToLast: datesOf(
+            { frequency: "monthly", count: 7, byDay: workdays, bySetPosition: [-2] },
+            "1997-09-29",
+        ),
+        lastWorkdays: datesOf(
+            { frequency: "monthly", count: 4, byDay: workdays, bySetPosition: [-1] },
+            "2027-01-29",
+        ),
+        lastOfYear: datesOf(
+            { frequency: "yearly", count: 2, byDay: workdays, bySetPosition: [1, -1] },
+            "2027-01-01",
+        ),
+        // a count reads every earlier period, and a range alone skips them
+        range: Recurrence.dates(
+            [{ frequency: "monthly", byDay: workdays, bySetPosition: [-1] }],
+            "2027-01-29",
+            "2030-05-01",
+            "2030-06-30",
+            ISO,
+        ),
+    }).toEqual({
+        thirds: ["1997-09-04", "1997-10-07", "1997-11-06"],
+        secondToLast: [
+            "1997-09-29",
+            "1997-10-30",
+            "1997-11-27",
+            "1997-12-30",
+            "1998-01-29",
+            "1998-02-26",
+            "1998-03-30",
+        ],
+        lastWorkdays: ["2027-01-29", "2027-02-26", "2027-03-31", "2027-04-30"],
+        lastOfYear: ["2027-01-01", "2027-12-31"],
+        range: ["2030-05-31", "2030-06-28"],
+    });
+});
+
 test("list a range's dates", () => {
     // a weekly standup since 2020, and ten fortnightly reviews from the same day
     const range = ["2026-11-16", "2026-11-29"] as const;

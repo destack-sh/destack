@@ -11,6 +11,9 @@ const MONTH_DAYS = 31;
 /** The most weeks of one weekday a year has, which an nth weekday of a year counts within. */
 const YEAR_WEEKS = 53;
 
+/** The longest year, whose dates a position counts within. */
+const YEAR_DAYS = 366;
+
 /** How often a rule repeats, after JSCalendar's frequencies of whole days and longer. */
 export const RecurrenceFrequency = schema.enum(["daily", "weekly", "monthly", "yearly"]);
 
@@ -41,6 +44,8 @@ export const RecurrenceRule = schema
         byMonthDay: schema.array(nonZero(MONTH_DAYS)).min(1).exactOptional(),
         /** The months it repeats in, January 1. */
         byMonth: schema.array(schema.number().int().min(1).max(YEAR_MONTHS)).min(1).exactOptional(),
+        /** Which of a period's dates it repeats on: 1 the first, -1 the last, all by default. */
+        bySetPosition: schema.array(nonZero(YEAR_DAYS)).min(1).exactOptional(),
         /** How many times it happens, the first date included. */
         count: schema.number().int().positive().exactOptional(),
         /** The last date it may happen on. */
@@ -211,7 +216,7 @@ function datesOf(
         }
 
         // take the period's dates after the first, which counts as the first repeat, up to the count
-        for (const date of candidates(rule, first, start, week)) {
+        for (const date of positioned(rule, candidates(rule, first, start, week))) {
             const isCounted = PlainDate.compare(date, first) > 0;
             counted += isCounted ? 1 : 0;
             if (PlainDate.compare(date, last) > 0 || (rule.count ?? Infinity) < counted) {
@@ -263,7 +268,19 @@ function periodStart(
     return PlainDate.of(PlainDate.year(first) + periods, 1, 1);
 }
 
-/** List a period's dates a rule takes, in order. */
+/** Take the dates at a rule's positions in a period, every date without any. */
+function positioned(rule: RecurrenceRule, dates: readonly PlainDate[]): readonly PlainDate[] {
+    const positions = rule.bySetPosition;
+
+    return positions === undefined
+        ? dates
+        : dates.filter(
+              (_, index) =>
+                  positions.includes(index + 1) || positions.includes(index - dates.length),
+          );
+}
+
+/** List a period's dates a rule's days and months take, in order. */
 function candidates(
     rule: RecurrenceRule,
     first: PlainDate,
