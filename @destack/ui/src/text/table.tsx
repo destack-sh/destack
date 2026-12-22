@@ -28,6 +28,10 @@ const styles = style.create({
         verticalAlign: "top",
         whiteSpace: "normal",
     },
+    // a cell being edited, whose line breaks are characters
+    editedCell: {
+        whiteSpace: "pre-wrap",
+    },
     // a bar at a column's end edge that resizes it
     resize: {
         position: "absolute",
@@ -234,6 +238,7 @@ export function TextTableBlock(properties: TextBlockProperties): JSX.Element {
                                         const look = () => [
                                             text.sm,
                                             styles.cell,
+                                            editing.isEditing && styles.editedCell,
                                             isHeader() && styles.head,
                                             styles.align(column().align),
                                             tintOf(column().background),

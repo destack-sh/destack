@@ -271,22 +271,26 @@ function Stretches(properties: {
     );
 }
 
-/** Render text with its line breaks. */
+/** Render text with its line breaks, as written while editing, so each stays a character. */
 function Breaks(properties: {
     /** The text. */
     readonly text: string;
 }): JSX.Element {
+    const { editing } = useContext(TextContext);
+
     return (
-        <For each={properties.text.split("\n")}>
-            {(line, index) => (
-                <>
-                    <Show when={index() > 0}>
-                        <br />
-                    </Show>
-                    {line}
-                </>
-            )}
-        </For>
+        <Show when={!editing.isEditing} fallback={properties.text}>
+            <For each={properties.text.split("\n")}>
+                {(line, index) => (
+                    <>
+                        <Show when={index() > 0}>
+                            <br />
+                        </Show>
+                        {line}
+                    </>
+                )}
+            </For>
+        </Show>
     );
 }
 

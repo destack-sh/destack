@@ -232,6 +232,51 @@ export const textEditorWriteInColumns = defineScenario({
     ],
 });
 
+/** Break a quote's line with Shift and Enter, then leave the quote with Enter. */
+export const textEditorBreakLine = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "breakLine",
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        ..."> A".split("").map((key) => ({ press: key })),
+        { press: "Shift+Enter" },
+        { press: "B" },
+        { press: "Enter" },
+        {
+            press: "C",
+            then: [
+                { texts: { css: "[data-type=quote]" }, is: ["A B"] },
+                { texts: { css: "[data-type=paragraph]" }, is: ["C"] },
+            ],
+        },
+    ],
+});
+
+/** Break a cell's line with Enter and write on both sides of the break. */
+export const textEditorBreakCell = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "breakCell",
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        ..."/table".split("").map((key) => ({ press: key })),
+        { press: "Enter" },
+        { press: "A" },
+        { press: "Enter" },
+        { press: "B" },
+        { press: "ArrowUp" },
+        {
+            press: "C",
+            then: [{ texts: { css: "th" }, is: ["AC B", "", ""] }],
+        },
+    ],
+});
+
 /** Select two lines as blocks, then make both bold from the toolbar. */
 export const textEditorFormatBlocks = defineScenario({
     of: TextEditor,

@@ -382,19 +382,28 @@ export function TextLine(properties: {
     );
 }
 
-/** Render a line's text: its spans, or a break for an empty one while editing. */
+/** Render a line's text: its spans, and while editing a break for an empty row at its end. */
 function LineText(properties: {
     /** The block. */
     readonly block: TextBlock;
 }): JSX.Element {
+    // the browser draws an empty last row only with a break after it
     const { editing } = useContext(TextContext);
+    const isRowOpen = () => {
+        const last = properties.block.spans.at(-1);
+
+        return last === undefined || ("text" in last && last.text.endsWith("\n"));
+    };
 
     return (
-        <Show when={properties.block.spans.length > 0} fallback={editing.isEditing && <br />}>
+        <>
             <For each={properties.block.spans} keyed={false}>
                 {(span) => <For each={[shapeOf(span())]}>{() => <TextInline span={span()} />}</For>}
             </For>
-        </Show>
+            <Show when={editing.isEditing && isRowOpen()}>
+                <br />
+            </Show>
+        </>
     );
 }
 
