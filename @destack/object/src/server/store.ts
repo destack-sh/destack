@@ -615,6 +615,13 @@ export class ObjectStore {
     #describeCache:
         | { readonly catalog: Catalog; readonly byProtocol: Map<string, Promise<StoreDescription>> }
         | undefined;
+    /** The job sets of the builds' declarations as last read, with the served packages of each. */
+    #kindSets: readonly {
+        /** The packages of the build and of the kinds it declares. */
+        readonly entries: readonly Catalog["served"][number][];
+        /** The jobs. */
+        readonly set: ControllerSet;
+    }[] = [];
     /** Cached declarations of each content-addressed build, read once per digest. */
     readonly #buildDeclarations = new Map<Digest, Promise<readonly graph.Declaration[]>>();
     /** Cached distinct object types each build declares actions on, computed once per digest. */
@@ -4524,7 +4531,8 @@ export class ObjectStore {
         this.#reloading = new AbortController();
 
         // create the loop over the jobs, dropping the positions of sets it does not run
-        const sets = await this.#controlSets(digest, options.sets);
+        await this.#readKindSets(digest);
+        const sets = [...this.#controlSets(digest, options.sets), ...this.#servedKindSets()];
         const loop = new ControlLoop(
             this.database,
             sets,
@@ -4557,9 +4565,19 @@ export class ObjectStore {
                 break;
             }
 
-            // run the new jobs, then drop the positions of the sets it no longer runs
+            // run the new jobs at once, as the old ones work for what the store served before
             this.#reloading = new AbortController();
-            const updated = await this.#controlSets(digest, options.sets);
+            const own = this.#controlSets(digest, options.sets);
+            loop.update([...own, ...this.#servedKindSets()]);
+
+            // read the jobs its builds declare, unless the loop ends meanwhile
+            await this.#readKindSets(digest);
+            if (ending.aborted) {
+                break;
+            }
+
+            // add them to the same sets, which may still start, then drop the positions it no longer runs
+            const updated = [...own, ...this.#servedKindSets()];
             loop.update(updated);
             await this.#dropPositions(updated);
             await this.#dropFollowers();
@@ -4578,16 +4596,13 @@ export class ObjectStore {
     }
 
     /** Read the store's job sets and the process's. */
-    async #controlSets(
+    #controlSets(
         digest: string,
         process: (() => readonly ControllerSet[]) | undefined,
-    ): Promise<ControllerSet[]> {
-        // read the declared jobs first, as the store may serve others meanwhile
-        const declared = await this.#declaredControl();
-
+    ): ControllerSet[] {
         // complete the store's positions by the digest, and wait for replicas in the process's sets
         return [
-            ...[...this.control(), ...declared].map((set) =>
+            ...this.control().map((set) =>
                 set.position === undefined
                     ? set
                     : { ...set, position: `${set.position}:${digest}` },
@@ -4596,8 +4611,17 @@ export class ObjectStore {
         ];
     }
 
-    /** Build the jobs of each served build's declarations, leaving out a build that fails. */
-    async #declaredControl(): Promise<ControllerSet[]> {
+    /** List the jobs the builds declare as last read, for the packages still served. */
+    #servedKindSets(): ControllerSet[] {
+        const served = new Set(this.#catalog.served);
+
+        return this.#kindSets
+            .filter(({ entries }) => entries.every((entry) => served.has(entry)))
+            .map(({ set }) => set);
+    }
+
+    /** Read the jobs of each served build's declarations, leaving out a build that fails. */
+    async #readKindSets(digest: string): Promise<void> {
         // list the kinds the served packages define
         const { served } = this.#catalog;
         const kinds = served.flatMap((entry) =>
@@ -4607,7 +4631,7 @@ export class ObjectStore {
         // build each build's jobs as one set
         const built = served
             .filter(({ source }) => !("kind" in source) || source.kind !== "local")
-            .map(async (entry): Promise<ControllerSet[]> => {
+            .map(async (entry) => {
                 const build = ObjectStore.#build(entry.source);
                 try {
                     // build the jobs of its declarations of each kind
@@ -4624,24 +4648,37 @@ export class ObjectStore {
                         return [];
                     }
 
+                    // keep the running ones of the same packages
+                    const entries = [...new Set([entry, ...declared.map((each) => each.owner)])];
+                    const known = this.#kindSets.find(
+                        (each) =>
+                            each.entries.length === entries.length &&
+                            each.entries.every((other, index) => other === entries[index]),
+                    );
+                    if (known !== undefined) {
+                        return [known];
+                    }
+
                     // run them once synced and the installations of both packages activated
-                    const servers = new Set([entry, ...declared.map((each) => each.owner)]);
-                    const { digest } = build.manifest.lists.declarations;
+                    const version = build.manifest.lists.declarations.digest;
 
                     return [
                         {
-                            controllers: declared.flatMap((each) => each.controllers),
-                            projections: declared.flatMap((each) => each.projections),
-                            cursors: [],
-                            activation: async (signal) => {
-                                if (this.subscriber !== undefined) {
-                                    await this.#waitReady(signal);
-                                }
-                                for (const { server } of servers) {
-                                    await server?.activation?.(signal);
-                                }
+                            entries,
+                            set: {
+                                controllers: declared.flatMap((each) => each.controllers),
+                                projections: declared.flatMap((each) => each.projections),
+                                cursors: [],
+                                activation: async (signal: AbortSignal) => {
+                                    if (this.subscriber !== undefined) {
+                                        await this.#waitReady(signal);
+                                    }
+                                    for (const { server } of entries) {
+                                        await server?.activation?.(signal);
+                                    }
+                                },
+                                position: `${POSITION_PREFIX}${entry.package.id}/declared@${version}:${digest}`,
                             },
-                            position: `${POSITION_PREFIX}${entry.package.id}/declared@${digest}`,
                         },
                     ];
                 } catch (error) {
@@ -4655,7 +4692,8 @@ export class ObjectStore {
                 }
             });
 
-        return (await Promise.all(built)).flat();
+        // take them once every build is read
+        this.#kindSets = (await Promise.all(built)).flat();
     }
 
     /** Drop the saved positions of sets the loop no longer runs. */

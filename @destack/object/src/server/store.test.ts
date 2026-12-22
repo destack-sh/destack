@@ -62,7 +62,7 @@ import type { ServerContext } from "@destack/object/workload";
 import { TestRemote } from "../test/publisher.ts";
 import { type ObjectConnection } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
-import { testLocal } from "../test/server.ts";
+import { testBuiltin, testLocal } from "../test/server.ts";
 
 test("refuse a package served twice", async () => {
     // serve the notes package's notebooks and notes through two servers
@@ -2217,4 +2217,55 @@ test("run the jobs of each served build's declarations", async () => {
         ["word 'broken' is invalid"],
         ["changed"],
     ]);
+});
+
+test("run new jobs before the declarations of a build are read", async () => {
+    // read declarations only once a job heard the note, after the first serve
+    const hearing = Promise.withResolvers<string>();
+    let isHeld = false;
+    const kind = {
+        read: async () => {
+            await (isHeld ? hearing.promise : undefined);
+
+            return [];
+        },
+    };
+    const notes = await testBuiltin(
+        implementPackage(notesPackage, {
+            kinds: [{ kind, control: () => ({ controllers: [], projections: [] }) }],
+        }),
+    );
+    const simulation = testSimulation();
+    await using fixture = await TestObjectStore.open({
+        packages: [notes],
+        tables: page.tables,
+        simulation,
+        scope: space.reference(Scope.universe.id, spaceId),
+    });
+    const alice = ObjectCollection.http(
+        notesPackage,
+        fixture.as(users.alice).endpoint(notesPackage),
+        fixture.environment,
+    );
+    const packing = await alice.note.create({ spaceId, title: "Packing" });
+    await simulation.idle();
+
+    // serve pages too, with a job over the notes
+    const listening = page.implement({
+        controllers: [
+            {
+                name: "listen",
+                by: ["id"],
+                for: { table: note.table, column: "id" },
+                reconcile: async ({ key }) => {
+                    hearing.resolve(key);
+                },
+            },
+        ],
+    });
+    isHeld = true;
+    const added = await testBuiltin(implementPackage(pagesPackage, { objects: [listening] }));
+    fixture.apply([notes, added]);
+    await simulation.idle();
+    expect(await hearing.promise).toBe(packing.id);
 });
