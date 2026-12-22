@@ -146,12 +146,6 @@
             "locations": ["src/object/summary.ts"],
             "translation": "Envoyer"
         },
-        "275socf7shmnx": {
-            "source": "Quiet until",
-            "context": "title",
-            "locations": ["src/setting/setting.ts"],
-            "translation": "Calme jusqu’à"
-        },
         "2e88evwhkxawg": {
             "source": "Threads",
             "context": "title",

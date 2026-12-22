@@ -3,7 +3,12 @@ import { Account } from "@destack/account/object";
 import { Subject } from "@destack/sync";
 import { Destination } from "@destack/message/object";
 import { setting } from "@destack/setting/object";
-import type { MethodCallOf, ObjectReconciliation, ResultOf } from "@destack/object";
+import {
+    availability,
+    type MethodCallOf,
+    type ObjectReconciliation,
+    type ResultOf,
+} from "@destack/object";
 import { type Identifier, nth, present, schema } from "@destack/schema";
 import { Recipient, Routing, Settings } from "../message/index.ts";
 import { InboxEntry } from "../notification/inbox.ts";
@@ -25,6 +30,19 @@ export function implementNotification(server: NotificationServer): typeof notifi
                 for: { table: notice.table, column: "id" },
                 reconcile: (reconciliation) =>
                     plan(schema.identifier("notice").parse(reconciliation.key), reconciliation),
+            },
+            {
+                name: "resume",
+                // decide a home's waiting deliveries again once its person changes their status
+                by: ["scope"],
+                reads: [
+                    {
+                        table: availability.table,
+                        fields: ["kind", "until"],
+                        on: { scope: "scope" },
+                    },
+                ],
+                reconcile: (reconciliation) => resume(reconciliation),
             },
             // deliver a home's due notifications in one mutation, one home at a time
             { when: { deliveryAt: { lte: now } }, by: ["scope"], call: "deliver" },
@@ -78,6 +96,34 @@ async function plan(
             }),
         ]);
     }
+}
+
+/** Decide a home's waiting deliveries again that were decided before its person's status. */
+async function resume(reconciliation: ObjectReconciliation<typeof notification>): Promise<void> {
+    // read the status of the home's person
+    const view = reconciliation.database.snapshot();
+    const { store, now: at, rows } = reconciliation;
+    const person = await Account.homeOwner(view, present(store.space, "the served space"));
+    const chosen =
+        person === undefined
+            ? undefined
+            : await view
+                  .read(availability.table)
+                  .findFirst({ where: { owner: { id: person.id } } });
+    if (chosen === undefined) {
+        return;
+    }
+
+    // leave those decided since, which wait for another reason such as a snooze
+    const waiting = rows.filter(
+        ({ deliveryAt, updatedAt }) =>
+            deliveryAt !== null && deliveryAt > at && updatedAt < chosen.updatedAt,
+    );
+    await reconciliation.mutate(
+        waiting.map((row) =>
+            notification.call("update", { ...notification.target(row), deliveryAt: at }),
+        ),
+    );
 }
 
 /** Deliver the last occurrence to each destination due now, deferring the others. */

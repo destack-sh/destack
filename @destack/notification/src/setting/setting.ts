@@ -1,5 +1,5 @@
 import { DeclarationReference } from "@destack/package/declare";
-import { type Duration, Instant, PlainTime, schema, Hours } from "@destack/schema";
+import { type Duration, PlainTime, schema, Hours } from "@destack/schema";
 import {
     defineSetting,
     defineSettingGroup,
@@ -100,17 +100,6 @@ export const quietHours = defineSetting({
     schema: schema.array(Hours).max(HOURS_COUNT),
     default: [],
     scope: "user",
-});
-
-/** When manual quiet hours end, or null while off. */
-export const quietUntil = defineSetting({
-    name: "quiet.until",
-    group: notificationsGroup,
-    title: t.context("title")`Quiet until`,
-    schema: Instant.nullable(),
-    default: null,
-    scope: "user",
-    isHidden: true,
 });
 
 /** Whether notifications alert during quiet hours. */

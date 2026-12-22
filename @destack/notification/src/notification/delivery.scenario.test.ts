@@ -5,8 +5,9 @@ import { notification, subscription, notice } from "../object/index.ts";
 import { document, documentParent, remark, review, edit } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
 import { message } from "@destack/message/object";
-import { delivery, quietUntil } from "../setting/index.ts";
+import { delivery } from "../setting/index.ts";
 import { receipt, relationship } from "@destack/object";
+import objectPackage from "@destack/object/package";
 import { auditedCalls } from "@destack/object/test";
 
 /** A pause past the documents' ten-minute revision session, so the next edit starts a revision. */
@@ -90,10 +91,13 @@ test("push review requests", async () => {
     );
     await fixture.wait(1);
 
-    // give bob a phone and quiet hours
+    // give bob a phone, and let him be busy for two hours
     await fixture.browser("bob", "/bob");
     const end = fixture.clock.now() + 120 * 60_000;
-    await fixture.set("bob", quietUntil, end);
+    const { space: home, caller } = await fixture.home("bob");
+    await caller
+        .client(objectPackage)
+        .availability.set({ scope: home.id, kind: "busy", until: end });
     await fixture.call(
         "bob",
         subscription.call("create", { ...fixture.scope, ...documentParent(plan.id) }),

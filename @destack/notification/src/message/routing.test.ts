@@ -8,7 +8,6 @@ import {
     EMAIL_DELAYS,
     quietAllowed,
     quietHours,
-    quietUntil,
     summaryChannels,
     summaryTimes,
     timeSensitive,
@@ -61,13 +60,13 @@ test("route by the first rule", () => {
         isTimeSensitiveAllowed: timeSensitive.definition.default,
         off: new Set<string>(),
         quietHours: quietHours.definition.default,
-        quietUntil: quietUntil.definition.default,
+        availability: undefined,
         isQuietAllowed: quietAllowed.definition.default,
         summaryTimes: summaryTimes.definition.default,
         summaryChannels: summaryChannels.definition.default,
         emailDelay: EMAIL_DELAYS.quarter,
     } satisfies Partial<Settings>;
-    const quiet = { quietUntil: SATURDAY + HOUR };
+    const quiet = { availability: { kind: "busy" as const, until: SATURDAY + HOUR } };
     const desktop: Destination = { channel: "desktop", client: LAPTOP };
     const email: Destination = { channel: "email", address: "dana@example.com" };
     const summarized: Changes["settings"] = {

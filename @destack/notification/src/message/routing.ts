@@ -1,5 +1,5 @@
 import type { Destination } from "@destack/message/object";
-import type { MethodCall } from "@destack/object";
+import { availability, type Availability, type MethodCall } from "@destack/object";
 import { Duration, Instant, type PlainTime, schema, TimeZone, Hours } from "@destack/schema";
 import { setting, type SettingValue } from "@destack/setting/object";
 import type { Subject } from "@destack/sync";
@@ -14,12 +14,14 @@ import {
     off,
     quietAllowed,
     quietHours,
-    quietUntil,
     summaryChannels,
     summaryTimes,
     timeSensitive,
 } from "../setting/setting.ts";
 import type { Recipient } from "./recipient.ts";
+
+/** How long a status without an end holds a delivery, which a change of the status resumes. */
+const STATUS_RECHECK_MILLISECONDS = 24 * 60 * 60 * 1000;
 
 /** The reasons a destination skips a notification's occurrence. */
 export const SKIP_REASONS = ["read", "unaddressed", "preference"] as const;
@@ -72,7 +74,7 @@ type SettingsFields = Pick<
     | "isTimeSensitiveAllowed"
     | "off"
     | "quietHours"
-    | "quietUntil"
+    | "availability"
     | "isQuietAllowed"
     | "summaryTimes"
     | "summaryChannels"
@@ -92,8 +94,8 @@ export class Settings {
 
     /** When the person's notifications wait in the inbox. */
     readonly quietHours: readonly Hours[];
-    /** When manual quiet hours end, or null while off. */
-    readonly quietUntil: Instant | null;
+    /** The status the person set, undefined without one. */
+    readonly availability: Pick<Availability, "kind" | "until"> | undefined;
     /** Whether the package's notifications alert during quiet hours. */
     readonly isQuietAllowed: boolean;
 
@@ -115,7 +117,7 @@ export class Settings {
 
         // take the quiet hours and the summary
         this.quietHours = fields.quietHours;
-        this.quietUntil = fields.quietUntil;
+        this.availability = fields.availability;
         this.isQuietAllowed = fields.isQuietAllowed;
         this.summaryTimes = fields.summaryTimes;
         this.summaryChannels = fields.summaryChannels;
@@ -139,8 +141,11 @@ export class Settings {
         occurrences: readonly Notice[],
     ): Promise<readonly Settings[]> {
         const placed = await context.read(setting).findMany({ where: Settings.where(person) });
+        const chosen = await context
+            .read(availability)
+            .findFirst({ where: { owner: { id: person.id } } });
 
-        return occurrences.map((occurrence) => Settings.of(placed, person, occurrence));
+        return occurrences.map((occurrence) => Settings.of(placed, person, occurrence, chosen));
     }
 
     /** Select a person's values of the routing settings. */
@@ -151,7 +156,6 @@ export class Settings {
             timeSensitive,
             off,
             quietHours,
-            quietUntil,
             quietAllowed,
             summaryTimes,
             summaryChannels,
@@ -166,6 +170,7 @@ export class Settings {
         placed: readonly SettingValue[],
         person: Subject,
         occurrence: Pick<Notice, "packageId">,
+        chosen?: Pick<Availability, "kind" | "until">,
     ): Settings {
         const selection = { scope: person.id, package: occurrence.packageId };
         const emailed = email.resolve(selection, placed, []).value;
@@ -180,7 +185,7 @@ export class Settings {
                     .value.map((each) => DeclarationReference.key(each)),
             ),
             quietHours: quietHours.resolve(selection, placed, []).value,
-            quietUntil: quietUntil.resolve(selection, placed, []).value,
+            availability: chosen,
             isQuietAllowed: quietAllowed.resolve(selection, placed, []).value,
             summaryTimes: summaryTimes.resolve(selection, placed, []).value,
             summaryChannels: summaryChannels.resolve(selection, placed, []).value,
@@ -313,10 +318,14 @@ export class Routing {
 
     /** Read when the person's quiet hours end, absent outside them. */
     #quietEnd(): number | undefined {
-        // take the later of the manual and scheduled ends
+        // hold while the person is busy, looking again in a day without an end
         const { settings } = this;
-        const until = settings.quietUntil;
-        const manual = until !== null && until > this.now ? until : undefined;
+        const chosen = settings.availability;
+        const until = chosen?.until ?? this.now + STATUS_RECHECK_MILLISECONDS;
+        const isQuiet = chosen?.kind === "busy" && until > this.now;
+        const manual = isQuiet ? until : undefined;
+
+        // take the later of the status's end and the scheduled one
         const scheduled = Hours.end(this.recipient.timeZone, settings.quietHours, this.now);
         const ends = [manual, scheduled].filter((end) => end !== undefined);
 
