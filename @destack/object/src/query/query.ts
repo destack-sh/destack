@@ -382,6 +382,20 @@ export class RelationGraph {
             .at(0);
     }
 
+    /** List some types with those their rollups read, transitively. */
+    withRollups(types: readonly ObjectType[]): ObjectType[] {
+        const found = new Set(types);
+        for (const type of found) {
+            for (const { via } of Object.values(type.rollups).flatMap((each) =>
+                Expression.rollups(each),
+            )) {
+                found.add(this.related(type, via).object);
+            }
+        }
+
+        return [...found];
+    }
+
     /** List the declarations installed types resolve against: served types, scopes and policies. */
     static known(
         types: readonly ObjectType[],

@@ -1129,6 +1129,39 @@ test("declare a type with its package's types", async () => {
     ]);
 });
 
+test("declare the types a rollup reads", async () => {
+    // open a device
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const database = await deviceDatabase({ draft }, environment);
+    const served: BrowserDevice[] = [];
+    const stop = await deviceWorker({
+        database,
+        objects: { draft },
+        caller: principal.user.reference("universe", alice),
+        device: principal.device.reference("universe", Identifier.create("device", world)),
+        scope: alice,
+        remote: (scope: string) => connection(alice).at(scope),
+        served: (opened) => served.push(opened),
+        environment,
+    })(() => undefined, new AbortController().signal);
+    onTestFinished(stop);
+    const { client } = nth(served, 0);
+
+    // declare notebooks in two spaces
+    await (await client.$at(spaceId)).$declare([notebook.typeReference]);
+    const other = await client.$at(Identifier.create("space", world));
+    await other.$declare([notebook.typeReference]);
+    expect(other.$objects.value.map((each) => each.name).toSorted()).toEqual([
+        "draft",
+        "note",
+        "notebook",
+    ]);
+});
+
 test("ready space tabs after chains", async () => {
     // open a device whose machine answers only once the tab asked for the space's access rows
     const simulation = testSimulation();

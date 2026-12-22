@@ -769,14 +769,19 @@ export class DeviceReplica<
     }
 
     /** Serve declared types, replacing the client's types of the same reference. */
-    async #apply(declared: readonly ObjectType[]): Promise<void> {
+    async #apply(types: readonly ObjectType[]): Promise<void> {
+        // add the types their rollups read
+        const base = this.#base ?? this;
+        const known = this.$objects.value;
+        const declared = new RelationGraph([...base.#pool.objects.values()])
+            .withRollups(types)
+            .filter((type) => types.includes(type) || !known.some((each) => each.same(type)));
+
         // serve them in the store, which every scope's client shares
-        await (this.#base ?? this).#serve(declared);
+        await base.#serve(declared);
 
         // relate, replicate and feed the declared types beside the client's own
-        const kept = this.$objects.value.filter(
-            (type) => !declared.some((each) => each.same(type)),
-        );
+        const kept = known.filter((type) => !declared.some((each) => each.same(type)));
         this.#relations = DeviceReplica.#related([...kept, ...declared]);
         this.$replica = this.#replicate();
         this.#ephemeral = this.#replicateSeparately(EPHEMERAL_PUBLICATION);
