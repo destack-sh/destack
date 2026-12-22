@@ -26,7 +26,7 @@ const DESCRIPTIONS = new WeakMap<z.ZodType, JsonSchema>();
 const DEFINITION = "#/$defs/";
 
 /** The prefix of a reference to a registered schema by its id, such as `destack:object.icon`. */
-const REGISTERED = "destack:";
+export const REGISTERED = "destack:";
 
 /** The shortest part `toJsonSchemas` defines once: its 20-character `$ref` saves over 90%. */
 const DEFINED_LENGTH = 256;

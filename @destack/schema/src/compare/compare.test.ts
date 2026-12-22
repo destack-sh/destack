@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { schema } from "../index.ts";
 import { compareJsonSchemas, type SchemaComparison } from "./compare.ts";
-import { toJsonSchema } from "../json/schema.ts";
+import { type JsonSchema, toJsonSchema } from "../json/schema.ts";
 
 /** A tree node for recursive schemas. */
 type Node = { readonly name: string; readonly children?: readonly Node[] };
@@ -188,6 +188,20 @@ test("classify schema changes", () => {
     ]);
 
     expect(changes).toEqual(CHANGES.map(([name, , , change]) => [name, change]));
+});
+
+test("compare registered references by name", () => {
+    // widen a schema beside a registered reference, refer to another one, then accept anything
+    const icon = { $ref: "destack:object.icon" };
+    const before: JsonSchema = { type: "object", properties: { icon }, required: ["icon"] };
+    const wider: JsonSchema = { ...before, required: [] };
+    const other: JsonSchema = {
+        ...before,
+        properties: { icon: { $ref: "destack:object.cover" } },
+    };
+    const open: JsonSchema = { ...before, properties: { icon: {} } };
+    const changes = [wider, other, open].map((after) => compareJsonSchemas(before, after));
+    expect(changes).toEqual(["wider", "incompatible", "wider"]);
 });
 
 test("claim inclusion by samples", () => {

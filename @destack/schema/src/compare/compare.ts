@@ -1,4 +1,4 @@
-import type { JsonSchema } from "../json/schema.ts";
+import { type JsonSchema, REGISTERED } from "../json/schema.ts";
 
 /** How the values a schema accepts changed, from the same values to unrelated ones. */
 export type SchemaComparison = "same" | "wider" | "narrower" | "incompatible";
@@ -24,7 +24,6 @@ const ANNOTATIONS = new Set([
 
 /** The keywords the comparison reads, beside annotations. */
 const KEYWORDS = new Set([
-    "$ref",
     "type",
     "const",
     "enum",
@@ -353,10 +352,10 @@ class Inclusion {
     }
 }
 
-/** Follow a node's local references within its document. */
+/** Follow a node's local references within its document, leaving one to a registered schema. */
 function resolve(node: Node, root: JsonSchema): Node {
-    // answer a node without a reference as it is
-    if (typeof node === "boolean" || node.$ref === undefined) {
+    // answer a node without a local reference as it is
+    if (typeof node === "boolean" || node.$ref === undefined || node.$ref.startsWith(REGISTERED)) {
         return node;
     }
 
