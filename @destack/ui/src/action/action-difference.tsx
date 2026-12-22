@@ -23,6 +23,7 @@ import { Label } from "../label/index.ts";
 import { ObjectFieldLabel } from "../object-properties/index.ts";
 import { RadioGroup, RadioGroupItem } from "../radio-group/index.ts";
 import { ObjectFieldValue } from "../value-field/index.ts";
+import { LineText } from "../line-text/index.ts";
 
 /** The fields to take from the picked object, by name. */
 const FIELDS = schema.array(schema.string());
@@ -184,7 +185,9 @@ function DifferenceObjects(properties: {
                                 size="lg"
                             />
                             <div {...style.attrs(styles.names)}>
-                                <span {...style.attrs(styles.name)}>{title(side)}</span>
+                                <span {...style.attrs(styles.name)}>
+                                    <LineText text={title(side)} />
+                                </span>
                                 <span {...style.attrs(text.xs, styles.muted)}>
                                     {locale().render(
                                         side === "kept"

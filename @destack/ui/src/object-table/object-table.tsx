@@ -17,6 +17,7 @@ import { Button } from "../button/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { ABSENT, ObjectFieldValue } from "../value-field/index.ts";
 import { Table, type TableElementProperties, TableRow, tableControl } from "../table/index.ts";
+import { LineText } from "../line-text/index.ts";
 
 /** The styles of a table of objects: its title buttons and value cells. */
 const styles = style.create({
@@ -110,7 +111,9 @@ export function ObjectTableTitle(properties: ObjectTableTitleProperties): JSX.El
     const content = () => (
         <>
             <ChoiceIcon choice={{ value: properties.row.id, ...face() }} />
-            <span {...style.attrs(face().isUntitled && styles.untitled)}>{face().title}</span>
+            <span {...style.attrs(face().isUntitled && styles.untitled)}>
+                <LineText text={face().title} />
+            </span>
         </>
     );
 

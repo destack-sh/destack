@@ -28,6 +28,7 @@ import { ObjectIcon } from "../choice-icon/index.ts";
 import { type ElementProperties } from "../render/index.ts";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../hover-card/index.ts";
 import { ObjectFieldValue } from "../value-field/index.ts";
+import { LineText } from "../line-text/index.ts";
 
 /** The lines of an object's description its preview shows at most. */
 const DESCRIPTION_LINES = 4;
@@ -282,7 +283,7 @@ export function ObjectChipTitle(): JSX.Element {
             data-slot="object-chip-title"
             {...style.attrs(styles.title, chip.appearance().isUntitled && styles.untitled)}
         >
-            {chip.appearance().title}
+            <LineText text={chip.appearance().title} />
         </span>
     );
 }
@@ -347,7 +348,9 @@ export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element 
                     </div>
 
                     {/* Title */}
-                    <div {...style.attrs(text.base, styles.heading)}>{appearance()?.title}</div>
+                    <div {...style.attrs(text.base, styles.heading)}>
+                        <LineText text={appearance()?.title ?? ""} />
+                    </div>
 
                     {/* Description */}
                     <Show when={appearance()?.description}>

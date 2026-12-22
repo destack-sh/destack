@@ -26,6 +26,7 @@ import {
 } from "../item/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { linkRowMarker } from "./marker.stylex.ts";
+import { LineText } from "../line-text/index.ts";
 
 /** The styles of a list of links: its rows and kinds. */
 const styles = style.create({
@@ -120,7 +121,7 @@ export function LinkItem(properties: LinkItemProperties): JSX.Element {
         <LinkListItem choice={properties.choice}>
             <LinkListItemTitle link={properties.link}>
                 <span {...style.attrs(styles.kind)}>{locale().render(properties.title)}</span>{" "}
-                {properties.choice.title}
+                <LineText text={properties.choice.title} />
             </LinkListItemTitle>
             {properties.children}
         </LinkListItem>

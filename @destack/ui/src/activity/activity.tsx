@@ -1,4 +1,5 @@
 import { type MessagePart, t } from "@destack/locale";
+import { type JsonValue } from "@destack/schema";
 import { type Field, field, type ObjectType, type RevisionLine, ValueType } from "@destack/object";
 import type { IconName } from "@destack/icon/name";
 import { Subject } from "@destack/sync";
@@ -21,6 +22,7 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 import { state } from "@destack/theme/state";
+import { LineText } from "../line-text/index.ts";
 
 /** The icon of each kind of change, beside its line. */
 const CHANGE_ICONS: Readonly<Record<RevisionLine["kind"], IconName>> = {
@@ -525,7 +527,12 @@ export function ActivityChange(properties: ActivityChangeProperties): JSX.Elemen
                             {(before) => (
                                 <>
                                     <ActivityValue>
-                                        <Value type={changed().type} value={before()} />
+                                        <ChangedValue
+                                            object={properties.object}
+                                            field={changed().line.field}
+                                            type={changed().type}
+                                            value={before()}
+                                        />
                                     </ActivityValue>{" "}
                                 </>
                             )}
@@ -537,7 +544,9 @@ export function ActivityChange(properties: ActivityChangeProperties): JSX.Elemen
                         </VisuallyHidden>{" "}
                         {/* Value after */}
                         <ActivityValue>
-                            <Value
+                            <ChangedValue
+                                object={properties.object}
+                                field={changed().line.field}
                                 type={changed().type}
                                 value={changed().line.after ?? undefined}
                             />
@@ -546,6 +555,31 @@ export function ActivityChange(properties: ActivityChangeProperties): JSX.Elemen
                 )}
             </Show>
         </span>
+    );
+}
+
+/** Render a value before or after a change: a title as titles show, others by their type. */
+function ChangedValue(properties: {
+    /** The type of the changed object. */
+    readonly object: ObjectType;
+    /** The name of the changed field. */
+    readonly field: string;
+    /** What the value is. */
+    readonly type: ValueType;
+    /** The value, absent for none. */
+    readonly value: JsonValue | undefined;
+}): JSX.Element {
+    // read a title's text
+    const title = () =>
+        properties.field === properties.object.presentation.title &&
+        typeof properties.value === "string"
+            ? properties.value
+            : undefined;
+
+    return (
+        <Show when={title()} fallback={<Value type={properties.type} value={properties.value} />}>
+            {(shown) => <LineText text={shown()} />}
+        </Show>
     );
 }
 
@@ -589,7 +623,12 @@ function placed(
 
     return (
         <ActivityValue>
-            <Value type={object.valueType(line.field, properties)} value={value ?? undefined} />
+            <ChangedValue
+                object={object}
+                field={line.field}
+                type={object.valueType(line.field, properties)}
+                value={value ?? undefined}
+            />
         </ActivityValue>
     );
 }

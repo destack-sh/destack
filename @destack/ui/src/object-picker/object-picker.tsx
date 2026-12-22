@@ -32,10 +32,11 @@ import {
     CommandList,
     useCommand,
 } from "../command/index.ts";
-import { Highlight } from "../highlight/index.ts";
+import { AutocompleteContext } from "../autocomplete/index.ts";
 import { OverlayContext } from "../layer/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Value } from "../value-field/value.tsx";
+import { LineText } from "../line-text/index.ts";
 
 /** The value of the item creating an object, apart from every object's reference. */
 const CREATE = "create";
@@ -228,6 +229,7 @@ export function ObjectPickerItem(properties: {
     readonly children?: JSX.Element;
 }): JSX.Element {
     const picker = useObjectPicker();
+    const autocomplete = useContext(AutocompleteContext);
 
     return (
         <CommandItem
@@ -239,9 +241,9 @@ export function ObjectPickerItem(properties: {
             <CommandItemIcon>
                 <ChoiceIcon choice={properties.choice} />
             </CommandItemIcon>
-            <Highlight
+            <LineText
                 text={properties.choice.title}
-                search={picker.isSearched ? searchOf(picker.found.text()) : undefined}
+                search={picker.isSearched ? searchOf(picker.found.text()) : autocomplete?.search()}
             />
             <CommandItemMeta>{properties.children}</CommandItemMeta>
         </CommandItem>

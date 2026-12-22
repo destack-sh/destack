@@ -1,4 +1,11 @@
-import { type Action, Choice, ObjectGroup, type ObjectRow, type ObjectType } from "@destack/object";
+import {
+    type Action,
+    Choice,
+    ObjectGroup,
+    type ObjectRow,
+    type ObjectType,
+    TITLE_LINE,
+} from "@destack/object";
 import * as style from "@destack/style";
 import { Hue } from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
@@ -99,6 +106,7 @@ import {
     TimelineTrack,
 } from "../timeline/index.ts";
 import { ObjectFieldValue } from "../value-field/index.ts";
+import { LineText } from "../line-text/index.ts";
 
 /** The least width of a gallery's card, so a phone shows two beside each other. */
 const CARD_WIDTH = 160;
@@ -415,7 +423,9 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
                     choice={{ value: properties.item.id, ...appearance(properties.item) }}
                 />
             </ObjectListItemIcon>
-            <ObjectListItemTitle>{appearance(properties.item).title}</ObjectListItemTitle>
+            <ObjectListItemTitle>
+                <LineText text={appearance(properties.item).title} />
+            </ObjectListItemTitle>
 
             {/* Marks the caller adds after the title */}
             {properties.children}
@@ -620,7 +630,9 @@ export function ObjectLayoutGalleryItem(
     const open = () => {
         const link = navigation.link(display.object.page(properties.row));
 
-        return link === undefined ? {} : { link, label: appearance(properties.row).title };
+        return link === undefined
+            ? {}
+            : { link, label: TITLE_LINE.plain(appearance(properties.row).title) };
     };
 
     return (
@@ -637,7 +649,9 @@ export function ObjectLayoutGalleryItem(
             >
                 {properties.children}
             </Show>
-            <GalleryItemTitle>{appearance(properties.row).title}</GalleryItemTitle>
+            <GalleryItemTitle>
+                <LineText text={appearance(properties.row).title} />
+            </GalleryItemTitle>
         </GalleryItem>
     );
 }
@@ -693,7 +707,7 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
     const label = (group: ObjectGroup<Row>) =>
         Choice.group(object, query.layout(), group, context(), locale()).title;
     const appearance = useAppearance(object);
-    const textOf = (id: string) => appearance(rowOf(id)).title;
+    const textOf = (id: string) => TITLE_LINE.plain(appearance(rowOf(id)).title);
 
     // move objects into a cell after a card where their states reach its column, and create one
     //  first or last there, with the cell's values
@@ -849,13 +863,16 @@ export function ObjectLayoutBoardItem(properties: ObjectLayoutBoardItemPropertie
             .filter((name) => display.object.value(properties.row, name) !== undefined);
 
     return (
-        <board.BoardItem id={properties.row.id} label={appearance(properties.row).title}>
+        <board.BoardItem
+            id={properties.row.id}
+            label={TITLE_LINE.plain(appearance(properties.row).title)}
+        >
             <div {...style.attrs(styles.card)}>
                 <board.BoardItemTitle xstyle={styles.cardTitle}>
                     <ChoiceIcon
                         choice={{ value: properties.row.id, ...appearance(properties.row) }}
                     />
-                    {appearance(properties.row).title}
+                    <LineText text={appearance(properties.row).title} />
                 </board.BoardItemTitle>
                 <Show when={shown().length > 0}>
                     <div {...style.attrs(text.xs, styles.cardValues)}>
@@ -1122,7 +1139,14 @@ function ObjectLayoutTimelineBars(): JSX.Element {
 
             return period === undefined
                 ? []
-                : [{ key: row.id, label: appearance(row).title, ...colorOf(row), ...period }];
+                : [
+                      {
+                          key: row.id,
+                          label: TITLE_LINE.plain(appearance(row).title),
+                          ...colorOf(row),
+                          ...period,
+                      },
+                  ];
         }),
     );
     const { rowOf, reference } = display;
@@ -1197,7 +1221,9 @@ function ObjectLayoutTimelineBars(): JSX.Element {
                                         />
                                     </span>
                                 </Show>
-                                <span {...style.attrs(styles.title)}>{node().item.label}</span>
+                                <span {...style.attrs(styles.title)}>
+                                    <LineText text={appearance(rowOf(node().item.key)).title} />
+                                </span>
                             </TimelineRowLabel>
 
                             {/* Bar, whose row says its title */}
@@ -1248,7 +1274,7 @@ export function ObjectLayoutFeed<Row extends ObjectRow>(
                 aria-label={locale().render(display.query.layout().title)}
                 each={display.rows()}
                 itemKey={(row) => row.id}
-                label={(row) => appearance(row).title}
+                label={(row) => TITLE_LINE.plain(appearance(row).title)}
                 estimateSize={() => ENTRY_HEIGHT}
                 scroll={display.scroll}
             >
@@ -1279,7 +1305,9 @@ export function ObjectLayoutFeedItem(properties: ObjectLayoutFeedItemProperties)
         <div {...style.attrs(text.sm, styles.entry)}>
             {/* Icon and title */}
             <ChoiceIcon choice={{ value: properties.row.id, ...appearance(properties.row) }} />
-            <span {...style.attrs(styles.title)}>{appearance(properties.row).title}</span>
+            <span {...style.attrs(styles.title)}>
+                <LineText text={appearance(properties.row).title} />
+            </span>
 
             {/* Values the layout shows */}
             <For each={display.query.fields()}>

@@ -5,6 +5,7 @@ import {
     Place,
     PresentableField,
     Presentation,
+    TITLE_LINE,
 } from "@destack/object";
 import type { Upload } from "@destack/object/client";
 import { type JsonValue, present, schema } from "@destack/schema";
@@ -285,7 +286,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
             )}
 
             {/* Title, read-only while locked */}
-            <PageTitle aria-label={appearance(properties.row).title}>
+            <PageTitle aria-label={TITLE_LINE.plain(appearance(properties.row).title)}>
                 <ObjectTitleInput
                     object={object}
                     row={properties.row}

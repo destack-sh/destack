@@ -54,6 +54,7 @@ import { type ObjectUpload, ObjectUploadItems, ObjectUploads } from "../object-u
 import { ObjectTextCommentButton, ObjectTextComments } from "./comment.tsx";
 import { ObjectTextPresence } from "./presence.tsx";
 import { ObjectMentionMenu } from "../object-mention/index.ts";
+import { LineText } from "../line-text/index.ts";
 
 /** The part of a new object's row the menu embeds: its identifier. */
 const CREATED = schema.looseObject({ id: schema.string().min(1) });
@@ -430,7 +431,7 @@ function ObjectTextEmbeds(properties: {
                             textValue={choice.title}
                         >
                             <ChoiceIcon choice={choice} />
-                            {choice.title}
+                            <LineText text={choice.title} />
                         </TextEditorMenuItem>
                     )}
                 </For>

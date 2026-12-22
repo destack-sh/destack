@@ -11,6 +11,7 @@ import {
     type ObjectType,
     type Layout,
     Place,
+    TITLE_LINE,
 } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
@@ -410,7 +411,7 @@ export class ObjectListState<Row extends ObjectRow> {
                             : this.#unfolded(nested().get(group.key) ?? []),
                     })),
             key: (row) => row.id,
-            text: (row) => appearance(row).title,
+            text: (row) => TITLE_LINE.plain(appearance(row).title),
             // select several, as the tab's selection of the listed objects holds them
             selection: {
                 multiple: true,
@@ -698,7 +699,7 @@ export function ObjectListRows<Row extends ObjectRow>(
         <GridList
             state={state().grid}
             aria-label={locale().render(state().layout.title)}
-            label={(row) => appearance(row).title}
+            label={(row) => TITLE_LINE.plain(appearance(row).title)}
             groupHeader={(heading) =>
                 properties.heading(
                     merge(heading, {
@@ -725,7 +726,7 @@ export function ObjectListRows<Row extends ObjectRow>(
                     },
                     onFold: () => state().toggle(cell.item.id),
                     get label() {
-                        return appearance(cell.item).title;
+                        return TITLE_LINE.plain(appearance(cell.item).title);
                     },
                     onPick: (isRange: boolean) => state().pick(cell.item.id, isRange),
                 });

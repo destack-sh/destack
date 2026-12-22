@@ -30,6 +30,7 @@ import {
     TextEditorMenuItemDescription,
 } from "../text-editor/index.ts";
 import { ListBoxGroup, ListBoxGroupLabel } from "../list-box/index.ts";
+import { LineText } from "../line-text/index.ts";
 
 /** The most objects an @ offers, a short list's height. */
 export const MENTIONS = 8;
@@ -258,7 +259,7 @@ function ObjectTextMention(properties: {
             textValue={choice().title}
         >
             <ChoiceIcon choice={choice()} />
-            {choice().title}
+            <LineText text={choice().title} />
             <TextEditorMenuItemDescription>
                 {properties.isReader
                     ? choice().identifier

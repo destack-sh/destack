@@ -9,6 +9,7 @@ import { For, type JSX, Show, useLocale } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { ListBoxItem, Typeahead, TypeaheadState } from "../list-box/index.ts";
 import { type ComposerState, useComposer } from "./composer.tsx";
+import { LineText } from "../line-text/index.ts";
 
 /** The styles of a composer's mention list. */
 const styles = style.create({
@@ -101,7 +102,7 @@ export function ComposerMention(properties: ComposerMentionProperties): JSX.Elem
                         xstyle={styles.item}
                     >
                         <ChoiceIcon choice={choice} />
-                        {choice.title}
+                        <LineText text={choice.title} />
                         <Show when={choice.description}>
                             {(description) => (
                                 <span {...style.attrs(styles.description)}>{description()}</span>

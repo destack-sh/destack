@@ -79,6 +79,7 @@ import { Dropzone, DropzoneOverlay, DropzoneTrigger } from "../dropzone/index.ts
 import { FileItem, FileItemGroup } from "../file-item/index.ts";
 import { ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
+import { LineText } from "../line-text/index.ts";
 
 /** The styles of an inspector. */
 const styles = style.create({
@@ -514,7 +515,7 @@ function InspectorItem(properties: { readonly reference: ObjectReference }): JSX
                     choice={Choice.object(properties.reference, shown())}
                 >
                     <LinkListItemTitle link={navigation?.link(properties.reference)}>
-                        {shown().title}
+                        <LineText text={shown().title} />
                     </LinkListItemTitle>
                 </LinkListItem>
             )}

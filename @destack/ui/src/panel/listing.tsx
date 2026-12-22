@@ -26,6 +26,7 @@ import {
     PanelMenuSubButton,
     PanelMenuSubItem,
 } from "./panel.tsx";
+import { LineText } from "../line-text/index.ts";
 
 /** The view and type of a listing's row. */
 export interface PanelMenuListingState {
@@ -159,7 +160,7 @@ export function PanelMenuObjects(properties: {
                             })}
                         >
                             <ChoiceIcon choice={{ value: row().id, ...appearance(row()) }} />
-                            {appearance(row()).title}
+                            <LineText text={appearance(row()).title} />
                         </PanelMenuSubButton>
                     </PanelMenuSubItem>
                 )}

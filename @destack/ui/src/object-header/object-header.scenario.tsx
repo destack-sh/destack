@@ -54,6 +54,30 @@ export const objectHeaderProject = defineScenario({
     ),
 });
 
+/** A project named after code. */
+export const objectHeaderCode = defineScenario({
+    of: ObjectHeader,
+    name: "code",
+    layout: "fullscreen",
+    render: () => (
+        <Page>
+            <PageMain>
+                <ObjectHeader
+                    object={project}
+                    row={{
+                        id: "project-01996ab0-0000-7000-8000-000000000001",
+                        scope: Scope.universe.id,
+                        name: "Write `sorts()` into the release notes",
+                        summary: null,
+                        icon: { icon: "rocket" },
+                        color: "orange",
+                    }}
+                />
+            </PageMain>
+        </Page>
+    ),
+});
+
 /** The tile that opens the icon's picker. */
 const trigger = { role: "button", name: "Change icon" };
 

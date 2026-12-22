@@ -1,4 +1,4 @@
-import type { Action, ObjectRow, ObjectType } from "@destack/object";
+import { type Action, type ObjectRow, type ObjectType, TITLE_LINE } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
@@ -44,6 +44,7 @@ import {
     type TreeRow,
 } from "../tree/index.ts";
 import { usePanelMenuListing } from "./listing.tsx";
+import { LineText } from "../line-text/index.ts";
 
 /** The identifiers of the rows open in a tree, as local storage stores them. */
 const Expanded = schema.array(schema.string());
@@ -290,7 +291,7 @@ function ObjectTree(properties: {
                       element: () => element,
                       indent: INDENT,
                       gapAt: (offset) => gapAt(rows(), elements, element, offset),
-                      label: (each) => appearance(rowOf(each)).title,
+                      label: (each) => TITLE_LINE.plain(appearance(rowOf(each)).title),
                       onMove: place,
                   },
                   drags.manager,
@@ -369,7 +370,7 @@ function ObjectTree(properties: {
                                   item: identifier,
                                   type: id,
                                   kind: "move",
-                                  label: () => appearance(row()).title,
+                                  label: () => TITLE_LINE.plain(appearance(row()).title),
                                   element: () =>
                                       elements.get(identifier)?.closest("li") ?? undefined,
                                   home: () => droppable.home(identifier),
@@ -408,7 +409,9 @@ function ObjectTree(properties: {
                                 <TreeItemToggle />
                                 <ChoiceIcon choice={{ value: row().id, ...appearance(row()) }} />
                             </Show>
-                            <TreeItemTitle>{appearance(row()).title}</TreeItemTitle>
+                            <TreeItemTitle>
+                                <LineText text={appearance(row()).title} />
+                            </TreeItemTitle>
                             {/* New object inside, where the rows nest */}
                             <Show when={nesting === "tree" ? properties.creation : undefined}>
                                 {(creation) => (

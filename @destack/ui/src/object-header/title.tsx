@@ -4,6 +4,7 @@ import {
     type ObjectRow,
     type ObjectType,
     TextSchema,
+    TITLE_LINE,
 } from "@destack/object";
 import { type JsonValue, present, schema } from "@destack/schema";
 import {
@@ -25,6 +26,8 @@ import { debounce } from "@destack/view/primitives/scheduled";
 import { color } from "@destack/theme/tokens.stylex";
 import { TextEditor, TextEditorContent, useTextEditor } from "../text-editor/index.ts";
 import { headerMarker } from "../header/marker.stylex.ts";
+import { titleMarker } from "./marker.stylex.ts";
+import { LineText } from "../line-text/index.ts";
 
 /** How long typing pauses before a title writes, past the ~200 ms between keys of steady typing. */
 const TITLE_PAUSE = 500;
@@ -34,6 +37,28 @@ const styles = style.create({
     // gray a title that reads untitled, as an empty value's placeholder is
     untitled: {
         color: color.mutedForeground,
+    },
+
+    // lay the drawn title over the editor, each hiding the other as the focus moves
+    title: {
+        display: "grid",
+        isolation: "isolate",
+    },
+    drawn: {
+        gridArea: "1 / 1",
+        zIndex: 1,
+        minWidth: 0,
+        cursor: "text",
+        userSelect: "text",
+        visibility: {
+            default: "visible",
+            [style.when.ancestor(":focus-within", titleMarker)]: "hidden",
+        },
+    },
+    under: {
+        gridArea: "1 / 1",
+        minWidth: 0,
+        opacity: { default: 0, ":focus-within": 1 },
     },
 
     // write the title in its heading's type, on one clipped line within a header
@@ -97,7 +122,9 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
         <Show
             when={isEditable() ? titled : undefined}
             fallback={
-                <span {...style.attrs(shown().isUntitled && styles.untitled)}>{shown().title}</span>
+                <span {...style.attrs(shown().isUntitled && styles.untitled)}>
+                    <LineText text={shown().title} />
+                </span>
             }
         >
             {(found) => (
@@ -159,6 +186,9 @@ function TitleEditor(properties: {
         return element?.contains(element.ownerDocument.activeElement) === true;
     };
 
+    // draw a title with marks, such as code, over its editor
+    const isMarked = () => TITLE_LINE.plain(stored()) !== stored();
+
     // follow the stored title while the person is not editing it
     createEffect(stored, (value) => {
         if (!isEditing() && draft() !== value) {
@@ -217,19 +247,66 @@ function TitleEditor(properties: {
             data-slot="object-title"
             onFocusOut={commit}
             onKeyDown={leave}
+            {...style.attrs(isMarked() && styles.title, titleMarker)}
         >
             <TextEditor text={text} kinds={[]} marks={[]}>
+                {/* Title with its marks, until the person edits it */}
+                <Show when={isMarked()}>
+                    <DrawnTitle title={stored()} />
+                </Show>
+
+                {/* Title as written */}
                 <TextEditorContent
                     aria-label={locale().capitalize(
                         locale().render(present(label, `field ${name}`)),
                     )}
                     placeholder={shown().title}
                     autofocus={isAutofocus}
-                    xstyle={styles.content}
+                    xstyle={[styles.content, isMarked() && styles.under]}
                 />
                 <TitleTyping onType={type} />
             </TextEditor>
         </div>
+    );
+}
+
+/** Draw a title with its marks over its editor, which a click opens at the character clicked. */
+function DrawnTitle(properties: {
+    /** The title as written. */
+    readonly title: string;
+}): JSX.Element {
+    const editor = useTextEditor();
+
+    // edit from the caret the browser placed, unless the person selected some of the title
+    const edit = (event: MouseEvent & { readonly currentTarget: HTMLElement }): void => {
+        // find the caret or the selected text in the title
+        const drawn = event.currentTarget;
+        const selection = drawn.ownerDocument.getSelection();
+        const anchor = selection?.anchorNode ?? null;
+        const isInside = anchor !== null && drawn.contains(anchor);
+
+        // leave selected text selected, such as to copy it
+        if (isInside && selection?.isCollapsed === false) {
+            return;
+        }
+
+        // count the text before the caret, all of it where the browser placed none
+        const range = drawn.ownerDocument.createRange();
+        range.selectNodeContents(drawn);
+        if (isInside) {
+            range.setEnd(anchor, selection?.anchorOffset ?? 0);
+        }
+        const offset = TITLE_LINE.offset(properties.title, range.toString().length);
+
+        // move the caret there in the title as written
+        editor.state.select(offset);
+        editor.focus();
+    };
+
+    return (
+        <span aria-hidden="true" onClick={edit} {...style.attrs(styles.drawn)}>
+            <LineText text={properties.title} />
+        </span>
     );
 }
 

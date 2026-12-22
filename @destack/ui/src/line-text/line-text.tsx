@@ -1,0 +1,65 @@
+import type { Search } from "@destack/db";
+import { type MarkdownLine, TITLE_LINE } from "@destack/object";
+import * as style from "@destack/style";
+import { color, font, radius } from "@destack/theme/tokens.stylex";
+import { createMemo, For, type JSX, Show } from "@destack/view";
+import { Highlight } from "../highlight/index.ts";
+
+/** The styles of a line of text. */
+const styles = style.create({
+    // set code as prose does, without making the line taller
+    code: {
+        paddingInline: "0.3em",
+        borderRadius: radius[1],
+        backgroundColor: color.muted,
+        fontFamily: font.code,
+        fontSize: "0.9em",
+        lineHeight: 1,
+    },
+});
+
+/** The properties of a line of text. */
+export interface LineTextProperties {
+    /** The text as written, such as an object's title. */
+    readonly text: string;
+    /** The marks it allows, a title's by default. */
+    readonly line?: MarkdownLine;
+    /** The search whose matches it highlights, none by default. */
+    readonly search?: Search | undefined;
+}
+
+/** Render one line of text with the marks it allows, such as the code in an object's title. */
+export function LineText(properties: LineTextProperties): JSX.Element {
+    const spans = createMemo(() => (properties.line ?? TITLE_LINE).spans(properties.text));
+
+    return (
+        <For each={spans()} keyed={false}>
+            {(span) => {
+                // read the span's text and whether it is code
+                const text = () => {
+                    const shown = span();
+
+                    return "text" in shown ? shown.text : "";
+                };
+                const isCode = () => {
+                    const shown = span();
+
+                    return "text" in shown && shown.marks?.["code"] !== undefined;
+                };
+                const words = () => (
+                    <Show when={properties.search} fallback={text()}>
+                        {(search) => <Highlight text={text()} search={search()} />}
+                    </Show>
+                );
+
+                return (
+                    <Show when={isCode()} fallback={words()}>
+                        <code data-slot="line-text-code" {...style.attrs(styles.code)}>
+                            {words()}
+                        </code>
+                    </Show>
+                );
+            }}
+        </For>
+    );
+}
