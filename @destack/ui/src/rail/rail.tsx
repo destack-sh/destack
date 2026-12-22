@@ -9,6 +9,7 @@ import {
     stroke,
     swatch,
 } from "@destack/theme/tokens.stylex";
+import { brand } from "@destack/theme/brand.stylex";
 import { transitionProperty } from "@destack/theme/motion.stylex";
 import { icons, weights } from "../icon/icons.stylex.ts";
 import { plateFill } from "../tile/plate.ts";
@@ -99,8 +100,14 @@ const JOINING = ":is([data-drop=inside] *)";
 /** The edge of a picture on a tile: a dark hairline around it. */
 const TILE_EDGE = `inset 0 0 0 ${stroke.border} ${edges.filled}`;
 
-/** The style of a picture filling a rail tile, such as a space's: its shape and edge. */
+/** The styles of rail tiles: Destack's own, and one a picture fills, such as a space's. */
 export const railTile = style.create({
+    // stand as a place of Destack's own, in the mark's deep space
+    brand: {
+        [plate.ground]: brand.space,
+        [plate.glyph]: brand.cream,
+        [plate.ring]: edges.filled,
+    },
     fill: {
         inlineSize: "100%",
         blockSize: "100%",
