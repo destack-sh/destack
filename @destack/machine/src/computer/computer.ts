@@ -1577,6 +1577,7 @@ export class Computer implements AsyncDisposable {
         return startTelemetry(
             exporter.options(MACHINE_PACKAGE, {
                 local,
+                ratio: OtlpExporter.ratio(environment.process.variables),
                 meters: (resource) => new OtlpMetricExporter(exporter).provider(resource),
             }),
             environment,
