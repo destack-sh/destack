@@ -3,7 +3,7 @@ import { Condition, type OpenCondition, OrderBy } from "@destack/db";
 import { Measure } from "@destack/sync";
 import { Message } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
-import { type JsonObject, present, schema } from "@destack/schema";
+import { canonicalize, type JsonObject, present, schema } from "@destack/schema";
 import { ObjectDisplay } from "../display/display.ts";
 import type { ChoiceValue } from "../field/choice.ts";
 
@@ -249,6 +249,20 @@ export const Layout = Object.assign(layoutSchema, {
             ...declared.map((each) => stored.find((row) => row.name === each.name) ?? each),
             ...stored.filter((row) => !names.has(row.name)),
         ];
+    },
+
+    /** Reuse each earlier layout that is the same, and the earlier list when all are. */
+    reuse(earlier: readonly Layout[], layouts: readonly Layout[]): readonly Layout[] {
+        // take an earlier layout for each that is the same
+        const next = layouts.map(
+            (layout) =>
+                earlier.find((each) => canonicalize(each) === canonicalize(layout)) ?? layout,
+        );
+        const isEarlier =
+            next.length === earlier.length &&
+            next.every((layout, index) => layout === earlier[index]);
+
+        return isEarlier ? earlier : next;
     },
 
     /** Read the first field a layout groups by, refusing a layout grouping none. */
