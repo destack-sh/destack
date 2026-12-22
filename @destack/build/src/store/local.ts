@@ -1510,8 +1510,8 @@ export class LocalBuildStore
         return await LocalBuildStore.open(await LocalBuildStore.userRoot(environment), environment);
     }
 
-    /** Find the person's store root, in their cache directory. */
-    static async userRoot(environment: Environment<"files" | "process" | "host">): Promise<string> {
+    /** Find the person's Destack cache directory, honoring DESTACK_CACHE_DIRECTORY. */
+    static async cacheDirectory(environment: Environment<"files" | "process">): Promise<string> {
         // take the cache directory the environment names, as NX_CACHE_DIRECTORY does, else the person's
         const { DESTACK_CACHE_DIRECTORY: named } = environment.process.variables;
         if (named === "") {
@@ -1520,9 +1520,13 @@ export class LocalBuildStore
                 "DESTACK_CACHE_DIRECTORY is invalid: empty",
             );
         }
-        const cache = named ?? join(await environment.files.cacheDirectory(), CACHE_DIRECTORY);
 
-        return join(cache, USER_DIRECTORY);
+        return named ?? join(await environment.files.cacheDirectory(), CACHE_DIRECTORY);
+    }
+
+    /** Find the person's store root, in their cache directory. */
+    static async userRoot(environment: Environment<"files" | "process" | "host">): Promise<string> {
+        return join(await LocalBuildStore.cacheDirectory(environment), USER_DIRECTORY);
     }
 
     /** Open a store of one run's builds, removed on disposal. */
