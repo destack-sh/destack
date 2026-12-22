@@ -286,8 +286,35 @@ test("target the selection", () => {
         });
     });
 
+    // take it for a drag of an item in it, and an item outside alone
     expect({
         selected: selection.targets("c", collection),
         other: selection.targets("b", collection),
     }).toEqual({ selected: ["a", "c"], other: ["b"] });
+
+    // act on it from an unselected item, on the item alone from its button or without a selection
+    const element = document.createElement("div");
+    const button = document.createElement("button");
+    element.append(button);
+    const item = { value: "b", element };
+    const from = (target: Element | null) => selection.targetsAt(target, item, collection);
+    const before = { item: from(element), button: from(button) };
+    const root = document.createElement("div");
+    root.append(element);
+    selection.dropOutside(() => "b")(root);
+    const open = (pointerType: string) => {
+        element.dispatchEvent(new PointerEvent("contextmenu", { bubbles: true, pointerType }));
+        flush();
+
+        return from(element);
+    };
+    const key = open("");
+    const after = open("mouse");
+    expect({ ...before, key, dropped: selection.values(), after }).toEqual({
+        item: ["a", "c"],
+        button: ["b"],
+        key: ["a", "c"],
+        dropped: [],
+        after: ["b"],
+    });
 });

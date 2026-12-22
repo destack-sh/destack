@@ -593,6 +593,11 @@ export class GridListState<Item> {
                 reference: (key) => this.#options.reference?.(key),
             }),
 
+            // drop the selection for a menu on an item outside it
+            ...(selection === undefined
+                ? []
+                : [selection.dropOutside((element) => this.keyAt(element))]),
+
             // open the item, and move through the items
             onItem(
                 openItem,
@@ -691,14 +696,18 @@ export class GridListState<Item> {
         return cell?.dataset["item"];
     }
 
-    /** List the items a person is on at an element: an item's selection, else the selection. */
+    /** List the items an action takes at an element: the selection, else the item around it. */
     targets(element: Element | null): readonly string[] {
-        const key = this.keyAt(element);
-        if (key === undefined || !this.collection.has(key)) {
-            return this.selection?.values().filter((each) => this.collection.has(each)) ?? [];
-        }
+        // find the item around the element
+        const value = this.keyAt(element);
+        const around = this.#elementOf(value);
+        const item =
+            value === undefined || around === undefined ? undefined : { value, element: around };
 
-        return this.selection?.targets(key, this.collection) ?? [key];
+        return (
+            this.selection?.targetsAt(element, item, this.collection) ??
+            (item === undefined ? [] : [item.value])
+        );
     }
 
     /** Report whether drags and keys move the items. */
