@@ -241,10 +241,10 @@ export class ActionHost {
         const opening = new AbortController();
         try {
             // ask the scope that decides the object's access
-            const own = await this.#client(this.scope, opening.signal);
+            const own = await this.client(this.scope, opening.signal);
             await own.$declare([object]);
             const type = own.$type(object);
-            const client = await this.#client(type.governingScope(object), opening.signal);
+            const client = await this.client(type.governingScope(object), opening.signal);
             const relationships = client.$collection(relationship);
             const pages = await Promise.all(
                 kinds.map(
@@ -271,7 +271,7 @@ export class ActionHost {
         const opening = new AbortController();
         try {
             // read the space's row in its own scope
-            const own = await this.#client(this.scope, opening.signal);
+            const own = await this.client(this.scope, opening.signal);
             await own.$declare([space.typeReference]);
             const [row] = await own.$collection(space).findMany({
                 scope: EVERY_SCOPE,
@@ -350,7 +350,7 @@ export class ActionHost {
             return await Promise.all(
                 subjects.map(async (subject) => {
                     // read the subject in its own scope
-                    const own = await this.#client(subject.scope, opening.signal);
+                    const own = await this.client(subject.scope, opening.signal);
                     await own.$declare([subject]);
                     const type = own.$type(subject);
                     const [found] = await own.$collection(type).getMany([subject]);
@@ -370,13 +370,13 @@ export class ActionHost {
     }
 
     /** Take the client of a scope, opening it when the page has none. */
-    async #client(scope: string, signal: AbortSignal): Promise<ObjectReplica> {
+    async client(scope: string, signal: AbortSignal): Promise<ObjectReplica> {
         return this.clients.get(scope) ?? (await this.open(scope, signal));
     }
 
     /** Take the client of the universe the page's people live in. */
     async #universe(signal: AbortSignal): Promise<ObjectReplica> {
-        return await this.#client(Scope.universe.id, signal);
+        return await this.client(Scope.universe.id, signal);
     }
 }
 
@@ -2500,24 +2500,23 @@ export class ActionRegistry {
         const references = schema.array(ObjectReference).parse([target].flat());
 
         // check each guarded input's write permission on every object, as their home decides
+        const host = present(this.#host, "the page's host");
+        const checking = new AbortController();
         const kept = await Promise.all(
             asked.map(async (input) => {
                 const guard = call.object.fields[input.name]?.access?.write;
                 const checks =
                     guard === undefined
                         ? []
-                        : references.map(({ scope, id }) =>
-                              present(
-                                  this.#host?.clients.get(scope),
-                                  `the client of scope '${scope}'`,
-                              )
-                                  .$check(call.object, id, guard)
-                                  .read(),
-                          );
+                        : references.map(async ({ scope, id }) => {
+                              const client = await host.client(scope, checking.signal);
+
+                              return await client.$check(call.object, id, guard).read();
+                          });
 
                 return (await Promise.all(checks)).every(Boolean);
             }),
-        );
+        ).finally(() => checking.abort());
 
         return asked.filter((_input, index) => kept[index] === true);
     }
@@ -2605,12 +2604,11 @@ export class ActionRegistry {
             .parse(Array.isArray(given) ? given : [given]);
         const spaces = Map.groupBy(references, (reference) => reference.scope);
         const results = await Promise.all(
-            [...spaces].map(([scope, targets]) => {
-                // take the space's client, refusing a space the page does not open
-                const own = this.#host?.clients.get(scope);
-                if (own === undefined) {
-                    throw new TypeError(`the page opens no space '${scope}'`);
-                }
+            [...spaces].map(async ([scope, targets]) => {
+                // take the space's client, opening it until the change settles
+                const settling = new AbortController();
+                const host = present(this.#host, "the page's host");
+                const own = await host.client(scope, settling.signal);
 
                 // give one target as one, several as a list
                 const values = {
@@ -2618,7 +2616,9 @@ export class ActionRegistry {
                     [target]: Array.isArray(given) ? targets : present(targets[0], "the target"),
                 };
 
-                return this.#predicted(action, own, { ...resolved, values }, change);
+                return await this.#predicted(action, own, { ...resolved, values }, change, () =>
+                    settling.abort(),
+                );
             }),
         );
 
@@ -2631,9 +2631,13 @@ export class ActionRegistry {
         client: ObjectReplica,
         resolved: ActionResolution,
         change: ActionChange,
+        settled: () => void = () => {},
     ): Promise<readonly unknown[]> {
-        // wait for the home's answer of a call only the home decides
+        // tell once the home answered, whatever it answered
         const submission = client.$perform(action, resolved);
+        void Promise.resolve(submission).then(settled, settled);
+
+        // wait for the home's answer of a call only the home decides
         const { call } = action;
         if (call?.object.method(call.method).isPredicted === false) {
             return Promise.resolve(submission);
