@@ -210,6 +210,28 @@ export const textEditorTapAndWrite = defineScenario({
     ],
 });
 
+/** Write in two columns, going from one to the other and back by the arrow keys. */
+export const textEditorWriteInColumns = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "writeInColumns",
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        ..."/columns".split("").map((key) => ({ press: key })),
+        { press: "Enter" },
+        { press: "A" },
+        { press: "ArrowDown" },
+        { press: "B" },
+        { press: "ArrowUp" },
+        {
+            press: "C",
+            then: [{ texts: { css: "[data-type=column]" }, is: ["AC", "B"] }],
+        },
+    ],
+});
+
 /** Select two lines as blocks, then make both bold from the toolbar. */
 export const textEditorFormatBlocks = defineScenario({
     of: TextEditor,

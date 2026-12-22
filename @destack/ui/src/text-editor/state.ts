@@ -357,9 +357,15 @@ export class TextEditorState {
         else if (isShifted && isPlain && this.state.stretch(event.key, kind)) {
             isTaken = true;
         }
-        // select a block without text the caret steps onto, as no caret fits in it
+        // go into the next column, or select a block without text, as no caret fits in it
         else if (onto !== undefined) {
-            this.state.selectBlocks(onto, onto);
+            const line = nth(this.state.current(), onto);
+            if (this.state.contentOf(line) === "none") {
+                this.state.selectBlocks(onto, onto);
+            } else {
+                const isUp = event.key === "ArrowUp";
+                this.state.select(isUp ? this.state.end(onto) : this.state.start(line));
+            }
         } else if (selected === undefined || !isPlain) {
             isTaken = false;
         }
@@ -370,10 +376,11 @@ export class TextEditorState {
         // move or extend the block selection by a line
         else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             const by = event.key === "ArrowUp" ? -1 : 1;
-            const edge = clamp(
+            const next = clamp(
                 (isShifted ? lines.head : by === -1 ? selected.first : selected.last) + by,
                 this.state.current().length - 1,
             );
+            const edge = this.state.pastLayout(next, by);
             this.state.selectBlocks(isShifted ? lines.anchor : edge, edge);
             this.reveal();
         }
@@ -392,7 +399,7 @@ export class TextEditorState {
         return isTaken;
     }
 
-    /** Find the line without text an arrow steps onto from the caret's edge row. */
+    /** Find the line in a column or without text an arrow steps onto from the caret's edge row. */
     #stepsOnto(key: string, head: number): number | undefined {
         // take the line above or below the caret's
         const by = key === "ArrowUp" ? -1 : key === "ArrowDown" ? 1 : 0;
@@ -408,7 +415,7 @@ export class TextEditorState {
         const top = this.box(head, head)?.y;
         const isEdge = top !== undefined && top === this.box(edge, edge)?.y;
 
-        return isEdge ? index + by : undefined;
+        return isEdge && by !== 0 ? this.state.pastLayout(index + by, by) : undefined;
     }
 
     /** List the keys of the lines actions act on: the selected ones, else the caret's line. */
