@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import { trace } from "@destack/telemetry";
-import { type ObjectReference, Subject } from "@destack/sync";
+import { ObjectReference, Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import { type RecordImage, type SelectRecord, Table } from "@destack/db";
 import type { RowChange, Snapshot } from "@destack/db/database";
@@ -45,6 +45,14 @@ const STORED_LINK = schema.looseObject({
     target: Subject,
 });
 
+/** The kinds of the links texts make. */
+const TEXT_KINDS = ["mention", "embed"] as const;
+
+/** The object a link is from, whose text made it. */
+const LINK_PARENT = schema.looseObject({
+    parent: ObjectReference,
+});
+
 /** The input of an edit: the text field and its edits in order. */
 const EDIT_INPUT = schema.looseObject({
     field: schema.string(),
@@ -82,6 +90,18 @@ const INCLUDED_CHUNKS = schema.array(INCLUDED_CHUNK);
 
 /** The values identifying one text field of one owner. */
 type Parent = Pick<Chunk, "scope" | "parent" | "field">;
+
+/** The edits of one text that turn its references to an object into another's. */
+export interface TextRetarget {
+    /** The type of the text's owner. */
+    readonly type: ObjectType;
+    /** The owner. */
+    readonly id: string;
+    /** The owner's text field. */
+    readonly field: string;
+    /** The edits. */
+    readonly edits: readonly TextEdit[];
+}
 
 /** The owner and field of a written text row, a chunk's or a node's, by its columns. */
 const WRITTEN = schema.looseObject({
@@ -229,6 +249,51 @@ export const Chunk = {
         const where = { scope, parent: owner, field };
 
         return joinChunks(await view.read(textChunkTable).findMany({ where }));
+    },
+
+    /** Report whether a row is a link a text made, which follows its mentions and embeds. */
+    isTextLink(type: ObjectType, row: Readonly<Record<string, unknown>>): boolean {
+        const isLink = type.package.id === import.meta.destack.package.id && type.name === "link";
+
+        return isLink && TEXT_KINDS.some((each) => each === row["kind"]);
+    },
+
+    /** List the edits that turn mentions and embeds of an object into another's, by text. */
+    async retarget(
+        context: MethodCall,
+        from: ObjectReference,
+        to: ObjectReference,
+    ): Promise<TextRetarget[]> {
+        // find the owners of texts with the object, by the links their texts made
+        const link = context.type({ packageId: import.meta.destack.package.id, type: "link" });
+        const rows =
+            link === undefined
+                ? []
+                : await context.read(link.table).findMany({
+                      where: {
+                          scope: context.scope,
+                          target: { id: from.id },
+                          kind: { in: [...TEXT_KINDS] },
+                      },
+                  });
+        const parents = rows.map((row) => LINK_PARENT.parse(row).parent);
+        const owners = new Map(parents.map((parent) => [ObjectReference.key(parent), parent]));
+
+        // replace the node in each text of an owner
+        const retargets: TextRetarget[] = [];
+        for (const owner of owners.values()) {
+            const type = context.type(owner);
+            for (const field of type?.text ?? []) {
+                const view = context.transaction.view();
+                const { runs } = await Chunk.sequence(view, context.scope, owner, field);
+                const edits = runs.flatMap((run) => retargetRun(run, from, to));
+                if (type !== undefined && edits.length > 0) {
+                    retargets.push({ type, id: owner.id, field, edits });
+                }
+            }
+        }
+
+        return retargets;
     },
 
     /** List the text fields of an owner that row changes wrote, in the order first written. */
@@ -965,6 +1030,24 @@ async function recount(
     return counts;
 }
 
+/** Replace a run's mention or embed of an object with another's, nothing for any other run. */
+function retargetRun(run: TextRun, from: ObjectReference, to: ObjectReference): TextEdit[] {
+    // leave text and nodes of other objects
+    const linked = "node" in run ? linkTarget(run.node.type, run.node.value) : undefined;
+    if (!("node" in run) || linked === undefined || linked.target.id !== from.id) {
+        return [];
+    }
+
+    // change the object alone, keeping what an embed shows of it
+    const value = schema.jsonObject().parse(run.node.value);
+    const changed =
+        linked.kind === "mention"
+            ? { ...value, id: to.id }
+            : { ...value, object: { ...linked.target, id: to.id } };
+
+    return [{ set: { run: run.run, offset: run.start }, node: { ...run.node, value: changed } }];
+}
+
 /** Map a referencing text node to its link kind and the object it links to. */
 function linkTarget(
     type: string,
@@ -1045,7 +1128,7 @@ async function syncLinks(
             where: { parent: parent.parent },
         }),
         context.read(linkTable).findMany({
-            where: { parent: parent.parent, kind: { in: ["mention", "embed"] } },
+            where: { parent: parent.parent, kind: { in: [...TEXT_KINDS] } },
         }),
     ]);
 

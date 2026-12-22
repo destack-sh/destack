@@ -17,6 +17,7 @@ import { textChunkTable, textNodeTable } from "./text/table.ts";
 import { searchDocumentTable } from "./search/table.ts";
 import { counter } from "./trait/numbered.ts";
 import { formerKey } from "./object/former.ts";
+import { mergeChange } from "./trait/mergeable.ts";
 import { revision } from "./history/revision.ts";
 import { layout } from "./presentation/stored.ts";
 import { textChunk, textNode } from "./text/object.ts";
@@ -76,6 +77,6 @@ export default definePackage({
         textNode,
     ],
     // keep the text, search index, number counters and former keys of every package's objects in each space
-    tables: [textChunkTable, textNodeTable, searchDocumentTable, counter, formerKey],
+    tables: [textChunkTable, textNodeTable, searchDocumentTable, counter, formerKey, mergeChange],
     errors: ObjectError,
 });

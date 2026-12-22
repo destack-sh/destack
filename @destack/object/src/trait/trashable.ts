@@ -172,7 +172,7 @@ export type TrashableProcedures<Object extends ObjectType> = {
 const retainedMethod = new MethodBuilder<RetainedTable>();
 
 /** A trashable object type's table, with its deletion columns. */
-type TrashableTable = TraitTable<{ readonly trashable: TrashableDefinition }>;
+export type TrashableTable = TraitTable<{ readonly trashable: TrashableDefinition }>;
 
 /** A trashable object type's table that retains purged records, with its purge column. */
 type RetainedTable = TraitTable<{
@@ -195,6 +195,28 @@ export const Trashable = {
     /** The subject that deleted a record, absent until then. */
     fields: DELETION_FIELDS,
 
+    /** Declare the method restoring a deleted object by a handler. */
+    recovery(
+        permission: string,
+        isPredicted: boolean,
+        handler: (
+            context: MethodCall<{ readonly table: TrashableTable }, unknown>,
+        ) => Promise<SelectRecord<TrashableTable>>,
+    ): Method<RestorationConfiguration> {
+        return defineMethod<RestorationConfiguration & { table: TrashableTable }>({
+            ...restorationShape("restore", permission),
+            isPredicted,
+            result: "object",
+            handler,
+            inverse: (step: Step) => {
+                // delete the restored object to its trash again
+                const call = Step.call(step, "delete", Step.target(step));
+
+                return call === undefined ? undefined : [call];
+            },
+        });
+    },
+
     /** Restore a deleted object, or purge it for good. */
     restoration(
         kind: "restore" | "purge",
@@ -203,18 +225,7 @@ export const Trashable = {
     ): Method<RestorationConfiguration> {
         // restore within the recovery window, undone by deleting again
         if (kind === "restore") {
-            return defineMethod<RestorationConfiguration & { table: TrashableTable }>({
-                ...restorationShape(kind, permission),
-                isPredicted: true,
-                result: "object",
-                handler: (context) => Trashable.restore(context),
-                inverse: (step: Step) => {
-                    // delete the restored object to its trash again
-                    const call = Step.call(step, "delete", Step.target(step));
-
-                    return call === undefined ? undefined : [call];
-                },
-            });
+            return Trashable.recovery(permission, true, (context) => Trashable.restore(context));
         }
         // purge a retained record by the type's handler, which destroys its content
         else if (options.retain === "record") {

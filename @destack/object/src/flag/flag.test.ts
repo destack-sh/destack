@@ -1,17 +1,19 @@
 import { principal, relation, union } from "@destack/access";
 import { Filter } from "@destack/db";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
-import { type JsonObject, schema } from "@destack/schema";
+import { type JsonObject, present, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { Mention } from "../markdown/mention.ts";
 import { defineObject } from "../object/object.ts";
 import { field } from "../field/field.ts";
+import { mergeable } from "../trait/mergeable.ts";
 import { nested } from "../trait/nested.ts";
 import { orderable } from "../trait/orderable.ts";
 import { presentable } from "../trait/presentable.ts";
 import { RICH_TEXT } from "../sequence/rich.ts";
 import { templated } from "../trait/templated.ts";
+import { trashable } from "../trait/trashable.ts";
 import { space } from "../test/space.ts";
 import { RelationGraph } from "../query/query.ts";
 import { type FlagContext, FlagSet } from "./flag.ts";
@@ -338,6 +340,39 @@ test("take a cover image from a file beside its focus", async () => {
     }).toEqual({
         names: ["title", "cover-file", "cover-focus"],
         input: { cover: { file: { name: "cover.png" }, focus: 0.25 } },
+    });
+});
+
+test("take the fields of a merge by their option names", async () => {
+    // present a person whose duplicates merge
+    const person = defineObject(
+        {
+            name: "person",
+            plural: "people",
+            title: t`${plural(argument("count"), { one: "person", other: "people" })}`,
+            scope: space,
+            fields: { title: field.string(), jobTitle: field.string() },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+            traits: [trashable({ within: { days: 30 }, by: "write" }), mergeable({ by: "write" })],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const flags = FlagSet.method(person, "merge");
+    const take = present(
+        flags.flags.find(({ name }) => name === "take"),
+        "the take option",
+    );
+
+    // read the names, and write them back
+    const input = await flags.parse({ take: "title,job-title" }, contextOf());
+    const written = take.format(["title", "jobTitle"], contextOf());
+    expect({ names: flags.flags.map(({ name }) => name), input, written }).toEqual({
+        names: ["duplicate", "take"],
+        input: { take: ["title", "jobTitle"] },
+        written: "title,job-title",
     });
 });
 

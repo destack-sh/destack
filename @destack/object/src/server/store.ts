@@ -154,6 +154,7 @@ import { EVERY_SCOPE } from "../method/kind.ts";
 import { ObjectTypePool, ObjectDescription, type KnownDeclaration } from "../object/description.ts";
 import { ObjectController } from "../object/controller.ts";
 import { Chunk } from "../text/chunk.ts";
+import { Merge } from "../trait/mergeable.ts";
 import { type SearchOptions, SearchRequest, type SearchResult } from "../client/search.ts";
 import { SearchIndex } from "../search/index.ts";
 import { CHUNKS, textChunkTable } from "../text/table.ts";
@@ -1738,11 +1739,16 @@ export class ObjectStore {
         // get the object each candidate finds by the segment, none for one it does not know
         const found = await Promise.all(
             candidates.map(async (type) => {
+                // follow a merged duplicate to the object it went into
+                const isMerged =
+                    type.definition.mergeable !== undefined && type.identifies(segment);
+                const id = isMerged
+                    ? await Merge.into(this.database.snapshot(), scope, segment)
+                    : segment;
+
                 // read the row its get method finds as the caller, and take its identifier
                 const get = ObjectStore.#get(type);
-                const row = await CallError.found(
-                    this.#lookup(type, get, { id: segment }, scope, context),
-                );
+                const row = await CallError.found(this.#lookup(type, get, { id }, scope, context));
                 const held = row === undefined ? undefined : Identified.parse(row);
 
                 return held === undefined ? [] : [{ ...type.typeReference, scope, id: held.id }];

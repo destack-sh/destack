@@ -296,6 +296,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "Impossible d’archiver {$objects}"
         },
+        "1gkddvrov1msb": {
+            "source": "Could not merge {$objects}",
+            "locations": ["src/trait/mergeable.ts"],
+            "translation": "Impossible de fusionner {$objects}"
+        },
         "1gphi71ntugct": {
             "source": "Number",
             "context": "option",
@@ -405,6 +410,11 @@
             "context": "action",
             "locations": ["src/trait/timed.ts"],
             "translation": "Modifier la répétition"
+        },
+        "1n38pq9e29zc": {
+            "source": "{$objects} separated",
+            "locations": ["src/trait/mergeable.ts"],
+            "translation": "{$objects} : séparation effectuée"
         },
         "1n4m1i2794fwu": {
             "source": "set {$field} to {$after}",
@@ -646,6 +656,12 @@
             "locations": ["src/tag/tagging.ts"],
             "translation": "Utiliser et ajouter des étiquettes dans cet espace"
         },
+        "2278btlllgf8g": {
+            "source": "Separate",
+            "context": "action",
+            "locations": ["src/trait/mergeable.ts"],
+            "translation": "Séparer"
+        },
         "22941slrx6j9": {
             "source": "viewer",
             "context": "label",
@@ -863,6 +879,11 @@
             "locations": ["src/object/object.ts"],
             "translation": "Modifier"
         },
+        "2ew517hkc4u72": {
+            "source": "Could not separate {$objects}",
+            "locations": ["src/trait/mergeable.ts"],
+            "translation": "Impossible de séparer {$objects}"
+        },
         "2fhragur8e6oq": {
             "source": "Bind consumer",
             "context": "action",
@@ -921,7 +942,7 @@
         "2iiii13pk1lzj": {
             "source": "Merge",
             "context": "action",
-            "locations": ["src/branch/object.ts"],
+            "locations": ["src/branch/object.ts", "src/trait/mergeable.ts"],
             "translation": "Fusionner"
         },
         "2ima1os35x5vq": {
@@ -933,6 +954,11 @@
             "source": "Could not revert {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "Impossible de rétablir {$objects}"
+        },
+        "2j6atmnooxpst": {
+            "source": "{$objects} merged",
+            "locations": ["src/trait/mergeable.ts"],
+            "translation": "{$objects} : fusion effectuée"
         },
         "2jchenuomnk4h": {
             "source": "Use as default",
@@ -1280,6 +1306,11 @@
                 "* {{accusés de lecture}}"
             ]
         },
+        "3846ab10hcxrb": {
+            "source": "merged a duplicate into {$objects}",
+            "locations": ["src/trait/mergeable.ts"],
+            "translation": "a fusionné un doublon avec {$objects}"
+        },
         "38f9ec18iaonk": {
             "source": "It already exists.",
             "locations": ["src/error/error.ts"],
@@ -1589,6 +1620,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "ne contient pas"
         },
+        "3raza0z5b3sk8": {
+            "source": "separated a duplicate from {$objects}",
+            "locations": ["src/trait/mergeable.ts"],
+            "translation": "a séparé un doublon de {$objects}"
+        },
         "3sgtakrwzfhgb": {
             "source": "{$title} cannot move from {$from} to {$to}.",
             "locations": ["src/error/error.ts"],
@@ -1616,6 +1652,12 @@
             "locations": ["src/review/review.ts"],
             "translation": "note"
         },
+        "3vh5221dk4av1": {
+            "source": "values to take",
+            "context": "label",
+            "locations": ["src/trait/mergeable.ts"],
+            "translation": "valeurs à reprendre"
+        },
         "3w5alc5ei3jwt": {
             "source": "the next 30 days",
             "locations": ["src/filter/comparison.ts"],
@@ -1626,6 +1668,12 @@
             "context": "action",
             "locations": ["src/comment/comment.ts"],
             "translation": "Résoudre"
+        },
+        "4mvgnyv20hiw": {
+            "source": "duplicate",
+            "context": "label",
+            "locations": ["src/trait/mergeable.ts"],
+            "translation": "doublon"
         },
         "4q4hmvwrjsyx": {
             "source": "Discard",

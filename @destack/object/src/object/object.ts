@@ -192,6 +192,7 @@ import {
     type TrashableDefinition,
     type TrashableMethodMap,
 } from "../trait/trashable.ts";
+import { Merge, mergeable, type MergeableMethodMap } from "../trait/mergeable.ts";
 import { expiring, type ExpiryRule } from "../trait/expiring.ts";
 import { Timed, timed, type TimedDefinition, type TimedMethodMap } from "../trait/timed.ts";
 import type { ObjectNesting } from "../display/nesting.ts";
@@ -467,6 +468,7 @@ const FOREIGN_REFUSED = [
     "identity",
     "trashable",
     "archivable",
+    "mergeable",
     "templated",
     "numbered",
     "controlled",
@@ -620,6 +622,8 @@ export interface ObjectTraits<Permissions extends string = string> {
     readonly trashable?: TrashableDefinition<Permissions>;
     /** Holders of the permission archive the objects, read-only until unarchived. */
     readonly archivable?: TraitPermission<Permissions>;
+    /** Holders of the permission merge duplicates into one object. */
+    readonly mergeable?: TraitPermission<Permissions>;
     /** Holders of the permission save the objects as templates, out of everyday lists. */
     readonly templated?: TraitPermission<Permissions>;
     /** The rules after which their store removes the objects. */
@@ -3026,6 +3030,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ) {
                 return Templated.input(this, presence);
             }
+            // take a merge's duplicate and its fields as the trait does
+            else if (method === "merge" && this.definition.mergeable !== undefined) {
+                return name === "take" ? Merge.fields() : Merge.input(this);
+            }
             // take another input by its schema, a place input labeled as the trait does
             else if (field === undefined) {
                 const declared = present(property, `the schema of input '${name}'`);
@@ -3832,6 +3840,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             const to = this.transition(name)?.to;
 
             return to !== undefined && isLeft ? t`Move to ${to}` : undefined;
+        }
+
+        // leave separating a duplicate to undo and its restoration
+        if (name === "unmerge" && this.definition.mergeable !== undefined) {
+            return undefined;
         }
 
         // title a custom method by its declaration, and the built-in ones by their kind
@@ -6269,6 +6282,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             transitions,
             trashable,
             archivable,
+            mergeable,
             templated,
             expiring,
             published,
@@ -6586,6 +6600,7 @@ type DefinitionTraits<Definition> = TraitOptions<{
     readonly orderable: Option<Definition, "orderable">;
     readonly trashable: Option<Definition, "trashable">;
     readonly archivable: Option<Definition, "archivable">;
+    readonly mergeable: Option<Definition, "mergeable">;
     readonly templated: Option<Definition, "templated">;
     readonly timed: Option<Definition, "timed">;
     readonly numbered: Option<Definition, "numbered">;
@@ -6802,6 +6817,7 @@ export type TraitMethods<
 > = TransitionMethodMap<Fields> &
     TrashableMethodMap<TraitOf<Traits, "trashable">> &
     ArchivableMethodMap<TraitPermissionOf<TraitOf<Traits, "archivable">>> &
+    MergeableMethodMap<TraitPermissionOf<TraitOf<Traits, "mergeable">>> &
     TemplatedMethodMap<TraitOf<Traits, "templated">> &
     TimedMethodMap<TraitOf<Traits, "timed">> &
     ControlledMethodMap<TraitOf<Traits, "controlled">> &
