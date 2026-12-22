@@ -250,6 +250,12 @@
             "locations": ["src/object/notification.ts"],
             "translation": ".input {$count :number} .match $count one {{melding}} * {{meldingen}}"
         },
+        "2gmij8ln3bty1": {
+            "source": "Approvals",
+            "context": "title",
+            "locations": ["src/object/approval.ts"],
+            "translation": "Goedkeuringen"
+        },
         "2h4jfrw2jbc8w": {
             "source": "before",
             "context": "label",
@@ -283,6 +289,12 @@
                 "* {{{$count} vermeldingen}}"
             ]
         },
+        "2jy5ki9a87vky": {
+            "source": "Approve",
+            "context": "action",
+            "locations": ["src/object/approval.ts"],
+            "translation": "Goedkeuren"
+        },
         "2lnavznz0shkm": {
             "source": "time",
             "context": "label",
@@ -301,10 +313,30 @@
             "locations": ["src/object/share.ts"],
             "translation": "Met jou gedeeld"
         },
+        "2o5kzxrdtgtco": {
+            "source": "Someone asks you to approve something.",
+            "locations": ["src/object/approval.ts"],
+            "translation": "Iemand vraagt je iets goed te keuren."
+        },
         "2omk3kqkcxkc2": {
             "source": "Applies only to this device.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Geldt alleen voor dit apparaat."
+        },
+        "2rvxgybx7r1hu": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} approval}}",
+                "* {{{$count} approvals}}"
+            ],
+            "locations": ["src/object/approval.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} goedkeuring}}",
+                "* {{{$count} goedkeuringen}}"
+            ]
         },
         "2sfu2ta6j6z6t": {
             "source": "Notifications",
@@ -434,6 +466,12 @@
             "locations": ["src/object/change.ts"],
             "translation": "Wijzigingen"
         },
+        "3j575ncxao69q": {
+            "source": "Reject",
+            "context": "action",
+            "locations": ["src/object/approval.ts"],
+            "translation": "Afwijzen"
+        },
         "3js31jscmw91t": {
             "source": "Replies",
             "context": "title",
@@ -498,6 +536,11 @@
             "source": "{$actor} shared {$title} with you",
             "locations": ["src/object/share.ts"],
             "translation": "{$actor} heeft {$title} met je gedeeld"
+        },
+        "73fmcoxh8sqf": {
+            "source": "{$actor} asks you to approve {$title}",
+            "locations": ["src/object/approval.ts"],
+            "translation": "{$actor} vraagt je om goedkeuring: {$title}"
         },
         "7gzit9hh5fvm": {
             "source": "Immediately",

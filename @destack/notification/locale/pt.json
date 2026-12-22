@@ -250,6 +250,12 @@
             "locations": ["src/object/notification.ts"],
             "translation": ".input {$count :number} .match $count one {{notificação}} * {{notificações}}"
         },
+        "2gmij8ln3bty1": {
+            "source": "Approvals",
+            "context": "title",
+            "locations": ["src/object/approval.ts"],
+            "translation": "Aprovações"
+        },
         "2h4jfrw2jbc8w": {
             "source": "before",
             "context": "label",
@@ -283,6 +289,12 @@
                 "* {{{$count} menções}}"
             ]
         },
+        "2jy5ki9a87vky": {
+            "source": "Approve",
+            "context": "action",
+            "locations": ["src/object/approval.ts"],
+            "translation": "Aprovar"
+        },
         "2lnavznz0shkm": {
             "source": "time",
             "context": "label",
@@ -301,10 +313,30 @@
             "locations": ["src/object/share.ts"],
             "translation": "Compartilhado com você"
         },
+        "2o5kzxrdtgtco": {
+            "source": "Someone asks you to approve something.",
+            "locations": ["src/object/approval.ts"],
+            "translation": "Alguém pede que você aprove algo."
+        },
         "2omk3kqkcxkc2": {
             "source": "Applies only to this device.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Aplica-se apenas a este dispositivo."
+        },
+        "2rvxgybx7r1hu": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} approval}}",
+                "* {{{$count} approvals}}"
+            ],
+            "locations": ["src/object/approval.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} aprovação}}",
+                "* {{{$count} aprovações}}"
+            ]
         },
         "2sfu2ta6j6z6t": {
             "source": "Notifications",
@@ -434,6 +466,12 @@
             "locations": ["src/object/change.ts"],
             "translation": "Alterações"
         },
+        "3j575ncxao69q": {
+            "source": "Reject",
+            "context": "action",
+            "locations": ["src/object/approval.ts"],
+            "translation": "Rejeitar"
+        },
         "3js31jscmw91t": {
             "source": "Replies",
             "context": "title",
@@ -498,6 +536,11 @@
             "source": "{$actor} shared {$title} with you",
             "locations": ["src/object/share.ts"],
             "translation": "{$actor} compartilhou {$title} com você"
+        },
+        "73fmcoxh8sqf": {
+            "source": "{$actor} asks you to approve {$title}",
+            "locations": ["src/object/approval.ts"],
+            "translation": "{$actor} pede sua aprovação: {$title}"
         },
         "7gzit9hh5fvm": {
             "source": "Immediately",

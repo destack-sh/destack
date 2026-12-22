@@ -2,7 +2,15 @@ import { intersection, none, relation, through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { Expression, type SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, expiring, field, nested, presentable, Glyph } from "@destack/object";
+import {
+    defineObject,
+    expiring,
+    field,
+    grantRequest,
+    nested,
+    presentable,
+    Glyph,
+} from "@destack/object";
 import { DeclarationName, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { NotificationAction } from "../notification/content.ts";
@@ -85,7 +93,7 @@ export const notice = defineObject(
             name: field.string(NotificationName).hidden(),
             /** The revision it last told of, absent for a notice that tells a state. */
             revisionId: field.string(schema.identifier("revision")).optional().hidden(),
-            /** The object whose subscription reached the recipient, its revisions' thread. */
+            /** The object or state row that notices collapse by. */
             thread: field.string(NotificationKey).hidden(),
 
             /** Why the recipient hears of it. */
@@ -135,7 +143,10 @@ export const notice = defineObject(
             },
             reserved: ["read", "write"],
         },
-        on: { trait: "tracked", by: "read" },
+        on: [
+            { trait: "tracked", by: "read" },
+            { object: grantRequest, by: "read" },
+        ],
         traits: [
             presentable({ subtitle: "body" }),
             nested({ in: "any", add: "notify" }),

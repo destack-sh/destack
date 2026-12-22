@@ -70,7 +70,7 @@ export const subscription = defineObject(
             },
             reserved: ["write"],
         },
-        on: { trait: "tracked", by: "read" },
+        on: [{ trait: "tracked", by: "read" }],
         traits: [nested({ in: "any", add: "subscribe" })],
     },
     (method) => ({

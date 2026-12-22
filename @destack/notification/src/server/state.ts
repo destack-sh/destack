@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { GrantPermission, principal } from "@destack/access";
 import {
     Condition,
     type JsonCondition,
@@ -9,11 +9,13 @@ import {
     TABLE,
 } from "@destack/db";
 import type { Controller, ControllerSet } from "@destack/db/database";
-import { argument, plural, t } from "@destack/locale";
+import { argument, type Localization, plural, t } from "@destack/locale";
 import {
+    grantRequest,
     type MethodCall,
     type MethodCallOf,
     ObjectController,
+    ObjectDescription,
     type ObjectType,
     type ResultOf,
 } from "@destack/object";
@@ -49,6 +51,12 @@ const ObjectRow = schema.looseObject({
     scope: schema.string(),
 });
 
+/** What a grant request asks for. */
+const GrantRow = schema.looseObject({
+    /** The permissions. */
+    permissions: schema.array(GrantPermission.schema),
+});
+
 /** The people of a state, the last one by name, such as "Ada and 3 others". */
 const PEOPLE = t`${argument("name")} and ${plural(argument("count"), { one: "# other", other: "# others" })}`;
 
@@ -73,13 +81,14 @@ export async function tell(
     const { packageId, name, object: id } = call.input;
     const declared = await server.notification(call, packageId, name);
     const { state } = declared;
-    const rows = await readRows(call, state, id);
+    const stored = await readRows(call, state, id);
     const notified = await call
         .read(notice)
         .findMany({ where: { parent: { id }, packageId, name } });
 
     // read the object while it is in the state, and whom to tell
-    const found = await readObject(call, state, id, rows);
+    const found = await readObject(call, state, id, stored);
+    const rows = found === undefined ? [] : creditRows(stored, found.type, found.row);
     const recipients = found === undefined ? [] : await readRecipients(call, state, found, rows);
 
     // withdraw the notices of everyone else, and of rows that left
@@ -101,6 +110,8 @@ export async function tell(
     const { host, title } = await readHeading(call, type, row);
     const [field] = host === undefined ? [] : type.text;
     const passage = field === undefined ? "" : await readPassage(call, type, source, field);
+    const asked = type.same(grantRequest) ? readPermissions(call, row) : undefined;
+    const body = (locale: Localization) => asked?.(locale) ?? passage;
 
     // tell each person, naming whoever came last and counting the others
     for (const { person, reason, thread, counted } of recipients) {
@@ -130,11 +141,11 @@ export async function tell(
                 host: about,
                 recipients: [person],
                 reason,
-                change: (locale) => ({ title: title(locale), text: passage }),
+                change: (locale) => ({ title: title(locale), text: body(locale) }),
                 count: Math.max(1, first.size),
                 ...(emoji === undefined ? {} : { emoji }),
                 thread,
-                body: () => passage,
+                body,
                 actor: (locale) =>
                     others < 1 ? named : locale.render(PEOPLE, { name: named, count: others }),
             },
@@ -143,6 +154,32 @@ export async function tell(
     }
 
     return {};
+}
+
+/** Read what a grant request asks for, as people read each permission, once per permission. */
+function readPermissions(
+    call: MethodCall,
+    row: SelectRecord<Table>,
+): (locale: Localization) => string {
+    const { permissions } = GrantRow.parse(row);
+    const names = permissions.map(({ permission }) => {
+        // describe it by its type, else by its name
+        const description = ObjectDescription.explain(permission, (reference) => {
+            const type = call.type(reference);
+
+            return type === undefined ? undefined : ObjectDescription.of(type);
+        });
+
+        return description ?? GrantPermission.name(permission);
+    });
+
+    return (locale) => {
+        const written = names.map((each) =>
+            typeof each === "string" ? each : locale.render(each).replace(/\.$/u, ""),
+        );
+
+        return [...new Set(written)].join(" · ");
+    };
 }
 
 /** Key a notice of a state by whom it tells and of what. */
@@ -314,6 +351,19 @@ async function readRows(
             fields,
         };
     });
+}
+
+/** Credit the rows the space created for an object to who created the object. */
+function creditRows(
+    rows: readonly StateRow[],
+    type: ObjectType,
+    row: SelectRecord<Table>,
+): readonly StateRow[] {
+    const creator = Subject.safeParse(Table.record(type.table, row)["createdBy"]).data;
+
+    return rows.map((each) =>
+        each.by !== undefined && principal.space.is(each.by) ? { ...each, by: creator } : each,
+    );
 }
 
 /** Read the object of a state, absent once it left or its rows did. */

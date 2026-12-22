@@ -73,7 +73,7 @@ export const reminder = defineObject(
             },
             reserved: ["read", "write"],
         },
-        on: { trait: "timed", by: "read" },
+        on: [{ trait: "timed", by: "read" }],
         traits: [
             nested({ in: "any", add: "remind" }),
             tracked({ by: "read" }),
