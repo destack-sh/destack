@@ -841,6 +841,7 @@ test("refuse untracked history", async () => {
         refused: [
             {
                 installation: installation.installation,
+                packageId: revision.package.id,
                 error: new TypeError(
                     "object 'sheet' records history but reads through 'folder', which has no history",
                 ),
@@ -897,6 +898,7 @@ test("refuse unserved revision types", async () => {
         refused: [
             {
                 installation: installation.installation,
+                packageId: memo.package.id,
                 error: new TypeError(
                     "object 'memo' records history in 'revision', which nothing here serves",
                 ),
