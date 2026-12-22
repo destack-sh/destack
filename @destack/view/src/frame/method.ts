@@ -11,11 +11,12 @@ import { ActionAnswer } from "../page/action.ts";
 import { MenuChoice, MenuEntry } from "../page/menu.ts";
 import { StatusEntry } from "../status/status.ts";
 import { ActionEntry } from "../palette/entry.ts";
+import { FrameBadge } from "./badge.ts";
 import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 37, oldest: 37 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 38, oldest: 38 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -249,6 +250,11 @@ export const FRAME_METHODS = {
     }),
     /** Set the app as the person's space presents it. */
     "app.set": FrameMethod.define({ from: "shell", parameters: FrameApp }),
+    /** Set the badges on the app's objects. */
+    "badges.set": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({ objects: schema.record(schema.string(), FrameBadge) }),
+    }),
     /** Set how an object the app follows appears, null while the person cannot read it. */
     "appearance.set": FrameMethod.define({
         from: "shell",

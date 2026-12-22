@@ -43,6 +43,7 @@ import type {
     FrameRect,
     FrameToast,
 } from "./method.ts";
+import type { FrameBadge } from "./badge.ts";
 
 /** The inspector every app's frame draws at the end, shown while its tab inspects objects. */
 export const INSPECTOR: ViewPanel = {
@@ -126,6 +127,8 @@ export class Frame {
     };
     /** The app as the person's space presents it, sent to each new channel once set. */
     #app: FrameApp | null = null;
+    /** The badges on the app's objects by identifier, sent to each new channel. */
+    #badges: Readonly<Record<string, FrameBadge>> = {};
     /** How present the shell shows the app, sent to each new channel. */
     #lifecycle: FrameLifecycle = "active";
     /** The room the shell's controls take from the app's header, sent to each new channel. */
@@ -396,6 +399,7 @@ export class Frame {
         if (this.#app !== null) {
             channel.notify("app.set", this.#app);
         }
+        channel.notify("badges.set", { objects: this.#badges });
         if (this.#entry !== undefined) {
             channel.notify("navigation.entry", this.#entry);
         }
@@ -558,6 +562,18 @@ export class Frame {
         if (!isSame && this.#isOpen) {
             this.#channel.promise
                 .then((channel) => channel.notify("app.set", app))
+                .catch(reportError);
+        }
+    }
+
+    /** Set the badges on the app's objects, telling it once it opened a channel. */
+    setBadges(objects: Readonly<Record<string, FrameBadge>>): void {
+        // tell the open channel changed badges
+        const isSame = canonicalize(this.#badges) === canonicalize(objects);
+        this.#badges = objects;
+        if (!isSame && this.#isOpen) {
+            this.#channel.promise
+                .then((channel) => channel.notify("badges.set", { objects }))
                 .catch(reportError);
         }
     }

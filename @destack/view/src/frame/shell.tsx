@@ -44,6 +44,7 @@ import { writeClipboard } from "../primitives/clipboard.ts";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameNavigation } from "./navigation.ts";
 import type { FrameLocation, FrameResult, HeaderInset } from "./method.ts";
+import type { FrameBadge } from "./badge.ts";
 import { type SettingPreview, useSettingPreview } from "../setting/preview.ts";
 import type {
     FrameAction,
@@ -98,6 +99,8 @@ export class Shell {
     readonly keybindings: Accessor<readonly Keybinding[]>;
     /** The app as the person's space presents it, null until the shell says. */
     readonly app: Accessor<FrameApp | null>;
+    /** The badges on the app's objects, by identifier. */
+    readonly badges: Accessor<Readonly<Record<string, FrameBadge>>>;
     /** How present the shell shows the app. */
     readonly lifecycle: Accessor<FrameLifecycle>;
     /** The room the shell's controls take from the app's header. */
@@ -151,6 +154,13 @@ export class Shell {
             ownedWrite: true,
             name: "shell app",
         });
+        const [badges, setBadges] = createSignal<Readonly<Record<string, FrameBadge>>>(
+            {},
+            {
+                ownedWrite: true,
+                name: "shell badges",
+            },
+        );
         const [appearances, setAppearances] = createSignal<
             ReadonlyMap<string, ObjectAppearance | Error | null>
         >(new Map(), { ownedWrite: true, name: "shell appearances" });
@@ -160,10 +170,12 @@ export class Shell {
         this.lifecycle = lifecycle;
         this.headerInset = headerInset;
         this.app = app;
+        this.badges = badges;
 
         // answer the shell's calls: move, run actions, take focus, follow its keybindings, lifecycle and previews
         const handlers: FrameHandlers<"frame"> = {
             "app.set": (shown) => void setApp(shown),
+            "badges.set": ({ objects }) => void setBadges(objects),
             "appearance.set": ({ object, appearance }) => {
                 // set it while the app still follows it
                 const key = ObjectReference.key(object);

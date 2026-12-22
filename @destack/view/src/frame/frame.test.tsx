@@ -36,6 +36,7 @@ import {
     type HeaderInset,
     type FrameQuestion,
 } from "./method.ts";
+import type { FrameBadge } from "./badge.ts";
 
 /** A refused mutation the shell dismisses. */
 const REFUSED = "01996ab0-0000-7000-8000-00000000000a";
@@ -170,6 +171,7 @@ function connect(
     const entered: FrameEdge[] = [];
     const typed: string[] = [];
     const apps: FrameApp[] = [];
+    const badges: Readonly<Record<string, FrameBadge>>[] = [];
     const called = {
         keys,
         lifecycles,
@@ -180,6 +182,7 @@ function connect(
         entered,
         typed,
         apps,
+        badges,
     };
     const channel = new FrameChannel<"frame">(
         port1,
@@ -198,6 +201,7 @@ function connect(
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
             "header.set": (inset) => void called.insets.push(inset),
             "app.set": (shown) => void called.apps.push(shown),
+            "badges.set": ({ objects }) => void called.badges.push(objects),
             "appearance.set": () => undefined,
             "appearance.fail": () => undefined,
             "sync.retry": () => null,
@@ -313,6 +317,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 entered: [],
                 typed: [],
                 apps: [],
+                badges: [{}],
             },
         });
 });
@@ -575,6 +580,7 @@ test("set the app's lifecycle, header inset and presentation once it opens a cha
                 { title: "Tasks", icon: { icon: "app/tasks" } },
                 { title: "Launch", icon: { emoji: "🚀" } },
             ],
+            badges: [{}],
         });
 });
 

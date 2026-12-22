@@ -68,6 +68,7 @@ function openPair(run: (action: DeclarationReference) => void) {
         port2,
         {
             "app.set": ignore,
+            "badges.set": ignore,
             "appearance.set": ignore,
             "appearance.fail": ignore,
             "keybindings.forward": ignore,
