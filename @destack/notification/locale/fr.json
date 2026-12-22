@@ -44,6 +44,12 @@
             "locations": ["src/object/notice.ts"],
             "translation": "objet"
         },
+        "197ahj9qeasaq": {
+            "source": "Can comment",
+            "context": "label",
+            "locations": ["src/server/state.ts"],
+            "translation": "Peut commenter"
+        },
         "197arrx0syxww": {
             "source": [
                 ".input {$count :number}",
@@ -154,6 +160,21 @@
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "Jamais"
+        },
+        "1oik5s6ptadde": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} access request}}",
+                "* {{{$count} access requests}}"
+            ],
+            "locations": ["src/object/access.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} demande d’accès}}",
+                "* {{{$count} demandes d’accès}}"
+            ]
         },
         "1oqev2w9c16ax": {
             "source": "Email",
@@ -298,7 +319,7 @@
         "2jy5ki9a87vky": {
             "source": "Approve",
             "context": "action",
-            "locations": ["src/object/approval.ts"],
+            "locations": ["src/object/access.ts", "src/object/approval.ts"],
             "translation": "Approuver"
         },
         "2lnavznz0shkm": {
@@ -418,6 +439,11 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Après 15 minutes"
         },
+        "3blty6djvrdod": {
+            "source": "{$actor} requests access to {$title}",
+            "locations": ["src/object/access.ts"],
+            "translation": "{$actor} demande l’accès à {$title}"
+        },
         "3c2ajcp6cf3ou": {
             "source": "Summaries also go to these places.",
             "locations": ["src/setting/setting.ts"],
@@ -480,7 +506,7 @@
         "3j575ncxao69q": {
             "source": "Reject",
             "context": "action",
-            "locations": ["src/object/approval.ts"],
+            "locations": ["src/object/access.ts", "src/object/approval.ts"],
             "translation": "Rejeter"
         },
         "3js31jscmw91t": {
@@ -488,6 +514,12 @@
             "context": "title",
             "locations": ["src/object/thread.ts"],
             "translation": "Réponses"
+        },
+        "3kim9z872xjq4": {
+            "source": "Can view",
+            "context": "label",
+            "locations": ["src/server/state.ts"],
+            "translation": "Peut voir"
         },
         "3kuyy9lllo25c": {
             "source": "You are an owner",
@@ -510,6 +542,12 @@
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "Dans le résumé"
+        },
+        "3pab1cz81zsj1": {
+            "source": "Access requests",
+            "context": "title",
+            "locations": ["src/object/access.ts"],
+            "translation": "Demandes d’accès"
         },
         "3sejrhcy0p0lj": {
             "source": "Summary times",
@@ -548,6 +586,12 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Destack t’envoie par e-mail les notifications que tu n’as pas lues."
         },
+        "3viqqg20455o5": {
+            "source": "Can edit",
+            "context": "label",
+            "locations": ["src/server/state.ts"],
+            "translation": "Peut modifier"
+        },
         "6u583ub8gokk": {
             "source": "{$actor} shared {$title} with you",
             "locations": ["src/object/share.ts"],
@@ -569,6 +613,11 @@
             "context": "title",
             "locations": ["src/setting/setting.ts"],
             "translation": "Alerter pendant les heures calmes"
+        },
+        "97hxo67s50zc": {
+            "source": "Someone requests access to something you share.",
+            "locations": ["src/object/access.ts"],
+            "translation": "Quelqu’un demande l’accès à quelque chose que tu partages."
         },
         "98jouda88jdp": {
             "source": "Archive",

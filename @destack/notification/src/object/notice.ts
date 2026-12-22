@@ -3,6 +3,7 @@ import { space } from "@destack/account/object";
 import { Expression, type SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import {
+    accessRequest,
     defineObject,
     expiring,
     field,
@@ -146,6 +147,7 @@ export const notice = defineObject(
         on: [
             { trait: "tracked", by: "read" },
             { object: grantRequest, by: "read" },
+            { object: accessRequest, by: "read" },
         ],
         traits: [
             presentable({ subtitle: "body" }),

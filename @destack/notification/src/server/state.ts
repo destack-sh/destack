@@ -1,4 +1,4 @@
-import { GrantPermission, principal } from "@destack/access";
+import { GrantPermission, principal, Role, type RoleName } from "@destack/access";
 import {
     Condition,
     type JsonCondition,
@@ -9,8 +9,9 @@ import {
     TABLE,
 } from "@destack/db";
 import type { Controller, ControllerSet } from "@destack/db/database";
-import { argument, type Localization, plural, t } from "@destack/locale";
+import { argument, type Localization, type Message, plural, t } from "@destack/locale";
 import {
+    accessRequest,
     grantRequest,
     type MethodCall,
     type MethodCallOf,
@@ -62,6 +63,21 @@ const GrantRow = schema.looseObject({
     /** The permissions. */
     permissions: schema.array(GrantPermission.schema),
 });
+
+/** What an access request asks for. */
+const AccessRow = schema.looseObject({
+    /** The role. */
+    role: schema.looseObject({ id: schema.string() }),
+    /** What the person wrote with it. */
+    note: schema.string().nullable(),
+});
+
+/** What each role an access request asks for allows. */
+const ACCESS: { readonly [Name in Exclude<RoleName, "Owner">]: Message } = {
+    Viewer: t.context("label")`Can view`,
+    Commenter: t.context("label")`Can comment`,
+    Editor: t.context("label")`Can edit`,
+};
 
 /** The people of a state, the last one by name, such as "Ada and 3 others". */
 const PEOPLE = t`${argument("name")} and ${plural(argument("count"), { one: "# other", other: "# others" })}`;
@@ -116,7 +132,11 @@ export async function tell(
     const { host, title } = await readHeading(call, type, row);
     const [field] = host === undefined ? [] : type.text;
     const passage = field === undefined ? "" : await readPassage(call, type, source, field);
-    const asked = type.same(grantRequest) ? readPermissions(call, row) : undefined;
+    const asked = type.same(grantRequest)
+        ? readPermissions(call, row)
+        : type.same(accessRequest)
+          ? readAccess(row)
+          : undefined;
     const body = (locale: Localization) => asked?.(locale) ?? passage;
 
     // tell each person, naming whoever came last and counting the others
@@ -132,9 +152,9 @@ export async function tell(
             }
         }
         const last = [...first.values()].at(-1);
-        const actor = last?.by ?? Subject.object(call.caller.subject);
-        const named =
-            last?.by === undefined ? "" : Mention.link(last.by, await readTitle(call, last.by));
+        const by = state.rows === undefined ? creatorOf(type, row) : last?.by;
+        const actor = by ?? Subject.object(call.caller.subject);
+        const named = by === undefined ? "" : Mention.link(by, await readTitle(call, by));
         const others = first.size - 1;
         const marked = state.rows?.emoji;
         const emoji =
@@ -199,6 +219,18 @@ function readPermissions(
 
         return [...new Set(written), ...(isLasting ? [locale.render(LASTING)] : [])].join(" · ");
     };
+}
+
+/** Read what an access request asks for, with the note written with it. */
+function readAccess(row: SelectRecord<Table>): (locale: Localization) => string {
+    // read the role, one below owner
+    const { role, note } = AccessRow.parse(row);
+    const { name } = present(Role.predefined(role.id), `the role '${role.id}'`);
+    if (name === "Owner") {
+        throw new TypeError("an access request asks for a role below owner");
+    }
+
+    return (locale) => [locale.render(ACCESS[name]), ...(note === null ? [] : [note])].join(" · ");
 }
 
 /** Key a notice of a state by whom it tells and of what. */
@@ -372,13 +404,18 @@ async function readRows(
     });
 }
 
+/** Read the principal who created an object, absent for one nobody did. */
+function creatorOf(type: ObjectType, row: SelectRecord<Table>): Subject | undefined {
+    return Subject.safeParse(Table.record(type.table, row)["createdBy"]).data;
+}
+
 /** Credit the rows the space created for an object to who created the object. */
 function creditRows(
     rows: readonly StateRow[],
     type: ObjectType,
     row: SelectRecord<Table>,
 ): readonly StateRow[] {
-    const creator = Subject.safeParse(Table.record(type.table, row)["createdBy"]).data;
+    const creator = creatorOf(type, row);
 
     return rows.map((each) =>
         each.by !== undefined && principal.space.is(each.by) ? { ...each, by: creator } : each,

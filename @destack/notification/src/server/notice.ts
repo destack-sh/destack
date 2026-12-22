@@ -385,10 +385,9 @@ export async function readHeading(
 }> {
     // read the host of an untitled object under a parent
     const record = type.table[TABLE].encode(row);
-    const { parent } = Table.record(type.table, row);
+    const parent = readAbout(type, row);
     const isHosted =
-        typeof parent === "object" &&
-        parent !== null &&
+        parent !== undefined &&
         ObjectAppearance.titled(type, record, SOURCE_LOCALIZATION) === undefined;
     const host = isHosted
         ? await readObject(
@@ -474,6 +473,16 @@ export async function readPassage(
     return passage.join("");
 }
 
+/** Read the object a row is about: its parent, else the object its title refers to. */
+function readAbout(type: ObjectType, row: SelectRecord<Table>): object | undefined {
+    // take the parent first
+    const record = Table.record(type.table, row);
+    const { title } = type.presentation;
+    const about = record["parent"] ?? (title === undefined ? undefined : record[title]);
+
+    return typeof about === "object" && about !== null && "type" in about ? about : undefined;
+}
+
 /** Read the nearest object from a row up that is not attached to another. */
 export async function readHost(
     call: MethodCall,
@@ -481,8 +490,9 @@ export async function readHost(
     row: SelectRecord<Table>,
 ): Promise<ObjectReference> {
     // stop at an object that is no attachment, such as the page of a comment
-    const { id, parent } = Table.record(type.table, row);
-    if (!type.isAttachment || typeof parent !== "object" || parent === null) {
+    const { id } = Table.record(type.table, row);
+    const parent = readAbout(type, row);
+    if (parent === undefined || (type.parent !== undefined && !type.isAttachment)) {
         return type.reference(call.scope, schema.string().parse(id));
     }
 

@@ -6,6 +6,7 @@ export * from "./summary.ts";
 export * from "./change.ts";
 export * from "./mention.ts";
 export * from "./approval.ts";
+export * from "./access.ts";
 export * from "./reaction.ts";
 export * from "./share.ts";
 export * from "./thread.ts";

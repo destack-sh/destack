@@ -7,6 +7,7 @@ import {
     Shape,
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
+import { accessRequests } from "../object/access.ts";
 import { approvals } from "../object/approval.ts";
 import { change } from "../object/change.ts";
 import { mention } from "../object/mention.ts";
@@ -43,7 +44,17 @@ import { controlState } from "./state.ts";
 import { implementSubscription } from "./subscription.ts";
 
 /** The engine's rules, which every package takes after the rules its release declares. */
-export const ENGINE_RULES = [change, mention, share, thread, reply, reminded, reactions, approvals];
+export const ENGINE_RULES = [
+    change,
+    mention,
+    share,
+    thread,
+    reply,
+    reminded,
+    reactions,
+    approvals,
+    accessRequests,
+];
 
 /** The principals who take part in objects. */
 const PARTICIPANTS = [user, agent] as const;
