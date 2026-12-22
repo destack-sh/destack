@@ -266,6 +266,13 @@ const styles = style.create({
     statusDanger: {
         backgroundColor: swatch.destructiveMark,
     },
+    // tone the icon of statuses in a place of their own
+    iconWarning: {
+        color: swatch.warningMark,
+    },
+    iconDanger: {
+        color: swatch.destructiveMark,
+    },
     // breathe while work is under way
     statusWorking: {
         animationName: breathe,
@@ -639,6 +646,36 @@ export function RailTile(properties: RailElementProperties<HTMLDivElement>): JSX
     return renderElement("div", "rail-tile", properties, styles.tile);
 }
 
+/** Render statuses as a place of their own: the most urgent one's icon, the panels on a click. */
+export function RailStatusItem(properties: RailStatusProperties): JSX.Element {
+    const urgent = () => urgentOf(properties.entries);
+
+    return (
+        <Popover>
+            {/* Icon */}
+            <PopoverTrigger
+                render={(attributes) => (
+                    <RailAction {...attributes} aria-label={urgent().content.text}>
+                        <Icon
+                            icon={urgent().content.icon ?? "refresh-cw"}
+                            xstyle={[
+                                urgent().content.tone === "warning" && styles.iconWarning,
+                                urgent().content.tone === "danger" && styles.iconDanger,
+                                urgent().content.progress !== undefined && styles.statusWorking,
+                            ]}
+                        />
+                    </RailAction>
+                )}
+            />
+
+            {/* Panels */}
+            <PopoverContent side="right" align="end" xstyle={styles.panel}>
+                {properties.children}
+            </PopoverContent>
+        </Popover>
+    );
+}
+
 /** Render a small mark on a tile's corner, such as the space of an app apart from it. */
 export function RailBadge(properties: RailElementProperties<HTMLSpanElement>): JSX.Element {
     return renderElement("span", "rail-badge", properties, styles.badge);
@@ -654,13 +691,7 @@ export type RailStatusProperties = {
 
 /** Render a tile's statuses: the most urgent one's dot on its corner, the panels on a click. */
 export function RailStatus(properties: RailStatusProperties): JSX.Element {
-    // show the status that asks for the most attention, else the first with work under way
-    const urgent = () => {
-        const [first, ...rest] = properties.entries;
-        const shown = present(first, "a tile's status");
-
-        return rest.reduce((best, entry) => (rankOf(entry) > rankOf(best) ? entry : best), shown);
-    };
+    const urgent = () => urgentOf(properties.entries);
 
     return (
         <Popover>
@@ -692,6 +723,14 @@ export function RailStatus(properties: RailStatusProperties): JSX.Element {
             </PopoverContent>
         </Popover>
     );
+}
+
+/** Find the status that asks for the most attention, else the first with work under way. */
+function urgentOf(entries: readonly StatusEntry[]): StatusEntry {
+    const [first, ...rest] = entries;
+    const shown = present(first, "a tile's status");
+
+    return rest.reduce((best, entry) => (rankOf(entry) > rankOf(best) ? entry : best), shown);
 }
 
 /** Rank a status by the attention it asks: its tone first, then whether work is under way. */
