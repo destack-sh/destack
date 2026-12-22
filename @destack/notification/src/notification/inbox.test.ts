@@ -37,7 +37,7 @@ function entryOf(revisionId: string | null, actions: Notice["actions"]): InboxEn
         recipient: ADA,
         actor: ADA,
         parent: { packageId: PACKAGE, type: "task", scope: SPACE, id: "task-1" },
-        appId: PACKAGE,
+        host: { packageId: PACKAGE, type: "task", scope: SPACE, id: "task-1" },
         packageId: PACKAGE,
         name: "overdue",
         thread: "task-1",

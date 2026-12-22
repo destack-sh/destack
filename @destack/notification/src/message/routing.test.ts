@@ -51,7 +51,7 @@ test("route by the first rule", () => {
         notification: { snoozedUntil: null },
         notice: {
             packageId: NOTES.id,
-            appId: NOTES.id,
+            host: { packageId: NOTES.id, type: "document", scope: WORK, id: "document-1" },
             name: "mention",
             scope: WORK,
             reason: "mention",
@@ -199,7 +199,7 @@ test("route by the first rule", () => {
 test("mute an app, a space, or an app in one space", () => {
     // read notes and another app in two spaces at noon
     const places = [WORK, CLUB].flatMap((scope) =>
-        [NOTES.id, mutes.package.id].map((appId) => ({ appId, scope })),
+        [NOTES.id, mutes.package.id].map((packageId) => ({ host: { packageId }, scope })),
     );
     const read = (place: Omit<Mute, "allows">) =>
         places.map((each) =>
@@ -224,7 +224,7 @@ test("alert of what concerns the person in a place that allows it", () => {
     const covered = REASONS.filter((reason) =>
         Mute.covers(
             { space: WORK, until: null, allows: "personal" },
-            { appId: NOTES.id, scope: WORK, reason },
+            { host: { packageId: NOTES.id }, scope: WORK, reason },
             SATURDAY,
         ),
     );

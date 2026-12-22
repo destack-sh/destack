@@ -14,7 +14,6 @@ import {
     textChunk,
 } from "@destack/object";
 import { InlineIcon, Mention } from "@destack/object/markdown";
-import type { PackageId } from "@destack/package";
 import { type JsonObject, PlainDate, present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { notice, type Position } from "../object/notice.ts";
@@ -171,8 +170,8 @@ async function notify(
     const record = type.table[TABLE].encode(row);
     const { host, title } = await readHeading(call, type, row);
 
-    // find the app the object belongs to
-    const appId = await readApp(call, type, row);
+    // find the object it is about
+    const about = await readHost(call, type, row);
 
     // render when a reminder's object starts, and the lines
     const date = type.same(reminder) ? PlainDate.nullable().parse(record["date"] ?? null) : null;
@@ -276,7 +275,7 @@ async function notify(
             const { reason, thread } = present(entries[0], "a group's first person");
             const input = {
                 parent: source,
-                appId,
+                host: about,
                 recipients: entries.map((entry) => entry.owner),
                 reason,
                 change,
@@ -444,16 +443,16 @@ export async function readPassage(
     return passage.join("");
 }
 
-/** Read the package of the nearest object from a row up that is not attached to another. */
-export async function readApp(
+/** Read the nearest object from a row up that is not attached to another. */
+export async function readHost(
     call: MethodCall,
     type: ObjectType,
     row: SelectRecord<Table>,
-): Promise<PackageId> {
+): Promise<ObjectReference> {
     // stop at an object that is no attachment, such as the page of a comment
-    const { parent } = Table.record(type.table, row);
+    const { id, parent } = Table.record(type.table, row);
     if (!type.isAttachment || typeof parent !== "object" || parent === null) {
-        return type.package.id;
+        return type.reference(call.scope, schema.string().parse(id));
     }
 
     // go on from the object it is attached to, or stop once that left
@@ -461,7 +460,7 @@ export async function readApp(
     const outer = call.requireType(host);
     const found = await call.read(outer.table).findFirst({ where: { id: host.id } });
 
-    return found === undefined ? outer.package.id : await readApp(call, outer, found);
+    return found === undefined ? host : await readHost(call, outer, found);
 }
 
 /** Read a principal's title, refusing one whose row has yet to arrive. */

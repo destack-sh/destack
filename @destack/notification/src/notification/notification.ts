@@ -936,7 +936,7 @@ export class NotificationType {
             parent: input.parent,
             recipient: Subject.object(recipient),
             actor: Subject.object(occurrence.actor),
-            appId: input.appId,
+            host: input.host,
             packageId: this.reference.packageId,
             name: this.name,
             ...(input.revisionId === undefined ? {} : { revisionId: input.revisionId }),
@@ -1014,8 +1014,8 @@ export interface Occurrence {
 export interface NotifyInput {
     /** The object it is about. */
     readonly parent: ObjectReference;
-    /** The app of the object, that of the page for a comment on it. */
-    readonly appId: PackageId;
+    /** The object everything on it is about: the page of a comment, else the object itself. */
+    readonly host: ObjectReference;
     /** The principals it notifies. */
     readonly recipients: readonly Subject[];
     /** Why they receive it. */

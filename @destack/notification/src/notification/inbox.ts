@@ -142,7 +142,7 @@ export class Inbox {
             (entry) =>
                 entry.isUnread &&
                 (filter.space === undefined || entry.notice.scope === filter.space) &&
-                (filter.appId === undefined || entry.notice.appId === filter.appId) &&
+                (filter.appId === undefined || entry.notice.host.packageId === filter.appId) &&
                 (filter.levels === undefined ||
                     filter.levels.includes(entry.notice.interruption)) &&
                 filter.isMuted?.(entry.notice) !== true,

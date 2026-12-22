@@ -35,12 +35,18 @@ const MuteShape = schema.object({
     allows: schema.enum(["nothing", "personal"]),
 });
 
+/** The app a notice is about, by its host. */
+export interface NoticePlace {
+    /** The object it is about. */
+    readonly host: Pick<Notice["host"], "packageId">;
+}
+
 /** A mute of an app, a space, or an app in one space. */
 export const Mute = Object.assign(MuteShape, {
     /** Report whether a mute covers a notice at a time. */
     covers(
         mute: Mute,
-        occurrence: Pick<Notice, "appId" | "scope" | "reason">,
+        occurrence: Pick<Notice, "scope" | "reason"> & NoticePlace,
         now: number,
     ): boolean {
         const isAllowed =
@@ -48,7 +54,7 @@ export const Mute = Object.assign(MuteShape, {
 
         return (
             !isAllowed &&
-            (mute.package === undefined || mute.package === occurrence.appId) &&
+            (mute.package === undefined || mute.package === occurrence.host.packageId) &&
             (mute.space === undefined || mute.space === occurrence.scope) &&
             (mute.until === null || mute.until > now)
         );

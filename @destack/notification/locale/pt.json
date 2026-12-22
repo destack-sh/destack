@@ -23,6 +23,12 @@
                 "* {{lembretes}}"
             ]
         },
+        "183wh6mq33zac": {
+            "source": "object",
+            "context": "label",
+            "locations": ["src/object/notice.ts"],
+            "translation": "objeto"
+        },
         "197ahj9qeasaq": {
             "source": "Can comment",
             "context": "label",
@@ -313,12 +319,6 @@
                 "one {{{$count} lembrete}}",
                 "* {{{$count} lembretes}}"
             ]
-        },
-        "32tzkibm3lcgy": {
-            "source": "app",
-            "context": "label",
-            "locations": ["src/object/notice.ts"],
-            "translation": "app"
         },
         "34zp5p7pawyac": {
             "source": "Email",

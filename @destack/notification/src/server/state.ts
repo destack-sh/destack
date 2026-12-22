@@ -29,7 +29,7 @@ import {
 import { notice } from "../object/notice.ts";
 import { Recipient } from "../message/recipient.ts";
 import type { Reason } from "../object/subscription.ts";
-import { readApp, readHeading, readPassage, readTitle } from "./notice.ts";
+import { readHost, readHeading, readPassage, readTitle } from "./notice.ts";
 import type { NotificationServer } from "./server.ts";
 
 /** The people read at once, a page of the lookup of who has a permission. */
@@ -95,7 +95,7 @@ export async function tell(
 
     // read what every notice of it says
     const { type, row, source } = found;
-    const appId = await readApp(call, type, row);
+    const about = await readHost(call, type, row);
     const { host, title } = await readHeading(call, type, row);
     const [field] = host === undefined ? [] : type.text;
     const passage = field === undefined ? "" : await readPassage(call, type, source, field);
@@ -123,7 +123,7 @@ export async function tell(
             declared,
             {
                 parent: source,
-                appId,
+                host: about,
                 recipients: [person],
                 reason,
                 change: (locale) => ({ title: title(locale), text: passage }),

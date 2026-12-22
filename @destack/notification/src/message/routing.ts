@@ -21,6 +21,7 @@ import {
     summaryTimes,
     timeSensitive,
 } from "../setting/setting.ts";
+import type { NoticePlace } from "../setting/setting.ts";
 import type { Recipient } from "./recipient.ts";
 
 /** How long a status without an end holds a delivery, which a change of the status resumes. */
@@ -39,7 +40,7 @@ export type RoutingEntry = Pick<InboxEntry, "isUnread"> & {
     /** Who declared it, its name, when it last occurred, and how it interrupts. */
     readonly notice: Pick<
         Notice,
-        "appId" | "packageId" | "name" | "scope" | "reason" | "occurredAt" | "interruption"
+        "host" | "packageId" | "name" | "scope" | "reason" | "occurredAt" | "interruption"
     >;
 };
 
@@ -145,7 +146,7 @@ export class Settings {
     }
 
     /** Report whether the person muted a notice's app or space at a time. */
-    isMuted(occurrence: Pick<Notice, "appId" | "scope" | "reason">, now: number): boolean {
+    isMuted(occurrence: Pick<Notice, "scope" | "reason"> & NoticePlace, now: number): boolean {
         return this.mutes.some((mute) => Mute.covers(mute, occurrence, now));
     }
 
@@ -185,18 +186,18 @@ export class Settings {
     static of(
         placed: readonly SettingValue[],
         person: Subject,
-        occurrence: Pick<Notice, "appId" | "packageId" | "scope">,
+        occurrence: Pick<Notice, "packageId" | "scope"> & NoticePlace,
         chosen?: Pick<Availability, "kind" | "until">,
     ): Settings {
         const selection = {
             scope: person.id,
-            package: occurrence.appId,
+            package: occurrence.host.packageId,
             space: space.identifier(occurrence.scope),
         };
         const emailed = email.resolve(selection, placed, []).value;
 
         return new Settings({
-            isAllowed: [occurrence.appId, occurrence.packageId].every(
+            isAllowed: [occurrence.host.packageId, occurrence.packageId].every(
                 (each) => allowed.resolve({ ...selection, package: each }, placed, []).value,
             ),
             mutes: mutes.resolve(selection, placed, []).value,

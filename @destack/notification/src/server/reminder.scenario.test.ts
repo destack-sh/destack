@@ -61,7 +61,7 @@ test("remind before each start of a meeting that moves, and not before a cancell
         body: each.body,
         recipient: each.recipient.id,
         reason: each.reason,
-        appId: each.appId,
+        host: each.host.packageId,
         interruption: each.interruption,
     }));
 
@@ -70,7 +70,7 @@ test("remind before each start of a meeting that moves, and not before a cancell
         title: "Standup",
         recipient: fixture.subject("alice").id,
         reason: "reminder",
-        appId: NOTES.id,
+        host: NOTES.id,
         interruption: "timeSensitive",
     };
     expect({ counts, sent }).toEqual({

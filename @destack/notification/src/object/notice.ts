@@ -74,8 +74,11 @@ export const notice = defineObject(
                 .personal()
                 .labeled(t.context("label")`person`),
 
-            /** The app of the object, that of the page for a comment on it. */
-            appId: field.string(PackageId).labeled(t.context("label")`app`),
+            /** The object it is about: the page of a comment, else the object itself. */
+            host: field
+                .reference()
+                .local()
+                .labeled(t.context("label")`object`),
             /** The package declaring the notification. */
             packageId: field.string(PackageId).hidden(),
             /** The notification's name in its package. */
@@ -109,10 +112,15 @@ export const notice = defineObject(
             /** How strongly it interrupts. */
             interruption: field.enum(INTERRUPTION_LEVELS).labeled(t.context("label")`interruption`),
         },
-        // take the package of the object for the first edition, and a bell for the second
+        // take a bell for the second edition, and the object itself as the host for the third
         convert: {
-            2: { appId: Expression.column("parent_package_id") },
+            2: {},
             3: { icon: Expression.json({ icon: "bell" }) },
+            4: {
+                hostPackageId: Expression.column("parentPackageId"),
+                hostType: Expression.column("parentType"),
+                hostId: Expression.column("parentId"),
+            },
         },
         constraints: {
             revisionId: { kind: "index", on: ["scope", "parent", "revisionId"] },
