@@ -319,12 +319,21 @@ async function* follow(
     try {
         // read every search's latest result at each change
         const watched = Observable.latest(
-            searches.map(({ live }) => Subscription.values(live, signal)),
-            (results) =>
-                zip(results, searches).map(([result, search]) => ({ ...result, ...search })),
+            searches.map(({ live }) => Subscription.watch(live, signal)),
+            (snapshots) => ({
+                results: zip(snapshots, searches).map(([{ value }, search]) => ({
+                    ...value,
+                    ...search,
+                })),
+                isComplete: snapshots.every((each) => each.isComplete),
+            }),
         );
-        for await (const results of watched) {
-            yield list(results);
+
+        // list what is found so far, and that nothing is once every search is complete
+        for await (const { results, isComplete } of watched) {
+            if (isComplete || results.some(({ hits }) => hits.length > 0)) {
+                yield list(results);
+            }
         }
     } finally {
         await Promise.all(searches.map(({ live }) => live.close()));
