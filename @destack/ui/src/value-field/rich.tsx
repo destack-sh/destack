@@ -31,8 +31,16 @@ const styles = style.create({
     },
 });
 
+/** The properties of a rich text input. */
+export interface RichTextInputProperties extends ValueInputProperties {
+    /** What the empty text asks for, "Write" by default. */
+    readonly placeholder?: string | undefined;
+    /** Styles of the text, such as to draw it without its box. */
+    readonly xstyle?: style.Styles;
+}
+
 /** Render a rich text input: a text editor over a text in memory. */
-export function RichTextInput(properties: ValueInputProperties): JSX.Element {
+export function RichTextInput(properties: RichTextInputProperties): JSX.Element {
     // start the text at the given spans
     const locale = useLocale();
     const text = new LocalTextBuffer(TextSchema.of());
@@ -62,9 +70,11 @@ export function RichTextInput(properties: ValueInputProperties): JSX.Element {
             <TextEditorContent
                 aria-label={properties["aria-label"]}
                 placeholder={
-                    mixedOf(properties.mixed, locale) ?? locale().render(t.context("label")`Write`)
+                    mixedOf(properties.mixed, locale) ??
+                    properties.placeholder ??
+                    locale().render(t.context("label")`Write`)
                 }
-                xstyle={styles.text}
+                xstyle={[styles.text, properties.xstyle]}
             />
 
             {/* Blocks and marks */}

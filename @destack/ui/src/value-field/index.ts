@@ -31,6 +31,7 @@ export * from "./position.tsx";
 export * from "./range.tsx";
 export * from "./rating.tsx";
 export * from "./recurrence.tsx";
+export * from "./rich.tsx";
 export * from "./shadow.tsx";
 export * from "./size.tsx";
 export * from "./stroke.tsx";
