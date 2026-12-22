@@ -53,7 +53,7 @@ test("serve RFC 9728 metadata, 401 challenge, and authenticated MCP calls on a s
                 jsonrpc: "2.0",
                 id: 2,
                 method: "tools/call",
-                params: { name: "objects", arguments: {} },
+                params: { name: "describe", arguments: {} },
             }),
         }),
         voucher,
