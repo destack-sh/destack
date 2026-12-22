@@ -9,6 +9,7 @@ import {
     tag,
     tagging,
     tracked,
+    type ObjectType,
 } from "@destack/object";
 import { comment } from "@destack/object";
 import { present } from "@destack/schema";
@@ -231,14 +232,20 @@ export function InspectorObject(properties: InspectorObjectProperties): JSX.Elem
     );
 }
 
-/** Render a section that loads by itself, empty while the objects it reads change. */
-function InspectorLoading(properties: {
-    readonly references: readonly ObjectReference[];
-    readonly children: JSX.Element;
+/** Render a section of one object, new for each object so that it loads by itself. */
+function InspectorSection(properties: {
+    /** The object, none where the section does not show. */
+    readonly object: LookupObject | undefined;
+    /** The section, which follows changes of the object's row. */
+    readonly children: (object: Accessor<LookupObject>) => JSX.Element;
 }): JSX.Element {
-    const key = () => properties.references.map((reference) => reference.id).join(" ");
+    const objects = () => (properties.object === undefined ? [] : [properties.object]);
 
-    return <Loading on={key()}>{properties.children}</Loading>;
+    return (
+        <For each={objects()} keyed={(object) => object.row.id}>
+            {(object) => <Loading>{properties.children(object)}</Loading>}
+        </For>
+    );
 }
 
 /** Render the properties objects of one type declare, nothing once all are gone. */
@@ -246,36 +253,25 @@ export function InspectorProperties(properties: {
     /** The objects, one or several set together. */
     readonly references: readonly ObjectReference[];
 }): JSX.Element {
+    // find the objects, and the one whose type takes another, such as tags
     const found = useObjects(() => properties.references);
+    const attached = (type: ObjectType): LookupObject | undefined => {
+        const [first] = found();
+
+        return found().length === 1 && first?.type.attaches(type) === true ? first : undefined;
+    };
 
     return (
         <Show when={found().length > 0}>
             <InspectorPropertiesValues objects={found()} />
 
-            {/* One object's tags and files, which load after its properties */}
-            <InspectorLoading references={properties.references}>
-                {/* One object's tags, where its type takes them */}
-                <Show
-                    when={
-                        found().length === 1 && found()[0]?.type.attaches(tagging) === true
-                            ? found()[0]
-                            : undefined
-                    }
-                >
-                    {(one) => <InspectorTags object={one()} />}
-                </Show>
-
-                {/* One object's files, where its type takes them */}
-                <Show
-                    when={
-                        found().length === 1 && found()[0]?.type.attaches(file) === true
-                            ? found()[0]
-                            : undefined
-                    }
-                >
-                    {(one) => <InspectorFiles object={one()} />}
-                </Show>
-            </InspectorLoading>
+            {/* One object's tags and files, where its type takes them */}
+            <InspectorSection object={attached(tagging)}>
+                {(one) => <InspectorTags object={one()} />}
+            </InspectorSection>
+            <InspectorSection object={attached(file)}>
+                {(one) => <InspectorFiles object={one()} />}
+            </InspectorSection>
         </Show>
     );
 }
@@ -354,9 +350,9 @@ export function InspectorChildren(properties: {
     };
 
     return (
-        <InspectorLoading references={properties.references}>
-            <Show when={one()}>{(object) => <InspectorChildrenOf object={object()} />}</Show>
-        </InspectorLoading>
+        <InspectorSection object={one()}>
+            {(object) => <InspectorChildrenOf object={object()} />}
+        </InspectorSection>
     );
 }
 
@@ -448,9 +444,9 @@ export function InspectorLinks(properties: {
     const one = () => (found().length === 1 ? found()[0] : undefined);
 
     return (
-        <InspectorLoading references={properties.references}>
-            <Show when={one()}>{(object) => <InspectorLinksOf object={object()} />}</Show>
-        </InspectorLoading>
+        <InspectorSection object={one()}>
+            {(object) => <InspectorLinksOf object={object()} />}
+        </InspectorSection>
     );
 }
 
@@ -527,18 +523,16 @@ export function InspectorActivity(properties: {
     const locale = useLocale();
 
     return (
-        <InspectorLoading references={properties.references}>
-            <Show when={one()}>
-                {(object) => (
-                    <ObjectProperties>
-                        <ObjectPropertiesTitle>
-                            {locale().render(t.context("title")`Activity`)}
-                        </ObjectPropertiesTitle>
-                        <ObjectActivity object={object().type} row={object().row} />
-                    </ObjectProperties>
-                )}
-            </Show>
-        </InspectorLoading>
+        <InspectorSection object={one()}>
+            {(object) => (
+                <ObjectProperties>
+                    <ObjectPropertiesTitle>
+                        {locale().render(t.context("title")`Activity`)}
+                    </ObjectPropertiesTitle>
+                    <ObjectActivity object={object().type} row={object().row} />
+                </ObjectProperties>
+            )}
+        </InspectorSection>
     );
 }
 
