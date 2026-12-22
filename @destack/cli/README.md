@@ -4,7 +4,7 @@ Use Destack from the terminal: sign in, install packages and work with a space's
 
 ## Overview
 
-`@destack/cli` is `destack`, a command line like kubectl with a command for each object type the space installs, and a few verbs for the journeys of a person.
+`@destack/cli` is `destack`, a command line like kubectl with a command for each object type the space installs, and a few commands for the journeys of a person.
 You work with a space from the terminal, and every printed line follows the [Conventions](#conventions).
 
 1. **Accounts**: sign in with `destack login`, and pick a space with `destack switch`.
@@ -35,9 +35,9 @@ destack whoami
 destack switch work
 ```
 
-`destack` without words lists the verbs by journey.
+`destack` without words lists the commands by journey.
 
-| Journey  | Verbs                                                              |
+| Journey  | Commands                                                           |
 | -------- | ------------------------------------------------------------------ |
 | you      | `login`, `logout`, `whoami`, `status`, `mcp`, `self`, `completion` |
 | spaces   | `switch`                                                           |

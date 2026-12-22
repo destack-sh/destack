@@ -15,7 +15,7 @@ import { HOME, TestWorld } from "@destack/machine/test";
 import * as scenarios from "@destack/machine/scenario";
 import { DESKTOP_OBJECTS } from "@destack/desktop/object";
 
-/** A bucket identifier for reading its verbs' help. */
+/** A bucket identifier for reading its methods' help. */
 const BUCKET = "bucket-01996ab0-0000-7000-8000-000000000001";
 
 /** The origin of the owner's laptop, which a test enrolls in the owner's account. */
@@ -307,7 +307,7 @@ test("call cards from the command line", async () => {
             `option '--cover' file '${text}' is invalid: wrong file type 'text/plain'`,
         ),
         root: await line(terminal, ["help"]),
-        // list the verbs by journey, a line each, then the presentable nouns by app
+        // list the commands by journey, a line each, then the presentable nouns by app
         journeys: [
             `Destack ${import.meta.destack.package.version}: destack <nouns> to list, destack <noun> <id> [method] to get and call`,
             "",

@@ -799,11 +799,11 @@ export class Discovery {
         return only;
     }
 
-    /** List the word listing each noun, qualified where another noun or a verb takes its word. */
-    plurals(verbs: readonly string[]): string[] {
+    /** List the word listing each noun, qualified where a noun or a command takes its word. */
+    plurals(commands: readonly string[]): string[] {
         return this.entries.map((noun) => {
             const isAlone = this.claimants(noun.plural).length === 1;
-            const isShadowed = noun.forms.some((form) => verbs.includes(form));
+            const isShadowed = noun.forms.some((form) => commands.includes(form));
 
             return isAlone && !isShadowed ? noun.plural : noun.qualify(noun.plural);
         });

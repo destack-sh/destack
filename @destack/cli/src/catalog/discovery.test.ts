@@ -98,7 +98,7 @@ test("find nouns by word", () => {
 });
 
 test("qualify colliding plurals", () => {
-    // list each noun by its plural, qualified where another noun or a root verb takes a word of it
+    // list each noun by its plural, qualified where another noun or a root command takes a word of it
     const discovery = ambiguousDiscovery();
     expect([discovery.plurals([]), discovery.plurals(["note"])]).toEqual([
         [
