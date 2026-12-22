@@ -1,6 +1,7 @@
 import { argument, LocaleTag, type Localization, Message, plural, t } from "@destack/locale";
 import {
     Email,
+    Hours,
     type JsonObject,
     JsonValue,
     Phone,
@@ -8,7 +9,10 @@ import {
     type PlainTime,
     schema,
     SchemaReference,
+    type RecurrenceDay,
     type RecurrenceFrequency,
+    type RecurrenceRule,
+    Repeat,
     Timing,
     TimeZone,
     toJsonSchema,
@@ -40,6 +44,8 @@ const SCALAR_SCHEMAS = new Set([
     "object.file",
     "object.cover",
     "schema.timing",
+    "schema.repeat",
+    "schema.hours",
 ]);
 
 /** How often a calendar timing repeats, by its frequency. */
@@ -64,6 +70,12 @@ const EVERY_DAY = "1,2,3,4,5,6,7";
 
 /** A repeat at a time of day. */
 const REPEAT_AT = t`${argument("repeat")} at ${argument("time")}`;
+
+/** A repeat until its last date. */
+const REPEAT_UNTIL = t`${argument("repeat")} until ${argument("date")}`;
+
+/** A repeat that ends after some times. */
+const REPEAT_COUNT = t`${argument("repeat")}, ${plural(argument("count"), { one: "once", other: "# times" })}`;
 
 /** A repeat after some hours. */
 const REPEAT_HOURS = t`${plural(argument("count"), { one: "every hour", other: "every # hours" })}`;
@@ -292,6 +304,11 @@ export const ValueType = {
         return plainJson(type, value, localization);
     },
 
+    /** Write when something repeats, such as every week on Monday. */
+    repeat(repeat: Repeat, localization: Localization): string {
+        return plainRepeat(repeat, localization);
+    },
+
     /** Read the glyph of a value: a glyph, or an icon's glyph, none for an image. */
     glyph(type: ValueType, value: JsonValue): Glyph | undefined {
         // read the named schema
@@ -403,6 +420,14 @@ function plainJson(
     if (SchemaReference.root(type.schema) === "schema.timing") {
         return plainTiming(Timing.parse(value), localization);
     }
+    // write a repeat in words
+    else if (SchemaReference.root(type.schema) === "schema.repeat") {
+        return plainRepeat(Repeat.parse(value), localization);
+    }
+    // write hours by their days and times
+    else if (SchemaReference.root(type.schema) === "schema.hours") {
+        return plainHours(Hours.parse(value), localization);
+    }
 
     // write a glyph as its emoji or icon name, and a stored file by its name
     const glyph = ValueType.glyph(type, value);
@@ -469,39 +494,94 @@ function plainTiming(timing: Timing, localization: Localization): string {
             : plainEvery(every, localization);
     const days =
         rule.frequency === "weekly" ? (rule.byDay ?? [{ day: PlainDate.dayOfWeek(startsOn) }]) : [];
-    const names = days.map(({ day }) =>
-        localization.plainDate(PlainDate.add(MONDAY, { days: day - 1 }), { weekday: "long" }),
-    );
-    const picked = days.map(({ day }) => day).join();
-
-    // write every day as none, Monday to Friday as weekdays, else each day
-    const on =
-        names.length === 0 || picked === EVERY_DAY
-            ? repeat
-            : picked === WEEKDAYS
-              ? localization.render(REPEAT_WEEKDAYS, { repeat })
-              : localization.render(REPEAT_ON, { repeat, days: localization.list(names) });
-    const clock = (time: PlainTime) =>
-        localization.date(TimeZone.instant(TimeZone.utc, MONDAY, time), {
-            hour: "numeric",
-            minute: "2-digit",
-            timeZone: TimeZone.utc,
-        });
+    const on = plainDays(repeat, days, localization);
 
     // write the time of day, or the hours a day's repeats span unless the whole day
     const isWholeDay = at === MIDNIGHT && lastAt === undefined;
     const written =
         every === undefined
-            ? localization.render(REPEAT_AT, { repeat: on, time: clock(at) })
+            ? localization.render(REPEAT_AT, { repeat: on, time: plainClock(at, localization) })
             : isWholeDay
               ? on
               : localization.render(REPEAT_BETWEEN, {
                     repeat: on,
-                    first: clock(at),
-                    last: clock(lastAt ?? LAST_MINUTE),
+                    first: plainClock(at, localization),
+                    last: plainClock(lastAt ?? LAST_MINUTE, localization),
                 });
 
     return localization.capitalize(written);
+}
+
+/** Write a time of day on the reader's clock. */
+function plainClock(time: PlainTime, localization: Localization): string {
+    return localization.date(TimeZone.instant(TimeZone.utc, MONDAY, time), {
+        hour: "numeric",
+        minute: "2-digit",
+        timeZone: TimeZone.utc,
+    });
+}
+
+/** Write hours by their days and times, such as every week on Monday from 09:00 to 17:00. */
+function plainHours({ days, from, to }: Hours, localization: Localization): string {
+    // write the weekdays, or every day
+    const isDaily = days.join() === EVERY_DAY;
+    const every = localization.render(REPEATS[isDaily ? "daily" : "weekly"], { count: 1 });
+    const picked = days.map((day) => ({ day }));
+    const repeat = plainDays(every, picked, localization);
+
+    return localization.capitalize(
+        localization.render(REPEAT_BETWEEN, {
+            repeat,
+            first: plainClock(from, localization),
+            last: plainClock(to, localization),
+        }),
+    );
+}
+
+/** Write a repeat's rules, such as every week on Monday until 18 December 2026. */
+function plainRepeat({ rules }: Repeat, localization: Localization): string {
+    return localization.capitalize(
+        localization.list(rules.map((rule) => plainRule(rule, localization))),
+    );
+}
+
+/** Write how often a rule repeats, on which weekdays, and when it ends. */
+function plainRule(rule: RecurrenceRule, localization: Localization): string {
+    // write how often it repeats, and the weekdays it lists
+    const count = rule.interval ?? 1;
+    const every = localization.render(REPEATS[rule.frequency], { count });
+    const days = rule.frequency === "weekly" ? (rule.byDay ?? []) : [];
+    const repeat = plainDays(every, days, localization);
+
+    // write its last date, else how many times it happens
+    if (rule.until !== undefined) {
+        const date = localization.plainDate(rule.until, { dateStyle: "medium" });
+
+        return localization.render(REPEAT_UNTIL, { repeat, date });
+    } else if (rule.count !== undefined) {
+        return localization.render(REPEAT_COUNT, { repeat, count: rule.count });
+    }
+
+    return repeat;
+}
+
+/** Write a repeat on its weekdays: all or none as they are, Monday to Friday as weekdays. */
+function plainDays(
+    repeat: string,
+    days: readonly RecurrenceDay[],
+    localization: Localization,
+): string {
+    // name the days in the reader's language
+    const picked = days.map(({ day }) => day).join();
+    const names = days.map(({ day }) =>
+        localization.plainDate(PlainDate.add(MONDAY, { days: day - 1 }), { weekday: "long" }),
+    );
+
+    return names.length === 0 || picked === EVERY_DAY
+        ? repeat
+        : picked === WEEKDAYS
+          ? localization.render(REPEAT_WEEKDAYS, { repeat })
+          : localization.render(REPEAT_ON, { repeat, days: localization.list(names) });
 }
 
 /** Write a repeat after some minutes, in whole hours where it fits. */

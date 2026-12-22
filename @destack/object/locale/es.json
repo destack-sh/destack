@@ -149,6 +149,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "¿Restaurar {$objects}?"
         },
+        "18pji2tos7fil": {
+            "source": "The file is damaged, too large or of another kind.",
+            "locations": ["src/error/error.ts"],
+            "translation": "El archivo está dañado, es demasiado grande o es de otro tipo."
+        },
         "1a0icpkrm7cpo": {
             "source": "Show link",
             "context": "action",
@@ -644,6 +649,11 @@
             "source": "Could not unarchive {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "No se pudo desarchivar {$objects}"
+        },
+        "21s58j376amc8": {
+            "source": "{$repeat} until {$date}",
+            "locations": ["src/presentation/value.ts"],
+            "translation": "{$repeat} hasta el {$date}"
         },
         "224cg0h5hlte6": {
             "source": "Fence scope",
@@ -2009,6 +2019,16 @@
                 "one {{vínculo}}",
                 "* {{vínculos}}"
             ]
+        },
+        "nx5nf2ormab": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$repeat}, once}}",
+                "* {{{$repeat}, {$count} times}}"
+            ],
+            "locations": ["src/presentation/value.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$repeat}, una vez}} * {{{$repeat}, {$count} veces}}"
         },
         "o9nzm1oaav0g": {
             "source": "Pick",

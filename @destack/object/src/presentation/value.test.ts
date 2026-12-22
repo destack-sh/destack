@@ -1,6 +1,6 @@
 import { through } from "@destack/access";
 import { argument, LocaleTag, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
-import { type JsonValue, schema, TimeZone, Timing } from "@destack/schema";
+import { Hours, type JsonValue, Repeat, schema, TimeZone, Timing } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Cover, defineObject, field, Icon, ObjectFile } from "../index.ts";
 import { space } from "../test/space.ts";
@@ -285,5 +285,64 @@ test("write a timing as how often it repeats", () => {
         // write a one-off as the locale writes its date and time, whose wording ICU owns
         plain.date(Date.UTC(2026, 2, 23, 9), { dateStyle: "medium", timeStyle: "short" }),
         true,
+    ]);
+});
+
+test("write a repeat in words", () => {
+    // declare a repeating meeting
+    const meeting = defineObject({
+        name: "meeting",
+        plural: "meetings",
+        title: t`${plural(argument("count"), { one: "meeting", other: "meetings" })}`,
+        scope: space,
+        fields: { repeat: field.json(Repeat) },
+        access: { permissions: { read: through("scope", "read") } },
+    });
+    const plain = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC", bidiIsolation: "none" });
+    const write = (...rules: Repeat["rules"]) =>
+        ValueType.plain(
+            meeting.valueType("repeat", {}),
+            { rules, firstDay: 1, added: [], skipped: [] },
+            plain,
+        );
+
+    // write the weekdays a rule lists, and when it ends
+    expect([
+        write({ frequency: "weekly" }),
+        write({ frequency: "weekly", interval: 2, byDay: [{ day: 1 }, { day: 4 }] }),
+        write({ frequency: "weekly", byDay: [1, 2, 3, 4, 5].map((day) => ({ day })) }),
+        write({ frequency: "daily", count: 10 }),
+        write({ frequency: "monthly", until: "2026-12-18" }),
+    ]).toEqual([
+        "Every week",
+        "Every 2 weeks on Monday and Thursday",
+        "Every week on weekdays",
+        "Every day, 10 times",
+        "Every month until Dec 18, 2026",
+    ]);
+});
+
+test("write weekly hours in words", () => {
+    // declare a shop with its hours
+    const shop = defineObject({
+        name: "shop",
+        plural: "shops",
+        title: t`${plural(argument("count"), { one: "shop", other: "shops" })}`,
+        scope: space,
+        fields: { hours: field.json(schema.array(Hours)) },
+        access: { permissions: { read: through("scope", "read") } },
+    });
+    const plain = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC", bidiIsolation: "none" });
+    const write = (...hours: Hours[]) => ValueType.plain(shop.valueType("hours", {}), hours, plain);
+
+    expect([
+        write(
+            { days: [1, 2, 3, 4, 5], from: "09:00", to: "17:00" },
+            { days: [1], from: "18:00", to: "19:00" },
+        ),
+        write({ days: [1, 2, 3, 4, 5, 6, 7], from: "10:00", to: "16:30" }),
+    ]).toEqual([
+        "Every week on weekdays from 9:00 AM to 5:00 PM, Every week on Monday from 6:00 PM to 7:00 PM",
+        "Every day from 10:00 AM to 4:30 PM",
     ]);
 });

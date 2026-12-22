@@ -73,7 +73,7 @@ export const ObjectError = defineErrorFamily({
         EVENTS_INVALID: {},
         EVENT_INVALID: {},
         EXTERNAL_STORES_SPLIT_INVALID: {},
-        FILE_INVALID: {},
+        FILE_INVALID: { description: t`The file is damaged, too large or of another kind.` },
         FLAG_INVALID: {},
         FRAME_INVALID: {},
         HOMES_INVALID: {},
