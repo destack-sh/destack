@@ -5380,6 +5380,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ...(controllers === undefined ? {} : { controllers }),
             ...(cursors === undefined ? {} : { cursors }),
             cache: members === "share" ? type.cache : ObjectCache.empty(),
+            isValid: false,
         });
         const given = {
             ...(methods === undefined ? {} : { methods: () => methods }),
