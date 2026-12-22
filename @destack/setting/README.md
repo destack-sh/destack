@@ -149,32 +149,23 @@ export const editor = defineSettingGroup({
 });
 ```
 
-A group can also show the objects of a type or fields of one object, which `of` picks: the person, the space or its account.
+A group can also list the objects of a type, or show `fields` of one object.
+`of` picks whose they are: a person's, a space's or an account's.
 
 ```ts
-import { account, agent, user } from "@destack/account/object";
-import { t } from "@destack/locale";
-import { defineSettingGroup } from "@destack/setting/declare";
+import { type ObjectType, role } from "@destack/object";
 
-// list the account's agents
-export const agents = defineSettingGroup({
-    name: "agents",
-    title: t.context("title")`Agents`,
-    icon: "bot",
-    color: "purple",
-    of: account,
-    objects: agent,
-});
-
-// show the person's language and time zone
-export const profile = defineSettingGroup({
-    name: "profile",
-    title: t.context("title")`Profile`,
-    icon: "circle-user",
-    color: "blue",
-    of: user,
-    fields: ["locale", "timeZone"],
-});
+/** List the roles of a space among its settings. */
+export function rolesOf(space: ObjectType) {
+    return defineSettingGroup({
+        name: "roles",
+        title: t.context("title")`Roles`,
+        icon: "shield",
+        color: "orange",
+        of: space,
+        objects: role,
+    });
+}
 ```
 
 ### Scopes
