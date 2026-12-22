@@ -490,12 +490,15 @@ export class LocalUniverse {
             !(await environment.files.exists(this.home.directory))
         ) {
             const version = Version.first(environment.clock.now());
-            const build = stack.use(
-                await this.#phase("build distribution", () =>
-                    PlatformBuild.build(CHECKOUT, environment, this.#buildOptions(version)),
-                ),
+            const build = await this.#phase("build distribution", () =>
+                PlatformBuild.build(CHECKOUT, environment, this.#buildOptions(version)),
             );
-            await this.#linkDistribution(build);
+            try {
+                await this.#linkDistribution(build);
+            } catch (error) {
+                await build[Symbol.asyncDispose]();
+                throw error;
+            }
             initial = { version, build };
         }
 
@@ -518,9 +521,13 @@ export class LocalUniverse {
                     this.#start(definition, custody, mail, signal),
                 );
 
-                // set a fresh universe up, then wait until every machine serves
-                isFresh = await this.#setUp(signal, initial);
-                initial = undefined;
+                // set a fresh universe up, then dispose the initial build and wait until every machine serves
+                try {
+                    isFresh = await this.#setUp(signal, initial);
+                } finally {
+                    await initial?.build[Symbol.asyncDispose]();
+                    initial = undefined;
+                }
                 await this.#phase("readiness", () =>
                     this.#wait(READINESS, [...this.#regions(), this.#computer()], signal),
                 );
