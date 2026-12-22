@@ -291,8 +291,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             await this.#trace();
         }
 
-        // close the browser
-        await this.#tab.browser.close();
+        // close the tab's context, leaving the shared browser connection open for sibling tabs
+        await this.#tab.page.context().close();
 
         return `the page ran:\n${stacks}\nthe page waited on tasks started at:\n${JSON.stringify(pending, null, 1)}`;
     }
@@ -452,6 +452,9 @@ class ScenarioTab {
     // NOTE #Performance: a worker keeps its tabs open until it exits, so each tab loads the page once
     /** The tabs on the scenario page no scenario shows, by the pointer they open with. */
     static readonly #idle = new Map<PointerKind, ScenarioTab[]>();
+    // NOTE #Performance: reuse one Playwright WebSocket connection per Chromium server endpoint
+    /** Shared browser connections by WebSocket endpoint. */
+    static readonly #browsers = new Map<string, Promise<Browser>>();
 
     /** The connection to the run's Chromium. */
     readonly browser: Browser;
@@ -731,6 +734,32 @@ class ScenarioTab {
         });
     }
 
+    /** Connect to a Chromium server endpoint once per worker, evicting on disconnect. */
+    static #connect(endpoint: string): Promise<Browser> {
+        // reuse an active connection for this endpoint
+        let connecting = ScenarioTab.#browsers.get(endpoint);
+        if (connecting === undefined) {
+            connecting = chromium
+                .connect(endpoint)
+                .then((browser) => {
+                    browser.on("disconnected", () => {
+                        if (ScenarioTab.#browsers.get(endpoint) === connecting) {
+                            ScenarioTab.#browsers.delete(endpoint);
+                        }
+                    });
+
+                    return browser;
+                })
+                .catch((error: unknown) => {
+                    ScenarioTab.#browsers.delete(endpoint);
+                    throw error;
+                });
+            ScenarioTab.#browsers.set(endpoint, connecting);
+        }
+
+        return connecting;
+    }
+
     /** Open a context with clipboard access, signed in for a space. */
     static async #context(
         kind: PointerKind,
@@ -738,7 +767,7 @@ class ScenarioTab {
         videoDirectory: string | undefined,
     ): Promise<BrowserContext> {
         // connect, then open the context with the pointer and the person's storage
-        const browser = await chromium.connect(host.endpoint);
+        const browser = await ScenarioTab.#connect(host.endpoint);
         const context = await browser.newContext({
             viewport: VIEWPORT,
             locale: MemorySpace.locale,
@@ -859,7 +888,10 @@ class ScenarioTab {
             try {
                 await this.#saveRecordings(scenario, frames);
             } finally {
-                await this.browser.close();
+                await this.page
+                    .context()
+                    .close()
+                    .catch(() => undefined);
             }
         }
         // keep a clean tab for the next scenario
@@ -871,9 +903,12 @@ class ScenarioTab {
             idle.push(this);
             ScenarioTab.#idle.set(this.kind, idle);
         }
-        // else close it and its connection
+        // else close its context
         else {
-            await this.browser.close();
+            await this.page
+                .context()
+                .close()
+                .catch(() => undefined);
         }
     }
 
