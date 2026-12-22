@@ -177,21 +177,31 @@ export class Search {
         return Math.max(SEARCH_SCORE.across, ...scores);
     }
 
-    /** List the items whose texts match, the best first, equal ones in their order. */
+    /**
+     * List the items whose texts match, the best first, equal ones in their order.
+     *
+     * An item's first text is its name, and a match of its words comes before one of its keywords.
+     */
     rank<Item>(items: readonly Item[], textsOf: (item: Item) => readonly string[]): Item[] {
         // leave them in order without words
         if (this.isEmpty) {
             return [...items];
         }
 
-        // put the best first
+        // score each match by its name, then by all its texts
         const matched = items.flatMap((item) => {
-            const score = this.score(textsOf(item));
+            // read its texts, the name first
+            const texts = textsOf(item);
+            const score = this.score(texts);
+            const named = this.#scoreOf(texts[0] ?? "");
 
-            return score === undefined ? [] : [{ item, score }];
+            return score === undefined ? [] : [{ item, named, score }];
         });
 
-        return matched.toSorted((one, other) => other.score - one.score).map(({ item }) => item);
+        // put the best first
+        return matched
+            .toSorted((one, other) => other.named - one.named || other.score - one.score)
+            .map(({ item }) => item);
     }
 
     /** List the places of a text's words that a word starts, else those all words are inside. */

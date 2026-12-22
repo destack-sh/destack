@@ -102,6 +102,27 @@ test("mark folded text", () => {
     ]);
 });
 
+test("rank names before keywords", () => {
+    // name each item before its keywords
+    const items = [
+        ["face with tongue", "party"],
+        ["start", "art"],
+        ["partying face", "birthday"],
+        ["party popper", "tada"],
+        ["art", "paint"],
+    ];
+    const rank = (search: string) =>
+        Search.of(search)
+            .rank(items, (item) => item)
+            .map(([name]) => name);
+
+    expect([rank("party"), rank("art"), rank("tada")]).toEqual([
+        ["partying face", "party popper", "face with tongue"],
+        ["art", "start", "face with tongue", "partying face", "party popper"],
+        ["party popper"],
+    ]);
+});
+
 test("rank stably", () => {
     const items = ["Order book", "Reorder", "Margins", "Order", "The orders", "The order form"];
 
