@@ -18,6 +18,7 @@ import {
     type ResultOf,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
+import { Mention } from "@destack/object/markdown";
 import { present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { NotificationState, type NotificationType } from "../notification/notification.ts";
@@ -104,7 +105,8 @@ export async function tell(
         }
         const last = [...first.values()].at(-1);
         const actor = last?.by ?? Subject.object(call.caller.subject);
-        const named = last?.by === undefined ? "" : await readTitle(call, last.by);
+        const named =
+            last?.by === undefined ? "" : Mention.link(last.by, await readTitle(call, last.by));
         const others = first.size - 1;
         await server.notify(
             call,

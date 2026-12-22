@@ -1,6 +1,6 @@
 import { Contact, type RoleName, principal, Role } from "@destack/access";
 import { Row, type SelectRecord, Table, TABLE } from "@destack/db";
-import { argument, type Localization, type Message, SOURCE_LOCALIZATION, t } from "@destack/locale";
+import { type Localization, type Message, SOURCE_LOCALIZATION, t } from "@destack/locale";
 import {
     Chunk,
     type MethodCall,
@@ -25,9 +25,6 @@ import { tell } from "./state.ts";
 
 /** The longest passage a notice shows: at most 840 bytes of a 2048-byte payload. */
 const PASSAGE_LENGTH = 280;
-
-/** The title of an untitled nested object, such as "Comment on Launch plan". */
-const HOSTED_TITLE = t`${argument("type")} on ${argument("host")}`;
 
 /** What a share's recipient may do, as each predefined role tells them. */
 const ROLE_TITLES: { readonly [Name in RoleName]: Message } = {
@@ -282,7 +279,7 @@ async function notify(
                 revisionId: session.id,
                 thread,
                 body,
-                actor: () => actorTitle,
+                actor: () => Mention.link(author, actorTitle),
             };
             await server.notify(call, rule, input, { occurredAt: session.endedAt, actor: author });
         }
@@ -343,7 +340,7 @@ async function notify(
     return {};
 }
 
-/** Read how an object is titled: by itself, by its parent, or by both, as a comment on a page. */
+/** Read how an object is titled: by itself, else by its parent, as a comment is by its page. */
 export async function readHeading(
     call: MethodCall,
     type: ObjectType,
@@ -366,27 +363,10 @@ export async function readHeading(
           )
         : undefined;
 
-    // title it in a locale
-    const title = (locale: Localization): string => {
-        const own = ObjectAppearance.title(type, record, locale);
-        const above =
-            host === undefined ? undefined : ObjectAppearance.title(host.type, host.record, locale);
+    // title one that has a title itself, else its parent
+    const { type: titled, record: shown } = host ?? { type, record };
 
-        // title an object without a host itself
-        if (above === undefined) {
-            return own;
-        }
-        // title one its parent titles as the parent, such as a reminder
-        else if (type.titledBy === "parent") {
-            return above;
-        }
-        // else name both
-        else {
-            return locale.render(HOSTED_TITLE, { type: own, host: above });
-        }
-    };
-
-    return { host, title };
+    return { host, title: (locale) => ObjectAppearance.title(titled, shown, locale) };
 }
 
 /** Read an object's type, its stored row and its field values in the space. */
@@ -428,16 +408,31 @@ export async function readPassage(
             // write text as is
             const subject = "node" in span ? Mention.of(span.node) : undefined;
             if ("text" in span) {
-                return span.text;
+                return { text: span.text };
             }
             // write a mention by its subject's title
             else {
-                return subject === undefined ? "" : `@${await readTitle(call, subject)}`;
+                return subject === undefined
+                    ? { text: "" }
+                    : { text: `@${await readTitle(call, subject)}`, subject };
             }
         }),
     );
 
-    return labels.join("").slice(0, PASSAGE_LENGTH);
+    // cut it at the longest passage, leaving out a mention that does not fit
+    let length = 0;
+    const passage: string[] = [];
+    for (const { text, subject } of labels) {
+        const left = PASSAGE_LENGTH - length;
+        length += text.length;
+        if (subject === undefined) {
+            passage.push(text.slice(0, Math.max(0, left)));
+        } else if (text.length <= left) {
+            passage.push(Mention.link(subject, text));
+        }
+    }
+
+    return passage.join("");
 }
 
 /** Read the package of the nearest object from a row up that is not attached to another. */

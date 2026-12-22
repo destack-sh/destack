@@ -2,7 +2,8 @@ import { Role } from "@destack/access";
 import { nth, present, schema } from "@destack/schema";
 import { notice, subscription } from "./index.ts";
 import { expect, test } from "@destack/test";
-import { comment, TextSpan, relationship } from "@destack/object";
+import { comment, TextSpan, TITLE_LINE, relationship } from "@destack/object";
+import { Mention } from "@destack/object/markdown";
 import { type Actor, article, TestActivity } from "../test/index.ts";
 import type { Subject } from "@destack/sync";
 
@@ -89,7 +90,10 @@ test("notify mentions and replies", async () => {
     expect([mentioned.appId, mentioned.packageId, mentioned.change, mentioned.thread]).toEqual([
         article.package.id,
         notice.package.id,
-        { title: "Comment on Launch plan", text: "@carol@example.test, tighten the intro" },
+        {
+            title: "Launch plan",
+            text: `${Mention.link(actors.carol, "@carol@example.test")}, tighten the intro`,
+        },
         first.id,
     ]);
 
@@ -195,7 +199,7 @@ test("notify duplicate mentions once", async () => {
         row.name,
         row.parent.type,
         row.reason,
-        row.change,
+        { ...row.change, text: TITLE_LINE.plain(row.change.text) },
     ]);
     expect(notices).toEqual([
         ["share", "article", "share", { title: "Launch plan", text: "" }],
@@ -204,7 +208,7 @@ test("notify duplicate mentions once", async () => {
             "comment",
             "mention",
             {
-                title: "Comment on Launch plan",
+                title: "Launch plan",
                 text: "@bob@example.test, @bob@example.test: tighten the intro",
             },
         ],

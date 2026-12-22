@@ -298,11 +298,6 @@
             "locations": ["src/object/notice.ts"],
             "translation": "app"
         },
-        "33dh0g5o1j18c": {
-            "source": "{$type} on {$host}",
-            "locations": ["src/server/notice.ts"],
-            "translation": "{$type} su {$host}"
-        },
         "34zp5p7pawyac": {
             "source": "Email",
             "context": "option",

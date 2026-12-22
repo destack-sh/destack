@@ -1,5 +1,5 @@
 import { type Content, MessageKey, message } from "@destack/message/object";
-import type { MethodCall } from "@destack/object";
+import { type MethodCall, TITLE_LINE } from "@destack/object";
 import { Duration, type Identifier } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import type { RecipientDestination } from "../message/index.ts";
@@ -65,23 +65,29 @@ export function compose(
     push: Push | undefined,
     home: string,
 ): Content | undefined {
+    // write it without links
+    const plain = {
+        title: TITLE_LINE.plain(content.title),
+        body: TITLE_LINE.plain(content.body),
+    };
+
     // show a desktop message without content
     if (to.channel === "desktop") {
         return undefined;
     }
     // email the content
     else if (to.channel === "email") {
-        return { channel: "email", subject: content.title, text: content.body };
+        return { channel: "email", subject: plain.title, text: plain.body };
     }
 
     // push a summary, or one notification with its notice and actions
     const data =
         push === undefined
-            ? { scope: home, content, actions: [] }
+            ? { scope: home, content: plain, actions: [] }
             : {
                   notification: push.notification,
                   scope: home,
-                  content,
+                  content: plain,
                   notice: { scope: push.notice.scope, id: push.notice.id },
                   actions: push.notice.actions.map((action) => ({
                       name: action.name,

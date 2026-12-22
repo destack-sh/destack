@@ -10,7 +10,9 @@ import {
     type ResultOf,
     type Revision,
     textNode,
+    TITLE_LINE,
 } from "@destack/object";
+import { Mention } from "@destack/object/markdown";
 import { defineKind, PackageId, PackageVersion } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { canonicalize, Duration, JsonValue, present, schema, zip } from "@destack/schema";
@@ -537,6 +539,15 @@ export class NotificationType {
         // fill the headline and the summary
         const { content, summary, actions, interruption } = this.description;
         const { change, body, locale } = occurrence;
+        const linked = Mention.link(input.parent, TITLE_LINE.plain(change.title));
+        const headline = locale.render(content.title, {
+            title: linked,
+            actor: input.actor(locale),
+        });
+
+        // start the text with the object's title where the headline leaves it out
+        const isTitled = headline.includes(linked);
+        const lines = [...(isTitled ? [] : [TITLE_LINE.plain(change.title)]), body];
 
         return {
             title: locale.render(content.title, {

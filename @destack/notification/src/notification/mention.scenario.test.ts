@@ -14,6 +14,7 @@ import {
     receipt,
     Shape,
     relationship,
+    TITLE_LINE,
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { Account, account, group, space } from "@destack/account/object";
@@ -165,7 +166,7 @@ test("notify the person a document is shared with", async () => {
 
     // expect one notice
     const told = (await fixture.inbox("carol")).entries.map((entry) => [
-        entry.notice.title,
+        TITLE_LINE.plain(entry.notice.title),
         entry.notice.reason,
     ]);
     expect(told).toEqual([["alice shared Launch plan with you", "share"]]);
@@ -196,7 +197,7 @@ test("notify a share with an email contact", async () => {
 
     // read alice's and bob's notices
     const told = async (person: Person) =>
-        (await fixture.inbox(person)).entries.map((entry) => entry.notice.title);
+        (await fixture.inbox(person)).entries.map((entry) => TITLE_LINE.plain(entry.notice.title));
     expect({ alice: await told("alice"), bob: await told("bob") }).toEqual({
         alice: [],
         bob: ["alice shared Launch plan with you"],
@@ -272,7 +273,7 @@ test("record and replicate mentions", async () => {
             row.actor,
             row.name,
             row.reason,
-            row.change,
+            { ...row.change, text: TITLE_LINE.plain(row.change.text) },
             row.count,
         ]),
         replicated: [await first(fixture.subject("alice")), await first(fixture.subject("bob"))],

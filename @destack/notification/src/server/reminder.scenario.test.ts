@@ -1,3 +1,4 @@
+import { TITLE_LINE } from "@destack/object";
 import { expect, test } from "@destack/test";
 import { reminder } from "../object/index.ts";
 import { meeting, NOTES } from "../test/notes.ts";
@@ -55,7 +56,7 @@ test("remind before each start of a meeting that moves, and not before a cancell
         counts.push((await fixture.notices()).length);
     }
     const sent = (await fixture.notices()).map((each) => ({
-        title: each.title,
+        title: TITLE_LINE.plain(each.title),
         body: each.body,
         recipient: each.recipient.id,
         reason: each.reason,

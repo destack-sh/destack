@@ -1,4 +1,4 @@
-import { relationship } from "@destack/object";
+import { relationship, TITLE_LINE } from "@destack/object";
 import { Role } from "@destack/access";
 import { expect, test } from "@destack/test";
 import { draft, folder } from "../test/notes.ts";
@@ -37,7 +37,12 @@ test("tell an assignee while a draft is due and overdue", async () => {
     const told = async () =>
         (await fixture.notices())
             .filter((row) => ["draftDue", "draftOverdue"].includes(row.name))
-            .map((row) => [people.get(row.recipient.id), row.name, row.title]);
+            .map((row) => [
+                people.get(row.recipient.id),
+                row.name,
+                TITLE_LINE.plain(row.title),
+                row.body,
+            ]);
 
     // tell nobody two days before the deadline
     const day = 24 * 60;
@@ -52,8 +57,8 @@ test("tell an assignee while a draft is due and overdue", async () => {
     const overdue = await told();
     expect([early, due, overdue]).toEqual([
         [],
-        [["bob", "draftDue", "Plan is due soon"]],
-        [["bob", "draftOverdue", "Plan is overdue"]],
+        [["bob", "draftDue", "Plan is due soon", ""]],
+        [["bob", "draftOverdue", "A draft of yours is overdue", "Plan"]],
     ]);
 
     // move it with the assignee, withdraw it once done, and tell it again once reopened
@@ -63,8 +68,14 @@ test("tell an assignee while a draft is due and overdue", async () => {
     const done = await told();
     await change({ status: "open" });
     const reopened = await told();
-    const carol = [["carol", "draftOverdue", "Plan is overdue"]];
-    expect([moved, done, reopened]).toEqual([carol, [], carol]);
+
+    // withdraw it once archived
+    const current = await fixture.call("alice", draft.call("get", { ...scope, id: plan.id }));
+    await fixture.call("alice", draft.call("archive", draft.target(current)));
+    await fixture.simulation.idle();
+    const archived = await told();
+    const carol = [["carol", "draftOverdue", "A draft of yours is overdue", "Plan"]];
+    expect([moved, done, reopened, archived]).toEqual([carol, [], carol, []]);
 });
 
 test("tell a folder's owner of others' open drafts", async () => {
@@ -91,7 +102,7 @@ test("tell a folder's owner of others' open drafts", async () => {
 
         return (await fixture.notices())
             .filter((row) => row.name === "folderOpen")
-            .map((row) => [row.recipient.id, row.title, row.count]);
+            .map((row) => [row.recipient.id, TITLE_LINE.plain(row.title), row.count]);
     };
     const create = (person: "alice" | "bob" | "carol", title: string) =>
         fixture.call(person, draft.call("create", { ...scope, title, folder: parent }));

@@ -184,7 +184,7 @@ export const draftOverdue = defineNotification(
         title: t`Overdue drafts`,
         description: t`A draft of yours is overdue.`,
         interruption: "active",
-        content: { title: write`${argument("title")} is overdue` },
+        content: { title: write`A draft of yours is overdue` },
         summary: write`${plural(argument("count"), { one: "# overdue draft", other: "# overdue drafts" })}`,
         while: {
             object: draft,
