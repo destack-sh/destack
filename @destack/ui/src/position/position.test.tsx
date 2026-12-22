@@ -1,6 +1,7 @@
 import { expect, onTestFinished, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import { render } from "@destack/view/test";
+import { OpenContext } from "../layer/index.ts";
 import { PositionAnchor } from "./anchor.tsx";
 import { type AnchorBox, Position } from "./position.ts";
 
@@ -162,8 +163,11 @@ test("keep the place of a box that goes while its overlay closes", () => {
         height: 20,
     });
     const anchors: (HTMLElement | undefined)[] = [];
+    const [isOpen, setOpen] = createSignal(true);
     const { container } = render(() => (
-        <PositionAnchor anchor={box()} onAnchor={(element) => anchors.push(element)} />
+        <OpenContext value={isOpen}>
+            <PositionAnchor anchor={box()} onAnchor={(element) => anchors.push(element)} />
+        </OpenContext>
     ));
     const standing = () => {
         flush();
@@ -172,6 +176,7 @@ test("keep the place of a box that goes while its overlay closes", () => {
         return stand?.getAttribute("style");
     };
     const shown = standing();
+    setOpen(false);
     setBox(undefined);
     const closing = standing();
     setBox({ x: 0, y: 0, width: 10, height: 20 });

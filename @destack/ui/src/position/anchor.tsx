@@ -1,5 +1,6 @@
 import * as style from "@destack/style";
-import { createEffect, createMemo, createSignal, type JSX, Show } from "@destack/view";
+import { createEffect, createMemo, createSignal, type JSX, Show, useContext } from "@destack/view";
+import { OpenContext } from "../layer/index.ts";
 import { type Anchor, type AnchorBox, Position } from "./position.ts";
 
 /** Place an overlay beside an element, or beside a box through an element that stands there. */
@@ -9,12 +10,18 @@ export function PositionAnchor(properties: {
     /** Set the element the overlay is placed beside. */
     readonly onAnchor: (element: HTMLElement | undefined) => void;
 }): JSX.Element {
-    // follow the element, or the one that stands where the box is, or last was while it closes
+    // follow the box, and keep the last one while the overlay closes
+    const isOpen = useContext(OpenContext);
     const box = createMemo(
-        (last?: AnchorBox): AnchorBox | undefined =>
-            isElement(properties.anchor) ? undefined : (properties.anchor ?? last),
+        (last?: AnchorBox): AnchorBox | undefined => {
+            const { anchor } = properties;
+
+            return isElement(anchor) ? undefined : (anchor ?? (isOpen() ? undefined : last));
+        },
         { equals: (one, other) => Position.isSameBox(one, other) },
     );
+
+    // follow the element, or the one that stands where the box is
     const [stand, setStand] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
