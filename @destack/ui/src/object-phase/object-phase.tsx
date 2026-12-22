@@ -215,7 +215,7 @@ function ObjectPhaseActions<Row extends ObjectRow>(properties: {
             {/* Empty the trash */}
             <Show when={query.phase() === "trashed" ? purge : undefined}>
                 {(found) => (
-                    <span ref={place(() => Place.current(...all()))}>
+                    <span ref={place(() => Place.showing(all()))}>
                         <ActionButton action={type.action(found()[0])} variant="outline" size="sm">
                             {locale().render(t.context("action")`Empty trash`)}
                         </ActionButton>

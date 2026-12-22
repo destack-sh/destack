@@ -506,9 +506,7 @@ export function ObjectPropertyLines(
 
     // set the fields on the rows it shows
     const current = place(() =>
-        Place.current(
-            ...properties.rows.map((row) => properties.object.reference(row.scope, row.id)),
-        ),
+        Place.showing(properties.rows.map((row) => properties.object.reference(row.scope, row.id))),
     );
 
     return (
