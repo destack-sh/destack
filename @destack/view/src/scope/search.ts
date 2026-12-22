@@ -45,6 +45,8 @@ export interface SearchState {
     readonly choices: Accessor<readonly Choice[] | undefined>;
     /** Whether a newer text's answer is on its way, the last one shown meanwhile. */
     readonly isPending: Accessor<boolean>;
+    /** Whether every scope answered, so the order of the choices no longer changes. */
+    readonly isComplete: Accessor<boolean>;
     /** The counts of what it found by dimension and value, summed over its scopes. */
     readonly facets: Accessor<SearchFacets | undefined>;
     /** The types it finds: the given ones, else every one its scopes search. */
@@ -185,12 +187,12 @@ export function useSearch(
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
-        return follow(searches, stopping.signal, (results) => {
+        return follow(searches, stopping.signal, (results, isComplete) => {
             // keep each choice that looks the same, so its row stays mounted
-            const listed = listing(typed, results, options.limit, locale());
-            shown = Choice.reuse(shown, listed.choices);
+            const found = merge(typed, results, options.limit, locale());
+            shown = Choice.reuse(shown, found.choices);
 
-            return { ...listed, choices: shown };
+            return { ...found, choices: shown, isComplete };
         });
     });
 
@@ -224,6 +226,7 @@ export function useSearch(
             return found.choices.filter((choice) => search.score([choice.title]) !== undefined);
         },
         isPending: () => isPending(() => result()),
+        isComplete: () => result()?.isComplete === true,
         facets: () => result()?.facets,
         types: searchable,
         filters: () => {
@@ -252,7 +255,7 @@ export function useSearch(
                     kind: "choice",
                     choices: searchable().map((each) => ({
                         value: each.name,
-                        title: locale().render(each.title, { count: 1 }),
+                        title: locale().capitalize(locale().render(each.title, { count: 1 })),
                         ...(each.definition.icon === undefined
                             ? {}
                             : { icon: each.definition.icon }),
@@ -288,8 +291,8 @@ export function useSearch(
     };
 }
 
-/** Choices, and the text they were found by. */
-interface Listing {
+/** What the searches of every replica found together. */
+interface SearchResults {
     /** The text typed, which the choices answer. */
     readonly typed: string;
     /** The text it found the choices by: the one typed, else what that most likely meant. */
@@ -300,10 +303,12 @@ interface Listing {
     readonly choices: readonly Choice[];
     /** The counts of what it found by dimension and value, summed over its scopes. */
     readonly facets: SearchFacets | undefined;
+    /** Whether every replica answered, so the choices keep their order. */
+    readonly isComplete: boolean;
 }
 
-/** A search followed on one replica. */
-interface Searched {
+/** The search of one replica. */
+interface ReplicaSearch {
     /** The replica it runs on. */
     readonly replica: ObjectReplica;
     /** The search. */
@@ -312,10 +317,13 @@ interface Searched {
 
 /** Follow searches together until the signal aborts, listing each change, then close them. */
 async function* follow(
-    searches: readonly Searched[],
+    searches: readonly ReplicaSearch[],
     signal: AbortSignal,
-    list: (results: readonly (SearchResult & Searched)[]) => Listing,
-): AsyncGenerator<Listing> {
+    combine: (
+        results: readonly (SearchResult & ReplicaSearch)[],
+        isComplete: boolean,
+    ) => SearchResults,
+): AsyncGenerator<SearchResults> {
     try {
         // read every search's latest result at each change
         const watched = Observable.latest(
@@ -332,7 +340,7 @@ async function* follow(
         // list what is found so far, and that nothing is once every search is complete
         for await (const { results, isComplete } of watched) {
             if (isComplete || results.some(({ hits }) => hits.length > 0)) {
-                yield list(results);
+                yield combine(results, isComplete);
             }
         }
     } finally {
@@ -341,12 +349,12 @@ async function* follow(
 }
 
 /** List the best of every replica first, of those found by what is typed when there are any. */
-function listing(
+function merge(
     typed: string,
-    results: readonly (SearchResult & Searched)[],
+    results: readonly (SearchResult & ReplicaSearch)[],
     limit: number,
     locale: Localization,
-): Listing {
+): Omit<SearchResults, "isComplete"> {
     // take the results by one text
     const found = results.filter(({ hits }) => hits.length > 0);
     const best = found.find((each) => !each.isCorrected) ?? found[0];
