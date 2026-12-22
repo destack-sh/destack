@@ -2,3 +2,19 @@
 @position-try --destack-position-fit {
     max-block-size: stretch;
 }
+
+/* place an overlay after its anchor, moved along it until it fits the screen */
+@position-try --destack-position-after {
+    inset-block: 0;
+    inset-inline: anchor(self-end) 0;
+    align-self: anchor-center;
+    justify-self: start;
+}
+
+/* place an overlay before its anchor, moved along it until it fits the screen */
+@position-try --destack-position-before {
+    inset-block: 0;
+    inset-inline: 0 anchor(self-start);
+    align-self: anchor-center;
+    justify-self: end;
+}

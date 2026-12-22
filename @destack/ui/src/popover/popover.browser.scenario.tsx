@@ -1,10 +1,23 @@
 import { defineScenario } from "@destack/scenario";
-import { createSignal, type JSX, onCleanup, Show, useEnvironment } from "@destack/view";
+import * as style from "@destack/style";
+import { createSignal, For, type JSX, onCleanup, Show, useEnvironment } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover.tsx";
 
 /** The farthest a popover below its trigger may sit from it, in pixels. */
 const GAP = 32;
+
+/** The styles of the triggers past the ends of the screen. */
+const styles = style.create({
+    top: {
+        position: "fixed",
+        insetBlockStart: -8,
+    },
+    bottom: {
+        position: "fixed",
+        insetBlockEnd: -8,
+    },
+});
 
 /** A popover the browser opens from its trigger, beside the trigger from its first frame. */
 export const popoverOpenFirstFrame = defineScenario({
@@ -61,4 +74,66 @@ function placement(content: HTMLElement): string {
     return anchored === name && gap >= 0 && gap < GAP
         ? "Anchored on its first frame"
         : `Unanchored on its first frame: '${anchored}' for '${String(name)}', ${String(gap)} px below`;
+}
+
+/** Popovers beside triggers cut off by the top and the bottom of the screen, both fully on it. */
+export const popoverCutOffTrigger = defineScenario({
+    of: Popover,
+    interaction: viewInteraction,
+    name: "cutOffTrigger",
+    render: () => <CutOffTriggers />,
+    when: [
+        {
+            click: { role: "button", name: "Top" },
+            then: [{ text: { role: "status" }, is: "4 px from the top" }],
+        },
+        { press: "Escape" },
+        {
+            click: { role: "button", name: "Bottom" },
+            then: [{ text: { role: "status" }, is: "4 px from the bottom" }],
+        },
+    ],
+});
+
+/** Render a trigger past each end of the screen, telling how far their popovers stay from it. */
+function CutOffTriggers(): JSX.Element {
+    // read the shown popover's distance from the nearer end once it is placed
+    const { display } = useEnvironment();
+    const [placed, setPlaced] = createSignal<string>();
+    const read = () => {
+        // skip a popover that closed
+        const content = document.querySelector<HTMLElement>(
+            "[data-slot=popover-content]:popover-open",
+        );
+        if (content === null) {
+            return;
+        }
+
+        // measure its layout from both ends, apart from its opening motion
+        const { offsetTop, offsetHeight } = content;
+        const below = document.documentElement.clientHeight - offsetTop - offsetHeight;
+        setPlaced(
+            offsetTop < below
+                ? `${String(offsetTop)} px from the top`
+                : `${String(below)} px from the bottom`,
+        );
+    };
+
+    return (
+        <>
+            <For each={["Top", "Bottom"]}>
+                {(title) => (
+                    <Popover onOpenChange={() => void display.frame().then(read, reportError)}>
+                        <PopoverTrigger xstyle={title === "Top" ? styles.top : styles.bottom}>
+                            {title}
+                        </PopoverTrigger>
+                        <PopoverContent side="right" align="start">
+                            Anyone with the link can view.
+                        </PopoverContent>
+                    </Popover>
+                )}
+            </For>
+            <Show when={placed()}>{(text) => <p role="status">{text()}</p>}</Show>
+        </>
+    );
 }

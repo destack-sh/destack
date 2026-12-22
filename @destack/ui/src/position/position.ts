@@ -105,6 +105,12 @@ const styles = style.create({
         marginBlockEnd: 0,
         marginInlineStart: 0,
         marginInlineEnd: 0,
+        insetInlineStart: "auto",
+        insetInlineEnd: "auto",
+        insetBlockStart: "auto",
+        insetBlockEnd: "auto",
+        alignSelf: "auto",
+        justifySelf: "auto",
         positionArea: "none",
         positionTryFallbacks: "none",
     },
@@ -146,8 +152,14 @@ const areas = style.create({
         marginBlockStart: 0,
         marginBlockEnd: space[1],
         marginInline: space[1],
-        positionArea: "self-inline-end span-self-block-end",
-        positionTryFallbacks: "flip-inline, flip-block, flip-block flip-inline",
+        positionArea: "none",
+        insetInlineStart: "anchor(self-end)",
+        insetInlineEnd: 0,
+        insetBlockStart: `max(${space[1]}, anchor(self-start))`,
+        insetBlockEnd: 0,
+        alignSelf: "start",
+        justifySelf: "start",
+        positionTryFallbacks: "flip-inline, --destack-position-after, --destack-position-before",
         transformOrigin: { default: "left top", ":dir(rtl)": "right top" },
     },
     "right-center": {
@@ -162,8 +174,14 @@ const areas = style.create({
         marginBlockStart: space[1],
         marginBlockEnd: 0,
         marginInline: space[1],
-        positionArea: "self-inline-end span-self-block-start",
-        positionTryFallbacks: "flip-inline, flip-block, flip-block flip-inline",
+        positionArea: "none",
+        insetInlineStart: "anchor(self-end)",
+        insetInlineEnd: 0,
+        insetBlockStart: 0,
+        insetBlockEnd: `max(${space[1]}, anchor(self-end))`,
+        alignSelf: "end",
+        justifySelf: "start",
+        positionTryFallbacks: "flip-inline, --destack-position-after, --destack-position-before",
         transformOrigin: { default: "left bottom", ":dir(rtl)": "right bottom" },
     },
     "bottom-start": {
@@ -196,8 +214,14 @@ const areas = style.create({
         marginBlockStart: 0,
         marginBlockEnd: space[1],
         marginInline: space[1],
-        positionArea: "self-inline-start span-self-block-end",
-        positionTryFallbacks: "flip-inline, flip-block, flip-block flip-inline",
+        positionArea: "none",
+        insetInlineStart: 0,
+        insetInlineEnd: "anchor(self-start)",
+        insetBlockStart: `max(${space[1]}, anchor(self-start))`,
+        insetBlockEnd: 0,
+        alignSelf: "start",
+        justifySelf: "end",
+        positionTryFallbacks: "flip-inline, --destack-position-before, --destack-position-after",
         transformOrigin: { default: "right top", ":dir(rtl)": "left top" },
     },
     "left-center": {
@@ -212,8 +236,14 @@ const areas = style.create({
         marginBlockStart: space[1],
         marginBlockEnd: 0,
         marginInline: space[1],
-        positionArea: "self-inline-start span-self-block-start",
-        positionTryFallbacks: "flip-inline, flip-block, flip-block flip-inline",
+        positionArea: "none",
+        insetInlineStart: 0,
+        insetInlineEnd: "anchor(self-start)",
+        insetBlockStart: 0,
+        insetBlockEnd: `max(${space[1]}, anchor(self-end))`,
+        alignSelf: "end",
+        justifySelf: "end",
+        positionTryFallbacks: "flip-inline, --destack-position-before, --destack-position-after",
         transformOrigin: { default: "right bottom", ":dir(rtl)": "left bottom" },
     },
 });
@@ -338,6 +368,8 @@ export const Position = {
             // write the position over the margin as inline styles
             const [left, top] = positionOf(content, anchor, gap, edge);
             content.style.margin = "0";
+            content.style.right = "auto";
+            content.style.bottom = "auto";
             content.style.left = `${String(left)}px`;
             content.style.top = `${String(top)}px`;
         };
@@ -352,7 +384,7 @@ export const Position = {
         return () => {
             view.removeEventListener("scroll", place, { capture: true });
             view.removeEventListener("resize", place);
-            for (const property of ["margin", "left", "top"]) {
+            for (const property of ["margin", "left", "top", "right", "bottom"]) {
                 content.style.removeProperty(property);
             }
         };
