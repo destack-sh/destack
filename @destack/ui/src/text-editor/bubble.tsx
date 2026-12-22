@@ -189,7 +189,7 @@ export function TextEditorBubble(properties: TextEditorBubbleProperties): JSX.El
                     popover="manual"
                     anchor={bubble.box()}
                     side="top"
-                    align="center"
+                    align="start"
                     width="fit"
                     data-slot="text-editor-bubble"
                     aria-label={locale().render(t.context("label")`Format`)}

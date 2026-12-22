@@ -51,6 +51,9 @@ const styles = style.create({
     },
 });
 
+/** The trigger of the menus that place blocks, which a table's cell does not take. */
+const BLOCK_TRIGGER = "/";
+
 /** A typeahead in an editor's text, such as a slash for blocks, and what its choices do. */
 export class TextEditorMenuState {
     /** The trigger, search and list. */
@@ -61,6 +64,8 @@ export class TextEditorMenuState {
     readonly #setBox: (box: AnchorBox | undefined) => void;
     /** The editor. */
     readonly #editor: TextEditorState;
+    /** Whether its choices place blocks. */
+    readonly #isBlock: boolean;
 
     /** Follow the searches after a trigger in an editor's text, which an owner may answer. */
     constructor(
@@ -74,6 +79,7 @@ export class TextEditorMenuState {
         this.box = box;
         this.#setBox = (next) => void setBox(() => next);
         this.#editor = editor;
+        this.#isBlock = trigger === BLOCK_TRIGGER;
     }
 
     /** Read the text before the caret outside code, and place the menu at its trigger. */
@@ -82,7 +88,8 @@ export class TextEditorMenuState {
         const editor = this.#editor;
         const caret = editor.state.from();
         const line = editor.state.lineAt(caret);
-        const isSearching = caret === editor.state.to() && line.type !== "codeBlock";
+        const isPlaced = !this.#isBlock || !editor.state.isCell;
+        const isSearching = isPlaced && caret === editor.state.to() && line.type !== "codeBlock";
         const before = isSearching
             ? editor.state.characters(editor.state.start(line), caret)
             : undefined;
