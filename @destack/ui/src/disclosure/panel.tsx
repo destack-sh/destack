@@ -18,9 +18,11 @@ export const disclosure = style.create({
     panel: {
         minWidth: 0,
         minHeight: 0,
-        // clip the rows, keeping focus rings whole
+        // clip the rows, with room at the sides for a chosen swatch's ring
         overflow: "clip",
         overflowClipMargin: `calc(${stroke.ring} + ${stroke.border})`,
+        paddingInline: `calc(2 * ${stroke.ring})`,
+        marginInline: `calc(-2 * ${stroke.ring})`,
     },
 });
 
