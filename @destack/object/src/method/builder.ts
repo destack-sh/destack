@@ -124,6 +124,8 @@ export interface CreateManyOptions<Fields extends string, Visibility extends Met
     readonly fields: readonly Fields[];
     /** The relation the calling principal takes to each new object. */
     readonly creator?: string;
+    /** Whether undo takes the creation back through its inverse, true by default. */
+    readonly isUndoable?: boolean;
 }
 
 /** How an update method updates: its written fields, input and prediction. */

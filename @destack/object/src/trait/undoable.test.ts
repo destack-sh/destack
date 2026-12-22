@@ -22,6 +22,7 @@ const reading = defineObject(
     (method) => ({
         create: method.create({ permission: "write" }),
         import: method.create({ permission: "write", isUndoable: false }),
+        append: method.createMany({ permission: "write", fields: ["note"], isUndoable: false }),
     }),
 );
 
@@ -29,7 +30,7 @@ const reading = defineObject(
 const meterPackage = definePackage({ ...testIdentity, objects: [reading] });
 
 test("log the steps of calls undo takes back alone", async () => {
-    // write one reading by hand and import another
+    // write one reading by hand, import another and append a third
     await using objects = await TestObjectStore.open({
         packages: [meterPackage],
         scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000340"),
@@ -39,6 +40,7 @@ test("log the steps of calls undo takes back alone", async () => {
     const spaceId = objects.scope;
     await client.reading.create({ spaceId, note: "by hand" });
     await client.reading.import({ spaceId, note: "imported" });
+    await client.reading.append({ spaceId, items: [{ note: "measured" }] });
 
     // read the notes the log remembers for undo
     const rows = await objects.store.database.all(
@@ -53,5 +55,5 @@ test("log the steps of calls undo takes back alone", async () => {
 
         return steps.parse(read).map(({ input }) => input.note);
     });
-    expect(notes).toEqual([["by hand"], []]);
+    expect(notes).toEqual([["by hand"], [], []]);
 });
