@@ -210,3 +210,22 @@ test("pick month and year from dropdowns", () => {
         "October 1990",
     );
 });
+
+test("tell the month shown, at first and as it turns", () => {
+    // turn the month twice
+    const months: PlainDate[] = [];
+    const container = drawIn("en-US", () => (
+        <Calendar
+            defaultMonth={day("2026-10-04")}
+            today={day("2026-10-04")}
+            onMonthChange={(month) => months.push(month)}
+        />
+    ));
+    const [previous, next] = container.querySelectorAll<HTMLElement>("button:not([data-day])");
+    next?.click();
+    flush();
+    previous?.click();
+    flush();
+
+    expect(months).toEqual(["2026-10-01", "2026-11-01", "2026-10-01"]);
+});

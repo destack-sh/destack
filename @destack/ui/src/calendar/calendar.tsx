@@ -137,6 +137,7 @@ const CALENDAR_OPTIONS = [
     "defaultSelected",
     "onSelect",
     "defaultMonth",
+    "onMonthChange",
     "isDateUnavailable",
     "weekStartsOn",
     "today",
@@ -198,6 +199,8 @@ export type CalendarAttributes = Omit<
 > & {
     /** The month shown at first, the selection's or today's by default. */
     readonly defaultMonth?: PlainDate;
+    /** Tell the first day of the first month shown, at first and as it changes. */
+    readonly onMonthChange?: (month: PlainDate) => void;
     /** Report whether a day cannot be selected, beside the limits. */
     readonly isDateUnavailable?: (day: PlainDate) => boolean;
     /** The weekday weeks start on, 1 for Monday to 7 for Sunday, the locale's by default. */
@@ -455,6 +458,12 @@ function CalendarMonths(properties: {
         untrack(() => properties.month),
     );
     const today = untrack(() => properties.today);
+
+    // tell the month shown, such as to load what its days have
+    createEffect(dates.first, (month) => {
+        const tell = untrack(() => calendar.onMonthChange);
+        tell?.(month);
+    });
 
     // focus the focused day once mounted when asked
     onSettled(() => {
