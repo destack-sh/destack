@@ -294,22 +294,6 @@ test("show and dismiss the app's toasts at the shell", async () => {
     expect(toasted).toEqual([toast, "run-1"]);
 });
 
-test("move the app once its outlet routes, waiting for it before", async () => {
-    const { shell, channel } = await connect(new ActionRegistry());
-
-    // move before an outlet routes, then route through one, then through the next
-    const navigated: string[] = [];
-    const first = channel.request("object.show", { object: TASK });
-    const stop = shell.route((object) => void navigated.push(`first ${object.id}`));
-    await first;
-    stop();
-    const second = channel.request("object.show", { object: TASK });
-    shell.route((object) => void navigated.push(`second ${object.id}`));
-    await second;
-
-    expect(navigated).toEqual([`first ${TASK.id}`, `second ${TASK.id}`]);
-});
-
 test("ask the shell for each move, and show each entry it sends", async () => {
     const { shell, channel, navigated, traversed } = await connect(new ActionRegistry());
 
@@ -617,10 +601,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
         closing.signal,
     );
 
-    // move, open and focus
-    const navigated: ObjectReference[] = [];
-    shell.route((object) => void navigated.push(object));
-    await frame.navigate(TASK);
+    // open and focus
     shell.open(NOTE, BESIDE);
     await isOpened.promise;
     shell.showContent();
@@ -629,8 +610,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     await expect.poll(() => document.activeElement).toBe(inside);
 
     // log the opened channel as a mount under the region's label
-    expect({ navigated, opened, logged: logged.mock.calls[0] }).toEqual({
-        navigated: [TASK],
+    expect({ opened, logged: logged.mock.calls[0] }).toEqual({
         opened: [{ object: NOTE, placement: BESIDE }],
         logged: [
             "destack.frame.opened",
@@ -642,7 +622,11 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     const field = document.createElement("input");
     element.append(field);
     frame.type("off");
-    await frame.navigate(TASK);
-    field.focus();
-    expect(field.value).toBe("off");
+    const focused = () => {
+        field.blur();
+        field.focus();
+
+        return field.value;
+    };
+    await expect.poll(focused).toBe("off");
 });

@@ -165,7 +165,6 @@ function connect(
     const lifecycles: FrameLifecycle[] = [];
     const insets: HeaderInset[] = [];
     const entries: { path: string; index: number }[] = [];
-    const navigated: ObjectReference[] = [];
     const dismissed: string[] = [];
     const prompted: FrameQuestion[] = [];
     const entered: FrameEdge[] = [];
@@ -176,7 +175,6 @@ function connect(
         lifecycles,
         insets,
         entries,
-        navigated,
         dismissed,
         prompted,
         entered,
@@ -190,11 +188,6 @@ function connect(
                 void keys.push(set.keybindings.flatMap(({ key }) => key)),
             "setting.preview": () => {},
             "navigation.entry": (entry) => void called.entries.push(entry),
-            "object.show": ({ object }) => {
-                called.navigated.push(object);
-
-                return null;
-            },
             "action.run": () => null,
             "focus.enter": ({ edge }) => void called.entered.push(edge),
             "focus.type": ({ text }) => void called.typed.push(text),
@@ -314,7 +307,6 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 lifecycles: ["active"],
                 insets: [{ start: 0, end: 0 }],
                 entries: [],
-                navigated: [],
                 dismissed: [REFUSED],
                 prompted: [],
                 entered: [],
@@ -546,15 +538,14 @@ test("fail a loaded page that never speaks to its shell, but not its blank one o
     });
 });
 
-test("move the app and set its lifecycle, header inset and presentation once it opens a channel", async () => {
+test("set the app's lifecycle, header inset and presentation once it opens a channel", async () => {
     // ask before the app connects, then connect it
     const { element, frame, closing } = frameApp();
-    const navigated = frame.navigate(TASK);
     frame.setLifecycle("hidden");
     frame.setHeaderInset({ start: 96, end: 0 });
     frame.setApp({ title: "Tasks", icon: { icon: "app/tasks" } });
     const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
-    await navigated;
+    await expect.poll(() => app.called.lifecycles).toEqual(["hidden"]);
     frame.setLifecycle("active");
 
     // tell a changed inset once, the same inset again not at all
@@ -575,7 +566,6 @@ test("move the app and set its lifecycle, header inset and presentation once it 
                 { start: 96, end: 32 },
             ],
             entries: [],
-            navigated: [TASK],
             dismissed: [],
             prompted: [],
             entered: [],
@@ -592,7 +582,7 @@ test("enter the app at once when shown, else once it shows", async () => {
     const { element, frame, shell, closing } = frameApp();
     frame.focus("first");
     const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
-    await frame.navigate(TASK);
+    await expect.poll(() => app.called.lifecycles).toEqual(["active"]);
     const waited = [...app.called.entered];
     app.channel.notify("content.show", {});
     await expect.poll(() => app.called.entered).toEqual(["first"]);
