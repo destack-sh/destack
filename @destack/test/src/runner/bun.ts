@@ -232,89 +232,144 @@ function createBunTest(): typeof vitest.test {
         return vitestModule.test;
     }
     const raw = bunTest.test;
-    const register = (name: string, bodyOrOptions?: unknown, maybeBody?: unknown): unknown => {
-        // handle both test(name, fn) and test(name, options, fn)
-        if (typeof bodyOrOptions === "function") {
-            const wrapped = wrapTestBody(
-                name,
-                false,
-                bodyOrOptions as (context: TestContext) => unknown,
-            );
+    // build a test registration function bound to optional Vitest-style fixtures
+    const makeRunner = (fixtures: Readonly<Record<string, unknown>>): typeof vitest.test => {
+        // wrap a test body so each fixture runs around it in declaration order
+        const fixtureEntries = Object.entries(fixtures);
+        const withFixtures = (
+            body: (context: TestContext) => unknown,
+        ): ((context: TestContext) => Promise<void>) => {
+            if (fixtureEntries.length === 0) {
+                return async (context) => {
+                    await body(context);
+                };
+            }
 
-            return raw(name, wrapped ?? (() => {}));
-        }
-        if (typeof maybeBody === "function") {
-            const timeout =
-                typeof bodyOrOptions === "number"
-                    ? bodyOrOptions
-                    : typeof bodyOrOptions === "object" &&
-                        bodyOrOptions !== null &&
-                        "timeout" in bodyOrOptions
-                      ? (bodyOrOptions as { timeout?: number }).timeout
-                      : undefined;
-            const wrapped =
-                wrapTestBody(name, false, maybeBody as (context: TestContext) => unknown) ??
-                (() => {});
+            return async (context) => {
+                // run each fixture wrapper around the test body in declaration order
+                const extended: Record<string, unknown> = { ...(context as unknown as object) };
+                const runAt = async (index: number): Promise<void> => {
+                    // invoke the test body once every fixture has run
+                    const entry = fixtureEntries[index];
+                    if (entry === undefined) {
+                        await body(extended as unknown as TestContext);
 
-            return timeout === undefined ? raw(name, wrapped) : raw(name, wrapped, timeout);
-        }
+                        return;
+                    }
+                    const [key, definition] = entry;
+                    const provider: unknown = Array.isArray(definition)
+                        ? definition[0]
+                        : definition;
+                    if (typeof provider !== "function") {
+                        extended[key] = provider;
+                        await runAt(index + 1);
 
-        return raw(name, () => {});
+                        return;
+                    }
+                    await Reflect.apply(provider, undefined, [
+                        extended,
+                        async (value: unknown) => {
+                            extended[key] = value;
+                            await runAt(index + 1);
+                        },
+                    ]);
+                };
+                await runAt(0);
+            };
+        };
+
+        // register a single test with optional timeout options
+        const register = (name: string, bodyOrOptions?: unknown, maybeBody?: unknown): unknown => {
+            // handle both test(name, fn) and test(name, options, fn)
+            if (typeof bodyOrOptions === "function") {
+                const wrapped = wrapTestBody(
+                    name,
+                    false,
+                    withFixtures(bodyOrOptions as (context: TestContext) => unknown),
+                );
+
+                return raw(name, wrapped ?? (() => {}));
+            }
+            if (typeof maybeBody === "function") {
+                const timeout =
+                    typeof bodyOrOptions === "number"
+                        ? bodyOrOptions
+                        : typeof bodyOrOptions === "object" &&
+                            bodyOrOptions !== null &&
+                            "timeout" in bodyOrOptions
+                          ? (bodyOrOptions as { timeout?: number }).timeout
+                          : undefined;
+                const wrapped =
+                    wrapTestBody(
+                        name,
+                        false,
+                        withFixtures(maybeBody as (context: TestContext) => unknown),
+                    ) ?? (() => {});
+
+                return timeout === undefined ? raw(name, wrapped) : raw(name, wrapped, timeout);
+            }
+
+            return raw(name, () => {});
+        };
+
+        // support test.each(cases)(template, [options,] body)
+        const each =
+            (cases: readonly unknown[]) =>
+            (template: string, bodyOrOptions: unknown, maybeBody?: unknown) => {
+                const body = (typeof bodyOrOptions === "function" ? bodyOrOptions : maybeBody) as (
+                    ...args: unknown[]
+                ) => unknown;
+                const options = typeof bodyOrOptions === "function" ? undefined : bodyOrOptions;
+                for (const row of cases) {
+                    const name = formatCaseName(template, row);
+                    const run = () =>
+                        Array.isArray(row) ? Reflect.apply(body, undefined, row) : body(row);
+                    if (options === undefined) {
+                        register(name, run);
+                    } else {
+                        register(name, options, run);
+                    }
+                }
+            };
+
+        // support test.for(cases)(template, [options,] body) with TestContext
+        const forEach =
+            (cases: readonly unknown[]) =>
+            (template: string, bodyOrOptions: unknown, maybeBody?: unknown) => {
+                const body = (typeof bodyOrOptions === "function" ? bodyOrOptions : maybeBody) as (
+                    row: unknown,
+                    context: TestContext,
+                ) => unknown;
+                const options = typeof bodyOrOptions === "function" ? undefined : bodyOrOptions;
+                for (const row of cases) {
+                    const name = formatCaseName(template, row);
+                    const run = (context: TestContext) => body(row, context);
+                    if (options === undefined) {
+                        register(name, run);
+                    } else {
+                        register(name, options, run);
+                    }
+                }
+            };
+
+        return Object.assign(register, {
+            skip: (name: string, body?: () => unknown) => raw.skip(name, body),
+            only: (name: string, body?: () => unknown) => raw.only(name, body ?? (() => {})),
+            todo: (name: string) => raw.todo(name),
+            each,
+            for: forEach,
+            skipIf: (condition: boolean) =>
+                condition ? (name: string, body?: () => unknown) => raw.skip(name, body) : register,
+            runIf: (condition: boolean) =>
+                condition ? register : (name: string, body?: () => unknown) => raw.skip(name, body),
+            concurrent: (name: string, body: (context: TestContext) => unknown) =>
+                raw(name, wrapTestBody(name, true, withFixtures(body)) ?? (() => {})),
+            extend: (extra: Readonly<Record<string, unknown>>) =>
+                makeRunner({ ...fixtures, ...extra }),
+        }) as unknown as typeof vitest.test;
     };
 
-    // support test.each(cases)(template, [options,] body)
-    const each =
-        (cases: readonly unknown[]) =>
-        (template: string, bodyOrOptions: unknown, maybeBody?: unknown) => {
-            const body = (typeof bodyOrOptions === "function" ? bodyOrOptions : maybeBody) as (
-                ...args: unknown[]
-            ) => unknown;
-            const options = typeof bodyOrOptions === "function" ? undefined : bodyOrOptions;
-            for (const row of cases) {
-                const name = formatCaseName(template, row);
-                const run = () =>
-                    Array.isArray(row) ? Reflect.apply(body, undefined, row) : body(row);
-                if (options === undefined) {
-                    register(name, run);
-                } else {
-                    register(name, options, run);
-                }
-            }
-        };
-
-    // support test.for(cases)(template, [options,] body) with TestContext
-    const forEach =
-        (cases: readonly unknown[]) =>
-        (template: string, bodyOrOptions: unknown, maybeBody?: unknown) => {
-            const body = (typeof bodyOrOptions === "function" ? bodyOrOptions : maybeBody) as (
-                row: unknown,
-                context: TestContext,
-            ) => unknown;
-            const options = typeof bodyOrOptions === "function" ? undefined : bodyOrOptions;
-            for (const row of cases) {
-                const name = formatCaseName(template, row);
-                const run = (context: TestContext) => body(row, context);
-                if (options === undefined) {
-                    register(name, run);
-                } else {
-                    register(name, options, run);
-                }
-            }
-        };
-
-    return Object.assign(register, {
-        skip: (name: string, body?: () => unknown) => raw.skip(name, body),
-        only: (name: string, body?: () => unknown) => raw.only(name, body ?? (() => {})),
-        todo: (name: string) => raw.todo(name),
-        each,
-        for: forEach,
-        skipIf: (condition: boolean) =>
-            condition ? (name: string, body?: () => unknown) => raw.skip(name, body) : register,
-        runIf: (condition: boolean) =>
-            condition ? register : (name: string, body?: () => unknown) => raw.skip(name, body),
-        concurrent: (name: string, body: (context: TestContext) => unknown) =>
-            raw(name, wrapTestBody(name, true, body) ?? (() => {})),
-    }) as unknown as typeof vitest.test;
+    return makeRunner({});
 }
 
 /** Create a `bun:test` expect with `expect.poll` support. */
