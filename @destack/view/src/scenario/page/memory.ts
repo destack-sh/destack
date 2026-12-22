@@ -1189,8 +1189,19 @@ export class MemorySpace {
         }
         await this.#join([step]);
 
-        // find the home of the scope holding the call's type, or the universe's
+        // serve a fixture app alone in a space that stores no installations
         const { type, method } = CallStep.target(step.call);
+        const local = present(this.homes.get(MemorySpace.space), "the space's home");
+        const isStored = local.objects.some(({ name }) => Casing.camel(name) === type);
+        if (step.call === INSTALL_CALL && !isStored) {
+            const { packageId } = InstallInput.parse(step.input);
+            const fixture = present(this.#fixtures.get(packageId), `the app '${packageId}'`);
+            await this.#serve(local, fixture);
+
+            return;
+        }
+
+        // find the home of the scope holding the call's type, or the universe's
         const { scope, object, home } = this.#holder(type, universe);
 
         // call it there as the person, or as the store without one, binding its answer under the step's name
@@ -1221,10 +1232,7 @@ export class MemorySpace {
                 ? this.#fixtures.get(InstallInput.parse(input).packageId)
                 : undefined;
         if (installed !== undefined) {
-            await this.#serve(
-                present(this.homes.get(MemorySpace.space), "the space's home"),
-                installed,
-            );
+            await this.#serve(local, installed);
         }
     }
 
