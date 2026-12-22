@@ -1,3 +1,4 @@
+import { PermissionReference } from "@destack/access";
 import { Failure } from "@destack/error";
 import { refuseInput } from "@destack/object";
 import { type JsonObject, type JsonValue, schema } from "@destack/schema";
@@ -498,10 +499,20 @@ export class McpServer {
                 throw error;
             }
             const failure = Failure.of(error);
+            const text = `${failure.code}: ${failure.message}`;
+
+            // tell how to ask for an object the caller cannot read, once the person agrees
+            const unreadable = PermissionReference.unreadable(failure);
+            const asking =
+                unreadable === undefined
+                    ? []
+                    : [
+                          `ask the person, then request access: call 'create' on 'access-request' with ${JSON.stringify({ object: { packageId: unreadable.packageId, type: unreadable.type, id: unreadable.id } })}`,
+                      ];
 
             return {
                 isError: true,
-                content: [{ type: "text", text: `${failure.code}: ${failure.message}` }],
+                content: [{ type: "text", text: [text, ...asking].join("\n") }],
             };
         }
     }
