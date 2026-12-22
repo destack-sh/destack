@@ -20,7 +20,6 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-import { surface } from "@destack/theme/surface";
 import { state } from "@destack/theme/state";
 
 /** The icon of each kind of change, beside its line. */
@@ -41,6 +40,24 @@ const QUOTE_LINES = 2;
 
 /** The styles of an activity and its parts. */
 const styles = style.create({
+    // show a thread's buttons over its card's corner while the person points at or works in it
+    corner: {
+        position: "absolute",
+        insetBlockStart: space[1],
+        insetInlineEnd: space[1],
+        display: "flex",
+        // cover the time under them
+        borderRadius: radius[2],
+        backgroundColor: color.background,
+        boxShadow: `0 0 0 ${stroke.border} ${color.border}`,
+        opacity: {
+            default: null,
+            [media.hover]: {
+                default: null,
+                ":is([data-slot=activity-card]:not(:hover):not(:focus-within) *)": 0,
+            },
+        },
+    },
     actor: {
         display: "inline-flex",
         alignItems: "center",
@@ -115,17 +132,35 @@ const styles = style.create({
         WebkitBoxOrient: "vertical",
         WebkitLineClamp: QUOTE_LINES,
     },
-    // set an item's words apart on a card, such as a comment's
+    // stack an item's words, a button over their corner
     card: {
-        // anchor a button over its corner
         position: "relative",
         display: "flex",
         flexDirection: "column",
         gap: space[1],
+        borderRadius: radius[3],
+        borderWidth: stroke.border,
+        borderStyle: "solid",
+    },
+    // frame a post, such as a project's update
+    outline: {
         paddingBlock: space[2],
         paddingInline: space[3],
-        borderRadius: radius[3],
-        backgroundColor: color.muted,
+        borderColor: color.border,
+    },
+    // set a comment on the page itself, in line with its avatar, and tint it under the pointer
+    plain: {
+        paddingBlock: `calc((${size[2]} - 1lh) / 2 - ${stroke.border})`,
+        paddingInline: space[2],
+        marginInline: `calc(-1 * ${space[2]} - ${stroke.border})`,
+        borderColor: "transparent",
+        backgroundColor: {
+            default: "transparent",
+            ":hover": {
+                default: null,
+                [media.hover]: `color-mix(in oklab, ${color.hover} 50%, transparent)`,
+            },
+        },
     },
     // end the feed with room before what follows it, such as a composer
     activity: {
@@ -364,9 +399,28 @@ export function ActivityLine(properties: ActivityElementProperties<HTMLSpanEleme
     return renderElement("span", "activity-line", properties, styles.line);
 }
 
-/** Render an item's words on a card. */
-export function ActivityCard(properties: ActivityElementProperties<HTMLDivElement>): JSX.Element {
-    return renderElement("div", "activity-card", properties, [surface.card, styles.card]);
+/** Render actions on a card or a reply in its corner, shown on hover, where they take no room. */
+export function ActivityActions(
+    properties: ActivityElementProperties<HTMLDivElement>,
+): JSX.Element {
+    return renderElement("div", "activity-actions", properties, styles.corner);
+}
+
+/** How an item's card looks: framed as a post, or plain as something said. */
+export type ActivityCardVariant = "outline" | "plain";
+
+/** The properties of an item's card. */
+export type ActivityCardProperties = ActivityElementProperties<HTMLDivElement> & {
+    /** The look, a post's frame by default. */
+    readonly variant?: ActivityCardVariant;
+};
+
+/** Render the words of an item apart from the changes, such as an update or a comment. */
+export function ActivityCard(properties: ActivityCardProperties): JSX.Element {
+    return renderElement("div", "activity-card", omit(properties, "variant"), () => [
+        styles.card,
+        properties.variant === "plain" ? styles.plain : styles.outline,
+    ]);
 }
 
 /** Render the words of an item, such as a comment's, as written. */

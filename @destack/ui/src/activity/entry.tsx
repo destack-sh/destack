@@ -25,6 +25,7 @@ import {
     useView,
     useLocale,
 } from "@destack/view";
+import { createAutofocus } from "@destack/view/primitives/focus";
 import {
     Composer,
     ComposerAddon,
@@ -37,7 +38,6 @@ import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
 import { color, space, stroke } from "@destack/theme/tokens.stylex";
 import { swatches } from "@destack/theme/swatch";
-import { media } from "@destack/style/media.stylex";
 import {
     ObjectChip,
     ObjectChipAvatar,
@@ -53,6 +53,7 @@ import { Text } from "../text/index.ts";
 import {
     ActivityActor,
     ActivityBadge,
+    ActivityActions,
     ActivityBody,
     ActivityChange,
     ActivityChangeIcon,
@@ -74,16 +75,22 @@ export const THREAD_HUE: Hue = "yellow";
 
 /** The styles of threads. */
 const styles = style.create({
-    // split each reply and the reply field from what is above by a hairline
+    // set the replies and the reply field in beside a line
+    replies: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[3],
+        marginBlockStart: space[1],
+        paddingInlineStart: space[3],
+        borderInlineStartWidth: stroke.border,
+        borderInlineStartStyle: "solid",
+        borderInlineStartColor: color.border,
+    },
     reply: {
         display: "flex",
         flexDirection: "column",
+        position: "relative",
         gap: space[1],
-        marginBlockStart: space[1],
-        paddingBlockStart: space[2],
-        borderBlockStartWidth: stroke.border,
-        borderBlockStartStyle: "solid",
-        borderBlockStartColor: color.border,
     },
     // set the reply field beside the person's avatar
     answer: {
@@ -95,22 +102,6 @@ const styles = style.create({
     field: {
         flexGrow: 1,
         minWidth: 0,
-    },
-    // show a thread's buttons over its card's corner while the person points at or works in it
-    corner: {
-        position: "absolute",
-        insetBlockStart: space[1],
-        insetInlineEnd: space[1],
-        display: "flex",
-        // cover the time under them, with each button's hover layer over the card's fill
-        backgroundColor: color.muted,
-        opacity: {
-            default: null,
-            [media.hover]: {
-                default: null,
-                ":is([data-slot=activity-card]:not(:hover):not(:focus-within) *)": 0,
-            },
-        },
     },
     // ring the thread the person points at in the hue of its text
     focused: (mark: string) => ({
@@ -286,6 +277,12 @@ export function ActivityThreadCard(properties: {
 
     // show the thread the person points at
     const isFocused = () => threads?.isFocused(properties.first) === true;
+    // go to the reply field once asked, away from the button pressed
+    const [answer, setAnswer] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    createAutofocus(() => answer()?.querySelector<HTMLElement>("[role=textbox]"));
+
     const [card, setCard] = createSignal<HTMLDivElement>();
     createEffect(
         () => (isFocused() ? card() : undefined),
@@ -303,6 +300,7 @@ export function ActivityThreadCard(properties: {
                 <ActivityCard
                     ref={setCard}
                     data-focused={isFocused() ? "" : undefined}
+                    variant="plain"
                     xstyle={isFocused() ? styles.focused(swatches[THREAD_HUE].mark) : undefined}
                 >
                     {/* First comment, with a resolve button */}
@@ -342,7 +340,7 @@ export function ActivityThreadCard(properties: {
                                     >
                                         <Icon icon="check" />
                                     </Button>
-                                </div>
+                                </ActivityActions>
                             )}
                         </Show>
                     </ActivityLine>
@@ -387,29 +385,46 @@ export function ActivityThreadCard(properties: {
                                     setReplying(false);
                                 }}
                             >
-                                <div
-                                    {...style.attrs(styles.reply, styles.answer)}
-                                    onKeyDown={(event) => {
-                                        // close it on Escape
-                                        if (event.key === "Escape") {
+                                {(verbs) => (
+                                    <ActivityCommentForm
+                                        onComment={async (body) => {
+                                            await verbs().reply(properties.first, body);
                                             setReplying(false);
-                                        }
-                                    }}
-                                >
-                                    <ObjectAvatar reference={view().user} size="xs" />
-                                    <ComposerFrame size="sm" variant="plain" xstyle={styles.field}>
-                                        <ActivityCommentInput
-                                            aria-label={locale().render(t.context("label")`Reply`)}
-                                            placeholder={locale().render(t.context("label")`Reply`)}
-                                            autofocus
-                                        />
-                                        <ComposerAddon>
-                                            <ComposerSubmit size="sm" />
-                                        </ComposerAddon>
-                                    </ComposerFrame>
-                                </div>
-                            </ActivityCommentForm>
-                        )}
+                                        }}
+                                    >
+                                        <div
+                                            ref={(created: HTMLElement) => void setAnswer(created)}
+                                            {...style.attrs(styles.reply, styles.answer)}
+                                            onKeyDown={(event) => {
+                                                // close it on Escape
+                                                if (event.key === "Escape") {
+                                                    setReplying(false);
+                                                }
+                                            }}
+                                        >
+                                            <ObjectAvatar reference={view().user} size="xs" />
+                                            <ComposerFrame
+                                                size="sm"
+                                                variant="plain"
+                                                xstyle={styles.field}
+                                            >
+                                                <ActivityCommentInput
+                                                    aria-label={locale().render(
+                                                        t.context("label")`Reply`,
+                                                    )}
+                                                    placeholder={locale().render(
+                                                        t.context("label")`Reply`,
+                                                    )}
+                                                />
+                                                <ComposerAddon>
+                                                    <ComposerSubmit size="sm" />
+                                                </ComposerAddon>
+                                            </ComposerFrame>
+                                        </div>
+                                    </ActivityCommentForm>
+                                )}
+                            </Show>
+                        </div>
                     </Show>
                 </ActivityCard>
             </ActivityBody>
