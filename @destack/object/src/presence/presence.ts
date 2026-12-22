@@ -17,7 +17,7 @@ export const PresencePlace = schema.record(schema.string(), schema.json());
 /** The values of a principal's place others see, by place key. */
 export type PresencePlace = schema.Infer<typeof PresencePlace>;
 
-/** One writer's presence on an object, stored in memory. */
+/** The presence of one party of a writer on an object, stored in memory. */
 export const presence = defineObject(
     {
         name: "presence",
@@ -28,6 +28,8 @@ export const presence = defineObject(
         fields: {
             /** The principal. */
             principal: field.subject().caller(),
+            /** The party of the writer that is on the object, such as one tab of a browser. */
+            party: field.string().default(""),
             /** What the principal does. */
             status: field.enum(PRESENCE_STATES),
             /** The values of the principal's place others see, such as their pointer. */
@@ -36,7 +38,7 @@ export const presence = defineObject(
         constraints: {
             writer: {
                 kind: "unique",
-                on: ["parent", "principal", "writerId"],
+                on: ["parent", "principal", "writerId", "party"],
             },
         },
         access: {

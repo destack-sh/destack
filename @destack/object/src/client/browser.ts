@@ -58,6 +58,11 @@ export class ChannelReplica<
     /** Settles once the declarations so far are done. */
     #declaring: Promise<void> = Promise.resolve();
 
+    /** The party the tab writes as on the device's channel. */
+    get $party(): string {
+        return this.#remote.party;
+    }
+
     /** The device's sync: its connection, the changes it pushes and the queries it pulls. */
     get $sync(): Observable<ObjectSync> {
         return this.#remote.sync;

@@ -413,7 +413,7 @@ export class ObjectChannel implements ObjectRemote {
     /** The channel the frames travel on. */
     readonly #channel: Channel<ChannelFrame>;
     /** This party. */
-    readonly #party: string;
+    readonly party: string;
     /** The next send's number. */
     #next = 0;
     /** The open sends, by number. */
@@ -460,7 +460,7 @@ export class ObjectChannel implements ObjectRemote {
         environment: Environment,
     ) {
         // take the party and its calls' spans
-        this.#party = party;
+        this.party = party;
         this.#trace = traceCalls("client", CHANNEL_SYSTEM, environment);
         this.#environment = environment;
         this.#instruments = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
@@ -504,7 +504,7 @@ export class ObjectChannel implements ObjectRemote {
             sync.RequestId.create(this.#environment),
             this.#environment,
         );
-        base.#parties.set(party.#party, party);
+        base.#parties.set(party.party, party);
 
         return party;
     }
@@ -1290,7 +1290,7 @@ export class ObjectChannel implements ObjectRemote {
 
         // leave a shared channel to the party that joined it
         if (this.#base !== undefined) {
-            this.#base.#parties.delete(this.#party);
+            this.#base.#parties.delete(this.party);
         }
         // else close it with every party sharing it
         else {
@@ -1309,7 +1309,7 @@ export class ObjectChannel implements ObjectRemote {
         this.#open.delete(id);
 
         // tell the node, then fail it
-        this.#channel.notify({ kind: "abort", from: this.#party, id });
+        this.#channel.notify({ kind: "abort", from: this.party, id });
         open.fail(reason);
     }
 
@@ -1372,7 +1372,7 @@ export class ObjectChannel implements ObjectRemote {
             return await this.#trace(
                 [send.verb],
                 () => {
-                    this.#channel.notify({ kind: "send", from: this.#party, id, send });
+                    this.#channel.notify({ kind: "send", from: this.party, id, send });
 
                     return answered.promise;
                 },
@@ -1435,7 +1435,7 @@ export class ObjectChannel implements ObjectRemote {
             // send the open reads again
             if (isNew) {
                 for (const [id, open] of this.#open) {
-                    this.#channel.notify({ kind: "send", from: this.#party, id, send: open.send });
+                    this.#channel.notify({ kind: "send", from: this.party, id, send: open.send });
                 }
             }
 
@@ -1457,7 +1457,7 @@ export class ObjectChannel implements ObjectRemote {
                 frame.kind === "advance" ||
                 frame.kind === "answer" ||
                 frame.kind === "fail") &&
-            frame.to === this.#party
+            frame.to === this.party
         ) {
             const open = this.#open.get(frame.id);
             if (frame.kind === "page" || frame.kind === "value" || frame.kind === "advance") {

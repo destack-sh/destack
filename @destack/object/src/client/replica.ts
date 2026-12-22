@@ -25,6 +25,8 @@ export interface ObjectReplica<
     readonly $scope: string;
     /** The calling principal. */
     readonly $caller: Subject;
+    /** The party the replica writes as, such as one tab of several on a device. */
+    readonly $party: string;
     /** The object types the replica holds, followed as declarations add more. */
     readonly $objects: Observable<readonly ObjectType[]>;
     /** Find one of the replica's types by its reference, refusing one it lacks. */
