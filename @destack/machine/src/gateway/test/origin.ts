@@ -76,6 +76,13 @@ export const WIDGETS = PackageVersion.parse({
     version: "2026.9.0",
 });
 
+/** An app a space has beside the greeting, with a catalog of its own. */
+export const BOARD = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000d4",
+    name: "@example/board",
+    version: "2026.9.0",
+});
+
 /** The notes package whose views the launches open. */
 export const notes = PackageVersion.parse({
     id: "package-01996ab0-0000-7000-8000-0000000000e1",

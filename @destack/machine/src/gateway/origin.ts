@@ -330,6 +330,20 @@ export class Origin {
         return mounts.flat();
     }
 
+    /** Open the build of a package the space has installed, undefined without one that serves. */
+    async #installed(packageId: PackageId): Promise<BuildReader | undefined> {
+        // find its installation, whatever its trust
+        const installations = await Installation.read(
+            this.#space.database.snapshot(),
+            this.#space.id,
+        );
+        const found = installations.find(
+            (each) => each.packageId === packageId && each.current !== null,
+        );
+
+        return found === undefined ? undefined : (await this.#image(found)).reader;
+    }
+
     /** Open the space's stack package as a session's person. */
     #stack(session: Session) {
         const { id, machine } = this.#space;
@@ -1904,16 +1918,18 @@ export class Origin {
             "permissions-policy": policy,
         };
 
-        // serve a release dependency's catalog from its runtime build the views import
+        // serve the catalog of a build the views import, or of an app the space has beside them
         const catalog = Catalog.at(pathname.slice(1));
         if (catalog?.dependency !== undefined) {
-            const dependency = await this.#build(builds, catalog.dependency);
+            const dependency =
+                (await this.#build(builds, catalog.dependency)) ??
+                (await this.#installed(catalog.dependency));
             const path = Catalog.path(
                 { package: catalog.dependency, locale: catalog.locale },
                 catalog.dependency,
             );
-            const served = (await dependency.files()).find((each) => each.path === path);
-            if (served !== undefined) {
+            const served = (await dependency?.files())?.find((each) => each.path === path);
+            if (dependency !== undefined && served !== undefined) {
                 return this.#views.file(request, served, () => dependency.load(served.path), {
                     "cache-control": "no-cache",
                 });
@@ -2349,8 +2365,11 @@ export class Origin {
         return [...new Set(listed.flat())].toSorted();
     }
 
-    /** Find a package's runtime build among the builds a page's views import, refusing others. */
-    async #build(builds: ReadonlySet<Digest>, packageId: PackageId): Promise<BuildReader> {
+    /** Find a package's build among those a page's views import, undefined without one. */
+    async #build(
+        builds: ReadonlySet<Digest>,
+        packageId: PackageId,
+    ): Promise<BuildReader | undefined> {
         for (const digest of builds) {
             const reader = await this.#reader(digest);
             if (
@@ -2361,7 +2380,7 @@ export class Origin {
             }
         }
 
-        throw MachineError.of("VIEW_NOT_FOUND", `build of '${packageId}' in the views not found`);
+        return undefined;
     }
 
     /** Write the Permissions Policy of an installation's pages from its views and capabilities. */

@@ -4,7 +4,7 @@ import { Pipe } from "@destack/environment";
 import { testHost } from "@destack/test/host";
 import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
-import { OriginPath, PackageModule, Sandbox } from "@destack/package";
+import { OriginPath, PackageModule, Sandbox, PackageVersion } from "@destack/package";
 import { ObjectReference, Scope } from "@destack/sync";
 import { nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
@@ -20,6 +20,7 @@ import { OriginCookie } from "./cookie.ts";
 import { SESSION_COOKIE } from "./origin.ts";
 import { TestViewBuild } from "./test/view.ts";
 import {
+    BOARD,
     GREETING,
     WIDGETS,
     note,
@@ -568,7 +569,25 @@ test("serve a view's modules and assets", async () => {
     await opened.cloud.publish(await world.distribution.image(widgets), world.owner);
     await install(opened, greeting, "greeting", [widgets]);
 
-    // open the greeting view and read its own and the library's German catalogs at its origin
+    // install a later version of the library beside it
+    const later = await TestViewBuild.of(
+        PackageVersion.parse({ ...WIDGETS, version: "2026.10.0" }),
+        {},
+        { files: new Map([["locale/de.json", catalog(WIDGETS.id, "Beenden")]]) },
+        crypto,
+    );
+    await install(opened, later, "widgets", []);
+
+    // install a board beside it, whose objects the greeting may show
+    const board = await TestViewBuild.of(
+        BOARD,
+        {},
+        { files: new Map([["locale/de.json", catalog(BOARD.id, "Meine Aufgaben")]]) },
+        crypto,
+    );
+    await install(opened, board, "board", []);
+
+    // open the greeting view and read its own, the library's and the board's German catalogs
     const page = await openPage(
         opened,
         ViewAddress.of({
@@ -579,12 +598,14 @@ test("serve a view's modules and assets", async () => {
     );
     const address = new URL(header(page.exchanged, "location"), page.launched.url).href;
     const served = await Promise.all(
-        ["/locale/de.json", `/locale/${WIDGETS.id}/de.json`].map(async (path) => {
-            const response = await page.fetch(new Request(new URL(path, address).href));
-            const read = ServedCatalog.parse(await response.json());
+        ["/locale/de.json", `/locale/${WIDGETS.id}/de.json`, `/locale/${BOARD.id}/de.json`].map(
+            async (path) => {
+                const response = await page.fetch(new Request(new URL(path, address).href));
+                const read = ServedCatalog.parse(await response.json());
 
-            return [read.package, read.messages["greeting"]];
-        }),
+                return [read.package, read.messages["greeting"]];
+            },
+        ),
     );
 
     // read the French catalogs neither package has
@@ -678,6 +699,7 @@ test("serve a view's modules and assets", async () => {
         served: [
             [GREETING.id, "Willkommen zurück"],
             [WIDGETS.id, "Schließen"],
+            [BOARD.id, "Meine Aufgaben"],
         ],
         missing: [404, 404],
         font: [200, "public, max-age=31536000, immutable", "type"],
