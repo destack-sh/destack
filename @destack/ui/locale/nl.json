@@ -326,6 +326,11 @@
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Objecten"
         },
+        "14v1k4zejklfy": {
+            "source": "and {$count} more",
+            "locations": ["src/action/action-dialog.tsx"],
+            "translation": "en nog {$count}"
+        },
         "152cgb4zunq4a": {
             "source": "Bottom right",
             "context": "label",
@@ -1711,6 +1716,12 @@
             "source": "Default skin tone",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Standaardhuidskleur"
+        },
+        "1qrf0128tv0f9": {
+            "source": "this space",
+            "context": "label",
+            "locations": ["src/action/action-dialog.tsx"],
+            "translation": "deze space"
         },
         "1qvb9pyhvdx6y": {
             "source": "No emoji found",

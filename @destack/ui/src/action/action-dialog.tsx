@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, space, text, weight } from "@destack/theme/tokens.stylex";
 import * as typography from "@destack/theme/text";
-import { type Localization, plural, t } from "@destack/locale";
+import { argument, type Localization, plural, t } from "@destack/locale";
 import {
     type ActionInput,
     type ActionType,
@@ -39,6 +39,8 @@ import {
     FormDraft,
     type ActionQuestions,
     useObjectAppearance,
+    type ObjectLookup,
+    ObjectLookupContext,
 } from "@destack/view";
 import {
     AlertDialog,
@@ -48,6 +50,7 @@ import {
     AlertDialogDescription,
     AlertDialogFooter,
     AlertDialogHeader,
+    AlertDialogMedia,
     AlertDialogTitle,
 } from "../alert-dialog/index.ts";
 import { Badge } from "../badge/index.ts";
@@ -134,6 +137,9 @@ const NUMBERED = 9;
 
 /** The values an action's form keeps while open, as JSON writes them. */
 const KEPT_VALUES = schema.record(schema.string(), schema.json());
+
+/** The objects a confirmation names before it counts the rest, which fit a phone's height. */
+const LISTED_REMOVALS = 5;
 
 /** The layout of the dialog's form. */
 const styles = style.create({
@@ -227,6 +233,27 @@ const styles = style.create({
         "::placeholder": {
             color: color.mutedForeground,
         },
+    },
+    // the objects a confirmation names, a line each
+    removed: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[2],
+        margin: 0,
+        padding: 0,
+        listStyle: "none",
+    },
+    removal: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[2],
+        minInlineSize: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+    },
+    rest: {
+        color: color.mutedForeground,
     },
     // a creation's rich text under its title, drawn without its box
     rich: {
@@ -695,13 +722,23 @@ function ActionConfirm(properties: {
     /** The question. */
     readonly prompt: Prompt;
 }): JSX.Element {
-    // count the objects it removes
+    // read the objects it removes
     const locale = useLocale();
     const { question, answer } = properties.prompt;
     const { action, values } = question;
     const target = action.call?.target;
     const given = target === undefined ? undefined : values[target];
-    const count = Array.isArray(given) ? given.length : 1;
+    const objects = [given].flat().flatMap((each) => {
+        const { data } = ObjectReference.safeParse(each);
+
+        return data === undefined ? [] : [data];
+    });
+    const [only, ...others] = objects;
+    const count = Math.max(objects.length, 1);
+
+    // word the question in the space it is about
+    const questioned = (title: string) =>
+        locale().render(action.message("question", values, question.title), { space: title });
 
     // read the method's description
     const description = action.call?.object.method(action.call.method).description;
@@ -717,8 +754,33 @@ function ActionConfirm(properties: {
         >
             <AlertDialogContent>
                 <AlertDialogHeader>
+                    {/* The one object it removes, on its color */}
+                    <Show when={others.length === 0 ? only : undefined}>
+                        {(object) => (
+                            <Loading fallback={<AlertDialogMedia />}>
+                                <ActionConfirmMedia object={object()} />
+                            </Loading>
+                        )}
+                    </Show>
+
+                    {/* Question and what follows */}
                     <AlertDialogTitle>
-                        {locale().render(action.message("question", values, question.title))}
+                        <Show
+                            when={useContext(ObjectLookupContext)}
+                            fallback={questioned(locale().render(t.context("label")`this space`))}
+                        >
+                            {(lookup) => (
+                                <Loading
+                                    fallback={questioned(
+                                        locale().render(t.context("label")`this space`),
+                                    )}
+                                >
+                                    <ActionConfirmSpace lookup={lookup()}>
+                                        {questioned}
+                                    </ActionConfirmSpace>
+                                </Loading>
+                            )}
+                        </Show>
                     </AlertDialogTitle>
                     <AlertDialogDescription>
                         {locale().render(
@@ -727,6 +789,26 @@ function ActionConfirm(properties: {
                         )}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
+
+                {/* The first of several objects by name, then how many more */}
+                <Show when={others.length > 0}>
+                    <ul {...style.attrs(typography.text.sm, styles.removed)}>
+                        <For each={objects.slice(0, LISTED_REMOVALS)}>
+                            {(object) => (
+                                <Loading>
+                                    <ActionConfirmObject object={object} />
+                                </Loading>
+                            )}
+                        </For>
+                        <Show when={objects.length > LISTED_REMOVALS}>
+                            <li {...style.attrs(styles.rest)}>
+                                {locale().render(t`and ${argument("count")} more`, {
+                                    count: objects.length - LISTED_REMOVALS,
+                                })}
+                            </li>
+                        </Show>
+                    </ul>
+                </Show>
                 <AlertDialogFooter>
                     <AlertDialogCancel>
                         {locale().render(t.context("action")`Cancel`)}
@@ -740,6 +822,69 @@ function ActionConfirm(properties: {
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>
+    );
+}
+
+/** Render words with the title of the page's space. */
+function ActionConfirmSpace(properties: {
+    /** The lookup of the page, which reads its space. */
+    readonly lookup: ObjectLookup;
+    /** The words, by the space's title. */
+    readonly children: (space: string) => string;
+}): JSX.Element {
+    // read the space the page is in
+    const locale = useLocale();
+    const reference = createMemo(async () => await properties.lookup.host().space());
+    const appearance = useObjectAppearance(reference);
+
+    return (
+        <>
+            {properties.children(
+                appearance()?.title ?? locale().render(t.context("label")`this space`),
+            )}
+        </>
+    );
+}
+
+/** Render the icon of the one object an action removes, on its color. */
+function ActionConfirmMedia(properties: {
+    /** The object. */
+    readonly object: ObjectReference;
+}): JSX.Element {
+    // leave the icon in the plate's own ink
+    const appearance = useObjectAppearance(() => properties.object);
+    const plain = () => {
+        // wait for the object
+        const shown = appearance();
+        if (shown === undefined) {
+            return undefined;
+        }
+
+        // drop its color
+        const { color: _color, ...rest } = shown;
+
+        return rest;
+    };
+
+    return (
+        <AlertDialogMedia color={appearance()?.color}>
+            <ObjectIcon reference={properties.object} appearance={plain()} />
+        </AlertDialogMedia>
+    );
+}
+
+/** Render one of several objects an action removes. */
+function ActionConfirmObject(properties: {
+    /** The object. */
+    readonly object: ObjectReference;
+}): JSX.Element {
+    const appearance = useObjectAppearance(() => properties.object);
+
+    return (
+        <li {...style.attrs(styles.removal)}>
+            <ObjectIcon reference={properties.object} appearance={appearance()} />
+            {appearance()?.title}
+        </li>
     );
 }
 

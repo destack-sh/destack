@@ -15,7 +15,7 @@ import {
     Show,
     useActions,
 } from "@destack/view";
-import { render, stubPopovers, wait } from "@destack/view/test";
+import { MountRoot, render, stubPopovers, testMount, wait } from "@destack/view/test";
 import { Toaster } from "../toast/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { ActionButton, ActionDialog, ActionSelect, MenuAction } from "./index.ts";
@@ -437,7 +437,7 @@ const board = defineObject(
 );
 
 test("describe a removal before it runs", async () => {
-    // confirm each type's deletion, cancelling it
+    // confirm each type's deletion while its object loads, cancelling it
     stubPopovers();
     const actions = new ActionRegistry();
     render(
@@ -445,7 +445,11 @@ test("describe a removal before it runs", async () => {
             onCleanup(actions.handle(board.action("delete"), { run: () => undefined }));
             onCleanup(actions.handle(sketch.action("delete"), { run: () => undefined }));
 
-            return <ActionDialog />;
+            return (
+                <MountRoot mount={{ ...testMount(null), open: () => new Promise(() => {}) }}>
+                    <ActionDialog />
+                </MountRoot>
+            );
         },
         { actions },
     );
