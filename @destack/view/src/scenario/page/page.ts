@@ -34,7 +34,7 @@ import type { PageDeclarations } from "../../page/view.ts";
 import { BARE_SCENARIO, ScenarioAddress } from "./address.ts";
 import { Matrix } from "./matrix.ts";
 import { MemoryPort, type MemoryPortHost } from "./port.ts";
-import type { MemorySpace } from "./memory.ts";
+import { MemorySpace } from "./memory.ts";
 import type { MachineRequest, MachineResponse } from "./machine.ts";
 import { ViewHost } from "../../page/context.ts";
 import { LOG_PARAMETER } from "../../declare/context.ts";
@@ -455,8 +455,12 @@ export class ScenarioPage {
     readonly library: Library;
     /** The views of the page's package. */
     readonly views: ViewLibrary;
-    /** The catalogs translating them. */
-    readonly catalogs: readonly Catalog[];
+    /** The catalogs cached by path, fetched on demand for the active locale. */
+    readonly #catalogs = new Map<string, Promise<Catalog>>();
+    /** The package owning the page's catalogs. */
+    readonly #owner: PackageId;
+    /** The page's context, listing its catalogs and build image. */
+    readonly #context: ViewContext;
     /** The object types of the packages its views open, which its memory spaces store. */
     readonly objects: readonly ObjectType[];
     /** The object types of the fixture apps that the scenarios install, by package. */
@@ -483,20 +487,23 @@ export class ScenarioPage {
             | "element"
             | "library"
             | "views"
-            | "catalogs"
             | "objects"
             | "fixtures"
             | "dependencies"
             | "declared"
             | "environment"
             | "space"
-        >,
+        > & {
+            readonly owner: PackageId;
+            readonly context: ViewContext;
+        },
     ) {
         // set where it shows and what it shows, showing nothing yet
         this.element = fields.element;
         this.library = fields.library;
         this.views = fields.views;
-        this.catalogs = fields.catalogs;
+        this.#owner = fields.owner;
+        this.#context = fields.context;
         this.objects = fields.objects;
         this.fixtures = fields.fixtures;
         this.dependencies = fields.dependencies;
@@ -568,9 +575,8 @@ export class ScenarioPage {
             { capture: true },
         );
 
-        // fetch every catalog the page's builds serve
+        // read the page's context, fetching catalogs lazily for the locale each scenario uses
         const context = readContext();
-        const catalogs = await fetchCatalogs(owner, context, environment);
 
         // open its image's builds once a memory space's home first reads them
         let image: Promise<readonly BuildReader[]> | undefined;
@@ -595,7 +601,8 @@ export class ScenarioPage {
             element,
             library,
             views,
-            catalogs,
+            owner,
+            context,
             objects,
             fixtures,
             dependencies,
@@ -699,15 +706,63 @@ export class ScenarioPage {
             address.start === "page" && start !== undefined ? Date.parse(start) : undefined,
         );
 
-        // lay a point out along its axes, else show it alone, else play a trajectory
+        // load only the catalogs needed for this scenario's locale, or all for a locale matrix
         const isPoint = Scenario.isPoint(value);
+        const hasLocaleMatrix =
+            isPoint && address.matrix !== null && Object.hasOwn(address.matrix, "locale");
+        const catalogs = await this.#catalogsFor(globals.locale ?? own.locale, hasLocaleMatrix);
+
+        // lay a point out along its axes, else show it alone, else play a trajectory
         if (isPoint && address.matrix !== null) {
-            return this.#matrix(value, address, element, globals, environment);
+            return this.#matrix(value, address, element, globals, catalogs, environment);
         } else if (isPoint) {
-            return this.#point(value, address.properties, element, globals, environment);
+            return this.#point(value, address.properties, element, globals, catalogs, environment);
         } else {
-            return await this.#trajectory(value, address.start, element, globals, environment);
+            return await this.#trajectory(
+                value,
+                address.start,
+                element,
+                globals,
+                catalogs,
+                environment,
+            );
         }
+    }
+
+    /** Fetch and cache only the catalogs matching the active locale, or all when requested. */
+    async #catalogsFor(locale: string | undefined, isAll: boolean): Promise<Catalog[]> {
+        // select matching catalog paths
+        const language = (locale ?? MemorySpace.locale).split("-")[0]?.toLowerCase() ?? "";
+        const paths = isAll
+            ? this.#context.catalogs
+            : this.#context.catalogs.filter((path) => {
+                  const at = Catalog.at(path);
+
+                  return at !== undefined && at.locale.split("-")[0]?.toLowerCase() === language;
+              });
+        if (paths.length === 0) {
+            return [];
+        }
+
+        // fetch each selected catalog once per page
+        const root = `${new URL(this.environment.navigation.currentEntry.url).origin}${this.#context.base}`;
+
+        return await Promise.all(
+            paths.map((path) => {
+                let loading = this.#catalogs.get(path);
+                if (loading === undefined) {
+                    loading = fetchCatalog(root, path, this.#owner, this.environment).catch(
+                        (error: unknown) => {
+                            this.#catalogs.delete(path);
+                            throw error;
+                        },
+                    );
+                    this.#catalogs.set(path, loading);
+                }
+
+                return loading;
+            }),
+        );
     }
 
     /** Lay a point out along its axes, laying the cells out again as its values or axes change. */
@@ -716,10 +771,11 @@ export class ScenarioPage {
         address: ScenarioAddress,
         element: HTMLElement,
         globals: Globals,
+        catalogs: readonly Catalog[],
         environment: BrowserEnvironment,
     ): Disposable {
         // draw every cell of the axes with the point's values, a pressed cell shown alone
-        const { catalogs, objects, declared } = this;
+        const { objects, declared } = this;
         const values = valuesOf(scenario, address.properties);
         const matrix = new Matrix(
             element,
@@ -747,11 +803,19 @@ export class ScenarioPage {
         given: JsonObject,
         element: HTMLElement,
         globals: Globals,
+        catalogs: readonly Catalog[],
         environment: BrowserEnvironment,
     ): Disposable {
         // render the point with its properties and those given
         const properties = { ...Scenario.properties(scenario), ...given };
-        const synthetic = this.#synthetic(scenario, properties, element, globals, environment);
+        const synthetic = this.#synthetic(
+            scenario,
+            properties,
+            element,
+            globals,
+            catalogs,
+            environment,
+        );
 
         return {
             [Symbol.dispose]: () => {
@@ -767,11 +831,12 @@ export class ScenarioPage {
         player: ScenarioAddress["start"],
         element: HTMLElement,
         globals: Globals,
+        catalogs: readonly Catalog[],
         environment: BrowserEnvironment,
     ): Promise<Disposable> {
         // render it with its start's properties
         const start = scenario.from === undefined ? {} : Scenario.properties(scenario.from);
-        const synthetic = this.#synthetic(scenario, start, element, globals, environment);
+        const synthetic = this.#synthetic(scenario, start, element, globals, catalogs, environment);
 
         // take the start's steps after its opening calls, unless the driver takes them
         const started = player === "page" ? Scenario.start(scenario) : [];
@@ -809,6 +874,7 @@ export class ScenarioPage {
         properties: JsonObject,
         element: HTMLElement,
         globals: Globals,
+        catalogs: readonly Catalog[],
         environment: BrowserEnvironment,
     ): SyntheticScreen {
         // render the declaration on the page's own time, and expose its screen
@@ -819,7 +885,7 @@ export class ScenarioPage {
             environment,
             async (result) => await result,
             {
-                catalogs: this.catalogs,
+                catalogs,
                 globals,
                 objects: this.objects,
                 fixtures: this.fixtures,
@@ -897,27 +963,21 @@ function readContext(): ViewContext {
     return ViewContext.parse(JSON.parse(element.textContent));
 }
 
-/** Fetch the catalogs a page's context lists, at their build paths. */
-async function fetchCatalogs(
+/** Fetch one catalog at its build path, refusing one that does not load. */
+async function fetchCatalog(
+    root: string,
+    path: string,
     owner: PackageId,
-    context: ViewContext,
     environment: BrowserEnvironment,
-): Promise<Catalog[]> {
-    const root = `${new URL(environment.navigation.currentEntry.url).origin}${context.base}`;
+): Promise<Catalog> {
+    const response = await environment.network.fetch(new Request(`${root}/${path}`));
+    if (!response.ok) {
+        throw new TypeError(
+            `could not read the catalog at '${path}': status '${String(response.status)}'`,
+        );
+    }
 
-    return Promise.all(
-        context.catalogs.map(async (path) => {
-            // fetch each at its build path, refusing one that does not load
-            const response = await environment.network.fetch(new Request(`${root}/${path}`));
-            if (!response.ok) {
-                throw new TypeError(
-                    `could not read the catalog at '${path}': status '${String(response.status)}'`,
-                );
-            }
-
-            return Catalog.of(path, await response.json(), owner);
-        }),
-    );
+    return Catalog.of(path, await response.json(), owner);
 }
 
 /** Open the package builds of a page's image by its context's digest. */
