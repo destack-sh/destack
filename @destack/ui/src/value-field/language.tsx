@@ -1,6 +1,6 @@
 import { Catalog, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { present } from "@destack/schema";
-import { type Accessor, For, type JSX, useView } from "@destack/view";
+import { type Accessor, For, type JSX, untrack, useView } from "@destack/view";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import type { ValueInputProperties } from "./value-field.tsx";
 
@@ -44,8 +44,10 @@ export function LanguageInput(properties: ValueInputProperties): JSX.Element {
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>
-                <For each={languages()}>
-                    {(each) => <SelectItem value={each.tag}>{each.title}</SelectItem>}
+                <For each={languages()} keyed={(each) => each.tag}>
+                    {(each) => (
+                        <SelectItem value={untrack(() => each().tag)}>{each().title}</SelectItem>
+                    )}
                 </For>
             </SelectContent>
         </Select>
