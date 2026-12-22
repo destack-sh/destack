@@ -1,12 +1,15 @@
 import { type Action, type ActionInputs, type ValuesOf } from "@destack/object";
 import { Icon, IconFillContext } from "@destack/ui/icon";
 import type { IconName } from "@destack/icon";
+import { present } from "@destack/schema";
 import {
     createSignal,
+    For,
     type JSX,
     omit,
     onSettled,
     Show,
+    untrack,
     useAction,
     useActions,
     useLocale,
@@ -156,5 +159,34 @@ export function ActionButton<Inputs extends ActionInputs>(
                 </TooltipContent>
             </Tooltip>
         </Show>
+    );
+}
+
+/** Render a quiet button per choice of an action's first input, such as each side to align to. */
+export function ActionChoiceButtons(properties: {
+    /** The action. */
+    readonly action: Action;
+}): JSX.Element {
+    // read the input and its choices, which an action keeps
+    const { action } = untrack(() => properties);
+    const input = present(action.inputs[0], `the first input of action '${action.name}'`);
+    if (input.type.kind !== "choice") {
+        throw new TypeError(`input '${input.name}' of action '${action.name}' has no choices`);
+    }
+    const { choices } = input.type;
+
+    return (
+        <For each={choices}>
+            {(choice) => (
+                <ActionButton
+                    action={action}
+                    given={{ [input.name]: choice.value }}
+                    {...(choice.icon === undefined ? {} : { icon: choice.icon })}
+                    variant="ghost"
+                    size="sm"
+                    isIconOnly
+                />
+            )}
+        </For>
     );
 }
