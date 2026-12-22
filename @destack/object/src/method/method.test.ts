@@ -1884,6 +1884,54 @@ test("settle work once per call", async () => {
     ]);
 });
 
+test("read an object while preparing a call", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+    const database = await openTaskDatabase(world);
+
+    // prepare each copy from the title of its task
+    const confirmed: unknown[] = [];
+    const copies = taskCopy.implement({
+        methods: {
+            create: {
+                prepare: async (context) => {
+                    const { id } = context.input.parent;
+                    const read = await context.query(
+                        context.caller,
+                        task.call("get", { spaceId, id: task.identifier(id) }),
+                    );
+
+                    return read.title;
+                },
+                confirm: async (_call, prepared) => {
+                    confirmed.push(prepared);
+                },
+            },
+        },
+    });
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([task, remark, taskVersion, copies, folder]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: task.package },
+    });
+
+    // copy a task, whose title the copy confirms
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const [created] = await store.mutate(context.access(), {
+        id: RequestId.create(world),
+        calls: [task.call("create", { spaceId, title: "Plan" })],
+    });
+    await store.mutate(context.access(), {
+        id: RequestId.create(world),
+        calls: [copies.call("create", { spaceId, parent: { id: created.id }, title: "Draft" })],
+    });
+    expect(confirmed).toEqual(["Plan"]);
+});
+
 /** Wait for nothing, until a test pauses a call in its place. */
 async function idle(): Promise<void> {}
 

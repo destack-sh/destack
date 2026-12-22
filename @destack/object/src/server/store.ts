@@ -5380,7 +5380,7 @@ export class ObjectStore {
     ): Run {
         const runner =
             (isNested: boolean): Run =>
-            async (entry, caller, _mutates, site) => {
+            async (entry, caller, _effect, site) => {
                 // resolve the call's type and method
                 const { object, name, input } = ObjectType.resolve(
                     [...this.objects, ...this.replicas],
@@ -6147,7 +6147,7 @@ export class ObjectStore {
         );
         let runs = 0;
 
-        return async (entry, caller, mutates) => {
+        return async (entry, caller, effect) => {
             // place the call in the phase's scope under the next key, then run or read it
             const placed = this.#place(entry, parent.scope);
             runs += 1;
@@ -6157,9 +6157,9 @@ export class ObjectStore {
                 this.environment.crypto,
             );
 
-            return mutates
-                ? (await this.mutate(caller, { id, calls: [placed] }))[0]
-                : this.query(caller, placed);
+            return effect === "read"
+                ? this.query(caller, placed)
+                : (await this.mutate(caller, { id, calls: [placed] }))[0];
         };
     }
 
