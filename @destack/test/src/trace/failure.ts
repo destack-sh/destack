@@ -1,4 +1,5 @@
-import { onTestFinished, type RunnerTestCase } from "vitest";
+import type { RunnerTestCase } from "vitest";
+import { onTestFinished } from "../runner/bun.ts";
 
 /** Trace a test once it fails or times out, before the cleanups that end its work or hang on it. */
 export function traceFailure(test: RunnerTestCase, trace: () => Promise<unknown>): void {

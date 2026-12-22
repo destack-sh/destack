@@ -9,7 +9,7 @@ import {
 } from "@destack/environment/simulation";
 import type { StatementShape } from "@destack/environment";
 import { BunSimulationRuntime } from "@destack/environment/simulation/bun";
-import { afterAll, afterEach, onTestFinished, TestRunner } from "vitest";
+import { afterAll, afterEach, currentTest, onTestFinished } from "../runner/bun.ts";
 import { inject } from "../project/inject.ts";
 import { type JsonValue, present } from "@destack/schema";
 import { TEST_TIERS } from "../config/tier.ts";
@@ -136,7 +136,7 @@ export function testSimulation(options: TestSimulationOptions = {}): Simulation 
         scope.span("destack.test.world.dispose", {}, () => simulation[Symbol.asyncDispose](), {
             level: "info",
         });
-    const current = TestRunner.getCurrentTest();
+    const current = currentTest();
     if (current === undefined) {
         afterEach(({ task }) => summarize(simulation.telemetry, task));
         afterAll(dispose);
@@ -165,7 +165,7 @@ export function testSimulation(options: TestSimulationOptions = {}): Simulation 
  */
 export function testSignal(): AbortSignal {
     // refuse a concurrent test
-    const current = TestRunner.getCurrentTest();
+    const current = currentTest();
     if (current?.concurrent === true) {
         throw new TypeError("a test signal is invalid: concurrent tests share no current test");
     }
@@ -184,7 +184,7 @@ export interface ObjectReport {
 /** List a test's objects in its report once it fails, and write them whole beside its traces. */
 export function reportObjects(list: () => Promise<ObjectReport>): void {
     // leave objects outside a test, or in a concurrent one whose neighbour Vitest may name
-    const current = TestRunner.getCurrentTest();
+    const current = currentTest();
     if (current === undefined || current.concurrent === true) {
         return;
     }
@@ -205,7 +205,7 @@ export function reportObjects(list: () => Promise<ObjectReport>): void {
 /** Summarise a world in a test's report once the test failed, ran slow or is traced. */
 export async function summarize(
     telemetry: SimulatedTelemetry,
-    current = TestRunner.getCurrentTest(),
+    current = currentTest(),
     variables: Readonly<Record<string, string | undefined>> = testHost().process.variables,
 ): Promise<void> {
     // leave a world outside a test, or in a concurrent one whose neighbour Vitest may name

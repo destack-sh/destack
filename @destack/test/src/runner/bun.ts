@@ -1,0 +1,438 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createRequire } from "node:module";
+import { BunEnvironment } from "@destack/environment/bun";
+import type * as vitest from "vitest";
+import type {
+    OnTestFailedHandler,
+    OnTestFinishedHandler,
+    ProvidedContext,
+    RunnerTestCase,
+    TestContext,
+} from "vitest";
+
+/** Minimal runtime shape of `bun:test` needed when executing tests under Bun. */
+interface BunTestModule {
+    /** Register a test case. */
+    readonly test: {
+        (name: string, body: () => unknown, timeout?: number): unknown;
+        readonly skip: (name: string, body?: () => unknown) => unknown;
+        readonly only: (name: string, body?: () => unknown) => unknown;
+        readonly todo: (name: string) => unknown;
+    };
+    /** Group test cases. */
+    readonly describe: unknown;
+    /** Create an assertion. */
+    readonly expect: (value: unknown) => unknown;
+    /** Compile-time type assertion helper. */
+    readonly expectTypeOf: unknown;
+    /** Register a before-all hook. */
+    readonly beforeAll: unknown;
+    /** Register an after-all hook. */
+    readonly afterAll: unknown;
+    /** Register a before-each hook. */
+    readonly beforeEach: unknown;
+    /** Register an after-each hook. */
+    readonly afterEach: unknown;
+    /** Vitest-compatible mock, timer, and global-stub helper. */
+    readonly vi: {
+        readonly waitFor: <Value>(
+            callback: () => Value | Promise<Value>,
+            options?: { readonly timeout?: number; readonly interval?: number },
+        ) => Promise<Value>;
+    };
+}
+
+/** Minimal per-test runtime state tracked when executing under `bun test`. */
+interface BunTestState {
+    /** The test's full name. */
+    readonly name: string;
+    /** Whether the test is running concurrently. */
+    readonly concurrent: boolean;
+    /** The abort controller firing when the test ends or times out. */
+    readonly abort: AbortController;
+    /** Metadata attached by worlds and diagnostics. */
+    readonly meta: Record<string, unknown>;
+    /** LIFO cleanup callbacks registered via `onTestFinished`. */
+    readonly finished: OnTestFinishedHandler[];
+    /** Failure callbacks registered via `onTestFailed`. */
+    readonly failed: OnTestFailedHandler[];
+    /** Final outcome once the test body settles. */
+    state: "pass" | "fail" | undefined;
+    /** Epoch milliseconds when this test started. */
+    readonly startTime: number;
+}
+
+/** The active `bun test` state for the current async execution context. */
+const ACTIVE_TEST = new AsyncLocalStorage<BunTestState>();
+
+/** Report whether the current process is running inside a Vitest worker. */
+export function isVitestWorker(): boolean {
+    return (
+        BunEnvironment.system.process.variables["VITEST"] === "true" &&
+        "__vitest_worker__" in globalThis
+    );
+}
+
+/** Load `bun:test` synchronously when running under Bun outside Vitest. */
+function loadBunTest(): BunTestModule | undefined {
+    if (isVitestWorker() || !Reflect.has(globalThis, "Bun")) {
+        return undefined;
+    }
+
+    return createRequire(import.meta.url)("bun:test") as BunTestModule;
+}
+
+/** The loaded `bun:test` module, absent inside Vitest workers or Node. */
+const bunTest = loadBunTest();
+
+/** The loaded `vitest` module, absent when running natively under `bun test`. */
+const vitestModule = bunTest === undefined ? await import("vitest") : undefined;
+
+/** Build a RunnerTestCase-compatible handle for the currently running `bun test`. */
+function toRunnerTestCase(state: BunTestState): RunnerTestCase {
+    const task = {
+        name: state.name,
+        concurrent: state.concurrent,
+        meta: state.meta,
+        result: { state: state.state ?? "run", startTime: state.startTime },
+        context: {
+            signal: state.abort.signal,
+            task: undefined as unknown,
+            expect: activeExpect,
+            onTestFailed: registerTestFailed,
+            onTestFinished: registerTestFinished,
+        },
+    };
+    task.context.task = task;
+
+    return task as unknown as RunnerTestCase;
+}
+
+/** Read a value from Vitest's `inject`, only valid inside a Vitest worker. */
+export function vitestInject<Key extends keyof ProvidedContext>(key: Key): ProvidedContext[Key] {
+    if (vitestModule === undefined) {
+        throw new Error("vitest inject is unavailable outside a Vitest worker");
+    }
+
+    return vitestModule.inject(key);
+}
+
+/** Read the currently running test across both Vitest and `bun test`. */
+export function currentTest(): RunnerTestCase | undefined {
+    if (vitestModule !== undefined) {
+        return vitestModule.TestRunner.getCurrentTest();
+    }
+    const state = ACTIVE_TEST.getStore();
+
+    return state === undefined ? undefined : toRunnerTestCase(state);
+}
+
+/** Register a cleanup hook that runs after the current test settles. */
+function registerTestFinished(callback: OnTestFinishedHandler): void {
+    if (vitestModule !== undefined) {
+        vitestModule.onTestFinished(callback);
+
+        return;
+    }
+    const state = ACTIVE_TEST.getStore();
+    if (state !== undefined) {
+        state.finished.push(callback);
+    }
+}
+
+/** Register a hook that runs when the current test fails. */
+function registerTestFailed(callback: OnTestFailedHandler): void {
+    if (vitestModule !== undefined) {
+        vitestModule.onTestFailed(callback);
+
+        return;
+    }
+    const state = ACTIVE_TEST.getStore();
+    if (state !== undefined) {
+        state.failed.push(callback);
+    }
+}
+
+/** Wrap a `bun test` body to track `onTestFinished`, `onTestFailed`, and `currentTest`. */
+function wrapTestBody(
+    name: string,
+    concurrent: boolean,
+    body: ((context: TestContext) => unknown) | undefined,
+): (() => Promise<void>) | undefined {
+    if (body === undefined) {
+        return undefined;
+    }
+
+    return async () => {
+        const state: BunTestState = {
+            name,
+            concurrent,
+            abort: new AbortController(),
+            meta: {},
+            finished: [],
+            failed: [],
+            state: undefined,
+            startTime: BunEnvironment.system.clock.now(),
+        };
+        await ACTIVE_TEST.run(state, async () => {
+            // execute the test body, then run failure and cleanup hooks in order
+            const context = toRunnerTestCase(state).context;
+            let caught: unknown;
+            let hasFailed = false;
+            try {
+                await body(context);
+                state.state = "pass";
+            } catch (error) {
+                state.state = "fail";
+                hasFailed = true;
+                caught = error;
+                for (const hook of state.failed) {
+                    await hook(context);
+                }
+            } finally {
+                const finishContext = toRunnerTestCase(state).context;
+                for (let index = state.finished.length - 1; index >= 0; index--) {
+                    const hook = state.finished[index];
+                    if (hook !== undefined) {
+                        await hook(finishContext);
+                    }
+                }
+            }
+            if (hasFailed) {
+                throw caught;
+            }
+        });
+    };
+}
+
+/** Format a parameterized test name for `test.each` / `test.for`. */
+function formatCaseName(template: string, value: unknown): string {
+    if (Array.isArray(value)) {
+        let index = 0;
+
+        return template.replace(/%[sdifjoO#]/gu, () => String(value[index++]));
+    }
+    if (typeof value === "object" && value !== null) {
+        return template.replace(/\$([a-zA-Z0-9_]+)/gu, (_match, key: string) =>
+            String(Reflect.get(value, key)),
+        );
+    }
+
+    return template.replace(/%[sdifjoO#]/gu, () => String(value));
+}
+
+/** Wrap a `bun:test` test registration function to inject AsyncLocalStorage state. */
+function createBunTest(): typeof vitest.test {
+    // fall back to Vitest outside bun test
+    if (bunTest === undefined) {
+        if (vitestModule === undefined) {
+            throw new Error("test runner is unavailable");
+        }
+
+        return vitestModule.test;
+    }
+    const raw = bunTest.test;
+    const register = (name: string, bodyOrOptions?: unknown, maybeBody?: unknown): unknown => {
+        // handle both test(name, fn) and test(name, options, fn)
+        if (typeof bodyOrOptions === "function") {
+            const wrapped = wrapTestBody(
+                name,
+                false,
+                bodyOrOptions as (context: TestContext) => unknown,
+            );
+
+            return raw(name, wrapped ?? (() => {}));
+        }
+        if (typeof maybeBody === "function") {
+            const timeout =
+                typeof bodyOrOptions === "number"
+                    ? bodyOrOptions
+                    : typeof bodyOrOptions === "object" &&
+                        bodyOrOptions !== null &&
+                        "timeout" in bodyOrOptions
+                      ? (bodyOrOptions as { timeout?: number }).timeout
+                      : undefined;
+            const wrapped =
+                wrapTestBody(name, false, maybeBody as (context: TestContext) => unknown) ??
+                (() => {});
+
+            return timeout === undefined ? raw(name, wrapped) : raw(name, wrapped, timeout);
+        }
+
+        return raw(name, () => {});
+    };
+
+    // support test.each(cases)(template, [options,] body)
+    const each =
+        (cases: readonly unknown[]) =>
+        (template: string, bodyOrOptions: unknown, maybeBody?: unknown) => {
+            const body = (typeof bodyOrOptions === "function" ? bodyOrOptions : maybeBody) as (
+                ...args: unknown[]
+            ) => unknown;
+            const options = typeof bodyOrOptions === "function" ? undefined : bodyOrOptions;
+            for (const row of cases) {
+                const name = formatCaseName(template, row);
+                const run = () =>
+                    Array.isArray(row) ? Reflect.apply(body, undefined, row) : body(row);
+                if (options === undefined) {
+                    register(name, run);
+                } else {
+                    register(name, options, run);
+                }
+            }
+        };
+
+    // support test.for(cases)(template, [options,] body) with TestContext
+    const forEach =
+        (cases: readonly unknown[]) =>
+        (template: string, bodyOrOptions: unknown, maybeBody?: unknown) => {
+            const body = (typeof bodyOrOptions === "function" ? bodyOrOptions : maybeBody) as (
+                row: unknown,
+                context: TestContext,
+            ) => unknown;
+            const options = typeof bodyOrOptions === "function" ? undefined : bodyOrOptions;
+            for (const row of cases) {
+                const name = formatCaseName(template, row);
+                const run = (context: TestContext) => body(row, context);
+                if (options === undefined) {
+                    register(name, run);
+                } else {
+                    register(name, options, run);
+                }
+            }
+        };
+
+    return Object.assign(register, {
+        skip: (name: string, body?: () => unknown) => raw.skip(name, body),
+        only: (name: string, body?: () => unknown) => raw.only(name, body ?? (() => {})),
+        todo: (name: string) => raw.todo(name),
+        each,
+        for: forEach,
+        skipIf: (condition: boolean) =>
+            condition ? (name: string, body?: () => unknown) => raw.skip(name, body) : register,
+        runIf: (condition: boolean) =>
+            condition ? register : (name: string, body?: () => unknown) => raw.skip(name, body),
+        concurrent: (name: string, body: (context: TestContext) => unknown) =>
+            raw(name, wrapTestBody(name, true, body) ?? (() => {})),
+    }) as unknown as typeof vitest.test;
+}
+
+/** Create a `bun:test` expect with `expect.poll` support. */
+function createBunExpect(): typeof vitest.expect {
+    // fall back to Vitest outside bun test
+    if (bunTest === undefined) {
+        if (vitestModule === undefined) {
+            throw new Error("expect is unavailable");
+        }
+
+        return vitestModule.expect;
+    }
+    const base = bunTest.expect;
+    const createPollProxy = (
+        callback: () => unknown,
+        options: { readonly timeout?: number; readonly interval?: number } | undefined,
+        isNegated: boolean,
+    ): unknown =>
+        new Proxy(
+            {},
+            {
+                get(_target, property) {
+                    if (property === "not") {
+                        return createPollProxy(callback, options, !isNegated);
+                    }
+
+                    return (...args: unknown[]) =>
+                        bunTest.vi.waitFor(async () => {
+                            // evaluate the callback and invoke the requested matcher
+                            const value = await callback();
+                            const assertion = Object(base(value)) as object;
+                            const target: unknown = isNegated
+                                ? Reflect.get(assertion, "not")
+                                : assertion;
+                            const matcher: unknown =
+                                typeof target === "object" && target !== null
+                                    ? Reflect.get(target, property)
+                                    : undefined;
+                            if (typeof matcher !== "function") {
+                                throw new TypeError(`unknown matcher '${String(property)}'`);
+                            }
+
+                            return Reflect.apply(matcher, target, args);
+                        }, options);
+                },
+            },
+        );
+    const poll = (
+        callback: () => unknown,
+        options?: { readonly timeout?: number; readonly interval?: number },
+    ) => createPollProxy(callback, options, false);
+
+    return Object.assign(base, { poll }) as unknown as typeof vitest.expect;
+}
+
+/** Read initial provided context values from `DESTACK_TEST_CONTEXT` under `bun test`. */
+export function environmentProvidedContext(): Partial<ProvidedContext> {
+    const raw = BunEnvironment.system.process.variables["DESTACK_TEST_CONTEXT"];
+    if (raw === undefined || raw === "") {
+        return {};
+    }
+
+    return JSON.parse(raw) as Partial<ProvidedContext>;
+}
+
+/** Active `expect` implementation (Vitest inside Vitest workers, `bun:test` under Bun). */
+const activeExpect: typeof vitest.expect =
+    vitestModule !== undefined ? vitestModule.expect : createBunExpect();
+
+/** Active `test` implementation. */
+export const test: typeof vitest.test =
+    vitestModule !== undefined ? vitestModule.test : createBunTest();
+
+/** Active `describe` implementation. */
+export const describe: typeof vitest.describe =
+    vitestModule !== undefined
+        ? vitestModule.describe
+        : (bunTest?.describe as typeof vitest.describe);
+
+/** Active `expect` implementation. */
+export const expect: typeof vitest.expect = activeExpect;
+
+/** Active `expectTypeOf` implementation. */
+export const expectTypeOf: typeof vitest.expectTypeOf =
+    vitestModule !== undefined
+        ? vitestModule.expectTypeOf
+        : (bunTest?.expectTypeOf as typeof vitest.expectTypeOf);
+
+/** Active `beforeAll` implementation. */
+export const beforeAll: typeof vitest.beforeAll =
+    vitestModule !== undefined
+        ? vitestModule.beforeAll
+        : (bunTest?.beforeAll as typeof vitest.beforeAll);
+
+/** Active `afterAll` implementation. */
+export const afterAll: typeof vitest.afterAll =
+    vitestModule !== undefined
+        ? vitestModule.afterAll
+        : (bunTest?.afterAll as typeof vitest.afterAll);
+
+/** Active `beforeEach` implementation. */
+export const beforeEach: typeof vitest.beforeEach =
+    vitestModule !== undefined
+        ? vitestModule.beforeEach
+        : (bunTest?.beforeEach as typeof vitest.beforeEach);
+
+/** Active `afterEach` implementation. */
+export const afterEach: typeof vitest.afterEach =
+    vitestModule !== undefined
+        ? vitestModule.afterEach
+        : (bunTest?.afterEach as typeof vitest.afterEach);
+
+/** Active `onTestFinished` implementation. */
+export const onTestFinished: typeof vitest.onTestFinished = registerTestFinished;
+
+/** Active `onTestFailed` implementation. */
+export const onTestFailed: typeof vitest.onTestFailed = registerTestFailed;
+
+/** Active `vi` implementation. */
+export const vi: typeof vitest.vi =
+    vitestModule !== undefined ? vitestModule.vi : (bunTest?.vi as unknown as typeof vitest.vi);

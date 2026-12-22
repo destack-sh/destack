@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "../index.ts";
 import { testHost } from "../host/index.ts";
 import { TRACE_VARIABLE } from "../config/variable.ts";
 import { summarize, testSimulation } from "./world.ts";

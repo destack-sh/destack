@@ -8,6 +8,22 @@
         "src/bench/main.ts",
         "src/host/host.ts",
         "src/plan/vitest.ts",
+        "src/runner/bun.ts",
+        "src/runner/preload.ts",
         "src/setup/abort.ts"
-    ]
+    ],
+    "check": {
+        "expect": [
+            {
+                "files": ["src/runner/bun.ts"],
+                "rules": [
+                    "typescript/consistent-type-assertions",
+                    "typescript/no-unsafe-type-assertion",
+                    "typescript/no-unsafe-return",
+                    "typescript/no-unnecessary-type-assertion"
+                ],
+                "reason": "the bun:test runner adapter bridges bun:test's runtime module to Vitest's public type surface"
+            }
+        ]
+    }
 }

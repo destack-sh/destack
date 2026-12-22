@@ -10,7 +10,7 @@ export {
     onTestFinished,
     test,
     vi,
-} from "vitest";
+} from "./runner/bun.ts";
 export { inject } from "./project/inject.ts";
 export type { ProvidedContext, TestAnnotation, TestArtifact, TestContext } from "vitest";
 export type { TestProject } from "vitest/node";

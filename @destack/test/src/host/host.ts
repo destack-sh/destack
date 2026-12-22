@@ -3,7 +3,8 @@ import { BunEnvironment } from "@destack/environment/bun";
 import { LineExporter, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { SimulatedTelemetry } from "@destack/environment/simulation";
 import { OtlpExport } from "@destack/telemetry/otlp";
-import { type RunnerTestCase, TestRunner } from "vitest";
+import type { RunnerTestCase } from "vitest";
+import { currentTest } from "../runner/bun.ts";
 import { traceFailure } from "../trace/failure.ts";
 import { Trace } from "../config/trace.ts";
 
@@ -30,7 +31,7 @@ export function testHost(): Environment<HostCapability> {
 
     // print alone outside a test or in a concurrent one, whose current test may be a neighbour,
     //  else record the test's telemetry too, once per test
-    const current = TestRunner.getCurrentTest();
+    const current = currentTest();
     const telemetry =
         current === undefined || current.concurrent === true
             ? exporter.telemetry(system.clock, system.telemetry.context)

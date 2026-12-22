@@ -46,7 +46,7 @@ function withCaches(
         BunFileSystem.cacheDirectoryOf(variables),
         ...(named === undefined ? [] : [named]),
     ];
-    const external = caches.map((cache) => new RegExp(`${RegExp.escape(cache)}/`, "u"));
+    const external = caches.map((cache) => new RegExp(RegExp.escape(`${cache}/`), "u"));
 
     return {
         ...server,
