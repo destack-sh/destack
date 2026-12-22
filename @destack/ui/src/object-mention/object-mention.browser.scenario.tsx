@@ -56,6 +56,46 @@ export const objectMentionMenu = defineScenario({
     then: [{ count: { role: "listbox", name: "Mentions" }, is: 1 }],
 });
 
+/** Type a colon and a name in a note's comment field, and take the first emoji. */
+export const objectMentionEmoji = defineScenario({
+    of: notes,
+    interaction: viewInteraction,
+    name: "emoji",
+    parameters: {},
+    render: () => <FirstNote />,
+    when: [
+        {
+            call: "note.create",
+            as: "owner",
+            input: { title: "Offsite" },
+            then: [{ count: { role: "textbox", name: "Comment" }, is: 1 }],
+        },
+        {
+            press: ":",
+            target: { role: "textbox", name: "Comment" },
+            then: [{ count: { role: "listbox", name: "Emoji" }, is: 0 }],
+        },
+        ...["r", "o", "c", "k", "e", "t"].map((letter) => ({ press: letter })),
+        {
+            press: "Enter",
+            then: [
+                { texts: { role: "textbox", name: "Comment" }, is: ["🚀"] },
+                { count: { role: "listbox", name: "Emoji" }, is: 0 },
+            ],
+        },
+
+        // close a name with a second colon
+        ...":party_popper".split("").map((key) => ({ press: key })),
+        {
+            press: ":",
+            then: [
+                { texts: { role: "textbox", name: "Comment" }, is: ["🚀 🎉"] },
+                { count: { role: "listbox", name: "Emoji" }, is: 0 },
+            ],
+        },
+    ],
+});
+
 /** Render the first note's activity, once it exists. */
 function FirstNote(): JSX.Element {
     // read the notes

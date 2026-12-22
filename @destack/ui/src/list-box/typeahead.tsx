@@ -16,6 +16,9 @@ const styles = style.create({
     },
 });
 
+/** Any search up to a space, the empty one included. */
+const ANY_SEARCH = /\S*/u;
+
 /** A search a trigger character starts in a text, such as a slash or an at sign, and its list. */
 export class TypeaheadState {
     /** The search, which drives the list. */
@@ -34,9 +37,15 @@ export class TypeaheadState {
     #closed: number | undefined;
     /** Find the choices of a new search, null where the list filters its own items. */
     readonly #onSearch: ((search: string) => void) | null;
+    /** The key that ends a name and chooses, the trigger again, none for a search up to a space. */
+    readonly #closing: string | undefined;
 
-    /** Follow the searches after a trigger, which an owner answers or the list filters. */
-    constructor(trigger: string, onSearch: ((search: string) => void) | null) {
+    /**
+     * Follow the searches after a trigger, which an owner answers or the list filters.
+     *
+     * Names are what stands between two triggers, such as :rocket:, else any text up to a space.
+     */
+    constructor(trigger: string, onSearch: ((search: string) => void) | null, names?: RegExp) {
         // drive the list by the search
         const [search, setSearch] = createSignal<string | undefined>(undefined, {
             ownedWrite: true,
@@ -51,12 +60,16 @@ export class TypeaheadState {
         });
         this.list = new ListBoxState({ autocomplete: this.autocomplete });
 
-        // find the trigger at a word's start, then a search without another trigger or a space
+        // find the trigger at a word's start, then a search without another trigger
         const escaped = RegExp.escape(trigger);
-        this.#pattern = new RegExp(`(?:^|\\s)${escaped}((?:(?!${escaped})\\S)*)$`, "u");
+        this.#pattern = new RegExp(
+            `(?:^|\\s)${escaped}(?!.*${escaped})(${(names ?? ANY_SEARCH).source})$`,
+            "u",
+        );
         this.#start = 0;
         this.#closed = undefined;
         this.#onSearch = onSearch;
+        this.#closing = names === undefined ? undefined : trigger;
     }
 
     /** Read the text before a collapsed caret, undefined for none, and report whether it opens. */
@@ -114,13 +127,13 @@ export class TypeaheadState {
             return false;
         }
 
-        // close on Escape, choose on Tab as on Enter, and move through the list
+        // close on Escape, choose on Tab or the closing trigger as on Enter, and move through the list
         if (event.key === "Escape") {
             event.preventDefault();
             this.close();
 
             return true;
-        } else if (event.key === "Tab" && !event.shiftKey) {
+        } else if ((event.key === "Tab" && !event.shiftKey) || event.key === this.#closing) {
             const active = this.list.focus.current();
             if (active === undefined) {
                 return false;

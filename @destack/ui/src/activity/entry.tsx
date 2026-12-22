@@ -53,9 +53,9 @@ import { TextEditorEmojiMenu } from "../text-editor/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
 import { Text } from "../text/index.ts";
 import {
+    ActivityActions,
     ActivityActor,
     ActivityBadge,
-    ActivityActions,
     ActivityBody,
     ActivityChange,
     ActivityChangeIcon,
@@ -89,9 +89,9 @@ const styles = style.create({
         borderInlineStartColor: color.border,
     },
     reply: {
+        position: "relative",
         display: "flex",
         flexDirection: "column",
-        position: "relative",
         gap: space[1],
     },
     // set the reply field beside the person's avatar
@@ -277,14 +277,14 @@ export function ActivityThreadCard(properties: {
     // open the reply field on demand
     const [isReplying, setReplying] = createSignal(false);
 
-    // show the thread the person points at
-    const isFocused = () => threads?.isFocused(properties.first) === true;
     // go to the reply field once asked, away from the button pressed
     const [answer, setAnswer] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
     createAutofocus(() => answer()?.querySelector<HTMLElement>("[role=textbox]"));
 
+    // show the thread the person points at
+    const isFocused = () => threads?.isFocused(properties.first) === true;
     const [card, setCard] = createSignal<HTMLDivElement>();
     createEffect(
         () => (isFocused() ? card() : undefined),
@@ -300,9 +300,9 @@ export function ActivityThreadCard(properties: {
             </ActivityBadge>
             <ActivityBody>
                 <ActivityCard
+                    variant="plain"
                     ref={setCard}
                     data-focused={isFocused() ? "" : undefined}
-                    variant="plain"
                     xstyle={isFocused() ? styles.focused(swatches[THREAD_HUE].mark) : undefined}
                 >
                     {/* First comment, with a resolve button */}
@@ -606,6 +606,7 @@ export function ActivityCommentInput(properties: {
             autofocus={properties.autofocus === true}
         >
             {properties.children ?? mentions()}
+            <TextEditorEmojiMenu />
         </ComposerText>
     );
 }

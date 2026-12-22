@@ -72,10 +72,11 @@ export class TextEditorMenuState {
         editor: TextEditorState,
         trigger: string,
         onSearch: ((search: string) => void) | null,
+        names: RegExp | undefined,
     ) {
         // filter the items by title and keywords unless an owner answers, and place the menu at the trigger
         const [box, setBox] = createSignal<AnchorBox | undefined>(undefined, { ownedWrite: true });
-        this.typeahead = new TypeaheadState(trigger, onSearch);
+        this.typeahead = new TypeaheadState(trigger, onSearch, names);
         this.box = box;
         this.#setBox = (next) => void setBox(() => next);
         this.#editor = editor;
@@ -108,6 +109,16 @@ export class TextEditorMenuState {
             editor.state.select(this.typeahead.start(), editor.state.from());
             editor.state.put(node);
             editor.state.write(" ");
+        });
+        this.#finish();
+    }
+
+    /** Replace the trigger and search with text and a space. */
+    write(text: string): void {
+        const editor = this.#editor;
+        editor.state.edit(() => {
+            editor.state.select(this.typeahead.start(), editor.state.from());
+            editor.state.write(`${text} `);
         });
         this.#finish();
     }
@@ -169,6 +180,8 @@ export interface TextEditorMenuProperties {
     readonly "aria-label": string;
     /** Find the items for the text after the trigger, else the menu filters its own. */
     readonly onSearch?: (search: string) => void;
+    /** The names between two triggers, such as :rocket:, else any text up to a space. */
+    readonly names?: RegExp;
     /** The menu items. */
     readonly children: JSX.Element;
 }
@@ -182,6 +195,7 @@ export function TextEditorMenu(properties: TextEditorMenuProperties): JSX.Elemen
         editor,
         untrack(() => properties.trigger),
         untrack(() => properties.onSearch) ?? null,
+        untrack(() => properties.names),
     );
     editor.menu(menu.typeahead, () => locale().direction);
     createEffect(

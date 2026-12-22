@@ -28,3 +28,23 @@ test("reopen a closed trigger once it is typed again", () => {
         retyped: true,
     });
 });
+
+test("open only on a name", () => {
+    // follow names of two letters or more after a colon
+    const [typeahead, dispose] = createRoot(
+        (end) => [new TypeaheadState(":", null, /[a-z]{2,}/u), end] as const,
+    );
+    const opens = (before: string): boolean => {
+        const isOpen = typeahead.read(before, before.length);
+        flush();
+
+        return isOpen;
+    };
+
+    // leave smileys, times and names within a word alone
+    const texts = ["see :ro", ":r", ":)", "12:30", "a:ro", ":ro:ck", ":ro ck"];
+    const read = texts.map(opens);
+    dispose();
+
+    expect(read).toEqual([true, false, false, false, false, false, false]);
+});

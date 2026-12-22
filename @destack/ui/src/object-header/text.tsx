@@ -35,6 +35,7 @@ import {
     TextEditorContent,
     TextEditorHandle,
     TEXT_EDITOR_MARKS,
+    TextEditorEmojiMenu,
     TextEditorMenu,
     TextEditorMenuBlocks,
     TextEditorMenuItem,
@@ -165,6 +166,7 @@ function ObjectTextEditor(properties: ObjectTextProperties): JSX.Element {
                                 <ObjectTextEmbeds id={id} />
                             </TextEditorMenu>
                             <ObjectMentionMenu object={object} scope={properties.scope} id={id} />
+                            <TextEditorEmojiMenu />
                             <TextEditorBubble>
                                 <TextEditorBubbleActions />
 
