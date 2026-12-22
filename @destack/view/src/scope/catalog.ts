@@ -19,7 +19,7 @@ import {
 import type { FindResult } from "@destack/object";
 import { Random } from "@destack/environment";
 import { type ObjectClient, type ObjectQuery, Submission } from "@destack/object/client";
-import { present, type TimeScale } from "@destack/schema";
+import { MergePatch, present, type TimeScale } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import {
     type Accessor,
@@ -123,17 +123,7 @@ export class LayoutCatalog {
         // list the layouts as the person sees them
         this.layouts = createMemo(() => {
             // read the saved layouts over the type's, each replacing the one of its name
-            const declared = type.layouts;
-            const stored = this.#saved().map((row): Layout => ({
-                name: row.name,
-                title: row.title,
-                ...row.layout,
-            }));
-            const names = new Set(declared.map((each) => each.name));
-            const listed = [
-                ...declared.map((each) => stored.find((row) => row.name === each.name) ?? each),
-                ...stored.filter((row) => !names.has(row.name)),
-            ];
+            const listed = Layout.under(type.layouts, this.#saved());
 
             // arrange each as the person did, else as it is
             const own = this.#arrangements();
@@ -210,7 +200,11 @@ export class LayoutCatalog {
                       title,
                       layout: shown,
                   })
-                : this.#client.layout.update({ id: row.id, title, layout: shown });
+                : this.#client.layout.update({
+                      id: row.id,
+                      title,
+                      layout: MergePatch.diff(Layout.stored.parse(row.layout), shown),
+                  });
 
         // drop the person's own, answered once the home took both
         const reset = this.#set(this.#without(name));

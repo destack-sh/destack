@@ -88,8 +88,16 @@ function Layouts() {
         rows()
             .map((row) => `${row.layout.display.kind}:${row.layout.groupBy?.join(",") ?? ""}`)
             .join(" ");
-    const arrange = (kind: "list" | "board" | "timeline") =>
-        void catalog.arrange({ ...catalog.layout("open"), display: { kind } });
+    const arrange = (kind: "list" | "board" | "timeline") => {
+        // group the board alone, and leave the timeline's groups as they are
+        const { groupBy, ...open } = catalog.layout("open");
+        const groups = { list: undefined, board: ["state"], timeline: groupBy }[kind];
+        void catalog.arrange({
+            ...open,
+            display: { kind },
+            ...(groups === undefined ? {} : { groupBy: groups }),
+        });
+    };
     const properties = () => `${described(catalog.properties())} | ${described(catalog.active())}`;
     const saved = () => {
         const reference = catalog.saved("open");
@@ -236,15 +244,15 @@ test("list declared, saved and arranged layouts, sharing and resetting them", as
     expect([declared, saved, arranged, shared, boarded, listed, reset]).toEqual([
         "open:list:",
         "open:board:state",
-        "*open:list:state",
-        "open:list:state",
+        "*open:list:",
+        "open:list:",
         "*open:board:state",
         "*open:list:state",
-        "open:list:state",
+        "open:list:",
     ]);
 
-    // keep the shared list as the space's one saved layout of its name
-    expect(rows).toEqual("list:state");
+    // keep the shared list, without the board's groups, as the space's one saved layout of its name
+    expect(rows).toEqual("list:");
 
     // reference the saved layout of the name, none while only its type declares it
     expect([unsaved, savedRow]).toEqual(["", `layout:${created.id}`]);
