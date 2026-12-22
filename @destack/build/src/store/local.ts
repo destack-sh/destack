@@ -153,6 +153,8 @@ export class LocalBuildStore
     readonly #maintainer: LocalBuildStore | undefined;
     /** The builds a view used, renewed by its maintainer once the view closes. */
     readonly #used = new Set<Digest>();
+    /** Digests whose leases were checked recently in this store, by check timestamp. */
+    readonly #renewed = new Map<Digest, number>();
     /** The directory this process writes temporary files in, which its views share. */
     readonly #temporary: string;
 
@@ -361,9 +363,16 @@ export class LocalBuildStore
             return;
         }
 
-        // renew each lease a day or more old, leaving the layered builds, which have none
+        // renew each lease a day or more old, skipping layered builds and digests checked recently
         const now = this.environment.clock.now();
-        const leasing = digests.filter((digest) => this.layer.head(digest) === undefined);
+        const leasing = digests.filter((digest) => {
+            if (this.layer.head(digest) !== undefined) {
+                return false;
+            }
+            const checkedAt = this.#renewed.get(digest);
+
+            return checkedAt === undefined || now - checkedAt >= USE_MILLISECONDS;
+        });
         for (let start = 0; start < leasing.length; start += BATCH_ROWS) {
             const batch = leasing.slice(start, start + BATCH_ROWS);
             const leased = await this.database
@@ -374,6 +383,13 @@ export class LocalBuildStore
                 if (until - CACHE_MILLISECONDS <= now - USE_MILLISECONDS) {
                     await this.lease(Digest.parse(digest), new Date(now + CACHE_MILLISECONDS));
                 }
+            }
+            // clear the recent-check map once it exceeds the bound
+            if (this.#renewed.size > 4096) {
+                this.#renewed.clear();
+            }
+            for (const digest of batch) {
+                this.#renewed.set(digest, now);
             }
         }
     }
