@@ -398,6 +398,31 @@ test("remove an embed that opens the text, the caret staying in the text after i
     });
 });
 
+test("write and paste into a column from its own line", () => {
+    // place two columns, then write at the first one's line and paste at the second one's
+    const { state } = edit();
+    state.insert([
+        { node: { type: "columns", value: null, depth: 0 } },
+        { node: { type: "column", value: null, depth: 1 } },
+        { node: { type: "paragraph", value: null, depth: 2 } },
+        { node: { type: "column", value: null, depth: 1 } },
+        { node: { type: "paragraph", value: null, depth: 2 } },
+    ]);
+    const at = (index: number) => state.start(nth(state.current(), index));
+    state.select(at(1));
+    state.write("Tent");
+    state.select(at(3));
+    state.insert([{ text: "Stove" }]);
+
+    expect(read(state).lines).toEqual([
+        { type: "columns", value: null, depth: 0, text: "" },
+        { type: "column", value: null, depth: 1, text: "" },
+        { type: "paragraph", value: null, depth: 2, text: "Tent" },
+        { type: "column", value: null, depth: 1, text: "" },
+        { type: "paragraph", value: null, depth: 2, text: "Stove" },
+    ]);
+});
+
 test("mark and unmark blocks around code", () => {
     // select a paragraph, code and another paragraph as blocks
     const { state } = edit();

@@ -39,6 +39,9 @@ const ENCLOSED: readonly { readonly pattern: RegExp; readonly type: TextMarkType
 /** Inline TeX between dollar signs, closed by the one just typed. */
 const ENCLOSED_MATH = /(?:^|[\s(])(\$([^$\s](?:[^$]*[^$\s])?)\$)$/u;
 
+/** The types of lines that only lay out the lines nested in them side by side. */
+const LAYOUT: ReadonlySet<string> = new Set(["columns", "column"]);
+
 /** The type of a table's cell. */
 const CELL = "tableCell";
 
@@ -507,12 +510,34 @@ export class TextState {
         });
     }
 
-    /** Move a caret off a line without text, such as a table or a rule, to a paragraph below. */
+    /** Move a caret off a line without text: into its column, else to a paragraph below. */
     #land(): void {
+        // leave a selection, and a caret in text
         const index = this.lineIndex(this.from());
-        if (this.from() === this.to() && this.contentOf(nth(this.current(), index)) === "none") {
+        const line = nth(this.current(), index);
+        if (this.from() !== this.to() || this.contentOf(line) !== "none") {
+            return;
+        }
+
+        // go into the column, or below any other
+        const inside = this.pastLayout(index, 1);
+        if (inside !== index) {
+            this.select(this.start(nth(this.current(), inside)));
+        } else {
             this.openBelow(index);
         }
+    }
+
+    /** Find the nearest line from one on, in a direction, that lays out no others side by side. */
+    pastLayout(index: number, by: 1 | -1): number {
+        // step over the lines of columns, staying where no other line follows
+        const lines = this.current();
+        let at = index;
+        while (LAYOUT.has(lines[at]?.type ?? "")) {
+            at += by;
+        }
+
+        return lines[at] === undefined ? index : at;
     }
 
     /** Write characters over the selection, and apply Markdown shortcuts. */
@@ -873,8 +898,13 @@ export class TextState {
             return;
         }
         this.edit(() => {
-            // erase the selection
+            // go into the column the caret is at
             this.#materialize();
+            if (LAYOUT.has(this.lineAt(this.from()).type)) {
+                this.#land();
+            }
+
+            // erase the selection
             const from = this.from();
             this.#change({ from, to: this.to(), insert: "" });
             const index = this.lineIndex(from);
