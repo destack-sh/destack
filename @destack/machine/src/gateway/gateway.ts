@@ -337,6 +337,7 @@ export class Gateway {
                     spaceId: this.#space.id,
                     spaceAddress,
                     caller,
+                    address: (subject) => this.#space.machine.directory.address(subject),
                 });
 
                 return new McpServer(backend, { isReadOnly });

@@ -17,6 +17,7 @@ For example, this is how you serve a space's live `ObjectStore` over Streamable 
 import type { AccessContext } from "@destack/access";
 import { McpServer, ObjectStoreBackend } from "@destack/mcp";
 import { StreamableHttp } from "@destack/mcp/http";
+import type { FormatSource } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 
 /** Create a Streamable HTTP handler for one space's live object store. */
@@ -24,6 +25,7 @@ export function createMcpHandler(
     store: ObjectStore,
     spaceId: string,
     issuer: string,
+    address: FormatSource["address"],
     authenticate: (request: Request) => Promise<AccessContext | undefined>,
 ) {
     return new StreamableHttp({
@@ -34,7 +36,7 @@ export function createMcpHandler(
             if (caller === undefined) {
                 return undefined;
             }
-            const backend = new ObjectStoreBackend({ store, spaceId, caller });
+            const backend = new ObjectStoreBackend({ store, spaceId, caller, address });
 
             return new McpServer(backend);
         },
@@ -60,6 +62,7 @@ export async function listTools(backend: McpBackend) {
 ```
 
 `ObjectStoreBackend` derives tool schemas and `destack://` resources directly from the live `ObjectStore`, and rejects calls whose `space` argument does not match its space.
+It writes objects with `ObjectFormat`, in titles, handles and Markdown, and resources as their stored JSON.
 
 ```ts excerpt src/server/server.ts
 export class McpServer {

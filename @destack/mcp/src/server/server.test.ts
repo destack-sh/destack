@@ -1,7 +1,7 @@
 import { AccessContext, Caller, principal, relation } from "@destack/access";
 import { space } from "@destack/account/object";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, Package } from "@destack/object";
+import { CallSite, defineObject, field, Package, searchable } from "@destack/object";
 import { TestObjectStore } from "@destack/object/test";
 import { type JsonObject, type JsonValue, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
@@ -40,6 +40,7 @@ const task = defineObject(
             },
             reserved: ["read", "write", "delete"],
         },
+        traits: [searchable({ text: ["title"] })],
     },
     (method) => ({
         list: method.list(),
@@ -71,6 +72,7 @@ async function openMcp() {
         spaceId: served.scope,
         spaceAddress: "@alice/home",
         caller,
+        address: async ({ id }) => (id === alice.id ? "@alice" : undefined),
     });
     const server = new McpServer(backend);
 
@@ -179,10 +181,12 @@ test("describe a space, an object and a method", async () => {
           "undo",
         ],
         "fields": {
+          "createdAt": "time",
           "createdBy": "subject",
           "done": "boolean",
           "owner": "subject",
           "title": "string",
+          "updatedAt": "time",
           "updatedBy": "subject",
         },
         "object": "task",
@@ -239,41 +243,85 @@ test("describe a space, an object and a method", async () => {
 
 test("create, find, filter and read an object", async () => {
     const { served, server } = await openMcp();
-    const created: JsonValue[] = [];
+    const created: string[] = [];
     for (const title of ["Ship MCP", "Draft notes"]) {
         const input = { object: "task", method: "create", input: { title } };
         const { result } = schema
             .object({ result: schema.looseObject({ id: schema.string() }) })
             .parse(await callTool(server, "call", input));
-        created.push(schema.json().parse(result));
+        created.push(result.id);
     }
-    const [first] = schema.array(schema.looseObject({ id: schema.string() })).parse(created);
-    const id = first?.id ?? "";
+    const [id = "", other] = created;
     const resource = await server.handle({
         jsonrpc: "2.0",
         id: 1,
         method: "resources/read",
         params: { uri: `destack://${served.scope}/@example/tasks/task/${id}` },
     });
+    const stored = await served.store.query(
+        AccessContext.of(Caller.of(alice), served.environment.clock.now()),
+        task.call("get", { ...task.in(served.scope), id }),
+        CallSite.client,
+    );
 
+    // answer in the words people use, and give the stored row as the resource
+    const ship = { id, title: "Ship MCP", owner: "@alice", done: false };
+    const draft = { id: other, title: "Draft notes", owner: "@alice", done: false };
     expect([
         await callTool(server, "find", { object: "task" }),
+        await callTool(server, "search", { query: "notes" }),
         await callTool(server, "find", { object: "task", where: { title: "Ship MCP" } }),
         await callTool(server, "get", { object: "task", id }),
         resource?.result,
     ]).toEqual([
-        { cursor: null, items: created },
-        { cursor: null, items: [created[0]] },
-        created[0],
+        { cursor: null, items: [ship, draft] },
+        {
+            text: "notes",
+            isCorrected: false,
+            hits: [{ object: "task", id: other, title: "Draft notes", done: false }],
+        },
+        { cursor: null, items: [ship] },
+        ship,
         {
             contents: [
                 {
                     uri: `destack://${served.scope}/@example/tasks/task/${id}`,
                     mimeType: "application/json",
-                    text: JSON.stringify(created[0]),
+                    text: JSON.stringify(stored),
                 },
             ],
         },
+    ]);
+});
+
+test("add a field to those shown, and refuse an unknown one", async () => {
+    const { server } = await openMcp();
+    const input = { object: "task", method: "create", input: { title: "Ship MCP" } };
+    const { result } = schema
+        .object({ result: schema.object({ id: schema.string(), title: schema.string() }) })
+        .parse(await callTool(server, "call", input));
+    const refused = await server.handle({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "find", arguments: { object: "task", fields: ["color"] } },
+    });
+
+    // write the time, and list the fields the type has
+    const text =
+        "NOT_FOUND: field 'color' not found: " +
+        "'task' has 'createdBy', 'updatedBy', 'owner', 'title', 'done', 'createdAt', 'updatedAt'";
+    expect([
+        await callTool(server, "get", { object: "task", id: result.id, fields: ["createdAt"] }),
+        refused?.result,
+    ]).toEqual([
+        {
+            ...result,
+            owner: "@alice",
+            done: false,
+            createdAt: "2026-10-01",
+        },
+        { isError: true, content: [{ type: "text", text }] },
     ]);
 });
 

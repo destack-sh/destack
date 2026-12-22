@@ -6,6 +6,7 @@ export const McpError = defineErrorFamily({
         // not found
         OBJECT_NOT_FOUND: {},
         METHOD_NOT_FOUND: {},
+        FIELD_NOT_FOUND: {},
 
         // invalid
         OBJECT_INVALID: {},

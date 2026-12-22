@@ -172,6 +172,7 @@ export class UniverseMcpBackend implements McpBackend {
             ...(input.where === undefined ? {} : { where: input.where }),
             ...(input.order === undefined ? {} : { order: input.order }),
             ...(input.limit === undefined ? {} : { limit: input.limit }),
+            ...(input.fields === undefined ? {} : { fields: [...input.fields] }),
         };
 
         return await this.#forwardTool("find", argumentsObject, input.space);
@@ -200,7 +201,10 @@ export class UniverseMcpBackend implements McpBackend {
 
     /** Get one object by identifier in the target space. */
     async get(input: McpGetInput): Promise<JsonObject> {
-        return await this.#forwardTool("get", { object: input.object, id: input.id }, input.space);
+        const { space: targetSpace, fields, ...read } = input;
+        const added = fields === undefined ? {} : { fields: [...fields] };
+
+        return await this.#forwardTool("get", { ...read, ...added }, targetSpace);
     }
 
     /** Run a read-only object method in the target space. */

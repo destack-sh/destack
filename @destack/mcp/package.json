@@ -14,13 +14,13 @@
         "@destack/access": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/error": "workspace:*",
+        "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/sync": "workspace:*"
     },
     "devDependencies": {
         "@destack/account": "workspace:*",
-        "@destack/locale": "workspace:*",
         "@destack/package": "workspace:*",
         "@destack/test": "workspace:*",
         "@types/bun": "1.5.0"

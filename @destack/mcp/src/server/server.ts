@@ -18,6 +18,13 @@ import type { McpBackend } from "./backend.ts";
 /** Default identity advertised during MCP initialization. */
 const DEFAULT_IDENTITY: McpIdentity = { name: "destack", version: "0.1.0" };
 
+/** The input of a reading tool that adds fields to those it shows. */
+const FIELDS_INPUT = {
+    type: "array",
+    items: { type: "string" },
+    description: "Fields to add to those shown (optional), as 'describe' lists them.",
+} as const;
+
 /** The fixed generic toolset exposed by every Destack MCP server. */
 export const MCP_TOOLS: readonly McpTool[] = [
     {
@@ -90,7 +97,8 @@ export const MCP_TOOLS: readonly McpTool[] = [
     },
     {
         name: "find",
-        description: "Find objects of a type in a space with optional filter, order, and limit.",
+        description:
+            "Find objects of a type in a space with optional filter, order, and limit. Rows show their id, title and main properties that have a value.",
         inputSchema: {
             type: "object",
             properties: {
@@ -102,6 +110,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
                 where: { type: "object", description: "Optional filter condition." },
                 order: { description: "Optional sort order." },
                 limit: { type: "integer", minimum: 1, maximum: 200 },
+                fields: FIELDS_INPUT,
             },
             required: ["object"],
             additionalProperties: false,
@@ -110,7 +119,8 @@ export const MCP_TOOLS: readonly McpTool[] = [
     },
     {
         name: "get",
-        description: "Read one object by its identifier or human-readable key.",
+        description:
+            "Read one object by its identifier or human-readable key, with its texts as Markdown. Read its 'destack://' resource for the exact stored values.",
         inputSchema: {
             type: "object",
             properties: {
@@ -119,6 +129,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
                     description: "Object name, optionally qualified as <package>:<object>.",
                 },
                 id: { type: "string", description: "Object identifier or key." },
+                fields: FIELDS_INPUT,
                 space: { type: "string", description: "Space address or identifier (optional)." },
             },
             required: ["object", "id"],
@@ -224,12 +235,14 @@ const FindInput = schema.object({
     where: schema.jsonObject().exactOptional(),
     order: schema.json().exactOptional(),
     limit: schema.number().int().min(1).max(200).exactOptional(),
+    fields: schema.array(schema.string().min(1)).exactOptional(),
 });
 
 /** Input schema for `get` tool input. */
 const GetInput = schema.object({
     object: schema.string().min(1),
     id: schema.string().min(1),
+    fields: schema.array(schema.string().min(1)).exactOptional(),
     space: schema.string().min(1).exactOptional(),
 });
 
