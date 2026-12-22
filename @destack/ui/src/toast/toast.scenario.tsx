@@ -256,7 +256,7 @@ export const toasterSwipeAway = defineScenario({
         { pointerDown: {} },
         {
             pointerMove: toast,
-            position: { x: 240, y: 20 },
+            position: { x: 160, y: 20 },
             then: [{ attribute: "data-swiping", of: toast, is: "" }],
         },
         { pointerUp: {}, then: [{ count: toast, is: 0 }] },
