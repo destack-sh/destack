@@ -112,6 +112,19 @@ async function exportThroughTail(
     return exported;
 }
 
+test("keep visits and actions of dropped traces", async () => {
+    // visit a view and take an action in a quiet trace
+    const exported = await exportThroughTail(async ({ log, span, track, visit }) => {
+        await span("quiet", {}, () => {
+            log.info("example.quiet.saved");
+            visit("/pages");
+            track("page.archived");
+        });
+    });
+
+    expect(exported.toSorted()).toEqual(["log destack.action.taken", "log destack.view.visited"]);
+});
+
 test("keep failed and slow traces", async () => {
     // run a quiet trace, a failed one, a slow one and a quiet one with a warning, and log outside any trace
     const exported = await exportThroughTail(async ({ log, span }, clock) => {

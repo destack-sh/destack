@@ -9,7 +9,9 @@ import {
 import type { LogRecordProcessor, ReadWriteLogRecord } from "@opentelemetry/sdk-logs";
 import type { ReadableSpan, Span, SpanProcessor } from "@opentelemetry/sdk-trace";
 import { hrTimeToMilliseconds } from "@opentelemetry/core";
+import { ACTION_EVENT, VISIT_EVENT } from "../scope/analytics.ts";
 import { TelemetryMeter } from "../scope/scope.ts";
+import { SESSION_EVENTS } from "../session/session.ts";
 
 /** How long a local root runs before its trace counts as slow and is kept: a second. */
 const SLOW_MILLISECONDS = 1000;
@@ -19,6 +21,13 @@ const PENDING_TRACES = 1000;
 
 /** The most spans or log records one unsampled trace buffers. */
 const PENDING_SIGNALS = 1000;
+
+/** The records counted one by one, which pass whether or not their trace is kept. */
+const COUNTED_EVENTS: ReadonlySet<string | undefined> = new Set([
+    VISIT_EVENT,
+    ACTION_EVENT,
+    SESSION_EVENTS.end,
+]);
 
 /** Declare the tail sampler's counters on a meter. */
 function counters(metric: TelemetryMeter) {
@@ -145,7 +154,7 @@ export class TailSampler {
         }
     }
 
-    /** Pass on warnings, records outside pending traces and records of kept traces. */
+    /** Pass on warnings, counted events, and records outside pending traces or of kept ones. */
     #emit(record: ReadWriteLogRecord, context?: Context): void {
         // find the record's trace
         const span =
@@ -154,9 +163,10 @@ export class TailSampler {
         const isWarning =
             (record.severityNumber ?? SeverityNumber.UNSPECIFIED) >= SeverityNumber.WARN;
         const traced = span === undefined ? undefined : this.#traces.get(span.traceId);
-        // pass warnings, records outside any trace and records of sampled or kept traces
+        // pass warnings, counted events, records outside any trace and of sampled or kept traces
         if (
             isWarning ||
+            COUNTED_EVENTS.has(record.eventName) ||
             span === undefined ||
             (span.traceFlags & TraceFlags.SAMPLED) !== 0 ||
             traced === "kept"
