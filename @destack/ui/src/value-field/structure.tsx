@@ -166,13 +166,13 @@ function MembersInput(properties: {
 
     return (
         <FieldGroup>
-            <For each={lines()}>
+            <For each={lines()} keyed={(line) => line.map((member) => member.name).join(" ")}>
                 {(line) => (
                     <Show
-                        when={line.length > 1}
+                        when={line().length > 1}
                         fallback={
                             <MemberInput
-                                member={present(line[0], "a line's member")}
+                                member={present(line()[0], "a line's member")}
                                 value={properties.value}
                                 mixed={properties.mixed}
                                 disabled={properties.disabled}
@@ -181,10 +181,10 @@ function MembersInput(properties: {
                         }
                     >
                         <ValueLine>
-                            <For each={line}>
+                            <For each={line()} keyed={(member) => member.name}>
                                 {(member) => (
                                     <MemberInput
-                                        member={member}
+                                        member={member()}
                                         value={properties.value}
                                         mixed={properties.mixed}
                                         disabled={properties.disabled}

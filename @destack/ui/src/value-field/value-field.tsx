@@ -414,7 +414,13 @@ function KindInput(
         case "json":
             return <SchemaValueInput {...properties} type={type} />;
         case "struct":
-            return <StructInput {...properties} type={type} />;
+            // follow the members it shows, which a condition may add or leave out
+            return (
+                <StructInput
+                    {...properties}
+                    type={properties.type.kind === "struct" ? properties.type : type}
+                />
+            );
         case "variant":
             return <VariantInput {...properties} type={type} />;
     }

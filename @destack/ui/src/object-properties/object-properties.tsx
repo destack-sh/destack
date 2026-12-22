@@ -469,6 +469,25 @@ function ObjectPropertyInput(
         ),
     );
 
+    // leave out a struct's members that one of the objects does not show
+    const context = useActionContext();
+    const type = createMemo((): ActionInput["type"] => {
+        // keep any other type whole
+        const { object, name, rows, input } = properties;
+        if (input.type.kind !== "struct") {
+            return input.type;
+        }
+
+        // keep the members every object shows
+        const members = input.type.members.filter((member) =>
+            rows.every((row) =>
+                ObjectAppearance.isShown(object, `${name}.${member.name}`, row, context()),
+            ),
+        );
+
+        return { ...input.type, members };
+    });
+
     // write a patched field as a diff, any other field whole
     const isMerged = (): boolean => properties.object.fields[properties.name]?.patch !== undefined;
     const set = (value: JsonValue | undefined) => {
@@ -492,7 +511,7 @@ function ObjectPropertyInput(
                 aria-label={properties.input.title(locale())}
                 icon={properties.input.icon}
             >
-                {(input) => <ValueInput {...input} type={properties.input.type} />}
+                {(input) => <ValueInput {...input} type={type()} />}
             </ValueField>
         </span>
     );

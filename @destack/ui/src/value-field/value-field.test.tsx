@@ -155,6 +155,43 @@ test("edit a struct's members and a variant's kind", () => {
     expect([struct.given, variant.given]).toEqual([[{ x: 3 }], [{ kind: "group" }]]);
 });
 
+test("keep the input a person types in while a struct's other members come and go", () => {
+    // draw a struct of two texts, the second one focused
+    const members = ["first", "last"].map((name) =>
+        ActionInput.ofSchema(name, { type: "string", title: name }, "required"),
+    );
+    const [shown, show] = createSignal(members);
+    const { container } = render(() => (
+        <ValueInput
+            type={{ kind: "struct", members: shown() }}
+            value={{ first: "Ada", last: "Byron" }}
+            mixed={false}
+            aria-label={undefined}
+            disabled={false}
+            onValueChange={() => {}}
+        />
+    ));
+    const inputs = () => [
+        ...container.querySelectorAll<HTMLElement>("input:not([aria-hidden]), textarea"),
+    ];
+    const typed = present(inputs()[1], "the second input");
+    typed.focus();
+
+    // leave the first member out, then show it again
+    show(members.slice(1));
+    flush();
+    const left = inputs();
+    show(members);
+    flush();
+    const back = inputs();
+
+    expect({
+        counts: [left.length, back.length],
+        isKept: [left[0] === typed, back[1] === typed],
+        isFocused: document.activeElement === typed,
+    }).toEqual({ counts: [1, 2], isKept: [true, true], isFocused: true });
+});
+
 test("leave hidden members out of a struct's inputs", () => {
     // show the width alone, and keep the points it never shows in the value
     const width = ActionInput.ofSchema("width", { type: "number", title: "width" }, "required");

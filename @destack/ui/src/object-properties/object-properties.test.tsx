@@ -30,6 +30,30 @@ const shape = defineObject(
     (method) => ({ update: method.update({ permission: "write" }) }),
 );
 
+/** Attach a person to the actions, as every page does before it renders. */
+function attach(): ActionRegistry {
+    // let go of them with the test
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    const person = principal.user.reference(
+        Scope.universe.id,
+        "user-01996ab0-0000-7000-8000-000000000001",
+    );
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map(),
+            scope: Scope.universe.id,
+            person,
+            installation: "installation-1",
+        },
+        attaching.signal,
+    );
+
+    return actions;
+}
+
 test("pair neighbouring numbers into lines", () => {
     const lines = ObjectProperty.lines(shape, [
         "name",
@@ -54,24 +78,7 @@ test("pair neighbouring numbers into lines", () => {
 });
 
 test("set the fields on the rows it shows", async () => {
-    // attach the person, as every page does before it renders
-    const actions = new ActionRegistry();
-    const attaching = new AbortController();
-    onTestFinished(() => attaching.abort());
-    const person = principal.user.reference(
-        Scope.universe.id,
-        "user-01996ab0-0000-7000-8000-000000000001",
-    );
-    actions.attach(
-        {
-            open: ActionHost.closed,
-            clients: new Map(),
-            scope: Scope.universe.id,
-            person,
-            installation: "installation-1",
-        },
-        attaching.signal,
-    );
+    const actions = attach();
 
     // draw a shape's lines with no place around them
     const row = { id: "shape-1", scope: Scope.universe.id, name: "Disc", fill: "red" };
