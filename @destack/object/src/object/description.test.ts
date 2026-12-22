@@ -332,6 +332,30 @@ test("roundtrip fields and methods", () => {
     ]);
 });
 
+test("read one host as earlier releases wrote it", () => {
+    // describe a type of attachments with its one host alone
+    const footnote = defineObject({
+        name: "footnote",
+        plural: "footnotes",
+        title: t`${plural(argument("count"), { one: "footnote", other: "footnotes" })}`,
+        scope: space,
+        fields: { label: field.string() },
+        access: { permissions: { read: through("parent", "read") } },
+        on: [{ trait: "authored", by: "read" }],
+        traits: [nested({ in: "any", add: "read" })],
+    });
+    const described = ObjectDescription.of(footnote);
+    const [on] = schema.array(schema.jsonObject()).parse(described.definition["on"]);
+    const earlier = {
+        ...described,
+        definition: { ...described.definition, on: present(on, "the host") },
+    };
+
+    // declare the same type from either, and describe it as this release does
+    const declared = nth(ObjectTypePool.of(TYPES).declare([earlier]), 0);
+    expect(ObjectDescription.of(declared)).toEqual(described);
+});
+
 test("describe an attachment without kinds as before kinds", () => {
     // declare a host again whose attachment adds no kinds, as an app built earlier describes it
     const pool = ObjectTypePool.of([...TYPES, mark]);

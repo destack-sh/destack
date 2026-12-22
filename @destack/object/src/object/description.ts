@@ -420,7 +420,10 @@ export const ObjectDescription = Object.assign(objectDescription, {
 
     /** Decode a description's definition against the known declarations, its methods built. */
     decode(description: ObjectDescription, known: ObjectTypePool): ObjectDefinition {
-        const definition = { ...description.definition, name: description.name };
+        // read the hosts as a list, also where an earlier release wrote one host alone
+        const { on } = description.definition;
+        const hosts = on === undefined ? {} : { on: [on].flat() };
+        const definition = { ...description.definition, ...hosts, name: description.name };
 
         return readDefinition(known.decode(definition));
     },
