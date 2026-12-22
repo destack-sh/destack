@@ -10,7 +10,7 @@ const EMOJI = 8;
 const EMOJI_NAME = /[\p{L}+][\p{L}\p{M}\d_+-]+/u;
 
 /** Render the emoji a colon and a name find, such as :rocket:. */
-export function TextEditorEmojiMenu(): JSX.Element {
+export function TextEditorGlyphMenu(): JSX.Element {
     // load the emoji with the first search
     const locale = useLocale();
     const [search, setSearch] = createSignal<string | undefined>(undefined, { ownedWrite: true });

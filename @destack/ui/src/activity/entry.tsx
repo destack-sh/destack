@@ -49,7 +49,7 @@ import { Button } from "../button/index.ts";
 import { ObjectAvatar } from "../avatar/index.ts";
 import { Icon } from "../icon/index.ts";
 import { ObjectReactionButton, ObjectReactions } from "../reaction/index.ts";
-import { TextEditorEmojiMenu } from "../text-editor/index.ts";
+import { TextEditorGlyphMenu } from "../text-editor/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
 import { Text } from "../text/index.ts";
 import {
@@ -606,7 +606,7 @@ export function ActivityCommentInput(properties: {
             autofocus={properties.autofocus === true}
         >
             {properties.children ?? mentions()}
-            <TextEditorEmojiMenu />
+            <TextEditorGlyphMenu />
         </ComposerText>
     );
 }
