@@ -114,7 +114,7 @@ export function PanelMenuListing(properties: {
                         <Icon icon={glyph} />
                         {title()}
                         <PanelMenuEnd
-                            people={[]}
+                            presences={[]}
                             badge={rest()}
                             isBesideAction={creation !== undefined}
                         />
@@ -173,7 +173,7 @@ export function PanelMenuObjects<Row extends ObjectRow>(properties: {
     const route = present(view.showing(type), `the route showing a '${type.name}'`);
     const name = present(route.parameter(type), `the parameter taking a '${type.name}'`);
     const appearance = useAppearance(type);
-    const people = usePresencesOf(type);
+    const presences = usePresencesOf(type);
     const shell = useShell();
     const link = useLink(view);
     const [location] = useLocation(view);
@@ -197,7 +197,7 @@ export function PanelMenuObjects<Row extends ObjectRow>(properties: {
                             <ChoiceIcon choice={{ value: row().id, ...appearance(row()) }} />
                             <LineText text={appearance(row()).title} />
                             <PanelMenuEnd
-                                people={people().get(row().id) ?? []}
+                                presences={presences().get(row().id) ?? []}
                                 badge={shell?.badges()[row().id]}
                                 isBesideAction={properties.children !== undefined}
                             />

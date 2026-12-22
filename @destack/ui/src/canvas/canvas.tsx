@@ -1036,7 +1036,7 @@ export interface CanvasPresenceProperties {
     readonly reference: ObjectReference;
 }
 
-/** Render the pointers of the other people on a canvas's object, each named in their hue. */
+/** Render the other presences' pointers on a canvas's object, each in its person's hue. */
 export function CanvasPresence(properties: CanvasPresenceProperties): JSX.Element {
     return (
         <div data-slot="canvas-presence" {...style.attrs(styles.overlay)}>
@@ -1049,15 +1049,16 @@ export function CanvasPresence(properties: CanvasPresenceProperties): JSX.Elemen
 
 /** Render the pointers once the presences on the object load. */
 function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
-    // read the people whose pointers rest on the canvas
+    // read the presences in view on the canvas
     const canvas = useCanvas();
-    const people = usePresences(() => properties.reference);
+    const presences = usePresences(() => properties.reference);
+    const inView = () => presences().filter(({ status }) => status !== "idle");
 
     return (
-        <For each={people()} keyed={(person) => person.principal.id}>
-            {(person) => {
+        <For each={inView()} keyed={(presence) => presence.id}>
+            {(presence) => {
                 // read the person's color
-                const appearance = useObjectAppearance(() => person().principal);
+                const appearance = useObjectAppearance(() => presence().principal);
                 const own = () => {
                     const shown = appearance()?.color;
 
@@ -1065,13 +1066,13 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
                 };
 
                 // place the pointer and the selection
-                const at = () => pointer.read([person().place]);
+                const at = () => pointer.read([presence().place]);
                 const trail = () =>
-                    (laser.read([person().place]) ?? []).map((point) =>
+                    (laser.read([presence().place]) ?? []).map((point) =>
                         canvas.toScreen({ ...point, width: 0, height: 0 }),
                     );
                 const boxes = () =>
-                    Place.selection([person().place]).flatMap((reference) => {
+                    Place.selection([presence().place]).flatMap((reference) => {
                         const shape = canvas.byId().get(reference.id);
 
                         return shape === undefined ? [] : [canvas.toScreen(canvas.box(shape))];
@@ -1142,7 +1143,7 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
                                                         ),
                                                     )}
                                                 >
-                                                    <ObjectTitle reference={person().principal} />
+                                                    <ObjectTitle reference={presence().principal} />
                                                 </span>
                                             </div>
                                         );

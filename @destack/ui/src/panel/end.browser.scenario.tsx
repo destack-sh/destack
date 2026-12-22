@@ -110,6 +110,16 @@ export const panelMenuEnd = defineScenario({
         },
         {
             call: "presence.set",
+            as: "ada",
+            input: {
+                parent: "$launch.reference",
+                status: "viewing",
+                writerId: "ada-tab",
+                party: "other",
+            },
+        },
+        {
+            call: "presence.set",
             as: "grace",
             input: { parent: "$launch.reference", status: "viewing", writerId: "grace-tab" },
             then: [{ count: FACES, is: 2 }],

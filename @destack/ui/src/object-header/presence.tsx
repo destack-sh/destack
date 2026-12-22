@@ -6,7 +6,7 @@ import {
     type JSX,
     Loading,
     mapArray,
-    type PersonPresence,
+    type Presence,
     useActions,
     useObjectAppearance,
     usePresences,
@@ -49,19 +49,22 @@ export function ObjectTextPresence(properties: ObjectTextPresenceProperties): JS
 
 /** Draw the others' carets in the text once their presences load. */
 function ObjectTextCarets(properties: ObjectTextPresenceProperties): JSX.Element {
-    // read each person's name beside their presence
-    const people = usePresences(() => properties.reference);
+    // read each presence in view beside its person's appearance
+    const presences = usePresences(() => properties.reference);
     const named = mapArray(
-        people,
-        (person) => ({ person, appearance: useObjectAppearance(() => person().principal) }),
-        { keyed: (person: PersonPresence) => person.principal.id },
+        () => presences().filter(({ status }) => status !== "idle"),
+        (presence) => ({
+            presence,
+            appearance: useObjectAppearance(() => presence().principal),
+        }),
+        { keyed: (presence: Presence) => presence.id },
     );
 
     // draw each caret in its person's color
     const ranges = createMemo(() =>
-        named().flatMap(({ person, appearance }): TextEditorRange[] => {
+        named().flatMap(({ presence, appearance }): TextEditorRange[] => {
             // take the person's selection in this field
-            const { principal, place } = person();
+            const { id, place } = presence();
             const selection = caret.read([place]);
             const { title, color } = appearance() ?? {};
             const isHere = selection?.field === properties.field && selection.kind === "text";
@@ -70,7 +73,7 @@ function ObjectTextCarets(properties: ObjectTextPresenceProperties): JSX.Element
                 ? []
                 : [
                       {
-                          key: principal.id,
+                          key: id,
                           anchor: selection.anchor,
                           head: selection.head,
                           color,

@@ -16,7 +16,7 @@ export function PanelMenuObject(properties: {
 }): JSX.Element {
     // show the object's icon as a tree row does
     const link = useLink(properties.view);
-    const people = usePresences(() => properties.reference);
+    const presences = usePresences(() => properties.reference);
     const shell = useShell();
     const appearance = useObjectAppearance(() => properties.reference);
 
@@ -25,7 +25,10 @@ export function PanelMenuObject(properties: {
             <PanelMenuButton {...link(properties.reference)}>
                 <ObjectIcon reference={properties.reference} appearance={appearance()} />
                 <ObjectTitle reference={properties.reference} />
-                <PanelMenuEnd people={people()} badge={shell?.badges()[properties.reference.id]} />
+                <PanelMenuEnd
+                    presences={presences()}
+                    badge={shell?.badges()[properties.reference.id]}
+                />
             </PanelMenuButton>
         </PanelMenuItem>
     );

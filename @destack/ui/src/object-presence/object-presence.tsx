@@ -4,16 +4,18 @@ import { swatches } from "@destack/theme/swatch";
 import { space, stroke } from "@destack/theme/tokens.stylex";
 import type { ObjectReference } from "@destack/sync";
 import {
+    createMemo,
     For,
     type JSX,
     Loading,
     omit,
-    type PersonPresence,
+    type Presence,
     type PresenceStatus,
     Show,
     useLocale,
     useObjectAppearance,
     usePresences,
+    useView,
 } from "@destack/view";
 import { AvatarGroup, AvatarGroupCount } from "../avatar/index.ts";
 import { ObjectAvatar, ObjectTitle } from "../avatar/object.tsx";
@@ -21,6 +23,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 
 /** The most people it shows before counting the rest, as small avatars beside header actions. */
 const SHOWN = 4;
+
+/** How active each status is, the most active of a person's presences showing. */
+const ACTIVITY: Readonly<Record<PresenceStatus, number>> = {
+    idle: 0,
+    viewing: 1,
+    editing: 2,
+    typing: 3,
+};
 
 /** The styles of the people on an object. */
 const styles = style.create({
@@ -77,25 +87,44 @@ export function ObjectPresence(properties: ObjectPresenceProperties): JSX.Elemen
 
 /** Render the people once their presences load. */
 function People(properties: ObjectPresenceProperties): JSX.Element {
-    const people = usePresences(() => properties.reference);
+    const presences = usePresences(() => properties.reference);
 
-    return <PresenceFaces people={people()} limit={SHOWN} size="sm" />;
+    return <PresenceFaces presences={presences()} limit={SHOWN} size="sm" />;
 }
 
-/** The properties of the faces of present people. */
+/** The properties of the faces of people. */
 export interface PresenceFacesProperties {
-    /** The people. */
-    readonly people: readonly PersonPresence[];
+    /** The people's presences, of which each person shows once and the viewer never. */
+    readonly presences: readonly Presence[];
     /** The most faces before counting the rest. */
     readonly limit: number;
     /** The size of a face. */
     readonly size: "xs" | "sm";
 }
 
-/** Render present people as overlapping avatars, nothing for none. */
+/** Render the other people of presences as overlapping avatars, nothing for none. */
 export function PresenceFaces(properties: PresenceFacesProperties): JSX.Element {
+    // take the most active presence of each other person, in the order they came
+    const view = useView();
+    const people = createMemo(
+        () => {
+            const active = new Map<string, Presence>();
+            for (const presence of properties.presences) {
+                const { id } = presence.principal;
+                const known = active.get(id);
+                const isMoreActive =
+                    known === undefined || ACTIVITY[presence.status] > ACTIVITY[known.status];
+                if (id !== view().user.id && isMoreActive) {
+                    active.set(id, presence);
+                }
+            }
+
+            return [...active.values()];
+        },
+        { equals: isSameFaces },
+    );
+
     // show the first few and count the rest
-    const people = () => properties.people;
     const locale = useLocale();
     const rest = () => people().length - properties.limit;
 
@@ -144,10 +173,22 @@ export function PresenceFaces(properties: PresenceFacesProperties): JSX.Element 
     );
 }
 
+/** Check whether two lists show the same people with the same statuses, wherever they are. */
+function isSameFaces(one: readonly Presence[], other: readonly Presence[]): boolean {
+    return (
+        one.length === other.length &&
+        one.every(({ principal, status }, index) => {
+            const against = other[index];
+
+            return principal.id === against?.principal.id && status === against.status;
+        })
+    );
+}
+
 /** Render a present person's avatar. */
 function Face(properties: {
     /** The person. */
-    readonly person: PersonPresence;
+    readonly person: Presence;
     /** The size of the face. */
     readonly size: PresenceFacesProperties["size"];
 }): JSX.Element {

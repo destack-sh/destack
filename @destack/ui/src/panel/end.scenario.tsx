@@ -14,28 +14,28 @@ export const panelMenuEndBadges = defineScenario({
                     <PanelMenuButton>
                         <Icon icon="file-text" />
                         Launch
-                        <PanelMenuEnd people={[]} badge={{ count: 0, isUrgent: false }} />
+                        <PanelMenuEnd presences={[]} badge={{ count: 0, isUrgent: false }} />
                     </PanelMenuButton>
                 </PanelMenuItem>
                 <PanelMenuItem>
                     <PanelMenuButton>
                         <Icon icon="file-text" />
                         Groceries
-                        <PanelMenuEnd people={[]} badge={{ count: 1, isUrgent: false }} />
+                        <PanelMenuEnd presences={[]} badge={{ count: 1, isUrgent: false }} />
                     </PanelMenuButton>
                 </PanelMenuItem>
                 <PanelMenuItem>
                     <PanelMenuButton>
                         <Icon icon="file-text" />
                         Rent
-                        <PanelMenuEnd people={[]} badge={{ count: 3, isUrgent: true }} />
+                        <PanelMenuEnd presences={[]} badge={{ count: 3, isUrgent: true }} />
                     </PanelMenuButton>
                 </PanelMenuItem>
                 <PanelMenuItem>
                     <PanelMenuButton>
                         <Icon icon="file-text" />
                         Ideas
-                        <PanelMenuEnd people={[]} badge={undefined} />
+                        <PanelMenuEnd presences={[]} badge={undefined} />
                     </PanelMenuButton>
                 </PanelMenuItem>
             </PanelMenu>

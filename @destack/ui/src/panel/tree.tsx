@@ -17,7 +17,7 @@ import {
     useAppearance,
     useEnvironment,
     useLocale,
-    type PersonPresence,
+    type Presence,
     untrack,
     useLocation,
     usePresencesOf,
@@ -261,13 +261,10 @@ function ObjectTree(properties: {
     const hiddenIn = (each: string) => (expanded().has(each) ? [] : below(each));
 
     // read who is on a row and its hidden rows, and its badge
-    const people = usePresencesOf(type);
+    const presences = usePresencesOf(type);
     const shell = useShell();
-    const peopleOn = (each: string): readonly PersonPresence[] => {
-        const joined = [each, ...hiddenIn(each)].flatMap((id) => people().get(id) ?? []);
-
-        return [...new Map(joined.map((person) => [person.principal.id, person])).values()];
-    };
+    const presencesOn = (each: string): readonly Presence[] =>
+        [each, ...hiddenIn(each)].flatMap((id) => presences().get(id) ?? []);
     const badgeOn = (each: string): FrameBadge | undefined =>
         FrameBadge.join([each, ...hiddenIn(each)].map((id) => shell?.badges()[id]));
 
@@ -434,7 +431,10 @@ function ObjectTree(properties: {
                             <TreeItemTitle>
                                 <LineText text={appearance(row()).title} />
                             </TreeItemTitle>
-                            <PanelMenuEnd people={peopleOn(row().id)} badge={badgeOn(row().id)} />
+                            <PanelMenuEnd
+                                presences={presencesOn(row().id)}
+                                badge={badgeOn(row().id)}
+                            />
                             {/* New object inside, where the rows nest */}
                             <Show when={nesting === "tree" ? properties.creation : undefined}>
                                 {(creation) => (

@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { size, space } from "@destack/theme/tokens.stylex";
-import { type JSX, Loading, type PersonPresence, Show } from "@destack/view";
+import { type JSX, Loading, type Presence, Show } from "@destack/view";
 import { type FrameBadge } from "@destack/view/frame";
 import { CounterBadge } from "../counter-badge/index.ts";
 import { PresenceFaces } from "../object-presence/index.ts";
@@ -32,8 +32,8 @@ const styles = style.create({
 
 /** Render the people on an entry's objects and their badge, at the entry's end. */
 export function PanelMenuEnd(properties: {
-    /** The other principals on the objects. */
-    readonly people: readonly PersonPresence[];
+    /** The other presences on the objects. */
+    readonly presences: readonly Presence[];
     /** The badge on the objects, absent without one. */
     readonly badge: FrameBadge | undefined;
     /** Whether a button stands at the entry's end, false by default. */
@@ -45,7 +45,7 @@ export function PanelMenuEnd(properties: {
             {...style.attrs(styles.end, properties.isBesideAction === true && styles.beside)}
         >
             <Loading>
-                <PresenceFaces people={properties.people} limit={SHOWN} size="xs" />
+                <PresenceFaces presences={properties.presences} limit={SHOWN} size="xs" />
             </Loading>
             <Show when={properties.badge}>
                 <span {...style.attrs(styles.badge)}>
