@@ -3806,12 +3806,12 @@ export class ObjectStore {
 
     /** Enlist the written objects' keys, identifiers, names and files in a transaction's commit. */
     #enlist(transaction: Transaction, observed: Bookmark | undefined): void {
-        // enlist only the participants whose traits exist on this store's served types
-        if (this.objects.some((type) => type.keyRenamed === "former")) {
-            FormerKey.enlist(transaction, this);
-        }
+        // enlist only the participants of the served types, keeping former keys after identifiers change
         if (this.objects.some((type) => type.numbering?.identifier === "live")) {
             Numbered.enlist(transaction, this);
+        }
+        if (this.objects.some((type) => FormerKey.isKept(type))) {
+            FormerKey.enlist(transaction, this);
         }
         if (this.directory !== undefined) {
             Reservation.enlist(transaction, this, observed ?? new Bookmark());

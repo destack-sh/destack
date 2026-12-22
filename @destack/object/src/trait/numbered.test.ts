@@ -212,7 +212,7 @@ test("number issues across the space, each reading its nearest key", async () =>
     await create(loose.id, "Loose");
     await client.issue.create({ ...request(), title: "Inbox" });
 
-    // read each identifier, and find issues by number with any key or none
+    // read each identifier, and find issues by number, by key in any case and by a former key
     const reader = objects.database.snapshot();
     const identifiers = (await client.issue.findMany({ scope: spaceId })).map(
         (item) => item.identifier,
@@ -220,16 +220,21 @@ test("number issues across the space, each reading its nearest key", async () =>
     const titleOf = async (named: string) =>
         (await Numbered.find(issue, spaceId, named, reader))?.["title"];
     const found = await Promise.all(
-        ["TRK-5", "ENG-4", "TRK-4", "4", "TRK-2", "TRK", "ENG-04"].map(titleOf),
+        ["TRK-5", "ENG-4", "eng-4", "TRK-4", "4", "TRK-2", "TRK", "ENG-04"].map(titleOf),
     );
 
-    // address billing by its number, and find it by that address with any key or none
+    // address billing by its number, and find it by that address, its former key and no other
     const addressed = [
         issue.address(moved),
         await issue.holder(reader, spaceId, "4"),
         await issue.holder(reader, spaceId, "TRK-4"),
+        await issue.holder(reader, spaceId, "ISS-4"),
+        await issue.holder(reader, spaceId, "TRK-3"),
         await issue.holder(reader, spaceId, "TRK-40"),
     ];
+    const refused = await refusal(
+        client.issue.update({ ...request(), id: "ISS-4", title: "Overwritten" }),
+    );
 
     // rename the engine's key, which renames its issues' identifiers
     await client.project.update({ ...request(), id: engine.id, key: "EN" });
@@ -237,6 +242,7 @@ test("number issues across the space, each reading its nearest key", async () =>
         (await client.issue.get({ scope: spaceId, id: moved.id })).identifier,
         await titleOf("EN-4"),
         await titleOf("ENG-4"),
+        await titleOf("TRK-4"),
         (await client.project.get({ scope: spaceId, id: "ENG" })).key,
     ];
 
@@ -250,14 +256,25 @@ test("number issues across the space, each reading its nearest key", async () =>
             .toSorted((left, right) => left.localeCompare(right)),
         renamed,
         addressed,
+        refused,
     }).toEqual({
         billing: 4,
         moved: 4,
         after: 7,
-        found: ["Export", "Billing", "Billing", "Billing", undefined, undefined, undefined],
+        found: [
+            "Export",
+            "Billing",
+            "Billing",
+            "Billing",
+            "Billing",
+            undefined,
+            undefined,
+            undefined,
+        ],
         identifiers: ["ENG-3", "ENG-4", "ISS-8", "ISS-9", "TRK-1", "TRK-5", "TRK-6", "TRK-7"],
-        renamed: ["EN-4", "Billing", "Billing", "EN"],
-        addressed: ["4", billing.id, billing.id, undefined],
+        renamed: ["EN-4", "Billing", "Billing", "Billing", "EN"],
+        addressed: ["4", billing.id, billing.id, undefined, undefined, undefined],
+        refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", "issue 'ISS-4' not found"],
     });
 });
 

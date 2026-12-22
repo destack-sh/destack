@@ -1,5 +1,14 @@
 import { t } from "@destack/locale";
-import { defineTable, identifier, integer, TABLE, text, unique } from "@destack/db";
+import {
+    type Condition,
+    defineTable,
+    identifier,
+    integer,
+    Predicate,
+    TABLE,
+    text,
+    unique,
+} from "@destack/db";
 import type { RowChange, Snapshot, Transaction } from "@destack/db/database";
 import { JsonValue, present, schema } from "@destack/schema";
 import { field } from "../field/field.ts";
@@ -443,7 +452,7 @@ export const Numbered = {
         }
     },
 
-    /** Find the object an identifier names in a scope: frozen as issued, live by its number. */
+    /** Find the object an identifier names in a scope: frozen as issued, live as now or before. */
     async find(
         object: ObjectType,
         scope: string,
@@ -455,12 +464,25 @@ export const Numbered = {
             return reader.read(object.table).findFirst({ where: { scope, identifier: named } });
         }
 
-        // find a live one by its number, whatever key it was read with
-        const number = Numbered.parse(object, named);
+        // find a live one by its number and key, else by an identifier it had before
+        const id =
+            Numbered.parse(object, named) === undefined
+                ? undefined
+                : await object.holder(reader, scope, named);
 
-        return number === undefined
+        return id === undefined
             ? undefined
-            : reader.read(object.table).findFirst({ where: { scope, number } });
+            : reader.read(object.table).findFirst({ where: { scope, id } });
+    },
+
+    /** Match a live identifier's object: a bare number alone, a keyed one in any case. */
+    match(object: ObjectType, named: string): Condition {
+        // read the number, and whether a key comes before it
+        const number = present(Numbered.parse(object, named), "the number of an identifier");
+        const { prefix } = Numbered.numbering(object);
+        const isBare = [NUMBER_MARK, prefix ?? ""].some((mark) => named === `${mark}${number}`);
+
+        return isBare ? { number } : { number, identifier: { ilike: Predicate.literal(named) } };
     },
 
     /** Read the number an identifier names after its prefix and key, absent for other text. */

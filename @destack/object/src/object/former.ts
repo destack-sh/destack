@@ -1,11 +1,11 @@
-import { TABLE, defineTable, identifier, index, text } from "@destack/db";
+import { type Condition, TABLE, defineTable, identifier, index, text } from "@destack/db";
 import type { RowChange, Snapshot, Transaction } from "@destack/db/database";
 import { schema } from "@destack/schema";
 import type { ObjectType } from "./object.ts";
 import type { ObjectStore } from "../server/store.ts";
 import { ObjectError } from "../error/error.ts";
 
-/** The keys objects held before a rename, each resolving to its object until another takes it. */
+/** The keys and identifiers objects held before, each resolving until another object takes it. */
 export const formerKey = defineTable(
     "former_key",
     {
@@ -15,7 +15,7 @@ export const formerKey = defineTable(
         packageId: identifier("package_id", "package").primaryKey(),
         /** The keyed type. */
         type: text("type").primaryKey(),
-        /** The former key. */
+        /** The former key, or the former identifier of a numbered object. */
         key: text("key").primaryKey(),
         /** The object that held it. */
         objectId: text("object_id").notNull(),
@@ -26,7 +26,17 @@ export const formerKey = defineTable(
     },
 );
 
-/** The keys objects held before a rename, as the store records and resolves them. */
+/** The rows of one type and scope a transaction wrote, whose former keys the store follows. */
+interface FormerWrite {
+    /** The scope and type the keys are unique within. */
+    readonly owner: { readonly scope: string } & ReturnType<typeof FormerKey.of>;
+    /** The type. */
+    readonly type: ObjectType;
+    /** The written rows. */
+    readonly changes: RowChange[];
+}
+
+/** The keys and identifiers objects held before, as the store records and resolves them. */
 export const FormerKey = {
     /** Enlist a store's written rows in their transaction's commit, to keep their former keys. */
     enlist(transaction: Transaction, store: Pick<ObjectStore, "objects" | "principal">): void {
@@ -37,60 +47,92 @@ export const FormerKey = {
         });
     },
 
-    /** Follow every row of a keyed type a transaction wrote, before it commits. */
+    /** Report whether a type's objects keep the keys or identifiers they held before. */
+    isKept(type: ObjectType): boolean {
+        return type.keyRenamed === "former" || type.numbering?.identifier === "live";
+    },
+
+    /** Follow every row of a type keeping former keys a transaction wrote, before it commits. */
     async written(transaction: Transaction, types: readonly ObjectType[]): Promise<void> {
-        // take each written row of a type keeping former keys, once all calls wrote it
-        const keyed = new Map(
+        // gather the written rows of each type keeping former keys, once all calls wrote them
+        const kept = new Map(
             types
-                .filter((type) => type.keyRenamed === "former")
+                .filter((type) => FormerKey.isKept(type))
                 .map((type) => [type.table[TABLE].sqlName, type]),
         );
-        const written = transaction.changes.changes.flatMap((change) => {
-            const type = keyed.get(change.table[TABLE].sqlName);
+        const written = new Map<string, FormerWrite>();
+        for (const change of transaction.changes.changes) {
+            // read the change's type and scope, none for a type keeping no former keys
+            const type = kept.get(change.table[TABLE].sqlName);
+            const row = change.after ?? change.before;
+            if (type === undefined || row === null) {
+                continue;
+            }
+            const owner = { scope: schema.string().parse(row["scope"]), ...FormerKey.of(type) };
 
-            return type === undefined ? [] : [{ type, change }];
-        });
+            // gather it with the others of its type and scope
+            const grouping = JSON.stringify(owner);
+            const group = written.get(grouping) ?? { owner, type, changes: [] };
+            group.changes.push(change);
+            written.set(grouping, group);
+        }
 
-        // follow each of them
-        for (const { type, change } of written) {
-            await FormerKey.follow(transaction, type, change);
+        // follow each group at once, as a project's rename rewrites all its tasks
+        for (const group of written.values()) {
+            await FormerKey.follow(transaction, group);
         }
     },
 
-    /** Follow a written row of a keyed type: keep a renamed key, release a taken or removed one. */
-    async follow(transaction: Transaction, type: ObjectType, change: RowChange): Promise<void> {
-        // follow only keyed types
-        if (type.keyed === undefined) {
-            return;
-        }
-        const { before, after } = change;
-        const row = after ?? before;
-        if (row === null) {
-            return;
-        }
-        const owner = { scope: schema.string().parse(row["scope"]), ...FormerKey.of(type) };
-        const objectId = schema.string().parse(row["id"]);
-        const taken = after === null ? undefined : type.readKey(after);
-        const held = before === null ? undefined : type.readKey(before);
+    /** Follow a type's written rows: keep their former keys, release taken and removed ones. */
+    async follow(transaction: Transaction, written: FormerWrite): Promise<void> {
+        // read what each object takes, gives up and drops
+        const { owner, type, changes } = written;
+        const taken: string[] = [];
+        const removed: string[] = [];
+        const kept: { readonly key: string; readonly objectId: string }[] = [];
+        for (const { before, after } of changes) {
+            const held = before === null ? [] : FormerKey.names(type, before);
+            const holding = after === null ? [] : FormerKey.names(type, after);
+            const row = after ?? before;
+            const objectId = schema.string().parse(row?.["id"]);
 
-        // free the key a written object holds now, from any object holding it before
-        if (typeof taken === "string") {
-            await FormerKey.release(transaction, { ...owner, key: taken });
+            // take the new names, and keep the old ones of an object that stays
+            taken.push(...holding.filter((name) => !held.includes(name)));
+            if (after === null) {
+                removed.push(objectId);
+            } else {
+                const former = held.filter((name) => !holding.includes(name));
+                kept.push(...former.map((key) => ({ key, objectId })));
+            }
         }
 
-        // keep a renamed object's old key, and drop every key a removed object held before
-        if (after !== null && typeof held === "string" && held !== taken) {
-            await transaction.write({
-                table: formerKey,
-                before: null,
-                after: { ...owner, key: held, objectId },
-            });
-        } else if (after === null) {
-            await FormerKey.release(transaction, { ...owner, objectId });
+        // free the taken names and those of removed objects, then keep the former ones
+        if (taken.length > 0) {
+            await FormerKey.release(transaction, { ...owner, key: { in: taken } });
+        }
+        if (removed.length > 0) {
+            await FormerKey.release(transaction, { ...owner, objectId: { in: removed } });
+        }
+        if (kept.length > 0) {
+            await transaction.write(
+                ...kept.map((former) => ({
+                    table: formerKey,
+                    before: null,
+                    after: { ...owner, ...former },
+                })),
+            );
         }
     },
 
-    /** Find the object that held a key before a rename, in a scope if given. */
+    /** Read the names an object's row holds: its key, and its live identifier. */
+    names(type: ObjectType, row: Readonly<Record<string, unknown>>): string[] {
+        const key = type.keyRenamed === "former" ? type.readKey(row) : undefined;
+        const live = type.numbering?.identifier === "live" ? row["identifier"] : undefined;
+
+        return [key, live].filter((name) => typeof name === "string");
+    },
+
+    /** Find the object that held a key or an identifier before, in a scope if given. */
     async find(
         view: Pick<Snapshot, "read">,
         type: ObjectType,
@@ -122,10 +164,7 @@ export const FormerKey = {
     },
 
     /** Delete the former keys a condition selects, at the rows the transaction reads. */
-    async release(
-        transaction: Transaction,
-        where: Readonly<Record<string, string>>,
-    ): Promise<void> {
+    async release(transaction: Transaction, where: Condition): Promise<void> {
         const rows = await transaction.view().read(formerKey).findMany({ where });
         if (rows.length > 0) {
             await transaction.write(

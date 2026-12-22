@@ -1671,15 +1671,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return value;
         }
 
-        // read the live holder of the key or number, else the object that held a key before a rename
+        // read the live holder of the key or identifier, else the object that held it before
         const table: Table = this.table;
         const row = await view.read(table).findFirst({ where: this.match(scope, value) });
-        const isKey = this.identify(value) === this.keyed;
-        if (row !== undefined) {
-            return schema.string().parse(row["id"]);
-        }
 
-        return isKey ? (await FormerKey.find(view, this, value, scope))?.id : undefined;
+        return row === undefined
+            ? (await FormerKey.find(view, this, value, scope))?.id
+            : schema.string().parse(row["id"]);
     }
 
     /** Find the object a value names in any scope: by identifier, live key, or former key. */
@@ -1705,7 +1703,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const [found] = live;
         if (found !== undefined) {
             return found;
-        } else if (this.identify(value) !== this.keyed) {
+        } else if (this.identify(value) === "id") {
             return undefined;
         } else {
             return await FormerKey.find(view, this, value, undefined);
@@ -1725,16 +1723,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Match the object a value addresses, in a scope if given: by identifier, else by live key. */
     match(scope: string | undefined, value: string): Condition {
-        // match the identifier, a live identifier's number, a text key, or a reference key's identifier
+        // match a number with any key written before it
         const field = this.identify(value);
+        const scoped = scope === undefined ? {} : { scope };
+        if (field === "number") {
+            return { ...scoped, ...Numbered.match(this, value) };
+        }
+
+        // match the identifier, a text key, or a reference key's identifier
         const isKey = field === this.keyed;
         const isReference = isKey && (this.fields[field]?.reference ?? "none") !== "none";
-        const matched =
-            field === "number" ? Numbered.parse(this, value) : isReference ? { id: value } : value;
 
         return {
-            ...(scope === undefined ? {} : { scope }),
-            [field]: matched,
+            ...scoped,
+            [field]: isReference ? { id: value } : value,
             ...(isKey ? this.lifecycle.unique : {}),
         };
     }
