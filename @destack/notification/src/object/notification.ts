@@ -38,7 +38,8 @@ export const notification = defineObject(
             summary: { kind: "index", on: ["scope", "summaryAt"] },
         },
         access: {
-            permissions: { read: through("scope", "read"), write: none() },
+            permissions: { read: through("scope", "manage"), write: none() },
+            reserved: ["read", "write"],
         },
         traits: [expiring([{ after: { days: 180 }, from: "plannedAt" }])],
     },

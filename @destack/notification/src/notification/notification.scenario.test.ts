@@ -1,5 +1,7 @@
 import { Role } from "@destack/access";
-import { nth, present } from "@destack/schema";
+import { space } from "@destack/account/object";
+import objectPackage from "@destack/object/package";
+import { nth, present, schema } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
 import { notification, subscription, notice, Notification } from "../object/index.ts";
 import { document, documentParent, release, remark, edit } from "../test/notes.ts";
@@ -408,4 +410,39 @@ test("defer through quiet hours", async () => {
     await fixture.wait(1);
     const again = await receive(shown);
     expect([first, again, await read()]).toEqual(["done", "done", [[laptop, "delivered", null]]]);
+});
+
+test("hide a person's notifications from the editors of their home", async () => {
+    // share a document with bob, and bob's home with carol
+    await using fixture = await TestNotification.open();
+    const plan = await fixture.call(
+        "alice",
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
+    );
+    await fixture.call(
+        "alice",
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
+            role: Role.VIEWER,
+            subject: fixture.subject("bob"),
+        }),
+    );
+    // let carol edit bob's home, then list bob's notifications as each
+    const home = await fixture.home("bob");
+    const scope = fixture.homeScope("bob");
+    await home.space.owner.client(objectPackage).relationship.create({
+        object: space.reference(home.space.account, home.space.id),
+        role: Role.EDITOR,
+        subject: fixture.subject("carol"),
+    });
+    await fixture.simulation.idle();
+    const list = async (person: "bob" | "carol") =>
+        schema
+            .looseObject({ items: schema.array(schema.unknown()) })
+            .parse(
+                await home.space
+                    .person(fixture.people[person])
+                    .call(notification.call("list", scope)),
+            ).items.length;
+    expect({ bob: await list("bob"), carol: await list("carol") }).toEqual({ bob: 1, carol: 0 });
 });
