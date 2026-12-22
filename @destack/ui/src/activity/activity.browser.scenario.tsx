@@ -183,7 +183,7 @@ export const activityRevisions = defineScenario({
                 "shared with anyone with the link as viewer",
                 "changed dana@example.test from commenter to editor",
                 "Title Price the plans changed to Price the annual plan",
-                "Estimate 3",
+                "Estimate changed to 3",
                 "Status Todo changed to Doing",
                 "created task",
             ],
