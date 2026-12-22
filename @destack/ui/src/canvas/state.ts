@@ -924,12 +924,16 @@ export class CanvasState {
         }
     }
 
-    /** Move the camera by screen pixels. */
-    pan(by: CanvasPoint): void {
-        // move it as the person asks, which ends fitting on resize
-        const camera = untrack(this.camera);
+    /** Leave the camera where the person works, fitting no more shapes or sizes to it. */
+    keepCamera(): void {
         this.#isPlaced = true;
         this.#isMoved = true;
+    }
+
+    /** Move the camera by screen pixels. */
+    pan(by: CanvasPoint): void {
+        const camera = untrack(this.camera);
+        this.keepCamera();
         this.#setCamera({ ...camera, x: camera.x + by.x, y: camera.y + by.y });
     }
 
@@ -941,8 +945,7 @@ export class CanvasState {
         const point = around ?? { x: view.width / 2, y: view.height / 2 };
         const zoom = Math.min(MOST_ZOOM, Math.max(LEAST_ZOOM, camera.zoom * factor));
         const scale = zoom / camera.zoom;
-        this.#isPlaced = true;
-        this.#isMoved = true;
+        this.keepCamera();
         this.#setCamera({
             x: point.x - (point.x - camera.x) * scale,
             y: point.y - (point.y - camera.y) * scale,
@@ -1334,6 +1337,7 @@ export class CanvasState {
         if (this.options.onShapesChange === undefined) {
             return;
         }
+        this.keepCamera();
         const id = this.options.newId();
         const added = [{ id, ...CanvasState.#settle(draft) }];
         this.#write(CanvasChange.of({ added }));
