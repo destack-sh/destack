@@ -1,8 +1,7 @@
 import { expect, test } from "@destack/test";
 import { ActionRegistry, createSignal, flush, onCleanup } from "@destack/view";
 import { markup, render, stubPopovers, wait } from "@destack/view/test";
-import { ActionButton, removeItems } from "./index.ts";
-import { ActionBar } from "./index.ts";
+import { ActionBar, ActionBarClear, ActionBarMenu, ActionButton, removeItems } from "./index.ts";
 
 test("show and clear the selection count", () => {
     // select two, then clear them
@@ -60,4 +59,39 @@ test("act on the selected items", async () => {
     await wait(0);
 
     expect(ran).toEqual([{ items: ["a", "b"] }]);
+});
+
+test("say what each icon does in a tooltip", () => {
+    // draw a bar of icons alone
+    stubPopovers();
+    const actions = new ActionRegistry();
+    const { container } = render(
+        () => {
+            onCleanup(actions.handle(removeItems, { run: () => undefined }));
+
+            return (
+                <ActionBar items={["a"]} onClear={() => undefined}>
+                    <ActionButton action={removeItems} isIconOnly />
+                    <ActionBarMenu />
+                    <ActionBarClear />
+                </ActionBar>
+            );
+        },
+        { actions },
+    );
+    flush();
+
+    // reach each from the keyboard, reading the tooltip it shows with its key
+    const hints = [...container.querySelectorAll<HTMLElement>("button")].map((button) => {
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+        button.focus();
+        flush();
+        const hint = document.querySelector("[role=tooltip][data-popover-open]")?.textContent;
+        button.blur();
+        flush();
+
+        return hint;
+    });
+
+    expect(hints).toEqual(["DeleteDelete", "More actions", "Clear selection"]);
 });
