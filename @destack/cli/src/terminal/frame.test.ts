@@ -9,16 +9,20 @@ import {
     presentable,
     RICH_TEXT,
     type ObjectDisplay,
+    type ObjectType,
     type Layout,
     timed,
     RelationGraph,
     shareable,
+    tag,
     tagging,
 } from "@destack/object";
-import { schema } from "@destack/schema";
+import { type JsonObject, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
+import { testHost } from "@destack/test/host";
 import { TestCli } from "../test/cli.ts";
-import { Frame, References } from "./frame.ts";
+import { Frame, type Referenced, References, type ReferencedObjects } from "./frame.ts";
+import { Terminal } from "./terminal.ts";
 
 /** A card titled by its headline, with fields that sort before it. */
 const card = defineObject({
@@ -242,20 +246,24 @@ test("show what an object has: its project, rank and tags", () => {
         attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
         traits: [shareable({}), presentable({ title: "title", card: ["rank", "project", "due"] })],
     });
+    const soon = { id: "tag-1", name: "Soon", color: "red" };
     const garden = { id: "project-1", name: "Garden", key: "GRDN" };
-    const references = new Map([
-        ["project", new Map([[garden.id, { type: project, row: garden, address: undefined }]])],
+    const references: ReferencedObjects = new Map([
+        ["project", new Map([[garden.id, referencedOf(project, garden)]])],
+        ["tags", new Map([[soon.id, referencedOf(tag, soon)]])],
     ]);
+    const byParent = new Map([["chore-1", [tag.reference("space-1", soon.id)]]]);
+    const attached = [{ attachment: "taggings", name: "tags", byParent }];
     const relations = new RelationGraph([project, chore]);
     const terminal = TestCli.terminal(TerminalSize.VT100);
-    const frame = new Frame(terminal, CONTEXT, references, relations, {});
+    const frame = new Frame(terminal, CONTEXT, references, relations, {}, attached);
     const reference = project.reference("space-1", garden.id);
     const plant = { id: "chore-1", title: "Plant", rank: 1, project: reference, due: null };
     const water = { id: "chore-2", title: "Water", rank: 0, project: reference, due: null };
 
     // leave out a rank of zero, and in lists the fields no row has
     expect([
-        frame.record(plant, chore, { tags: ["Outside", "Soon"] }),
+        frame.record(plant, chore),
         frame.record(water, chore),
         frame.draw(
             [plant, water],
@@ -268,12 +276,12 @@ test("show what an object has: its project, rank and tags", () => {
             "",
             "  Rank     Urgent",
             "  Project  Garden  GRDN",
-            "  Tags     Outside, Soon",
+            "  Tags     ● Soon",
         ].join("\n"),
         ["  Water  chore-2", "", "  Project  Garden  GRDN"].join("\n"),
         [
-            "  Plant         Urgent  GRDN  chore-1",
-            "  Water         –       GRDN  chore-2",
+            "  Plant         ● Soon  Urgent  GRDN  chore-1",
+            "  Water                         GRDN  chore-2",
             "",
             "  2 chores",
         ].join("\n"),
@@ -450,7 +458,7 @@ test("draw states", () => {
             "  ───────────────────────────────────  ─────────  ────────  ───────────  ───────",
             "  Write the release notes for the be…  ○ todo            3  in 2 days    issue-1",
             "  Ship the beta                        ◐ started        13  Thu, Dec 24  issue-2",
-            "  Tag v1                               ● done     –         3 hours ago  issue-3",
+            "  Tag v1                               ● done               3 hours ago  issue-3",
             "",
             "  3 issues",
         ],
@@ -668,6 +676,7 @@ test("draw a board", () => {
             "  queued 1                  running 1                 done 2",
             "  commit                    write                     request",
             "  d · c                     c · a                     a",
+            "",
             "                                                      read",
             "                                                      b · a",
         ].join("\n"),
@@ -678,6 +687,46 @@ test("draw a board", () => {
             "done\ts2\tread",
         ].join("\n"),
     });
+});
+
+test("paint only the values whose tone an object meets", () => {
+    // declare disks whose use warns at 80 and is a problem at 95
+    const disk = defineObject({
+        name: "disk",
+        plural: "disks",
+        title: t`${plural(argument("count"), { one: "disk", other: "disks" })}`,
+        scope: space,
+        fields: { title: field.string(), used: field.integer() },
+        traits: [
+            presentable({
+                properties: [
+                    "title",
+                    {
+                        field: "used",
+                        tone: { danger: { used: { gte: 95 } }, warning: { used: { gte: 80 } } },
+                    },
+                ],
+            }),
+        ],
+    });
+
+    // draw them on a terminal with colour
+    const running = TestCli.process({ COLORTERM: "truecolor" }, testHost(), {
+        terminal: TerminalSize.VT100,
+    });
+    const terminal = new Terminal(running, { timeZone: "UTC", locale: "en-US" });
+    const frame = new Frame(terminal, CONTEXT, new Map(), RELATIONS, {});
+    const painted = [50, 80, 95].map((used) =>
+        frame
+            .cells(disk, { id: "disk-1", title: "Data", used }, ["title", "used"])
+            .map((cell) => cell.paint(cell.text)),
+    );
+
+    expect(painted).toEqual([
+        ["Data", "50"],
+        ["Data", terminal.swatch("yellow", "80")],
+        ["Data", terminal.swatch("red", "95")],
+    ]);
 });
 
 test("draw a list without groups", () => {
@@ -728,10 +777,10 @@ test("draw a calendar", () => {
     expect({ wide: draw(TerminalSize.VT100), narrow: draw({ columns: 40, rows: 24 }) }).toEqual({
         wide: [
             "  November 2026         │ Thu, Nov 19",
-            "  Su Mo Tu We Th Fr Sa  │   Tag v1                   ● done     –   issue-3",
+            "  Su Mo Tu We Th Fr Sa  │   ● Tag v1                       issue-3",
             "   1  2  3  4  5  6  7  │ Sat, Nov 21",
-            "   8  9 10 11 12 13 14  │   Write the release notes  ○ todo      3  issue-1",
-            "  15 16 17 18 19 20 21  │   Ship the beta            ◐ started  13  issue-2",
+            "   8  9 10 11 12 13 14  │   ○ Write the release notes   3  issue-1",
+            "  15 16 17 18 19 20 21  │   ◐ Ship the beta            13  issue-2",
             "  22 23 24 25 26 27 28  │",
             "  29 30                 │",
             "",
@@ -747,10 +796,11 @@ test("draw a calendar", () => {
             "  29 30",
             "",
             "  Thu, Nov 19",
-            "    Tag v1        ● done     –   issue-3",
+            "    ● Tag v1                    issue-3",
+            "",
             "  Sat, Nov 21",
-            "    Write the r…  ○ todo      3  issue-1",
-            "    Ship the be…  ◐ started  13  issue-2",
+            "    ○ Write the release n…   3  issue-1",
+            "    ◐ Ship the beta         13  issue-2",
             "",
             "  3 issues",
         ],
@@ -803,6 +853,7 @@ test("draw groups inside groups", () => {
             "      Fix the login   t1",
             "    chore 1",
             "      Bump the deps   t2",
+            "",
             "  closed 1",
             "    bug 1",
             "      Fix the logout  t3",
@@ -813,6 +864,7 @@ test("draw groups inside groups", () => {
             "  open 2                                 closed 1",
             "  bug 1                                  bug 1",
             "  Fix the login                          Fix the logout",
+            "",
             "  chore 1",
             "  Bump the deps",
         ],
@@ -823,3 +875,8 @@ test("draw groups inside groups", () => {
         ],
     });
 });
+
+/** Refer to an object without an address. */
+function referencedOf(type: ObjectType, row: JsonObject): Referenced {
+    return { type, row, address: undefined };
+}

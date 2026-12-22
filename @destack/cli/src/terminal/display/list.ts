@@ -26,6 +26,7 @@ export const ListPage = {
 
             return {
                 key,
+                title: group.choice.title,
                 heading: `${group.choice.title} ${frame.terminal.style("dim", String(group.rows.length))}`,
                 rows: group.rows,
                 groups: group.groups.map((inner) => drawn(inner, `${key}/`)),

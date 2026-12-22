@@ -1,5 +1,5 @@
 import type { Localization } from "@destack/locale";
-import { present } from "@destack/schema";
+import { PlainDate, present, TimeScale, TimeZone } from "@destack/schema";
 
 /** The cells between two ticks of an axis, room for a label such as 120ms. */
 const TICK_SPACING = 10;
@@ -45,6 +45,44 @@ export const Axis = {
             const start = Math.min(position, width - label.length);
             if (labels.length === 0 || start > labels.length) {
                 labels = `${labels.padEnd(start)}${label}`;
+            }
+        }
+
+        return { labels, rule: rule.join("") };
+    },
+
+    /** Draw the days of a window over a rule, at whole days about a spacing apart. */
+    days(
+        window: TimeScale,
+        width: number,
+        timeZone: string,
+        locale: string,
+    ): { readonly labels: string; readonly rule: string } {
+        // step by the whole days giving about one tick per spacing
+        const first = TimeZone.date(timeZone, window.start);
+        const count = PlainDate.daysUntil(first, TimeZone.date(timeZone, window.end)) + 1;
+        const step = Math.max(1, Math.ceil(count / Math.max(1, Math.floor(width / TICK_SPACING))));
+        const format = new Intl.DateTimeFormat(locale, {
+            day: "numeric",
+            month: "short",
+            timeZone,
+        });
+
+        // place each day at its start, and its label where the last one leaves room
+        const rule = Array.from({ length: width }, () => "─");
+        let labels = "";
+        for (let day = 0; day < count; day += step) {
+            const instant = TimeZone.instant(
+                timeZone,
+                PlainDate.add(first, { days: day }),
+                "00:00",
+            );
+            const position = Math.round(TimeScale.at(window, instant) * (width - 1));
+            const label = format.format(instant);
+            const isInside = position >= 0 && position + label.length <= width;
+            if (isInside && (labels === "" || position > labels.length)) {
+                rule[position] = "┬";
+                labels = `${labels.padEnd(position)}${label}`;
             }
         }
 

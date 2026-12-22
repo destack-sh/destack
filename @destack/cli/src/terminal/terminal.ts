@@ -28,6 +28,8 @@ const TONES = {
     accent: "#ff792e",
     done: DEFAULT_HUES.green,
     failed: DEFAULT_HUES.red,
+    warning: DEFAULT_HUES.yellow,
+    danger: DEFAULT_HUES.red,
 } as const;
 
 /** The COLORTERM values of terminals painting 24-bit colour. */

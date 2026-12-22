@@ -13,6 +13,7 @@ import {
     type ObjectType,
     Layout,
     ObjectTableDisplay,
+    type Attached,
     ObjectFormat,
     TextSpan,
     RelationGraph,
@@ -59,6 +60,8 @@ export interface HeadedGroup {
 export interface DrawnGroup {
     /** The key, unique among all groups of the drawing. */
     readonly key: string;
+    /** The title alone, without its count. */
+    readonly title: string;
     /** The heading. */
     readonly heading: string;
     /** The rows in the group. */
@@ -79,8 +82,14 @@ const DEFAULT_COLUMNS = 80;
 /** The mark an object's color draws before its title. */
 const ACCENT_DOT = "●";
 
+/** The dot between the values of a card. */
+const DETAIL_GAP = " · ";
+
 /** The narrowest board column, below which a board draws its columns as groups. */
 const BOARD_COLUMN = 24;
+
+/** The widest board column, about the characters of a title on two lines. */
+const BOARD_COLUMN_WIDEST = 44;
 
 /** The widest a text wraps at: 100 columns, past which lines read poorly. */
 const READING_COLUMNS = 100;
@@ -146,7 +155,9 @@ interface Placed {
     readonly row: JsonObject;
     /** The depth below the page's roots. */
     readonly depth: number;
-    /** The guide or indent before the line. */
+    /** The indent of the line below its group's heading. */
+    readonly indent: string;
+    /** The guide before the title, from the object's parent. */
     readonly guide: string;
 }
 
@@ -162,6 +173,8 @@ export class Frame {
     readonly relations: RelationGraph;
     /** The properties people added to the drawn type, by their name in queries. */
     readonly properties: Readonly<Record<string, Field>>;
+    /** What is attached to the rows and refers to other objects, such as tags. */
+    readonly attached: readonly Attached[];
 
     /** Create a frame on a terminal. */
     constructor(
@@ -170,6 +183,7 @@ export class Frame {
         references: ReferencedObjects,
         relations: RelationGraph,
         properties: Readonly<Record<string, Field>>,
+        attached: readonly Attached[] = [],
     ) {
         // draw on the terminal where it draws
         this.terminal = terminal;
@@ -177,6 +191,7 @@ export class Frame {
         this.references = new References(terminal, references);
         this.relations = relations;
         this.properties = properties;
+        this.attached = attached;
     }
 
     /** Open a frame for some rows, with the objects they reference for a person. */
@@ -190,13 +205,18 @@ export class Frame {
         const { terminal } = context;
         const properties = await noun.rowProperties(rows, context);
 
-        // read each referenced type's objects
-        const references = await References.read(
-            context,
-            References.rows(noun.type, rows, noun.relations),
-        );
+        // read what is attached to them for a person, and each referenced type's objects
+        const attached = terminal.isTerminal
+            ? await (await Frame.#format(context, noun)).attached(noun.type, rows)
+            : [];
+        const references = await References.read(context, [
+            ...References.rows(noun.type, rows, noun.relations),
+            ...attached.flatMap(({ name, byParent }) =>
+                References.subjects(name, [...byParent.values()].flat()),
+            ),
+        ]);
 
-        return new Frame(terminal, acting, references, noun.relations, properties);
+        return new Frame(terminal, acting, references, noun.relations, properties, attached);
     }
 
     /** Draw one object's fields with the objects it refers to, for a program as words. */
@@ -213,24 +233,10 @@ export class Frame {
             return await Frame.#written(context, noun, row);
         }
 
-        // read the objects it refers to
-        const references = await References.read(
-            context,
-            References.rows(type, [row], noun.relations),
-        );
+        // draw it with the objects it refers to
+        const frame = await Frame.of(context, noun, [row], acting);
 
-        // draw it with its properties and what is attached to it, such as tags
-        const [properties, format] = await Promise.all([
-            noun.rowProperties([row], context),
-            Frame.#format(context, noun),
-        ]);
-        const [written = {}] = await format.format(type, [row], []);
-
-        return new Frame(terminal, acting, references, noun.relations, properties).record(
-            row,
-            type,
-            written,
-        );
+        return frame.record(row, type);
     }
 
     /** Open the format of a noun's objects, reading what they refer to in their store. */
@@ -319,15 +325,21 @@ export class Frame {
 
     /** Read the columns a table shows: its display's, else the title, key fields and id. */
     static columns(type: ObjectType, display: ObjectTableDisplay): readonly string[] {
-        // take the display's columns as named, else the title, the key fields a card shows and the identifier
-        const title = type.presentation.title;
-        const shown = type.card;
+        // take the display's columns as named
+        if (display.fields !== undefined) {
+            return display.fields;
+        }
 
-        return (
-            display.fields ??
-            [...(title === undefined ? [] : [title]), ...shown, "id"].filter(
-                (column) => column === "id" || Object.hasOwn(type.fields, column),
-            )
+        // else put a key or number first and an identifier last, around the title, state and key fields
+        const { title } = type.presentation;
+        const state = Frame.state(type);
+        const isShort = type.keyed !== undefined || type.numbering !== undefined;
+        const shown = [title, state, ...type.card].filter(
+            (column) => column !== undefined && Object.hasOwn(type.fields, column),
+        );
+
+        return [...new Set(isShort ? ["id", ...shown] : [...shown, "id"])].filter(
+            (column) => column !== undefined,
         );
     }
 
@@ -349,7 +361,8 @@ export class Frame {
             const value = type.value(row, column);
             const id = this.#identifier(type, column, value);
             const referenced = id === undefined ? undefined : this.references.get(column, id);
-            const cell =
+            const tone = ObjectAppearance.tone(type, column, row, this.context);
+            const drawn =
                 referenced === undefined
                     ? Cell.of(
                           this.relations.valueType(type, column, this.properties),
@@ -358,9 +371,16 @@ export class Frame {
                           this.context.moment.now,
                       )
                     : Cell.plain(this.references.label(referenced));
+            const cell =
+                tone === undefined
+                    ? drawn
+                    : { ...drawn, paint: (text: string) => terminal.tone(tone, text) };
 
-            // mark the title with the object's color for a person
-            return terminal.isTerminal && column === type.presentation.title && color !== undefined
+            // mark the title with the object's color for a person, unless a state marks the object
+            return terminal.isTerminal &&
+                column === type.presentation.title &&
+                color !== undefined &&
+                Frame.state(type) === undefined
                 ? {
                       ...cell,
                       text: `${ACCENT_DOT} ${cell.text}`,
@@ -468,8 +488,91 @@ export class Frame {
         return this.terminal.event(word, "done", subject, id);
     }
 
+    /** Write what is attached to a row by titles, each after a dot in its color. */
+    attachedCell({ name, byParent }: Attached, row: JsonObject): Cell {
+        // read each object's title and color
+        const { terminal } = this;
+        const subjects = byParent.get(schema.string().parse(row["id"])) ?? [];
+        const looks = subjects.map((subject) => {
+            const referenced = this.references.get(name, subject.id);
+
+            return referenced === undefined
+                ? { title: subject.id }
+                : ObjectAppearance.of(
+                      referenced.type,
+                      referenced.row,
+                      this.context,
+                      terminal.localization,
+                  );
+        });
+
+        // paint the dots in order, those cut off left out
+        const paint = (text: string) => {
+            const colors = looks.values();
+
+            return text.replaceAll(ACCENT_DOT, (dot) => {
+                const look = colors.next().value;
+
+                return look !== undefined && "color" in look && look.color !== undefined
+                    ? terminal.swatch(look.color, dot)
+                    : terminal.style("dim", dot);
+            });
+        };
+
+        return {
+            ...Cell.plain(looks.map(({ title }) => `${ACCENT_DOT} ${title}`).join("  ")),
+            paint,
+        };
+    }
+
+    /** Mark a row by its state, blank for a type without one. */
+    #mark(type: ObjectType, row: JsonObject): Cell {
+        // read its state
+        const state = Frame.state(type);
+        const value = state === undefined ? undefined : type.value(row, state);
+        if (state === undefined || value === undefined) {
+            return Cell.plain("");
+        }
+
+        // mark it by its stage
+        const valueType = this.relations.valueType(type, state);
+        const mark =
+            valueType.kind === "choice" ? Cell.mark(valueType, value, this.terminal) : undefined;
+
+        return mark ?? Cell.plain("");
+    }
+
+    /** Read the field of the state a type's objects move through, none for a type without one. */
+    static state(type: ObjectType): string | undefined {
+        return Object.entries(type.fields).find(
+            ([, field]) => field.machine !== undefined && !field.isHidden,
+        )?.[0];
+    }
+
+    /** Draw the same objects at another width, such as a list without its tags beside a preview. */
+    within(columns: number, attached: readonly Attached[] = this.attached): Frame {
+        // take each of the terminal's parts, which reads its width as it stands
+        const { terminal } = this;
+        const surface: Surface = {
+            style: terminal.style,
+            tone: terminal.tone,
+            swatch: terminal.swatch,
+            heading: (title, id) => terminal.heading(title, id),
+            event: (...event) => terminal.event(...event),
+            markdown: (text, width) => terminal.markdown(text, width),
+            isTerminal: terminal.isTerminal,
+            timeZone: terminal.timeZone,
+            locale: terminal.locale,
+            localization: terminal.localization,
+            columns,
+        };
+        const { context, references, relations, properties } = this;
+
+        return new Frame(surface, context, references.objects, relations, properties, attached);
+    }
+
     /** Draw one object under its title: a line per value, its tags, then its texts. */
-    record(row: JsonObject, type: ObjectType, attached: JsonObject = {}): string {
+    record(row: JsonObject, type: ObjectType): string {
         // head a person's record with the object's title and identifier
         const { terminal } = this;
         const title = type.presentation.title;
@@ -524,18 +627,10 @@ export class Frame {
                 heading: this.heading(type, field),
                 cell: this.#titled(type, row, field) ?? nth(cells, index),
             })),
-            ...type.attachedReferences.flatMap(({ attachment, target }) => {
-                const titles = schema.array(schema.string()).safeParse(attached[target.plural]);
-
-                return titles.success
-                    ? [
-                          {
-                              heading: this.heading(type, attachment.object.plural),
-                              cell: Cell.plain(titles.data.join(", ")),
-                          },
-                      ]
-                    : [];
-            }),
+            ...this.attached.map((each) => ({
+                heading: this.heading(type, each.attachment),
+                cell: this.attachedCell(each, row),
+            })),
         ].filter(({ cell }) => cell.text !== ABSENT);
         const width = Math.max(0, ...lines.map(({ heading }) => Cell.width(heading)));
         const columns = Math.min(terminal.columns ?? DEFAULT_COLUMNS, READING_COLUMNS);
@@ -680,12 +775,13 @@ export class Frame {
         // draw a board's columns, a calendar's month and a gallery's cards beside each other when they fit
         const columns = terminal.columns ?? DEFAULT_COLUMNS;
         const groups = display.kind === "board" ? this.groups(rows, layout, type) : [];
-        const width =
-            Math.floor((columns - MARGIN.length) / Math.max(1, groups.length)) - GAP.length;
+        const filled = groups.filter((group) => group.rows.length > 0).length;
+        const share = Math.floor((columns - MARGIN.length) / Math.max(1, filled)) - GAP.length;
+        const width = Math.min(BOARD_COLUMN_WIDEST, share);
         if (display.kind === "board" && width >= BOARD_COLUMN) {
             return BoardPage.draw(this, groups, type, width, layout.groupBy ?? []);
         } else if (display.kind === "calendar" && columns >= SIDE_BY_SIDE) {
-            return CalendarPage.draw(this, this.page(rows, layout, type, window));
+            return CalendarPage.draw(this, rows, display, type, window, columns);
         } else if (display.kind === "gallery") {
             return GalleryPage.draw(this, rows, type);
         }
@@ -749,6 +845,7 @@ export class Frame {
         header: readonly string[],
         rows: readonly JsonObject[],
         nesting?: ObjectNesting,
+        width?: number,
     ): Page {
         // draw each innermost group's rows indented below its heading, nested where the layout nests
         const placings = new Map<DrawnGroup, Placed[]>();
@@ -761,9 +858,12 @@ export class Frame {
 
             return placed;
         };
-        const placed = groups.flatMap((group) => innermost(group, 0));
+        // leave out the groups without objects, which one line lists below the others
+        const filled = groups.filter((group) => group.rows.length > 0);
+        const empty = groups.filter((group) => group.rows.length === 0);
+        const placed = filled.flatMap((group) => innermost(group, 0));
         const byRow = new Map(
-            this.lines(placed, type, exclude, "id").map((line) => [line.row, line]),
+            this.lines(placed, type, exclude, "id", width).map((line) => [line.row, line]),
         );
 
         // draw each group's heading over its inner groups, else over its lines
@@ -783,7 +883,19 @@ export class Frame {
 
         return new Page(
             header,
-            groups.flatMap((group) => drawn(group, 0)),
+            [
+                ...filled.flatMap((group) => drawn(group, 0)),
+                ...(empty.length === 0
+                    ? []
+                    : [
+                          {
+                              key: "group:empty",
+                              depth: 0,
+                              row: undefined,
+                              text: `${MARGIN}${this.terminal.style("dim", `none in ${empty.map((group) => group.title).join(", ")}`)}`,
+                          },
+                      ]),
+            ],
             this.counted(rows, type),
         );
     }
@@ -802,11 +914,12 @@ export class Frame {
     ): Placed[] {
         // place each row at the depth given, nested rows below their parents
         return nesting === undefined
-            ? rows.map((row) => ({ row, depth, guide: indent }))
+            ? rows.map((row) => ({ row, depth, indent, guide: "" }))
             : ObjectNesting.nest(nesting, rows).map(({ row, isLast }) => ({
                   row,
                   depth: depth + isLast.length,
-                  guide: `${indent}${Frame.guide(isLast)}`,
+                  indent,
+                  guide: Frame.guide(isLast),
               }));
     }
 
@@ -831,77 +944,153 @@ export class Frame {
         return `${MARGIN}${this.terminal.style("dim", `${rows.length} ${rows.length === 1 ? type.name : type.plural}`)}`;
     }
 
-    /** Draw placed rows as object lines: guide, label, key fields and identifier. */
+    /** Draw placed rows as object lines: mark, short identifier, guide, title and key fields. */
     lines(
         placed: readonly Placed[],
         type: ObjectType,
         exclude: readonly (string | undefined)[],
         key: string,
+        width = this.terminal.columns ?? DEFAULT_COLUMNS,
     ): PageLine[] {
-        // write each row's label, key fields and identifier as cells
-        const columns = [
-            Frame.title(type),
-            ...type.card.filter((field) => !exclude.includes(field)),
-            "id",
-        ];
-        const every = placed.map(({ row }) => this.cells(type, row, columns));
-
-        // leave out the fields no row has a value of
-        const shown = columns.flatMap((_, index) =>
-            index === 0 || every.some((line) => line[index]?.text !== ABSENT) ? [index] : [],
+        // put a key or number before the title, and an identifier after the fields
+        const isShort = placed.every(({ row }) => ObjectAppearance.word(type, row) !== row["id"]);
+        const state = Frame.state(type);
+        const fields = type.card.filter(
+            (field) => !exclude.includes(field) && field !== state && field !== type.numbering?.key,
         );
-        const cells = every.map((line) => shown.map((index) => nth(line, index)));
 
-        // fit the labels into what the fields leave of the width
-        const widths = shown
-            .slice(1)
-            .map((_, index) =>
-                Math.max(...cells.map((line) => Cell.width(line[index + 1]?.text ?? ""))),
-            );
-        const fields = widths.reduce((sum, width) => sum + width + GAP.length, 0);
-        const room = (this.terminal.columns ?? DEFAULT_COLUMNS) - MARGIN.length - fields;
-        const natural = Math.max(
-            ...placed.map(
-                (each, index) => Cell.width(each.guide) + Cell.width(cells[index]?.[0]?.text ?? ""),
-            ),
-        );
-        const labelWidth = Math.max(MINIMUM_LABEL, Math.min(room, natural));
-
-        return placed.map(({ row, depth, guide }, index) => {
-            // fit the label beside its guide, and each field to its column
-            const [label = Cell.plain(""), ...values] = cells[index] ?? [];
-            const fitted = Cell.fit(label, Math.max(1, labelWidth - Cell.width(guide)));
-            const aligned = values
-                .map((value, each) => `${GAP}${Cell.fit(value, widths[each] ?? 0)}`)
-                .join("");
+        // write each row's mark, title, key fields, attached objects and identifier as cells
+        const drawn = placed.map(({ row, depth, indent, guide }) => {
+            const [title, id, ...values] = this.cells(type, row, [
+                Frame.title(type),
+                "id",
+                ...fields,
+            ]);
+            const attached = this.attached.map((each) => this.attachedCell(each, row));
 
             return {
-                key: Frame.key(row[key]),
-                depth,
                 row,
-                text: `${MARGIN}${this.terminal.style("dim", guide)}${fitted}${aligned}`.trimEnd(),
+                depth,
+                indent,
+                guide,
+                title: present(title, "a line's title"),
+                before: [this.#mark(type, row), ...(isShort ? [present(id, "a line's id")] : [])],
+                after: [...attached, ...values, ...(isShort ? [] : [present(id, "a line's id")])],
+            };
+        });
+
+        // size each column to its widest cell, leaving out those no row has a value of
+        const widthsOf = (side: "before" | "after") =>
+            (drawn[0]?.[side] ?? []).map((_, index) =>
+                Math.max(...drawn.map((line) => Cell.width(line[side][index]?.text ?? ""))),
+            );
+        const before = widthsOf("before");
+        const after = widthsOf("after");
+        const taken = [...before, ...after]
+            .filter((each) => each > 0)
+            .reduce((sum, each) => sum + each + GAP.length, 0);
+
+        // fit the titles into what the other columns leave of the width
+        const indented = Math.max(...drawn.map(({ indent }) => indent.length));
+        const room = width - MARGIN.length - indented - taken;
+        const natural = Math.max(
+            ...drawn.map(({ guide, title }) => Cell.width(guide) + Cell.width(title.text)),
+        );
+        const titleWidth = Math.max(MINIMUM_LABEL, Math.min(room, natural));
+
+        return drawn.map((line) => {
+            // fit the title beside its guide
+            const guide = this.terminal.style("dim", line.guide);
+            const title = Cell.fit(line.title, Math.max(1, titleWidth - Cell.width(line.guide)));
+            const [mark, ...ids] = fitted(line.before, before);
+            const marked = before[0] === 0 ? [] : [present(mark, "a line's mark")];
+            const [head, ...rest] = [
+                ...(marked.length === 0 && mark !== undefined ? [mark] : []),
+                ...ids,
+                `${guide}${title}`,
+                ...fitted(line.after, after),
+            ];
+            const first = [...marked, head].join(" ");
+
+            return {
+                key: Frame.key(line.row[key]),
+                depth: line.depth,
+                row: line.row,
+                text: `${MARGIN}${line.indent}${[first, ...rest].join(GAP)}`.trimEnd(),
             };
         });
     }
 
-    /** Draw a card: the object's title over its key fields, dim, each fitted to a width. */
+    /** Fit a title into a width on up to two lines, broken between words. */
+    #wrapped(title: Cell, width: number): string[] {
+        // break it between words, the second line taking all that is left
+        const [first = "", ...rest] = Bun.wrapAnsi(title.text, width).split("\n");
+        const second = rest.join(" ");
+
+        return [first, ...(second === "" ? [] : [second])].map((text) =>
+            Cell.fit({ ...title, text }, width),
+        );
+    }
+
+    /** Draw a card to a width: its mark and short identifier, its title, then its values. */
     card(row: JsonObject, type: ObjectType, width: number, exclude: readonly string[]): string[] {
         // write the title, and the key fields with values beside the excluded ones as one dim line
+        const state = Frame.state(type);
         const keys = type.card.filter(
             (field) => !exclude.includes(field) && row[field] !== null && row[field] !== undefined,
         );
-        const [label = Cell.plain(""), ...fields] = this.cells(type, row, [
+        const shown = keys.filter((field) => field !== state && field !== type.numbering?.key);
+        const [title = Cell.plain(""), id = Cell.plain(""), ...fields] = this.cells(type, row, [
             Frame.title(type),
-            ...keys,
+            "id",
+            ...shown,
         ]);
+        const values = fields
+            .map((cell, index) => ({
+                ...cell,
+                tone: ObjectAppearance.tone(type, nth(shown, index), row, this.context),
+            }))
+            .filter((each) => each.text !== "");
+
+        // join the values, each in its tone and dim without one
         const detail = {
-            ...Cell.plain(fields.map((each) => each.text).join(" · ")),
-            paint: (text: string) => this.terminal.style("dim", text),
+            ...Cell.plain(values.map((each) => each.text).join(DETAIL_GAP)),
+            paint: (text: string) =>
+                text
+                    .split(DETAIL_GAP)
+                    .map((part, index) => {
+                        const tone = values[index]?.tone;
+
+                        return tone === undefined
+                            ? this.terminal.style("dim", part)
+                            : this.terminal.tone(tone, part);
+                    })
+                    .join(this.terminal.style("dim", DETAIL_GAP)),
         };
 
-        return fields.length === 0
-            ? [Cell.fit(label, width)]
-            : [Cell.fit(label, width), Cell.fit(detail, width)];
+        // head it by its mark and the key or number people use, none for an identifier
+        const mark = this.#mark(type, row);
+        const isShort = ObjectAppearance.word(type, row) !== row["id"];
+        const head = isShort
+            ? [
+                  mark.text === ""
+                      ? Cell.fit(id, width)
+                      : `${mark.paint(mark.text)} ${Cell.fit(id, width - Cell.width(mark.text) - 1)}`,
+              ]
+            : [];
+
+        // write what is attached to it, then its values
+        const attached = this.attached
+            .map((each) => this.attachedCell(each, row))
+            .filter((cell) => cell.text !== "");
+
+        return [
+            ...head,
+            ...this.#wrapped(title, width),
+            ...[...attached, detail]
+                .filter((cell) => cell.text !== "")
+                .map((cell) => Cell.fit(cell, width)),
+        ];
     }
 }
 
@@ -1048,6 +1237,14 @@ export class References {
         );
     }
 
+    /** List the objects some subjects are, under a name. */
+    static subjects(name: string, subjects: readonly Subject[]): Reference[] {
+        return References.#group(
+            subjects.map((subject) => ({ column: name, reference: Subject.object(subject) })),
+            undefined,
+        );
+    }
+
     /** Read the objects spans mention or embed. */
     static #spanned(spans: readonly TextSpan[]): ObjectReference[] {
         return spans.flatMap((span) => {
@@ -1091,4 +1288,13 @@ function placeOf(row: JsonObject | undefined): string {
     const place = row?.["position"];
 
     return typeof place === "string" ? place : "";
+}
+
+/** Fit cells to the widths of their columns, leaving out the empty ones. */
+function fitted(cells: readonly Cell[], widths: readonly number[]): string[] {
+    return cells.flatMap((cell, index) => {
+        const width = nth(widths, index);
+
+        return width === 0 ? [] : [Cell.fit(cell, width)];
+    });
 }

@@ -2,6 +2,7 @@ import { ObjectAppearance, type ObjectType, Layout } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { Cell } from "../cell.ts";
 import { Frame, type HeadedGroup } from "../frame.ts";
+import { CardGrid } from "./gallery.ts";
 
 /** The margin a drawing starts at, beside the gutter's words. */
 const MARGIN = "  ";
@@ -20,9 +21,17 @@ export const BoardPage = {
         by: readonly string[],
     ): string {
         // write each column's heading, then its inner groups' dim headings over their cards
+        const blank = " ".repeat(width);
+        const isAlone = groups.filter((group) => group.rows.length > 0).length === 1;
         const cards = (group: HeadedGroup): string[] =>
             group.groups.length === 0
-                ? group.rows.flatMap((row) => frame.card(row, type, width, by))
+                ? isAlone
+                    ? CardGrid.lines(
+                          group.rows.map((row) => frame.card(row, type, width, by)),
+                          width,
+                          frame.terminal,
+                      )
+                    : group.rows.flatMap((row) => [...frame.card(row, type, width, by), blank])
                 : group.groups.flatMap((inner) => [
                       Cell.fit(
                           {
@@ -33,7 +42,11 @@ export const BoardPage = {
                       ),
                       ...cards(inner),
                   ]);
-        const drawn = groups.map((group) => [
+
+        // head each column that has cards
+        const filled = groups.filter((group) => group.rows.length > 0);
+        const empty = groups.filter((group) => group.rows.length === 0);
+        const drawn = filled.map((group) => [
             Cell.fit(
                 {
                     ...Cell.plain(`${group.choice.title} ${group.rows.length}`),
@@ -43,11 +56,22 @@ export const BoardPage = {
             ),
             ...cards(group),
         ]);
-        const height = Math.max(...drawn.map((each) => each.length));
 
-        return Array.from({ length: height }, (_, line) =>
-            `${MARGIN}${drawn.map((each) => each[line] ?? " ".repeat(width)).join(GAP)}`.trimEnd(),
-        ).join("\n");
+        // set the columns beside each other, the shorter ones blank below their cards
+        const height = Math.max(...drawn.map((each) => each.length));
+        const lines = Array.from({ length: height }, (_, line) =>
+            `${MARGIN}${drawn.map((each) => each[line] ?? blank).join(GAP)}`.trimEnd(),
+        );
+
+        // list the columns without cards on one line below
+        const none =
+            empty.length === 0
+                ? []
+                : [
+                      `${MARGIN}${frame.terminal.style("dim", `none in ${empty.map((group) => group.choice.title).join(", ")}`)}`,
+                  ];
+
+        return [...lines, ...none].join("\n").trimEnd();
     },
 
     /** Write each row's column values, id and title for a program. */

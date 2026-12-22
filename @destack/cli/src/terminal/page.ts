@@ -75,7 +75,11 @@ export class Page {
 
     /** Join the header, lines and footer into one drawing. */
     joined(): string {
-        const body = [...this.header, ...this.lines.map((line) => line.text)];
+        // set each root heading apart from the lines above it
+        const lines = this.lines.flatMap(({ text, row, depth }, index) =>
+            index > 0 && row === undefined && depth === 0 ? ["", text] : [text],
+        );
+        const body = [...this.header, ...lines];
         const footer =
             this.footer === "" ? [] : body.length === 0 ? [this.footer] : ["", this.footer];
 

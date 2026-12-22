@@ -17,6 +17,9 @@ const MARGIN = "  ";
 /** The cells a day takes in a calendar's month: two digits and a gap. */
 const DAY_CELL = 3;
 
+/** The rule between the month and the agenda, with its gaps. */
+const RULE = "  │ ";
+
 /** A calendar drawn for a terminal: its month, and an agenda of the days with objects. */
 export const CalendarPage = {
     /** Draw a calendar as a page: its month above the agenda's days and objects. */
@@ -26,30 +29,43 @@ export const CalendarPage = {
         display: ObjectCalendarDisplay,
         type: ObjectType,
         window?: TimeScale,
+        width?: number,
     ): Page {
         // group the rows under their days, below the month
         const days = ObjectCalendarDisplay.days(display, rows, type, frame.context.moment, window)
             .filter((day) => day.rows.length > 0)
             .map((day) => ({
                 key: day.date,
+                title: CalendarPage.date(frame, day),
                 heading: CalendarPage.date(frame, day),
                 rows: day.rows,
                 groups: [],
             }));
         const header = [...CalendarPage.month(frame, rows, display, type, window), ""];
 
-        return frame.grouped(days, type, [display.by], header, rows);
+        return frame.grouped(days, type, [display.by], header, rows, undefined, width);
     },
 
     /** Draw a calendar page as its month beside its agenda, as khal does. */
-    draw(frame: Frame, page: Page): string {
+    draw(
+        frame: Frame,
+        rows: readonly JsonObject[],
+        display: ObjectCalendarDisplay,
+        type: ObjectType,
+        window: TimeScale | undefined,
+        columns: number,
+    ): string {
+        // draw the agenda in what the month and the rule leave of the width
+        const taken = WEEK_DAYS * DAY_CELL + RULE.length;
+        const page = CalendarPage.of(frame, rows, display, type, window, columns - taken);
+
         // pair the month's lines with the agenda's, the month padded to its width
         const month = page.header
             .filter((line) => line !== "")
             .map((line) => line.slice(MARGIN.length));
         const width = Math.max(...month.map((line) => Cell.width(line)));
         const agenda = page.lines.map((line) => line.text.slice(MARGIN.length));
-        const rule = frame.terminal.style("dim", "│");
+        const rule = frame.terminal.style("dim", RULE.trim());
         const lines = Array.from({ length: Math.max(month.length, agenda.length) }, (_, index) => {
             const left = month[index] ?? "";
             const padded = `${left}${" ".repeat(Math.max(0, width - Cell.width(left)))}`;

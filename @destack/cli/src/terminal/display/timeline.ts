@@ -20,6 +20,9 @@ const TIMELINE_LABEL = 40;
 /** The fewest cells a timeline's bars take, so a narrow terminal still shows their order. */
 const MINIMUM_BAR = 10;
 
+/** The length from which an axis shows dates in place of elapsed time, two days. */
+const DATED_LENGTH = 2 * 24 * 60 * 60 * 1000;
+
 /** The mark after a failed bar, visible without color. */
 const FAILED = "✗";
 
@@ -68,13 +71,16 @@ export const TimelinePage = {
         );
         const indent = `${MARGIN}${" ".repeat(labelWidth)}${GAP}`;
 
-        // mark the critical path when the type nests its objects, and draw the axis over a rule
+        // mark the critical path when objects nest, and draw the axis over a rule
         const critical =
-            nesting === undefined
+            nesting === undefined || drawn.every((each) => each.depth === 0)
                 ? new Set<JsonObject>()
                 : timed.critical(nesting, rows, frame.context.moment);
         const length = axis.window.end - axis.window.start;
-        const ruler = Axis.ruler(length, barWidth, terminal.localization);
+        const ruler =
+            length >= DATED_LENGTH
+                ? Axis.days(axis.window, barWidth, frame.context.moment.timeZone, terminal.locale)
+                : Axis.ruler(length, barWidth, terminal.localization);
         const header = [ruler.labels, ruler.rule].map(
             (line) => `${indent}${terminal.style("dim", line)}`,
         );

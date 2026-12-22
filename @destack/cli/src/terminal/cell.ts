@@ -11,6 +11,9 @@ const LINKS = new MarkdownLine(["link"]);
 /** The nearest a time lies to now and still reads relative, a week in milliseconds. */
 const RELATIVE_SPAN = 604_800_000;
 
+/** The days around today a date still reads relative in, a week. */
+const NEAR_DAYS = 7;
+
 /** The units a relative time counts in, each from its length in milliseconds up. */
 const RELATIVE_UNITS = [
     ["minute", 60_000],
@@ -25,8 +28,17 @@ const STAGE_MARKS: Readonly<Record<StateStage, string>> = {
     final: "●",
 };
 
-/** What a person reads for an absent value. */
-export const ABSENT = "–";
+/** The marks of the icons states show, each the character closest to its shape. */
+const ICON_MARKS: Readonly<Record<string, string>> = {
+    "circle-dashed": "◌",
+    circle: "○",
+    contrast: "◐",
+    "circle-check": "●",
+    "circle-x": "⊗",
+};
+
+/** What a person reads for an absent value: nothing, so values stand out. */
+export const ABSENT = "";
 
 /** What a program reads for an absent value. */
 const ABSENT_PROGRAM = "-";
@@ -69,13 +81,12 @@ export const Cell = {
     /** Write a value of a type for a person, or whole for a program, at a moment. */
     of(type: ValueType, value: JsonValue | undefined, surface: Surface, now: number): Cell {
         // write a program's value whole
-        const dim = (fitted: string) => surface.style("dim", fitted);
         if (!surface.isTerminal) {
             return Cell.plain(program(type, value, surface.localization));
         }
-        // write absence dim, and a rank of zero too, as it ranks nothing
+        // leave absence blank, and a rank of zero too, as it ranks nothing
         else if (value === undefined || (type.kind === "choice" && value === 0)) {
-            return { text: ABSENT, align: "start", paint: dim };
+            return Cell.plain(ABSENT);
         }
         // write a number in the locale, at the end
         else if (type.kind === "number") {
@@ -104,9 +115,9 @@ export const Cell = {
 
             return { ...Cell.plain(text), align: "end" };
         }
-        // write a boolean as a check, false dim
+        // write a boolean as a check, false blank
         else if (type.kind === "boolean") {
-            return value === true ? Cell.plain("✓") : { text: ABSENT, align: "start", paint: dim };
+            return Cell.plain(value === true ? "✓" : ABSENT);
         }
         // mark a state by its stage and tone, and a choice by its title in its hue
         else if (type.kind === "choice") {
@@ -137,6 +148,34 @@ export const Cell = {
                 ? ValueType.plain(type, value, surface.localization)
                 : ObjectFile.line(file, surface.localization),
         );
+    },
+
+    /** Mark a state by its icon or its stage, in its hue or a tone, none for another choice. */
+    mark(
+        type: Extract<ValueType, { readonly kind: "choice" }>,
+        value: JsonValue,
+        surface: Surface,
+    ): Cell | undefined {
+        // read where the state lies in its machine
+        const stage = ValueType.stage(type, value);
+        if (stage === undefined) {
+            return undefined;
+        }
+
+        // paint it in its hue, else plain with an icon of its own, else by its stage
+        const { color, icon } = ValueType.choice(type, value, surface.localization);
+        const name = icon !== undefined && "icon" in icon ? icon.icon : undefined;
+        const drawn = typeof name === "string" ? ICON_MARKS[name] : undefined;
+        const paint = (fitted: string) =>
+            color !== undefined
+                ? surface.swatch(color, fitted)
+                : drawn !== undefined
+                  ? fitted
+                  : stage === "initial"
+                    ? surface.style("dim", fitted)
+                    : surface.tone(stage === "final" ? "done" : "accent", fitted);
+
+        return { text: drawn ?? STAGE_MARKS[stage], align: "start", paint };
     },
 
     /** Measure text's visible width in terminal cells. */
@@ -221,17 +260,11 @@ function choice(
     value: JsonValue,
     surface: Surface,
 ): Cell {
-    // mark a state by its stage, the initial one dim
+    // mark a state by its stage
     const { title, color } = ValueType.choice(type, value, surface.localization);
-    const stage = ValueType.stage(type, value);
-    if (stage !== undefined) {
-        const tone = stage === "final" ? "done" : "accent";
-        const paint =
-            stage === "initial"
-                ? (fitted: string) => surface.style("dim", fitted)
-                : (fitted: string) => surface.tone(tone, fitted);
-
-        return { text: `${STAGE_MARKS[stage]} ${title}`, align: "start", paint };
+    const mark = Cell.mark(type, value, surface);
+    if (mark !== undefined) {
+        return { ...mark, text: `${mark.text} ${title}` };
     }
 
     // write a choice in its hue
@@ -303,8 +336,14 @@ function timestamp(instant: number, surface: Surface, now: number): string {
 
 /** Write a calendar date in the locale, with its year when it differs from now's in the zone. */
 function day(date: PlainDate, surface: Surface, now: number): string {
+    // write a day within a week of today by its distance, such as tomorrow
+    const today = TimeZone.date(surface.timeZone, now);
+    if (Math.abs(PlainDate.daysUntil(today, date)) < NEAR_DAYS) {
+        return surface.localization.relativeDay(date, today);
+    }
+
     // write the year only when it differs from now's in the zone
-    const year = PlainDate.year(TimeZone.date(surface.timeZone, now));
+    const year = PlainDate.year(today);
     const isThisYear = PlainDate.year(date) === year;
     const format = new Intl.DateTimeFormat(surface.locale, {
         timeZone: "UTC",

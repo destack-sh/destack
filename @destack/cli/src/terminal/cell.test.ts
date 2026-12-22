@@ -122,7 +122,7 @@ test("write a file on one line", () => {
         Cell.of(cover, { file, focus: 0.5 }, surfaceOf(false), 0).text,
         Cell.of(cover, undefined, surfaceOf(true), 0).text,
         Cell.of(cover, undefined, surfaceOf(false), 0).text,
-    ]).toEqual([line, line, "–", "-"]);
+    ]).toEqual([line, line, "", "-"]);
 });
 
 test("write links to objects by their labels", () => {

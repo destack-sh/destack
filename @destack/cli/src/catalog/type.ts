@@ -875,11 +875,16 @@ function arrangedLayout(
         );
     }
 
+    // group a board by its type's state where nothing else groups it
+    const state = Frame.state(noun.type);
+    const isUngrouped = display?.kind === "board" && (chosen.groupBy ?? []).length === 0;
+    const groupBy = group?.split(",") ?? (isUngrouped && state !== undefined ? [state] : undefined);
+
     // apply both, refusing a board left without a field grouping it
     const arranged = Layout.safeParse({
         ...layout,
         ...(display === undefined ? {} : { display }),
-        ...(group === undefined ? {} : { groupBy: group.split(",") }),
+        ...(groupBy === undefined ? {} : { groupBy }),
     });
     if (!arranged.success) {
         throw CliError.of(
