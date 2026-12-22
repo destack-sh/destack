@@ -15,7 +15,6 @@ import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { space } from "@destack/theme/tokens.stylex";
-import { bar } from "../shell/bands.stylex.ts";
 import type { View } from "@destack/view/declare";
 import {
     type Accessor,
@@ -94,8 +93,7 @@ const styles = style.create({
         minBlockSize: 0,
         overflowY: "auto",
         gap: space[6],
-        // start level with the content under a pane's header
-        paddingBlockStart: `calc(${bar.height} + ${space[3]})`,
+        paddingBlockStart: space[3],
         paddingBlockEnd: space[4],
         // set its content at the pane's inset, under its header's first glyph
         paddingInline: `calc(${space[2]} + ${space.rowInset})`,
