@@ -59,7 +59,12 @@ import {
     type ValuesOf,
     ValueType,
 } from "@destack/object";
-import { type Observable, type ObjectReplica, Subscription } from "@destack/object/client";
+import {
+    type Observable,
+    type ObjectReplica,
+    type Submission,
+    Subscription,
+} from "@destack/object/client";
 import { FamilyError, Failure } from "@destack/error";
 import { ViewState } from "../declare/state.ts";
 import {
@@ -2594,7 +2599,7 @@ export class ActionRegistry {
         // call a method on a scope at once
         const { target } = call;
         if (target === undefined) {
-            return this.#predicted(action, client, resolved, change);
+            return this.#predicted(action, client.$perform(action, resolved), change);
         }
 
         // call it for each space's targets together
@@ -2616,27 +2621,24 @@ export class ActionRegistry {
                     [target]: Array.isArray(given) ? targets : present(targets[0], "the target"),
                 };
 
-                return await this.#predicted(action, own, { ...resolved, values }, change, () =>
-                    settling.abort(),
-                );
+                // perform it, then let go of the client whatever the home answered
+                const submission = own.$perform(action, { ...resolved, values });
+                const settle = () => settling.abort();
+                void Promise.resolve(submission).then(settle, settle);
+
+                return await this.#predicted(action, submission, change);
             }),
         );
 
         return results.flat();
     }
 
-    /** Perform a call, answering its prediction if any, and tell the person once it is refused. */
+    /** Answer a submission's prediction if any, and tell the person once it is refused. */
     #predicted(
         action: Action,
-        client: ObjectReplica,
-        resolved: ActionResolution,
+        submission: Submission<readonly unknown[]>,
         change: ActionChange,
-        settled: () => void = () => {},
     ): Promise<readonly unknown[]> {
-        // tell once the home answered, whatever it answered
-        const submission = client.$perform(action, resolved);
-        void Promise.resolve(submission).then(settled, settled);
-
         // wait for the home's answer of a call only the home decides
         const { call } = action;
         if (call?.object.method(call.method).isPredicted === false) {
