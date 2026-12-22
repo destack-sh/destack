@@ -1,4 +1,4 @@
-import type { ObjectRow } from "@destack/object";
+import type { Action, ObjectRow, ObjectType } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
@@ -19,7 +19,9 @@ import {
     useLocale,
     untrack,
     useLocation,
+    useSelection,
 } from "@destack/view";
+import type { View } from "@destack/view/declare";
 import { ActionButton } from "../action/action-button.tsx";
 import { indentItems, moveItems, outdentItems } from "../action/action.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -35,6 +37,7 @@ import {
     TreeItemIcon,
     TreeItemRow,
     TreeItemTitle,
+    TreeItemToggle,
     type TreeMove,
     TreeProjection,
     type TreeNesting,
@@ -74,19 +77,97 @@ const styles = style.create({
     }),
 });
 
-/** Render the listing's objects as a tree under their parents, moved by drag and by keys. */
+/** Render the listing's objects as a tree under their parents, each opening its page. */
 export function PanelMenuTree(properties: {
     /** The objects, each in its place among its siblings. */
     readonly rows: readonly ObjectRow[];
 }): JSX.Element {
-    // read the listing, the object shown, and the type's creation and move
+    // read the listing and the object shown
     const { view, type } = usePanelMenuListing();
     const route = present(view.showing(type), `the route showing a '${type.name}'`);
     const name = present(route.parameter(type), `the parameter taking a '${type.name}'`);
     const [location] = useLocation(view);
     const shown = () => (location().route === route ? location().objects[name]?.id : undefined);
-    const locale = useLocale();
     const navigation = useObjectNavigation();
+
+    return (
+        <ObjectTree
+            view={view}
+            type={type}
+            rows={properties.rows}
+            order="ascending"
+            toggle="hover"
+            creation={type.creation()}
+            current={shown()}
+            onPick={(row) => navigation.open(type.page(row), "here")}
+        />
+    );
+}
+
+/** Render the objects inside the open one as a tree, each selected in the open one by a press. */
+export function PanelOutline(properties: {
+    /** The view whose open object it outlines. */
+    readonly view: View;
+    /** The type of the objects. */
+    readonly type: ObjectType;
+    /** The objects, each in its place among its siblings. */
+    readonly rows: readonly ObjectRow[];
+    /** Whether the first object leads, or the last, as the front layer of a drawing does. */
+    readonly order: ObjectTreeOrder;
+}): JSX.Element {
+    // share the selection with the open object and the inspector
+    const selection = useSelection();
+    const selected = () => {
+        const [first, ...rest] = selection.items();
+
+        return rest.length === 0 && first !== undefined && properties.type.isTypeOf(first)
+            ? first.id
+            : undefined;
+    };
+
+    return (
+        <ObjectTree
+            view={properties.view}
+            type={properties.type}
+            rows={properties.rows}
+            order={properties.order}
+            toggle="always"
+            creation={undefined}
+            current={selected()}
+            onPick={(row) => selection.select([properties.type.reference(row.scope, row.id)])}
+        />
+    );
+}
+
+/** Whether a tree shows the first object at the top, or the last. */
+export type ObjectTreeOrder = "ascending" | "descending";
+
+/** Render objects as a tree under their parents, moved by drag and by keys. */
+function ObjectTree(properties: {
+    /** The view that stores the open rows. */
+    readonly view: View;
+    /** The objects' type. */
+    readonly type: ObjectType;
+    /** The objects, each in its place among its siblings. */
+    readonly rows: readonly ObjectRow[];
+    /** Whether the first object is at the top, or the last. */
+    readonly order: ObjectTreeOrder;
+    /** Whether a parent's caret shows beside its icon, or in its place on hover. */
+    readonly toggle: "always" | "hover";
+    /** The action creating an object inside a row, none for no button. */
+    readonly creation: Action | undefined;
+    /** The marked object, none for none. */
+    readonly current: string | undefined;
+    /** Handle a press on a row. */
+    readonly onPick: (row: ObjectRow) => void;
+}): JSX.Element {
+    // read the marked row, and the type's move
+    const { view, type, order } = untrack(() => properties);
+    const shown = () => properties.current;
+    const listed = createMemo(() =>
+        order === "ascending" ? properties.rows : properties.rows.toReversed(),
+    );
+    const locale = useLocale();
     const actions = useActions();
     const appearance = useAppearance(type);
     const move = type.methods["move"] === undefined ? undefined : type.action("move");
@@ -98,8 +179,8 @@ export function PanelMenuTree(properties: {
     const parentOf = (row: ObjectRow) => (nesting === "tree" ? parentRowOf(row) : null);
 
     // group the rows by identifier and by parent, in their order
-    const byId = createMemo(() => new Map(properties.rows.map((row) => [row.id, row])));
-    const byParent = createMemo(() => Map.groupBy(properties.rows, parentOf));
+    const byId = createMemo(() => new Map(listed().map((row) => [row.id, row])));
+    const byParent = createMemo(() => Map.groupBy(listed(), parentOf));
     const rowOf = (id: string) => present(byId().get(id), `the '${type.name}' '${id}'`);
 
     // store the rows a person opens in this view
@@ -175,11 +256,18 @@ export function PanelMenuTree(properties: {
         const action = present(move, `the move of '${type.name}'`);
         const row = rowOf(target.key);
 
+        // follow the sibling above it, or below it where the last object is at the top
+        const siblings = (byParent().get(target.parent) ?? []).filter(
+            (each) => each.id !== target.key,
+        );
+        const above = siblings.findIndex((each) => each.id === target.previous);
+        const after = order === "ascending" ? target.previous : (siblings[above + 1]?.id ?? null);
+
         // move the row under its parent, after its sibling
         actions.start(action, element ?? null, {
             ...action.on([type.reference(row.scope, row.id)]),
             parent: target.parent === null ? null : type.reference(row.scope, target.parent),
-            after: target.previous,
+            after,
         });
 
         // open the new parent, so the moved row stays in view
@@ -307,12 +395,22 @@ export function PanelMenuTree(properties: {
                             ref={(created: HTMLElement) => void elements.set(identifier, created)}
                             xstyle={[styles.row, shown() === row().id && styles.shown]}
                         >
-                            <TreeItemIcon>
+                            <Show
+                                when={properties.toggle === "always"}
+                                fallback={
+                                    <TreeItemIcon>
+                                        <ChoiceIcon
+                                            choice={{ value: row().id, ...appearance(row()) }}
+                                        />
+                                    </TreeItemIcon>
+                                }
+                            >
+                                <TreeItemToggle />
                                 <ChoiceIcon choice={{ value: row().id, ...appearance(row()) }} />
-                            </TreeItemIcon>
+                            </Show>
                             <TreeItemTitle>{appearance(row()).title}</TreeItemTitle>
                             {/* New object inside, where the rows nest */}
-                            <Show when={nesting === "tree" ? type.creation() : undefined}>
+                            <Show when={nesting === "tree" ? properties.creation : undefined}>
                                 {(creation) => (
                                     <TreeItemActions>
                                         <ActionButton
@@ -348,7 +446,7 @@ export function PanelMenuTree(properties: {
                 value={shown()}
                 ref={(created: HTMLElement) => (element = created)}
                 xstyle={styles.tree}
-                onValueChange={(each) => navigation.open(type.page(rowOf(each)), "here")}
+                onValueChange={(each) => properties.onPick(rowOf(each))}
                 reference={(each) => {
                     const row = byId().get(each);
 
