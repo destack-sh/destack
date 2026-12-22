@@ -240,6 +240,8 @@ export const ChannelFrame = schema.discriminatedUnion("kind", [
         id: schema.number().int(),
         position: LogPosition,
         value: schema.unknown().exactOptional(),
+        /** Whether the value is whole, not a search's hits before every home answered. */
+        isComplete: schema.boolean(),
     }),
     schema.object({
         kind: schema.literal("answer"),
@@ -327,7 +329,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 10, oldest: 10 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 11, oldest: 11 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -1169,7 +1171,7 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Follow a send at the node, giving each value to its observers before its position. */
     #live<Value>(send: Send, parse: (value: unknown) => Value): Subscription<Value> {
-        // take each position the node sends with its changed value, the first making the query ready
+        // take each position the node sends with its changed value, a complete one making the query ready
         const closing = new AbortController();
         const first = Promise.withResolvers<void>();
         const subject = new QuerySubject<Value>();
@@ -1181,10 +1183,16 @@ export class ObjectChannel implements ObjectRemote {
                     "value" in advance
                         ? parse(advance.value)
                         : present(subject.latest, "the query's value").value;
-                subject.next({ value, position: advance.position, isComplete: true });
+                subject.next({
+                    value,
+                    position: advance.position,
+                    isComplete: advance.isComplete,
+                });
                 this.#positions.set(closing, advance.position);
                 this.#settle();
-                first.resolve();
+                if (advance.isComplete) {
+                    first.resolve();
+                }
             },
         });
 
@@ -1848,7 +1856,7 @@ export class ObjectChannel implements ObjectRemote {
         const { follows, positions } = served;
         const position = await replica.$database.log.position();
         ObjectChannel.#sent(positions, to, position);
-        channel.notify({ kind: "advance", to, id, position, ...predicted });
+        channel.notify({ kind: "advance", to, id, position, isComplete: true, ...predicted });
 
         // make each of the party's follows decide at the position, so the party sees it
         const beats = [...(follows.get(to) ?? [])];
@@ -1890,9 +1898,9 @@ export class ObjectChannel implements ObjectRemote {
             party.add(beat);
             let last: { readonly value: Value } | undefined;
             for await (const { value, position, isComplete } of Subscription.watch(live, signal)) {
-                // skip an incomplete value
+                // skip an incomplete value, but the hits of a search, which show as they arrive
                 const latest = positions.get(to);
-                if (!isComplete) {
+                if (!isComplete && frame.send.verb !== "hits") {
                     continue;
                 }
                 // decide again at the party's latest position when the read stands before it
@@ -1906,7 +1914,7 @@ export class ObjectChannel implements ObjectRemote {
                     last = { value };
                     ObjectChannel.#sent(positions, to, position);
                     if (changed === undefined) {
-                        channel.notify({ kind: "advance", to, id, position });
+                        channel.notify({ kind: "advance", to, id, position, isComplete });
                     } else {
                         await scope.span(
                             "destack.channel.value",
@@ -1918,6 +1926,7 @@ export class ObjectChannel implements ObjectRemote {
                                     id,
                                     position,
                                     value: changed,
+                                    isComplete,
                                 }),
                         );
                     }

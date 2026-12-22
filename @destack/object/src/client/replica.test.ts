@@ -1651,6 +1651,21 @@ test("search objects at their home that the device lacks", async () => {
         return hits.map((hit) => [hit.reference.type, hit.row["name"]]);
     };
     await expect.poll(found).toEqual([["notebook", "Travel"]]);
+
+    // expect no complete result before the home answers
+    const searched = device.client.$search("travel", { types: [notebook], limit: 5 });
+    const complete: number[] = [];
+    for await (const { value, isComplete } of Subscription.watch(
+        searched,
+        new AbortController().signal,
+    )) {
+        if (isComplete) {
+            complete.push(value.hits.length);
+            break;
+        }
+    }
+    await searched.close();
+    expect(complete).toEqual([1]);
 });
 
 test("follow a rollup as its related objects change", async () => {
