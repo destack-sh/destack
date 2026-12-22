@@ -259,9 +259,12 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 ? []
                 : await TestDistribution.#selectScenarios(project, scenarios, host);
             await TestDistribution.#phase("scenarios", async () => {
-                for (const each of restored) {
-                    await Driver.image(each, TestWorld);
+                // build the root base scenario first, then build derived scenarios concurrently
+                const [first, ...rest] = restored;
+                if (first !== undefined) {
+                    await Driver.image(first, TestWorld);
                 }
+                await Promise.all(rest.map((each) => Driver.image(each, TestWorld)));
             });
 
             return async () => {
