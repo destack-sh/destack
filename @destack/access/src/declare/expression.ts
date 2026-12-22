@@ -128,6 +128,30 @@ export function throughRelations(expressions: Iterable<AccessExpression>): Set<s
     return relations;
 }
 
+/** List the references an expression decides by, such as a request's object by its granters. */
+export function referencesOf(expression: AccessExpression): string[] {
+    switch (expression.kind) {
+        case "granters":
+        case "readers":
+            return [expression.reference];
+        case "union":
+        case "intersection":
+            return expression.expressions.flatMap((each) => referencesOf(each));
+        case "exclusion":
+            return [expression.include, expression.exclude].flatMap((each) => referencesOf(each));
+        case "contained":
+        case "context":
+        case "none":
+        case "permission":
+        case "relation":
+        case "resource":
+        case "self":
+        case "subjectSet":
+        case "through":
+            return [];
+    }
+}
+
 /** Follow an object relation once or through its ancestor closure. */
 export function through(
     relationName: string,
