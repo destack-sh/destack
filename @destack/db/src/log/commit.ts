@@ -218,8 +218,16 @@ export class ReadSet {
 export class ChangeSet {
     /** The written rows, by table and key name. */
     readonly #rows = new Map<string, RowChange>();
+    /** The written rows grouped by table SQL name, for O(table) overlay and change reads. */
+    readonly #byTable = new Map<string, Map<string, RowChange>>();
     /** The writes so far, by table SQL name. */
     readonly #writes = new Map<string, number>();
+    /** The append-only undo log supporting O(1) savepoint marks and O(k) rollbacks. */
+    readonly #undo: {
+        readonly key: string;
+        readonly sqlName: string;
+        readonly previous: RowChange | undefined;
+    }[] = [];
     /** The rows whose images differ, kept until the next write. */
     #changes: readonly RowChange[] | undefined;
 
@@ -237,8 +245,20 @@ export class ChangeSet {
 
         // record the row's first image before and its latest after, counting the write
         const first = this.#rows.get(name);
-        this.#rows.set(name, { table, before: first === undefined ? before : first.before, after });
+        const entry: RowChange = {
+            table,
+            before: first === undefined ? before : first.before,
+            after,
+        };
+        this.#rows.set(name, entry);
         const sqlName = table[TABLE].sqlName;
+        let group = this.#byTable.get(sqlName);
+        if (group === undefined) {
+            group = new Map();
+            this.#byTable.set(sqlName, group);
+        }
+        group.set(name, entry);
+        this.#undo.push({ key: name, sqlName, previous: first });
         this.#writes.set(sqlName, (this.#writes.get(sqlName) ?? 0) + 1);
         this.#changes = undefined;
     }
@@ -268,20 +288,17 @@ export class ChangeSet {
     overlay(): Overlay {
         return {
             rows: async (table) => {
-                // skip scanning when this transaction has not written the table
-                const name = table[TABLE].sqlName;
+                // skip scanning when this transaction has no buffered rows for the table
+                const group = this.#byTable.get(table[TABLE].sqlName);
                 const keyed = new Map<string, Row | null>();
-                if ((this.#writes.get(name) ?? 0) === 0) {
+                if (group === undefined || group.size === 0) {
                     return keyed;
                 }
 
                 // index the table's latest images by their existing key name
-                for (const [key, change] of this.#rows) {
-                    if (change.table[TABLE].sqlName === name) {
-                        const after =
-                            change.after === null ? null : table[TABLE].image(change.after);
-                        keyed.set(key, after);
-                    }
+                for (const [key, change] of group) {
+                    const after = change.after === null ? null : table[TABLE].image(change.after);
+                    keyed.set(key, after);
                 }
 
                 return keyed;
@@ -292,21 +309,76 @@ export class ChangeSet {
 
     /** List a table's changed rows as images, before the set's first write and after its last. */
     #changed(table: Table): RowChange[] {
-        // skip scanning when this transaction has not written the table
-        const name = table[TABLE].sqlName;
-        if ((this.#writes.get(name) ?? 0) === 0) {
+        // skip scanning when this transaction has no buffered rows for the table
+        const group = this.#byTable.get(table[TABLE].sqlName);
+        if (group === undefined || group.size === 0) {
             return [];
         }
 
         // take the table's rows that differ from their first image, each image as the table reads it
         const image = (row: Row | null) => (row === null ? null : table[TABLE].image(row));
 
-        return [...this.#rows.values()]
-            .filter((change) => change.table[TABLE].sqlName === name && isChanged(change))
+        return [...group.values()]
+            .filter(isChanged)
             .map((change) => ({ table, before: image(change.before), after: image(change.after) }));
     }
 
-    /** Copy the set as it stands, to restore after a failed step. */
+    /** Mark the current write position in O(1) for a later rollback or diff. */
+    mark(): number {
+        return this.#undo.length;
+    }
+
+    /** Roll back every write recorded since an earlier mark in O(k) time. */
+    rollback(mark: number): void {
+        // leave an unchanged set as it is
+        if (this.#undo.length <= mark) {
+            return;
+        }
+
+        // undo each write in reverse order
+        while (this.#undo.length > mark) {
+            const entry = this.#undo.pop();
+            if (entry === undefined) {
+                break;
+            }
+            const group = this.#byTable.get(entry.sqlName);
+            if (entry.previous === undefined) {
+                this.#rows.delete(entry.key);
+                group?.delete(entry.key);
+            } else {
+                this.#rows.set(entry.key, entry.previous);
+                group?.set(entry.key, entry.previous);
+            }
+        }
+        this.#changes = undefined;
+    }
+
+    /** List the rows written since an earlier mark that differ from their first image. */
+    sinceMark(mark: number): RowChange[] {
+        // collect each key written since the mark, then return them in row-set order
+        const touched = new Set<string>();
+        for (let index = mark; index < this.#undo.length; index += 1) {
+            const entry = this.#undo[index];
+            if (entry !== undefined) {
+                touched.add(entry.key);
+            }
+        }
+        if (touched.size === 0) {
+            return [];
+        }
+
+        // walk the row set to preserve insertion order for touched keys
+        const changed: RowChange[] = [];
+        for (const [key, change] of this.#rows) {
+            if (touched.has(key) && isChanged(change)) {
+                changed.push(change);
+            }
+        }
+
+        return changed;
+    }
+
+    /** Copy the set as it stands, to inspect an earlier snapshot. */
     copy(): ChangeSet {
         const copied = new ChangeSet();
         for (const [name, change] of this.#rows) {
@@ -314,23 +386,6 @@ export class ChangeSet {
         }
 
         return copied;
-    }
-
-    /** List the rows written since an earlier copy that differ from their first image. */
-    since(copied: ChangeSet): RowChange[] {
-        return [...this.#rows]
-            .filter(([name, change]) => copied.#rows.get(name) !== change)
-            .map(([, change]) => change)
-            .filter(isChanged);
-    }
-
-    /** Put back the rows of an earlier copy, dropping every write since. */
-    restore(copied: ChangeSet): void {
-        this.#rows.clear();
-        for (const [name, change] of copied.#rows) {
-            this.#rows.set(name, change);
-        }
-        this.#changes = undefined;
     }
 
     /** Read the set's row change for a key, absent if unwritten. */
@@ -346,10 +401,10 @@ export class ChangeSet {
     /** Read the set's rows of a table by key name: each latest image, null once removed. */
     writtenRows(table: Table): Map<string, Row | null> {
         // take the latest image of each row of the table
-        const name = table[TABLE].sqlName;
+        const group = this.#byTable.get(table[TABLE].sqlName);
         const rows = new Map<string, Row | null>();
-        for (const [key, change] of this.#rows) {
-            if (change.table[TABLE].sqlName === name) {
+        if (group !== undefined) {
+            for (const [key, change] of group) {
                 rows.set(key, change.after);
             }
         }
@@ -1197,12 +1252,12 @@ export class Transaction {
     async rehearse<Value>(
         run: () => Promise<Value>,
     ): Promise<{ readonly value: Value; readonly changes: readonly RowChange[] }> {
-        const marked = this.changes.copy();
+        const mark = this.changes.mark();
         const restore = this.#mark();
         try {
             const value = await run();
 
-            return { value, changes: this.changes.since(marked) };
+            return { value, changes: this.changes.sinceMark(mark) };
         } finally {
             restore();
         }
@@ -1210,14 +1265,14 @@ export class Transaction {
 
     /** Mark the writes and records so far, answering how to drop every one made since. */
     #mark(): () => void {
-        // note the changes, records and batched items so far
-        const changes = this.changes.copy();
+        // note the write position, records and batched items so far
+        const mark = this.changes.mark();
         const records = this.#records.length;
         const batched = this.#batched.length;
 
         // drop every one made since
         return () => {
-            this.changes.restore(changes);
+            this.changes.rollback(mark);
             this.#records.splice(records);
             this.#batched.splice(batched);
         };
