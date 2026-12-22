@@ -123,6 +123,10 @@ export class BrowserScreen {
     readonly #telemetry: TelemetryScope;
     /** Cached titles of child frames by frame, avoiding repeat element handle lookups. */
     readonly #frameTitles = new WeakMap<Frame, string>();
+    /** Child frames that have already exposed their screen, avoiding repeat readiness polls. */
+    readonly #readyFrames = new WeakSet<Frame>();
+    /** Frames whose font faces have already been verified error-free. */
+    readonly #fontsChecked = new WeakSet<Frame>();
 
     /** Create the screen of a loaded page, its pointer and the errors it collects. */
     constructor(
@@ -383,9 +387,9 @@ export class BrowserScreen {
             const markup = schema.string();
             const parts = [markup.parse(await this.call("screen", "observe", observation))];
             for (const frame of this.#framed()) {
-                const title = await (await frame.frameElement()).getAttribute("title");
+                const title = await this.#frameTitle(frame);
                 const framed = await this.#call(frame, "screen", "observe", [observation]);
-                parts.push(`<!-- frame '${title ?? ""}' -->`, markup.parse(framed));
+                parts.push(`<!-- frame '${title}' -->`, markup.parse(framed));
             }
 
             return parts.join("\n");
@@ -431,7 +435,10 @@ export class BrowserScreen {
                         "destack.test.screen.settle",
                         { "destack.test.frame": title },
                         async () => {
-                            await this.#untilError(BrowserScreen.ready(frame));
+                            if (!this.#readyFrames.has(frame)) {
+                                await this.#untilError(BrowserScreen.ready(frame));
+                                this.#readyFrames.add(frame);
+                            }
                             await this.#call(frame, "screen", "settle", []);
                         },
                     );
@@ -444,24 +451,33 @@ export class BrowserScreen {
             );
         }
 
-        // read every frame's font faces once loaded, and record them on the span
-        await span("destack.test.screen.fonts", {}, async (fonts) => {
-            // read the faces of the page and its framed pages
-            const frames = [this.page.mainFrame(), ...framed];
-            const faces = (
-                await Promise.all(frames.map((frame) => BrowserScreen.#faces(frame)))
-            ).flat();
-            fonts.setAttribute(
-                "destack.test.fonts",
-                faces.map((face) => `${face.family} ${face.weight} ${face.style} ${face.status}`),
-            );
+        // read each newly settled frame's font faces once loaded, and record them on the span
+        const unchecked = [this.page.mainFrame(), ...framed].filter(
+            (frame) => !this.#fontsChecked.has(frame),
+        );
+        if (unchecked.length > 0) {
+            await span("destack.test.screen.fonts", {}, async (fonts) => {
+                // read the faces of each unchecked frame
+                const faces = (
+                    await Promise.all(unchecked.map((frame) => BrowserScreen.#faces(frame)))
+                ).flat();
+                fonts.setAttribute(
+                    "destack.test.fonts",
+                    faces.map(
+                        (face) => `${face.family} ${face.weight} ${face.style} ${face.status}`,
+                    ),
+                );
 
-            // refuse a face that did not load
-            const failed = faces.find((face) => face.status === "error");
-            if (failed !== undefined) {
-                throw new TypeError(`font '${failed.family}' is invalid: not loaded`);
-            }
-        });
+                // refuse a face that did not load
+                const failed = faces.find((face) => face.status === "error");
+                if (failed !== undefined) {
+                    throw new TypeError(`font '${failed.family}' is invalid: not loaded`);
+                }
+                for (const frame of unchecked) {
+                    this.#fontsChecked.add(frame);
+                }
+            });
+        }
 
         // finish finite animations immediately on paused time, else wait for them to end
         await span("destack.test.screen.animations", {}, async () => {
@@ -725,7 +741,10 @@ export class BrowserScreen {
                 `${JSON.stringify(framed)} is invalid: the frame does not show a page`,
             );
         }
-        await BrowserScreen.ready(entered);
+        if (!this.#readyFrames.has(entered)) {
+            await BrowserScreen.ready(entered);
+            this.#readyFrames.add(entered);
+        }
 
         return await this.#enter(below(locator, framed), entered, { x: box.x, y: box.y });
     }
