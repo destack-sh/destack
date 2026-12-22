@@ -71,9 +71,12 @@ const REGIONS = ["start", "end"] as const satisfies readonly PanelRegion[];
 
 /** The styles of a frame's parts. */
 const styles = style.create({
-    // start the header's row past the shell's controls over it
-    inset: (inset: string) => ({
+    // keep the header's row clear of the shell's controls over its start and end
+    start: (inset: string) => ({
         paddingInlineStart: `calc(${inset} + ${space[2]})`,
+    }),
+    end: (inset: string) => ({
+        paddingInlineEnd: inset,
     }),
     // fill the shell's region it mounts in, else its own frame's viewport
     fill: {
@@ -233,7 +236,11 @@ export function FrameHeader(properties: HeaderElementProperties): JSX.Element {
     return (
         <Header
             {...omit(properties, "children", "xstyle")}
-            xstyle={[inset() > 0 && styles.inset(`${inset()}px`), properties.xstyle]}
+            xstyle={[
+                inset().start > 0 && styles.start(`${inset().start}px`),
+                inset().end > 0 && styles.end(`${inset().end}px`),
+                properties.xstyle,
+            ]}
         >
             <Show when={isToggled}>
                 <FrameToggle />
