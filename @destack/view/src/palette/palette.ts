@@ -196,6 +196,15 @@ export class Palette {
         };
     }
 
+    /** Address the palette view of a space's Home, over no location. */
+    static view(space: SpaceAddress): Address {
+        return ViewAddress.of({
+            space,
+            installation: HOME_INSTALLATION,
+            path: `/${PALETTE_VIEW}`,
+        });
+    }
+
     /** Address the palette view of a space's Home over a location, at the open palette's action. */
     address(space: SpaceAddress, location: string): Address {
         // ask for the location, and the action where the palette opened at one

@@ -202,6 +202,23 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
     );
 }
 
+/** Fetch the head and code of the page's own views before an element opens them. */
+export function useFramePreload(): (address: Address, signal: AbortSignal) => Promise<void> {
+    // read what the page opens its views with
+    const mount = useMount();
+    const frames = useFrames();
+    const { network } = useEnvironment();
+
+    return async (address, signal) => {
+        // find how the page shows the view, and link the code of a mounted one
+        const shown = await show(mount(), frames(), address, undefined, "address", network, signal);
+        if (shown.kind === "mount") {
+            appendHeadLinks("stylesheet", shown.head.stylesheets, signal);
+            appendHeadLinks("modulepreload", [shown.head.script, ...shown.head.preloads], signal);
+        }
+    };
+}
+
 /** Open an element's view at each revision and trust. */
 function useView(
     properties: FrameElementProperties,
@@ -385,14 +402,16 @@ async function show(
         return { kind: "mount", location: at, session: embedded.session, head: embedded.head };
     }
 
-    // deduplicate concurrent or repeated token exchanges per URL and revision
-    const key = `${at}\0${installation?.revision ?? ""}`;
-
-    return await frames.mount(
+    // deduplicate concurrent or repeated token exchanges per path and revision, at any query
+    const { pathname } = new URL(at);
+    const key = `${new URL(pathname, origin).href}\0${installation?.revision ?? ""}`;
+    const shown = await frames.mount(
         key,
         () => exchangeMount(mount, at, context.build, network, signal),
         reason === "retry",
     );
+
+    return { ...shown, location: at };
 }
 
 /** Exchange the page's session for a sibling app's mount head in one round-trip when supported. */
