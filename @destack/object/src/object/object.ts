@@ -4201,14 +4201,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         | { readonly kind: "mutation"; readonly mutation: Mutation; readonly writerId?: string } {
         // find the method, refusing one the type does not declare or keeps from clients
         const declared = this.methods[name];
-        const procedures: ObjectType["procedures"] = this.procedures;
-        const procedure = procedures[name]?.["~orpc"];
-        if (declared === undefined || !Method.isRouted(declared) || procedure === undefined) {
+        if (declared === undefined || !Method.isRouted(declared)) {
             throw ObjectError.of(
                 "METHOD_INVALID",
                 `method '${name}' is invalid: unknown to '${this.name}'`,
             );
         }
+        const inputSchema = this.procedure(name).input;
 
         // set the scope and a durable change's request, an ephemeral one naming its writer instead
         const isReplayed = declared.mutates && this.storage !== "ephemeral";
@@ -4217,7 +4216,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ...(isReplayed ? { [REQUEST_FIELD]: RequestId.create(environment) } : {}),
             ...input,
         };
-        const validated = present(procedure.inputSchema, `the input of ${name}`).safeParse(scoped);
+        const validated = inputSchema.safeParse(scoped);
         if (!validated.success) {
             throw refuseInput(scoped, validated.error.issues);
         }
