@@ -698,7 +698,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         take(event.dataTransfer);
     };
 
-    // tell a press below a last block no caret fits after, such as a table
+    // tell a press below a last block that is no line of text, such as a table or code
     const isBelowLast = (content: Element, y: number): boolean => {
         const last = [...content.querySelectorAll("[data-line]")].at(-1);
         const root = editor.state.current().findLast(({ depth }) => depth === 0);
@@ -707,7 +707,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             properties.readonly !== true &&
             last !== undefined &&
             root !== undefined &&
-            editor.state.contentOf(root) === "none" &&
+            editor.state.contentOf(root) !== "text" &&
             y > last.getBoundingClientRect().bottom
         );
     };
