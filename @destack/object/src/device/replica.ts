@@ -261,6 +261,8 @@ export class DeviceReplica<
     readonly #pool: ObjectTypePool;
     /** Stop failing the open queries on the store's refusals and the connection's lasting ones. */
     readonly #stopListening: () => void;
+    /** The writes of the verified caller as the remote comes online, which closing awaits. */
+    #callerWrite: Promise<void> = Promise.resolve();
     /** The environment the client runs in: its clock, network and randomness. */
     readonly $environment: Environment;
     /** Aborts outcome waits, lookups and watches on close. */
@@ -353,7 +355,8 @@ export class DeviceReplica<
         // write the verified caller again whenever the remote comes online
         const stopCallerWrites = this.#remote.connection.listen((state) => {
             if (state.status === "online") {
-                this.#writeCaller().catch((error: unknown) => {
+                const written = this.#callerWrite.then(() => this.#writeCaller());
+                this.#callerWrite = written.catch((error: unknown) => {
                     // skip the connection's refusal
                     const isRefusal = ObjectConnectionState.isRefusal(
                         this.#remote.connection.value,
@@ -1460,6 +1463,7 @@ export class DeviceReplica<
             ...(this.#base === undefined ? [this.#outbox.close(), this.#connections.close()] : []),
             ...[...this.#subscriptions].map((subscribed) => subscribed.done),
             ...this.#unfollows,
+            this.#callerWrite,
         ]);
 
         // close the sync once the outbox and connections stopped changing it
