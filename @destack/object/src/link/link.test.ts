@@ -233,7 +233,7 @@ test("offer link actions", () => {
         .map((action) => [action.name, action.title]);
 
     expect(offered).toEqual([
-        ["task.link.create", t.context("action")`Link`],
+        ["task.link.create", t.context("action")`Add link`],
         ["task.link.unlink", t.context("action")`Remove link`],
     ]);
 });

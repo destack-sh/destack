@@ -920,6 +920,12 @@
             "locations": ["src/branch/object.ts"],
             "translation": ".input {$count :number} .match $count one {{modification de branche}} * {{modifications de branche}}"
         },
+        "2kizmqj2xh5ys": {
+            "source": "Add link",
+            "context": "action",
+            "locations": ["src/link/link.ts"],
+            "translation": "Ajouter un lien"
+        },
         "2kmmoialgwejb": {
             "source": "Finalize",
             "context": "action",
@@ -1226,12 +1232,6 @@
             "context": "action",
             "locations": ["src/access/relationship.ts"],
             "translation": "Ne plus partager"
-        },
-        "38u0l58mhsshd": {
-            "source": "Link",
-            "context": "action",
-            "locations": ["src/link/link.ts"],
-            "translation": "Lier"
         },
         "38zv04xhzzb0g": {
             "source": "Communication",

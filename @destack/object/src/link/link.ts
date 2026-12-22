@@ -66,7 +66,7 @@ export const link = defineObject(
         create: method.create({
             filled: ["kind"],
             onConflict: { key: "once" },
-            title: t.context("action")`Link`,
+            title: t.context("action")`Add link`,
         }),
         unlink: method.delete({
             key: ["parent", "kind", "target"],
