@@ -157,6 +157,10 @@ const styles = style.create({
     bare: {
         marginInline: space[1],
     },
+    // add space between the buttons and the first tab
+    bareCard: {
+        marginInlineStart: { default: 0, ":not(:first-child)": space[3] },
+    },
     // narrow with the room, down to the tabs' least widths
     narrow: {
         flexShrink: 1,
@@ -226,6 +230,10 @@ const styles = style.create({
         minWidth: 0,
         paddingInlineEnd: 0,
         overflow: "hidden",
+    },
+    // make the end padding equal to the start padding
+    cutCard: {
+        paddingInlineEnd: `calc(${space[4]} - ${space[2]})`,
     },
     title: {
         minWidth: 0,
@@ -511,6 +519,19 @@ const overlays = style.create({
                 [style.when.ancestor(":hover", itemMarker)]: "auto",
             },
         },
+    },
+    // inset the close button from the end of the tab
+    closeCard: {
+        insetInlineEnd: space[2],
+    },
+    // always show the close button of the selected tab
+    closeSelected: {
+        opacity: 1,
+        pointerEvents: "auto",
+    },
+    // add padding for the close button
+    wordsCard: {
+        paddingInlineEnd: `calc(${size[1]} + ${space[2]})`,
     },
     // leave the button room of its own on a touch screen
     words: {
@@ -819,7 +840,9 @@ export const TabsList = defineComponent({
                     omit(properties, "variant", "sizing", "children"),
                     () => [
                         styles.list,
-                        isBare() ? styles.bare : groundOf(variant()),
+                        isBare()
+                            ? [styles.bare, variant() === "card" && styles.bareCard]
+                            : groundOf(variant()),
                         lists[strip.properties.orientation],
                         isWhole && styles.whole,
                         sizing() !== "fit" && styles.narrow,
@@ -977,6 +1000,10 @@ export function TabsClose(
             styles.close,
             styles.iconClose,
             OVERLAID.has(variant()) && overlays.close,
+            variant() === "card" && [
+                overlays.closeCard,
+                strip.value() === item.value && overlays.closeSelected,
+            ],
         ],
         {
             type: "button" as const,
@@ -1064,7 +1091,7 @@ export const TabsTrigger = defineComponent({
                         words[variant()],
                         item?.isClosable() === true &&
                             (OVERLAID.has(variant())
-                                ? [variant() !== "card" && overlays.words, overlays.fade]
+                                ? variant() !== "card" && [overlays.words, overlays.fade]
                                 : styles.beside),
                         item === null &&
                             isCut() &&
@@ -1076,6 +1103,10 @@ export const TabsTrigger = defineComponent({
                             (strip.properties.orientation === "vertical" || sizing() === "fixed"
                                 ? [styles.cut, styles.icon]
                                 : styles.cut),
+                        variant() === "card" && [
+                            isCut() && styles.cutCard,
+                            item?.isClosable() === true && overlays.wordsCard,
+                        ],
                         variant() === "subtle" && styles.middle,
                         isSelected() && [
                             item === null && styles.selected,
