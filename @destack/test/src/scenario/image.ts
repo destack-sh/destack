@@ -201,9 +201,14 @@ async function openCacheEntry(
         testHost().crypto,
     );
 
-    // place the package's entries in the person's cache, apart per checkout
-    const { files, crypto } = testHost();
-    const images = join(await files.cacheDirectory(), CACHE);
+    // place the package's entries in the shared cache, apart per checkout
+    const { files, crypto, process } = testHost();
+    const named = process.variables["DESTACK_CACHE_DIRECTORY"];
+    if (named === "") {
+        throw new TypeError("DESTACK_CACHE_DIRECTORY is invalid: empty");
+    }
+    const images =
+        named === undefined ? join(await files.cacheDirectory(), CACHE) : join(named, "images");
     const checkout = join(images, (await Digest.json(root, crypto)).slice(0, CHECKOUT_DIGITS));
     await files.mkdir(checkout, { recursive: true });
     await files.writeTextFile(join(checkout, ROOT_FILE), root);
