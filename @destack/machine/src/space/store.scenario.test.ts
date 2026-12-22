@@ -1,6 +1,6 @@
 import type { Package } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
-import { EVERY_SCOPE, Shape, PackageMount, SpaceMount } from "@destack/object";
+import { EVERY_SCOPE, Shape, PackageMount, SpaceMount, TITLE_LINE } from "@destack/object";
 import {
     principal,
     AccessContext,
@@ -566,12 +566,12 @@ test("project mentions across computers", async () => {
                     row.scope === spaceId &&
                     row.name === "mention",
             )
-            .map((row) => [row.body, row.title, row.summary]);
+            .map((row) => [TITLE_LINE.plain(row.body), TITLE_LINE.plain(row.title), row.summary]);
     await home.waitUntil(notifications, async () => (await read()).length === 1);
     expect(await read()).toEqual([
         [
             "@owner@example.test a question for you",
-            "stranger@example.test mentioned you in Remark on Launch",
+            "stranger@example.test mentioned you in Launch",
             "1 mention",
         ],
     ]);
@@ -590,8 +590,8 @@ test("project mentions across computers", async () => {
         home.device.environment,
     );
     const listed = await inbox.notice.findMany({ scope: world.owner.home });
-    expect(listed.map((row) => row.title).toSorted()).toEqual([
-        "stranger@example.test mentioned you in Remark on Launch",
+    expect(listed.map((row) => TITLE_LINE.plain(row.title)).toSorted()).toEqual([
+        "stranger@example.test mentioned you in Launch",
         "stranger@example.test shared Launch with you",
     ]);
 });
