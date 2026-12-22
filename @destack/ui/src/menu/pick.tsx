@@ -1,6 +1,9 @@
 import { argument, type Shortcut, t } from "@destack/locale";
 import { Choice } from "@destack/object";
 import { canonicalize, type JsonValue, present } from "@destack/schema";
+import * as style from "@destack/style";
+import { ObjectReference } from "@destack/sync";
+import { color, space } from "@destack/theme/tokens.stylex";
 import {
     createContext,
     createMemo,
@@ -32,6 +35,16 @@ import {
     MenuShortcut,
     useMenu,
 } from "./menu.tsx";
+
+/** The styles of a menu's choices. */
+const styles = style.create({
+    // describe a choice at its end, quietly
+    description: {
+        marginInlineStart: "auto",
+        paddingInlineStart: space[4],
+        color: color.mutedForeground,
+    },
+});
 
 /** Create a choice from a menu's search text. */
 const MenuChoiceCreateContext = createContext<
@@ -122,12 +135,19 @@ function MenuChoiceLabel(properties: {
     /** The choice. */
     readonly choice: Choice;
 }): JSX.Element {
+    const isObject = () => ObjectReference.safeParse(properties.choice.value).success;
+
     return (
         <>
             <MenuMedia>
                 <ChoiceIcon choice={properties.choice} />
             </MenuMedia>
             {properties.choice.title}
+
+            {/* What a found object says of itself, a choice of a field saying it elsewhere */}
+            <Show when={isObject() ? properties.choice.description : undefined}>
+                {(description) => <span {...style.attrs(styles.description)}>{description()}</span>}
+            </Show>
         </>
     );
 }

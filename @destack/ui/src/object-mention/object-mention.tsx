@@ -1,8 +1,7 @@
-import { argument, t } from "@destack/locale";
-import { principal, Role } from "@destack/access";
+import { t } from "@destack/locale";
+import { principal } from "@destack/access";
 import { Search } from "@destack/db";
-import { Choice, type ObjectType, relationship } from "@destack/object";
-import { JsonValue, present } from "@destack/schema";
+import { Choice, type ObjectType } from "@destack/object";
 import { Mention } from "@destack/object/markdown";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import {
@@ -19,11 +18,8 @@ import {
     usePrincipals,
     useSubjects,
     useSearch,
-    useClient,
-    useQuery,
 } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
-import { useToast } from "../toast/index.ts";
 import {
     TextEditorMenu,
     TextEditorMenuItem,
@@ -125,42 +121,11 @@ function ObjectMentionChoices(properties: {
         return subject.relation !== undefined || readerKeys().has(ObjectReference.key(subject));
     };
 
-    // offer to share
+    // offer to share it with who cannot see it
     const actions = useActions();
-    const toaster = useToast();
-    const client = useClient({ relationship });
-    const isSharer = useQuery(() =>
-        client.relationship.check({
-            object: properties.object.reference(properties.scope, properties.id),
-            permission: present(
-                properties.object.policy.definition.grantedBy,
-                `the sharing permission of ${properties.object.name}`,
-            ),
-        }),
-    );
     const offer = (choice: Choice) => {
-        // name the person without access
-        const subject = Subject.parse(choice.value);
-        const title = locale().render(t.context("title")`${argument("name")} cannot see this`, {
-            name: choice.title,
-        });
-
-        // grant the viewer role on the object
         const object = properties.object.reference(properties.scope, properties.id);
-        const role = Role.VIEWER;
-        const share = () =>
-            actions.start(
-                relationship.action("create"),
-                null,
-                JsonValue.object({ object, role, subject }),
-            );
-        const isShared = properties.object.roles !== undefined && isSharer();
-        toaster.info(
-            title,
-            isShared
-                ? { action: { label: locale().render(t.context("action")`Share`), onClick: share } }
-                : {},
-        );
+        actions.offerShare(object, Subject.parse(choice.value), choice.title).catch(reportError);
     };
 
     // match principals of one type by title

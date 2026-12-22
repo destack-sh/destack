@@ -1,6 +1,8 @@
 import { t } from "@destack/locale";
 import type { JsonValue } from "@destack/schema";
-import { For, type JSX, useLocale } from "@destack/view";
+import * as style from "@destack/style";
+import { color } from "@destack/theme/tokens.stylex";
+import { For, type JSX, Show, useLocale } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import {
     Combobox,
@@ -10,8 +12,18 @@ import {
     ComboboxTrigger,
     ComboboxItem,
 } from "../combobox/index.ts";
+import { ListBoxItemDescription } from "../list-box/index.ts";
 import { keyOf } from "./input.tsx";
 import type { ValueInputProperties } from "./value-field.tsx";
+
+/** The styles of the choices found. */
+const styles = style.create({
+    // describe a choice at its end, quietly
+    description: {
+        marginInlineStart: "auto",
+        color: color.mutedForeground,
+    },
+});
 
 /** Render the input of a person or an object, found by typing. */
 export function FoundInput(properties: ValueInputProperties): JSX.Element {
@@ -49,6 +61,13 @@ export function FoundInput(properties: ValueInputProperties): JSX.Element {
                         <ComboboxItem value={keyOf(choice.value)} textValue={choice.title}>
                             <ChoiceIcon choice={choice} />
                             {choice.title}
+                            <Show when={choice.description}>
+                                {(description) => (
+                                    <ListBoxItemDescription xstyle={styles.description}>
+                                        {description()}
+                                    </ListBoxItemDescription>
+                                )}
+                            </Show>
                         </ComboboxItem>
                     )}
                 </For>

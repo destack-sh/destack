@@ -1,6 +1,8 @@
 import { Icon } from "@destack/ui/icon";
 import type { IconName } from "@destack/icon";
+import { Role } from "@destack/access";
 import { t } from "@destack/locale";
+import { JsonValue } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import {
@@ -57,7 +59,7 @@ import {
     type RenderProperties,
     defineComponent,
 } from "@destack/view/declare";
-import { field } from "@destack/object";
+import { field, relationship } from "@destack/object";
 import { surface } from "@destack/theme/surface";
 
 /** The corners and edges a toaster stacks its toasts at. */
@@ -493,6 +495,15 @@ export const Toaster = defineComponent({
                         : locale().render(result.description, result.arguments);
                 const title = locale().render(result.message("failure"));
                 show({ id: result.key, type: "error", title, description, button: null });
+            }
+            // offer to share an object with a principal named on it who cannot see it
+            else if (result.kind === "unshared") {
+                const { object, subject, isSharer } = result;
+                const label = locale().render(t.context("action")`Share`);
+                const given = JsonValue.object({ object, subject, role: Role.VIEWER });
+                const onClick = () => actions.start(relationship.action("create"), null, given);
+                const title = locale().render(result.message("success"));
+                manager.info(title, isSharer ? { action: { label, onClick } } : {});
             }
             // enter the object the person's own creation made
             else if (result.next !== null && navigation !== null) {
