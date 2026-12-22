@@ -93,7 +93,7 @@ export function useAction<Inputs extends ActionInputs>(
     });
 
     // follow the input's values, and list its choices where it has a list
-    const followed = createMemo(() => {
+    const followed = () => {
         // follow none without an input
         const own = place();
         const asked = input();
@@ -101,7 +101,7 @@ export function useAction<Inputs extends ActionInputs>(
         return own === undefined || asked === undefined || own.isFollowed === false
             ? undefined
             : { ...own, input: asked };
-    });
+    };
 
     // list the choices the place's text finds
     const choices = createMemo(
