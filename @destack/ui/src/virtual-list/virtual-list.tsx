@@ -304,13 +304,15 @@ function VirtualItemView<Item>(properties: {
         <Show when={item()} keyed>
             {(shown) => {
                 // measure the item's element once it is in the document
-                let element: HTMLDivElement | undefined;
-                properties.virtualizer.measure(() => element);
+                const [element, setElement] = createSignal<HTMLDivElement | undefined>(undefined, {
+                    ownedWrite: true,
+                });
+                properties.virtualizer.measure(element);
 
                 return (
                     <div
                         data-slot="virtual-item"
-                        ref={(mounted) => (element = mounted)}
+                        ref={(mounted) => void setElement(mounted)}
                         {...properties.itemProperties?.(shown, index())}
                         {...properties.virtualizer.itemAttributes(properties.virtual())}
                         {...style.attrs(

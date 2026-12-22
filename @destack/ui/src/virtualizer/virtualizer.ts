@@ -1,4 +1,4 @@
-import { nth, present } from "@destack/schema";
+import { nth } from "@destack/schema";
 import * as virtual from "@tanstack/virtual-core";
 import {
     type Accessor,
@@ -6,7 +6,6 @@ import {
     createMemo,
     createSignal,
     onCleanup,
-    onSettled,
     untrack,
 } from "@destack/view";
 import type { Direction } from "@destack/locale";
@@ -320,11 +319,15 @@ export class Virtualizer {
         return { "data-index": item.index };
     }
 
-    /** Measure a rendered item's element once it is in the document, and stop as it unmounts. */
+    /** Measure an item's element whenever it mounts, and stop as it unmounts. */
     measure(element: Accessor<Element | undefined>): void {
-        onSettled(() => {
+        createEffect(element, (mounted) => {
+            // wait for an item that renders later, such as one whose content loads
+            if (mounted === undefined) {
+                return undefined;
+            }
+
             // measure the element in place, which has its index in `data-index`
-            const mounted = present(element(), "the virtual item's element");
             this.#core.measureElement(mounted);
 
             // stop measuring it once the flush that unmounts it takes it out of the document

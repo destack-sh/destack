@@ -253,12 +253,17 @@ function VirtualRows(properties: { readonly lines: readonly Line[] }): JSX.Eleme
             <For each={virtualizer.items()} keyed={(item) => item.key}>
                 {(item) => {
                     // measure the line's element once it is in the document
-                    let element: HTMLDivElement | undefined;
-                    virtualizer.measure(() => element);
+                    const [element, setElement] = createSignal<HTMLDivElement | undefined>(
+                        undefined,
+                        {
+                            ownedWrite: true,
+                        },
+                    );
+                    virtualizer.measure(element);
 
                     return (
                         <div
-                            ref={(mounted) => (element = mounted)}
+                            ref={(mounted) => void setElement(mounted)}
                             {...virtualizer.itemAttributes(item())}
                             {...style.attrs(styles.virtualRow(`${String(item().start)}px`))}
                         >
