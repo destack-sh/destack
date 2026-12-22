@@ -343,6 +343,7 @@ test("list a bar's main properties, then archive and delete", () => {
             shortcut: null,
             isDestructive: false,
             isRemoval: action.isRemoval,
+            origin: { kind: "engine" },
             state:
                 picked === undefined
                     ? { kind: "run" }

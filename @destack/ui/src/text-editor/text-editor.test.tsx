@@ -258,7 +258,7 @@ test("open the block menu from the grip", async () => {
     // expect the line selected as a block, and the block actions listed
     expect({ selected: line.closest("[data-selected]") !== null, items }).toEqual({
         selected: true,
-        items: ["Turn into", "Text color", "Background", "Move", "Duplicate", "Delete"],
+        items: ["Turn into", "Text color", "Background", "Duplicate", "Move", "Delete"],
     });
 });
 
