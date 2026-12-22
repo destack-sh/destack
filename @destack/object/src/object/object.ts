@@ -3149,6 +3149,24 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
     }
 
+    /** Find the method an action runs on an object: its call's, else the one it has the name of. */
+    methodOf(this: ObjectType, { name, call, target }: Action): Method | undefined {
+        // read the method of a call on the type's objects
+        if (call !== undefined) {
+            return this.same(call.object) && call.target !== undefined
+                ? this.method(call.method)
+                : undefined;
+        }
+
+        // else find the object's method with the action's name, for an action on the type's objects
+        const types = target?.type.kind === "object" ? target.type.types : "any";
+        const isOwn = types !== "any" && types.some((type) => this.isTypeOf(type));
+        const method = Object.keys(this.methods).find((each) => Action.nameOf(this, each) === name);
+        const named = isOwn && method !== undefined ? this.method(method) : undefined;
+
+        return named?.target === "scope" ? undefined : named;
+    }
+
     /** List the actions on some rows: the declared calls applying, then one per titled method. */
     actions(
         this: ObjectType,
@@ -3159,26 +3177,26 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // take the declared calls on the type's objects applying to every row
         const own = declared.filter(
             (action) =>
-                action.call?.object === this &&
+                action.call !== undefined &&
+                this.same(action.call.object) &&
                 action.call.target !== undefined &&
                 rows.every((row) => action.applies(row, context)),
         );
 
         // derive an action per titled method clients run on an object, left out by the declared ones
-        const covered = new Set(
-            declared.flatMap((action) =>
-                action.call?.object === this &&
-                (action.call.isWhole || action.name === Action.nameOf(this, action.call.method))
-                    ? [action.call.method]
-                    : [],
-            ),
-        );
+        const named = new Set(declared.map((action) => action.name));
+        const isCovered = (method: string) =>
+            named.has(Action.nameOf(this, method)) ||
+            declared.some(
+                ({ call }) =>
+                    call?.isWhole === true && this.same(call.object) && call.method === method,
+            );
         const updates = this.#setters();
         const derived = Object.keys(this.methods).flatMap((name) => {
             // title the method when clients call it on an object
             const title = this.actionTitle(name, rows);
 
-            return covered.has(name) ||
+            return isCovered(name) ||
                 this.#isSetterCovered(name, updates) ||
                 !this.#isClientMethod(name) ||
                 title === undefined ||
@@ -3188,7 +3206,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
 
         // derive an action setting each input people set, left out by the declared ones
-        const named = new Set(declared.map((action) => action.name));
         const setters = this.derived.setters();
         const methods = this.#setters();
         const set = [...setters].flatMap(([input, action]) => {
@@ -3656,7 +3673,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 const field = this.#fieldOf(name);
                 const isSet =
                     field?.label !== undefined &&
-                    (SET_TYPES.has(field.type) || field.isObjectSchema || images.has(name));
+                    (SET_TYPES.has(field.type) || field.isInputSchema || images.has(name));
                 if (isSet && !setters.has(name)) {
                     setters.set(name, method);
                 }
