@@ -103,6 +103,7 @@ import {
     ValueCalendar,
     FilesContext,
     GlyphInput,
+    RichTextInput,
     type InputProperties,
     ValueInput,
 } from "../value-field/index.ts";
@@ -218,6 +219,13 @@ const styles = style.create({
         "::placeholder": {
             color: color.mutedForeground,
         },
+    },
+    // a creation's rich text under its title, drawn without its box
+    rich: {
+        minBlockSize: "2lh",
+        paddingBlock: 0,
+        paddingInline: 0,
+        borderWidth: 0,
     },
     // a creation's properties, a row of chips that wraps
     chips: {
@@ -984,13 +992,30 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                 {/* Text under the title, such as a description */}
                 <For each={notes}>
                     {(input) => (
-                        <textarea
-                            {...style.attrs(typography.text.sm, styles.note)}
-                            aria-label={input.title(locale())}
-                            placeholder={input.title(locale())}
-                            value={typed(input.name)}
-                            onInput={(event) => type(input.name, event.currentTarget.value)}
-                        />
+                        <Show
+                            when={input.type.kind === "text" && input.type.form === "spans"}
+                            fallback={
+                                <textarea
+                                    {...style.attrs(typography.text.sm, styles.note)}
+                                    aria-label={input.title(locale())}
+                                    placeholder={input.title(locale())}
+                                    value={typed(input.name)}
+                                    onInput={(event) => type(input.name, event.currentTarget.value)}
+                                />
+                            }
+                        >
+                            <RichTextInput
+                                mixed={false}
+                                type={input.type}
+                                aria-label={input.title(locale())}
+                                placeholder={input.title(locale())}
+                                required={false}
+                                disabled={false}
+                                value={values()[input.name]}
+                                onValueChange={(value) => onValueChange(input.name, value)}
+                                xstyle={[typography.text.sm, styles.rich]}
+                            />
+                        </Show>
                     )}
                 </For>
             </div>
