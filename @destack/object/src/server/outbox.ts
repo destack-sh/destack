@@ -831,9 +831,16 @@ export class Outbox {
         const followed = new Set(
             [...(await this.#store.sink.tables(pushed.home))].map((table) => table[TABLE].sqlName),
         );
-        // read a mutation a page already confirmed, its layer gone, as following nothing
+        // take the tables the home wrote, else those predicted, none for one a page confirmed
+        const answered = new Map(
+            outcomes.flatMap(({ id, outcome }) =>
+                "value" in outcome && outcome.tables !== undefined
+                    ? [[id, outcome.tables] as const]
+                    : [],
+            ),
+        );
         const isFollowed = (id: string) =>
-            (pushed.written.get(id) ?? []).some((table) => followed.has(table));
+            (answered.get(id) ?? pushed.written.get(id) ?? []).some((table) => followed.has(table));
         const needsTransaction =
             outcomes.some(({ id, outcome }) => "error" in outcome || !isFollowed(id)) ||
             queued.some((id) => !isFollowed(id));
@@ -854,7 +861,7 @@ export class Outbox {
                         await this.prediction.acknowledge(
                             connection,
                             id,
-                            position,
+                            { ...position, tables: answered.get(id) },
                             pushed.written.get(id),
                         )
                     ) {
