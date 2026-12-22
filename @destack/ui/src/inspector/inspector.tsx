@@ -166,13 +166,14 @@ export function InspectorHeader(): JSX.Element {
     return (
         <Show when={selection.items().length > 0}>
             <Header>
-                <Show
-                    when={selection.items().length === 1 && found()[0]}
-                    keyed
+                {/* One object's title, kept while its row changes */}
+                <For
+                    each={selection.items().length === 1 ? found() : []}
+                    keyed={(object) => object.row.id}
                     fallback={<HeaderTitle>{title()}</HeaderTitle>}
                 >
-                    {(object) => <InspectorTitle object={object} />}
-                </Show>
+                    {(object) => <InspectorTitle object={object()} />}
+                </For>
             </Header>
         </Show>
     );
@@ -180,7 +181,9 @@ export function InspectorHeader(): JSX.Element {
 
 /** Render a found object's icon and title in a header. */
 function InspectorTitle(properties: { readonly object: LookupObject }): JSX.Element {
-    const appearance = useAppearance(properties.object.type);
+    // read its type, which stays while its row changes
+    const type = untrack(() => properties.object.type);
+    const appearance = useAppearance(type);
     const shown = () => appearance(properties.object.row);
 
     return (
@@ -201,7 +204,7 @@ function InspectorTitle(properties: { readonly object: LookupObject }): JSX.Elem
                 )}
             </Show>
             <HeaderTitle>
-                <ObjectTitleInput object={properties.object.type} row={properties.object.row} />
+                <ObjectTitleInput object={type} row={properties.object.row} />
             </HeaderTitle>
         </>
     );
