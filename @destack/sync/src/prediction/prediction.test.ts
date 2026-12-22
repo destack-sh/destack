@@ -283,6 +283,42 @@ test("keep a confirmed prediction until another replica of its tables reflects i
     });
 });
 
+test("wait only for the replicas of the tables a mutation wrote at its home", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, tag, ...replicaTables, ...predictionTables],
+    });
+    const prediction = new Prediction({
+        tables: [note, tag],
+        predict: async () => {},
+        reads: () => [note[TABLE].sqlName, tag[TABLE].sqlName],
+    });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const tags = new Replica({ name: "tags", scope: "inbox", tables: [tag] });
+    await replicate(notes, client, [page(1, [], { reset: true })], prediction);
+    await replicate(tags, client, [page(1, [], { reset: true })], prediction);
+
+    // run a call the device cannot predict, which writes a note alone at its home
+    const calls = [noteCall("a")];
+    await prediction.predict(client, IDS[0], "tab-1", async () => ({
+        kind: "add",
+        calls,
+        result: undefined,
+    }));
+    await prediction.next(client, new AbortController().signal);
+    const execution = { log: LOG, epoch: EPOCH, sequence: 2, tables: [note[TABLE].sqlName] };
+    const isReflected = await client.transaction(
+        (transaction) => prediction.acknowledge(transaction, IDS[0], execution),
+        { constraints: "deferred" },
+    );
+
+    // drop it once the notes reflect it, as the tags stand where they were
+    await replicate(notes, client, [page(2, [{ id: "a", title: "Server" }])], prediction);
+    const left = await client.select({ id: mutation.id }).from(mutation);
+    expect({ isReflected, left }).toEqual({ isReflected: false, left: [] });
+});
+
 test("drop a prediction past a replica of its tables on another log", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const client = await open({

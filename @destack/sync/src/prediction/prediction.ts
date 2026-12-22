@@ -132,6 +132,12 @@ export type Predicted<Result> = {
     readonly changes?: readonly RowChange[];
 };
 
+/** Where a mutation ran at its home. */
+export interface Execution extends LogPosition {
+    /** The names of the tables the home wrote, absent where it did not say. */
+    readonly tables?: readonly string[] | undefined;
+}
+
 /** What a client's replica shows over the server's rows: queued mutations and the branch. */
 export class Prediction {
     /** The tables predictions change. */
@@ -148,7 +154,7 @@ export class Prediction {
     /** Mutations claimed by `send()`, held in memory so `predict()` does not compose into them. */
     readonly #sent = new Set<string>();
     /** Executed mutations awaiting confirmation, held in memory without a write transaction. */
-    readonly #executed = new Map<string, LogPosition>();
+    readonly #executed = new Map<string, Execution>();
     /** Monotonic counter bumped whenever a new pending mutation may exist. */
     #queueVersion = 0;
     /** Last `#queueVersion` that `next()` read to empty, absent before the first read. */
@@ -1571,18 +1577,19 @@ export class Prediction {
     async acknowledge(
         database: DatabaseConnection,
         id: string,
-        position: LogPosition,
-        writtenTables?: readonly string[],
+        execution: Execution,
+        predictedTables?: readonly string[],
     ): Promise<boolean> {
         // record the position in memory for a replica's later page to settle without a write transaction
         const wasSent = this.#sent.delete(id);
-        this.#executed.set(id, position);
+        this.#executed.set(id, execution);
         this.#onEvent?.({ kind: "acknowledged", id });
 
-        // reuse the pushed tables while still in flight; otherwise check whether a page already dropped it
+        // reuse the home's or the pushed tables while in flight, else check whether a page dropped it
+        const knownTables = execution.tables ?? predictedTables;
         let tables: readonly string[];
-        if (writtenTables !== undefined && writtenTables.length > 0 && wasSent) {
-            tables = writtenTables;
+        if (knownTables !== undefined && knownTables.length > 0 && wasSent) {
+            tables = knownTables;
         } else {
             const [acknowledged] = await database
                 .select({ calls: mutation.calls, tables: mutation.tables })
@@ -1602,7 +1609,7 @@ export class Prediction {
         if (!this.#executed.has(id)) {
             return true;
         }
-        const { replicas, late } = Prediction.#replicas(position, tables, reflections);
+        const { replicas, late } = Prediction.#replicas(execution, tables, reflections);
         const isReflected = replicas.length > 0 && late.length === 0;
         Prediction.#scope(database).log.info("destack.prediction.acknowledged", {
             "destack.mutation.id": id,
@@ -1611,7 +1618,7 @@ export class Prediction {
                 ({ name, scope, position: at }) =>
                     `${name} ${scope} ${at === undefined ? "unplaced" : `${at.log}:${at.epoch}:${String(at.sequence)}`}`,
             ),
-            ...Prediction.#position(position),
+            ...Prediction.#position(execution),
         });
         if (isReflected) {
             if (database.driver.transaction !== undefined) {
@@ -1685,16 +1692,14 @@ export class Prediction {
         // drop mutations whose written tables are all reflected; carry only unreflected tables' changes
         const reflected: { readonly id: string; readonly tables: readonly string[] }[] = [];
         for (const row of executed) {
-            const position = present(
-                this.#executed.get(row.id),
-                "an executed mutation's home position",
-            );
+            const execution = present(this.#executed.get(row.id), "a mutation's execution");
             const prior = priorChanges.get(row.id);
             const writtenTables =
-                prior !== undefined && prior.length > 0
+                execution.tables ??
+                (prior !== undefined && prior.length > 0
                     ? [...new Set(prior.map((change) => change.table[TABLE].sqlName))]
-                    : this.#readSet(row.calls);
-            const { replicas, late } = Prediction.#replicas(position, writtenTables, reflections);
+                    : this.#readSet(row.calls));
+            const { replicas, late } = Prediction.#replicas(execution, writtenTables, reflections);
             // drop mutations whose written tables are all reflected
             if (replicas.length > 0 && late.length === 0) {
                 reflected.push({ id: row.id, tables: writtenTables });

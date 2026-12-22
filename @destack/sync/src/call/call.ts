@@ -54,6 +54,8 @@ export const MutationOutcome = schema.object({
             value: schema.json(),
             /** The home's log position with this mutation's changes, when executed. */
             watermark: Watermark.exactOptional(),
+            /** The names of the tables the mutation wrote, absent for a repeated one. */
+            tables: schema.array(schema.string()).exactOptional(),
         }),
         schema.object({
             /** The final failure. */
