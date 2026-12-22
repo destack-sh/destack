@@ -1294,6 +1294,24 @@ export class LocalBuildStore
         const held = await files.lock(await LocalBuildStore.#lockFile(root, files), "exclusive");
         try {
             location = await LocalBuildStore.#location(root, files);
+            // initialize a new store's database under the exclusive lock so concurrent opens share one scope
+            const databaseFile = join(location, DATABASE_FILE);
+            if (!(await files.exists(databaseFile))) {
+                const database = await connectBunSqlite(databaseFile, LocalBuildStore.database, {
+                    environment,
+                });
+                let isMigrated = false;
+                try {
+                    const scope = Identifier.create("store", environment);
+                    await database.migrate(LocalBuildStore.database.tables, { scope });
+                    isMigrated = true;
+                } finally {
+                    await database.close();
+                    if (!isMigrated) {
+                        await files.remove(databaseFile, { force: true });
+                    }
+                }
+            }
             const shared = await files.lock(join(location, STORE_LOCK), "shared");
             disposables.defer(() => shared.close());
         } catch (error) {

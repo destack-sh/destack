@@ -1606,3 +1606,25 @@ test("log layer and blob deletions with path and reason", async () => {
     expect(removed).toContainEqual({ path: cachedLayer, reason: "missing_layer_build" });
     expect(removed).toContainEqual({ path: sharedBlob, reason: "unlisted_shared_blob" });
 });
+
+test("open a new store concurrently without conflicting scopes", async () => {
+    // open four handles on the same empty directory concurrently
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await environment.files.makeTemporaryDirectory("destack-store-race-");
+    try {
+        const opened = await Promise.all(
+            Array.from({ length: 4 }, () => LocalBuildStore.open(directory, environment)),
+        );
+        try {
+            const scopes = await Promise.all(opened.map((store) => store.database.log.scope()));
+            expect(new Set(scopes).size).toBe(1);
+        } finally {
+            for (const store of opened) {
+                await store[Symbol.asyncDispose]();
+            }
+        }
+    } finally {
+        await environment.files.remove(directory, { recursive: true, force: true });
+    }
+});
