@@ -366,11 +366,21 @@ export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Elemen
         <Show
             when={isBlock() && input()}
             fallback={
-                <div data-slot="object-property" {...style.attrs(styles.declared)}>
-                    <Show when={input()} fallback={<ObjectPropertyValue {...properties} />}>
-                        {(inline) => <ObjectPropertyInput {...properties} input={inline()} />}
-                    </Show>
-                </div>
+                <Show
+                    when={properties.object.isSettable(properties.name)}
+                    fallback={
+                        // label a value nobody sets, as no control says what it is
+                        <PropertyRow label={label()}>
+                            <ObjectPropertyValue {...properties} />
+                        </PropertyRow>
+                    }
+                >
+                    <div data-slot="object-property" {...style.attrs(styles.declared)}>
+                        <Show when={input()} fallback={<ObjectPropertyValue {...properties} />}>
+                            {(inline) => <ObjectPropertyInput {...properties} input={inline()} />}
+                        </Show>
+                    </div>
+                </Show>
             }
         >
             {(block) => (
