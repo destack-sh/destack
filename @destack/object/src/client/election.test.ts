@@ -90,12 +90,11 @@ test("leave a device whose worker fails while it serves", async () => {
     failing.resolve();
 
     // expect the page told why, and the device's lock free again
-    await expect(page.failed).rejects.toEqual(
-        ObjectError.of(
-            "DATABASE_UNAVAILABLE",
-            "database 'notes' is unavailable: its worker failed: the outbox broke",
-        ),
-    );
+    await expect(page.failed).rejects.toMatchObject({
+        domain: "@destack/object",
+        reason: "DATABASE_UNAVAILABLE",
+        message: "database 'notes' is unavailable: its worker failed: the outbox broke",
+    });
     await environment.locks.request("destack:notes:device", {}, async () => undefined);
 });
 
