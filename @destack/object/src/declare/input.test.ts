@@ -3,7 +3,7 @@ import { schema, JsonValue, PlainTime, toJsonSchema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { defineObject, field, nested, TextList } from "../index.ts";
 import { Scope } from "@destack/sync";
-import { RICH_TEXT } from "../sequence/rich.ts";
+import { RICH_TEXT, TextType } from "../sequence/rich.ts";
 import { ActionInput } from "./input.ts";
 import { Color, Gradient } from "@destack/style";
 
@@ -257,6 +257,17 @@ test("take rich text as spans", () => {
         false,
         false,
     ]);
+});
+
+test("keep the marks and nodes of a text through a description", () => {
+    // declare a text of any kind, one of bold paragraphs, and a line
+    const { bold, paragraph } = TextType;
+    const inputs = [RICH_TEXT, [bold, paragraph], []].map((types) =>
+        ActionInput.of("body", field.text(types)),
+    );
+    const back = inputs.map((input) => ActionInput.from(input.describe()));
+
+    expect(back.map((input) => input.type)).toEqual(inputs.map((input) => input.type));
 });
 
 test("take null where an input clears a value", () => {

@@ -22,6 +22,7 @@ import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import { ChoiceValue, FieldChoice } from "../field/choice.ts";
 import { TimeUnit } from "../field/unit.ts";
 import { TextSpan } from "../sequence/mark.ts";
+import { RICH_TEXT } from "../sequence/rich.ts";
 import { TextSchema } from "../sequence/schema.ts";
 import { ValueType } from "../presentation/value.ts";
 import { Choice } from "../presentation/choice.ts";
@@ -605,7 +606,13 @@ export class ActionInput {
                 ...(type.initial === undefined ? {} : { initial: type.initial }),
             };
         }
-        // describe a text's form, and a time's or a duration's unit
+        // describe the marks and nodes of a text's spans
+        else if (type.kind === "text" && type.form === "spans") {
+            const { marks, nodes } = type.schema;
+
+            return { ...shared, form: type.form, textTypes: [...marks.keys(), ...nodes.keys()] };
+        }
+        // describe another text's form, and a time's or a duration's unit
         else if (type.kind === "text") {
             return type.form === "identifier"
                 ? { ...shared, form: type.form, identity: type.identity }
@@ -679,9 +686,20 @@ export class ActionInput {
         else if (kind === "text") {
             const form = present(description.form, `the form of input '${name}'`);
 
-            // read the spans by the core text schema, and an identifier by its prefix
+            // read the spans by their marks and nodes, and an identifier by its prefix
             if (form === "spans") {
-                return { kind, form, schema: TextSchema.of() };
+                const textTypes = present(
+                    description.textTypes,
+                    `the text types of input '${name}'`,
+                );
+                const types = textTypes.map((text) =>
+                    present(
+                        RICH_TEXT.find((each) => each.name === text),
+                        `text type '${text}'`,
+                    ),
+                );
+
+                return { kind, form, schema: TextSchema.of(...types) };
             } else if (form === "identifier") {
                 const identity = present(description.identity, `the identity of input '${name}'`);
 
@@ -879,6 +897,8 @@ export const ActionInputDescription = schema.object({
     isNullable: schema.literal(true).exactOptional(),
     /** How a text is stored: plain, as a text's spans, or as an identifier. */
     form: schema.enum(["plain", "spans", "identifier"]).exactOptional(),
+    /** The names of the text types a text's spans may have: its marks and nodes. */
+    textTypes: schema.array(schema.string().min(1)).exactOptional(),
     /** The prefix of the identifiers an identifier text takes. */
     identity: schema.string().exactOptional(),
     /** The unit a time or a duration counts in. */
