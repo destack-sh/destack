@@ -1990,3 +1990,28 @@ test("take a group's members as who to share with", () => {
     // refuse anything else
     expect(subject?.takes("ada@example.test")).toBe(false);
 });
+
+test("pick the values a move takes from those its place gives", () => {
+    // declare cards with an order, and plain objects without one, each under a parent
+    const shape = {
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+        scope: device,
+        fields: { title: field.string(schema.string()) },
+    };
+    const nesting = nested({ in: "self", optional: true, add: "write", move: "write" });
+    const card = defineObject(
+        { name: "card", plural: "cards", ...shape, traits: [orderable(), nesting] },
+        () => ({}),
+    );
+    const plain = defineObject(
+        { name: "plain", plural: "plains", ...shape, traits: [nesting] },
+        () => ({}),
+    );
+
+    // leave out the place where the objects have no order, and a value neither takes
+    const given = { parent: null, after: "card-1", color: "red" };
+    expect([card, plain].map((type) => present(type.movement(), "the move").pick(given))).toEqual([
+        { parent: null, after: "card-1" },
+        { parent: null },
+    ]);
+});

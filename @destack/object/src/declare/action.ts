@@ -242,6 +242,13 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         }
     }
 
+    /** Pick the values of the action's inputs from what a place gives, such as a list's group. */
+    pick(values: JsonObject): JsonObject {
+        const names = new Set(this.inputs.map((input) => input.name));
+
+        return Object.fromEntries(Object.entries(values).filter(([name]) => names.has(name)));
+    }
+
     /** Read a message of the action over the objects some values give it, or their one title. */
     message(which: MethodMessage, values: JsonObject, title: string | Message | null): Message {
         // title it by its own title
