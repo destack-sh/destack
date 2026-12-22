@@ -1,9 +1,16 @@
 import { Keyboard, t } from "@destack/locale";
-import { type Choice, currentObject, defineAction, type ObjectAppearance } from "@destack/object";
+import {
+    type Action,
+    type ActionInputs,
+    type Choice,
+    currentObject,
+    defineAction,
+    type ObjectAppearance,
+} from "@destack/object";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
-import { type JsonObject, type JsonValue, present } from "@destack/schema";
+import { type JsonObject, JsonValue, present } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { type ActionRegistry, useActions } from "../page/action.ts";
+import { type ActionRegistry, handle, useActions } from "../page/action.ts";
 import { palette } from "../declare/action.ts";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { ViewContext } from "../declare/context.ts";
@@ -689,6 +696,19 @@ export const ShellContext = createContext<Shell | null>(null);
 /** Read the shell around the framed app, null for an app no shell frames. */
 export function useShell(): Shell | null {
     return useContext(ShellContext);
+}
+
+/** Run an action of the page around a panel from the element this is the `ref` of. */
+export function relay<Inputs extends ActionInputs>(
+    action: Action<Inputs>,
+    isEnabled: () => boolean = () => true,
+): (element: Element) => void {
+    const shell = present(useShell(), "the shell around a panel");
+
+    return handle(action, {
+        isEnabled,
+        run: ({ values }) => shell.run(action.reference, JsonValue.object(values)),
+    });
 }
 
 /** The app as the person sees it around the view, from its shell or its scenario, null unknown. */
