@@ -2,6 +2,7 @@ import { space } from "@destack/account/object";
 import { type Localization, Message } from "@destack/locale";
 import { Condition, Filter, OrderBy, Predicate, Table, TABLE } from "@destack/db";
 import { type ObjectConnection } from "@destack/object/client";
+import type { DeviceClient } from "@destack/object/device";
 import {
     Claim,
     customizable,
@@ -84,6 +85,9 @@ import { CliError } from "../error/index.ts";
 
 /** The lines a terminal is taken to have when it reports none: 24, the VT100's. */
 const DEFAULT_ROWS = 24;
+
+/** How long a changed object stays marked: 2 s, time to look over from another window. */
+const CHANGED_MILLISECONDS = 2000;
 
 /** A saved layout as its row stores it. */
 const SAVED_LAYOUT = schema.looseObject({
@@ -317,6 +321,17 @@ export class DiscoveryType {
         return this.entry.client(context, scope);
     }
 
+    /** Replicate the type's objects with those its rollups count, until the command ends. */
+    async replica(
+        context: CommandContext,
+        remote: ObjectConnection,
+    ): Promise<DeviceClient<{ readonly type: ObjectType }>> {
+        const [, ...counted] = this.relations.withRollups([this.type]);
+        const objects = Object.fromEntries(counted.map((type) => [type.name, type]));
+
+        return await this.entry.replica(context, { ...objects, type: this.type }, remote);
+    }
+
     /** Watch the object a call returned, else its target, at the store holding it. */
     async watch(
         result: unknown,
@@ -331,7 +346,7 @@ export class DiscoveryType {
             : present(target, `the ${this.name} to watch`);
 
         // follow it through the type's replica
-        const objects = await this.entry.replica(context, { type: this.type }, remote);
+        const objects = await this.replica(context, remote);
 
         return new ObjectWatch(this.type, objects, id, context);
     }
@@ -725,13 +740,30 @@ async function page(paging: {
     const { shape, noun, remote, live, context, signal } = paging;
     const { terminal } = context;
     const { type } = noun;
-    const keys = terminal.keys();
+    const reading = new AbortController();
+    const keys = terminal.keys(reading.signal);
     let shaped = paging.shaped;
-    let followed = watch(noun, shaped.query, remote, signal, context);
+    let following = new AbortController();
+    const follow = () =>
+        watch(noun, shaped.query, remote, AbortSignal.any([signal, following.signal]), context);
+    let followed = follow();
     let rows: readonly JsonObject[] = [];
     const acting = await noun.context(context, remote);
+
+    // follow whether the store answers, with the rows' replica
+    const { $sync } = await noun.replica(context, remote);
+    const connections = $sync.watch(reading.signal);
+    let connection = $sync.value.connection.status;
+    let nextConnection = connections.next();
+
+    // start on the first rows
     let frame = await Frame.of(context, noun, rows, acting);
-    let pager = Pager.start(type, noun.actions);
+    let pager = Pager.start(type, noun.actions, await noun.layouts(remote));
+    let changed: ReadonlySet<string> = new Set();
+    let settled: Promise<void> | undefined;
+    let isFirst = true;
+    const pageOf = (fitted: Frame) =>
+        fitted.page(fitted.titled(rows, type, pager.filter), shaped.layout, type, shaped.window);
     let nextRows = followed.next();
     let nextKey = keys.next();
     try {
@@ -740,29 +772,55 @@ async function page(paging: {
             const event = await Promise.race([
                 nextRows.then((read) => ({ kind: "rows", read }) as const),
                 nextKey.then((read) => ({ kind: "key", read }) as const),
+                nextConnection.then((read) => ({ kind: "connection", read }) as const),
+                ...(settled === undefined
+                    ? []
+                    : [settled.then(() => ({ kind: "settled" }) as const)]),
             ]);
-            const height = terminal.rows ?? DEFAULT_ROWS;
+            const height = (terminal.rows ?? DEFAULT_ROWS) - 1;
 
             // take new rows and their frame, ending with them
             if (event.kind === "rows") {
                 if (event.read.done === true) {
                     return;
                 }
+                // mark the objects that are new or changed since the last rows
+                const before = new Map(rows.map((row) => [Frame.key(row["id"]), row]));
                 rows = event.read.value;
+                const isChanged = (row: JsonObject) =>
+                    !JsonValue.equals(before.get(Frame.key(row["id"])), row);
+                changed = new Set(
+                    isFirst ? [] : rows.filter(isChanged).map((row) => Frame.key(row["id"])),
+                );
+                isFirst = false;
+                settled =
+                    changed.size === 0
+                        ? undefined
+                        : context.environment.clock.sleep(CHANGED_MILLISECONDS);
+
+                // draw them in a new frame, and read the next
                 frame = await Frame.of(context, noun, rows, acting);
                 nextRows = followed.next();
+            }
+            // stop marking them after a moment
+            else if (event.kind === "settled") {
+                changed = new Set();
+                settled = undefined;
+            }
+            // take the connection's status, ending with its replica
+            else if (event.kind === "connection") {
+                if (event.read.done === true) {
+                    return;
+                }
+                connection = event.read.value.connection.status;
+                nextConnection = connections.next();
             }
             // end with the keys, else answer the key
             else if (event.read.done === true) {
                 return;
             } else {
                 nextKey = keys.next();
-                const drawn = frame.page(
-                    frame.titled(rows, type, pager.filter),
-                    shaped.layout,
-                    type,
-                    shaped.window,
-                );
+                const drawn = pageOf(Pager.fit(frame));
                 const answered = pager.press(event.read.value, drawn, shaped.layout, frame, height);
                 pager = answered.pager;
                 const { step } = answered;
@@ -771,9 +829,12 @@ async function page(paging: {
                 if (step.kind === "quit") {
                     return;
                 } else if (step.kind === "layout") {
+                    following.abort();
                     await followed.return(undefined);
+                    following = new AbortController();
                     shaped = shape(step.layout);
-                    followed = watch(noun, shaped.query, remote, signal, context);
+                    isFirst = true;
+                    followed = follow();
                     nextRows = followed.next();
                 } else if (step.kind === "run") {
                     pager = pager.told(
@@ -783,17 +844,20 @@ async function page(paging: {
             }
 
             // draw the page under the pager
-            const drawn = frame.page(
-                frame.titled(rows, type, pager.filter),
-                shaped.layout,
-                type,
-                shaped.window,
+            await live.show(
+                pager.draw(
+                    { page: pageOf, layout: shaped.layout, changed, connection },
+                    frame,
+                    height,
+                ),
             );
-            await live.show(pager.draw(drawn, frame, height));
         }
     } finally {
+        reading.abort();
+        following.abort();
         await keys.return(undefined);
         await followed.return(undefined);
+        await connections.return(undefined);
     }
 }
 
@@ -2049,7 +2113,7 @@ async function* watch(
     }
 
     // follow the rows as JSON
-    const objects = await noun.entry.replica(context, { type: noun.type }, remote);
+    const objects = await noun.replica(context, remote);
     for await (const rows of objects.type.findMany(query).watch(signal)) {
         yield rows.map((row) => Table.json(noun.type.table, row));
     }

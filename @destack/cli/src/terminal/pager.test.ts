@@ -95,17 +95,20 @@ const ROWS = [
 /** The moment the pager draws at. */
 const NOW = Date.UTC(2026, 10, 19, 12);
 
+/** Where the pager draws: for nobody, in a space, at the moment. */
+const CONTEXT = {
+    subject: undefined,
+    scope: "space-1",
+    installation: undefined,
+    moment: { now: NOW, timeZone: "UTC" },
+};
+
 /** Press a sequence of keys, a name such as Enter or a character each, returning the last step. */
 function pressed(keys: readonly string[], type: ObjectType = ticket): PagerAnswer {
     // draw the tickets as a table, and press each key in order
     const frame = new Frame(
         TestCli.terminal(TerminalSize.VT100),
-        {
-            subject: undefined,
-            scope: "space-1",
-            installation: undefined,
-            moment: { now: NOW, timeZone: "UTC" },
-        },
+        CONTEXT,
         new Map(),
         new RelationGraph([ticket]),
         {},
@@ -154,6 +157,97 @@ test("transition edit and delete", () => {
         edit: { method: "edit", targets: ["ticket-1"], input: { title: "New" } },
         refused: "draw",
         deleted: { method: "delete", targets: ["ticket-1"], input: {} },
+    });
+});
+
+test("offer each state once beside a transition", () => {
+    // declare a chore whose state changes by edits and by finishing it
+    const chore = defineObject(
+        {
+            name: "chore",
+            plural: "chores",
+            title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
+            scope: space,
+            fields: {
+                title: field.string().labeled(t`title`),
+                state: field
+                    .state({
+                        initial: "todo",
+                        final: ["done"],
+                        moves: "any",
+                        states: {
+                            todo: { title: t`To do` },
+                            started: { title: t`Started` },
+                            done: { title: t`Done` },
+                        },
+                        transitions: {
+                            start: { from: ["todo"], to: "started", permission: "write" },
+                            finish: { from: ["todo", "started"], to: "done", permission: "write" },
+                        },
+                    })
+                    .labeled(t`state`),
+            },
+            access: {
+                permissions: { read: through("scope", "read"), write: through("scope", "read") },
+            },
+            traits: [presentable({ title: "title" })],
+        },
+        (method) => ({ update: method.update({ permission: "write" }) }),
+    );
+
+    // list the states, and put the chore in the second one
+    const { mode } = pressed(["s"], chore).pager;
+    const titles = mode.kind === "palette" ? mode.entries.map(({ title }) => title.text) : [];
+
+    expect({ titles, chosen: ran(pressed(["s", "ArrowDown", "Enter"], chore).step) }).toEqual({
+        titles: ["◐ Started", "● Done"],
+        chosen: { method: "update", targets: ["ticket-1"], input: { state: "done" } },
+    });
+});
+
+/** Draw the tickets as a list on a terminal of a width, the second one just changed. */
+function drawn(columns: number, keys: readonly string[]): string[] {
+    const layout = layoutOf({ kind: "list" }, "state");
+    const terminal = TestCli.terminal({ columns, rows: 12 });
+    const frame = new Frame(terminal, CONTEXT, new Map(), new RelationGraph([ticket]), {});
+    const view = {
+        page: (fitted: Frame) => fitted.page(ROWS, { ...layout, hasEmptyGroups: false }, ticket),
+        layout,
+        changed: new Set(["ticket-2"]),
+        connection: "online" as const,
+    };
+
+    return pressed(keys).pager.draw(view, frame, 12).split("\n");
+}
+
+test("draw a list beside its object on a wide terminal and alone on a narrow one", () => {
+    expect({ wide: drawn(100, []), narrow: drawn(80, ["Enter"]) }).toEqual({
+        wide: [
+            "  Tickets  View                                                                             ● live",
+            "",
+            "  ▾ todo 1                                              │   Write the notes  ticket-1",
+            "    ○ Write the notes  ticket-1                         │",
+            "  ▾ started 1                                           │   State  ○ todo",
+            "▎   ◐ Ship the beta    ticket-2                         │",
+            "                                                        │",
+            "                                                        │",
+            "",
+            "  2 tickets",
+            "  ↑↓ move  s state  e edit  : actions  space select  / filter  v layout  q quit",
+        ],
+        narrow: [
+            "  Tickets  View                                                         ● live",
+            "",
+            "  ▾ todo 1",
+            "    ○ Write the notes  ticket-1                                               ",
+            "      Write the notes  ticket-1",
+            "    ",
+            "      State  ○ todo",
+            "  ▾ started 1",
+            "",
+            "  2 tickets",
+            "  ↑↓ move  enter details  s state  e edit  : actions  space select  q quit",
+        ],
     });
 });
 

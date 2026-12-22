@@ -1,15 +1,19 @@
 import type { ObjectType } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
+import { Cell } from "./cell.ts";
 import type { Frame } from "./frame.ts";
 
 /** The margin a page starts at, beside the gutter's words. */
 const MARGIN = "  ";
 
-/** The lines a pager draws around a page's objects: a gap, the footer and the key hint. */
-const PAGER_CHROME = 3;
+/** A pager's lines around the objects: its title, two gaps, the footer, the keys and the prompt. */
+const PAGER_CHROME = 6;
 
 /** The mark a selected line starts with, in place of its margin. */
 const SELECTED = "• ";
+
+/** The mark a line starts with while its object's change is new. */
+const CHANGED = "▎ ";
 
 /** The marks of an open and a folded line with lines below it. */
 const FOLDS = { open: "▾ ", folded: "▸ " } as const;
@@ -29,6 +33,14 @@ export interface PageState {
     readonly opened: string | undefined;
     /** The keys of the selected objects, which bulk actions apply to. */
     readonly selected: ReadonlySet<string>;
+}
+
+/** What a pager shows on a page besides where the person stands. */
+export interface PageView {
+    /** The keys of the objects that changed a moment ago. */
+    readonly changed: ReadonlySet<string>;
+    /** Whether the object under the cursor shows beside the page. */
+    readonly isBeside: boolean;
 }
 
 /** Where a person stands on a page. */
@@ -110,15 +122,14 @@ export class Page {
 
     /** Answer a key on a terminal of a height: move, fold or unfold, open details, or select. */
     press(state: PageState, key: PageKey, height: number): PageState {
-        // find the cursor among the visible lines, the first one when it is gone
+        // find the line under the cursor
         const { lines } = this;
         const shown = this.visible(state.folded);
-        const found = shown.findIndex((line) => line.key === state.cursor);
-        const index = Math.max(0, found);
-        const line = shown[index];
+        const line = this.at(state);
         if (line === undefined) {
             return state;
         }
+        const index = shown.indexOf(line);
         const hasChildren = (lines[lines.indexOf(line) + 1]?.depth ?? -1) > line.depth;
         const isFolded = state.folded.has(line.key);
 
@@ -168,12 +179,18 @@ export class Page {
         return { cursor: shown[next]?.key, top, folded, opened, selected };
     }
 
-    /** Draw the visible part under a pager: the cursor inverted, folds marked, details opened. */
-    paged(state: PageState, height: number, frame: Frame, type: ObjectType): string {
+    /** Draw the visible lines under a pager: the cursor inverted, folds marked, details opened. */
+    paged(
+        state: PageState,
+        height: number,
+        frame: Frame,
+        type: ObjectType,
+        view: PageView,
+    ): string[] {
         // take the visible lines from the top that fit, and the lines with lines below them
         const { terminal } = frame;
         const shown = this.visible(state.folded);
-        const cursor = state.cursor ?? shown[0]?.key;
+        const cursor = this.at(state)?.key;
         const fitting = shown.slice(state.top, state.top + this.room(height));
         const parents = new Set(
             this.lines.flatMap((line, index) =>
@@ -183,21 +200,31 @@ export class Page {
 
         // draw each fitting line
         const body = fitting.flatMap((line) => {
-            // mark a parent open or folded, and a selected line
-            const fold = parents.has(line.key)
-                ? state.folded.has(line.key)
-                    ? FOLDS.folded
-                    : FOLDS.open
-                : "";
-            const selected = state.selected.has(line.key)
-                ? `${terminal.tone("accent", SELECTED)}${line.text.slice(SELECTED.length)}`
-                : line.text;
-            const marked = `${selected.slice(0, MARGIN.length)}${terminal.style("dim", fold)}${selected.slice(MARGIN.length)}`;
-            const drawn = line.key === cursor ? terminal.style("inverse", marked) : marked;
+            // mark a selected line, else a changed one
+            const mark = state.selected.has(line.key)
+                ? terminal.tone("accent", SELECTED)
+                : view.changed.has(line.key)
+                  ? terminal.tone("accent", CHANGED)
+                  : line.text.slice(0, MARGIN.length);
 
-            // list the opened object's fields below it
+            // mark a parent open or folded, and invert the cursor's line in one color
+            const fold = !parents.has(line.key)
+                ? ""
+                : state.folded.has(line.key)
+                  ? FOLDS.folded
+                  : FOLDS.open;
+            const marked = `${mark}${terminal.style("dim", fold)}${line.text.slice(MARGIN.length)}`;
+            const space = " ".repeat(
+                Math.max(0, (terminal.columns ?? 0) - Cell.width(marked) - MARGIN.length),
+            );
+            const drawn =
+                line.key === cursor
+                    ? terminal.style("inverse", `${Bun.stripANSI(marked)}${space}`)
+                    : marked;
+
+            // list the opened object's fields below it, unless they show beside the page
             const opened =
-                line.key === state.opened && line.row !== undefined
+                !view.isBeside && line.key === state.opened && line.row !== undefined
                     ? frame
                           .record(line.row, type)
                           .split("\n")
@@ -206,8 +233,18 @@ export class Page {
 
             return [drawn, ...opened];
         });
-        const hint = terminal.style("dim", "↑↓ move  ←→ fold  enter details  space select  q quit");
 
-        return [...this.header, ...body, "", this.footer, `${MARGIN}${hint}`].join("\n");
+        return [...this.header, ...body.slice(0, this.room(height))];
+    }
+
+    /** Find the line under the cursor, the first object's when it stands on none. */
+    at(state: PageState): PageLine | undefined {
+        const shown = this.visible(state.folded);
+
+        return (
+            shown.find((line) => line.key === state.cursor) ??
+            shown.find((line) => line.row !== undefined) ??
+            shown[0]
+        );
     }
 }

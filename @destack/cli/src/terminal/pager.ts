@@ -6,10 +6,12 @@ import {
     type MethodKind,
     type ObjectType,
     type Layout,
+    type ObjectConnectionState,
 } from "@destack/object";
 import { Keyboard, type KeyPress } from "@destack/locale";
-import { type JsonObject, JsonValue } from "@destack/schema";
-import type { Frame } from "./frame.ts";
+import { type JsonObject, JsonValue, nth } from "@destack/schema";
+import { Cell } from "./cell.ts";
+import { Frame } from "./frame.ts";
 import { type Page, type PageKey, PageState } from "./page.ts";
 
 /** The keyboard of a terminal, which sends Control for `mod` on every platform. */
@@ -23,6 +25,21 @@ const NAMED_KEY = /^[A-Z][a-zA-Z]+$/u;
 
 /** The most actions the palette lists at once. */
 const PALETTE_ROWS = 8;
+
+/** The narrowest terminal that shows an object beside the list, 50 columns for each. */
+const BESIDE_COLUMNS = 100;
+
+/** The share of a terminal the list takes beside an object. */
+const LIST_SHARE = 0.55;
+
+/** The line between the list and the object beside it. */
+const DIVIDER = " │ ";
+
+/** The width a terminal is taken to have when it reports none: 80, the VT100's. */
+const DEFAULT_COLUMNS = 80;
+
+/** The space between two key hints. */
+const HINT_GAP = "  ";
 
 /** The word a person types to confirm an action that removes its targets for good. */
 const CONFIRMATION = "yes";
@@ -59,7 +76,7 @@ export type PagerMode =
           readonly kind: "palette";
           readonly text: string;
           readonly cursor: number;
-          readonly actions: readonly Action[];
+          readonly entries: readonly PaletteEntry[];
           readonly targets: readonly JsonObject[];
       }
     | {
@@ -70,6 +87,23 @@ export type PagerMode =
           readonly values: JsonObject;
           readonly text: string;
       };
+
+/** The mark and the word of each connection status. */
+const CONNECTIONS = {
+    connecting: { tone: "warning", word: "connecting" },
+    online: { tone: "done", word: "live" },
+    offline: { tone: "danger", word: "offline" },
+} as const;
+
+/** One line of the palette: an action to choose, or a state to put its targets in. */
+interface PaletteEntry {
+    /** The line's title as the person reads it. */
+    readonly title: Cell;
+    /** The action it runs. */
+    readonly action: Action;
+    /** The whole input of a state, absent for an action asking its own. */
+    readonly input?: JsonObject;
+}
 
 /** A question the pager asks before running an action: a value at its path, or a confirmation. */
 type Question =
@@ -85,6 +119,18 @@ type Question =
 
 /** An answer read by its question: its value, none for a skipped argument, or invalid. */
 type Typed = { readonly value: JsonValue | undefined } | "invalid";
+
+/** What a pager draws: a page in its layout, the changed objects, and the store's connection. */
+export interface PagerView {
+    /** Draw the page on a frame, as wide as the frame's terminal. */
+    readonly page: (frame: Frame) => Page;
+    /** The layout shown. */
+    readonly layout: Layout;
+    /** The keys of the objects that changed a moment ago. */
+    readonly changed: ReadonlySet<string>;
+    /** Whether the store of the objects answers. */
+    readonly connection: ObjectConnectionState["status"];
+}
 
 /** What a key asks of the loop driving the pager. */
 export type PagerStep =
@@ -118,6 +164,8 @@ export class Pager {
     readonly type: ObjectType;
     /** The actions the type's packages declare, beside those its methods derive. */
     readonly declared: readonly Action[];
+    /** The layouts the person switches between. */
+    readonly layouts: readonly Layout[];
     /** Where the person stands on the page. */
     readonly state: PageState;
     /** What the next key does. */
@@ -127,17 +175,18 @@ export class Pager {
     /** The line telling what the last action did, empty for none. */
     readonly status: string;
 
-    /** Create a pager of a type and its actions, a state, a mode, a filter and a status. */
+    /** Create a pager of a type with its actions and layouts, where the person stands on it. */
     constructor(
-        paged: Pick<Pager, "type" | "declared">,
+        paged: Pick<Pager, "type" | "declared" | "layouts">,
         state: PageState,
         mode: PagerMode,
         filter: string,
         status: string,
     ) {
-        // set the type and its actions, the state, the mode, the filter and the status
+        // set the type, its actions and layouts, the state, the mode, the filter and the status
         this.type = paged.type;
         this.declared = paged.declared;
+        this.layouts = paged.layouts;
         this.state = state;
         this.mode = mode;
         this.filter = filter;
@@ -145,8 +194,18 @@ export class Pager {
     }
 
     /** Start paging a type's objects on the first line, browsing every row. */
-    static start(type: ObjectType, declared: readonly Action[]): Pager {
-        return new Pager({ type, declared }, PageState.start(), { kind: "browse" }, "", "");
+    static start(
+        type: ObjectType,
+        declared: readonly Action[],
+        layouts: readonly Layout[] = type.layouts,
+    ): Pager {
+        return new Pager(
+            { type, declared, layouts },
+            PageState.start(),
+            { kind: "browse" },
+            "",
+            "",
+        );
     }
 
     /** Report what an action did, browsing again. */
@@ -160,7 +219,7 @@ export class Pager {
         if (this.mode.kind === "filter") {
             return this.#filtering(event);
         } else if (this.mode.kind === "palette") {
-            return this.#picking(event, this.mode, frame);
+            return this.#picking(event, this.mode);
         } else if (this.mode.kind === "input") {
             return this.#filling(event, this.mode);
         }
@@ -193,27 +252,28 @@ export class Pager {
         } else if (intent === "quit") {
             return { pager: this, step: { kind: "quit" } };
         }
-        // open the palette on the actions for the targets, narrowed to transitions or edits
+        // open the palette on the targets' states, else on the actions, narrowed by the key
         else if (intent === "palette" || intent === "transitions" || intent === "edit") {
             const listed =
                 intent === "palette"
                     ? actions
-                    : actions.filter(
-                          (action) =>
-                              action.call !== undefined &&
-                              !action.call.isPresetting &&
-                              type.method(action.call.method).kind === NARROWED[intent],
-                      );
+                    : actions.filter((action) => this.#isOf(action, NARROWED[intent]));
             const [single, ...others] = listed;
+            const states = intent === "transitions" ? this.#states(actions, targets, frame) : [];
+            const offered = listed.map((action) => ({
+                title: Cell.plain(frame.terminal.localization.render(action.title)),
+                action,
+            }));
+            const entries = states.length > 0 ? states : offered;
 
             // run the one edit at once, else list the actions
             return intent === "edit" && single !== undefined && others.length === 0
                 ? this.#chosen(single, targets)
-                : this.#with({ kind: "palette", text: "", cursor: 0, actions: listed, targets });
+                : this.#with({ kind: "palette", text: "", cursor: 0, entries, targets });
         }
         // switch to the next layout the type offers
         else if (intent === "layout") {
-            const { layouts } = type;
+            const { layouts } = this;
             const index = layouts.findIndex((each) => each.name === layout.name);
             const next = layouts[(index + 1) % layouts.length] ?? layout;
 
@@ -234,15 +294,129 @@ export class Pager {
         };
     }
 
-    /** Draw the page under the pager, with the filter, the palette or the input below it. */
-    draw(page: Page, frame: Frame, height: number): string {
+    /** Fit the list beside the object under the cursor, which shows its tags, or take it all. */
+    static fit(frame: Frame): Frame {
+        const columns = frame.terminal.columns ?? DEFAULT_COLUMNS;
+
+        return columns < BESIDE_COLUMNS
+            ? frame
+            : frame.within(Math.floor(columns * LIST_SHARE), []);
+    }
+
+    /** Draw the list and the object under the cursor, below a title and above the keys. */
+    draw(view: PagerView, frame: Frame, height: number): string {
         // draw the page in the room the mode's lines leave
         const { terminal } = frame;
+        const list = Pager.fit(frame);
+        const page = view.page(list);
         const mode = this.#lines(frame);
-        const drawn = page.paged(this.state, height - mode.length, frame, this.type);
-        const status = this.status === "" ? [] : [`${MARGIN}${terminal.style("dim", this.status)}`];
+        const told = this.status === "" ? [] : [`${MARGIN}${terminal.style("dim", this.status)}`];
+        const room = height - mode.length - told.length;
+        const isBeside = list !== frame;
+        const lines = page.paged(this.state, room, list, this.type, {
+            changed: view.changed,
+            isBeside,
+        });
 
-        return [drawn, ...status, ...mode].join("\n");
+        // set the object under the cursor beside it, as `destack task <key>` draws it
+        const count = page.header.length + page.room(room);
+        const row = page.at(this.state)?.row;
+        const body = isBeside ? this.#beside(lines, row, frame, list, count) : lines;
+
+        return [
+            this.#title(view, frame),
+            "",
+            ...body,
+            "",
+            page.footer,
+            ...told,
+            ...(mode.length === 0 ? [this.#hints(page, frame, isBeside)] : mode),
+        ].join("\n");
+    }
+
+    /** Set an object's drawing beside the list's lines, both as tall as the terminal takes. */
+    #beside(
+        lines: readonly string[],
+        row: JsonObject | undefined,
+        frame: Frame,
+        list: Frame,
+        count: number,
+    ): string[] {
+        // draw the object in the columns the list leaves, breaking its long lines
+        const left = list.terminal.columns ?? DEFAULT_COLUMNS;
+        const right = (frame.terminal.columns ?? DEFAULT_COLUMNS) - left - DIVIDER.length;
+        const width = right - MARGIN.length;
+        const record = row === undefined ? "" : frame.within(right).record(row, this.type);
+        const drawn = record.split("\n").flatMap((line) =>
+            Bun.wrapAnsi(line.slice(MARGIN.length), width, { hard: true, trim: false })
+                .split("\n")
+                .map((each) => `${MARGIN}${each}`),
+        );
+        const divider = frame.terminal.style("dim", DIVIDER);
+
+        return Array.from({ length: count }, (_, index) => {
+            const line = lines[index] ?? "";
+            const space = " ".repeat(Math.max(0, left - Cell.width(line)));
+
+            return `${line}${space}${divider}${drawn[index] ?? ""}`.trimEnd();
+        });
+    }
+
+    /** Write the type, the layout and the filter, then whether the store answers. */
+    #title({ layout, connection }: PagerView, frame: Frame): string {
+        // title it with the type's plural and the layout
+        const { terminal } = frame;
+        const title =
+            typeof layout.title === "string"
+                ? layout.title
+                : terminal.localization.render(layout.title);
+        const filter = this.filter === "" ? "" : terminal.style("dim", `  / ${this.filter}`);
+        const shown = `${MARGIN}${terminal.style("bold", titleCase(this.type.plural))}  ${title}${filter}`;
+
+        // set the connection's mark at the end of the line
+        const { tone, word } = CONNECTIONS[connection];
+        const mark = `${terminal.tone(tone, "●")} ${terminal.style("dim", word)}`;
+        const width = (terminal.columns ?? DEFAULT_COLUMNS) - Cell.width(shown) - MARGIN.length;
+
+        return `${shown}${" ".repeat(Math.max(1, width - Cell.width(mark)))}${mark}`;
+    }
+
+    /** List the keys that do something here: the pager's own, then the actions' of the targets. */
+    #hints(page: Page, frame: Frame, isBeside: boolean): string {
+        // list the actions the targets take
+        const { terminal } = frame;
+        const targets = this.#targets(page);
+        const actions = this.type.actions(targets, this.declared, frame.context);
+        const states = this.#states(actions, targets, frame);
+        const has = (kind: MethodKind) => actions.some((action) => this.#isOf(action, kind));
+
+        // offer the keys of what the type does
+        const hints: (readonly [string, string])[] = [
+            ["↑↓", "move"],
+            ...(isBeside ? [] : [["enter", "details"] as const]),
+            ...(has("transition") || states.length > 0 ? [["s", "state"] as const] : []),
+            ...(has("update") ? [["e", "edit"] as const] : []),
+            ...(actions.length > 0 ? [[":", "actions"] as const] : []),
+            ["space", "select"],
+            ["/", "filter"],
+            ...(this.layouts.length > 1 ? [["v", "layout"] as const] : []),
+        ];
+
+        // leave out the last ones a narrow terminal has no room for, keeping the way out
+        const quit = ["q", "quit"] as const;
+        const width = (terminal.columns ?? DEFAULT_COLUMNS) - MARGIN.length;
+        const written = (shown: readonly (readonly [string, string])[]) =>
+            shown
+                .map(
+                    ([key, word]) =>
+                        `${terminal.style("bold", key)} ${terminal.style("dim", word)}`,
+                )
+                .join(HINT_GAP);
+        const count = hints.findLastIndex(
+            (_, index) => Cell.width(written([...hints.slice(0, index + 1), quit])) <= width,
+        );
+
+        return `${MARGIN}${written([...hints.slice(0, count + 1), quit])}`;
     }
 
     /** Type a filter's text, applying it on enter and dropping it on escape. */
@@ -265,21 +439,24 @@ export class Pager {
     }
 
     /** Pick an action from the palette by typing its title and moving, choosing it on enter. */
-    #picking(
-        event: KeyPress,
-        mode: Extract<PagerMode, { readonly kind: "palette" }>,
-        frame: Frame,
-    ): PagerAnswer {
+    #picking(event: KeyPress, mode: Extract<PagerMode, { readonly kind: "palette" }>): PagerAnswer {
         // close on escape, choose on enter, move with the arrows, else type
-        const matching = mode.actions.filter((action) => matches(action, mode.text, frame));
+        const matching = mode.entries.filter((entry) => matches(entry, mode.text));
         if (event.key === "Escape") {
             return this.#with({ kind: "browse" });
         } else if (event.key === "Enter") {
             const chosen = matching[mode.cursor];
+            if (chosen === undefined) {
+                return this.#with({ kind: "browse" });
+            }
+            const { action, input } = chosen;
 
-            return chosen === undefined
-                ? this.#with({ kind: "browse" })
-                : this.#chosen(chosen, mode.targets);
+            return input === undefined
+                ? this.#chosen(action, mode.targets)
+                : {
+                      pager: this.#browsing(),
+                      step: { kind: "run", action, targets: mode.targets, input },
+                  };
         } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             const step = event.key === "ArrowUp" ? -1 : 1;
             const cursor = Math.max(0, Math.min(matching.length - 1, mode.cursor + step));
@@ -375,6 +552,45 @@ export class Pager {
               });
     }
 
+    /** List the states an edit puts the targets in, those of a type changing its state by edits. */
+    #states(
+        actions: readonly Action[],
+        targets: readonly JsonObject[],
+        frame: Frame,
+    ): PaletteEntry[] {
+        // find the edit taking the state
+        const { type } = this;
+        const state = Frame.state(type);
+        const edit = actions.find(
+            (action) =>
+                this.#isOf(action, "update") &&
+                action.call?.inputs.some((input) => input.name === state) === true,
+        );
+        const choices = state === undefined ? undefined : type.fields[state]?.valueType;
+        if (state === undefined || edit === undefined || choices?.kind !== "choice") {
+            return [];
+        }
+
+        // leave out the state every target is in, and draw the others as a list does
+        return choices.choices
+            .filter(({ value }) => targets.some((row) => row[state] !== value))
+            .map(({ value }) => ({
+                title: nth(frame.cells(type, { ...targets[0], [state]: value }, [state]), 0),
+                action: edit,
+                input: { [state]: value },
+            }));
+    }
+
+    /** Report whether an action calls a method of the type itself of a kind, asking its values. */
+    #isOf({ call }: Action, kind: MethodKind): boolean {
+        return (
+            call !== undefined &&
+            !call.isPresetting &&
+            call.object.same(this.type) &&
+            call.object.method(call.method).kind === kind
+        );
+    }
+
     /** List the rows the next action acts on: the selected ones, else the one under the cursor. */
     #targets(page: Page): JsonObject[] {
         // take the selected rows, else the cursor's, else the first line's
@@ -382,7 +598,7 @@ export class Pager {
             line.row === undefined ? [] : [{ key: line.key, row: line.row }],
         );
         const selected = rows.filter((each) => this.state.selected.has(each.key));
-        const cursor = rows.find((each) => each.key === (this.state.cursor ?? rows[0]?.key));
+        const cursor = rows.find((each) => each.key === page.at(this.state)?.key);
 
         return selected.length > 0
             ? selected.map((each) => each.row)
@@ -399,13 +615,15 @@ export class Pager {
         if (mode.kind === "filter") {
             return [`${MARGIN}/ ${mode.text}`];
         } else if (mode.kind === "palette") {
-            const matching = mode.actions
-                .filter((action) => matches(action, mode.text, frame))
+            const matching = mode.entries
+                .filter((entry) => matches(entry, mode.text))
                 .slice(0, PALETTE_ROWS);
-            const listed = matching.map((action, index) => {
-                const title = `${MARGIN}  ${terminal.localization.render(action.title)}`;
+            const listed = matching.map((entry, index) => {
+                const title = `${MARGIN}  ${entry.title.paint(entry.title.text)}`;
 
-                return index === mode.cursor ? terminal.style("inverse", title) : title;
+                return index === mode.cursor
+                    ? terminal.style("inverse", `${Bun.stripANSI(title)} `)
+                    : title;
             });
 
             return [
@@ -446,12 +664,14 @@ export class Pager {
     }
 }
 
-/** Report whether an action's title as a person reads it contains typed text, ignoring case. */
-function matches(action: Action, text: string, frame: Frame): boolean {
-    return frame.terminal.localization
-        .render(action.title)
-        .toLowerCase()
-        .includes(text.toLowerCase());
+/** Write a plural with a capital first letter. */
+function titleCase(plural: string): string {
+    return `${plural.slice(0, 1).toUpperCase()}${plural.slice(1)}`;
+}
+
+/** Report whether an entry's title contains typed text, ignoring case. */
+function matches(entry: PaletteEntry, text: string): boolean {
+    return entry.title.text.toLowerCase().includes(text.toLowerCase());
 }
 
 /** Edit typed text by a key: a character appended, the last one taken back by backspace. */

@@ -13,11 +13,11 @@ const LINES = new Page(
     "",
 );
 
-/** Press keys in order from a state, on a terminal of a height, the pager taking three lines. */
+/** Press keys in order from a state, on a terminal of a height, the pager taking six lines. */
 function pressed(
     keys: readonly Parameters<Page["press"]>[1][],
     page: Page = LINES,
-    height = 13,
+    height = 16,
     from: PageState = PageState.start(),
 ): PageState {
     return keys.reduce((state, key) => page.press(state, key, height), from);
@@ -26,11 +26,11 @@ function pressed(
 test("navigate and fold", () => {
     // fold the write's subtree, then step from the commit-less write out to the request
     const folded = pressed(["down", "down", "left"]);
-    const outOfWrite = pressed(["left"], LINES, 13, folded);
+    const outOfWrite = pressed(["left"], LINES, 16, folded);
 
     // unfold the write and step into its commit
-    const unfolded = pressed(["right"], LINES, 13, { ...folded, cursor: "write" });
-    const intoCommit = pressed(["right"], LINES, 13, unfolded);
+    const unfolded = pressed(["right"], LINES, 16, { ...folded, cursor: "write" });
+    const intoCommit = pressed(["right"], LINES, 16, unfolded);
 
     expect({
         folded: [folded.cursor, [...folded.folded]],
@@ -52,14 +52,14 @@ test("navigate and fold", () => {
 test("open details and select", () => {
     // open and close the read's details
     const opened = pressed(["down", "enter"]);
-    const closed = pressed(["enter"], LINES, 13, opened);
+    const closed = pressed(["enter"], LINES, 16, opened);
 
     // select the read and the commit, then deselect the read
     const selected = pressed(["down", "select", "down", "down", "select", "up", "up", "select"]);
 
     // walk to the last line two lines at a time, and back to the first
-    const bottom = pressed(["down", "down", "down"], LINES, 5);
-    const back = pressed(["up", "up", "up"], LINES, 5, bottom);
+    const bottom = pressed(["down", "down", "down"], LINES, 8);
+    const back = pressed(["up", "up", "up"], LINES, 8, bottom);
 
     expect({
         opened: opened.opened,
@@ -86,5 +86,5 @@ test("follow the cursor's object", () => {
     );
 
     // move down from the write among the new lines
-    expect(pressed(["down"], arrived, 13, onWrite).cursor).toBe("commit");
+    expect(pressed(["down"], arrived, 16, onWrite).cursor).toBe("commit");
 });

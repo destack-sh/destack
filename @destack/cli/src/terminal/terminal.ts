@@ -154,13 +154,17 @@ export class Terminal implements AsyncDisposable {
         return this.process.stdout.rows;
     }
 
-    /** Read the terminal's keys as they are pressed, in raw mode until the reading ends. */
-    async *keys(): AsyncGenerator<KeyPress> {
+    /** Read the terminal's keys as they are pressed, in raw mode until a signal ends it. */
+    async *keys(signal: AbortSignal): AsyncGenerator<KeyPress> {
         // switch the terminal to raw mode and read its bytes
         const { stdin } = this.process;
         stdin.setRawMode(true);
         const reader = stdin.readable.getReader();
         const decoder = new TextDecoder();
+
+        // end a waiting read with the signal
+        const cancel = () => void reader.cancel();
+        signal.addEventListener("abort", cancel, { once: true });
 
         // yield each key a chunk holds, an escape sequence as one key, restoring the mode once done
         try {
@@ -171,6 +175,7 @@ export class Terminal implements AsyncDisposable {
                 }
             }
         } finally {
+            signal.removeEventListener("abort", cancel);
             reader.releaseLock();
             stdin.setRawMode(false);
         }

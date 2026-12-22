@@ -989,6 +989,69 @@ test("watch objects", async () => {
     });
 });
 
+test("change a watched card with keys, through a lost connection", async () => {
+    // open two cards on a wide terminal that types one key at a time
+    const terminal = await open(boardHome);
+    const first = await create(terminal, "First");
+    const second = await create(terminal, "Second");
+    const typed = Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
+    const watching = terminal.start(["--space", "home", "cards", "--watch"], {
+        stdin: new ReadableStream<Uint8Array>({ start: typed.resolve }),
+        terminal: { columns: 120, rows: 24 },
+    });
+    const keyboard = await typed.promise;
+    const type = (keys: string) => keyboard.enqueue(new TextEncoder().encode(keys));
+    // read the last screen's lines with text, with short names and without the preview
+    const screen = () =>
+        (watching.output().split("\u001b[J").at(-1) ?? "")
+            .replaceAll(first, "card-1")
+            .replaceAll(second, "card-2")
+            .replaceAll(/@account-\w+…/gu, "@owner")
+            .split("\n")
+            .map((each) =>
+                each
+                    .replace(/ *│.*$/u, "")
+                    .replace(/ {2,}/gu, "  ")
+                    .trimEnd(),
+            )
+            .filter((each) => each !== "" && !each.includes("─"));
+    const shows = (text: string) => watching.waitOutput(() => screen().includes(text));
+    await shows("  Cards  Table  ● live");
+
+    // retitle the second card with the first action of its palette
+    type("j");
+    type(":");
+    await shows("  Retitle to Ideas");
+    type("\r");
+    await shows("  Retitle to Ideas: 1 card");
+    await watching.waitOutput(() => screen().some((each) => each.startsWith("▎")));
+    const changed = screen();
+
+    // lose the computer, reach it again, and quit
+    const { network } = terminal.computer.world.simulation;
+    network.isolate(terminal.computer.node);
+    await shows("  Cards  Table  ● offline");
+    network.rejoin(terminal.computer.node);
+    await shows("  Cards  Table  ● live");
+    type("q");
+    const { code, error } = await watching.result;
+
+    // mark the changed card, and end well
+    expect({ changed, code, error }).toEqual({
+        changed: [
+            "  Cards  Table  ● live",
+            "  Title  Owner  ID",
+            "  First  @owner  card-1",
+            "▎ Ideas  @owner  card-2",
+            "  2 cards",
+            "  Retitle to Ideas: 1 card",
+            "  ↑↓ move  : actions  space select  / filter  v layout  q quit",
+        ],
+        code: 0,
+        error: "",
+    });
+});
+
 test("watch every row past a list page", async () => {
     // create one card more than a list page holds by default
     const terminal = await open(boardHome);
