@@ -27,6 +27,7 @@ const source = await SourceVersion.of(
 const transformer = new ModuleTransformer({
     cache: new DirectoryTransformCache(cache, environment),
     resolver: new Resolver(environment.files, { source }),
+    isMemoized: false,
 });
 
 // inject module metadata into every package source loaded by this process

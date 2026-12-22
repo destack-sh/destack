@@ -78,6 +78,8 @@ export class ModuleTransformer {
     #transformer: Promise<Digest> | undefined;
     /** The canonical JSON of each package's imported stamps. */
     readonly #stamps = new WeakMap<ReadonlyMap<string, StampedFunction>, string>();
+    /** Whether to retain each module's source and transform in memory across repeated passes. */
+    readonly #isMemoized: boolean;
     /** Each module's text and its transform, by path. */
     readonly #transformed = new Map<
         string,
@@ -90,14 +92,22 @@ export class ModuleTransformer {
         readonly cache?: TransformCache;
         /** The resolver finding the packages modules belong to and import from. */
         readonly resolver: Resolver;
+        /** Whether to retain transforms in memory for repeated passes, true by default. */
+        readonly isMemoized?: boolean;
     }) {
         // keep the cache and the resolver
         this.#cache = options.cache;
         this.resolver = options.resolver;
+        this.#isMemoized = options.isMemoized ?? true;
     }
 
     /** Stamp a module of a Destack package, once per text, absent for one that needs no stamps. */
     transform(code: string, path: string): Promise<string | undefined> {
+        // skip in-memory retention when the caller loads each module once
+        if (!this.#isMemoized) {
+            return this.#transform(code, path);
+        }
+
         // reuse the transform of the same text
         const previous = this.#transformed.get(path);
         if (previous?.code === code) {
