@@ -466,10 +466,11 @@ export class DiscoveryType {
 
         // get the object by an identifier, a live number or a key, which its get method resolves
         const remote = await this.client(context);
-        if (type.addressSchema.safeParse(value).success) {
-            const found = await this.get(remote, value).catch((error: unknown) => {
+        const address = type.parseAddress(value);
+        if (address !== undefined) {
+            const found = await this.get(remote, address).catch((error: unknown) => {
                 // try a title where no object has the key
-                const isKey = !type.identifies(value) && type.identify(value) === type.keyed;
+                const isKey = !type.identifies(address) && type.identify(address) === type.keyed;
                 const isTitled = isKey && this.#title !== undefined;
                 if (isTitled && new CommandFailure(error).code === "NOT_FOUND") {
                     return undefined;
