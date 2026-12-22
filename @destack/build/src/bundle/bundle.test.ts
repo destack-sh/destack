@@ -1190,3 +1190,36 @@ test("keep app device workers out of the views shared chunk", async () => {
         hasUiInView: viewCode.includes("UI_ONLY_MARKER"),
     }).toEqual({ hasUiInDevice: false, hasUiInView: true });
 });
+
+test("cache static bundles without attaching them to their first image", async () => {
+    // link a static platform bundle and a dynamic app bundle
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { crypto } = environment;
+    await using store = await TestBuildStore.create(environment);
+    const platformImage = await platform(store, VIEW, crypto);
+    const code = 'import { ViewModule } from "@example/view";\nexport const app = ViewModule;\n';
+    const appImage = await app(store, code, platformImage, crypto);
+    const linker = new BuildLinker(store, "release");
+    const host = await linker.link("browser", [platformImage], "static");
+    const dynamic = await linker.link("browser", [appImage], "dynamic");
+
+    // confirm the static bundle is found via cache without polluting image attachments
+    const refound = await BuildBundle.find(
+        { runtime: "browser", linkage: "static", images: [platformImage] },
+        store,
+    );
+    const platformAttachments = await store.attachments(platformImage);
+    const appAttachments = await store.attachments(appImage);
+    expect({
+        refound: refound?.digest,
+        platformAttachmentCount: platformAttachments.length,
+        hasAppBundle: appAttachments.some((file) => BuildBundle.isKeyedPath(file.path)),
+        dynamicDigest: dynamic.digest,
+    }).toEqual({
+        refound: host.digest,
+        platformAttachmentCount: 0,
+        hasAppBundle: true,
+        dynamicDigest: dynamic.digest,
+    });
+});

@@ -49,6 +49,9 @@ const HOST_DIRECTORY = "host/";
 /** The base URL of chunk imports. */
 const CHUNK_BASE = "file:///";
 
+/** The path prefix of a keyed bundle directory at any link cache key. */
+const KEYED_BUNDLE = new RegExp(`^${BUNDLES_DIRECTORY}(?:0|[1-9]\\d*)/[0-9a-f]{64}/`, "u");
+
 /** The path of an attached bundle's manifest at any link cache key. */
 const ATTACHED_MANIFEST = new RegExp(
     `^${BUNDLES_DIRECTORY}(?<key>0|[1-9]\\d*)/[0-9a-f]{64}/manifest\\.json$`,
@@ -264,16 +267,40 @@ export class BuildBundle {
         return new BuildBundle(digest, manifest, { kind: "linked", bytes }, undefined);
     }
 
+    /** Read a link's cache key for direct lookup without attaching to an image. */
+    static linkKey(
+        fields: Pick<BuildBundle, LinkField>,
+        crypto: DigestCrypto,
+        cacheKey = LINK_CACHE_KEY,
+    ): Promise<Digest> {
+        const { runtime, linkage, images } = fields;
+
+        return Digest.json({ cacheKey, runtime, linkage, images }, crypto);
+    }
+
     /** Read a link's attachment directory at a link cache key. */
     static async directory(
         fields: Pick<BuildBundle, LinkField>,
         crypto: DigestCrypto,
         cacheKey = LINK_CACHE_KEY,
     ): Promise<string> {
-        const { runtime, linkage, images } = fields;
-        const digest = await Digest.json({ cacheKey, runtime, linkage, images }, crypto);
+        const digest = await BuildBundle.linkKey(fields, crypto, cacheKey);
 
         return `${BUNDLES_DIRECTORY}${String(cacheKey)}/${digest}/`;
+    }
+
+    /** Read the single-image dynamic bundle directories belonging to one image. */
+    static async ownDirectories(image: Digest, crypto: DigestCrypto): Promise<readonly string[]> {
+        return await Promise.all(
+            BUNDLE_RUNTIMES.map((runtime) =>
+                BuildBundle.directory({ runtime, linkage: "dynamic", images: [image] }, crypto),
+            ),
+        );
+    }
+
+    /** Report whether a link attaches to its image rather than living in the local build cache. */
+    static #isAttached(fields: Pick<BuildBundle, LinkField>): boolean {
+        return fields.linkage === "dynamic" && fields.images.length === 1;
     }
 
     /** Report whether an image is an app with code for a runtime. */
@@ -284,6 +311,11 @@ export class BuildBundle {
     /** Report whether an attachment path lies in a bundle. */
     static isPath(path: string): boolean {
         return path.startsWith(BUNDLES_DIRECTORY);
+    }
+
+    /** Report whether an attachment path lies in a keyed bundle directory. */
+    static isKeyedPath(path: string): boolean {
+        return KEYED_BUNDLE.test(path);
     }
 
     /** Report whether a bundle path is a host module. */
@@ -336,17 +368,27 @@ export class BuildBundle {
         return `${name}/${path}`;
     }
 
-    /** Find a link a store attached or a layer ships, at this code's link cache key. */
+    /** Find a link a store attached or cached, or a layer ships, at this code's link cache key. */
     static async find(
         fields: Pick<BuildBundle, LinkField>,
         store: BuildStore,
     ): Promise<BuildBundle | undefined> {
-        // read the first image's attached bundle
-        const directory = await BuildBundle.directory(fields, store.environment.crypto);
-        const first = present(fields.images[0], "an image");
-        const attached = await store.attachment(first, `${directory}${MANIFEST_FILE}`);
-        if (attached !== undefined) {
-            return await BuildBundle.read(attached.digest, store);
+        // read an app image's attached bundle
+        if (BuildBundle.#isAttached(fields)) {
+            const directory = await BuildBundle.directory(fields, store.environment.crypto);
+            const first = present(fields.images[0], "an image");
+            const attached = await store.attachment(first, `${directory}${MANIFEST_FILE}`);
+            if (attached !== undefined) {
+                return await BuildBundle.read(attached.digest, store);
+            }
+        }
+        // read a static or multi-image bundle from the local link cache
+        else {
+            const key = await BuildBundle.linkKey(fields, store.environment.crypto);
+            const cached = await BuildBundle.cached(key, fields.images, store);
+            if (cached !== undefined) {
+                return cached;
+            }
         }
 
         // else take the layer's by its link
@@ -873,15 +915,20 @@ export class BuildBundle {
             sizes.set(digest, bytes.byteLength);
         }
 
-        // attach them to the first image below the link's directory
-        const directory = await BuildBundle.directory(this, store.environment.crypto);
-        const attached = listed.map(({ path, digest }) => ({
-            path: `${directory}${path}`,
-            digest,
-            size: present(sizes.get(digest), `the size of '${digest}'`),
-            mediaType: MediaType.of(path),
-        }));
-        await store.attach(present(this.images[0], "an image"), attached);
+        // attach a single-image dynamic bundle to its image, else cache multi-image or static links
+        if (BuildBundle.#isAttached(this)) {
+            const directory = await BuildBundle.directory(this, store.environment.crypto);
+            const attached = listed.map(({ path, digest }) => ({
+                path: `${directory}${path}`,
+                digest,
+                size: present(sizes.get(digest), `the size of '${digest}'`),
+                mediaType: MediaType.of(path),
+            }));
+            await store.attach(present(this.images[0], "an image"), attached);
+        } else {
+            const key = await BuildBundle.linkKey(this, store.environment.crypto);
+            await this.cache(key, store);
+        }
     }
 
     /** List the files by path and digest: the manifest, each chunk's code, each asset. */
