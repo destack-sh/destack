@@ -15,7 +15,7 @@ const StreamGeometry = schema.object({
     rows: schema.number().int().positive().exactOptional(),
 });
 
-/** The JSON body posted to `/__cli` by a thin CLI process. */
+/** The header frame posted to `/__cli` by a thin CLI process. */
 const DaemonRequest = schema.object({
     words: schema.array(schema.string()),
     workingDirectory: schema.string(),
@@ -23,6 +23,11 @@ const DaemonRequest = schema.object({
     stdout: StreamGeometry,
     stderr: StreamGeometry,
     stdin: schema.string().exactOptional(),
+});
+
+/** A live stdin chunk streamed after the header frame. */
+const StdinFrame = schema.object({
+    stdin: schema.string(),
 });
 
 /** Serve loopback CLI requests inside the warm local machine process. */
@@ -95,13 +100,16 @@ export const DaemonServer = {
             if (request.headers.get(CLI_VERSION_HEADER) !== import.meta.destack.package.version) {
                 return new Response(null, { status: 409 });
             }
-
-            // validate the loopback CLI request payload
-            const parsed = DaemonRequest.safeParse(await request.json().catch(() => undefined));
-            if (!parsed.success) {
+            if (request.body === null) {
                 return new Response(null, { status: 400 });
             }
-            const call = parsed.data;
+
+            // read the header line first, leaving the rest of the body as live stdin frames
+            const read = await readRequestHeader(request.body);
+            if (read === undefined) {
+                return new Response(null, { status: 400 });
+            }
+            const { call, stdin } = read;
 
             // reset cached connections and placements whenever the signed-in login changes
             const loginId = (await device.login())?.id;
@@ -121,7 +129,13 @@ export const DaemonServer = {
                             // ignore writes after the client disconnected
                         }
                     };
-                    const callEnvironment = createCallEnvironment(base, call, send, request.signal);
+                    const callEnvironment = createCallEnvironment(
+                        base,
+                        call,
+                        stdin,
+                        send,
+                        request.signal,
+                    );
                     void CommandLine.run(
                         call.words,
                         async () => device,
@@ -156,10 +170,127 @@ export const DaemonServer = {
     },
 };
 
+/** Read the first NDJSON header line and return a live stdin stream for all subsequent frames. */
+async function readRequestHeader(body: ReadableStream<Uint8Array>): Promise<
+    | {
+          readonly call: schema.Infer<typeof DaemonRequest>;
+          readonly stdin: ReadableStream<Uint8Array>;
+      }
+    | undefined
+> {
+    // read chunks until the first newline or EOF
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let headerLine: string | undefined;
+    let isDone = false;
+    while (headerLine === undefined) {
+        const { value, done } = await reader.read();
+        if (done) {
+            isDone = true;
+            buffer += decoder.decode();
+            headerLine = buffer;
+            buffer = "";
+            break;
+        }
+        buffer += decoder.decode(value, { stream: true });
+        const newline = buffer.indexOf("\n");
+        if (newline >= 0) {
+            headerLine = buffer.slice(0, newline);
+            buffer = buffer.slice(newline + 1);
+        }
+    }
+
+    // parse the header frame
+    let raw: unknown;
+    try {
+        raw = JSON.parse(headerLine);
+    } catch {
+        reader.releaseLock();
+
+        return undefined;
+    }
+    const parsed = DaemonRequest.safeParse(raw);
+    if (!parsed.success) {
+        reader.releaseLock();
+
+        return undefined;
+    }
+
+    // decode any buffered and subsequent `{ stdin }` NDJSON lines into a live byte stream
+    const encoder = new TextEncoder();
+    const initial = parsed.data.stdin;
+    const stdin = new ReadableStream<Uint8Array>({
+        async start(controller) {
+            // enqueue any inline initial stdin and buffered trailing lines first
+            if (initial !== undefined && initial.length > 0) {
+                controller.enqueue(encoder.encode(initial));
+            }
+            const emitLine = (line: string) => {
+                if (line.length === 0) {
+                    return;
+                }
+                try {
+                    const frame = StdinFrame.safeParse(JSON.parse(line));
+                    if (frame.success && frame.data.stdin.length > 0) {
+                        controller.enqueue(encoder.encode(frame.data.stdin));
+                    }
+                } catch {
+                    // ignore malformed stdin frames
+                }
+            };
+            const drain = () => {
+                let newline = buffer.indexOf("\n");
+                while (newline >= 0) {
+                    emitLine(buffer.slice(0, newline));
+                    buffer = buffer.slice(newline + 1);
+                    newline = buffer.indexOf("\n");
+                }
+            };
+            drain();
+            if (isDone) {
+                emitLine(buffer);
+                reader.releaseLock();
+                controller.close();
+
+                return;
+            }
+            try {
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) {
+                        buffer += decoder.decode();
+                        drain();
+                        emitLine(buffer);
+                        break;
+                    }
+                    buffer += decoder.decode(value, { stream: true });
+                    drain();
+                }
+            } catch {
+                // stop pumping when the request stream aborts
+            } finally {
+                reader.releaseLock();
+                try {
+                    controller.close();
+                } catch {
+                    // ignore close after stream cancel
+                }
+            }
+        },
+        async cancel() {
+            await reader.cancel();
+        },
+    });
+
+    return { call: parsed.data, stdin };
+}
+
 /** Build a per-request CommandEnvironment backed by NDJSON stream writers and caller metadata. */
 function createCallEnvironment(
     base: CommandEnvironment,
     call: schema.Infer<typeof DaemonRequest>,
+    stdinStream: ReadableStream<Uint8Array>,
     send: (frame: unknown) => void,
     signal: AbortSignal,
 ): CommandEnvironment {
@@ -181,16 +312,8 @@ function createCallEnvironment(
         columns: geometry.columns,
         rows: geometry.rows,
     });
-    const stdinBytes = new TextEncoder().encode(call.stdin ?? "");
     const stdin: Input = {
-        readable: new ReadableStream<Uint8Array>({
-            start(controller) {
-                if (stdinBytes.byteLength > 0) {
-                    controller.enqueue(stdinBytes);
-                }
-                controller.close();
-            },
-        }),
+        readable: stdinStream,
         isTerminal: false,
         setRawMode: () => {
             throw new Error("forwarded commands do not support raw terminal mode");

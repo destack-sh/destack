@@ -74,7 +74,8 @@ test("forward commands through the local daemon and stream stdout, stderr and ex
                 }
                 receivedAuth = request.headers.get("authorization");
                 receivedHeader = request.headers.get(CLI_VERSION_HEADER);
-                receivedBody = await request.json();
+                const text = await request.text();
+                receivedBody = JSON.parse(text.split("\n")[0] ?? "");
                 const frames = [
                     JSON.stringify({ stdout: "hello\n" }),
                     JSON.stringify({ stderr: "warn\n" }),
@@ -128,7 +129,7 @@ test("fall back in-process for local commands, missing machine.json, or version 
 
     // bypass local commands and missing machine.json
     const version = await DaemonClient.run(["--version"], environment);
-    const localCommand = await DaemonClient.run(["mcp"], environment);
+    const localCommand = await DaemonClient.run(["login"], environment);
     const missing = await DaemonClient.run(["tasks"], environment);
 
     // fall back on 409 version skew once machine.json exists

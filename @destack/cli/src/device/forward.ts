@@ -14,7 +14,6 @@ const DIRECT_VARIABLE = "DESTACK_CLI_DIRECT";
 /** Top-level commands that stay in the caller's process instead of forwarding to the daemon. */
 const LOCAL_COMMANDS = new Set([
     "self",
-    "mcp",
     "login",
     "logout",
     "dev",
@@ -57,7 +56,7 @@ type DaemonFrame =
     | { readonly stderr: string }
     | { readonly exit: number };
 
-/** Forward non-interactive CLI invocations to an already-running local machine over loopback. */
+/** Forward CLI invocations to an already-running local machine over full-duplex loopback HTTP. */
 export const DaemonClient = {
     /** Try forwarding a command to the local machine; return undefined to fall back in-process. */
     async run(
@@ -75,18 +74,31 @@ export const DaemonClient = {
             return undefined;
         }
 
-        // buffer piped stdin when non-interactive so file or JSON pipes work through the daemon
-        const stdin = environment.process.stdin.isTerminal
-            ? undefined
-            : await new Response(environment.process.stdin.readable).text();
-
         // abort the daemon request when the caller receives SIGINT
         const controller = new AbortController();
         using interrupt = environment.process.on("SIGINT", () => controller.abort());
         void interrupt;
 
+        // build the header line and stream piped stdin live when non-interactive
+        const { stdout, stderr, workingDirectory, variables, stdin } = environment.process;
+        const header = `${JSON.stringify({
+            words,
+            workingDirectory,
+            variables: pickVariables(variables),
+            stdout: {
+                isTerminal: stdout.isTerminal,
+                columns: stdout.columns,
+                rows: stdout.rows,
+            },
+            stderr: {
+                isTerminal: stderr.isTerminal,
+                columns: stderr.columns,
+                rows: stderr.rows,
+            },
+        })}\n`;
+        const body = stdin.isTerminal ? header : createRequestStream(header, stdin.readable);
+
         // send the invocation to the local machine loopback server
-        const { stdout, stderr, workingDirectory, variables } = environment.process;
         let response: Response;
         try {
             response = await environment.network.fetch(
@@ -94,25 +106,10 @@ export const DaemonClient = {
                     method: "POST",
                     headers: {
                         authorization: `Bearer ${endpoint.token}`,
-                        "content-type": "application/json",
+                        "content-type": "application/x-ndjson",
                         [CLI_VERSION_HEADER]: import.meta.destack.package.version,
                     },
-                    body: JSON.stringify({
-                        words,
-                        workingDirectory,
-                        variables: pickVariables(variables),
-                        stdout: {
-                            isTerminal: stdout.isTerminal,
-                            columns: stdout.columns,
-                            rows: stdout.rows,
-                        },
-                        stderr: {
-                            isTerminal: stderr.isTerminal,
-                            columns: stderr.columns,
-                            rows: stderr.rows,
-                        },
-                        ...(stdin === undefined ? {} : { stdin }),
-                    }),
+                    body,
                     signal: controller.signal,
                 }),
             );
@@ -130,6 +127,52 @@ export const DaemonClient = {
         return await streamFrames(response.body, environment);
     },
 };
+
+/** Stream the request header followed by live stdin chunks encoded as NDJSON frames. */
+function createRequestStream(
+    header: string,
+    readable: ReadableStream<Uint8Array>,
+): ReadableStream<Uint8Array> {
+    // send the header line immediately so the daemon can start executing before stdin closes
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const reader = readable.getReader();
+
+    return new ReadableStream<Uint8Array>({
+        async start(controller) {
+            // enqueue the header frame first, then pump live stdin chunks until EOF
+            controller.enqueue(encoder.encode(header));
+            try {
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) {
+                        break;
+                    }
+                    const text = decoder.decode(value, { stream: true });
+                    if (text.length > 0) {
+                        controller.enqueue(encoder.encode(`${JSON.stringify({ stdin: text })}\n`));
+                    }
+                }
+                const tail = decoder.decode();
+                if (tail.length > 0) {
+                    controller.enqueue(encoder.encode(`${JSON.stringify({ stdin: tail })}\n`));
+                }
+            } catch {
+                // stop pumping when stdin closes or aborts
+            } finally {
+                reader.releaseLock();
+                try {
+                    controller.close();
+                } catch {
+                    // ignore close after stream cancel
+                }
+            }
+        },
+        async cancel() {
+            await reader.cancel();
+        },
+    });
+}
 
 /** Report whether a command line can safely forward to the running local machine. */
 function isForwardable(
