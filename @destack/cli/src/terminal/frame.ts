@@ -347,6 +347,22 @@ export class Frame {
         return this.#line(word, this.#subject(noun, type, row), type, row, addressed);
     }
 
+    /** Draw what a method did to an object, as its declared message says. */
+    success(
+        method: string,
+        type: ObjectType,
+        row: JsonObject,
+        addressed: string | undefined,
+    ): string {
+        // title the object, or count it without a title
+        const { localization } = this.terminal;
+        const label = ObjectAppearance.label(type, row, localization);
+        const objects = label === "" ? type.amount(1) : type.titled(label);
+        const message = localization.render(type.message(method, "success", objects));
+
+        return this.#line("Done", message, type, row, addressed);
+    }
+
     /** Draw that a transition moved an object to a state, after the object's title. */
     transition(
         to: string,

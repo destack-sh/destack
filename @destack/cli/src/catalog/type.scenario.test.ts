@@ -337,6 +337,11 @@ Usage: destack card <command>
   <id> update         Edit
   <id> pin            Pin
   <id> copy           Duplicate
+  <id> delete         Delete
+  <id> restore        Restore
+  <id> purge          Delete forever
+  <id> merge          Merge
+  <id> unmerge        Separate
   <id> save-template  Save as template
   <id> repeat         Repeat
   <id> revert         Revert
@@ -450,6 +455,56 @@ test("copy and template a card from the command line", async () => {
         created: 0,
         live: ["Plans", "Plans", "Plans v2"],
         templates: ["Plan"],
+    });
+});
+
+test("merge a duplicate card and restore it", async () => {
+    // merge a card into another, taking its title
+    const terminal = await open(boardHome);
+    const kept = await create(terminal, "Lisbon");
+    const duplicate = await create(terminal, "Lisbon trip");
+    const titles = async () =>
+        schema
+            .array(schema.looseObject({ id: schema.string(), title: schema.string() }))
+            .parse(JSON.parse((await line(terminal, ["cards", "--json"])).output))
+            .map(({ id, title }) => `${title} ${id}`)
+            .toSorted();
+    const merged = await line(terminal, [
+        "card",
+        kept,
+        "merge",
+        "--duplicate",
+        duplicate,
+        "--take",
+        "title",
+    ]);
+    const after = await titles();
+
+    // restore the duplicate, which separates the two again
+    const restored = await line(terminal, ["card", duplicate, "restore"]);
+    const separated = await titles();
+
+    // merge them again as a program reads it
+    const printed = await line(terminal, [
+        "card",
+        kept,
+        "merge",
+        "--duplicate",
+        duplicate,
+        "--json",
+    ]);
+    const stays = Run.parse(JSON.parse(printed.output));
+
+    expect({ merged, after, restored, separated, stays: stays.id }).toEqual({
+        stays: kept,
+        merged: { code: 0, output: `Done  “Lisbon trip” merged ${kept}\n`, error: "" },
+        after: [`Lisbon trip ${kept}`],
+        restored: {
+            code: 0,
+            output: `Restored  card 'Lisbon trip' ${duplicate}\n`,
+            error: "",
+        },
+        separated: [`Lisbon ${kept}`, `Lisbon trip ${duplicate}`],
     });
 });
 

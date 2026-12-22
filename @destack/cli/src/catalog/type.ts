@@ -1915,6 +1915,12 @@ async function renderResult(
 
         return frame.transition(plain(to), noun.name, noun.type, row.data, addressed);
     }
+    // say what a method declares it did
+    else if (word === undefined && declared.success !== undefined) {
+        const frame = new Frame(context.terminal, acting, new Map(), noun.relations, {});
+
+        return frame.success(method, noun.type, row.data, addressed);
+    }
     // show the object a method without a word answers
     else if (word === undefined) {
         return await Frame.record(context, noun, row.data, acting);
