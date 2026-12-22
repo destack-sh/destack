@@ -262,6 +262,18 @@ test("address a person, an account and a space", async () => {
         ),
         await directory.address(endpoint.reference(universe, "endpoint-1")),
     ]).toEqual([`@${personal}`, `@${handle}`, `@${handle}/${placed.space}`, undefined, undefined]);
+
+    // find the person of their handle alone, not an organization's or an unknown one
+    await owner.client(accountPackage).organization.create({
+        name: "Example",
+        handle: "initech",
+        regionId: "eu",
+    });
+    expect([
+        await directory.person(personal),
+        await directory.person("initech"),
+        await directory.person("nobody"),
+    ]).toEqual([objects.user.reference(universe, owner.id), undefined, undefined]);
 });
 
 test("locate many spaces at once", async () => {

@@ -102,6 +102,18 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
             : schema.string().parse(nth(Claim.values(claimed), 0));
     }
 
+    /** Find the person whose account claims a handle, absent for an organization's or none. */
+    async person(handle: string): Promise<Subject | undefined> {
+        // read who owns the account with the handle: a person or an organization
+        const owner = await Claim.owner(
+            this.snapshot.read(claimTable),
+            Claim.key(account, "handle", [handle]),
+        );
+        const person = schema.identifier("user").safeParse(owner?.owner);
+
+        return person.success ? user.reference(Scope.universe.id, person.data) : undefined;
+    }
+
     /** Read the address of a person, an account or a space, absent for others and without one. */
     async address(subject: Subject): Promise<string | undefined> {
         // address a person by their account's handle, and a space by its name after it
