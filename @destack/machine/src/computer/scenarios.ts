@@ -9,6 +9,9 @@ import machinePackage from "../package.ts";
 /** How long a quiet save waits before triggering a background scenario rebuild. */
 const REBUILD_DEBOUNCE_MILLISECONDS = 150;
 
+/** The files of a package that change its build, within its directory. */
+const WATCHED = ["src", "locale", "package.json", "destack.json"] as const;
+
 /** How long an unused warm scenario server stays open before eviction: 30 minutes. */
 const IDLE_MILLISECONDS = 30 * 60_000;
 
@@ -49,6 +52,8 @@ interface ScenarioEntry {
     readonly served: ScenarioOrigin;
     /** Epoch milliseconds when this entry opened. */
     readonly startedAt: number;
+    /** The directories of the packages watched so far. */
+    readonly watched: Set<string>;
     /** Cancels the background file-watcher loops for this entry. */
     readonly abort: AbortController;
     /** Whether files changed since the last completed build. */
@@ -182,6 +187,7 @@ export class ScenarioPool implements AsyncDisposable {
             key,
             served,
             startedAt: this.#environment.clock.now(),
+            watched: new Set(),
             abort: new AbortController(),
             isDirty: false,
             rebuilding: undefined,
@@ -194,14 +200,18 @@ export class ScenarioPool implements AsyncDisposable {
         return entry;
     }
 
-    /** Watch the package's source tree and manifest files to rebuild on save. */
+    /** Watch the sources of each package the latest build compiled, to rebuild on save. */
     #watch(entry: ScenarioEntry): void {
+        // take the packages no earlier build compiled
+        const directories = entry.served
+            .directories()
+            .filter((directory) => !entry.watched.has(directory));
+        directories.forEach((directory) => entry.watched.add(directory));
+
         // spawn a watcher loop for each source target, ending cleanly on entry abort
-        const targets = [
-            join(entry.directory, "src"),
-            join(entry.directory, "package.json"),
-            join(entry.directory, "destack.json"),
-        ];
+        const targets = directories.flatMap((directory) =>
+            WATCHED.map((name) => join(directory, name)),
+        );
         for (const target of targets) {
             this.#watchTarget(entry, target).catch((error: unknown) => {
                 if (!entry.abort.signal.aborted) {
@@ -253,6 +263,7 @@ export class ScenarioPool implements AsyncDisposable {
             while (entry.isDirty && this.#entries.get(entry.directory) === entry) {
                 entry.isDirty = false;
                 await entry.served.rebuild();
+                this.#watch(entry);
             }
         })().finally(() => {
             entry.rebuilding = undefined;
