@@ -14,6 +14,6 @@ export const transitionProperty = defineConsts({
 export const fade = defineConsts({
     /** The fade an overlay keeps when reduced motion drops its movement, after Emil Kowalski. */
     reduced: "150ms",
-    /** A dialog's fade, and its backdrop's: two thirds of a sheet's movement, at least 150 ms. */
-    dialog: "max(calc(var(--destack-motion-duration-medium) * 2 / 3), 150ms)",
+    /** The fade of what opens all day, such as a menu, a dialog and its backdrop. */
+    short: "max(var(--destack-motion-duration-short), 150ms)",
 });

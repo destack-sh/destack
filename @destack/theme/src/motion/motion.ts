@@ -11,50 +11,36 @@ const PANEL_OFFSET = "0.5rem";
 /** The properties an overlay moves through, in the order of each preset's durations. */
 const PROPERTIES = "opacity, transform, display, overlay";
 
-/** A popover's fade: its entrance, and at least the reduced fade. */
-const SHORT_FADE = `max(${motion.durationShort}, ${fade.reduced})`;
+/** The properties a folding part moves through: its two fades, then its movement. */
+const FOLD_PROPERTIES =
+    "opacity, visibility, margin-inline-start, margin-inline-end, clip-path, translate";
 
-/** A popover's fade leaving: two thirds of its entrance, as a dismissal is quick. */
+/** The fade of what opens all day, such as a menu or a dialog. */
+const SHORT_FADE = fade.short;
+
+/** The same fade leaving: two thirds of its entrance, as a dismissal is quick. */
 const SHORT_FADE_EXIT = `calc(${SHORT_FADE} * 2 / 3)`;
 
-/** A dialog's movement: two thirds of a sheet's, which travels farther, as shadcn/ui's. */
-const DIALOG_MOVE = `calc(${motion.durationMedium} * 2 / 3)`;
-
-/** The durations of a dialog entering. */
-const DIALOG = `${fade.dialog}, ${DIALOG_MOVE}, ${fade.dialog}, ${fade.dialog}`;
-
-/** The durations of a dialog leaving, two thirds of its entrance. */
-const DIALOG_EXIT = `calc(${fade.dialog} * 2 / 3), calc(${DIALOG_MOVE} * 2 / 3), calc(${fade.dialog} * 2 / 3), calc(${fade.dialog} * 2 / 3)`;
-
-/** A sheet's fade: its entrance, and at least the reduced fade. */
+/** The fade of what moves a part of the page, such as a sheet, at least the reduced fade. */
 const MEDIUM_FADE = `max(${motion.durationMedium}, ${fade.reduced})`;
 
-/** A sheet's fade leaving: two thirds of its entrance. */
+/** The same fade leaving. */
 const MEDIUM_FADE_EXIT = `calc(${MEDIUM_FADE} * 2 / 3)`;
 
-/** The durations of a popover entering, for each of the properties. */
+/** The movement of a part of the page leaving. */
+const MEDIUM_MOVE_EXIT = `calc(${motion.durationMedium} * 2 / 3)`;
+
+/** The durations of a popover or a dialog entering, for each of the properties. */
 const SHORT = `${SHORT_FADE}, ${motion.durationShort}, ${SHORT_FADE}, ${SHORT_FADE}`;
 
-/** The durations of a popover leaving. */
+/** The durations of a popover or a dialog leaving. */
 const SHORT_EXIT = `${SHORT_FADE_EXIT}, calc(${motion.durationShort} * 2 / 3), ${SHORT_FADE_EXIT}, ${SHORT_FADE_EXIT}`;
 
-/** The durations of a sheet entering, which moves for longer than a popover. */
+/** The durations of a sheet entering. */
 const MEDIUM = `${MEDIUM_FADE}, ${motion.durationMedium}, ${MEDIUM_FADE}, ${MEDIUM_FADE}`;
 
 /** The durations of a sheet leaving. */
-const MEDIUM_EXIT = `${MEDIUM_FADE_EXIT}, calc(${motion.durationMedium} * 2 / 3), ${MEDIUM_FADE_EXIT}, ${MEDIUM_FADE_EXIT}`;
-
-/** A notice's movement: Sonner's slower slide, four thirds of a sheet's. */
-const NOTICE_MOVE = `calc(${motion.durationMedium} * 4 / 3)`;
-
-/** A notice's fade: its slide, and at least the reduced fade. */
-const NOTICE_FADE = `max(${NOTICE_MOVE}, ${fade.reduced})`;
-
-/** A notice's movement leaving: two thirds of a sheet's entrance, as Sonner's exit. */
-const NOTICE_MOVE_EXIT = `calc(${motion.durationMedium} * 2 / 3)`;
-
-/** A notice's fade leaving: its slide out, and at least two thirds of the reduced fade. */
-const NOTICE_FADE_EXIT = `max(${NOTICE_MOVE_EXIT}, calc(${fade.reduced} * 2 / 3))`;
+const MEDIUM_EXIT = `${MEDIUM_FADE_EXIT}, ${MEDIUM_MOVE_EXIT}, ${MEDIUM_FADE_EXIT}, ${MEDIUM_FADE_EXIT}`;
 
 /** A drawer's movement, as long and on the curve of Vaul's, which follow iOS sheets. */
 const DRAWER_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
@@ -111,9 +97,9 @@ export const transition = style.create({
         },
         transitionProperty: PROPERTIES,
         transitionDuration: {
-            default: DIALOG_EXIT,
+            default: SHORT_EXIT,
             [INSTANT]: "0s",
-            [OPEN]: { default: DIALOG, [INSTANT]: "0s" },
+            [OPEN]: { default: SHORT, [INSTANT]: "0s" },
         },
         transitionTimingFunction: motion.easingEmphasised,
         transitionBehavior: "allow-discrete",
@@ -136,17 +122,6 @@ export const transition = style.create({
         transitionDuration: `${DRAWER_FADE}, ${motion.durationLong}, ${motion.durationLong}, ${DRAWER_FADE}, ${DRAWER_FADE}`,
         transitionTimingFunction: DRAWER_EASING,
     },
-    /** A panel opening at the start, such as a sidebar, fading as it slides in from its edge. */
-    panelStart: {
-        opacity: { default: 1, "@starting-style": 0 },
-        translate: {
-            default: "0",
-            "@starting-style": { default: `-${PANEL_OFFSET} 0`, ":dir(rtl)": `${PANEL_OFFSET} 0` },
-        },
-        transitionProperty: "opacity, translate",
-        transitionDuration: `${MEDIUM_FADE}, ${motion.durationMedium}`,
-        transitionTimingFunction: motion.easingEmphasised,
-    },
     /** A panel opening at the end, such as a peek, fading as it slides in from its edge. */
     panelEnd: {
         opacity: { default: 1, "@starting-style": 0 },
@@ -157,6 +132,17 @@ export const transition = style.create({
         transitionProperty: "opacity, translate",
         transitionDuration: `${MEDIUM_FADE}, ${motion.durationMedium}`,
         transitionTimingFunction: motion.easingEmphasised,
+    },
+    /** A part of the page that makes room as it folds away and back, such as a sidebar. */
+    fold: {
+        transitionProperty: FOLD_PROPERTIES,
+        transitionDuration: `${MEDIUM_FADE}, ${MEDIUM_FADE}, ${motion.durationMedium}, ${motion.durationMedium}, ${motion.durationMedium}, ${motion.durationMedium}`,
+        transitionTimingFunction: motion.easingEmphasised,
+    },
+    /** The same part folding away, faster than it comes back. */
+    folded: {
+        visibility: "hidden",
+        transitionDuration: `${MEDIUM_FADE_EXIT}, ${MEDIUM_FADE_EXIT}, ${MEDIUM_MOVE_EXIT}, ${MEDIUM_MOVE_EXIT}, ${MEDIUM_MOVE_EXIT}, ${MEDIUM_MOVE_EXIT}`,
     },
     /** A surface taking or losing the hover layer, such as a row, a tab or a button. */
     hover: {
@@ -177,21 +163,33 @@ export const transition = style.create({
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
     },
-    /** An overlay that never moves, such as a command palette. */
-    instant: {
-        transitionDuration: "0s",
-        "::backdrop": { transitionDuration: "0s" },
+    /** Content that arrives late, fading in at its place. */
+    arrival: {
+        opacity: { default: 1, "@starting-style": 0 },
+        transitionProperty: "opacity",
+        transitionDuration: MEDIUM_FADE,
+        transitionTimingFunction: motion.easingStandard,
+    },
+    /** A dialog a person opens all day, such as the command menu: a short fade in, none out. */
+    fade: {
+        transform: "none",
+        transitionProperty: "opacity",
+        transitionDuration: { default: "0s", [OPEN]: SHORT_FADE },
+        transitionTimingFunction: motion.easingStandard,
+        "::backdrop": {
+            transitionDuration: { default: "0s", [OPEN]: SHORT_FADE },
+        },
     },
     /** A notice such as a toast, fading as it slides in from the edge it sits at, after Sonner. */
     notice: {
         opacity: { default: 1, "@starting-style": 0 },
         transitionProperty: "opacity, transform, translate, height",
-        transitionDuration: `${NOTICE_FADE}, ${NOTICE_MOVE}, ${NOTICE_MOVE}, ${NOTICE_MOVE}`,
+        transitionDuration: `${MEDIUM_FADE}, ${motion.durationMedium}, ${motion.durationMedium}, ${motion.durationMedium}`,
         transitionTimingFunction: motion.easingEmphasised,
     },
     /** A notice leaving, faster than it came. */
     noticeLeaving: {
         opacity: 0,
-        transitionDuration: `${NOTICE_FADE_EXIT}, ${NOTICE_MOVE_EXIT}, ${NOTICE_MOVE_EXIT}, ${NOTICE_MOVE_EXIT}`,
+        transitionDuration: `${MEDIUM_FADE_EXIT}, ${MEDIUM_MOVE_EXIT}, ${MEDIUM_MOVE_EXIT}, ${MEDIUM_MOVE_EXIT}`,
     },
 });
