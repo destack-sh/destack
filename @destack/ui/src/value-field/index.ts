@@ -43,3 +43,4 @@ export * from "./transition.tsx";
 export * from "./typography.tsx";
 export * from "./value.tsx";
 export { useLanguages } from "./language.tsx";
+export { memberOf } from "./structure.tsx";

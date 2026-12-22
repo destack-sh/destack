@@ -17,7 +17,7 @@ import {
     type ValuesOf,
     type ValueType,
 } from "@destack/object";
-import { type JsonValue, MergePatch, present, schema } from "@destack/schema";
+import { type JsonObject, JsonValue, MergePatch, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { HUES, SwatchName } from "@destack/style";
@@ -35,6 +35,7 @@ import {
     LayoutCatalog,
     createSignal,
     place,
+    untrack,
     Show,
     useActionContext,
     useActions,
@@ -75,12 +76,14 @@ import {
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import {
     ChoiceInput,
+    memberOf,
     ObjectFieldValue,
     Shared,
     useSchemaInputs,
     ValueField,
     ValueInput,
     ValueLine,
+    ValueLineContext,
     valueIcon,
 } from "../value-field/index.ts";
 
@@ -158,6 +161,8 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
+        // stay a line tall, an action in it standing over both edges
+        height: "1lh",
         margin: 0,
         color: color.mutedForeground,
         fontWeight: weight.medium,
@@ -254,6 +259,11 @@ const styles = style.create({
     input: {
         minWidth: 0,
         paddingBlock: space[1],
+    },
+    // let a member fill its column
+    member: {
+        display: "grid",
+        minWidth: 0,
     },
     // give a variant the whole row, its members under its kind
     variant: {
@@ -451,6 +461,8 @@ function ObjectPropertyInput(
     properties: ObjectPropertyProperties & {
         /** The input that sets it. */
         readonly input: ActionInput;
+        /** The StyleX styles around the input, a row's room by default. */
+        readonly xstyle?: style.Styles;
     },
 ): JSX.Element {
     // set the field through its action
@@ -505,7 +517,7 @@ function ObjectPropertyInput(
     const isVariant = () => properties.input.type.kind === "variant";
 
     return (
-        <span ref={setElement} {...style.attrs(styles.input)}>
+        <span ref={setElement} {...style.attrs(properties.xstyle ?? styles.input)}>
             <ValueField<JsonValue | undefined>
                 value={shared().value}
                 mixed={shared().mixed}
@@ -518,6 +530,101 @@ function ObjectPropertyInput(
                 {(input) => <ValueInput {...input} type={type()} />}
             </ValueField>
         </span>
+    );
+}
+
+/** Render the input of a property without a label, where its place says what it is. */
+export function ObjectPropertyControl(properties: ObjectPropertyProperties): JSX.Element {
+    return (
+        <Show when={ObjectProperty.input(properties.object, properties.name)}>
+            {(input) => (
+                <ValueLineContext value={true}>
+                    <ObjectPropertyInput {...properties} input={input()} xstyle={styles.member} />
+                </ValueLineContext>
+            )}
+        </Show>
+    );
+}
+
+/** The properties of one member of an object's structured property. */
+export interface ObjectPropertyMemberProperties extends ObjectPropertyProperties {
+    /** The member: a structure's, or one of the variant's present kind. */
+    readonly member: string;
+}
+
+/** Render the input of one member of a structured property, nothing where an object lacks it. */
+export function ObjectPropertyMember(properties: ObjectPropertyMemberProperties): JSX.Element {
+    // set the field through its action
+    const actions = useActions();
+    const locale = useLocale();
+    const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+
+    // read the shared value, and the members of its structure or present kind
+    const field = present(
+        ObjectProperty.input(
+            untrack(() => properties.object),
+            untrack(() => properties.name),
+        ),
+        `the input of field '${untrack(() => properties.name)}'`,
+    );
+    const shared = createMemo(() =>
+        Shared.of(
+            properties.rows.map((row) => row[properties.name] ?? undefined),
+            field.type,
+        ),
+    );
+    const value = (): JsonObject => JsonValue.object(shared().value ?? {});
+    const context = useActionContext();
+    const member = createMemo((): ActionInput | undefined => {
+        // take the members of the kind every object has
+        const { type } = field;
+        const members =
+            type.kind === "struct"
+                ? type.members
+                : type.kind === "variant"
+                  ? type.kinds.find((kind) => kind.value === value()[type.tag])?.members
+                  : undefined;
+
+        // leave out a member that one of the objects does not show
+        const path = `${properties.name}.${properties.member}`;
+        const isShown = properties.rows.every((row) =>
+            ObjectAppearance.isShown(properties.object, path, row, context()),
+        );
+
+        return isShown ? members?.find(({ name }) => name === properties.member) : undefined;
+    });
+
+    // write the member as a diff of a patched field, else the field with it
+    const set = (next: JsonValue | undefined) => {
+        const isMerged = properties.object.fields[properties.name]?.patch !== undefined;
+        const written = isMerged
+            ? { [properties.member]: next ?? null }
+            : { ...value(), [properties.member]: next ?? null };
+
+        return actions.start(properties.object.setter(properties.name), element() ?? null, {
+            [properties.name]: written,
+        });
+    };
+
+    return (
+        <Show when={member()}>
+            {(input) => (
+                <span ref={setElement} {...style.attrs(styles.member)}>
+                    <ValueField<JsonValue | undefined>
+                        value={value()[properties.member]}
+                        mixed={memberOf(shared().mixed, properties.member)}
+                        onValueChange={set}
+                        aria-label={input().title(locale())}
+                        icon={input().icon}
+                        required
+                    >
+                        {(attributes) => <ValueInput {...attributes} type={input().type} />}
+                    </ValueField>
+                </span>
+            )}
+        </Show>
     );
 }
 

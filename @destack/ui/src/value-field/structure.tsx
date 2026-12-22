@@ -274,7 +274,7 @@ function MemberInput(properties: MemberProperties): JSX.Element {
 }
 
 /** Read where a member's values differ: everywhere where the whole differs, else by its name. */
-function memberOf(mixed: Mixed, name: string): Mixed {
+export function memberOf(mixed: Mixed, name: string): Mixed {
     return typeof mixed === "boolean" ? mixed : (mixed[name] ?? false);
 }
 
