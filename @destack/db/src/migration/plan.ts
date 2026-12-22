@@ -33,6 +33,9 @@ const TRIGGERS: readonly TriggerSet[] = [
     bridgeTriggers,
 ];
 
+/** The kinds of number columns, each of which stores the other's values. */
+const NUMBERS: ReadonlySet<string> = new Set(["integer", "real"]);
+
 /** The phases plan steps run in, in order: expand the tables, convert their rows, contract them. */
 const PHASES = ["tables", "rows", "contract"] as const;
 
@@ -1466,9 +1469,9 @@ function renderAssignment(
         return undefined;
     }
 
-    // fill a nullable column of any kind with nulls, and refuse another kind, reading integers as reals
+    // fill a nullable column of any kind with nulls, and refuse another kind, whole numbers and reals alike
     const kind = produced === "null" && declared.nullable ? declared.kind : produced;
-    const isSameKind = kind === declared.kind || (kind === "real" && declared.kind === "integer");
+    const isSameKind = kind === declared.kind || (NUMBERS.has(kind) && NUMBERS.has(declared.kind));
     if (!isSameKind) {
         problems.push({
             target,

@@ -4,6 +4,7 @@ import {
     index,
     integer,
     json,
+    real,
     sql,
     text,
     uniqueIndex,
@@ -1440,6 +1441,25 @@ const taskRequired = defineTable(
     NEXT_RELEASE,
 );
 
+/** Tasks that require a weight, which their conversion fills with a whole number. */
+const taskWeighed = defineTable(
+    "task",
+    {
+        id: text("id").primaryKey(),
+        scope: text("scope").notNull(),
+        title: text("title").notNull(),
+        urgent: integer("urgent").notNull(),
+        weight: real("weight").notNull(),
+        dueAt: integer("due_at"),
+    },
+    {
+        log: {},
+        convert: { 2: { weight: Expression.literal(1) } },
+        constraints: (task) => [index("task_due").on(task.dueAt)],
+    },
+    NEXT_RELEASE,
+);
+
 /** Issues whose level `warning` became `warn` in their second edition. */
 const issueLevels = defineTable(
     "issue",
@@ -1487,6 +1507,23 @@ test("convert between editions", async () => {
             { id: "b", scope: "inbox", level: "error" },
         ],
     });
+});
+
+test("fill a real column with a whole number", async () => {
+    // migrate a task to a release requiring a weight
+    const database = await open([taskWeighed]);
+    await database.migrate([taskTwo], { scope: TEST_SCOPE });
+    await database.transaction(
+        async (transaction) =>
+            await transaction.run(
+                sql`INSERT INTO ${sql.relation(table(taskTwo))} (id, scope, title, urgent, due_at) VALUES ('a', 'inbox', 'Plan', 1, NULL)`,
+            ),
+    );
+    await database.migrate([taskWeighed], { scope: TEST_SCOPE });
+
+    expect(await database.select().from(taskWeighed)).toEqual([
+        { id: "a", scope: "inbox", title: "Plan", urgent: 1, weight: 1, dueAt: null },
+    ]);
 });
 
 test("fill required columns by conversion", async () => {
