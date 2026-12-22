@@ -1,6 +1,6 @@
 import { nth } from "@destack/schema";
 import type { ObjectType } from "@destack/object";
-import type { ObjectStoreDescription } from "@destack/object/client";
+import type { ObjectStoreDescription, TypeLayout } from "@destack/object/client";
 import type { ObjectTypeReference } from "@destack/sync";
 import { useMount } from "../page/context.ts";
 import { type Accessor, createMemo } from "solid-js";
@@ -12,6 +12,18 @@ export function useObjectStoreDescription(): Accessor<ObjectStoreDescription> {
     const mount = useMount();
 
     return createMemo(async () => await mount().describe(), { lazy: true });
+}
+
+/** Follow the layouts of the space's apps, with their types. */
+export function useLayouts(): Accessor<readonly TypeLayout[]> {
+    const description = useObjectStoreDescription();
+
+    return createMemo(async () => {
+        const served = description();
+        const found = await Promise.all(served.packages.map((each) => served.layouts(each)));
+
+        return found.flat();
+    });
 }
 
 /** Read an object type by reference, as the replica of a scope declares it. */
