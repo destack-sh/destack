@@ -2,7 +2,7 @@ import { installation } from "./installation.ts";
 import { none, principal } from "@destack/access";
 import type { SelectRecord, TableCondition } from "@destack/db";
 import { SERVER_RUNTIMES } from "@destack/package/runtime";
-import { type ObjectOf, defineObject, field } from "@destack/object";
+import { type ObjectOf, defineObject, field, presentable } from "@destack/object";
 import { DirectoryGrant, PackageId } from "@destack/package";
 import { WorkloadDescription } from "@destack/package/manifest";
 import { schema, Version } from "@destack/schema";
@@ -21,37 +21,48 @@ export const deployment = defineObject(
             /** The persistent package installation. */
             installation: field
                 .reference((): ObjectOf<{ identity: "installation" }> => installation)
-                .local(),
+                .local()
+                .labeled(t.context("label")`installation`),
             /** The installed package. */
-            packageId: field.string(PackageId),
+            packageId: field.string(PackageId).hidden(),
             /** The installation's revision whose build the deployment runs. */
             installationRevision: field
                 .reference(
                     (): ObjectOf<{ identity: "installation-revision" }> => installationRevision,
                 )
-                .local(),
+                .local()
+                .hidden(),
             /** The named build output. */
-            output: field.string(),
+            output: field.string().hidden(),
             /** The package-local workload name. */
-            workload: field.string(),
+            workload: field.string().labeled(t.context("label")`workload`),
             /** The runtime of the selected build output. */
-            runtime: field.enum(SERVER_RUNTIMES),
+            runtime: field.enum(SERVER_RUNTIMES).labeled(t.context("label")`runtime`),
             /** The package release the build runs. */
-            release: field.string(Version),
+            release: field.string(Version).labeled(t.context("label")`release`),
             /** The oldest caller release the package serves. */
-            since: field.string(Version).optional(),
+            since: field.string(Version).optional().hidden(),
             /** The workload description and effective compute settings captured at preparation. */
             description: field.json(WorkloadDescription),
             /** The directories the workload's `fs` capability was granted at preparation. */
             directories: field.json(schema.array(DirectoryGrant)).default([]),
             /** An explicitly selected machine running the workload. */
-            machine: field.reference(principal.machine).optional(),
+            machine: field
+                .reference(principal.machine)
+                .optional()
+                .labeled(t.context("label")`machine`),
             /** The desired deployment availability. */
-            status: field.enum(["active", "draining", "stopping", "retired"]).default("active"),
+            status: field
+                .enum(["active", "draining", "stopping", "retired"])
+                .default("active")
+                .labeled(t.context("label")`status`),
             /** Activation time in UTC epoch milliseconds, as every deployment starts active. */
-            activatedAt: field.time(),
+            activatedAt: field.time().labeled(t.context("label")`activated`),
             /** Retirement time in UTC epoch milliseconds, absent until retired. */
-            retiredAt: field.time().optional(),
+            retiredAt: field
+                .time()
+                .optional()
+                .labeled(t.context("label")`retired`),
         },
         constraints: {
             scopeId: { kind: "unique", on: ["scope", "id"] },
@@ -87,6 +98,21 @@ export const deployment = defineObject(
                 },
             },
         },
+        traits: [
+            presentable({
+                properties: [
+                    "installation",
+                    "release",
+                    "workload",
+                    "runtime",
+                    "machine",
+                    "status",
+                    "activatedAt",
+                    "retiredAt",
+                ],
+                card: ["installation", "release", "workload", "status"],
+            }),
+        ],
         access: {
             permissions: { list: none(), read: none(), write: none() },
         },

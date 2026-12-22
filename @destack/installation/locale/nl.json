@@ -5,7 +5,7 @@
         "13zd1ppfrrxu7": {
             "source": "installation",
             "context": "label",
-            "locations": ["src/object/revision.ts"],
+            "locations": ["src/object/deployment.ts", "src/object/revision.ts"],
             "translation": "installatie"
         },
         "148sekla62afk": {
@@ -147,7 +147,7 @@
         "1vak460upjtip": {
             "source": "status",
             "context": "label",
-            "locations": ["src/object/installation.ts"],
+            "locations": ["src/object/deployment.ts", "src/object/installation.ts"],
             "translation": "status"
         },
         "1ydegyp06b66q": {
@@ -187,6 +187,12 @@
             "context": "option",
             "locations": ["src/object/installation.ts"],
             "translation": "Geïsoleerd"
+        },
+        "2aemtq4cewf6q": {
+            "source": "activated",
+            "context": "label",
+            "locations": ["src/object/deployment.ts"],
+            "translation": "geactiveerd"
         },
         "2bopdh8w6he4d": {
             "source": "Could not uninstall {$objects}",
@@ -241,7 +247,7 @@
         "2neypl22fzs2k": {
             "source": "release",
             "context": "label",
-            "locations": ["src/object/revision.ts"],
+            "locations": ["src/object/deployment.ts", "src/object/revision.ts"],
             "translation": "release"
         },
         "2nvriyx60l65b": {
@@ -265,6 +271,12 @@
             "context": "label",
             "locations": ["src/object/installation.ts"],
             "translation": "naam"
+        },
+        "2p56x98i0n86c": {
+            "source": "machine",
+            "context": "label",
+            "locations": ["src/object/deployment.ts"],
+            "translation": "machine"
         },
         "2pj8stozm9vsj": {
             "source": "desired",
@@ -331,6 +343,12 @@
             "locations": ["src/object/bucket.ts"],
             "translation": ".input {$count :number} .match $count one {{bucket}} * {{buckets}}"
         },
+        "3c6aattbltpfw": {
+            "source": "retired",
+            "context": "label",
+            "locations": ["src/object/deployment.ts"],
+            "translation": "buiten gebruik"
+        },
         "3cu0h82nrh9gi": {
             "source": "Create upload",
             "context": "action",
@@ -347,6 +365,12 @@
             "context": "title",
             "locations": ["src/package.ts"],
             "translation": "Stack"
+        },
+        "3i4qctavzh6zu": {
+            "source": "workload",
+            "context": "label",
+            "locations": ["src/object/deployment.ts"],
+            "translation": "workload"
         },
         "3kivf23u6j48m": {
             "source": "uninstalled {$objects}",
@@ -431,6 +455,12 @@
             ],
             "locations": ["src/object/graph.ts"],
             "translation": ".input {$count :number} .match $count one {{declaratie}} * {{declaraties}}"
+        },
+        "7utdsf3gvoop": {
+            "source": "runtime",
+            "context": "label",
+            "locations": ["src/object/deployment.ts"],
+            "translation": "runtime"
         },
         "8175ah828jsq": {
             "source": "data on uninstall",
