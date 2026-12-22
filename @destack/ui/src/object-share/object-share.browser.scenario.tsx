@@ -112,6 +112,22 @@ export const objectShareLink = defineScenario({
     ],
 });
 
+/** Invite someone by email, who views by default. */
+export const objectShareInvite = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "invite",
+    from: objectShareRoles,
+    parameters: {},
+    when: [
+        { fill: { role: "combobox" }, value: "grace@example.test" },
+        {
+            press: "Enter",
+            then: [{ count: { role: "button", name: "Can view" }, is: 1 }],
+        },
+    ],
+});
+
 /** Change Ada's role through its menu. */
 export const objectShareChange = defineScenario({
     of: wiki,

@@ -268,7 +268,9 @@ export function ObjectAccess(properties: {
             : locale().render(ROLE_TITLES[predefined.name]);
     };
     const custom = () =>
+        // leave out the roles an app manages for itself
         defined()
+            .filter(({ managerInstallationId }) => managerInstallationId === null)
             .map((each) => RoleId.parse(each.id))
             .filter((id) => Role.predefined(id) === undefined);
 
@@ -287,7 +289,6 @@ export function ObjectAccess(properties: {
                     : true,
         ),
     ];
-    const highest = () => present(offered()[0], "the highest role the person may give");
     const shares = createMemo(() =>
         rows().flatMap(({ id, scope, subject, roleId, relation }) => {
             // read the owner relation of the object's owner field
@@ -374,14 +375,14 @@ export function ObjectAccess(properties: {
         start(method, { ...target, ...given });
     };
 
-    // grant a chosen principal the default role at once
+    // let a chosen principal view at once
     const [chosenKey, setChosenKey] = createSignal<string | undefined>(undefined, {
         ownedWrite: true,
     });
     const add = (key: string | null | undefined) => {
         const chosen = choices().find((choice) => choiceKey(choice) === key);
         if (chosen !== undefined) {
-            grant(highest(), { subject: Subject.parse(chosen.value) });
+            grant(Role.VIEWER.id, { subject: Subject.parse(chosen.value) });
         }
         setChosenKey(undefined);
     };
@@ -438,9 +439,9 @@ export function ObjectAccess(properties: {
             return;
         }
 
-        // grant the default role
+        // let them view
         const subject = Contact.subject(Contact.email(email.data));
-        grant(highest(), { subject });
+        grant(Role.VIEWER.id, { subject });
     };
 
     // read who the person is, to mark their own row
