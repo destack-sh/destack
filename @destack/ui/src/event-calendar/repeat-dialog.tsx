@@ -10,27 +10,29 @@ import {
     DialogTitle,
 } from "../dialog/index.ts";
 import { CalendarEvent } from "./event.ts";
-import type { CalendarRepeatChange } from "./repeat.ts";
+import { CalendarRepeatChange, type CalendarRepeatRemoval } from "./repeat.ts";
 
 /** How many repeats a change takes: one, it and the later ones, or all. */
 export type CalendarRepeatExtent = "one" | "following" | "all";
 
 /** The properties of the question of how many repeats a change takes. */
-export interface EventCalendarRepeatDialogProperties {
-    /** The changed repeat, absent while there is no question. */
-    readonly change: CalendarRepeatChange | undefined;
+export interface EventCalendarRepeatDialogProperties<
+    Change extends CalendarRepeatChange | CalendarRepeatRemoval = CalendarRepeatChange,
+> {
+    /** The moved or removed repeat, absent while there is no question. */
+    readonly change: Change | undefined;
     /** The time zone the times are written in. */
     readonly timeZone: string;
     /** Handle the person choosing how many repeats change. */
-    readonly onChoose: (extent: CalendarRepeatExtent, change: CalendarRepeatChange) => void;
+    readonly onChoose: (extent: CalendarRepeatExtent, change: Change) => void;
     /** Handle the person leaving the repeat as it was. */
     readonly onCancel: () => void;
 }
 
-/** Ask how many repeats a move takes, naming the event and its times before and after. */
-export function EventCalendarRepeatDialog(
-    properties: EventCalendarRepeatDialogProperties,
-): JSX.Element {
+/** Ask how many repeats a move or a removal takes, with the event's title and times. */
+export function EventCalendarRepeatDialog<
+    Change extends CalendarRepeatChange | CalendarRepeatRemoval,
+>(properties: EventCalendarRepeatDialogProperties<Change>): JSX.Element {
     // write the times of a repeat, with its day
     const locale = useLocale();
     const day = { weekday: "short", month: "short", day: "numeric" } as const;
@@ -44,6 +46,21 @@ export function EventCalendarRepeatDialog(
               })
             : locale().plainDateRange(event.start, event.end, day);
 
+    // say what happens to the repeat
+    const title = (change: Change) => {
+        if (!(change instanceof CalendarRepeatChange)) {
+            return t.context("title")`Delete “${change.event.title}”?`;
+        } else if (change.isResize) {
+            return t.context("title")`Resize “${change.event.title}”?`;
+        } else {
+            return t.context("title")`Move “${change.event.title}”?`;
+        }
+    };
+    const span = (change: Change) =>
+        change instanceof CalendarRepeatChange
+            ? `${times(change.repeat)} → ${times(change.moved)}`
+            : times(change.repeat);
+
     return (
         <Dialog
             open={properties.change !== undefined}
@@ -53,18 +70,10 @@ export function EventCalendarRepeatDialog(
                 <Show when={properties.change}>
                     {(change) => (
                         <>
-                            {/* The event, and its times before and after */}
+                            {/* The event and its times */}
                             <DialogHeader>
-                                <DialogTitle>
-                                    {locale().render(
-                                        change().isResize
-                                            ? t.context("title")`Resize “${change().event.title}”?`
-                                            : t.context("title")`Move “${change().event.title}”?`,
-                                    )}
-                                </DialogTitle>
-                                <DialogDescription>
-                                    {times(change().repeat)} → {times(change().moved)}
-                                </DialogDescription>
+                                <DialogTitle>{locale().render(title(change()))}</DialogTitle>
+                                <DialogDescription>{span(change())}</DialogDescription>
                             </DialogHeader>
 
                             {/* How many repeats change */}

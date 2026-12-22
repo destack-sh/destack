@@ -3203,6 +3203,12 @@
             "locations": ["src/drag/drag.ts"],
             "translation": "{$p0} movido: {$p1}."
         },
+        "2bedqxnuz5aa6": {
+            "source": "Delete “{$p0}”?",
+            "context": "title",
+            "locations": ["src/event-calendar/repeat-dialog.tsx"],
+            "translation": "¿Eliminar «{$p0}»?"
+        },
         "2bf43ulcs1cej": {
             "source": "Send {$p0} again",
             "locations": ["src/file-item/file-item.tsx"],

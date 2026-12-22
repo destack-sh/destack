@@ -100,6 +100,8 @@ export class CalendarRepeatRemoval {
     readonly event: CalendarEvent;
     /** The date the removed repeat would start on. */
     readonly recurrenceId: PlainDate;
+    /** The repeat where it stands. */
+    readonly repeat: CalendarEvent;
     /** Whether it is the series' first repeat, before which none happen. */
     readonly isFirst: boolean;
     /** The time zone the series' wall times repeat in. */
@@ -110,6 +112,7 @@ export class CalendarRepeatRemoval {
         // record the removal and the zone it happened in
         this.event = event;
         this.recurrenceId = recurrenceId;
+        this.repeat = CalendarEvent.repeatOn(event, recurrenceId, timeZone);
         this.isFirst = recurrenceId === CalendarEvent.first(event, timeZone);
         this.#timeZone = timeZone;
     }
