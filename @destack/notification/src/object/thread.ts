@@ -5,7 +5,7 @@ import { defineNotification } from "../declare/notification.ts";
 /** Reply in the notified comment's thread from a notification, typing the reply. */
 const answerInThread = {
     action: answer,
-    text: { placeholder: "Reply", button: "Send" },
+    text: { placeholder: t.context("label")`Reply`, button: t.context("action")`Send` },
 } as const;
 
 /** A comment starts a thread on an object the recipient takes part in. */

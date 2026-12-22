@@ -24,12 +24,20 @@ export interface NotificationContentDefinition {
     readonly title: Message<"title" | "actor" | "change">;
 }
 
-/** The text field a notification's action asks for, as Apple's text input actions do. */
+/** The text field a notification's action asks for, in the recipient's language. */
 const NotificationActionText = schema.object({
     /** The field's placeholder. */
     placeholder: schema.string().min(1),
     /** The send button's label. */
     button: schema.string().min(1),
+});
+
+/** The text field an action asks for, as its build describes it. */
+const NotificationActionTextDescription = schema.object({
+    /** The field's placeholder. */
+    placeholder: Message,
+    /** The send button's label. */
+    button: Message,
 });
 
 /** A notification's action as its recipient sees it, as the Web Notifications API's: its button. */
@@ -50,6 +58,8 @@ export type NotificationAction = schema.Infer<typeof NotificationAction>;
 export const NotificationActionDescription = NotificationAction.extend({
     /** The button's label. */
     title: Message,
+    /** The text field it asks for. */
+    text: NotificationActionTextDescription.exactOptional(),
     /** The call it makes on the declaring package's type, the recipient's text as `text`. */
     call: ActionCallDescription,
 });
@@ -61,5 +71,5 @@ export interface NotificationActionDefinition {
     /** The declared action, which calls a mutating method of the source's type. */
     readonly action: Action;
     /** The text field it asks for, given to the method as `text`. */
-    readonly text?: schema.Infer<typeof NotificationActionText>;
+    readonly text?: schema.Infer<typeof NotificationActionTextDescription>;
 }

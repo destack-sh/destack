@@ -402,4 +402,20 @@ test("translate emails and summaries", async () => {
             ["Geplante Zusammenfassung", "1 Änderung"],
         ],
     ]);
+
+    // ask erin for approval, whose reply field is in her language too
+    await fixture.call(
+        "alice",
+        document.call("update", {
+            ...fixture.scope,
+            id: plan.id,
+            reviewer: fixture.subject("erin"),
+        }),
+    );
+    await fixture.simulation.idle();
+    const asked = (await fixture.noticesOf("erin")).find((row) => review.is(row));
+    expect(asked?.actions.map((action) => action.text)).toEqual([
+        undefined,
+        { placeholder: "Antwort schreiben", button: "Senden" },
+    ]);
 });

@@ -173,6 +173,12 @@
             "locations": ["src/object/notice.ts"],
             "translation": "Uitvoeren"
         },
+        "1rl48471jrj1t": {
+            "source": "Reply",
+            "context": "label",
+            "locations": ["src/object/thread.ts"],
+            "translation": "Antwoorden"
+        },
         "1v24vxdbr6vz0": {
             "source": "interruption",
             "context": "label",
@@ -231,7 +237,7 @@
         "273trtw5y1myv": {
             "source": "Send",
             "context": "action",
-            "locations": ["src/object/summary.ts"],
+            "locations": ["src/object/summary.ts", "src/object/thread.ts"],
             "translation": "Verzenden"
         },
         "2cdoy5oi5hny": {

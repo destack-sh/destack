@@ -342,6 +342,12 @@ export const reply = defineAction(
     { package: NOTES },
 );
 
+/** The placeholder of the field a reply is written in. */
+export const replyField = write`Write a reply`;
+
+/** The button sending a reply. */
+export const replyButton = write`Send`;
+
 /** Approve a document from a notification. */
 export const approve = defineAction(
     {
@@ -366,7 +372,10 @@ export const review = defineNotification(
         summary: write`${plural(argument("count"), { one: "# approval requested", other: "# approvals requested" })}`,
         actions: [
             { action: approve },
-            { action: reply, text: { placeholder: "Reply", button: "Send" } },
+            {
+                action: reply,
+                text: { placeholder: replyField, button: replyButton },
+            },
         ],
         on: {
             object: document,
@@ -607,6 +616,8 @@ const NOTES_CATALOG: Catalog = {
     package: NOTES.id,
     locale: "de",
     messages: {
+        [replyField.id]: "Antwort schreiben",
+        [replyButton.id]: "Senden",
         [changed.id]: "Dokument geändert",
         [changes.id]:
             ".input {$count :number}\n.match $count\none {{{$count} Änderung}}\n* {{{$count} Änderungen}}",

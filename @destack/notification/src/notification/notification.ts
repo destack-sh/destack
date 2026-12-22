@@ -600,7 +600,14 @@ export class NotificationType {
                 name,
                 title: locale.render(title),
                 ...(isDestructive === undefined ? {} : { isDestructive }),
-                ...(text === undefined ? {} : { text }),
+                ...(text === undefined
+                    ? {}
+                    : {
+                          text: {
+                              placeholder: locale.render(text.placeholder),
+                              button: locale.render(text.button),
+                          },
+                      }),
             })),
             interruption,
         };

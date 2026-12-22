@@ -269,7 +269,12 @@ export const review = defineNotification({
     interruption: "timeSensitive",
     content: { title: t`Review requested: ${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# review", other: "# reviews" })}`,
-    actions: [{ action: reply, text: { placeholder: "Reply", button: "Send" } }],
+    actions: [
+        {
+            action: reply,
+            text: { placeholder: t.context("label")`Reply`, button: t.context("action")`Send` },
+        },
+    ],
     on: {
         object: document,
         when: { field: "reviewer" },
@@ -285,7 +290,7 @@ export interface NotificationActionDefinition {
     /** The declared action, which calls a mutating method of the source's type. */
     readonly action: Action;
     /** The text field it asks for, given to the method as `text`. */
-    readonly text?: schema.Infer<typeof NotificationActionText>;
+    readonly text?: schema.Infer<typeof NotificationActionTextDescription>;
 }
 ```
 

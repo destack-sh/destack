@@ -9,7 +9,7 @@ import {
     NotificationRule,
     type NotificationRuleDefinition,
 } from "../notification/index.ts";
-import { approve, document, NOTES, reply, review } from "../test/notes.ts";
+import { approve, document, NOTES, reply, review, replyButton, replyField } from "../test/notes.ts";
 import { notice } from "../object/index.ts";
 
 test("describe declared notifications", () => {
@@ -48,7 +48,7 @@ test("describe declared notifications", () => {
             {
                 name: "document.reply",
                 title: reply.title,
-                text: { placeholder: "Reply", button: "Send" },
+                text: { placeholder: replyField, button: replyButton },
                 call: {
                     ...document.typeReference,
                     method: "answer",
