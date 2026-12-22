@@ -742,6 +742,23 @@ test("select a line, then all lines", () => {
     ]);
 });
 
+test("select all of an empty text or a title as text", () => {
+    // select all twice in an empty text that takes blocks, then in a title that takes none
+    const { state } = edit();
+    state.offer(new Set(["paragraph", "heading"]));
+    state.selectAll();
+    state.selectAll();
+    const empty = state.selected().kind;
+    state.offer(new Set());
+    state.write("Plan");
+    state.selectAll();
+    state.selectAll();
+    const title = state.selected().kind;
+    state.write("Ship");
+
+    expect([empty, title, outline(state)]).toEqual(["text", "text", ["paragraph Ship"]]);
+});
+
 test("indent selected list items", () => {
     // write three items, then indent the last two together, and outdent them again
     const { state } = edit();
