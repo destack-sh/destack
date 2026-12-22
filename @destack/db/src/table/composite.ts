@@ -34,6 +34,8 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
     readonly #order: readonly string[];
     /** The parts a call completes from the referred object when a value leaves them out. */
     readonly completed: readonly string[];
+    /** The value written for each part a value leaves out, by part. */
+    readonly defaults: Readonly<Record<string, JsonValue>>;
     /** The schema each whole value meets, as declared, read lazily for its parts. */
     readonly #shape: schema.Object<Record<string, schema.Schema<JsonValue | undefined>>>;
     /** The columns of the stored parts every value has, read once on the first write. */
@@ -62,6 +64,7 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
         readonly shared?: { readonly [Part in keyof Value & string]?: string };
         readonly constants?: { readonly [Part in keyof Value & string]?: () => string };
         readonly completed?: readonly (keyof Value & string)[];
+        readonly defaults?: Readonly<Record<string, JsonValue>>;
         readonly key?: keyof Value & string;
     }) {
         // keep the parts stored in a column, and the constants every row shares
@@ -84,10 +87,11 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
         this.key = definition.key;
         this.#order = Object.keys(definition.schema.shape);
         this.completed = definition.completed ?? [];
+        this.defaults = definition.defaults ?? {};
         this.#shape = definition.schema;
     }
 
-    /** Read the schema of written values: its shared, constant and completed parts optional. */
+    /** Read the schema of written values: the parts a write fills in are optional. */
     get input(): schema.Object<Record<string, schema.Schema<JsonValue | undefined>>> {
         // make each shared, constant and completed part optional, before the constants resolve
         if (this.#input === undefined) {
@@ -118,7 +122,16 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
                     return [[part, isOptional ? column.input.exactOptional() : column.input]];
                 }),
             );
-            this.#input = this.#shape.extend({ ...within, ...optional });
+
+            // let a value leave out each part with a default
+            const written = { ...this.#shape.shape, ...within, ...optional };
+            const defaulted = Object.fromEntries(
+                Object.keys(this.defaults).map((part) => [
+                    part,
+                    present(written[part], `the part ${part}`).exactOptional(),
+                ]),
+            );
+            this.#input = this.#shape.extend({ ...within, ...optional, ...defaulted });
         }
 
         return this.#input;
@@ -278,8 +291,8 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
             return cleared;
         }
 
-        // refuse a shared part other than the row's
-        const given = this.#given(name, value);
+        // fill in the defaults, and refuse a shared part other than the row's
+        const given = { ...this.defaults, ...this.#given(name, value) };
         for (const [part, column] of Object.entries(this.shared)) {
             const owned = row[column];
             const found = given[part];
