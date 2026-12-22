@@ -63,6 +63,9 @@ const BROADCAST_BYTES = 16 * 1024;
 /** An event an object sends, with the object it is about. */
 const SENT_EVENT = ObjectReference.extend({ event: schema.json() });
 
+/** The parameters of any publication, whose queries narrow the types it copies. */
+const QueriedParameters = schema.looseObject({ queries: DurableParameters.shape.queries });
+
 /** The events sent to a followed scope's objects, waiting for the follow to yield them. */
 interface ScopeEvents {
     /** The events received and not yet yielded. */
@@ -1389,7 +1392,7 @@ export class ObjectSource {
     /** Build the replica a request asks for of one type alone, absent where it copies none. */
     replicaOf(request: sync.SubscriptionRecord, object: ObjectType): dataflow.Replica | undefined {
         // narrow the queries to the type, as each copies its own and others may be undeclared yet
-        const { queries } = DurableParameters.parse(request.parameters);
+        const { queries } = QueriedParameters.parse(request.parameters);
         const named =
             queries === undefined
                 ? undefined

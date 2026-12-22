@@ -1529,7 +1529,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.table[TABLE].predefined;
     }
 
-    /** Read the scope of an object by its identifier: a predefined row's own, else the one given. */
+    /** Read an object's scope by its identifier: a predefined one's own, else the one given. */
     scopeOf(id: string, scope: string): string {
         const row = this.predefined.find((each) => each["id"] === id);
 
