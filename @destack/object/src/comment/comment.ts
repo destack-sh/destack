@@ -89,8 +89,16 @@ export const comment = defineObject(
     },
     (method) => ({
         create: method.create({ permission: "comment", fields: ["body", "selection", "thread"] }),
-        resolve: method.mutation({ title: t.context("action")`Resolve`, permission: "resolve" }),
-        reopen: method.mutation({ title: t.context("action")`Reopen`, permission: "resolve" }),
+        resolve: method.mutation({
+            title: t.context("action")`Resolve`,
+            icon: "check",
+            permission: "resolve",
+        }),
+        reopen: method.mutation({
+            title: t.context("action")`Reopen`,
+            icon: "rotate-ccw",
+            permission: "resolve",
+        }),
         reply: method.mutation({
             title: t.context("action")`Reply`,
             permission: "comment",

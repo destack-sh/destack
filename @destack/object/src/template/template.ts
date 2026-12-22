@@ -62,6 +62,7 @@ export const template = defineObject(
         setDefault: method
             .mutation({
                 title: t.context("action")`Use as default`,
+                icon: "star",
                 permission: "write",
                 isPredicted: false,
             })
@@ -79,6 +80,7 @@ export const template = defineObject(
         repeat: method
             .mutation({
                 title: t.context("action")`Repeat`,
+                icon: "repeat",
                 permission: "write",
                 isPredicted: false,
                 input: { timing: field.json(Timing).optional() },
@@ -146,6 +148,7 @@ export const template = defineObject(
         clearDefault: method
             .mutation({
                 title: t.context("action")`Stop using as default`,
+                icon: "star-off",
                 permission: "write",
                 isPredicted: false,
             })

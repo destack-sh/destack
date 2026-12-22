@@ -67,10 +67,12 @@ export const link = defineObject(
             filled: ["kind"],
             onConflict: { key: "once" },
             title: t.context("action")`Add link`,
+            icon: "link",
         }),
         unlink: method.delete({
             key: ["parent", "kind", "target"],
             title: t.context("action")`Remove link`,
+            icon: "link-broken",
         }),
     }),
 ).implement({

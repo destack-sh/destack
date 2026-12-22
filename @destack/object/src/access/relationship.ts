@@ -151,6 +151,7 @@ export const relationship = defineObject(
             table: typeof accessRelationship;
         }>({
             title: t.context("action")`Share`,
+            icon: "user-plus",
             kind: "custom",
             permission: "grant",
             input: RelationshipInput,
@@ -254,6 +255,7 @@ export const relationship = defineObject(
             table: typeof accessRelationship;
         }>({
             title: t.context("action")`Unshare`,
+            icon: "user-minus",
             kind: "custom",
             permission: "grant",
             input: UnshareInput,
@@ -305,6 +307,7 @@ export const relationship = defineObject(
             table: typeof accessRelationship;
         }>({
             title: t.context("action")`Change role`,
+            icon: "shield",
             kind: "custom",
             permission: "read",
             input: RelationshipUpdate,
@@ -351,6 +354,7 @@ export const relationship = defineObject(
             table: typeof accessRelationship;
         }>({
             title: t.context("action")`Show link`,
+            icon: "link",
             kind: "custom",
             permission: "read",
             input: Empty,

@@ -117,6 +117,7 @@ export const Templated = {
         return method
             .mutation({
                 title: t.context("action")`New template`,
+                icon: "layout-template",
                 permission,
                 target: "scope",
                 authorization: "create",
@@ -146,6 +147,7 @@ export const Templated = {
         return method
             .mutation({
                 title: t.context("action")`Save as template`,
+                icon: "layout-template",
                 permission,
                 isPredicted: false,
                 input: SAVE_TEMPLATE_INPUT,
