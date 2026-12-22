@@ -11,6 +11,14 @@ const EXPORT_SCALE = 2;
 /** The quality a preview encodes at, the browsers' default for WebP and JPEG. */
 const PREVIEW_QUALITY = 0.8;
 
+/** The size a preview draws at, in CSS pixels. */
+export interface PreviewSize {
+    /** The width. */
+    readonly width: number;
+    /** The height. */
+    readonly height: number;
+}
+
 /** Change an element's copy before it draws. */
 export type PreviewAdapt = (copy: HTMLElement) => void;
 
@@ -60,14 +68,15 @@ export const Preview = {
             : await canvas.convertToBlob({ type: jpeg, quality: PREVIEW_QUALITY });
     },
 
-    /** Draw an element as a PNG at twice its size. */
+    /** Draw an element as a PNG at twice its size, or at a size its adapted copy has. */
     async png(
         element: HTMLElement,
         scheme: PreviewScheme,
         network: Network,
         adapt: PreviewAdapt = keep,
+        size: PreviewSize = element.getBoundingClientRect(),
     ): Promise<Blob> {
-        const canvas = await Preview.paint(element, scheme, EXPORT_SCALE, network, adapt);
+        const canvas = await Preview.paint(element, scheme, EXPORT_SCALE, network, adapt, size);
 
         return await canvas.convertToBlob({ type: "image/png" });
     },
@@ -79,9 +88,10 @@ export const Preview = {
         scale: number,
         network: Network,
         adapt: PreviewAdapt = keep,
+        size: PreviewSize = element.getBoundingClientRect(),
     ): Promise<OffscreenCanvas> {
         // refuse an element without a size
-        const { width, height } = element.getBoundingClientRect();
+        const { width, height } = size;
         if (width === 0 || height === 0) {
             throw new TypeError("cannot capture an element without a size");
         }
