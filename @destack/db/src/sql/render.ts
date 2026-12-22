@@ -61,13 +61,13 @@ export interface DriverStatement {
 /** The prefix of the slots a kept rendering binds values to, outside any placeholder name. */
 const SLOT = "\u0000";
 
-/** The renderings of statement shapes a connection keeps, each rendered once. */
-export interface Renderings {
-    /** Take a shape's rendering, rendering it the first time. */
+/** The statement templates a connection keeps, each rendered once. */
+export interface StatementTemplates {
+    /** Take a shape's template, rendering it the first time. */
     readonly take: (shape: string, render: () => StatementTemplate) => StatementTemplate;
 }
 
-/** How to render a statement: its relations' place, its values' cipher, its kept renderings. */
+/** How to render a statement: its relations' place, its values' cipher, its kept templates. */
 export interface RenderOptions {
     /** The database's namespace in a shared SQLite store, absent for a separate database. */
     readonly namespace?: string | undefined;
@@ -75,9 +75,12 @@ export interface RenderOptions {
     readonly schema?: string | undefined;
     /** The cipher encrypting sensitive columns' values, absent for a database without them. */
     readonly cipher?: ColumnCipher | undefined;
-    /** The renderings kept by shape, absent to render every statement anew. */
-    readonly renderings?: Renderings | undefined;
+    /** The statement templates kept by shape, absent to render every statement anew. */
+    readonly templates?: StatementTemplates | undefined;
 }
+
+/** The most bound values a statement template keeps in the template cache. */
+const MAX_CACHED_VALUES = 256;
 
 /** Render a fragment for a dialect: quoted identifiers, placed relations, bound values. */
 export function render(
@@ -85,20 +88,23 @@ export function render(
     dialect: Dialect,
     place: RenderOptions = {},
 ): StatementTemplate {
-    // render anew without kept renderings
-    const { renderings } = place;
-    if (renderings === undefined) {
+    // render anew without kept templates
+    const { templates } = place;
+    if (templates === undefined) {
         return renderAnew(fragment, dialect, place, false);
     }
 
-    // take the shape's rendering, its values collected in render order
+    // take the shape's template, its values collected in render order
     const values: Parameter[] = [];
     const state: { key: string; commons: Set<string> | undefined } = {
         key: `${dialect}\u0000${place.namespace ?? ""}\u0000${place.schema ?? ""}\u0000`,
         commons: undefined,
     };
     shapeOf(fragment, dialect, values, state);
-    const template = renderings.take(state.key, () => renderAnew(fragment, dialect, place, true));
+    if (values.length > MAX_CACHED_VALUES) {
+        return renderAnew(fragment, dialect, place, false);
+    }
+    const template = templates.take(state.key, () => renderAnew(fragment, dialect, place, true));
     if (values.length === 0) {
         return template;
     }

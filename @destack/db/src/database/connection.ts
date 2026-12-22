@@ -84,8 +84,11 @@ import type { Row } from "../table/row.ts";
 /** How a migration ended: applied, or skipped as the database applied the same declaration last. */
 type MigrationOutcome = "applied" | "copied" | "stamped";
 
-/** The statement shapes a connection keeps rendered, as many as its prepared texts. */
-const RENDERED_SHAPES = 512;
+/** The weighted statement template cache budget per connection, in bytes. */
+const TEMPLATE_BYTES = 131_072;
+
+/** The minimum weight per cached template, bounding entry count to at most 512. */
+const TEMPLATE_ENTRY_FLOOR = 256;
 
 /** A transaction's own round trip, opening and committing it, as telemetry counts it. */
 const TRANSACTION: DriverStatement = {
@@ -1145,8 +1148,8 @@ export class DatabaseConnectionState {
     readonly #isAnnouncing: boolean;
     /** The prepared query of each query shape, such as a snapshot's reads. */
     readonly preparedQueries: PreparedQueryCache;
-    /** The rendering of each statement shape, which renders it once. */
-    readonly renderings: Cache<StatementTemplate>;
+    /** The rendered statement template of each statement shape. */
+    readonly templates: Cache<StatementTemplate>;
     /** The cached automatic projections of tables read on this connection. */
     readonly #projections = new WeakMap<Table, Projection>();
     /** The cached statement telemetry attributes by operation and table. */
@@ -1209,9 +1212,14 @@ export class DatabaseConnectionState {
             attributes: { "db.namespace": "bounded" },
         });
         this.preparedQueries = new PreparedQueryCache(this.scope);
-        this.renderings = new Cache({
-            name: "rendering",
-            capacity: RENDERED_SHAPES,
+        this.templates = new Cache({
+            name: "template",
+            capacity: TEMPLATE_BYTES,
+            weigh: (key, template) =>
+                Math.max(
+                    key.length + template.text.length + template.parameters.length * 32,
+                    TEMPLATE_ENTRY_FLOOR,
+                ),
             scope: this.scope,
         });
         this.declaredReplicas = new Set(options.replicated);

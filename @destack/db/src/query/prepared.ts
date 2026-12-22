@@ -24,13 +24,11 @@ import type { DatabaseConnection } from "../database/connection.ts";
 import type { Namespace } from "./namespace.ts";
 import { Cache } from "../cache/cache.ts";
 
-/**
- * The most prepared queries per connection, about twice the largest measured: 112 shapes.
- *
- * A forge's open and two publishes read at most 112 distinct shapes on one connection.
- * At 2 to 10 KB of statement text per query this bounds a connection near 2.5 MB.
- */
-const PREPARED_QUERIES = 256;
+/** The weighted prepared query cache budget per connection, in bytes of SQL, keys and slots. */
+const PREPARED_QUERY_BYTES = 131_072;
+
+/** The minimum weight per cached prepared query, bounding entry count to at most 256. */
+const PREPARED_QUERY_FLOOR = 512;
 
 /** A query prepared once per shape: its statement, its projection and each slot's column. */
 export class PreparedQuery {
@@ -134,7 +132,16 @@ export class PreparedQueryCache {
 
     /** Create the prepared queries of a connection, counted as the prepared query cache. */
     constructor(scope: TelemetryScope) {
-        this.#queries = new Cache({ name: "prepared_query", capacity: PREPARED_QUERIES, scope });
+        this.#queries = new Cache({
+            name: "prepared_query",
+            capacity: PREPARED_QUERY_BYTES,
+            weigh: (key, query) =>
+                Math.max(
+                    key.length + query.template.text.length + query.slots.length * 32,
+                    PREPARED_QUERY_FLOOR,
+                ),
+            scope,
+        });
     }
 
     /** Take a table's prepared query of a shape, preparing it the first time. */

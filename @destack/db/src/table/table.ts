@@ -431,14 +431,18 @@ export class TableDefinition<
     readonly fullText: FullTextIndex | undefined;
     /** The values stored over several columns, by the property records read them under. */
     readonly composites: Readonly<Record<string, Stored>>;
-    /** Evaluate the declared global indexes once every table exists. */
-    readonly #globalIndexes: () => readonly GlobalIndex[];
+    /** Evaluate the declared global indexes once every table exists, cleared once read. */
+    #globalIndexes: (() => readonly GlobalIndex[]) | undefined;
+    /** The resolved global indexes, cached on first read. */
+    #resolvedGlobalIndexes: readonly GlobalIndex[] | undefined;
     /** The source table of a query alias. */
     readonly source: Table | undefined;
     /** The table this defines. */
     readonly #table: Table;
-    /** Evaluate the declared constraints once every table exists. */
-    readonly #declared: () => readonly TableConstraint[];
+    /** Evaluate the declared constraints once every table exists, cleared once read. */
+    #declared: (() => readonly TableConstraint[]) | undefined;
+    /** The declared constraints, cached on first read. */
+    #declaredConstraints: readonly TableConstraint[] | undefined;
     /** The tree columns, absent without a tree. */
     readonly #treeColumns: TreeColumns | undefined;
     /** The multikey indexes, built on first read. */
@@ -525,7 +529,7 @@ export class TableDefinition<
     } {
         return {
             declaration: {
-                constraints: this.#declared,
+                constraints: () => this.#readDeclared(),
                 retention: this.retention,
                 expiry: this.expiry,
                 isAppendOnly: this.isAppendOnly,
@@ -538,7 +542,7 @@ export class TableDefinition<
                 parents: this.parents,
                 predefined: this.predefined,
                 fullText: this.fullText,
-                globalIndexes: this.#globalIndexes,
+                globalIndexes: () => this.globalIndexes,
                 composites: this.composites,
             },
             options: {
@@ -555,7 +559,7 @@ export class TableDefinition<
 
     /** The multikey indexes the table declares. */
     get multikeyIndexes(): readonly MultikeyIndex[] {
-        this.#multikeyIndexes ??= this.#declared()
+        this.#multikeyIndexes ??= this.#readDeclared()
             .filter((constraint): constraint is Index => constraint.kind === "index")
             .filter((declared) => declared.isMultikey)
             .map((declared) => new MultikeyIndex(this.#table, declared));
@@ -607,7 +611,7 @@ export class TableDefinition<
             );
 
         // gather the declared keys over plain columns
-        const declared = this.#declared().flatMap((constraint): UniqueKey[] => {
+        const declared = this.#readDeclared().flatMap((constraint): UniqueKey[] => {
             if (constraint instanceof Unique) {
                 return [
                     {
@@ -738,7 +742,22 @@ export class TableDefinition<
 
     /** The global indexes over the rows, read once every table exists. */
     get globalIndexes(): readonly GlobalIndex[] {
-        return this.#globalIndexes();
+        if (this.#resolvedGlobalIndexes === undefined) {
+            this.#resolvedGlobalIndexes = this.#globalIndexes?.() ?? [];
+            this.#globalIndexes = undefined;
+        }
+
+        return this.#resolvedGlobalIndexes;
+    }
+
+    /** Evaluate and cache the table's declared constraints once, releasing builder closures. */
+    #readDeclared(): readonly TableConstraint[] {
+        if (this.#declaredConstraints === undefined) {
+            this.#declaredConstraints = this.#declared?.() ?? [];
+            this.#declared = undefined;
+        }
+
+        return this.#declaredConstraints;
     }
 
     /** Collect a dialect's constraints once: declared ones, SQLite key checks and references. */
@@ -748,7 +767,7 @@ export class TableDefinition<
         if (collected !== undefined) {
             return collected;
         }
-        const constraints = [...this.#declared()];
+        const constraints = [...this.#readDeclared()];
 
         // check each variant's columns against its kind, named by its kind column
         for (const composite of Object.values(this.composites)) {
@@ -1618,13 +1637,13 @@ export function defineTable<
     // require conversions keyed by editions
     Edition.require(options.convert ?? {}, name);
 
-    // attach the columns in order
+    // attach the columns in order without pinning builders in table closures
     const columns = attachColumns<Builders, Name>(sqlName, builders);
     const definition = new Table<Name, TableColumnMap<Builders, Name>, Constraints>(
         { package: owner, name, sqlName },
         columns,
         {
-            constraints: () => options.constraints?.(columns) ?? [],
+            constraints: deferredConstraints(options.constraints, columns),
             retention: options.log === undefined ? "none" : (options.log.retention ?? "window"),
             expiry: options.expiry,
             isAppendOnly: options.log?.appendOnly === true,
@@ -1638,18 +1657,39 @@ export function defineTable<
             predefined: options.predefined ?? [],
             fullText: fullTextOf(name, sqlName, columns, options),
             composites: options.composites ?? {},
-            globalIndexes: () =>
-                (options.globalIndexes?.() ?? []).map((index) => ({
-                    ...index,
-                    id: present(columns[index.id], index.id).definition.name,
-                    scope: present(columns[index.scope], index.scope).definition.name,
-                    outbox: index.outbox[TABLE].sqlName,
-                })),
+            globalIndexes: deferredGlobalIndexes(options.globalIndexes, columns),
         },
         options.tree === undefined ? {} : { tree: options.tree },
     );
 
     return Object.assign(definition, columns);
+}
+
+/** Defer a table's constraints without capturing its column builders. */
+function deferredConstraints<Columns extends ColumnMap>(
+    declare: ((columns: Columns) => readonly TableConstraint[]) | undefined,
+    columns: Columns,
+): () => readonly TableConstraint[] {
+    return declare === undefined ? () => [] : () => declare(columns);
+}
+
+/** Defer a table's global index definitions without capturing its column builders. */
+function deferredGlobalIndexes<Columns extends ColumnMap>(
+    declare: TableOptions<Columns>["globalIndexes"],
+    columns: Columns,
+): () => readonly GlobalIndex[] {
+    if (declare === undefined) {
+        return () => [];
+    }
+    const map: ColumnMap = columns;
+
+    return () =>
+        declare().map((index) => ({
+            ...index,
+            id: present(map[index.id], index.id).definition.name,
+            scope: present(map[index.scope], index.scope).definition.name,
+            outbox: index.outbox[TABLE].sqlName,
+        }));
 }
 
 /** The columns of a query alias. */

@@ -13,8 +13,11 @@ export const SQLITE_LIMITS: SqlLimits = { variables: 32_766, columns: 2_000 };
 /** The histogram and span total of the time spent waiting for a connection, after OpenTelemetry. */
 const WAIT = "db.client.connection.wait_time";
 
-/** The most prepared texts per connection: twice the 640 a space database runs. */
-const PREPARED_TEXTS = 1024;
+/** The weighted SQL text budget per connection: ~64 KB of SQL (~1-2 MB VDBE bytecode). */
+const PREPARED_SQL_BYTES = 65_536;
+
+/** The minimum weight per cached SQL statement, bounding entry count to at most 512. */
+const PREPARED_STATEMENT_FLOOR = 128;
 
 /** The largest SQL text kept in the prepared statement cache, in characters. */
 const CACHED_SQL_LENGTH = 8_192;
@@ -103,7 +106,8 @@ export class SqliteStatementCache<Statement> {
         this.#telemetry = environment.telemetry;
         this.#statements = new Cache({
             name: "statement",
-            capacity: PREPARED_TEXTS,
+            capacity: PREPARED_SQL_BYTES,
+            weigh: (sql) => Math.max(sql.length, PREPARED_STATEMENT_FLOOR),
             scope: TelemetryScope.of(import.meta.destack.package, environment.telemetry),
             evicted: finalize,
         });

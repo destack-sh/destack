@@ -82,12 +82,12 @@ function fieldOf<Value>(
     operation: RecordOperation,
 ): schema.Schema<Value | null> {
     // accept null in a nullable column
-    const nullable = definition.nullable ? validator.nullable() : validator;
+    const nullable = definition.nullable ? schema.nullable(validator) : validator;
 
     // leave out an updated column, or an inserted one with a default or null
     const isOptional =
         operation === "update" ||
         (operation === "insert" && (definition.nullable || definition.default !== undefined));
 
-    return isOptional ? nullable.exactOptional() : nullable;
+    return isOptional ? schema.exactOptional(nullable) : nullable;
 }
