@@ -474,13 +474,18 @@ export async function mount(
         LineExporter.reportToConsole,
     );
 
-    // print the page's records to its console from its address's level
+    // print the page's records to its console from its address's level, and keep every trace then
     const address = new URL(navigation.currentEntry.url);
-    const local = LineExporter.at(release, address.searchParams.get(LOG_PARAMETER));
+    const level = address.searchParams.get(LOG_PARAMETER);
+    const local = LineExporter.at(release, level);
     const telemetry = await startTelemetry(
         exporter.options(
             { name: view.package.name, version: release },
-            { local, meters: () => TelemetryMeterProvider.none() },
+            {
+                local,
+                meters: () => TelemetryMeterProvider.none(),
+                ...(level === null ? {} : { ratio: 1 }),
+            },
         ),
         browser,
         window,
