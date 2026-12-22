@@ -2561,15 +2561,15 @@ export class MethodCall<
         // read the key's columns: the identifier, or a unique key's
         const { on: columns, where: covered } = this.object.uniqueKey(key);
 
-        // match the values on those columns, the identifier the caller gives among them
-        const stored = Table.values(this.object.table, values);
+        // match the values on those columns with their defaults, the caller's identifier among them
+        const definition = this.object.table[TABLE];
+        const stored = definition.defaults(Table.values(this.object.table, values));
         const keyed = this.id === undefined ? stored : { ...stored, id: this.id };
         if (columns.includes("id") && this.id === undefined) {
             throw new TypeError(
                 `answering a ${this.object.name} on an id conflict needs the caller's id`,
             );
         }
-        const definition = this.object.table[TABLE];
         const matched = MATCH.parse(
             Object.fromEntries(columns.map((column) => [column, keyed[column]])),
         );
