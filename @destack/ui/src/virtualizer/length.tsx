@@ -1,5 +1,5 @@
 import * as style from "@destack/style";
-import { type Accessor, createSignal, type JSX, type Setter } from "@destack/view";
+import { type Accessor, createMemo, createSignal, type JSX, type Setter } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 
 /** The style of a length's element: out of sight and out of the flow, as long as the length. */
@@ -32,12 +32,13 @@ export class Length {
         });
         const size = createElementSize(element);
 
-        // read nothing before the element is in the document, which measures zero
-        this.pixels = () => {
+        // read nothing before the element is in the document, which measures zero,
+        //  one value for every reader until the next measure
+        this.pixels = createMemo(() => {
             const width = size.width;
 
             return width !== null && element()?.isConnected === true ? width : undefined;
-        };
+        });
         this.#length = length;
         this.#setElement = setElement;
     }
