@@ -108,6 +108,16 @@ export const ViewRoute = Object.assign(viewRoute, {
         return patterns.length === parts.length ? parameters : null;
     },
 
+    /** Find the route a view opens at: its root's, else its first list's, absent for neither. */
+    start<Route extends { readonly path: string; readonly collection: unknown }>(
+        routes: readonly Route[],
+    ): Route | undefined {
+        return (
+            routes.find((route) => route.path === "/") ??
+            routes.find((route) => route.collection !== null)
+        );
+    },
+
     /** List the names of the pattern's parameters. */
     names(route: { readonly path: string }): string[] {
         return segments(route.path)
