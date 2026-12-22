@@ -16,9 +16,14 @@ export const Mention = {
 
     /** Write a mention as Markdown: its label after an at sign, linked to its subject's address. */
     markdown(subject: Subject, label: string): string {
+        return Mention.link(subject, `@${label}`);
+    },
+
+    /** Write a link to a subject as Markdown, its label without an at sign. */
+    link(subject: Subject, label: string): string {
         const escaped = label.replace(/[\\[\]]/gu, (character) => `\\${character}`);
 
-        return `[@${escaped}](${Mention.address(subject)})`;
+        return `[${escaped}](${Mention.address(subject)})`;
     },
 
     /** Write the address of a subject. */

@@ -1,9 +1,12 @@
+import type { JsonValue } from "@destack/schema";
 import type { TextSpan } from "./mark.ts";
 
 /** How a line writes each mark it may allow, the marked text in a group of the mark's name. */
 const MARKS = {
     // a run of backticks up to the next run of its length, as Markdown reads it
     code: "(?<!`)(?<fence>`+)(?!`)(?<code>.+?)(?<!`)\\k<fence>(?!`)",
+    // a link to an object, its label's brackets escaped
+    link: String.raw`\[(?<link>(?:[^\\[\]]|\\.)+)\]\((?<href>destack:[^()\s]+)\)`,
 } as const;
 
 /** One line of text with some Markdown marks, all other syntax staying as written. */
@@ -21,8 +24,8 @@ export class MarkdownLine {
 
     /** Read a line's text with its marks. */
     spans(text: string): readonly TextSpan[] {
-        return this.#pieces(text).map(({ text: shown, mark }) =>
-            mark === undefined ? { text: shown } : { text: shown, marks: { [mark]: true } },
+        return this.#pieces(text).map(({ text: shown, mark, value = true }) =>
+            mark === undefined ? { text: shown } : { text: shown, marks: { [mark]: value } },
         );
     }
 
@@ -32,7 +35,7 @@ export class MarkdownLine {
         let before = 0;
         for (const piece of this.#pieces(text)) {
             if (plain <= before + piece.text.length) {
-                return piece.start + plain - before;
+                return piece.start + writtenLength(piece, plain - before);
             }
             before += piece.text.length;
         }
@@ -58,8 +61,14 @@ export class MarkdownLine {
             }
             const marked = this.#allowed.flatMap((mark): LinePiece[] => {
                 const range = match.indices?.groups?.[mark];
+                if (range === undefined) {
+                    return [];
+                }
 
-                return range === undefined ? [] : [{ ...unpadded(text, ...range), mark }];
+                // read a link's label with its address, else the code without its padding
+                return mark === "link"
+                    ? [linked(text, range, match.groups?.["href"] ?? "")]
+                    : [{ ...unpadded(text, ...range), mark }];
             });
             pieces.push(...marked);
             last = match.index + match[0].length;
@@ -77,10 +86,12 @@ interface LinePiece {
     readonly start: number;
     /** The mark, absent for none. */
     readonly mark?: keyof typeof MARKS;
+    /** The mark's value, true for a plain style. */
+    readonly value?: JsonValue;
 }
 
 /** The line a title is, which marks code such as the name of a function. */
-export const TITLE_LINE = new MarkdownLine(["code"]);
+export const TITLE_LINE = new MarkdownLine(["code", "link"]);
 
 /** Take off one space on each side, which sets a backtick in code apart from its fence. */
 function unpadded(line: string, start: number, end: number): LinePiece {
@@ -88,4 +99,19 @@ function unpadded(line: string, start: number, end: number): LinePiece {
     const isPadded = /^ .*[^ ].* $/u.test(code);
 
     return isPadded ? { text: code.slice(1, -1), start: start + 1 } : { text: code, start };
+}
+
+/** Read a link's label without the escapes of its brackets. */
+function linked(line: string, [start, end]: readonly [number, number], href: string): LinePiece {
+    const text = line.slice(start, end).replace(/\\(.)/gu, "$1");
+
+    return { text, start, mark: "link", value: { href } };
+}
+
+/** Count the characters writing the start of a piece, a link's escapes among them. */
+function writtenLength(piece: LinePiece, length: number): number {
+    const escapes =
+        piece.mark === "link" ? (piece.text.slice(0, length).match(/[\\[\]]/gu) ?? []) : [];
+
+    return length + escapes.length;
 }

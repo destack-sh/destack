@@ -43,3 +43,18 @@ test("find where each character of a plain title is written", () => {
 test("leave a mark it does not allow as written", () => {
     expect(new MarkdownLine([]).spans("Fix `sorts()`")).toEqual([{ text: "Fix `sorts()`" }]);
 });
+
+test("read links to objects in a title", () => {
+    // read a link with brackets in its label, leaving a link to elsewhere as written
+    const text = String.raw`[Ada \[A\]](destack:user:1) reacted in [the docs](https://destack.sh)`;
+    const plain = TITLE_LINE.plain(text);
+    const written = plain.split("").map((_, index) => text[TITLE_LINE.offset(text, index + 1) - 1]);
+
+    expect([TITLE_LINE.spans(text), written.join("")]).toEqual([
+        [
+            { text: "Ada [A]", marks: { link: { href: "destack:user:1" } } },
+            { text: " reacted in [the docs](https://destack.sh)" },
+        ],
+        "Ada [A] reacted in [the docs](https://destack.sh)",
+    ]);
+});
