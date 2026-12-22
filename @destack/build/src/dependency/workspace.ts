@@ -1241,10 +1241,10 @@ export class WorkspacePackage {
         const opened = await Promise.all(
             [...directories].map((directory) => this.workspace.npm.open(directory)),
         );
-        const closure = new Set(opened.flatMap((member) => member.closure()));
+        const closure = [...new Set(opened.flatMap((member) => member.closure()))];
         const { version } = this.workspace;
         const mode = version === undefined ? "development" : BuildMode.of(version);
-        await settleAll([...closure].map((member) => this.workspace.npm.store(member, mode)));
+        await this.workspace.npm.storeMany(closure, mode);
     }
 
     /** Attach a member's graph to its build, unless it has one. */

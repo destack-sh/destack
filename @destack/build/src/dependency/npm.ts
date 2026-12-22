@@ -354,11 +354,40 @@ export class NpmInstallation {
         return storing;
     }
 
-    /** Compute the cache key and build or read a copy's stored build. */
-    async #storePackage(npmPackage: NpmCopy, mode: BuildMode): Promise<NpmDependency> {
-        // key the build by what decides its bytes
+    /** Store many copies' builds in one mode, preloading their cache entries in one query. */
+    async storeMany(copies: readonly NpmCopy[], mode: BuildMode): Promise<NpmDependency[]> {
+        // filter to copies not already stored in this installation
+        const pending = copies.filter((copy) => !this.#stored.has(`${copy.directory}\0${mode}`));
+        if (pending.length > 0) {
+            // compute all cache keys in parallel and read their cache entries in one query
+            const keys = await Promise.all(pending.map((copy) => this.#cacheKey(copy, mode)));
+            const entries = await this.#store.cache.getMany(keys);
+            for (let index = 0; index < pending.length; index++) {
+                const copy = nth(pending, index);
+                const slot = `${copy.directory}\0${mode}`;
+                const entry = entries.get(nth(keys, index));
+                if (entry?.kind === "build" && !this.#stored.has(slot)) {
+                    const { package: released, integrity } = copy.release;
+                    this.#stored.set(
+                        slot,
+                        Promise.resolve({
+                            kind: "npm",
+                            package: { ...released, integrity },
+                            manifest: entry.manifest,
+                        }),
+                    );
+                }
+            }
+        }
+
+        return await Promise.all(copies.map((copy) => this.store(copy, mode)));
+    }
+
+    /** Compute the build cache key for an npm copy and mode. */
+    #cacheKey(npmPackage: NpmCopy, mode: BuildMode): Promise<Digest> {
         const { package: released, integrity } = npmPackage.release;
-        const key = await Digest.json(
+
+        return Digest.json(
             {
                 kind: "npm",
                 conversion: this.conversion,
@@ -371,6 +400,13 @@ export class NpmInstallation {
             },
             this.#environment.crypto,
         );
+    }
+
+    /** Compute the cache key and build or read a copy's stored build. */
+    async #storePackage(npmPackage: NpmCopy, mode: BuildMode): Promise<NpmDependency> {
+        // key the build by what decides its bytes
+        const { package: released, integrity } = npmPackage.release;
+        const key = await this.#cacheKey(npmPackage, mode);
 
         // take the stored build, else build it on the builds of the dependencies its modules import
         const { manifest } = await this.#store.cache.build(key, () =>

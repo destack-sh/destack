@@ -1,6 +1,6 @@
 import { asc, count, eq, inArray, lte, Now } from "@destack/db";
 import type { Controller } from "@destack/db/database";
-import { type Digest, nth } from "@destack/schema";
+import { Digest, nth } from "@destack/schema";
 import type { TransformCache } from "@destack/package/build";
 import { PackageFile } from "@destack/package/file";
 import { BuildStore } from "../store/store.ts";
@@ -20,6 +20,9 @@ export const CACHE_ROOT_PREFIX = "cache:";
 /** The directory of the files a cache keeps under their keys. */
 const FILE_DIRECTORY = "transforms";
 
+/** How many cache keys to query or update in one SQLite batch. */
+const BATCH_ROWS = 400;
+
 /** A cache key's build, and how the cache answered: stored, built now, or joined. */
 export interface BuildCacheOutcome {
     /** The build's manifest digest. */
@@ -38,6 +41,41 @@ export class BuildCache implements TransformCache {
     /** Cache over a build store. */
     constructor(store: BuildStore) {
         this.#store = store;
+    }
+
+    /** Read many cache keys' entries in one query, recording each stale use once a day. */
+    async getMany(keys: readonly Digest[]): Promise<Map<Digest, BuildCacheEntry>> {
+        // return early for an empty batch
+        const unique = [...new Set(keys)];
+        if (unique.length === 0) {
+            return new Map();
+        }
+
+        // read all entries in batches and refresh stale timestamps in batches
+        const now = this.#store.environment.clock.now();
+        const found = new Map<Digest, BuildCacheEntry>();
+        const stale: string[] = [];
+        for (let start = 0; start < unique.length; start += BATCH_ROWS) {
+            const batch = unique.slice(start, start + BATCH_ROWS);
+            const rows = await this.#store.database
+                .select({ key: buildCache.key, entry: buildCache.entry, usedAt: buildCache.usedAt })
+                .from(buildCache)
+                .where(inArray(buildCache.key, batch));
+            for (const row of rows) {
+                found.set(Digest.parse(row.key), row.entry);
+                if (now - row.usedAt >= USE_MILLISECONDS) {
+                    stale.push(row.key);
+                }
+            }
+        }
+        for (let start = 0; start < stale.length; start += BATCH_ROWS) {
+            await this.#store.database
+                .update(buildCache)
+                .set({ usedAt: now })
+                .where(inArray(buildCache.key, stale.slice(start, start + BATCH_ROWS)));
+        }
+
+        return found;
     }
 
     /** Read a cache key's entry, recording its use once a day, absent for a miss. */
