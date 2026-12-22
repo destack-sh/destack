@@ -1214,7 +1214,8 @@ export class EventCalendarState {
             },
             placeItems({
                 targets: (element) => this.targetsAt(element),
-                reference: (key) => this.options.reference?.(key),
+                reference: (key) =>
+                    this.options.reference?.(this.#occurrenceOf(key).of?.key ?? key),
             }),
 
             // move through dates, and switch among the offered views
