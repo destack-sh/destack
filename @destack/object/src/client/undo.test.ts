@@ -33,6 +33,7 @@ import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
 import { testLocal } from "../test/server.ts";
 import { Subscription } from "./query.ts";
+import { CallError } from "../error/call.ts";
 
 /** Folders with pages. */
 const folder = defineObject(
@@ -822,6 +823,70 @@ test("track undo availability", async () => {
         { canUndo: false, canRedo: true, groups: [group] },
     ]);
     await device.client.$close();
+});
+
+test("redo past changes the home refused", async () => {
+    // create a note and undo it, then delete the note that is gone twice before an answer
+    const { openDevice } = await serveNotes();
+    const device = await openDevice(users.alice);
+    const stopping = new AbortController();
+    const running = device.client.$run(stopping.signal).catch(() => undefined);
+    const { id } = await device.client.note.create({ title: "Draft" });
+    const { id: kept } = await device.client.note.create({ title: "Kept" });
+    await device.client.note.delete({ id: kept });
+    await device.client.$undoStack.undo();
+    await device.client.$undoStack.undo();
+    await device.client.$undoStack.undo();
+    const refusals = await Promise.all(
+        [device.client.note.delete({ id }), device.client.note.delete({ id: kept })].map(
+            async (submission) =>
+                await submission.then(
+                    () => undefined,
+                    (error: unknown) => CallError.of(error)?.code,
+                ),
+        ),
+    );
+
+    // redo the first creation
+    const isRedone = await device.client.$undoStack.redo();
+    const notes = await device.client.note.findMany({});
+    stopping.abort();
+    await running;
+    await device.client.$close();
+
+    expect([refusals, isRedone, notes.map(({ title }) => title)]).toEqual([
+        ["PRECONDITION_FAILED", "PRECONDITION_FAILED"],
+        true,
+        ["Draft"],
+    ]);
+});
+
+test("leave redo entries behind once a change after them is accepted", async () => {
+    // undo a note, create another the home accepts, then delete the first, which it refuses
+    const { openDevice } = await serveNotes();
+    const device = await openDevice(users.alice);
+    const stopping = new AbortController();
+    const running = device.client.$run(stopping.signal).catch(() => undefined);
+    const { id } = await device.client.note.create({ title: "Draft" });
+    await device.client.$undoStack.undo();
+    await device.client.note.create({ title: "Next" });
+    const refusal = await device.client.note.delete({ id }).then(
+        () => undefined,
+        (error: unknown) => CallError.of(error)?.code,
+    );
+
+    // find nothing to redo
+    const isRedone = await device.client.$undoStack.redo();
+    const notes = await device.client.note.findMany({});
+    stopping.abort();
+    await running;
+    await device.client.$close();
+
+    expect([refusal, isRedone, notes.map(({ title }) => title)]).toEqual([
+        "PRECONDITION_FAILED",
+        false,
+        ["Next"],
+    ]);
 });
 
 test("keep the last hundred groups", async () => {

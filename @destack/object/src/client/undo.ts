@@ -38,6 +38,8 @@ export interface UndoEntry {
     readonly group: string;
     /** Whether the entry is on the undo or the redo stack. */
     state: "done" | "undone";
+    /** The latest sequence when it was undone, past which a newer entry blocks its redo. */
+    top: number;
     /** The steps it last applied. */
     steps: readonly StoredStep[];
     /** The mutation that last applied them. */
@@ -53,6 +55,7 @@ export const UndoEntry = schema.object({
     sequence: schema.number(),
     group: schema.string(),
     state: schema.enum(["done", "undone"]),
+    top: schema.number(),
     steps: schema.array(StoredStep.schema),
     mutationId: schema.string(),
     time: schema.number(),
@@ -209,13 +212,8 @@ export class UndoStack {
             return undefined;
         }
 
-        // clear redo entries when an undone entry sits on top
-        let latest = this.#entries.at(-1);
-        if (latest?.state === "undone") {
-            this.#entries = this.#entries.filter((entry) => entry.state !== "undone");
-            latest = this.#entries.at(-1);
-            this.#notify();
-        }
+        // read the newest entry, which the mutation may join
+        const latest = this.#entries.at(-1);
         const isOpen = latest !== undefined && latest.id === open;
 
         // join the latest entry's group while open, within the delay, when every step composes into its steps
@@ -244,6 +242,7 @@ export class UndoStack {
             sequence: this.#sequence,
             group: latest !== undefined && isJoining ? latest.group : id,
             state: "done",
+            top: this.#sequence,
             steps: [...steps],
             mutationId: id,
             time,
@@ -262,11 +261,18 @@ export class UndoStack {
     /** Fill an executed mutation's missing step results from the server. */
     settle(mutationId: string, value: unknown): void {
         // find the mutation's entry
-        if (!Array.isArray(value)) {
-            return;
-        }
         const entry = this.#entries.find((each) => each.mutationId === mutationId);
         if (entry === undefined) {
+            return;
+        }
+
+        // remove the undone entries older than the accepted one
+        this.#entries = this.#entries.filter(
+            (each) => each.state === "done" || each.top >= entry.sequence,
+        );
+
+        // fill the entry from the answer
+        if (!Array.isArray(value)) {
             return;
         }
 
@@ -293,6 +299,8 @@ export class UndoStack {
         if (mutations.length === 0 || this.#entries.length === 0) {
             return;
         }
+
+        // remove the rejected entries, so the undone ones below them can be redone
         const dropped = new Set(mutations);
         const kept = this.#entries.filter((entry) => !dropped.has(entry.mutationId));
         if (kept.length !== this.#entries.length) {
@@ -303,8 +311,10 @@ export class UndoStack {
 
     /** Read the party's groups, and whether it can undo and redo. */
     #history(): UndoHistory {
-        // read each group's first entry, whose state is the group's
-        const heads = this.#entries.filter((entry) => entry.id === entry.group);
+        // read the first entry of each group that can be undone or redone
+        const heads = this.#entries.filter(
+            (entry) => entry.id === entry.group && (entry.state === "done" || this.#isNext(entry)),
+        );
 
         return {
             canUndo: heads.some((head) => head.state === "done"),
@@ -446,7 +456,12 @@ export class UndoStack {
             return undefined;
         }
 
-        return this.#entries.find((entry) => entry.state === "undone");
+        return this.#entries.find((entry) => entry.state === "undone" && this.#isNext(entry));
+    }
+
+    /** Report whether an undone entry can be redone, as no entry is newer than its undo. */
+    #isNext(undone: UndoEntry): boolean {
+        return this.#entries.every((entry) => entry.sequence <= undone.top);
     }
 
     /** Read the entries of the client's latest group in a state, in sequence order. */
@@ -582,6 +597,7 @@ export class UndoStack {
         );
         first.steps = inverseSteps;
         first.state = to;
+        first.top = this.#sequence;
         first.mutationId = mutationId;
         first.time = this.client.$environment.clock.now();
         this.#notify();
