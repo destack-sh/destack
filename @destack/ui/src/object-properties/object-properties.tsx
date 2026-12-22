@@ -264,6 +264,10 @@ const styles = style.create({
         minWidth: 0,
         paddingBlock: space[1],
     },
+    // give a variant the whole row, its members under its kind
+    variant: {
+        flexGrow: 1,
+    },
     // set a line's values in the halves of the labels and values, as design tools pair X and Y
     line: {
         gridColumn: "1 / -1",
@@ -360,7 +364,11 @@ export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Elemen
     const isBlock = () => {
         const given = input();
 
-        return given !== undefined && inputs.placement(given.type) !== "inline";
+        return (
+            given !== undefined &&
+            given.type.kind !== "variant" &&
+            inputs.placement(given.type) !== "inline"
+        );
     };
 
     return (
@@ -500,12 +508,17 @@ function ObjectPropertyInput(
         });
     };
 
+    // head a variant by its label, beside its kind
+    const isVariant = () => properties.input.type.kind === "variant";
+
     return (
-        <span ref={setElement} {...style.attrs(styles.input)}>
+        <span ref={setElement} {...style.attrs(styles.input, isVariant() && styles.variant)}>
             <ValueField<JsonValue | undefined>
                 value={shared().value}
                 mixed={shared().mixed}
                 onValueChange={set}
+                label={isVariant() ? properties.input.title(locale()) : undefined}
+                layout={isVariant() ? "fieldset" : "control"}
                 aria-label={properties.input.title(locale())}
                 icon={properties.input.icon}
             >

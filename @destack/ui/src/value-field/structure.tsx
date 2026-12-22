@@ -2,10 +2,11 @@ import { t } from "@destack/locale";
 import { type ActionInput, type ActionType, Choice } from "@destack/object";
 import { type JsonObject, JsonValue, present } from "@destack/schema";
 import { For, type JSX, Show, useLocale } from "@destack/view";
-import { FieldGroup } from "../field/field.tsx";
+import { Field, FieldAction, FieldGroup, FieldHeader } from "../field/field.tsx";
 import { ValueSet } from "./group.tsx";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { ValueLine } from "./line.tsx";
+import { useValueHeading, ValueLabel } from "./state.tsx";
 import { useSchemaInputs } from "./inputs.tsx";
 import { useFieldSize, useFieldState } from "../field/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
@@ -45,24 +46,48 @@ export function VariantInput(
     const choose = (next: JsonValue | undefined): void =>
         properties.onValueChange(next === undefined ? undefined : { [properties.type.tag]: next });
 
+    // set the kind beside the label in a dense panel, in place of a legend above it
+    const isDense = useFieldSize() === "sm";
+    const heading = useValueHeading();
+    const rowLabel = () => (isDense ? properties.label : undefined);
+    const picker = () => (
+        <KindInput
+            aria-label={
+                properties.label === undefined
+                    ? properties["aria-label"]
+                    : locale().render(t.context("label")`Kind`)
+            }
+            aria-labelledby={isFieldNamed() ? field?.labelId : undefined}
+            kinds={properties.type.kinds.map((each) => Choice.of(each, locale()))}
+            value={kind()?.value}
+            isMixed={properties.mixed === true}
+            disabled={properties.disabled}
+            onValueChange={choose}
+        />
+    );
+
     return (
-        <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
+        <ValueSet
+            label={isDense ? undefined : properties.label}
+            aria-label={rowLabel() ?? properties["aria-label"]}
+        >
             {/* Kind */}
-            <FieldGroup columns={1}>
-                <KindInput
-                    aria-label={
-                        properties.label === undefined
-                            ? properties["aria-label"]
-                            : locale().render(t.context("label")`Kind`)
-                    }
-                    aria-labelledby={isFieldNamed() ? field?.labelId : undefined}
-                    kinds={properties.type.kinds.map((each) => Choice.of(each, locale()))}
-                    value={kind()?.value}
-                    isMixed={properties.mixed === true}
-                    disabled={properties.disabled}
-                    onValueChange={choose}
-                />
-            </FieldGroup>
+            <Show when={rowLabel()} fallback={<FieldGroup columns={1}>{picker()}</FieldGroup>}>
+                {(label) => (
+                    <Field orientation="horizontal" data-state={heading?.state()}>
+                        <FieldHeader>
+                            <ValueLabel
+                                label={label()}
+                                icon={undefined}
+                                description={undefined}
+                                state={heading?.state() ?? "set"}
+                            />
+                            <FieldAction>{heading?.reset}</FieldAction>
+                        </FieldHeader>
+                        {picker()}
+                    </Field>
+                )}
+            </Show>
 
             {/* Its members, where the kind has any */}
             <Show when={kind()?.members.length === 0 ? undefined : kind()}>
