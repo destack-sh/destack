@@ -1,3 +1,9 @@
+/** The pixels from a scroller's edge where a drag scrolls it, about a finger's width. */
+const SCROLL_EDGE = 48;
+
+/** The pixels a drag scrolls per frame at the very edge, about 1200 pixels per second at 60 Hz. */
+const SCROLL_SPEED = 20;
+
 /** The scrolling of elements, after React Aria's scroll parents. */
 export const Scroll = {
     /** Find the nearest element from an element up whose overflow scrolls, none for the page. */
@@ -76,6 +82,18 @@ export const Scroll = {
             changes.disconnect();
             listening.abort();
         };
+    },
+
+    /** Read the pixels a drag scrolls an axis each frame, faster the deeper it is in an edge. */
+    edgeSpeed(position: number, start: number, end: number): number {
+        // scroll back near the start and forward near the end
+        if (position < start + SCROLL_EDGE) {
+            return -SCROLL_SPEED * (1 - Math.max(position - start, 0) / SCROLL_EDGE);
+        } else if (position > end - SCROLL_EDGE) {
+            return SCROLL_SPEED * (1 - Math.max(end - position, 0) / SCROLL_EDGE);
+        }
+
+        return 0;
     },
 
     /** Report whether an overflow value scrolls its element: auto or scroll. */

@@ -29,12 +29,6 @@ const LIFT_DELAY = 500;
 const INTERACTIVE =
     "button, a[href], input, select, textarea, label, summary, [contenteditable], [role=button], [role=menuitem], [role=checkbox], [role=switch], [role=link]";
 
-/** The pixels from a scroller's edge where a drag scrolls it, about a finger's width. */
-const SCROLL_EDGE = 48;
-
-/** The pixels a drag scrolls per frame at the very edge, about 1200 pixels per second at 60 Hz. */
-const SCROLL_SPEED = 20;
-
 /** What a drag does to its item. */
 export type DragKind = "move" | "resize-start" | "resize-end" | "create" | "link";
 
@@ -906,14 +900,14 @@ export class DragManager {
             const { overflowX, overflowY } = getComputedStyle(each);
             const x = Scroll.isScrolling(overflowX)
                 ? roomFor(
-                      edgeSpeed(pointer.x, bounds.left, bounds.right),
+                      Scroll.edgeSpeed(pointer.x, bounds.left, bounds.right),
                       each.scrollLeft,
                       each.scrollWidth - each.clientWidth,
                   )
                 : 0;
             const y = Scroll.isScrolling(overflowY)
                 ? roomFor(
-                      edgeSpeed(pointer.y, bounds.top, bounds.bottom),
+                      Scroll.edgeSpeed(pointer.y, bounds.top, bounds.bottom),
                       each.scrollTop,
                       each.scrollHeight - each.clientHeight,
                   )
@@ -1102,18 +1096,6 @@ function isOver({ droppable, bounds }: Measured, x: number, y: number): boolean 
 /** Report whether a point lies within bounds. */
 function contains(bounds: DOMRect, x: number, y: number): boolean {
     return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
-}
-
-/** Read the pixels to scroll along an axis, faster the deeper a point reaches into an edge. */
-function edgeSpeed(position: number, start: number, end: number): number {
-    // scroll back near the start and forward near the end
-    if (position < start + SCROLL_EDGE) {
-        return -SCROLL_SPEED * (1 - Math.max(position - start, 0) / SCROLL_EDGE);
-    } else if (position > end - SCROLL_EDGE) {
-        return SCROLL_SPEED * (1 - Math.max(end - position, 0) / SCROLL_EDGE);
-    }
-
-    return 0;
 }
 
 /** Read a scroll speed where the scroller has room that way, none at its end. */
