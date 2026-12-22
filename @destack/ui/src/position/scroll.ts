@@ -23,10 +23,13 @@ export const Scroll = {
     },
 
     /** Scroll an element until something in it is in view, past its padding. */
-    reveal(element: HTMLElement, target: HTMLElement): void {
-        // measure how far it stands out on each side
-        const view = element.getBoundingClientRect();
-        const bounds = target.getBoundingClientRect();
+    reveal(element: Element, target: Element | DOMRect): void {
+        // measure how far it stands out on each side, the page's own view being the window
+        const isPage = element === element.ownerDocument.scrollingElement;
+        const view = isPage
+            ? new DOMRect(0, 0, element.clientWidth, element.clientHeight)
+            : element.getBoundingClientRect();
+        const bounds = target instanceof Element ? target.getBoundingClientRect() : target;
         const { scrollPaddingLeft, scrollPaddingTop } = getComputedStyle(element);
         const inline = Number.parseFloat(scrollPaddingLeft) || 0;
         const block = Number.parseFloat(scrollPaddingTop) || 0;

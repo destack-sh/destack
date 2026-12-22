@@ -26,7 +26,7 @@ import {
 import type { TextEditorBlock } from "./block.tsx";
 import type { TextEditorMark } from "./mark.tsx";
 import type { TextEditorBubbleState } from "./bubble.tsx";
-import type { AnchorBox } from "../position/index.ts";
+import { type AnchorBox, Scroll } from "../position/index.ts";
 import { Html } from "./html.ts";
 import type { TypeaheadState } from "../list-box/index.ts";
 
@@ -375,6 +375,7 @@ export class TextEditorState {
                 this.state.current().length - 1,
             );
             this.state.selectBlocks(isShifted ? lines.anchor : edge, edge);
+            this.reveal();
         }
         // remove the blocks
         else if (event.key === "Backspace" || event.key === "Delete") {
@@ -680,6 +681,40 @@ export class TextEditorState {
         }
 
         return rows.map(({ x, y, right, height }) => ({ x, y, width: right - x, height }));
+    }
+
+    /** Scroll until the caret's row is in view, with a row above and below it. */
+    reveal(): void {
+        // measure the head's row, an empty line by its element
+        const element = untrack(this.content);
+        if (element === undefined) {
+            return;
+        }
+        const { head } = this.state.selected();
+        const row = (): DOMRect => {
+            // take the head's box, or its line where an empty line has none
+            const { node } = this.pointAt(element, head);
+            const box = this.box(head, head);
+            const line = node instanceof Element ? node : element;
+            const isBoxed = box !== undefined && box.height > 0;
+            const { x, y, height } = isBoxed ? box : line.getBoundingClientRect();
+
+            return new DOMRect(x, y - height, 0, 3 * height);
+        };
+
+        // scroll each element around it, then the page
+        const page = element.ownerDocument.scrollingElement;
+        let scroller = Scroll.parentOf(element);
+        while (scroller !== undefined) {
+            Scroll.reveal(scroller, row());
+            scroller =
+                scroller.parentElement === null
+                    ? undefined
+                    : Scroll.parentOf(scroller.parentElement);
+        }
+        if (page !== null) {
+            Scroll.reveal(page, row());
+        }
     }
 
     /** Find the DOM point at an offset. */

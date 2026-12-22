@@ -19,6 +19,7 @@ import {
     createMemo,
     createSignal,
     type JSX,
+    onCleanup,
     Show,
     omit,
     redo,
@@ -221,6 +222,14 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         }
     };
 
+    // note each change made here, apart from changes made elsewhere
+    let isMoved = false;
+    onCleanup(
+        editor.state.listen(() => {
+            isMoved = true;
+        }),
+    );
+
     // follow the DOM selection into the text
     const follow = () => {
         // read the DOM selection, except while composing
@@ -270,7 +279,9 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             //  with a caret at the head while blocks are selected
             shown = selection;
             const matched = synced;
+            const isOwn = isMoved;
             synced = undefined;
+            isMoved = false;
             if (
                 matched !== undefined &&
                 matched.element === element &&
@@ -292,6 +303,11 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             document
                 ?.getSelection()
                 ?.setBaseAndExtent(anchor.node, anchor.offset, head.node, head.offset);
+
+            // keep a caret the person moved or wrote at in view
+            if (isOwn && selection.anchor === selection.head) {
+                editor.reveal();
+            }
         },
     );
 
