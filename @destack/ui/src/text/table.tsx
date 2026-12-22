@@ -58,13 +58,24 @@ const styles = style.create({
     width: (pixels: number) => ({
         inlineSize: `${String(pixels)}px`,
     }),
+    // keep a row's background still under the pointer
+    row: {
+        backgroundColor: "transparent",
+    },
     // a selected cell, square under the accent
     selectedCell: {
         borderRadius: 0,
     },
-    // a ring on the selected range's outer sides
+    // a ring on the selected range's outer sides, over the lines between cells
     edges: (shadow: string) => ({
-        boxShadow: shadow,
+        "::after": {
+            content: "''",
+            position: "absolute",
+            inset: `calc(-1 * ${stroke.border})`,
+            zIndex: 1,
+            boxShadow: shadow,
+            pointerEvents: "none",
+        },
     }),
     align: (align: string) => ({
         textAlign: align,
@@ -186,6 +197,7 @@ export function TextTableBlock(properties: TextBlockProperties): JSX.Element {
                             <TableRow
                                 {...editing.attributes(row())}
                                 xstyle={[
+                                    styles.row,
                                     revealed(),
                                     tintOf(TextValue.tableRow.parse(row().value).background),
                                 ]}
