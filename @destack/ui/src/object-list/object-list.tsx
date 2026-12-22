@@ -154,12 +154,12 @@ const styles = style.create({
         marginInlineStart: `calc(-1 * (${space.rowInset} + ${icon.base} + ${space.rowGap}))`,
         marginInlineEnd: `calc(-1 * ${space.rowInset})`,
     },
-    // stand as high as a row, so bands and rows share one rhythm
+    // stand lower than a row, as a label over the rows
     heading: {
         display: "flex",
         alignItems: "stretch",
         boxSizing: "border-box",
-        height: size[3],
+        height: size[2],
         paddingInline: 0,
     },
     // cover the rows that scroll under it, a shade off the page

@@ -25,7 +25,7 @@ export function ObjectGroupIcon(properties: ObjectGroupProperties): JSX.Element 
 
     return (
         <Show when={referenceOf(properties)} fallback={<ChoiceIcon choice={choice()} />}>
-            {(reference) => <ObjectAvatar reference={reference()} size="sm" />}
+            {(reference) => <ObjectAvatar reference={reference()} size="xs" />}
         </Show>
     );
 }
