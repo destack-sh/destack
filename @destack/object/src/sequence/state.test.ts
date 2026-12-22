@@ -398,6 +398,29 @@ test("remove an embed that opens the text, the caret staying in the text after i
     });
 });
 
+test("mark and unmark blocks around code", () => {
+    // select a paragraph, code and another paragraph as blocks
+    const { state } = edit();
+    state.write("Plan");
+    state.split();
+    state.turn({ type: "codeBlock", value: { language: null } });
+    state.write("ship()");
+    state.openBelow(1);
+    state.write("Go");
+    state.selectBlocks(0, 2);
+    const written = state.current().map(({ spans }) => spans);
+
+    // mark the text alone, then take the mark off again
+    state.toggle(TextType.bold);
+    expect(state.current().map(({ spans }) => spans)).toEqual([
+        [{ text: "Plan", marks: { bold: true } }],
+        [{ text: "ship()" }],
+        [{ text: "Go", marks: { bold: true } }],
+    ]);
+    state.toggle(TextType.bold);
+    expect(state.current().map(({ spans }) => spans)).toEqual(written);
+});
+
 test("type in a mark toggled at the caret", () => {
     // turn bold on at the caret, type, then turn it off and type more
     const { state } = edit();

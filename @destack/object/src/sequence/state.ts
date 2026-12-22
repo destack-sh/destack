@@ -1398,9 +1398,9 @@ export class TextState {
         this.#place(anchor + 1, head + 1, kind);
     }
 
-    /** Read the ranges of text the selection covers, none for a caret or an empty cell. */
+    /** Read the ranges of text the selection covers, none for a caret, an empty cell or code. */
     ranges(): readonly (readonly [number, number])[] {
-        // cover each selected cell's text, else the selection
+        // cover each selected cell's text, else the selection around its code
         const { kind } = this.selected();
         const ranges =
             kind === "cells"
@@ -1409,9 +1409,26 @@ export class TextState {
 
                       return [this.start(nth(this.current(), index)), this.end(index)] as const;
                   })
-                : [[this.from(), this.to()] as const];
+                : this.#aroundCode(this.from(), this.to());
 
         return ranges.filter(([from, to]) => from < to);
+    }
+
+    /** Split a range at its lines of code, which take no marks. */
+    #aroundCode(from: number, to: number): readonly (readonly [number, number])[] {
+        // end a range before each line of code and start the next after it
+        const ranges: (readonly [number, number])[] = [];
+        const last = this.lineIndex(to);
+        let start = from;
+        for (let index = this.lineIndex(from); index <= last; index += 1) {
+            const line = nth(this.current(), index);
+            if (this.contentOf(line) === "code") {
+                ranges.push([start, this.start(line) - 1]);
+                start = this.end(index) + 1;
+            }
+        }
+
+        return [...ranges, [start, to]];
     }
 
     /** Read the keys of the selected cells. */
