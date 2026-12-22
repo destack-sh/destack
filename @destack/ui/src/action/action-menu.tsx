@@ -506,7 +506,7 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
             when={isAsked()}
             fallback={
                 <Show
-                    when={check()}
+                    when={check() !== undefined}
                     fallback={
                         <MenuItem
                             variant={properties.entry.isDestructive ? "destructive" : "default"}
@@ -518,13 +518,11 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
                         </MenuItem>
                     }
                 >
-                    {(checked) => (
-                        <MenuCheckboxItem checked={checked().isOn} onCheckedChange={run}>
-                            <MenuEntryIcon icon={properties.entry.icon} />
-                            {properties.entry.title}
-                            <MenuEntryKeys keys={properties.entry.shortcut} />
-                        </MenuCheckboxItem>
-                    )}
+                    <MenuCheckboxItem checked={check()?.isOn === true} onCheckedChange={run}>
+                        <MenuEntryIcon icon={properties.entry.icon} />
+                        {properties.entry.title}
+                        <MenuEntryKeys keys={properties.entry.shortcut} />
+                    </MenuCheckboxItem>
                 </Show>
             }
         >
