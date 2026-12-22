@@ -97,7 +97,7 @@ export const Filter = {
         return (row) => Predicate.matches(match, row);
     },
 
-    /** Report whether a word is a restriction on one of the fields, such as `status:backlog`. */
+    /** Report whether a word restricts one of the fields, such as `status = backlog`. */
     isRestriction(word: string, fields: ReadonlySet<string>): boolean {
         // find the first comparator
         const indexes = COMPARATORS.map((comparator) => word.indexOf(comparator));
@@ -107,7 +107,7 @@ export const Filter = {
         }
 
         // read the field before it
-        const name = word.slice(0, at).split(".")[0] ?? "";
+        const name = word.slice(0, at).trim().split(".")[0] ?? "";
 
         return name === EMPTY || name === PRESENT || fields.has(name);
     },

@@ -181,6 +181,7 @@ test("tell restrictions from plain words", () => {
         "parent.title:Launch",
         "has:parent",
         "no:status",
+        "status = backlog AND estimate <= 2",
         "TASK-2",
         "task-01a299b3-5504-702e-ad9a-b9000000b415",
         "title:Plans",
@@ -188,6 +189,7 @@ test("tell restrictions from plain words", () => {
         "Plan: the launch",
     ];
     expect(words.map((word) => Filter.isRestriction(word, fields))).toEqual([
+        true,
         true,
         true,
         true,
