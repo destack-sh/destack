@@ -6894,7 +6894,7 @@
         "3ta9l0u32d2dk": {
             "source": "More",
             "context": "action",
-            "locations": ["src/overflow/overflow.tsx"],
+            "locations": ["src/action/action-dialog.tsx", "src/overflow/overflow.tsx"],
             "translation": "Más"
         },
         "3tdw5fxt3xblb": {

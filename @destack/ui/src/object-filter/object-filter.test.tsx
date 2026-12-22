@@ -382,6 +382,7 @@ test("resolve the objects a condition names", async () => {
         source: "picked",
         where: undefined,
         within: undefined,
+        isSeveral: false,
         typesByChoice: undefined,
         under: undefined,
         initial: undefined,

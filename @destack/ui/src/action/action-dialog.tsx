@@ -7,8 +7,11 @@ import {
     type ActionInput,
     type ActionType,
     Choice,
+    customizable,
     type ObjectType,
     type Presentation,
+    Property,
+    PropertyValues,
 } from "@destack/object";
 import type { ObjectReplica } from "@destack/object/client";
 import { present, schema, type JsonObject, type JsonValue } from "@destack/schema";
@@ -37,6 +40,7 @@ import {
     useClient,
     useForm,
     FormDraft,
+    LayoutCatalog,
     type ActionQuestions,
     useObjectAppearance,
     type ObjectLookup,
@@ -60,7 +64,12 @@ import { ActionDifferenceInput } from "./action-difference.tsx";
 import { ActionInputField } from "./action-input-field.tsx";
 import { MenuChoiceCreate, MenuPick, useMenuInput } from "../menu/index.ts";
 import { Autocomplete } from "../autocomplete/index.ts";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "../dropdown-menu/index.ts";
 import { ChoiceIcon, ObjectIcon } from "../choice-icon/index.ts";
 import {
     CommandDialog,
@@ -117,6 +126,7 @@ import {
     RichTextInput,
     type RichTextType,
     type InputProperties,
+    valueIcon,
     ValueInput,
 } from "../value-field/index.ts";
 import { Form, FormSubmit } from "../form/index.ts";
@@ -132,6 +142,12 @@ const CHIP_KINDS: ReadonlySet<string> = new Set([
     "number",
     "duration",
 ]);
+
+/** The field a customizable object stores its property values in. */
+const PROPERTIES = "properties";
+
+/** The objects a chip shows by title, two short titles being as wide as a long one. */
+const CHIP_OBJECTS = 2;
 
 /** The most choices digits pick from. */
 const NUMBERED = 9;
@@ -285,6 +301,10 @@ const styles = style.create({
     // an empty chip's name, quieter than a value
     empty: {
         display: "contents",
+        color: color.mutedForeground,
+    },
+    // a chip's name before its value
+    name: {
         color: color.mutedForeground,
     },
     // how many more objects a chip has
@@ -1089,6 +1109,43 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
             !chips.includes(input),
     );
     const isSentence = heading === undefined && notes.length === 0 && fields.length === 0;
+
+    // order the chips as the type's properties, the others after them
+    const { action } = properties.prompt.question;
+    const object = action.call?.object;
+    const listed = object?.properties ?? [];
+    const rank = ({ name }: ActionInput) =>
+        listed.includes(name) ? listed.indexOf(name) : listed.length;
+    const ordered = chips.toSorted((one, other) => rank(one) - rank(other));
+
+    // take the properties people add where the creation takes their values
+    const customized =
+        object?.has(customizable) === true && action.inputs.some(({ name }) => name === PROPERTIES)
+            ? object
+            : undefined;
+
+    // show those a card shows, those with a value and lists such as tags, the others once picked
+    const given = untrack(values);
+    const [picked, setPicked] = createSignal<readonly string[]>([]);
+    const isFirst = (input: ActionInput) =>
+        isSentence ||
+        object === undefined ||
+        input.presence === "required" ||
+        input.default !== undefined ||
+        given[input.name] !== undefined ||
+        object.card.includes(input.name) ||
+        (input.type.kind === "object" && input.type.isSeveral);
+    const others = ordered.filter((input) => !isFirst(input));
+    const isLone = (input: ActionInput) =>
+        customized === undefined && others.length === 1 && others.includes(input);
+    const isShown = (input: ActionInput) =>
+        isFirst(input) || isLone(input) || picked().includes(input.name);
+    const rest = () => ordered.filter((input) => !isShown(input));
+    const pick = (input: ActionInput) => {
+        setPicked((names) => [...names, input.name]);
+    };
+
+    // render each chip as a button, tinted by the color given
     const chip: Render = isSentence
         ? (attributes) => <Button {...attributes} variant="secondary" />
         : (attributes) => <Button {...attributes} variant="outline" size="sm" />;
@@ -1192,20 +1249,149 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                     isSentence ? [typography.text.base, styles.sentence] : styles.chips,
                 )}
             >
-                <For each={chips}>
+                <For each={ordered.filter(isShown)}>
                     {(input) => (
                         <ActionChip
                             prompt={properties.prompt}
                             input={input}
                             value={values()[input.name]}
                             values={values()}
+                            isOpen={picked().includes(input.name)}
                             render={chip}
                             onValueChange={(value) => onValueChange(input.name, value)}
                         />
                     )}
                 </For>
+                {/* Properties people add to the type, and the inputs without a chip */}
+                <Show
+                    when={customized}
+                    fallback={<ActionMore inputs={rest()} render={chip} onPick={pick} />}
+                >
+                    {(created) => (
+                        <Loading fallback={undefined}>
+                            <ActionCustomProperties
+                                prompt={properties.prompt}
+                                object={created()}
+                                rest={rest()}
+                                onPick={pick}
+                                value={PropertyValues.parse(values()[PROPERTIES] ?? {})}
+                                render={chip}
+                                onValueChange={(value) => onValueChange(PROPERTIES, value)}
+                            />
+                        </Loading>
+                    )}
+                </Show>
             </div>
         </div>
+    );
+}
+
+/** Render the properties people add to a creation's type as chips, the others in the menu. */
+function ActionCustomProperties(properties: {
+    /** The question. */
+    readonly prompt: Prompt;
+    /** The type it creates. */
+    readonly object: ObjectType;
+    /** The type's own inputs without a chip, listed first in the menu. */
+    readonly rest: readonly ActionInput[];
+    /** The values given, by property key. */
+    readonly value: PropertyValues;
+    /** Render a chip's button. */
+    readonly render: Render;
+    /** Show one of the type's own inputs as a chip. */
+    readonly onPick: (input: ActionInput) => void;
+    /** Take the values with one changed, undefined for none. */
+    readonly onValueChange: (value: PropertyValues | undefined) => void;
+}): JSX.Element {
+    // read an input for each active property of the type in the space
+    const catalog = new LayoutCatalog(untrack(() => properties.object));
+    const inputs = createMemo(() =>
+        Object.entries(catalog.active()).map(([name, field]) => {
+            const input = field.actionInput(Property.keyOf(name), "optional");
+            const label = present(input.label, "a property's name");
+
+            return input.labeled(label, input.icon ?? valueIcon(field.valueType));
+        }),
+    );
+
+    // show those with a default or a value at first, and those the person picks
+    const given = untrack(() => properties.value);
+    const [picked, setPicked] = createSignal<readonly string[]>([]);
+    const isShown = ({ name, default: initial }: ActionInput) =>
+        given[name] !== undefined || initial !== undefined || picked().includes(name);
+    const rest = () => inputs().filter((input) => !isShown(input));
+    const pick = (input: ActionInput) =>
+        properties.rest.includes(input)
+            ? properties.onPick(input)
+            : setPicked((names) => [...names, input.name]);
+
+    // give a property its value, or leave it out
+    const give = (name: string, value: JsonValue | undefined) => {
+        const { [name]: _, ...others } = properties.value;
+        const next = value === undefined ? others : { ...others, [name]: value };
+        properties.onValueChange(Object.keys(next).length === 0 ? undefined : next);
+    };
+
+    return (
+        <>
+            {/* Properties, a typed value beside its name */}
+            <For each={inputs().filter(isShown)} keyed={(input) => input.name}>
+                {(input) => (
+                    <ActionChip
+                        prompt={properties.prompt}
+                        input={input()}
+                        value={properties.value[input().name]}
+                        values={properties.value}
+                        isNamed={!PICKED_KINDS.has(input().type.kind)}
+                        isOpen={picked().includes(input().name)}
+                        render={properties.render}
+                        onValueChange={(value) => give(input().name, value)}
+                    />
+                )}
+            </For>
+
+            {/* The others by name */}
+            <ActionMore
+                inputs={[...properties.rest, ...rest()]}
+                render={properties.render}
+                onPick={pick}
+            />
+        </>
+    );
+}
+
+/** Render the menu of a creation's inputs without a chip, nothing for none. */
+function ActionMore(properties: {
+    /** The inputs without a chip. */
+    readonly inputs: readonly ActionInput[];
+    /** Render the menu's button. */
+    readonly render: Render;
+    /** Show an input as a chip. */
+    readonly onPick: (input: ActionInput) => void;
+}): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <Show when={properties.inputs.length > 0}>
+            <DropdownMenu>
+                <DropdownMenuTrigger render={(attributes) => properties.render(attributes)}>
+                    <span {...style.attrs(styles.empty)}>
+                        <Icon icon="ellipsis" />
+                        {locale().render(t.context("action")`More`)}
+                    </span>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                    <For each={properties.inputs} keyed={(input) => input.name}>
+                        {(input) => (
+                            <DropdownMenuItem onSelect={() => properties.onPick(input())}>
+                                <Show when={input().icon}>{(icon) => <Icon icon={icon()} />}</Show>
+                                {input().title(locale())}
+                            </DropdownMenuItem>
+                        )}
+                    </For>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </Show>
     );
 }
 
@@ -1327,6 +1513,10 @@ function ActionChip(properties: {
     readonly value: JsonValue | undefined;
     /** The values every input has. */
     readonly values: JsonObject;
+    /** Whether it shows its name before its value too, false by default. */
+    readonly isNamed?: boolean;
+    /** Whether it opens at once, closed by default. */
+    readonly isOpen?: boolean;
     /** Render its button. */
     readonly render: Render;
     /** Take a value the person sets, undefined to clear it. */
@@ -1337,7 +1527,7 @@ function ActionChip(properties: {
     const input = untrack(() => properties.input);
     const isObject = input.type.kind === "object" || input.type.kind === "person";
     const listed = (): readonly Choice[] => properties.prompt.choices.get(input.name) ?? [];
-    const [isOpen, setOpen] = createSignal(false);
+    const [isOpen, setOpen] = createSignal(untrack(() => properties.isOpen === true));
     const shown = () => properties.value ?? input.default;
     const found = () => {
         const key = JSON.stringify(shown());
@@ -1361,6 +1551,19 @@ function ActionChip(properties: {
     );
     const isListed = () => PICKED_KINDS.has(input.type.kind) || listed().length > 0;
 
+    // list the values it has, and put a picked one in or take it out
+    const isSeveral = input.type.kind === "object" && input.type.isSeveral;
+    const given = (): readonly JsonValue[] =>
+        properties.value === undefined ? [] : [properties.value].flat();
+    const toggled = (value: JsonValue): JsonValue | undefined => {
+        // compare the values as JSON
+        const key = JSON.stringify(value);
+        const others = given().filter((each) => JSON.stringify(each) !== key);
+        const next = others.length < given().length ? others : [...given(), value];
+
+        return next.length === 0 ? undefined : [...next];
+    };
+
     // take a picked or cleared value and close
     const pick = (value: JsonValue | undefined) => {
         properties.onValueChange(value);
@@ -1375,6 +1578,9 @@ function ActionChip(properties: {
                 <Show when={chosen()} fallback={name()}>
                     {(choice) => (
                         <>
+                            <Show when={properties.isNamed}>
+                                <span {...style.attrs(styles.name)}>{input.title(locale())}</span>
+                            </Show>
                             <ChoiceIcon choice={choice()} />
                             {choice().title}
                         </>
@@ -1429,7 +1635,7 @@ function ActionChip(properties: {
         >
             {/* Pick the value in a menu */}
             <Autocomplete filter={null}>
-                <DropdownMenu>
+                <DropdownMenu open={isOpen()} onOpenChange={setOpen}>
                     <DropdownMenuTrigger render={(attributes) => properties.render(attributes)}>
                         {content()}
                     </DropdownMenuTrigger>
@@ -1438,9 +1644,11 @@ function ActionChip(properties: {
                             prompt={properties.prompt}
                             input={input}
                             given={properties.values}
-                            values={properties.value === undefined ? [] : [properties.value]}
-                            isRepeated={false}
-                            onPick={properties.onValueChange}
+                            values={given()}
+                            isRepeated={isSeveral}
+                            onPick={(value) =>
+                                properties.onValueChange(isSeveral ? toggled(value) : value)
+                            }
                         />
                     </DropdownMenuContent>
                 </DropdownMenu>
@@ -1525,25 +1733,40 @@ function ActionMenuPick(properties: {
     );
 }
 
-/** Render the objects a chip has: the first one's face, and how many more there are. */
+/** Render the objects a chip has: the first ones' faces, and how many more there are. */
 function ActionChipObjects(properties: {
-    /** The objects, at least one. */
-    readonly references: readonly [ObjectReference, ...ObjectReference[]];
+    /** The objects. */
+    readonly references: readonly ObjectReference[];
 }): JSX.Element {
-    // follow the first object, and count the rest
+    // show the first few, and count the rest
     const locale = useLocale();
-    const appearance = useObjectAppearance(() => properties.references[0]);
-    const more = () => properties.references.length - 1;
+    const more = () => properties.references.length - CHIP_OBJECTS;
+
+    return (
+        <>
+            <For each={properties.references.slice(0, CHIP_OBJECTS)} keyed={(each) => each.id}>
+                {(reference) => <ActionChipObject reference={reference()} />}
+            </For>
+            <Show when={more() > 0}>
+                <span {...style.attrs(styles.count)}>+{locale().number(more())}</span>
+            </Show>
+        </>
+    );
+}
+
+/** Render an object's icon and title in a chip. */
+function ActionChipObject(properties: {
+    /** The object. */
+    readonly reference: ObjectReference;
+}): JSX.Element {
+    const appearance = useObjectAppearance(() => properties.reference);
 
     return (
         <Show when={appearance()}>
             {(shown) => (
                 <>
-                    <ObjectIcon reference={properties.references[0]} appearance={appearance()} />
+                    <ObjectIcon reference={properties.reference} appearance={shown()} />
                     {shown().title}
-                    <Show when={more() > 0}>
-                        <span {...style.attrs(styles.count)}>+{locale().number(more())}</span>
-                    </Show>
                 </>
             )}
         </Show>
