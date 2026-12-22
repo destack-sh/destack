@@ -26,6 +26,8 @@ import {
 } from "../object-chip/index.ts";
 import { TextContext, type TextNodeProperties } from "./context.ts";
 import { textStyles } from "./flow.tsx";
+import { CatalogIconName } from "@destack/icon/name";
+import { Icon } from "../icon/index.ts";
 import { TextMathNode } from "./math.tsx";
 
 /** The link addresses that render as links. */
@@ -69,6 +71,11 @@ const styles = style.create({
     // an inline node in the muted color
     node: {
         color: color.mutedForeground,
+    },
+    // an icon centred on the capitals beside it
+    icon: {
+        display: "inline-block",
+        verticalAlign: "-0.125em",
     },
     colored: (value: string) => ({
         color: value,
@@ -152,9 +159,26 @@ function InlineNode(properties: {
         return <TextDateNode value={DateValue.parse(value)} />;
     } else if (type === "math") {
         return <TextMathNode value={value} />;
+    } else if (type === "icon") {
+        return <TextIconNode icon={CatalogIconName.parse(value)} />;
     } else {
         return `@${type}`;
     }
+}
+
+/** Render an icon in the size and color of the text, named for readers of the text alone. */
+function TextIconNode(properties: {
+    /** The icon. */
+    readonly icon: CatalogIconName;
+}): JSX.Element {
+    return (
+        <Icon
+            icon={properties.icon}
+            label={CatalogIconName.words(properties.icon)}
+            size="1em"
+            xstyle={styles.icon}
+        />
+    );
 }
 
 /** Render a date, or a moment in the reader's time zone. */

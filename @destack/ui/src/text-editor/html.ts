@@ -1,6 +1,6 @@
 import { canonicalize, type JsonValue, nth } from "@destack/schema";
 import { type TextBlock, type TextSpan, TextValue } from "@destack/object";
-import { Mention } from "@destack/object/markdown";
+import { InlineIcon, Mention } from "@destack/object/markdown";
 
 /** The elements of each mark, outermost first. */
 const TAGS: readonly (readonly [mark: string, tag: string])[] = [
@@ -86,7 +86,7 @@ class Reader {
         };
         for (const child of node.childNodes) {
             // read a block, or an inline element that wraps blocks
-            if (isElement(child) && (BLOCKS.has(child.tagName) || hasBlocks(child))) {
+            if (isElement(child) && (startsBlock(child) || hasBlocks(child))) {
                 close();
                 blocks.push(...this.#element(child, marksOf(child, marks)));
             }
@@ -237,13 +237,16 @@ function spansOf(node: Node, marks: Marks, isCode: boolean): TextSpan[] {
         return [];
     }
 
-    // read a break as a new line, and a subject link as a mention
+    // read a break as a new line, a subject link as a mention, and an icon's image as the icon
     const subject =
         node.tagName === "A" ? Mention.subject(node.getAttribute("href") ?? "") : undefined;
+    const icon = iconOf(node);
     if (node.tagName === "BR") {
         return [{ text: "\n" }];
     } else if (subject !== undefined) {
         return [{ node: Mention.node(subject) }];
+    } else if (icon !== undefined) {
+        return [{ node: InlineIcon.node(icon) }];
     }
 
     // read the text with the element's marks
@@ -332,7 +335,7 @@ function languageOf(element: Element): string | undefined {
 
 /** Report whether an inline element wraps blocks, as some editors do on copy. */
 function hasBlocks(element: Element): boolean {
-    return [...element.querySelectorAll("*")].some((each) => BLOCKS.has(each.tagName));
+    return [...element.querySelectorAll("*")].some(startsBlock);
 }
 
 /** Report whether a node is an element. */
@@ -477,17 +480,20 @@ function blockOf(block: TextBlock): string {
     }
 }
 
-/** Write spans in their mark elements, with mentions as links. */
+/** Write spans in their mark elements, with mentions as links and icons as images. */
 function spansHtml(spans: readonly TextSpan[]): string {
     return spans
         .map((span) => {
-            // write a mention as a link, and skip other inline nodes
+            // write a mention as a link, an icon as its image, and skip other inline nodes
             if (!("text" in span)) {
                 const subject = Mention.of(span.node);
+                const icon = InlineIcon.of(span.node);
 
-                return subject === undefined
-                    ? ""
-                    : `<a href="${escape(Mention.address(subject))}">@${escape(subject.id)}</a>`;
+                return subject !== undefined
+                    ? `<a href="${escape(Mention.address(subject))}">@${escape(subject.id)}</a>`
+                    : icon !== undefined
+                      ? `<img src="${escape(InlineIcon.address(icon))}" alt="${escape(icon)}">`
+                      : "";
             }
 
             // wrap the text in each mark's element, links outermost
@@ -528,6 +534,18 @@ function tableOf(block: TextBlock): string {
     });
 
     return `<table><tbody>${rows.join("")}</tbody></table>`;
+}
+
+/** Report whether an element starts a block, as an image does but an icon does not. */
+function startsBlock(element: Element): boolean {
+    return BLOCKS.has(element.tagName) && iconOf(element) === undefined;
+}
+
+/** Read the icon an image shows, none for anything else. */
+function iconOf(element: Element): ReturnType<typeof InlineIcon.icon> {
+    return element.tagName === "IMG"
+        ? InlineIcon.icon(element.getAttribute("src") ?? "")
+        : undefined;
 }
 
 /** Escape text for HTML. */

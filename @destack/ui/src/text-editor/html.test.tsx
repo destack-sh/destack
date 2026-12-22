@@ -169,6 +169,19 @@ test("read task lists, tables, images and loose text", () => {
     ]);
 });
 
+test("write an icon as an image in its line and read it back", () => {
+    const html = '<p>Meet <img src="icon:calendar" alt="calendar"> on Friday</p>';
+    const spans = [
+        { text: "Meet " },
+        { node: { type: "icon", value: "calendar" } },
+        { text: " on Friday" },
+    ];
+
+    // expect one paragraph, and the same HTML from it
+    expect(paste(html)).toEqual([{ type: "paragraph", value: null, depth: 0, spans }]);
+    expect(Html.stringify(nested(paste(html)))).toEqual(html);
+});
+
 /** Write a table cell's line in a column, with text. */
 function cellOf(column: string, text: string): ReturnType<typeof paste>[number] {
     return { type: "tableCell", value: { column, background: null }, depth: 2, spans: [{ text }] };
