@@ -15,6 +15,7 @@ import { RICH_TEXT } from "../sequence/rich.ts";
 import { templated } from "../trait/templated.ts";
 import { trashable } from "../trait/trashable.ts";
 import { space } from "../test/space.ts";
+import { tag, tagging } from "../tag/index.ts";
 import { RelationGraph } from "../query/query.ts";
 import { type FlagContext, FlagSet } from "./flag.ts";
 
@@ -40,6 +41,19 @@ const task = defineObject(
         access: {
             permissions: { read: union(relation("assignee")), write: relation("assignee") },
         },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** An errand, which its writers tag. */
+const errand = defineObject(
+    {
+        name: "errand",
+        plural: "errands",
+        title: t`${plural(argument("count"), { one: "errand", other: "errands" })}`,
+        scope: [principal.space],
+        fields: { title: field.string() },
+        attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
     },
     (method) => ({ create: method.create() }),
 );
@@ -633,6 +647,24 @@ test("take a person by handle, @me or null", async () => {
                 ],
             },
         ],
+    });
+});
+
+test("take the tags of a creation separated by commas", async () => {
+    // find each tag by its title, and write each back by its identifier
+    const flags = FlagSet.method(errand, "create");
+    const home = tag.reference("space-1", "tag-home");
+    const urgent = tag.reference("space-1", "tag-urgent");
+    const context = contextOf({ find: async (word) => (word === "home" ? home : urgent) });
+
+    expect({
+        usage: usages(flags).find(([name]) => name === "tag"),
+        input: await flags.parse({ title: "Shop", tag: "home, urgent" }, context),
+        words: flags.format({ taggings: [home, urgent] }, context),
+    }).toEqual({
+        usage: ["tag", "Tags, separated by commas", "title|id,title|id"],
+        input: { title: "Shop", taggings: [home, urgent] },
+        words: ["--tag", "tag-home,tag-urgent"],
     });
 });
 

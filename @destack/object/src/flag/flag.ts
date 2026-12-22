@@ -85,6 +85,11 @@ export interface FlagContext {
 /** The objects or people a word names: an input's type, or anything for a mention. */
 export type FlagObjects = Extract<ValueType, { readonly kind: "object" | "person" }> | "mention";
 
+/** What a flag takes: a field's value, or an input's objects, which may be several. */
+export type FlagType =
+    | Exclude<ValueType, { readonly kind: "object" }>
+    | (Extract<ValueType, { readonly kind: "object" }> & { readonly isSeveral?: boolean });
+
 /** How a flag reads in help: its line, and the value it takes. */
 export interface FlagUsage {
     /** The flag's line, such as `Status: todo (To do), done`. */
@@ -100,7 +105,7 @@ export class Flag {
     /** The path of the input property it sets, nested for a struct's member. */
     readonly path: readonly string[];
     /** What it takes. */
-    readonly type: ValueType;
+    readonly type: FlagType;
     /** Its field's or input's label, absent for none. */
     readonly label: Message | string | undefined;
     /** Whether it takes null, which clears the value. */
@@ -147,6 +152,12 @@ export class Flag {
                 ? principal.user.reference(Scope.universe.id, this.#me(context))
                 : await context.find(text, type);
         }
+        // read each object of a list by its key, title or identifier
+        else if (type.kind === "object" && type.isSeveral === true) {
+            const words = text.split(",").map((word) => word.trim());
+
+            return await Promise.all(words.map((word) => context.find(word, type)));
+        }
         // read an object by its key or identifier, and an identifier from a key
         else if (type.kind === "object") {
             return await context.find(text, type);
@@ -188,9 +199,11 @@ export class Flag {
 
             return subject.id === context.me ? "@me" : context.word(subject, type);
         }
-        // write an object by its key or identifier
+        // write an object by its key or identifier, several separated by commas
         else if (type.kind === "object") {
-            return context.word(Subject.parse(value), type);
+            const subjects = schema.array(Subject).parse([value].flat());
+
+            return subjects.map((subject) => context.word(subject, type)).join(",");
         }
         // write spans as Markdown, each mention as the word that finds it
         else if (type.kind === "text" && type.form === "spans") {
@@ -247,6 +260,8 @@ export class Flag {
                 description: `${title}: ${titles.join(", ")}`,
                 argument: `${values}${nullable}`,
             };
+        } else if (type.kind === "object" && type.isSeveral === true) {
+            return { description: `${title}, separated by commas`, argument: "title|id,title|id" };
         } else if (type.kind === "object" || (type.kind === "text" && type.form === "identifier")) {
             return { description: title, argument: `key|id${nullable}` };
         }
@@ -734,7 +749,13 @@ function flagsOf(input: ActionInput, path: readonly string[], isRequired: boolea
         return [];
     }
 
-    return [new Flag({ name: flagName(path), path, type, label, isNullable, isRequired })];
+    // name a list of objects of one type after the type, such as --tag for a task's taggings
+    const types =
+        type.kind === "object" && type.isSeveral && type.types !== "any" ? type.types : [];
+    const [single, ...others] = types;
+    const named = single === undefined || others.length > 0 ? path : [single.type];
+
+    return [new Flag({ name: flagName(named), path, type, label, isNullable, isRequired })];
 }
 
 /** Name the flag of an input's path in kebab case, joined by dashes. */
