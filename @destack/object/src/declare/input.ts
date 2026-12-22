@@ -56,6 +56,7 @@ const VALUE_KINDS = [
     "object",
     "struct",
     "variant",
+    "fields",
 ] as const satisfies readonly ValueType["kind"][];
 
 /** The type of the JSON value of each kind its JSON type alone checks. */
@@ -81,6 +82,7 @@ const EXPECTED = {
     email: "an email address",
     phone: "a phone number",
     number: "a number within its limits",
+    fields: "a list of field names",
     json: "a value its schema takes",
 } as const;
 
@@ -469,7 +471,12 @@ export class ActionInput {
 
     /** List the inputs of some a person still gives: those needed, and those they may give. */
     static asked(inputs: readonly ActionInput[], values: JsonObject): ActionInput[] {
-        return inputs.filter((each) => values[each.name] === undefined && each.isAsked);
+        return inputs.filter(({ name, type, isAsked }) => {
+            // ask for fields once the object they come from is given
+            const isOpen = type.kind !== "fields" || values[type.from] !== undefined;
+
+            return values[name] === undefined && isAsked && isOpen;
+        });
     }
 
     /** Whether a person gives the input: shown, and required or optional with a plain value. */
@@ -515,6 +522,10 @@ export class ActionInput {
             return PlainDate.safeParse(value).success;
         }
 
+        // take the names of fields
+        else if (taken.kind === "fields") {
+            return schema.array(schema.string()).safeParse(value).success;
+        }
         // take a number within its limits
         else if (taken.kind === "number") {
             return typeof value === "number" && NumberInput.takes(taken, value);
@@ -621,6 +632,8 @@ export class ActionInput {
             const { kind: _kind, ...numbers } = type;
 
             return Object.keys(numbers).length === 0 ? shared : { ...shared, numbers };
+        } else if (type.kind === "fields") {
+            return { ...shared, from: type.from };
         } else if (type.kind === "json") {
             return { ...shared, schema: type.schema };
         } else if (type.kind === "struct") {
@@ -712,6 +725,8 @@ export class ActionInput {
             };
         } else if (kind === "number") {
             return { kind, ...description.numbers };
+        } else if (kind === "fields") {
+            return { kind, from: present(description.from, `the object of input '${name}'`) };
         } else if (kind === "json") {
             return { kind, schema: present(description.schema, `the schema of input '${name}'`) };
         }
@@ -984,6 +999,8 @@ export const ActionInputDescription = schema.object({
             types: schema.record(schema.string(), schema.array(ObjectTypeReference)),
         })
         .exactOptional(),
+    /** The input picking the object that fields are taken from. */
+    from: schema.string().min(1).exactOptional(),
     /** The field of an object referring to the objects the action is on. */
     under: schema.string().exactOptional(),
     /** The condition of the object a form starts at. */

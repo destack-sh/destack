@@ -374,6 +374,7 @@ const COMPARISONS: Readonly<Record<ValueType["kind"], readonly Comparison[]>> = 
     zone: [IS, IS_NOT, IS_EMPTY, IS_PRESENT],
     object: [nested("id", IS), nested("id", IS_NOT), IS_EMPTY, IS_PRESENT],
     json: [IS_EMPTY, IS_PRESENT],
+    fields: [IS_EMPTY, IS_PRESENT],
     message: [IS_EMPTY, IS_PRESENT],
     struct: [IS_EMPTY, IS_PRESENT],
     variant: [IS_EMPTY, IS_PRESENT],

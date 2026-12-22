@@ -138,6 +138,11 @@ export type ValueType =
           readonly kinds: readonly (FieldChoice & { readonly members: readonly ActionInput[] })[];
       }
     | {
+          readonly kind: "fields";
+          /** The input picking the object the named fields are taken from. */
+          readonly from: string;
+      }
+    | {
           readonly kind: "json";
           /** The JSON Schema the value meets, whose name, such as a color's, picks its input. */
           readonly schema: JsonObject;
@@ -278,6 +283,10 @@ export const ValueType = {
         // write a struct's and a variant's members
         else if (type.kind === "struct" || type.kind === "variant") {
             return plainStructure(type, value, localization);
+        }
+        // write field names as a list
+        else if (type.kind === "fields") {
+            return schema.array(schema.string()).parse(value).join(", ");
         }
 
         return plainJson(type, value, localization);

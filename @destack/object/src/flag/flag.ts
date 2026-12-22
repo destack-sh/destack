@@ -157,6 +157,10 @@ export class Flag {
         else if (type.kind === "text" && type.form === "spans") {
             return JsonValue.of(await this.#spans(text, type.schema, context));
         }
+        // read the names of fields as options write them, such as job-title
+        else if (type.kind === "fields") {
+            return text.split(",").map((name) => Casing.camel(name.trim()));
+        }
         // send a file from its path
         else if (this.isFile) {
             return await context.send(text, this);
@@ -206,6 +210,14 @@ export class Flag {
             const midnight = TimeZone.instant(context.timeZone, date, "00:00");
 
             return midnight === milliseconds ? date : new Date(milliseconds).toISOString();
+        }
+        // write the names of fields as options write them
+        else if (type.kind === "fields") {
+            return schema
+                .array(schema.string())
+                .parse(value)
+                .map((name) => Casing.kebab(name))
+                .join(",");
         }
         // write a duration in its short form, such as 1h 30m
         else if (type.kind === "duration") {
@@ -259,6 +271,8 @@ export class Flag {
                 description: `${title}: Markdown, mentions as @TASK-1, @handle or an identifier`,
                 argument: "markdown",
             };
+        } else if (type.kind === "fields") {
+            return { description: `${title}, separated by commas`, argument: "field,field" };
         } else if (this.isFile) {
             return { description: `${title}, from a file, null for none`, argument: "path" };
         }
