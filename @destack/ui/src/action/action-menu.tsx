@@ -10,11 +10,13 @@ import {
 } from "@destack/object";
 import {
     type ActionRegistry,
+    back,
     createEffect,
     createMemo,
     createRoot,
     createSignal,
     For,
+    forward,
     getOwner,
     isTextField,
     type JSX,
@@ -25,6 +27,8 @@ import {
     onCleanup,
     onSettled,
     PageMenu,
+    palette,
+    reload,
     runWithOwner,
     Show,
     Switch,
@@ -33,7 +37,7 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
-import { type Shell, useShell } from "@destack/view/frame";
+import { copyLink, type Shell, useShell } from "@destack/view/frame";
 import { openItem, openMenu, openTab } from "./action.ts";
 import { Autocomplete, AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { type CommandCopy, useCommandCopy } from "../copy-button/index.ts";
@@ -106,6 +110,9 @@ export function MenuActionList(): JSX.Element {
 
 /** The most entries a menu lists whole, 20 rows of 26 pixels, two thirds of a laptop's 800. */
 const WHOLE_MENU = 20;
+
+/** The most entries a menu lists without a search, as few as a person reads at a glance. */
+export const SHORT_MENU = 7;
 
 /** Render a search and a source's entries in groups, those of a long menu without keys folded. */
 export function MenuEntryList(properties: {
@@ -411,20 +418,23 @@ export function ActionMenu(): JSX.Element {
     const actions = useActions();
     const search = new AutocompleteState({});
     const state = new MenuState(null, {}, search);
+    const short = new MenuState(null);
     let content: HTMLElement | undefined;
     const shell = useShell();
     const owner = getOwner();
+    const [isPage, setPage] = createSignal(false, { ownedWrite: true });
     const open = (target: Element, point: Point, focus: MenuFocus): boolean => {
-        // leave the browser's menu where no action acts on anything but the page
-        if (actions.targetAt(target)?.element === undefined) {
+        // offer the page's own actions where none acts on what is there, else leave the browser's menu
+        const isEmpty = actions.targetAt(target)?.element === undefined;
+        const running = isEmpty ? pageActions(actions, target) : actions.actionsOn(target);
+        if (isEmpty && running.length === 0) {
             return false;
         }
         const element = focusableAround(target, target.ownerDocument.documentElement);
 
         // ask a framing shell to draw it over the window once its rows load, else draw it here
         if (shell !== null) {
-            actions
-                .on(element)
+            (isEmpty ? Promise.resolve(pageActions(actions, element)) : actions.on(element))
                 .then((listed) =>
                     runWithOwner(owner, () => show(shell, actions, listed, element, point)),
                 )
@@ -434,7 +444,8 @@ export function ActionMenu(): JSX.Element {
                 element,
                 payload: undefined,
             });
-            state.open(focus, change, point);
+            setPage(isEmpty);
+            (running.length > SHORT_MENU ? state : short).open(focus, change, point);
         }
 
         return true;
@@ -454,7 +465,7 @@ export function ActionMenu(): JSX.Element {
 
     // mark what it is on while it is open
     createEffect(
-        () => (state.isOpen() ? state.origin() : null),
+        () => [state, short].find((menu) => menu.isOpen())?.origin() ?? null,
         (origin) => {
             origin?.toggleAttribute("data-menu-open", true);
 
@@ -482,7 +493,7 @@ export function ActionMenu(): JSX.Element {
         // take it from the browser, waiting for a pointer still down
         event.preventDefault();
         if (event.buttons !== 0) {
-            state.release.await(event);
+            (short.isOpen() ? short : state).release.await(event);
         }
     };
     onSettled(() => {
@@ -494,14 +505,53 @@ export function ActionMenu(): JSX.Element {
     });
 
     return (
-        <AutocompleteContext value={search}>
-            <Menu state={state}>
-                <MenuContent ref={(element) => (content = element)} data-slot="action-menu">
-                    <MenuActionList />
+        <>
+            {/* Long menu with a search */}
+            <AutocompleteContext value={search}>
+                <Menu state={state}>
+                    <MenuContent ref={(element) => (content = element)} data-slot="action-menu">
+                        <MenuActionList />
+                    </MenuContent>
+                </Menu>
+            </AutocompleteContext>
+
+            {/* Short menu */}
+            <Menu state={short}>
+                <MenuContent data-slot="action-menu">
+                    <Show when={isPage()} fallback={<MenuActionList />}>
+                        <PageActionList />
+                    </Show>
                 </MenuContent>
             </Menu>
-        </AutocompleteContext>
+        </>
     );
+}
+
+/** The actions on the page itself, in the order a browser's menu has them. */
+const PAGE_ACTIONS: readonly Action[] = [back, forward, reload, copyLink, palette];
+
+/** List the page's own actions that run at an element, one on an object where the page shows it. */
+function pageActions(actions: ActionRegistry, element: Element | null): readonly Action[] {
+    const running = actions.actions(element);
+    const shown = actions.actionsOn(element);
+
+    return PAGE_ACTIONS.filter((action) =>
+        (action.target === undefined ? running : shown).includes(action),
+    );
+}
+
+/** Render the page's own actions where the menu opened. */
+function PageActionList(): JSX.Element {
+    // list those running at the place it opened on
+    const actions = useActions();
+    const menu = useMenu();
+    const source = new PageMenu(
+        actions,
+        () => menu.origin(),
+        () => pageActions(actions, menu.origin()),
+    );
+
+    return <MenuEntryList source={source} />;
 }
 
 /** Report whether text a person selected is in an element, whose menu copies it. */

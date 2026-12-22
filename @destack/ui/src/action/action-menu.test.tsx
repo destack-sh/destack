@@ -9,10 +9,18 @@ import {
     presentable,
     trashable,
 } from "@destack/object";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
 import { DeclarationName } from "@destack/package";
 import { schema } from "@destack/schema";
-import { ActionRegistry, flush, type MenuEntry, type MenuSource, onCleanup } from "@destack/view";
+import {
+    ActionRegistry,
+    flush,
+    type MenuEntry,
+    type MenuSource,
+    onCleanup,
+    palette,
+    reload,
+} from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import {
     duplicateItems,
@@ -205,6 +213,30 @@ test("leave the browser menu in fields", () => {
         field: askAt(container.querySelector("input")),
         page: askAt(container.querySelector("main")),
     }).toEqual({ field: false, page: false });
+});
+
+test("offer the page's actions where nothing else acts", async () => {
+    // handle two of the page's actions beside the notes', then ask on the page and on a note
+    const { container, actions, ran } = drawNotes();
+    const record = (name: string) => ({ run: () => void ran.push([name]) });
+    onTestFinished(actions.handle(palette, record("palette")));
+    onTestFinished(actions.handle(reload, record("reload")));
+    flush();
+    const isTaken = askAt(container.querySelector("main"));
+    const titles = listed();
+    const isSearched = document.querySelector("[data-slot=menu-search]") !== null;
+    document.querySelector<HTMLElement>("[data-menu-item]")?.click();
+    await wait(0);
+    flush();
+    askAt(container.querySelector("[data-key=a]"));
+
+    expect({ isTaken, isSearched, titles, ran, note: listed()[0] }).toEqual({
+        isTaken: true,
+        isSearched: false,
+        titles: ["Reload", "Command palette"],
+        ran: [["reload"]],
+        note: "Open",
+    });
 });
 
 test("open under the current item", async () => {
