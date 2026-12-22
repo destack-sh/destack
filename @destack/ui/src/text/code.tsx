@@ -1,10 +1,20 @@
-import { type Grammar, Source } from "@destack/code";
+import { type Grammar, Language, Source } from "@destack/code";
 import { type TextBlock, TextValue } from "@destack/object";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { font, space } from "@destack/theme/tokens.stylex";
-import { createMemo, For, type JSX, Show, useContext, useLocale } from "@destack/view";
+import {
+    type Accessor,
+    createEffect,
+    createMemo,
+    createSignal,
+    For,
+    type JSX,
+    Show,
+    useContext,
+    useLocale,
+} from "@destack/view";
 import {
     CodeBlock,
     CodeBlockContent,
@@ -36,20 +46,43 @@ const styles = style.create({
     },
 });
 
+/** Follow a language's grammar, undefined until it loads and for plain text. */
+function createGrammar(language: Accessor<Language | undefined>): Accessor<Grammar | undefined> {
+    const [grammar, setGrammar] = createSignal<Grammar | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    createEffect(language, (followed) => {
+        // show the code plain while its grammar loads
+        let isCurrent = true;
+        setGrammar(undefined);
+        followed?.load().then(
+            (loaded) => void (isCurrent && setGrammar(() => loaded)),
+            (error: unknown) => globalThis.reportError(error),
+        );
+
+        return () => {
+            isCurrent = false;
+        };
+    });
+
+    return grammar;
+}
+
 /** Render a code block colored by its language, with a copy button. */
 export function TextCodeBlock(properties: TextBlockProperties): JSX.Element {
-    // find the language's grammar
-    const { grammars, isStreaming, editing, onValueChange, reveal } = useContext(TextContext);
+    // find the language of the block's tag, and its grammar
+    const { isStreaming, editing, onValueChange, reveal } = useContext(TextContext);
     const isNew = reveal.isWaiting() || reveal.isFading();
     const locale = useLocale();
-    const language = () => TextValue.codeBlock.parse(properties.block.value).language;
-    const colored = () => {
-        const name = language();
-
-        return name === null ? undefined : grammars()[name];
-    };
+    const tag = createMemo(() => TextValue.codeBlock.parse(properties.block.value).language);
+    const language = createMemo(() => Language.ofTag(tag() ?? ""));
+    const grammar = createGrammar(language);
     const plain = () => locale().render(t.context("option")`Plain text`);
-    const title = () => language() ?? plain();
+    const title = () => language()?.title ?? tag() ?? plain();
+
+    // offer a tag of no known language as itself
+    const isUnknown = () =>
+        tag() !== null && tag() !== DIAGRAM_LANGUAGE && language() === undefined;
 
     return (
         <CodeBlock data-framed="" xstyle={isNew && textStyles.fading}>
@@ -62,7 +95,7 @@ export function TextCodeBlock(properties: TextBlockProperties): JSX.Element {
                             size="sm"
                             variant="ghost"
                             xstyle={styles.language}
-                            value={language() ?? ""}
+                            value={language()?.name ?? tag() ?? ""}
                             onValueChange={(value) =>
                                 handler()(properties.block, {
                                     language: value === "" ? null : value,
@@ -75,8 +108,13 @@ export function TextCodeBlock(properties: TextBlockProperties): JSX.Element {
                             <SelectContent>
                                 <SelectItem value="">{plain()}</SelectItem>
                                 <SelectItem value={DIAGRAM_LANGUAGE}>{DIAGRAM_LANGUAGE}</SelectItem>
-                                <For each={Object.keys(grammars())}>
-                                    {(name) => <SelectItem value={name}>{name}</SelectItem>}
+                                <Show when={isUnknown()}>
+                                    <SelectItem value={tag() ?? ""}>{tag()}</SelectItem>
+                                </Show>
+                                <For each={Language.all}>
+                                    {(each) => (
+                                        <SelectItem value={each.name}>{each.title}</SelectItem>
+                                    )}
                                 </For>
                             </SelectContent>
                         </Select>
@@ -95,19 +133,19 @@ export function TextCodeBlock(properties: TextBlockProperties): JSX.Element {
                 when={editing.isEditing}
                 fallback={
                     <Show
-                        when={language() !== DIAGRAM_LANGUAGE}
+                        when={tag() !== DIAGRAM_LANGUAGE}
                         fallback={<TextDiagram code={plainOf(properties.block.spans)} />}
                     >
                         <CodeBlockContent
                             code={plainOf(properties.block.spans)}
-                            grammar={colored()}
+                            grammar={grammar()}
                             label={title()}
                         />
                     </Show>
                 }
             >
-                <TextCode block={properties.block} grammar={colored()} />
-                <Show when={language() === DIAGRAM_LANGUAGE}>
+                <TextCode block={properties.block} grammar={grammar()} />
+                <Show when={tag() === DIAGRAM_LANGUAGE}>
                     <TextDiagram code={plainOf(properties.block.spans)} />
                 </Show>
             </Show>

@@ -1,4 +1,3 @@
-import typescript from "@destack/code/grammar/typescript";
 import { Markdown } from "@destack/object/markdown";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For, type JSX, onCleanup, onSettled, useEnvironment } from "@destack/view";
@@ -65,9 +64,6 @@ const REVEALS = ["line", "word", "character", "none"] as const;
 /** The repeats of the answer in the long answer, about ten kilobytes. */
 const REPEATS = 14;
 
-/** The languages code blocks are written in. */
-const GRAMMARS = { ts: typescript };
-
 /** The styles of the conversation. */
 const styles = style.create({
     frame: {
@@ -79,7 +75,7 @@ const styles = style.create({
 export const textAnswer = defineScenario({
     of: Text,
     name: "answer",
-    render: () => <Text blocks={Markdown.parse(ANSWER)} grammars={GRAMMARS} />,
+    render: () => <Text blocks={Markdown.parse(ANSWER)} />,
 });
 
 /** An answer as an agent streams it, restarted by a button. */
@@ -144,12 +140,7 @@ function Streamed(): JSX.Element {
                     </For>
                 </ToggleGroup>
             </Cluster>
-            <Text
-                blocks={blocks()}
-                isStreaming={isWriting()}
-                reveal={reveal()}
-                grammars={GRAMMARS}
-            />
+            <Text blocks={blocks()} isStreaming={isWriting()} reveal={reveal()} />
         </Stack>
     );
 }
@@ -199,7 +190,7 @@ function Conversation(): JSX.Element {
                             </Bubble>
                         </MessageScrollerItem>
                         <MessageScrollerItem messageId="answer">
-                            <Text blocks={blocks()} isStreaming={isWriting()} grammars={GRAMMARS} />
+                            <Text blocks={blocks()} isStreaming={isWriting()} />
                         </MessageScrollerItem>
                     </MessageScrollerContent>
                 </MessageScrollerViewport>

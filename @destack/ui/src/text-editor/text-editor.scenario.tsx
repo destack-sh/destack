@@ -1,4 +1,3 @@
-import typescript from "@destack/code/grammar/typescript";
 import * as style from "@destack/style";
 import {
     RICH_TEXT,
@@ -40,9 +39,6 @@ import {
 } from "./range.tsx";
 import { TextEditor, TextEditorContent } from "./text-editor.tsx";
 import { viewInteraction } from "@destack/view/scenario";
-
-/** The languages code blocks are written in. */
-const GRAMMARS = { ts: typescript };
 
 /** The sections of the long text: about a thousand lines of every kind. */
 const LARGE_SECTIONS = 200;
@@ -285,7 +281,6 @@ function PlanEditor(properties: {
             <TextEditorContent
                 aria-label="Plan"
                 components={{ blocks: { embed: PlanPage }, nodes: { mention: PlanMention } }}
-                grammars={GRAMMARS}
                 xstyle={styles.page}
             />
             <TextEditorMenu trigger="/" aria-label="Blocks">
