@@ -663,13 +663,21 @@ export class Project {
                     Math.floor(this.environment.process.availableParallelism() / 2),
                 ),
             );
-            // run setup-free targets concurrently; serialize targets with in-process setups (shared inject.setup)
-            const withoutSetups = direct.bun.filter((target) => target.setups.length === 0);
-            const withSetups = direct.bun.filter((target) => target.setups.length > 0);
-            if (withoutSetups.length > 0) {
-                const totalFiles = withoutSetups.reduce((sum, each) => sum + each.files.length, 0);
+            // run each target's global setups serially to avoid shared fixture collisions,
+            //  then run all bun test targets concurrently across the runner's cores
+            const prepared: {
+                readonly target: (typeof direct.bun)[number];
+                readonly provided: Readonly<Record<string, unknown>>;
+                readonly teardowns: readonly (() => Promise<void> | void)[];
+            }[] = [];
+            try {
+                for (const target of direct.bun) {
+                    const setup = await this.#runBunSetups(target);
+                    prepared.push({ target, ...setup });
+                }
+                const totalFiles = direct.bun.reduce((sum, each) => sum + each.files.length, 0);
                 const codes = await Promise.all(
-                    withoutSetups.map((target) => {
+                    prepared.map(({ target, provided }) => {
                         const share = Math.max(
                             1,
                             Math.round((target.files.length / Math.max(1, totalFiles)) * workers),
@@ -681,6 +689,7 @@ export class Project {
                             testPreload,
                             options,
                             target,
+                            provided,
                             share,
                             hasView,
                         );
@@ -690,19 +699,11 @@ export class Project {
                 if (failed !== undefined) {
                     return failed;
                 }
-            }
-            for (const target of withSetups) {
-                const code = await this.#bunTarget(
-                    this.environment.process.executable,
-                    preload,
-                    testPreload,
-                    options,
-                    target,
-                    workers,
-                    hasView,
-                );
-                if (code !== 0) {
-                    return code;
+            } finally {
+                for (const { teardowns } of prepared.toReversed()) {
+                    for (const teardown of teardowns.toReversed()) {
+                        await teardown();
+                    }
                 }
             }
         }
@@ -715,22 +716,16 @@ export class Project {
         return 0;
     }
 
-    /** Run one target directly on `bun test`, including its global setups. */
-    async #bunTarget(
-        executable: string,
-        preload: string,
-        testPreload: string,
-        options: TestOptions,
-        target: {
-            readonly tier: TestTarget["tier"];
-            readonly kind: "bun" | "dom" | "server" | "hydration";
-            readonly database: TestTarget["database"];
-            readonly files: readonly string[];
-            readonly setups: readonly string[];
-        },
-        workers: number,
-        hasView: boolean,
-    ): Promise<number> {
+    /** Run a target's global setups in-process and collect its provided context and teardowns. */
+    async #runBunSetups(target: {
+        readonly tier: TestTarget["tier"];
+        readonly database: TestTarget["database"];
+        readonly files: readonly string[];
+        readonly setups: readonly string[];
+    }): Promise<{
+        readonly provided: Readonly<Record<string, unknown>>;
+        readonly teardowns: readonly (() => Promise<void> | void)[];
+    }> {
         // run global setups in-process and collect provided context values for workers
         const provided: Record<string, unknown> = {
             tier: target.tier,
@@ -788,83 +783,102 @@ export class Project {
                     });
                 }
             }
-
-            // resolve view preload and scenario driver modules when needed
-            const { process } = this.environment;
-            const viewFlags: string[] = [];
-            const transformMode = target.kind !== "bun" ? target.kind : hasView ? "bun" : undefined;
-            const viewRequire =
-                transformMode !== undefined
-                    ? createRequire(
-                          join(
-                              this.toolchain.locate(["@destack/view"], this.directory),
-                              "package.json",
-                          ),
-                      )
-                    : undefined;
-            if (transformMode !== undefined && viewRequire !== undefined) {
-                viewFlags.push(`--preload=${viewRequire.resolve("@destack/view/test/preload")}`);
-                if (transformMode === "dom" || transformMode === "hydration") {
-                    viewFlags.push("--conditions=browser");
-                }
-            }
-            const hasScenarioModules = target.files.some((file) => /\.scenario\.tsx?$/u.test(file));
-            const scenarioDrivers = hasScenarioModules
-                ? target.kind === "dom" && viewRequire !== undefined
-                    ? [viewRequire.resolve("@destack/view/test")]
-                    : [join(this.directory, "src/test/index.ts")]
-                : undefined;
-
-            // shard multi-file suites across parallel bun test processes
-            const shardCount =
-                options.mode === "watch" ? 1 : Math.min(workers, Math.max(1, target.files.length));
-            const shards = Array.from({ length: shardCount }, (_, shard) =>
-                target.files.filter((_file, index) => index % shardCount === shard),
-            ).filter((shard) => shard.length > 0);
-            const variables = {
-                ...process.variables,
-                DESTACK_VERSION: import.meta.destack.package.version,
-                ...(transformMode === undefined
-                    ? {}
-                    : { DESTACK_TEST_TRANSFORM_MODE: transformMode }),
-                ...(scenarioDrivers === undefined
-                    ? {}
-                    : { DESTACK_TEST_SCENARIO_DRIVERS: JSON.stringify(scenarioDrivers) }),
-                DESTACK_TEST_CONTEXT: JSON.stringify(provided),
-            };
-            const timeout = TEST_TIERS[target.tier].hang;
-            const codes = await Promise.all(
-                shards.map((files) => {
-                    const command = [
-                        executable,
-                        "test",
-                        `--preload=${preload}`,
-                        ...viewFlags,
-                        `--preload=${testPreload}`,
-                        "--conditions=development",
-                        `--timeout=${timeout}`,
-                        ...(options.mode === "watch" ? ["--watch"] : []),
-                        ...(options.grep === undefined
-                            ? []
-                            : ["--pass-with-no-tests", "--test-name-pattern", options.grep]),
-                        ...files.map((file) => (file.startsWith("./") ? file : `./${file}`)),
-                    ];
-
-                    return process.spawn(command, {
-                        workingDirectory: this.directory,
-                        variables,
-                        stdout: "inherit",
-                        stderr: "inherit",
-                    }).exited;
-                }),
-            );
-
-            return codes.find((code) => code !== 0) ?? 0;
-        } finally {
+        } catch (error) {
             for (const teardown of teardowns.toReversed()) {
                 await teardown();
             }
+            throw error;
         }
+
+        return { provided, teardowns };
+    }
+
+    /** Run one target directly on `bun test` with its prepared setup context. */
+    async #bunTarget(
+        executable: string,
+        preload: string,
+        testPreload: string,
+        options: TestOptions,
+        target: {
+            readonly tier: TestTarget["tier"];
+            readonly kind: "bun" | "dom" | "server" | "hydration";
+            readonly database: TestTarget["database"];
+            readonly files: readonly string[];
+            readonly setups: readonly string[];
+        },
+        provided: Readonly<Record<string, unknown>>,
+        workers: number,
+        hasView: boolean,
+    ): Promise<number> {
+        // resolve view preload and scenario driver modules when needed
+        const { process } = this.environment;
+        const viewFlags: string[] = [];
+        const transformMode = target.kind !== "bun" ? target.kind : hasView ? "bun" : undefined;
+        const viewRequire =
+            transformMode !== undefined
+                ? createRequire(
+                      join(
+                          this.toolchain.locate(["@destack/view"], this.directory),
+                          "package.json",
+                      ),
+                  )
+                : undefined;
+        if (transformMode !== undefined && viewRequire !== undefined) {
+            viewFlags.push(`--preload=${viewRequire.resolve("@destack/view/test/preload")}`);
+            if (transformMode === "dom" || transformMode === "hydration") {
+                viewFlags.push("--conditions=browser");
+            }
+        }
+        const hasScenarioModules = target.files.some((file) => /\.scenario\.tsx?$/u.test(file));
+        const scenarioDrivers = hasScenarioModules
+            ? target.kind === "dom" && viewRequire !== undefined
+                ? [viewRequire.resolve("@destack/view/test")]
+                : [join(this.directory, "src/test/index.ts")]
+            : undefined;
+
+        // shard multi-file suites across parallel bun test processes
+        const shardCount =
+            options.mode === "watch" ? 1 : Math.min(workers, Math.max(1, target.files.length));
+        const shards = Array.from({ length: shardCount }, (_, shard) =>
+            target.files.filter((_file, index) => index % shardCount === shard),
+        ).filter((shard) => shard.length > 0);
+        const variables = {
+            ...process.variables,
+            DESTACK_VERSION: import.meta.destack.package.version,
+            ...(transformMode === undefined ? {} : { DESTACK_TEST_TRANSFORM_MODE: transformMode }),
+            ...(scenarioDrivers === undefined
+                ? {}
+                : { DESTACK_TEST_SCENARIO_DRIVERS: JSON.stringify(scenarioDrivers) }),
+            DESTACK_TEST_CONTEXT: JSON.stringify(provided),
+        };
+        const timeout = TEST_TIERS[target.tier].hang;
+        const codes = await Promise.all(
+            shards.map((files) => {
+                const command = [
+                    executable,
+                    "test",
+                    `--preload=${preload}`,
+                    ...viewFlags,
+                    `--preload=${testPreload}`,
+                    "--conditions=development",
+                    `--timeout=${timeout}`,
+                    ...(options.mode === "watch" ? ["--watch"] : []),
+                    ...(options.grep === undefined
+                        ? []
+                        : ["--pass-with-no-tests", "--test-name-pattern", options.grep]),
+                    ...files.map((file) => (file.startsWith("./") ? file : `./${file}`)),
+                ];
+
+                return process.spawn(command, {
+                    workingDirectory: this.directory,
+                    variables,
+                    stdout: "inherit",
+                    stderr: "inherit",
+                }).exited;
+            }),
+        );
+
+        return codes.find((code) => code !== 0) ?? 0;
     }
 
     /** Link the engine's packages and the `link:` devDependencies into an app on the engine. */
