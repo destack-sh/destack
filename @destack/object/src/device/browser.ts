@@ -26,7 +26,7 @@ export class BrowserDevice<
     readonly #deliver: OtlpSend;
     /** Abort the device's running loops when it closes or its host signal aborts. */
     readonly #stopping: AbortController;
-    /** The device's running push, follow and telemetry delivery loops. */
+    /** The device's running push, follow and telemetry delivery loops, rejecting once they fail. */
     readonly #running: Promise<void>;
     /** The shared shutdown promise once the channel and clients begin closing. */
     #shutting: Promise<void> | undefined;
@@ -45,6 +45,7 @@ export class BrowserDevice<
         this.#deliver = deliver;
         this.#stopping = new AbortController();
         this.#running = this.#run(this.#stopping.signal);
+        this.#running.catch(() => undefined);
     }
 
     /** Open a person's objects over a database, and serve the tabs on a channel as that person. */
@@ -159,9 +160,12 @@ export class BrowserDevice<
             return;
         }
 
-        // serve until the worker ends
+        // serve until the worker ends or the device fails
         scope.postMessage({ kind: "serving" });
-        await opened.device.run(new AbortController().signal);
+        await opened.device.run(new AbortController().signal).catch((error: unknown) => {
+            // tell the tab the device failed
+            scope.postMessage(BrowserDevice.failed(error));
+        });
     }
 
     /** Write why a starting tab's device fails. */
@@ -217,6 +221,7 @@ export class BrowserDevice<
                     isEscaped: true,
                 });
                 await this.#shutdown();
+                throw error;
             }
         });
     }
@@ -224,7 +229,7 @@ export class BrowserDevice<
     /** Stop the sync loops, stop serving the tabs and close the clients. */
     async close(): Promise<void> {
         this.#stopping.abort();
-        await this.#running;
+        await this.#running.catch(() => undefined);
         await this.#shutdown();
     }
 

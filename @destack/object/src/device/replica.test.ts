@@ -860,7 +860,7 @@ test("read through a device restart", async () => {
             device: principal.device.reference("universe", Identifier.create("device", world)),
             remote: (scope: string) => connection(alice).at(scope),
             environment,
-        })();
+        })(() => undefined);
     const stop = await serve();
 
     // declare notebooks and follow them
@@ -1420,7 +1420,7 @@ test("report why a database failed", async () => {
     expect(await refusal(tab.$ready)).toEqual([
         "SERVICE_UNAVAILABLE",
         "DATABASE_UNAVAILABLE",
-        "database 'notes' is unavailable: this browser cannot open it: InvalidStateError: the handle is held",
+        "database 'notes' is unavailable: its worker failed: InvalidStateError: the handle is held",
     ]);
 });
 

@@ -4,7 +4,7 @@ import type {} from "@destack/environment/browser";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/index.ts";
 
-/** What the device worker tells the tab that started it: it serves, or it failed to open. */
+/** What the device worker tells the tab that started it: it serves, or it failed. */
 const WorkerAnswer = schema.discriminatedUnion("kind", [
     schema.object({ kind: schema.literal("serving") }),
     schema.object({
@@ -20,12 +20,12 @@ const Candidate = schema.object({ build: schema.string(), start: schema.number()
 /** The browser effects a tab takes: the origin's locks, broadcast channels and storage. */
 export type BrowserTabEnvironment = Environment<"locks" | "broadcast" | "storage">;
 
-/** Start the device worker, returning how to stop it. */
-export type BrowserTabWorker = () => Promise<() => Promise<void>>;
+/** Start the device worker, returning how to stop it, and telling of its failure once it serves. */
+export type BrowserTabWorker = (fail: (error: unknown) => void) => Promise<() => Promise<void>>;
 
 /** A page's election to lead its device, running its worker while the page leads. */
 export class DeviceElection {
-    /** Rejects once the worker fails to start, which fails the page's tabs. */
+    /** Rejects once the worker fails, which fails the page's tabs. */
     readonly failed: Promise<never>;
     /** Aborts the election, stopping a started worker. */
     readonly #stopping: AbortController;
@@ -79,12 +79,14 @@ export class DeviceElection {
             port.close();
         });
 
-        // lead while holding the device's lock
+        // lead while holding the device's lock, until the worker fails
         const lead = async () => {
             if (!signal.aborted) {
-                const stop = await worker();
+                const working = Promise.withResolvers<never>();
+                working.promise.catch(() => undefined);
+                const stop = await worker(working.reject);
                 try {
-                    await waitAborted(signal);
+                    await Promise.race([waitAborted(signal), working.promise]);
                 } finally {
                     await stop();
                 }
@@ -109,7 +111,7 @@ export class DeviceElection {
         environment: Environment<"storage" | "workers">,
         takePreloaded?: () => ReturnType<Environment<"workers">["workers"]["start"]> | undefined,
     ): BrowserTabWorker {
-        return async () => {
+        return async (fail) => {
             // ask to persist the storage beside the start, as a browser may wait for the person's answer
             const instruments = TelemetryScope.of(
                 import.meta.destack.package,
@@ -126,6 +128,33 @@ export class DeviceElection {
                     (Worker) => new Worker(module, { type: "module", name: `destack:${name}` }),
                 );
 
+            // follow the worker's answers from its start, telling of a failure at any time
+            const serving = Promise.withResolvers<void>();
+            serving.promise.catch(() => undefined);
+            const refuse = (message: string, stack?: string) => {
+                // keep the worker's failure and stack as the cause
+                const cause = new Error(message);
+                if (stack !== undefined) {
+                    cause.stack = stack;
+                }
+                const error = ObjectError.of(
+                    "DATABASE_UNAVAILABLE",
+                    `database '${name}' is unavailable: its worker failed: ${message}`,
+                    { cause },
+                );
+                serving.reject(error);
+                fail(error);
+            };
+            worker.addEventListener("message", (event) => {
+                const answer = WorkerAnswer.parse(event.data);
+                if (answer.kind === "failed") {
+                    refuse(answer.message, answer.stack);
+                } else {
+                    serving.resolve();
+                }
+            });
+            worker.addEventListener("error", (event) => refuse(event.message));
+
             // ask for the device once the page knows its request, stopping the worker if it never does
             const asked = await instruments
                 .span(
@@ -139,32 +168,17 @@ export class DeviceElection {
                 });
             worker.postMessage(asked);
 
-            // wait until the worker serves the device, refusing one that cannot open its database or fails to load
-            const message = await instruments.span(
-                "destack.device.election.serve",
-                { "destack.device.name": name },
-                () =>
-                    new Promise<unknown>((resolve, reject) => {
-                        worker.addEventListener("message", (event) => resolve(event.data));
-                        worker.addEventListener("error", (event) =>
-                            reject(new Error(`the device worker failed: ${event.message}`)),
-                        );
-                    }),
-            );
-            const answer = WorkerAnswer.parse(message);
-            if (answer.kind === "failed") {
-                worker.terminate();
-                // keep the worker's failure and stack as the cause
-                const cause = new Error(answer.message);
-                if (answer.stack !== undefined) {
-                    cause.stack = answer.stack;
-                }
-                throw ObjectError.of(
-                    "DATABASE_UNAVAILABLE",
-                    `database '${name}' is unavailable: this browser cannot open it: ${answer.message}`,
-                    { cause },
-                );
-            }
+            // wait until the worker serves the device, stopping one that fails
+            await instruments
+                .span(
+                    "destack.device.election.serve",
+                    { "destack.device.name": name },
+                    () => serving.promise,
+                )
+                .catch((error: unknown) => {
+                    worker.terminate();
+                    throw error;
+                });
 
             return async () => worker.terminate();
         };

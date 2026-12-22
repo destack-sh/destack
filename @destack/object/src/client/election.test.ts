@@ -27,7 +27,7 @@ test("start the worker before persistence", async () => {
         "device",
         Promise.resolve({ kind: "open" }),
         tab,
-    )();
+    )(() => undefined);
     await stop();
 
     // expect the device served the tab's request, the storage not persisted yet
@@ -48,11 +48,54 @@ test("stop the started worker when its request fails", async () => {
     // start it from a tab whose request fails
     const tab = new BrowserSimulation(simulation, {}).environment("tab");
     const failure = new Error("the session is unavailable");
-    const starting = DeviceElection.worker(DEVICE, "device", Promise.reject(failure), tab)();
+    const starting = DeviceElection.worker(
+        DEVICE,
+        "device",
+        Promise.reject(failure),
+        tab,
+    )(() => undefined);
 
     // expect the request's failure, and the worker stopped
     await expect(starting).rejects.toBe(failure);
     expect(stopped?.aborted).toBe(true);
+});
+
+test("leave a device whose worker fails while it serves", async () => {
+    // define a device worker that fails once told to
+    await using simulation = testSimulation();
+    const failing = Promise.withResolvers<void>();
+    simulation.workers.define(DEVICE, (scope) => {
+        scope.addEventListener("message", () => {
+            scope.postMessage({ kind: "serving" });
+            failing.promise.then(
+                () => scope.postMessage({ kind: "failed", message: "the outbox broke" }),
+                () => undefined,
+            );
+        });
+    });
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const stand = () =>
+        DeviceElection.start(
+            "notes",
+            "build-1",
+            DeviceElection.worker(DEVICE, "notes", Promise.resolve({}), environment),
+            environment,
+        );
+
+    // let a page lead, then fail its worker
+    const page = stand();
+    onTestFinished(() => page.close());
+    await simulation.idle();
+    failing.resolve();
+
+    // expect the page told why, and the device's lock free again
+    await expect(page.failed).rejects.toEqual(
+        ObjectError.of(
+            "DATABASE_UNAVAILABLE",
+            "database 'notes' is unavailable: its worker failed: the outbox broke",
+        ),
+    );
+    await environment.locks.request("destack:notes:device", {}, async () => undefined);
 });
 
 test("leave a device for a later page of another build", async () => {
