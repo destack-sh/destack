@@ -149,6 +149,34 @@ export const editor = defineSettingGroup({
 });
 ```
 
+A group can also show the objects of a type or fields of one object, which `of` picks: the person, the space or its account.
+
+```ts
+import { account, agent, user } from "@destack/account/object";
+import { t } from "@destack/locale";
+import { defineSettingGroup } from "@destack/setting/declare";
+
+// list the account's agents
+export const agents = defineSettingGroup({
+    name: "agents",
+    title: t.context("title")`Agents`,
+    icon: "bot",
+    color: "purple",
+    of: account,
+    objects: agent,
+});
+
+// show the person's language and time zone
+export const profile = defineSettingGroup({
+    name: "profile",
+    title: t.context("title")`Profile`,
+    icon: "circle-user",
+    color: "blue",
+    of: user,
+    fields: ["locale", "timeZone"],
+});
+```
+
 ### Scopes
 
 Overrides narrow a value to part of the setting's scope, and a device stores its own values as `deviceSetting`s.
