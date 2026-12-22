@@ -323,6 +323,20 @@ test("move an object within its variant", () => {
     });
 });
 
+test("place a new object over a period", () => {
+    const zoned = { now: 0, timeZone: "Asia/Tokyo" };
+    const period = { start: 0, end: 14 * DAY };
+
+    // write the kind and the time zone of a variant, and the day of a date
+    expect([
+        present(meeting.timed, "the meeting times").place(period, zoned),
+        present(errand.timed, "the errand times").place(period, zoned),
+    ]).toEqual([
+        { when: { kind: "timed", startsAt: 0, endsAt: 14 * DAY, zone: "Asia/Tokyo" } },
+        { dueOn: "1970-01-01" },
+    ]);
+});
+
 test("read a window's objects, begun before it or repeating into it", async () => {
     // serve a space's meetings
     await using objects = await TestObjectStore.open({

@@ -40,6 +40,8 @@ export interface TimedFields {
     readonly duration?: string;
     /** The field with the time zone the objects repeat in, the reader's when absent. */
     readonly zone?: string;
+    /** The field with the time zone the end reads in, the start's where absent. */
+    readonly endZone?: string;
 }
 
 /** When objects take place: by their own fields, or by those of each kind of a variant. */
@@ -474,6 +476,16 @@ export class Timed {
         }
     }
 
+    /** Write when an object first takes place, absent for one without a start. */
+    first(row: JsonObject, locale: Localization, moment: Moment): string | undefined {
+        const period = this.period(row, moment);
+        const zone = period === undefined ? undefined : this.zone(row, moment.timeZone);
+
+        return period === undefined || zone === undefined
+            ? undefined
+            : this.text(row, TimeZone.date(zone, period.start), locale, moment);
+    }
+
     /** Read when an object repeats, absent for one that happens once. */
     repeats(row: JsonObject): Repeat | undefined {
         const repeat = this.repeat === undefined ? undefined : row[this.repeat];
@@ -597,6 +609,19 @@ export class Timed {
         const span = this.#read(row)?.span ?? this.#first;
 
         return this.#write(row, span.values(period, moment.timeZone));
+    }
+
+    /** Write the field values of a new object over a period, in the reader's time zone. */
+    place(period: TimeScale, moment: Moment): JsonObject {
+        const { zone, endZone } = this.#first.fields;
+        const zones = [zone, endZone].flatMap((name) =>
+            name === undefined ? [] : [[name, moment.timeZone] as const],
+        );
+
+        return this.#write(
+            {},
+            { ...this.#first.values(period, moment.timeZone), ...Object.fromEntries(zones) },
+        );
     }
 
     /** Write the condition of the objects taking place within a window. */
