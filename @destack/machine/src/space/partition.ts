@@ -547,7 +547,8 @@ export class SpacePartition {
                         this.#storeServers(servers),
                         isolates,
                     );
-                    store.setPending(SpacePartition.#pending(start.rows, serving));
+                    const started = SpacePartition.#started(serving);
+                    store.setPending(SpacePartition.#pending(start.rows, started));
                     start.store.resolve(store);
                     start.gateway.resolve(new Gateway(this, start, store));
 
@@ -1442,12 +1443,19 @@ export class SpacePartition {
     /** Read the live installations a start does not serve, as a failed one may start later. */
     static #pending(
         rows: readonly Installation[],
-        serving: ReadonlyMap<Identifier<"installation">, unknown>,
-    ): ReadonlySet<Identifier<"installation">> {
+        started: ReadonlySet<Identifier<"installation">>,
+    ): ReadonlyMap<Identifier<"installation">, PackageId> {
         const live = rows.filter((row) => row.deletedAt === null && row.desired !== null);
-        const waiting = live.filter((row) => !serving.has(row.id));
+        const waiting = live.filter((row) => !started.has(row.id));
 
-        return new Set(waiting.map((row) => row.id));
+        return new Map(waiting.map((row) => [row.id, row.packageId]));
+    }
+
+    /** List the installations a start serves, leaving out the failed ones. */
+    static #started(
+        serving: ReadonlyMap<Identifier<"installation">, Serving>,
+    ): ReadonlySet<Identifier<"installation">> {
+        return new Set([...serving].flatMap(([id, each]) => ("revisionId" in each ? [id] : [])));
     }
 
     /** Report whether an image is the distribution's, run in the space's own process. */
@@ -1462,7 +1470,7 @@ export class SpacePartition {
         serve?: (
             servers: readonly PackageServer[],
             isolates: readonly Isolate[],
-            pending: ReadonlySet<Identifier<"installation">>,
+            started: ReadonlySet<Identifier<"installation">>,
         ) => void,
     ): Promise<{
         readonly servers: readonly PackageServer[];
@@ -1583,7 +1591,10 @@ export class SpacePartition {
                 ...rest.map(([, result]) => result),
                 ...previous,
             ]);
-            serve?.(current.servers, current.isolates, pending);
+            const ids = rest.flatMap(([, { entry, outcome }]) =>
+                outcome.kind === "failed" ? [] : [entry.installation.id],
+            );
+            serve?.(current.servers, current.isolates, new Set(ids));
         }
 
         // start the new isolates, then order every start as installed
@@ -1832,9 +1843,9 @@ export class SpacePartition {
             "destack.space.serve.load",
             {},
             () =>
-                this.#servers(installed, start, (first, firstIsolates, pending) => {
-                    // serve the first servers, the pending installations' types waiting meanwhile
-                    store.setPending(pending);
+                this.#servers(installed, start, (first, firstIsolates, started) => {
+                    // serve the first servers, the other installations' types waiting meanwhile
+                    store.setPending(SpacePartition.#pending(rows, started));
                     start.context.serve(store.apply(this.#storeServers(first), firstIsolates));
                 }),
         );
@@ -1846,7 +1857,7 @@ export class SpacePartition {
         }
 
         // wait for the live installations it does not serve
-        store.setPending(SpacePartition.#pending(rows, serving));
+        store.setPending(SpacePartition.#pending(rows, SpacePartition.#started(serving)));
 
         // follow the distribution's image of each installation following the distribution, rolling out a changed one
         const followed = await scope.span("destack.space.serve.follow", {}, () =>

@@ -5,7 +5,7 @@ import { relationship } from "../access/relationship.ts";
 import { Failure } from "@destack/error";
 import { BuildManifest } from "@destack/package/manifest";
 import type { ObjectRemote } from "../replica/remote.ts";
-import { graph, PackageVersion } from "@destack/package";
+import { graph, type PackageId, PackageVersion } from "@destack/package";
 import { RelationGraph } from "../query/query.ts";
 import type { EventStore } from "@destack/event/store";
 import { Caller, Policy, principal, decisionTables, type TableMapping } from "@destack/access";
@@ -50,6 +50,8 @@ export interface ObjectTypeImplementation {
 export interface CatalogExclusion {
     /** The installation left out. */
     readonly installation: Identifier<"installation">;
+    /** Its package, whose types the catalog lacks without it. */
+    readonly packageId: PackageId;
     /** Why the catalog leaves it out. */
     readonly error: Error;
 }
@@ -304,6 +306,7 @@ export class Catalog {
                     const { message } = Failure.of(error);
                     waiting.push({
                         installation: isolate.server.installation,
+                        packageId: BuildManifest.package(isolate.server.build.manifest).id,
                         error: new Error(
                             `its types refer to ones this start does not serve yet: ${message}`,
                             { cause: error },
@@ -745,7 +748,15 @@ export class Catalog {
         const { given, previous, refused } = compiling;
         const sources = new Set(entries.map(([entry]) => entry.source));
         const left = entries.flatMap(([entry, error]) =>
-            entry.server === undefined ? [] : [{ installation: entry.server.installation, error }],
+            entry.server === undefined
+                ? []
+                : [
+                      {
+                          installation: entry.server.installation,
+                          packageId: entry.package.id,
+                          error,
+                      },
+                  ],
         );
 
         return Catalog.#compile(

@@ -705,7 +705,7 @@ export class ObjectSource {
     }
 
     /** Take a request's queries of known types, refusing others outside a scope homed here. */
-    #served(named: DurableParameters["queries"], isHome: boolean): DurableParameters["queries"] {
+    #queries(named: DurableParameters["queries"], isHome: boolean): DurableParameters["queries"] {
         // split the queries of types the store serves or replicates from the others
         const known = this.store.followed.objects;
         const entries = Object.entries(named ?? {});
@@ -715,10 +715,11 @@ export class ObjectSource {
             );
         const unknown = entries.find(([, query]) => !isKnown(query));
 
-        // log and leave out unknown types in a scope homed here, which has none of their rows
+        // skip unknown types in a scope homed here, refusing them while an installation starts
         if (unknown === undefined || isHome) {
             for (const [name, query] of entries.filter(([, each]) => !isKnown(each))) {
-                this.store.instruments.log.warn("destack.object.query.unserved", {
+                this.store.requireServer({ packageId: query.package, type: query.object });
+                this.store.instruments.log.warn("destack.object.query.skip", {
                     "destack.query.name": name,
                     "destack.object.package": query.package,
                     "destack.object.type": query.object,
@@ -797,13 +798,13 @@ export class ObjectSource {
         let isPartial = false;
         const types = new Set<string>();
         const compile = (parameters: JsonObject): Compilation => {
-            // keep the asked queries the store serves here
-            const asked = DurableParameters.parse(parameters).queries;
-            const served = this.#served(asked, isHome);
-            isPartial ||= Object.keys(served ?? {}).length < Object.keys(asked ?? {}).length;
+            // take the queries of types the store has here
+            const request = DurableParameters.parse(parameters).queries;
+            const queries = this.#queries(request, isHome);
+            isPartial ||= Object.keys(queries ?? {}).length < Object.keys(request ?? {}).length;
 
             // collect the compiled types
-            for (const query of Object.values(served ?? {})) {
+            for (const query of Object.values(queries ?? {})) {
                 types.add(
                     sync.ObjectTypeReference.key({ packageId: query.package, type: query.object }),
                 );
@@ -813,7 +814,7 @@ export class ObjectSource {
             const granted: Record<string, sync.Query> = {};
             const refusals: Record<string, Failure> = {};
             for (const [name, query] of Object.entries(
-                this.store.followed.queries(served, audience.chain),
+                this.store.followed.queries(queries, audience.chain),
             )) {
                 const refusal = audience.refusal(query.table);
                 if (refusal === undefined) {

@@ -1343,7 +1343,7 @@ test("answer uninstalled follows empty", async () => {
     ).toEqual([true, 0]);
 });
 
-test("answer unserved follows empty", async () => {
+test("answer follows of a missing type once its package's installation starts", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -1372,27 +1372,47 @@ test("answer unserved follows empty", async () => {
     // follow the grants in the space as the space
     const following = new AbortController();
     onTestFinished(() => following.abort());
-    const pages = store.source.relay(
-        {
-            ...store.source.durablePublication.subscription({
-                name: spaceId,
-                scope: spaceId,
-                target: spaceId,
-                parameters: { queries: { grants: grant.query({ scope: EVERY_SCOPE }) } },
-            }),
-            revision: FOLLOWER_REVISION,
-        },
-        subjectContext(spacePrincipal(spaceId), spaceId, {
-            environment: world,
-            signal: following.signal,
-        }),
-    );
-    const first = await pages.next();
+    const follow = () =>
+        store.source
+            .relay(
+                {
+                    ...store.source.durablePublication.subscription({
+                        name: spaceId,
+                        scope: spaceId,
+                        target: spaceId,
+                        parameters: { queries: { grants: grant.query({ scope: EVERY_SCOPE }) } },
+                    }),
+                    revision: FOLLOWER_REVISION,
+                },
+                subjectContext(spacePrincipal(spaceId), spaceId, {
+                    environment: world,
+                    signal: following.signal,
+                }),
+            )
+            .next();
 
-    // answer it as complete and empty, as the store serves no grant type
-    expect(
+    // refuse it while an installation that may have the type starts
+    const installation = schema
+        .identifier("installation")
+        .parse("installation-01996ab0-0000-7000-8000-000000000404");
+    store.setPending(new Map([[installation, grant.package.id]]));
+    const starting = await refusal(follow());
+
+    // answer it as complete and empty while another package's installation starts
+    store.setPending(new Map([[installation, principal.user.package.id]]));
+    const first = await follow();
+
+    expect([
+        starting,
         first.done === true ? "ended" : [first.value.complete, first.value.changes.length],
-    ).toEqual([true, 0]);
+    ]).toEqual([
+        [
+            "SERVICE_UNAVAILABLE",
+            "SERVER_UNAVAILABLE",
+            `server '${grant.package.id}' is unavailable: the store does not serve its grant until '${installation}' start`,
+        ],
+        [true, 0],
+    ]);
 });
 
 test("forward strangers' pushes", async () => {

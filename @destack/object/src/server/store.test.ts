@@ -950,6 +950,7 @@ test("refuse two installations of a package", async () => {
     expect(serve().refused).toEqual([
         {
             installation: second,
+            packageId: card.package.id,
             error: new TypeError(
                 `installation '${first}' and installation '${second}' both implement card objects of '${card.package.id}'`,
             ),
@@ -1343,13 +1344,13 @@ test("refuse an unknown type as starting while an installation is pending", asyn
         }
     };
 
-    // read labels while their installation is pending, then once it settled without them
+    // read labels while their installation is pending, then while another package's is
     const installation = schema
         .identifier("installation")
         .parse("installation-01996ab0-0000-7000-8000-000000000403");
-    objects.store.setPending(new Set([installation]));
+    objects.store.setPending(new Map([[installation, labelsPackage.id]]));
     const pending = read();
-    objects.store.setPending(new Set());
+    objects.store.setPending(new Map([[installation, notesPackage.id]]));
     const settled = read();
 
     // expect a starting refusal naming the installation, then a lasting one

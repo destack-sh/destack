@@ -679,8 +679,8 @@ export class ObjectStore {
     readonly #compiling: Omit<CatalogOptions, "servers" | "isolates">;
     /** The policies of described types no server here serves yet. */
     #established: readonly Policy[] = [];
-    /** The installations the store will serve once their builds load. */
-    #pending: ReadonlySet<Identifier<"installation">> = new Set();
+    /** The installations the store will serve once they start, with their packages. */
+    #pending: ReadonlyMap<Identifier<"installation">, PackageId> = new Map();
     /** The packages, types, routes, tables and access rules the store serves. */
     #catalog: Catalog;
     /** The handler of each served package, by its catalog entry. */
@@ -1179,38 +1179,52 @@ export class ObjectStore {
         return ObjectType.find(this.#types, call);
     }
 
-    /** Wait for these installations' builds before refusing their types for good. */
-    setPending(installations: ReadonlySet<Identifier<"installation">>): void {
+    /** Wait for these installations to start before refusing their packages' types for good. */
+    setPending(installations: ReadonlyMap<Identifier<"installation">, PackageId>): void {
         // log a change of the pending installations
-        if (this.#pending.symmetricDifference(installations).size > 0) {
+        const ids = new Set(installations.keys());
+        if (new Set(this.#pending.keys()).symmetricDifference(ids).size > 0) {
             this.instruments.log.info("destack.object.store.pending", {
-                "destack.object.store.pending": [...installations],
+                "destack.object.store.pending": [...ids],
             });
         }
         this.#pending = installations;
     }
 
-    /** Read a type of the store, refusing it as starting while installations are pending. */
+    /** Read a type of the store, refusing it as starting while its package is pending. */
     requireType(reference: ObjectTypeReference): ObjectType {
         // take a type the store serves, replicates or follows
         const type = this.typeOf({ type: reference });
         if (type !== undefined) {
             return type;
         }
-        // refuse it as starting while an installation may still serve it
-        else if (this.#pending.size > 0 || this.waiting.length > 0) {
-            const waiting = [...this.#pending, ...this.waiting.map((each) => each.installation)];
+
+        // refuse it as starting while its package's installation does, else for good
+        this.requireServer(reference);
+        throw ObjectError.of(
+            "TYPE_NOT_FOUND",
+            `object type ${reference.type} of server '${reference.packageId}' not found`,
+        );
+    }
+
+    /** Refuse a type the store lacks while an installation of its package does not serve. */
+    requireServer(reference: ObjectTypeReference): void {
+        // list the package's installations that start, and those the catalog leaves out
+        const exclusions = [...this.waiting, ...this.refused];
+        const missing = new Map([
+            ...this.#pending,
+            ...exclusions.map((each) => [each.installation, each.packageId] as const),
+        ]);
+        const installations = [...missing]
+            .filter(([, packageId]) => packageId === reference.packageId)
+            .map(([installation]) => installation);
+
+        // refuse the type until they serve
+        if (installations.length > 0) {
             throw ObjectError.of(
                 "SERVER_UNAVAILABLE",
-                `server '${reference.packageId}' is unavailable: the store does not serve its ${reference.type} until '${waiting.join("', '")}' start`,
+                `server '${reference.packageId}' is unavailable: the store does not serve its ${reference.type} until '${installations.join("', '")}' start`,
                 { retryAfter: STARTING_RETRY_MILLISECONDS },
-            );
-        }
-        // refuse it for good once every installation started
-        else {
-            throw ObjectError.of(
-                "TYPE_NOT_FOUND",
-                `object type ${reference.type} of server '${reference.packageId}' not found`,
             );
         }
     }
