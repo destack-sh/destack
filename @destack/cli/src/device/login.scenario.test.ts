@@ -162,6 +162,7 @@ test("sign up", async () => {
             code: 0,
             output: [
                 "Waiting  space 'ada': scheduled",
+                "Waiting  space 'ada': ready",
                 "Signed in  as 'Ada'",
                 "Switched  to space '@ada'",
                 "",
