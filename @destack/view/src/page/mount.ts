@@ -224,6 +224,11 @@ function usePersonStyle(version: PackageVersion, telemetry: TelemetryScope): Per
                     await live.close();
                 }
             } catch (error) {
+                // stop with the page
+                if (stopping.signal.aborted) {
+                    return;
+                }
+
                 // take every default once the settings cannot be read
                 ViewState.record(error, telemetry);
                 yield { chain: [], values: [], device: [] };

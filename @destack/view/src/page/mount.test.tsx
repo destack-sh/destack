@@ -200,6 +200,41 @@ test("draw a view for a person whose style cannot be read", async () => {
     expect(textContent).toBe(`en: Saved ${OPEN}3${CLOSE} notes`);
 });
 
+test("close a page while its person's style loads", async () => {
+    // mount the status for a person whose own scope opens until the page closes
+    await using simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("view");
+    const opening = Promise.withResolvers<never>();
+    const dispose = renderView(Status, document.createElement("div"), {
+        package: import.meta.destack.package,
+        actions: new ActionRegistry(),
+        theme: destackTheme,
+        sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+        mount: ViewMount.of({
+            context: {
+                ...CONTEXT,
+                user: principal.user.reference(
+                    Scope.universe.id,
+                    "user-01996ab0-0000-7000-8000-00000000f004",
+                ),
+            },
+            clients: () => new Map(),
+            signal: new AbortController().signal,
+            open: () => opening.promise,
+        }),
+        localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+        environment,
+    });
+    await simulation.idle();
+
+    // close it, which stops the opening, and expect no failure recorded
+    dispose();
+    opening.reject(new DOMException("signal is aborted without reason", "AbortError"));
+    await simulation.idle();
+    const recorded = simulation.telemetry.logs.map((log) => log.eventName);
+    expect(recorded).toEqual([]);
+});
+
 test("call declared packages only", async () => {
     // mount the counter below the view's space path, answering from a fetch recording the path
     await using simulation = testSimulation();
