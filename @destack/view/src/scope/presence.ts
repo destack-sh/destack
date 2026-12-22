@@ -151,16 +151,39 @@ export function followPresence(object: ObjectReference, state: Accessor<Presence
     };
 
     // follow the state, sending at once outside an interval
-    createEffect(state, (next) => {
+    const show = (next: PresenceState) => {
         latest = next;
         if (handle === undefined) {
             send();
         }
-    });
+    };
+    createEffect(state, show);
+
+    // show it again once a lost connection returns, whose home ended it meanwhile
+    const leaving = new AbortController();
+    untrack(opened).replica.then(
+        ({ $source: { connection } }) => {
+            // follow nothing once the person left
+            if (leaving.signal.aborted) {
+                return;
+            }
+
+            // show the current state each time it is online again
+            const stop = connection.listen(({ status }) => {
+                if (status === "online" && shown !== undefined) {
+                    sent = "";
+                    show(untrack(state));
+                }
+            });
+            leaving.signal.addEventListener("abort", stop, { once: true });
+        },
+        () => undefined,
+    );
 
     // leave the object
     onCleanup(() => {
         clock.clearTimeout(handle);
+        leaving.abort();
 
         // skip a refused set, which the client already shows
         shown?.then(

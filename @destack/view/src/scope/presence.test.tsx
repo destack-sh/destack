@@ -48,11 +48,14 @@ function never(): Promise<never> {
 }
 
 /** Answer each push as a server does, recording each call by its method and input. */
-function recording(calls: [string, JsonObject][]): ObjectRemote {
+function recording(
+    calls: [string, JsonObject][],
+    connection: Observable<ObjectConnectionState>,
+): ObjectRemote {
     let sequence = 0;
 
     return {
-        connection: new Observable(ObjectConnectionState.online),
+        connection,
         stream: (_subscription, signal) => ({
             [Symbol.asyncIterator]: () => ({
                 next: async () => {
@@ -69,7 +72,12 @@ function recording(calls: [string, JsonObject][]): ObjectRemote {
         broadcast: never,
         reconnect: never,
         describe: never,
-        caller: never,
+        caller: async (_scope, signal) => {
+            // answer nothing until the client closes
+            const closing = signal ?? new AbortController().signal;
+            await waitAborted(closing);
+            throw closing.reason;
+        },
         declarations: never,
         types: never,
         search: never,
@@ -100,6 +108,7 @@ test("show and leave a presence", async () => {
     // open the space's presences against a server recording each call
     const { simulation, tab } = testWorld();
     const calls: [string, JsonObject][] = [];
+    const connection = new Observable<ObjectConnectionState>(ObjectConnectionState.online);
     const storage = await TestDatabase.create(DeviceReplica.tables({ presence }), {
         environment: simulation.environment("view"),
     });
@@ -110,7 +119,7 @@ test("show and leave a presence", async () => {
         objects: { presence },
         scope: SPACE,
         caller: USER,
-        remote: recording(calls),
+        remote: recording(calls, connection),
     });
     onTestFinished(async () => {
         await client.$close();
@@ -180,9 +189,17 @@ test("show and leave a presence", async () => {
     await simulation.jump(tab.clock.now() + 500);
     await expect.poll(() => calls.length).toBe(2);
 
+    // lose the connection and get it back, showing the same state again
+    connection.set(ObjectConnectionState.connecting);
+    await expect.poll(() => client.$source.connection.value.status).toBe("connecting");
+    connection.set(ObjectConnectionState.online);
+    await expect.poll(() => client.$source.connection.value.status).toBe("online");
+    await simulation.jump(tab.clock.now() + 500);
+    await expect.poll(() => calls.length).toBe(3);
+
     // leave the article
     stop();
-    await expect.poll(() => calls.length).toBe(3);
+    await expect.poll(() => calls.length).toBe(4);
 
     // send each call with the space, a created presence under a new id
     const sent = calls.map(([method, input]) => [
@@ -193,6 +210,7 @@ test("show and leave a presence", async () => {
         1,
         [
             ["set", { parent, party, status: "viewing", place: {}, scope: SPACE, id: "string" }],
+            ["set", { parent, party, status: "typing", place: {}, scope: SPACE, id: "string" }],
             ["set", { parent, party, status: "typing", place: {}, scope: SPACE, id: "string" }],
             ["delete", { id: "presence-1", scope: SPACE }],
         ],
