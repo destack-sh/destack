@@ -245,7 +245,7 @@ export class Field {
     optional(): Field<Override<Configuration, { readonly required: false }>>;
     /** Supply a value when creation omits the field. */
     default(
-        value: Configuration["value"],
+        value: DefaultOf<Configuration>,
     ): Field<Override<Configuration, { readonly default: true }>>;
     /** Encrypt the value at rest, out of logs, audit details, sync and fingerprints. */
     sensitive(

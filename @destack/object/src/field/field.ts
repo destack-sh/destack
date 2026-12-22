@@ -644,14 +644,27 @@ export type MemberValue<Member, Mode extends "select" | "insert"> =
 type IsRequired<Member> =
     Member extends Field<infer Configuration> ? Configuration["required"] : false;
 
-/** The members' values by name, an optional member's absent when it has none. */
+/** Whether a creation must give a member: a required one without a default. */
+type IsGiven<Member> =
+    Member extends Field<infer Configuration>
+        ? Configuration["default"] extends true
+            ? false
+            : Configuration["required"]
+        : false;
+
+/** Whether a value always has a member: a required one, written without a default. */
+type IsPresent<Member, Mode extends "select" | "insert"> = Mode extends "insert"
+    ? IsGiven<Member>
+    : IsRequired<Member>;
+
+/** The members' values by name, absent where a value may leave them out. */
 type MemberValues<Members, Mode extends "select" | "insert"> = {
     readonly [
-        Name in keyof Members & string as IsRequired<Members[Name]> extends true ? Name : never
+        Name in keyof Members & string as IsPresent<Members[Name], Mode> extends true ? Name : never
     ]: MemberValue<Members[Name], Mode>;
 } & {
     readonly [
-        Name in keyof Members & string as IsRequired<Members[Name]> extends true ? never : Name
+        Name in keyof Members & string as IsPresent<Members[Name], Mode> extends true ? never : Name
     ]?: MemberValue<Members[Name], Mode>;
 };
 
@@ -700,6 +713,12 @@ type VariantConfiguration<Kinds> = FieldConfigurationOf<{
         [Kind in keyof Kinds & string]: LeavesOf<MembersOf<Kinds[Kind]>>;
     }[keyof Kinds & string];
 }>;
+
+/** The value a field defaults to: a struct's or variant's as writes give it, else its column's. */
+type DefaultOf<Configuration extends FieldConfiguration> =
+    Configuration["record"] extends JsonObject
+        ? NonNullable<Configuration["input"]>
+        : Configuration["value"];
 
 /** A field of a declared signature, each absent flag at its default. */
 export type FieldOf<Options extends Partial<FieldConfiguration> & { readonly value: ColumnValue }> =
@@ -836,13 +855,13 @@ type RecordValues<Fields, Mode extends "select" | "insert"> = Mode extends "sele
       }
     : {
           readonly [
-              Key in RecordName<Fields> as IsRequired<Fields[Key]> extends true ? Key : never
+              Key in RecordName<Fields> as IsGiven<Fields[Key]> extends true ? Key : never
           ]: Fields[Key] extends Field<infer Configuration> ? Configuration["input"] : never;
       } & {
           readonly [
-              Key in RecordName<Fields> as IsRequired<Fields[Key]> extends true ? never : Key
+              Key in RecordName<Fields> as IsGiven<Fields[Key]> extends true ? never : Key
           ]?: Fields[Key] extends Field<infer Configuration>
-              ? Configuration["input"] | null
+              ? Configuration["input"] | (Configuration["required"] extends true ? never : null)
               : never;
       };
 
@@ -962,7 +981,7 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     /** The relation a reference's targets read its referrers by. */
     readonly inverse?: Configuration["inverse"];
     /** The value creation supplies when the caller omits the field. */
-    readonly initial?: { readonly value: Configuration["value"] };
+    readonly initial?: { readonly value: ColumnValue };
     /** Whether the value is personal data. */
     readonly isPersonal?: boolean;
     /** The field's name as people read it, translated or in a person's own words. */
@@ -1014,7 +1033,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     /** How the value refers to another object: not, by identifier, or by object reference. */
     readonly reference: Configuration["reference"];
     /** The value creation supplies when the caller omits the field. */
-    readonly initial: { readonly value: Configuration["value"] } | undefined;
+    readonly initial: { readonly value: ColumnValue } | undefined;
     /** Whether the value is personal data, exported and erased with its subject. */
     readonly isPersonal: boolean;
     /** The field's name as people read it, translated or in a person's own words, else absent. */
@@ -1594,9 +1613,21 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
     /** Supply a value when creation omits the field. */
     default(
-        value: Configuration["value"],
+        value: DefaultOf<Configuration>,
     ): Field<Override<Configuration, { readonly default: true }>> {
         return this.#with({ ...this.#flags, isDefault: true }, { initial: { value } });
+    }
+
+    /** Replace the default by a value, or by none. */
+    #defaulted(value: JsonValue | undefined): Field {
+        const { initial: _initial, ...options } = this.#options;
+
+        return new Field({
+            ...options,
+            ...this.#flags,
+            isDefault: value !== undefined,
+            ...(value === undefined ? {} : { initial: { value } }),
+        });
     }
 
     /** Encrypt the value at rest, out of logs, audit details, sync and fingerprints. */
@@ -1868,14 +1899,16 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return [this.source, ...modifiers, ...guarded, ...related, ...inverted];
     }
 
-    /** Whether the field stores JSON of one of the object schemas, such as a list of texts. */
-    get isObjectSchema(): boolean {
+    /** Whether people set the field's JSON as a whole: a list, or a value of a named schema. */
+    get isInputSchema(): boolean {
+        // read the shape of the stored JSON
         const { source } = this;
+        const [stored] = source.arguments;
+        if (source.builder !== "json" || this.isHidden || !(stored instanceof schema.Schema)) {
+            return false;
+        }
 
-        return (
-            source.builder === "json" &&
-            Object.values(OBJECT_SCHEMAS).some((named) => named === source.arguments[0])
-        );
+        return stored.def.type === "array" || stored.meta()?.id !== undefined;
     }
 
     /** Whether the field refers to an object, by identifier or by reference. */
@@ -1940,6 +1973,15 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return [this.key(property)];
     }
 
+    /** Read the default of each required member that has one, by name. */
+    static #defaults(members: FieldMembers): Readonly<Record<string, JsonValue>> {
+        return Object.fromEntries(
+            Object.entries(members).flatMap(([name, { required, initial }]) =>
+                required && initial !== undefined ? [[name, JsonValue.of(initial.value)]] : [],
+            ),
+        );
+    }
+
     /** Describe how a reference, struct or variant is one value over its columns. */
     composite(property: string): Composite | Variant | undefined {
         // store a struct's members each under its own name, keyed by the first one every value has
@@ -1954,6 +1996,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             return new Composite({
                 schema: Field.#object(members),
                 parts: Field.#parts(property, members),
+                defaults: Field.#defaults(members),
                 key,
             });
         }
@@ -1971,6 +2014,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                         new Composite({
                             schema: Field.#object(members),
                             parts: Field.#parts(Field.#member(property, kind), members),
+                            defaults: Field.#defaults(members),
                         }),
                     ]),
                 ),
@@ -2115,12 +2159,23 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
     /** List the fields a value is made of under a property: a struct's or variant's by path. */
     leaves(property: string): Readonly<Record<string, Field>> {
-        // take each member of a struct, as optional as the struct
+        // read the default of a struct or variant by member
         const { source } = this;
+        const isStructured = source.builder === "struct" || source.builder === "variant";
+        const initial =
+            isStructured && this.initial !== undefined
+                ? schema.record(schema.string(), schema.json()).parse(this.initial.value)
+                : undefined;
+
+        // take each member of a struct, as optional as the struct, at the struct's default
         if (source.builder === "struct") {
             const members = Object.fromEntries(
                 Object.entries(source.arguments[0]).flatMap(([name, member]) =>
-                    Object.entries(member.leaves(Field.#member(property, name))),
+                    Object.entries(
+                        (initial === undefined ? member : member.#defaulted(initial[name])).leaves(
+                            Field.#member(property, name),
+                        ),
+                    ),
                 ),
             );
 
@@ -2133,16 +2188,22 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                 Object.entries(kinds).map(([name, { members: _members, ...look }]) => [name, look]),
             );
 
-            // take each kind's members, which only it has
+            // take each kind's members, which only it has, defaulting those of a default's kind
+            const kind = initial?.[VARIANT_TAG];
             const members = Object.entries(kinds).flatMap(([name, { members: each }]) =>
                 Object.entries(each).flatMap(([part, member]) =>
                     Object.entries(
-                        member.leaves(Field.#member(Field.#member(property, name), part)),
+                        (initial === undefined
+                            ? member
+                            : member.#defaulted(name === kind ? initial[part] : undefined)
+                        ).leaves(Field.#member(Field.#member(property, name), part)),
                     ),
                 ),
             );
+            const tag = field.enum(looks);
             const leaves = {
-                [Field.#member(property, VARIANT_TAG)]: field.enum(looks),
+                [Field.#member(property, VARIANT_TAG)]:
+                    kind === undefined ? tag : tag.default(schema.string().parse(kind)),
                 ...Field.#loose(Object.fromEntries(members)),
             };
 
@@ -2787,8 +2848,10 @@ type TextConfiguration = FieldConfigurationOf<{
     written: "create";
 }>;
 
-/** A text stored in chunks and changed by edits. */
-export type TextField = Field<TextConfiguration>;
+/** A text stored in chunks and changed by edits, guarded or not. */
+export type TextField =
+    | Field<TextConfiguration>
+    | Field<Override<TextConfiguration, { readonly guarded: true }>>;
 
 /** The configuration of a field computed on each read from related objects. */
 type RollupConfiguration<
@@ -3055,7 +3118,7 @@ export const field = {
     },
 
     /** A text stored in chunks and changed by edits, allowing some marks and nodes. */
-    text(types: readonly (TextMarkType | TextNodeType)[] = []): TextField {
+    text(types: readonly (TextMarkType | TextNodeType)[] = []): Field<TextConfiguration> {
         return new Field<TextConfiguration>({
             source: { builder: "text", arguments: types.length === 0 ? [] : [types] },
             initial: { value: [] },

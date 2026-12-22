@@ -85,7 +85,7 @@ test("read a memo's summary but not its body through PRESENT", async () => {
 });
 
 test("derive edit and replace from the update", () => {
-    // declare a note with a labeled body, which stays a text field
+    // declare a note with a guarded and labeled body, which stays a text field
     const note = defineObject(
         {
             name: "note",
@@ -94,7 +94,10 @@ test("derive edit and replace from the update", () => {
             scope: space,
             fields: {
                 owner: field.reference(principal.user).caller().hidden(),
-                body: field.text().labeled(t`Body`),
+                body: field
+                    .text()
+                    .guard({ read: "write" })
+                    .labeled(t`Body`),
             },
             access: { permissions: { read: relation("owner"), write: relation("owner") } },
         },

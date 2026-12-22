@@ -81,10 +81,33 @@ const shape = defineObject(
     }),
 );
 
+/** Labels, plain with a margin unless given others. */
+const label = defineObject(
+    {
+        name: "label",
+        plural: "labels",
+        title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
+        scope: [principal.space],
+        fields: {
+            kind: field
+                .variant({
+                    plain: { title: t`Plain`, members: { weight: field.integer() } },
+                    counter: { title: t`Counter`, members: { step: field.integer().default(1) } },
+                })
+                .default({ kind: "plain", weight: 400 }),
+            margin: field
+                .struct({ top: field.integer(), side: field.integer() })
+                .default({ top: 8, side: 16 }),
+        },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create(), get: method.get() }),
+);
+
 /** Shapes beside the platform's own types. */
 const canvasPackage = definePackage({
     ...testIdentity,
-    objects: [...Object.values(objectPackage.objects), note, shape],
+    objects: [...Object.values(objectPackage.objects), note, shape, label],
 });
 
 test("write and read structs and variants", async () => {
@@ -169,6 +192,42 @@ test("write and read structs and variants", async () => {
         groups: [box.id],
         right: [arrow.id, embed.id].toSorted(),
         placements: [embed.id],
+    });
+});
+
+test("create a variant and a struct at their defaults", async () => {
+    // serve alice's space
+    await using objects = await TestObjectStore.open({
+        packages: [canvasPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const canvas = objects.as(users.alice).client(canvasPackage);
+    const { scope } = objects;
+
+    // create a label without a kind, a counter, and one without its step
+    const plain = await canvas.label.create({ scope });
+    const counter = await canvas.label.create({ scope, kind: { kind: "counter", step: 5 } });
+    const single = await canvas.label.create({ scope, kind: { kind: "counter" } });
+
+    // create a label with a margin of its own
+    const wide = await canvas.label.create({ scope, margin: { top: 0, side: 32 } });
+
+    expect({
+        margins: [
+            (await canvas.label.get({ scope, id: plain.id })).margin,
+            (await canvas.label.get({ scope, id: wide.id })).margin,
+        ],
+        plain: (await canvas.label.get({ scope, id: plain.id })).kind,
+        counter: (await canvas.label.get({ scope, id: counter.id })).kind,
+        single: (await canvas.label.get({ scope, id: single.id })).kind,
+    }).toEqual({
+        margins: [
+            { top: 8, side: 16 },
+            { top: 0, side: 32 },
+        ],
+        plain: { kind: "plain", weight: 400 },
+        counter: { kind: "counter", step: 5 },
+        single: { kind: "counter", step: 1 },
     });
 });
 

@@ -40,10 +40,16 @@ export const space = new Variable<string>(SPACE);
 /** The installation an action runs through. */
 export const installation = new Variable<string>(INSTALLATION);
 
+/** A struct or variant value whose members variables may stand for, none for another value. */
+type VariableMembers<Value> = Value extends string | number | boolean | null | readonly unknown[]
+    ? never
+    : { readonly [Name in keyof Value]: Value[Name] | Variable<Value[Name]> };
+
 /** An input whose values variables may stand for, a person by their field's name. */
 export type VariableInput<Input> = {
     readonly [Name in keyof Input]:
         | Input[Name]
+        | VariableMembers<Input[Name]>
         | Variable<Input[Name]>
         | Variable<NonNullable<Input[Name]>>
         | (number extends Input[Name] ? Now : never)
@@ -371,8 +377,8 @@ type VariableOf<Definition> =
           ? Variable<ObjectReference>
           : Definition extends PlaceKey<infer Type>
             ? Variable<schema.Output<Type>> & ValueFields<schema.Output<Type>>
-            : Definition extends Field<infer Configuration>
-              ? Variable<Configuration["value"]>
+            : Definition extends Field
+              ? Variable<ValueOf<Definition>>
               : Definition extends schema.Schema
                 ? Variable<schema.Output<Definition>>
                 : never;
