@@ -415,6 +415,8 @@ export class Discovery {
     readonly descriptions: ReadonlyMap<DiscoveryStore, StoreDescription>;
     /** Lazy store description readers, opened only when declaring types or reading settings. */
     readonly #readers: ReadonlyMap<DiscoveryStore, () => Promise<ObjectStoreDescription>>;
+    /** Whether each store's listed description is current. */
+    readonly #current = new Map<DiscoveryStore, Promise<boolean>>();
     /** Where the descriptions come from. */
     readonly source: DiscoverySource;
 
@@ -596,15 +598,20 @@ export class Discovery {
         return declared.flat().map((each) => Setting.of(each.description));
     }
 
-    /** Find the noun a word refers to, trusting the cached listing before re-describing stores. */
+    /** Find the noun a word refers to in the stores' current descriptions. */
     async current(
         entry: DiscoveryEntry,
         word: string,
         context: CommandContext,
     ): Promise<DiscoveryEntry> {
-        // take the listed noun directly without an extra store/describe round-trip
-        if (this.entries.includes(entry)) {
-            return entry;
+        // take the listed noun while its store is current, reading its description meanwhile
+        const read = this.entries.includes(entry) ? this.#readers.get(entry.store) : undefined;
+        if (read !== undefined) {
+            const isCurrent = this.source === "store" || this.#isCurrent(context, entry.store);
+            const [isListed] = await Promise.all([isCurrent, read()]);
+            if (isListed) {
+                return entry;
+            }
         }
 
         // describe the stores and find the word's noun again
@@ -617,6 +624,23 @@ export class Discovery {
         }
 
         return found;
+    }
+
+    /** Ask a store once whether its listed description is current. */
+    #isCurrent(context: CommandContext, store: DiscoveryStore): Promise<boolean> {
+        const asked =
+            this.#current.get(store) ??
+            (async () => {
+                // send the listed digest
+                const listed = present(this.descriptions.get(store), `the listed ${store} store`);
+                const connection = await Discovery.#connect(context, store);
+                const answer = await connection.store.describe({ digest: listed.digest });
+
+                return answer.kind === "current";
+            })();
+        this.#current.set(store, asked);
+
+        return asked;
     }
 
     /** Describe a store, or confirm its listed description. */
