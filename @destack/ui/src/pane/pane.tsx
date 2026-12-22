@@ -989,9 +989,13 @@ function moveFocus(
     group: PaneGroupState,
     actions: ActionRegistry,
 ): void {
-    // leave other keys, and Tab where an action of the content takes it, such as a text's indent
-    const isTaken = () => event.defaultPrevented || actions.nearest(event.target).press(event);
-    if (event.key !== "Tab" || isTaken()) {
+    // leave other keys, and a Tab something took
+    if (event.key !== "Tab" || event.defaultPrevented) {
+        return;
+    }
+
+    // run an action of the content on it first, such as a text's indent
+    if (actions.nearest(event.target).press(event)) {
         return;
     }
     const root = event.currentTarget;
