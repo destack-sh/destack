@@ -71,6 +71,27 @@ test("read a relation's values as objects", () => {
     expect(textChunk.valueType("parent")).toEqual({ kind: "object", types: "any" });
 });
 
+test("read a loaded object as its reference", () => {
+    // refer from a reply to the request it answers
+    const reply = defineObject({
+        name: "reply",
+        plural: "replies",
+        title: t`${plural(argument("count"), { one: "reply", other: "replies" })}`,
+        scope: space,
+        fields: { request: field.reference(request) },
+        access: { permissions: { read: through("scope", "read") } },
+    });
+    const reference = request.reference("space-1", "request-1");
+
+    // read it as stored, loaded by a query, and absent
+    const loaded = { scope: "space-1", id: "request-1", note: "Water the garden" };
+    const values = [reference, loaded, null].map((each) =>
+        reply.value({ request: each }, "request"),
+    );
+
+    expect(values).toEqual([reference, reference, undefined]);
+});
+
 test("write a reference as its identifier, a local one as stored", () => {
     const reference = request.reference("space-1", "request-1");
     const type = { kind: "object", types: "any" } as const;

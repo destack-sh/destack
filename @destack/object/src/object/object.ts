@@ -2585,8 +2585,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
               : ValueType.any;
     }
 
-    /** Read a row's value by its field's name or path, as `properties.size`, null as absent. */
+    /** Read a row's value by a field's name or path, null as absent, an object as its reference. */
     value(row: JsonObject, name: string): JsonValue | undefined {
+        // read the value at the path
         const value = name
             .split(".")
             .reduce<JsonValue | undefined>(
@@ -2594,6 +2595,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     found !== undefined && JsonValue.isObject(found) ? found[key] : undefined,
                 row,
             );
+
+        // refer to the object of a reference, which a query may load in its place
+        const target = this.fields[name]?.target;
+        if (target !== undefined && value !== undefined && JsonValue.isObject(value)) {
+            const { scope, id } = ObjectKey.parse(value);
+
+            return target().reference(scope, id);
+        }
 
         return value ?? undefined;
     }
