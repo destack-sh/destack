@@ -586,6 +586,7 @@ export class Computer implements AsyncDisposable {
         directory: string,
         keychain: (service: string) => Keychain,
         environment: Environment<"files" | "server">,
+        remove?: (path: string) => Promise<void>,
     ): Promise<void> {
         // erase the computer's state in its span
         return TelemetryScope.of(MACHINE_PACKAGE, environment.telemetry).span(
@@ -616,7 +617,11 @@ export class Computer implements AsyncDisposable {
                 }
 
                 // remove the directory
-                await files.remove(directory, { recursive: true, force: true });
+                if (remove === undefined) {
+                    await files.remove(directory, { recursive: true, force: true });
+                } else {
+                    await remove(directory);
+                }
             },
         );
     }
