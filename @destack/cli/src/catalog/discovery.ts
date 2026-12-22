@@ -1,5 +1,6 @@
 import { Account, PlacementEndpoint } from "@destack/account/object";
 import {
+    CallError,
     type PackageImplementationDescription,
     ObjectType,
     ObjectTypePool,
@@ -200,7 +201,7 @@ export class DiscoveryEntry {
 
     /** Open the noun a word refers to, as its store describes it now. */
     async open(context: CommandContext, word: string = this.word): Promise<DiscoveryType> {
-        // find the word's noun again once its store changed
+        // find the word's noun again once its store changed, reusing this entry's connection
         const discovery = await context.discovery();
         const current = await discovery.current(this, word, context);
 
@@ -210,10 +211,10 @@ export class DiscoveryEntry {
         const actions = await description.actions(type);
         const opened = await context.module(() => import("./type.ts"));
 
-        // relate the store's types
+        // defer relating the store's types until a command reads relations or rollups
         // NOTE #Incomplete: a value rollup over a type outside the descriptions fails
-        const known = [...description.pool.objects.values()];
-        const relations = new RelationGraph(RelationGraph.withExtensions(known));
+        const relations = () =>
+            new RelationGraph(RelationGraph.withExtensions([...description.pool.objects.values()]));
 
         return new opened.DiscoveryType(current, type, actions, relations);
     }
@@ -612,7 +613,7 @@ export class Discovery {
         // take the listed noun while its store is current, reading its description meanwhile
         const read = this.entries.includes(entry) ? this.#readers.get(entry.store) : undefined;
         if (read !== undefined) {
-            const isCurrent = this.source === "store" || this.#isCurrent(context, entry.store);
+            const isCurrent = this.source === "store" || this.#isCurrent(context, entry);
             const [isListed] = await Promise.all([isCurrent, read()]);
             if (isListed) {
                 return entry;
@@ -631,14 +632,24 @@ export class Discovery {
         return found;
     }
 
-    /** Ask a store once whether its listed description is current. */
-    #isCurrent(context: CommandContext, store: DiscoveryStore): Promise<boolean> {
+    /** Ask a store once whether its listed description is current, reusing the entry's socket. */
+    #isCurrent(context: CommandContext, entry: DiscoveryEntry): Promise<boolean> {
+        // reuse the store's check across nouns of the same store
+        const { store } = entry;
         const asked =
             this.#current.get(store) ??
             (async () => {
-                // send the listed digest
+                // send the listed digest over the entry's own store connection when possible
                 const listed = present(this.descriptions.get(store), `the listed ${store} store`);
-                const connection = await Discovery.#connect(context, store);
+                let connection: ObjectConnection;
+                try {
+                    connection = await entry.client(context);
+                } catch (error) {
+                    if (CallError.of(error)?.code === "NOT_FOUND") {
+                        return false;
+                    }
+                    throw error;
+                }
                 const answer = await connection.store.describe({ digest: listed.digest });
 
                 return answer.kind === "current";

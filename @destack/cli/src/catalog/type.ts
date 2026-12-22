@@ -138,21 +138,31 @@ export class DiscoveryType {
     readonly type: ObjectType;
     /** The actions the installation declares calling the type's methods. */
     readonly actions: readonly Action[];
-    /** The relations between the store's types. */
-    readonly relations: RelationGraph;
+    /** The relations between the store's types, built lazily on first read. */
+    readonly #relations: RelationGraph | (() => RelationGraph);
+    /** The cached relation graph once built. */
+    #builtRelations: RelationGraph | undefined;
 
     /** Create a noun of an entry, its type, actions and relations. */
     constructor(
         entry: DiscoveryEntry,
         type: ObjectType,
         actions: readonly Action[],
-        relations: RelationGraph,
+        relations: RelationGraph | (() => RelationGraph),
     ) {
-        // copy the entry, type, actions and relations
+        // copy the entry, type, actions and relation builder
         this.entry = entry;
         this.type = type;
         this.actions = actions;
-        this.relations = relations;
+        this.#relations = relations;
+    }
+
+    /** Read the relations between the store's types, computing them once. */
+    get relations(): RelationGraph {
+        this.#builtRelations ??=
+            typeof this.#relations === "function" ? this.#relations() : this.#relations;
+
+        return this.#builtRelations;
     }
 
     /** Read the singular word. */
