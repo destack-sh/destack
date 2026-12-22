@@ -232,6 +232,12 @@ export const HeaderInset = schema.object({
 /** The room a shell's controls take from an app's header. */
 export type HeaderInset = schema.Infer<typeof HeaderInset>;
 
+/** The CSS properties a mounted app reads the room from, in the frame the shell sets it. */
+export const HEADER_INSET = {
+    start: "--destack-header-start",
+    end: "--destack-header-end",
+} as const satisfies Record<keyof HeaderInset, string>;
+
 /** The methods of the frame protocol, by noun and verb. */
 export const FRAME_METHODS = {
     // ================================================================================

@@ -544,6 +544,28 @@ test("fail a loaded page that never speaks to its shell, but not its blank one o
     });
 });
 
+test("set a mounted app's header room on its element at once", () => {
+    // mount the app after the room is set
+    const { frame, closing } = frameApp();
+    const { log } = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
+    const into = document.createElement("div");
+    const { port1 } = new MessageChannel();
+    const room = () => [
+        into.style.getPropertyValue("--destack-header-start"),
+        into.style.getPropertyValue("--destack-header-end"),
+    ];
+    frame.setHeaderInset({ start: 96, end: 0 });
+    frame.connect(port1, into, closing.signal, log);
+    const first = room();
+
+    // change the room
+    frame.setHeaderInset({ start: 0, end: 32 });
+    expect([first, room()]).toEqual([
+        ["96px", "0px"],
+        ["0px", "32px"],
+    ]);
+});
+
 test("set the app's lifecycle, header inset and presentation once it opens a channel", async () => {
     // ask before the app connects, then connect it
     const { element, frame, closing } = frameApp();

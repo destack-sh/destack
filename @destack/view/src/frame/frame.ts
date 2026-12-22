@@ -43,6 +43,7 @@ import type {
     FrameRect,
     FrameToast,
 } from "./method.ts";
+import { HEADER_INSET } from "./method.ts";
 import type { FrameBadge } from "./badge.ts";
 
 /** The inspector every app's frame draws at the end, shown while its tab inspects objects. */
@@ -133,6 +134,8 @@ export class Frame {
     #lifecycle: FrameLifecycle = "active";
     /** The room the shell's controls take from the app's header, sent to each new channel. */
     #headerInset: HeaderInset = { start: 0, end: 0 };
+    /** Whether the app is mounted in the page, whose element styles it. */
+    #isMounted = false;
     /** The shell's keybindings, sent to each new channel. */
     #keybindings: readonly Keybinding[] = [];
     /** The setting values the shell previews, which the app shows once it opens a channel. */
@@ -195,6 +198,7 @@ export class Frame {
     /** Accept each channel of a framed app until the signal aborts, logging each one's steps. */
     attach(element: HTMLIFrameElement, signal: AbortSignal, log: Log): void {
         this.#element = element;
+        this.#isMounted = false;
         FrameChannel.accept(
             element,
             this.#handlers(log),
@@ -206,7 +210,10 @@ export class Frame {
 
     /** Follow a mounted app in its element on a port until the signal aborts. */
     connect(port: MessagePort, element: HTMLElement, signal: AbortSignal, log: Log): void {
+        // lay out the app's header in its element, then follow the app
         this.#element = element;
+        this.#isMounted = true;
+        this.#layHeader();
         this.#open(new FrameChannel(port, this.#handlers(log), signal), log);
     }
 
@@ -584,10 +591,19 @@ export class Frame {
         const isSame =
             inset.start === this.#headerInset.start && inset.end === this.#headerInset.end;
         this.#headerInset = inset;
+        this.#layHeader();
         if (!isSame && this.#isOpen) {
             this.#channel.promise
                 .then((channel) => channel.notify("header.set", inset))
                 .catch(reportError);
+        }
+    }
+
+    /** Set the room on a mounted app's element, which its header takes before the next paint. */
+    #layHeader(): void {
+        if (this.#isMounted) {
+            this.#element?.style.setProperty(HEADER_INSET.start, `${this.#headerInset.start}px`);
+            this.#element?.style.setProperty(HEADER_INSET.end, `${this.#headerInset.end}px`);
         }
     }
 
