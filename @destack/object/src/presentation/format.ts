@@ -186,6 +186,13 @@ export class ObjectFormat {
             });
         }
 
+        // write a numbered choice by its title, as its number says nothing
+        else if (type.kind === "choice" && typeof value === "number") {
+            const title = type.choices.find((choice) => choice.value === value)?.title;
+
+            return title === undefined ? value : this.source.localization.render(title);
+        }
+
         return value;
     }
 
