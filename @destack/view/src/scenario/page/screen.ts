@@ -749,8 +749,14 @@ function coverOf(control: HTMLElement): string | undefined {
     const isInert =
         control.closest("[inert]") !== null || (modal !== null && !modal.contains(control));
 
+    // skip one whose middle is scrolled out of view, as a person scrolls to it first
+    const whole = control.getBoundingClientRect();
+    const [middle, centre] = [whole.left + whole.width / 2, whole.top + whole.height / 2];
+    const isScrolledOut =
+        middle < box.left || middle > box.right || centre < box.top || centre > box.bottom;
+
     // skip empty, clear, passive and inert controls
-    if (isEmpty || isClear || isPassive || isInert) {
+    if (isEmpty || isScrolledOut || isClear || isPassive || isInert) {
         return undefined;
     }
 
