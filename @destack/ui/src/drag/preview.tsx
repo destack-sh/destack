@@ -26,6 +26,10 @@ const styles = style.create({
         borderRadius: radius[2],
         boxShadow: `0 0 0 ${stroke.border} ${color.border}, ${shadow.overlay}`,
     },
+    // round the ground as the item is, so it stays behind it
+    rounded: (corners: string) => ({
+        borderRadius: corners,
+    }),
     place: (x: number, y: number, width: number, height: number) => ({
         width: `${String(width)}px`,
         height: `${String(height)}px`,
@@ -73,6 +77,7 @@ export function DragPreview(properties: DragPreviewProperties): JSX.Element {
                 const shown =
                     element instanceof HTMLTableRowElement ? previewOf(element, copy) : copy;
                 const operation = () => properties.manager.operation();
+                const corners = element === undefined ? undefined : cornersOf(element);
 
                 // raise the copy above the page once it stands in the document
                 let preview: HTMLDivElement | undefined;
@@ -91,6 +96,7 @@ export function DragPreview(properties: DragPreviewProperties): JSX.Element {
                         {...style.attrs(
                             styles.preview,
                             styles.raised,
+                            corners !== undefined && styles.rounded(corners),
                             styles.place(
                                 bounds.left + (operation()?.offsetX ?? 0),
                                 bounds.top + (operation()?.offsetY ?? 0),
@@ -103,6 +109,25 @@ export function DragPreview(properties: DragPreviewProperties): JSX.Element {
             }}
         </Show>
     );
+}
+
+/** Read the corners an item draws: its own, else those of the part that fills it. */
+function cornersOf(item: HTMLElement): string | undefined {
+    // follow the first parts laid out as large as the item, until one is round
+    let part: Element | null = item;
+    while (
+        part instanceof HTMLElement &&
+        part.offsetWidth === item.offsetWidth &&
+        part.offsetHeight === item.offsetHeight
+    ) {
+        const { borderRadius } = getComputedStyle(part);
+        if (borderRadius !== "" && borderRadius !== "0px") {
+            return borderRadius;
+        }
+        part = part.firstElementChild;
+    }
+
+    return undefined;
 }
 
 /** Wrap a row's copy in a table, each cell as wide as the row's. */
