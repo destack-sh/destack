@@ -18,7 +18,7 @@ import {
     toJsonSchema,
     Url,
 } from "@destack/schema";
-import { ObjectReference, ObjectTypeReference } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import { ChoiceValue, FieldChoice } from "../field/choice.ts";
 import { TimeUnit } from "../field/unit.ts";
 import { TextSpan } from "../sequence/mark.ts";
@@ -469,8 +469,10 @@ export class ActionInput {
             );
         } else if (taken.kind === "choice") {
             return taken.choices.some((each) => each.value === value);
-        } else if (taken.kind === "person") {
-            return ObjectReference.safeParse(value).success;
+        }
+        // take a principal, or everyone in a group
+        else if (taken.kind === "person") {
+            return Subject.safeParse(value).success;
         } else if (taken.kind === "date") {
             return PlainDate.safeParse(value).success;
         }
