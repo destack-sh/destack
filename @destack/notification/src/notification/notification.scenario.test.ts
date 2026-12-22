@@ -328,13 +328,13 @@ test("leave out notifications turned off", async () => {
     );
     await fixture.simulation.idle();
 
-    // expect the change in dave's inbox alone
+    // expect nothing of notes in bob's inbox, and the change in dave's alone
     const names = await Promise.all(
         people.map(async (person) =>
             (await fixture.inbox(person)).entries.map((entry) => entry.notice.name).toSorted(),
         ),
     );
-    expect(names).toEqual([["share"], ["share"], ["edit", "share"]]);
+    expect(names).toEqual([[], ["share"], ["edit", "share"]]);
 });
 
 test("defer through quiet hours", async () => {

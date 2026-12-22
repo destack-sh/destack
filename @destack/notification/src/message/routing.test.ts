@@ -6,12 +6,15 @@ import {
     allowed,
     delivery,
     EMAIL_DELAYS,
+    Mute,
+    mutes,
     quietAllowed,
     quietHours,
     summaryChannels,
     summaryTimes,
     timeSensitive,
 } from "../setting/index.ts";
+import { REASONS } from "../object/subscription.ts";
 import { NOTES } from "../test/notes.ts";
 import { Recipient, Routing, type RoutingEntry, Settings } from "./index.ts";
 
@@ -30,6 +33,12 @@ const PHONE = schema.identifier("client").parse("client-019f5530-8000-7000-8000-
 /** The person receiving the notifications. */
 const PERSON = schema.identifier("user").parse("user-019f5530-8000-7000-8000-0000000000a3");
 
+/** A space the person mutes. */
+const WORK = schema.identifier("space").parse("space-019f5530-8000-7000-8000-0000000000a4");
+
+/** Another space of the person. */
+const CLUB = schema.identifier("space").parse("space-019f5530-8000-7000-8000-0000000000a5");
+
 /** The desktop the person signed in. */
 const LAPTOP = schema.identifier("client").parse("client-019f5530-8000-7000-8000-0000000000a2");
 
@@ -42,7 +51,10 @@ test("route by the first rule", () => {
         notification: { snoozedUntil: null },
         notice: {
             packageId: NOTES.id,
+            appId: NOTES.id,
             name: "mention",
+            scope: WORK,
+            reason: "mention",
             occurredAt: SATURDAY,
             interruption: "active",
         },
@@ -56,6 +68,7 @@ test("route by the first rule", () => {
     };
     const settings = {
         isAllowed: allowed.definition.default,
+        mutes: mutes.definition.default,
         delivery: delivery.definition.default,
         isTimeSensitiveAllowed: timeSensitive.definition.default,
         off: new Set<string>(),
@@ -87,7 +100,30 @@ test("route by the first rule", () => {
         ],
         ["turned off", { settings: { isAllowed: false } }],
         ["kind turned off", { settings: { off: new Set([`${NOTES.id}/mention`]) } }],
+        [
+            "muted",
+            { settings: { mutes: [{ space: WORK, until: SATURDAY + HOUR, allows: "nothing" }] } },
+        ],
+        [
+            "muted earlier",
+            { settings: { mutes: [{ space: WORK, until: SATURDAY - HOUR, allows: "nothing" }] } },
+        ],
+        [
+            "muted always, emailed",
+            {
+                to: email,
+                settings: { mutes: [{ package: NOTES.id, until: null, allows: "nothing" }] },
+            },
+        ],
+        [
+            "critical, muted",
+            {
+                notice: { interruption: "critical" },
+                settings: { mutes: [{ package: NOTES.id, until: null, allows: "nothing" }] },
+            },
+        ],
         ["email turned off", { to: email, settings: { emailDelay: null } }],
+        ["silent in a summary", { notice: { interruption: "silent" }, summaryAt: SATURDAY }],
         ["passive", { notice: { interruption: "passive" } }],
         ["summarized", { settings: summarized }],
         ["summarized in the summary going out", { settings: summarized, summaryAt: SATURDAY }],
@@ -140,7 +176,12 @@ test("route by the first rule", () => {
         ["critical in quiet hours, turned off", { action: "send" }],
         ["turned off", { action: "skip", reason: "preference" }],
         ["kind turned off", { action: "skip", reason: "preference" }],
+        ["muted", { action: "skip", reason: "preference" }],
+        ["muted earlier", { action: "send" }],
+        ["muted always, emailed", { action: "skip", reason: "preference" }],
+        ["critical, muted", { action: "send" }],
         ["email turned off", { action: "skip", reason: "preference" }],
+        ["silent in a summary", { action: "skip", reason: "preference" }],
         ["passive", { action: "skip", reason: "preference" }],
         ["summarized", { action: "summarize", at: Date.UTC(2026, 9, 24, 18, 0) }],
         ["summarized in the summary going out", { action: "send" }],
@@ -153,6 +194,42 @@ test("route by the first rule", () => {
         ["email", { action: "defer", until: SATURDAY + EMAIL_DELAY }],
         ["email after the delay", { action: "send" }],
     ]);
+});
+
+test("mute an app, a space, or an app in one space", () => {
+    // read notes and another app in two spaces at noon
+    const places = [WORK, CLUB].flatMap((scope) =>
+        [NOTES.id, mutes.package.id].map((appId) => ({ appId, scope })),
+    );
+    const read = (place: Omit<Mute, "allows">) =>
+        places.map((each) =>
+            Mute.covers({ ...place, allows: "nothing" }, { ...each, reason: "mention" }, SATURDAY),
+        );
+
+    // expect each mute to cover its places alone, until it ends
+    expect([
+        read({ space: WORK, until: null }),
+        read({ package: NOTES.id, until: SATURDAY + HOUR }),
+        read({ space: WORK, package: NOTES.id, until: null }),
+        read({ space: WORK, until: SATURDAY }),
+    ]).toEqual([
+        [true, true, false, false],
+        [true, false, true, false],
+        [true, false, false, false],
+        [false, false, false, false],
+    ]);
+});
+
+test("alert of what concerns the person in a place that allows it", () => {
+    const covered = REASONS.filter((reason) =>
+        Mute.covers(
+            { space: WORK, until: null, allows: "personal" },
+            { appId: NOTES.id, scope: WORK, reason },
+            SATURDAY,
+        ),
+    );
+
+    expect(covered).toEqual(["participating", "subscribed"]);
 });
 
 /** What one case changes of the base scenario. */

@@ -11,6 +11,7 @@ import type { NotificationServer } from "./server.ts";
 
 /** How urgently each interruption level's push goes out, as RFC 8030's urgencies. */
 const URGENCY = {
+    silent: "very-low",
     passive: "very-low",
     active: "normal",
     timeSensitive: "high",

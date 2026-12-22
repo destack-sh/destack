@@ -13,12 +13,22 @@ export const REASONS = [
     "mention",
     "share",
     "assigned",
+    "reminder",
     "participating",
     "subscribed",
 ] as const;
 
 /** Why a principal hears about an object. */
 export type Reason = (typeof REASONS)[number];
+
+/** The reasons that concern a person themselves, not an object they follow or worked on. */
+export const PERSONAL_REASONS: readonly Reason[] = [
+    "author",
+    "mention",
+    "share",
+    "assigned",
+    "reminder",
+];
 
 /** How much of an object a subscriber hears. */
 export const SUBSCRIPTION_LEVELS = ["all", "participating", "custom", "ignored"] as const;

@@ -81,12 +81,14 @@ test("notify mentions and replies", async () => {
         .parse(await owner.call(notice.call("list", { ...scope })));
     expect(listed.items).toEqual([]);
 
-    // carry who mentioned carol and the start of the comment's text
+    // carry the article's app, who mentioned carol and the start of the comment's text
     const mentioned = present(
         (await fixture.list("carol", notice)).find((row) => row.name === "mention"),
         "carol's mention notice",
     );
-    expect([mentioned.change, mentioned.thread]).toEqual([
+    expect([mentioned.appId, mentioned.packageId, mentioned.change, mentioned.thread]).toEqual([
+        article.package.id,
+        notice.package.id,
         { title: "Comment on Launch plan", text: "@carol@example.test, tighten the intro" },
         first.id,
     ]);

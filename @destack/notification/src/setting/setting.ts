@@ -1,11 +1,14 @@
+import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { type Duration, PlainTime, schema, Hours } from "@destack/schema";
+import { type Duration, Hours, Instant, PlainTime, schema } from "@destack/schema";
 import {
     defineSetting,
     defineSettingGroup,
     type SettingDefinition,
 } from "@destack/setting/declare";
 import { t } from "@destack/locale";
+import type { Notice } from "../object/notice.ts";
+import { PERSONAL_REASONS } from "../object/subscription.ts";
 
 /** The delay of each email choice. */
 export const EMAIL_DELAYS = {
@@ -20,6 +23,40 @@ const HOURS_COUNT = 14;
 /** The most summaries a day, as mobile platforms allow twelve. */
 const SUMMARY_COUNT = 12;
 
+/** A mute of an app, a space, or an app in one space. */
+const MuteShape = schema.object({
+    /** The app, every app when absent. */
+    package: PackageId.exactOptional(),
+    /** The space, every space when absent. */
+    space: schema.identifier("space").exactOptional(),
+    /** When it ends, null until the person unmutes. */
+    until: Instant.nullable(),
+    /** What still alerts: nothing, or what concerns the person themselves. */
+    allows: schema.enum(["nothing", "personal"]),
+});
+
+/** A mute of an app, a space, or an app in one space. */
+export const Mute = Object.assign(MuteShape, {
+    /** Report whether a mute covers a notice at a time. */
+    covers(
+        mute: Mute,
+        occurrence: Pick<Notice, "appId" | "scope" | "reason">,
+        now: number,
+    ): boolean {
+        const isAllowed =
+            mute.allows === "personal" && PERSONAL_REASONS.includes(occurrence.reason);
+
+        return (
+            !isAllowed &&
+            (mute.package === undefined || mute.package === occurrence.appId) &&
+            (mute.space === undefined || mute.space === occurrence.scope) &&
+            (mute.until === null || mute.until > now)
+        );
+    },
+});
+/** A mute of an app, a space, or an app in one space. */
+export type Mute = schema.Infer<typeof MuteShape>;
+
 /** The settings of notifications. */
 export const notificationsGroup = defineSettingGroup({
     name: "notifications",
@@ -28,10 +65,10 @@ export const notificationsGroup = defineSettingGroup({
     color: "red",
 });
 
-/** The scope of a per-package setting: the person, with package overrides. */
-const PER_PACKAGE = {
+/** The scope of a setting of a place: the person, with overrides for an app, a space or both. */
+const PER_PLACE = {
     scope: "user",
-    overrides: ["package"],
+    overrides: ["package", "space"],
 } satisfies Pick<SettingDefinition, "scope" | "overrides">;
 
 /** Whether this device shows notifications as banners. */
@@ -52,7 +89,18 @@ export const allowed = defineSetting({
     title: t.context("title")`Allow notifications`,
     schema: schema.boolean(),
     default: true,
-    ...PER_PACKAGE,
+    ...PER_PLACE,
+});
+
+/** The places a person muted, whose notifications stay in the inbox without alerting. */
+export const mutes = defineSetting({
+    name: "mutes",
+    group: notificationsGroup,
+    title: t.context("title")`Muted`,
+    schema: schema.array(Mute),
+    default: [],
+    scope: "user",
+    isHidden: true,
 });
 
 /** Whether notifications alert at once or in the scheduled summary. */
@@ -66,7 +114,7 @@ export const delivery = defineSetting({
         summary: { title: t.context("option")`In the summary` },
     },
     default: "immediate",
-    ...PER_PACKAGE,
+    ...PER_PLACE,
 });
 
 /** Whether time-sensitive notifications alert during quiet hours. */
@@ -77,7 +125,7 @@ export const timeSensitive = defineSetting({
     description: t`Urgent notifications come through during quiet hours.`,
     schema: schema.boolean(),
     default: true,
-    ...PER_PACKAGE,
+    ...PER_PLACE,
 });
 
 /** The kinds of notification a person turned off. */
@@ -109,7 +157,7 @@ export const quietAllowed = defineSetting({
     title: t.context("title")`Alert during quiet hours`,
     schema: schema.boolean(),
     default: false,
-    ...PER_PACKAGE,
+    ...PER_PLACE,
     isHidden: true,
 });
 

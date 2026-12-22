@@ -1,3 +1,4 @@
+import { space } from "@destack/account/object";
 import type { Destination } from "@destack/message/object";
 import { availability, type Availability, type MethodCall } from "@destack/object";
 import { Duration, Instant, type PlainTime, schema, TimeZone, Hours } from "@destack/schema";
@@ -11,6 +12,8 @@ import {
     delivery,
     EMAIL_DELAYS,
     email,
+    Mute,
+    mutes,
     off,
     quietAllowed,
     quietHours,
@@ -34,7 +37,10 @@ export type RoutingEntry = Pick<InboxEntry, "isUnread"> & {
     /** The person's snooze of it. */
     readonly notification: Pick<InboxEntry["notification"], "snoozedUntil">;
     /** Who declared it, its name, when it last occurred, and how it interrupts. */
-    readonly notice: Pick<Notice, "packageId" | "name" | "occurredAt" | "interruption">;
+    readonly notice: Pick<
+        Notice,
+        "appId" | "packageId" | "name" | "scope" | "reason" | "occurredAt" | "interruption"
+    >;
 };
 
 /** What a destination does with a notification's occurrence now. */
@@ -70,6 +76,7 @@ export type Decision = schema.Infer<typeof Decision>;
 type SettingsFields = Pick<
     Settings,
     | "isAllowed"
+    | "mutes"
     | "delivery"
     | "isTimeSensitiveAllowed"
     | "off"
@@ -81,10 +88,12 @@ type SettingsFields = Pick<
     | "emailDelay"
 >;
 
-/** A person's settings, resolved for one package. */
+/** A person's settings, resolved for one package in one space. */
 export class Settings {
     /** Whether the package's notifications reach the inbox and alert at all. */
     readonly isAllowed: boolean;
+    /** The places the person muted. */
+    readonly mutes: readonly Mute[];
     /** Whether the package's notifications alert at once or in the summary. */
     readonly delivery: "immediate" | "summary";
     /** Whether the package's time-sensitive notifications alert during quiet hours. */
@@ -111,6 +120,7 @@ export class Settings {
     constructor(fields: SettingsFields) {
         // take how the package's notifications alert
         this.isAllowed = fields.isAllowed;
+        this.mutes = fields.mutes;
         this.delivery = fields.delivery;
         this.isTimeSensitiveAllowed = fields.isTimeSensitiveAllowed;
         this.off = fields.off;
@@ -125,7 +135,7 @@ export class Settings {
     }
 
     /** Report whether the person turned off a notice or its kind. */
-    isMuted(occurrence: Pick<Notice, "packageId" | "name">): boolean {
+    isOff(occurrence: Pick<Notice, "packageId" | "name">): boolean {
         const key = DeclarationReference.key({
             packageId: occurrence.packageId,
             name: occurrence.name,
@@ -134,7 +144,12 @@ export class Settings {
         return !this.isAllowed || this.off.has(key);
     }
 
-    /** Resolve a person's settings for each notice's package, in one read. */
+    /** Report whether the person muted a notice's app or space at a time. */
+    isMuted(occurrence: Pick<Notice, "appId" | "scope" | "reason">, now: number): boolean {
+        return this.mutes.some((mute) => Mute.covers(mute, occurrence, now));
+    }
+
+    /** Resolve a person's settings for each notice's package and space, in one read. */
     static async read(
         context: MethodCall,
         person: Subject,
@@ -152,6 +167,7 @@ export class Settings {
     static where(person: Subject) {
         const references = [
             allowed,
+            mutes,
             delivery,
             timeSensitive,
             off,
@@ -165,18 +181,25 @@ export class Settings {
         return { AND: [{ scope: person.id }, { OR: references }] };
     }
 
-    /** Resolve a person's settings for a notice's package from their own values. */
+    /** Resolve a person's settings for a notice's package and space from their own values. */
     static of(
         placed: readonly SettingValue[],
         person: Subject,
-        occurrence: Pick<Notice, "packageId">,
+        occurrence: Pick<Notice, "appId" | "packageId" | "scope">,
         chosen?: Pick<Availability, "kind" | "until">,
     ): Settings {
-        const selection = { scope: person.id, package: occurrence.packageId };
+        const selection = {
+            scope: person.id,
+            package: occurrence.appId,
+            space: space.identifier(occurrence.scope),
+        };
         const emailed = email.resolve(selection, placed, []).value;
 
         return new Settings({
-            isAllowed: allowed.resolve(selection, placed, []).value,
+            isAllowed: [occurrence.appId, occurrence.packageId].every(
+                (each) => allowed.resolve({ ...selection, package: each }, placed, []).value,
+            ),
+            mutes: mutes.resolve(selection, placed, []).value,
             delivery: delivery.resolve(selection, placed, []).value,
             isTimeSensitiveAllowed: timeSensitive.resolve(selection, placed, []).value,
             off: new Set(
@@ -247,9 +270,11 @@ export class Routing {
         else if (notice.interruption === "critical") {
             return { action: "send" };
         }
-        // skip turned-off notifications and turned-off emails
+        // skip silent, turned-off and muted notifications, and turned-off emails
         else if (
-            this.settings.isMuted(notice) ||
+            notice.interruption === "silent" ||
+            this.settings.isOff(notice) ||
+            this.settings.isMuted(notice, this.now) ||
             (to.channel === "email" && this.settings.emailDelay === null)
         ) {
             return { action: "skip", reason: "preference" };

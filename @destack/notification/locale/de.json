@@ -162,6 +162,12 @@
             "locations": ["src/object/notification.ts"],
             "translation": ".input {$count :number} .match $count one {{Benachrichtigung}} * {{Benachrichtigungen}}"
         },
+        "2hgqds9gtxn5u": {
+            "source": "Muted",
+            "context": "title",
+            "locations": ["src/setting/setting.ts"],
+            "translation": "Stummgeschaltet"
+        },
         "2i0tviouidp9r": {
             "source": "title",
             "context": "label",

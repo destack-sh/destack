@@ -1,5 +1,5 @@
 import { Contact, type RoleName, principal, Role } from "@destack/access";
-import { Table, TABLE } from "@destack/db";
+import { type SelectRecord, Table, TABLE } from "@destack/db";
 import { argument, type Localization, type Message, SOURCE_LOCALIZATION, t } from "@destack/locale";
 import {
     Chunk,
@@ -13,6 +13,7 @@ import {
     textChunk,
 } from "@destack/object";
 import { Mention } from "@destack/object/markdown";
+import type { PackageId } from "@destack/package";
 import { type JsonObject, present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { notice, type Position } from "../object/notice.ts";
@@ -149,6 +150,9 @@ async function notify(
         ? await readObject(call, ObjectReference.parse(Object.assign({ scope: call.scope }, outer)))
         : undefined;
 
+    // find the app the object belongs to
+    const appId = await readApp(call, type, row);
+
     // render the title and the lines
     const title = (locale: Localization) => {
         const own = ObjectAppearance.title(type, record, locale);
@@ -278,6 +282,7 @@ async function notify(
             const { reason, thread } = present(entries[0], "a group's first person");
             const input = {
                 parent: source,
+                appId,
                 recipients: entries.map((entry) => entry.owner),
                 reason,
                 change,
@@ -358,6 +363,26 @@ async function readObject(
     );
 
     return { type, record: type.table[TABLE].encode(row) };
+}
+
+/** Read the package of the nearest object from a row up that is not attached to another. */
+async function readApp(
+    call: MethodCallOf<typeof notice, "notify">,
+    type: ObjectType,
+    row: SelectRecord<Table>,
+): Promise<PackageId> {
+    // stop at an object that is no attachment, such as the page of a comment
+    const { parent } = Table.record(type.table, row);
+    if (!type.isAttachment || typeof parent !== "object" || parent === null) {
+        return type.package.id;
+    }
+
+    // go on from the object it is attached to, or stop once that left
+    const host = ObjectReference.parse(Object.assign({ scope: call.scope }, parent));
+    const outer = call.requireType(host);
+    const found = await call.read(outer.table).findFirst({ where: { id: host.id } });
+
+    return found === undefined ? outer.package.id : await readApp(call, outer, found);
 }
 
 /** Read a principal's title from its row, or name a principal without one. */

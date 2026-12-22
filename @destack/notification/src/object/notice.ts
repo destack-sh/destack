@@ -1,6 +1,6 @@
 import { intersection, none, relation, through } from "@destack/access";
 import { space } from "@destack/account/object";
-import { type SelectRecord } from "@destack/db";
+import { Expression, type SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, expiring, field, nested, presentable } from "@destack/object";
 import { DeclarationName, PackageId } from "@destack/package";
@@ -8,8 +8,18 @@ import { schema } from "@destack/schema";
 import { NotificationAction } from "../notification/content.ts";
 import { REASONS } from "./subscription.ts";
 
-/** How strongly a notification interrupts, after mobile interruption levels. */
-export const INTERRUPTION_LEVELS = ["passive", "active", "timeSensitive", "critical"] as const;
+/**
+ * How strongly a notification interrupts, after mobile interruption levels.
+ *
+ * A silent one is in the inbox alone, and a passive one in the summary too.
+ */
+export const INTERRUPTION_LEVELS = [
+    "silent",
+    "passive",
+    "active",
+    "timeSensitive",
+    "critical",
+] as const;
 
 /** How strongly a notification interrupts. */
 export type InterruptionLevel = (typeof INTERRUPTION_LEVELS)[number];
@@ -64,8 +74,10 @@ export const notice = defineObject(
                 .personal()
                 .labeled(t.context("label")`person`),
 
+            /** The app of the object, that of the page for a comment on it. */
+            appId: field.string(PackageId).labeled(t.context("label")`app`),
             /** The package declaring the notification. */
-            packageId: field.string(PackageId).labeled(t.context("label")`app`),
+            packageId: field.string(PackageId).hidden(),
             /** The notification's name in its package. */
             name: field.string(NotificationName).hidden(),
             /** The revision it last told of. */
@@ -95,6 +107,8 @@ export const notice = defineObject(
             /** How strongly it interrupts. */
             interruption: field.enum(INTERRUPTION_LEVELS).labeled(t.context("label")`interruption`),
         },
+        // take the package of the object for notices of the first edition
+        convert: { 2: { appId: Expression.column("parent_package_id") } },
         constraints: {
             revisionId: { kind: "index", on: ["scope", "parent", "revisionId"] },
             thread: { kind: "index", on: ["scope", "recipient", "thread", "packageId", "name"] },

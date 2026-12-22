@@ -122,20 +122,23 @@ export class Inbox {
         return this.entries.filter((entry) => !entry.isArchived && !entry.isSnoozed);
     }
 
-    /** Count the unread entries, of one space, app or set of interruption levels where given. */
+    /** Count the unread entries, of one space, app or set of levels, or not muted, where given. */
     unread(
         filter: {
             readonly space?: string;
-            readonly packageId?: string;
+            readonly appId?: string;
             readonly levels?: readonly InterruptionLevel[];
+            readonly isMuted?: (occurrence: Notice) => boolean;
         } = {},
     ): number {
         return this.active().filter(
             (entry) =>
                 entry.isUnread &&
                 (filter.space === undefined || entry.notice.scope === filter.space) &&
-                (filter.packageId === undefined || entry.notice.packageId === filter.packageId) &&
-                (filter.levels === undefined || filter.levels.includes(entry.notice.interruption)),
+                (filter.appId === undefined || entry.notice.appId === filter.appId) &&
+                (filter.levels === undefined ||
+                    filter.levels.includes(entry.notice.interruption)) &&
+                filter.isMuted?.(entry.notice) !== true,
         ).length;
     }
 }

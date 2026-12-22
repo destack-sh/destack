@@ -297,6 +297,12 @@ test("collect summaries", async () => {
     const { entries } = await fixture.inbox("erin");
     const changes = entries.filter((entry) => entry.notice.name === "edit");
     const threads = new Map(changes.map((entry) => [entry.notice.thread, entry.notification.id]));
+    const shared = present(
+        entries.find(
+            (entry) => entry.notice.name === "share" && entry.notice.parent.id === plan.id,
+        ),
+        "the share of the plan",
+    ).notification.id;
     const planned = found(threads, plan.id);
     const drafted = found(threads, draft.id);
     const evening = Date.UTC(2026, 8, 28, 16, 0);
@@ -323,14 +329,13 @@ test("collect summaries", async () => {
         fixture.mails.sent
             .filter((mail) => mail.to === "erin@example.test")
             .map((mail) => [mail.to, mail.subject, mail.text]),
+        await settled(shared),
         await settled(planned),
         await settled(drafted),
     ]).toEqual([
-        [
-            ["erin@example.test", "alice shared Launch plan with you", "Can view"],
-            ["erin@example.test", "Scheduled summary", "1 change"],
-        ],
+        [["erin@example.test", "Scheduled summary", "1 share\n1 change"]],
         [["sent", "Synced"]],
+        [],
         [],
     ]);
 });
