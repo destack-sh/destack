@@ -2,7 +2,7 @@ import type { ActionType, Choice } from "@destack/object";
 import { type JsonValue, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { type Accessor, For, type JSX, Show, useLocale } from "@destack/view";
-import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { surfaces } from "@destack/theme/surface.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { Icon } from "@destack/ui/icon";
@@ -11,7 +11,9 @@ import { Checkbox, CheckboxGroup } from "../checkbox/index.ts";
 import { useFieldSize } from "../field/index.ts";
 import { Item, ItemActions, ItemContent, ItemMedia } from "../item/index.ts";
 import { Switch } from "../switch/index.ts";
+import { Button } from "../button/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
+import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { Label } from "../label/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
@@ -64,6 +66,24 @@ const styles = style.create({
             ":is([data-pressed])": `0 0 0 ${stroke.ring} ${surfaces.ground}, 0 0 0 calc(2 * ${stroke.ring}) ${color.foreground}`,
         },
         cursor: "pointer",
+    },
+    // set the chosen color and its name at the start, as a select sets its value
+    chosen: {
+        width: "100%",
+        justifyContent: "flex-start",
+        fontWeight: weight.regular,
+    },
+    sample: {
+        flexShrink: 0,
+        width: space[4],
+        height: space[4],
+        borderRadius: radius[1],
+        boxShadow: `inset 0 0 0 ${stroke.border} ${color.border}`,
+    },
+    // give the palette six swatches with their gaps
+    palette: {
+        width: "auto",
+        padding: space[3],
     },
     fill: (fill: string) => ({
         backgroundColor: fill,
@@ -129,7 +149,14 @@ export function ChoiceInput(
     return (
         <Show
             when={!isColored()}
-            fallback={<SwatchInput {...properties} choose={choose} preview={preview} />}
+            fallback={
+                <Show
+                    when={fieldSize === "sm"}
+                    fallback={<SwatchInput {...properties} choose={choose} preview={preview} />}
+                >
+                    <SwatchSelect {...properties} choose={choose} preview={preview} />
+                </Show>
+            }
         >
             <Show
                 when={isIconic() && properties.choices.length <= SEGMENTS}
@@ -374,6 +401,54 @@ function SwatchInput(
                 }}
             </For>
         </ToggleGroup>
+    );
+}
+
+/** Render the chosen color as a button, which opens every swatch, for a dense panel. */
+function SwatchSelect(properties: Parameters<typeof SwatchInput>[0]): JSX.Element {
+    // find the chosen color
+    const locale = useLocale();
+    const chosen = (): Choice | undefined =>
+        properties.choices.find((choice) => keyOf(choice.value) === keyOf(properties.value));
+
+    return (
+        <Popover>
+            <PopoverTrigger
+                render={(attributes) => (
+                    <Button
+                        {...attributes}
+                        variant="outline"
+                        size="sm"
+                        aria-label={properties["aria-label"]}
+                        disabled={properties.disabled}
+                        xstyle={styles.chosen}
+                    >
+                        <Show
+                            when={chosen()}
+                            fallback={mixedOf(properties.mixed, locale) ?? properties["aria-label"]}
+                        >
+                            {(choice) => (
+                                <>
+                                    <span
+                                        {...style.attrs(
+                                            styles.sample,
+                                            choice().color !== undefined &&
+                                                styles.fill(
+                                                    swatches[choice().color ?? "gray"].mark,
+                                                ),
+                                        )}
+                                    />
+                                    {choice().title}
+                                </>
+                            )}
+                        </Show>
+                    </Button>
+                )}
+            />
+            <PopoverContent align="start" xstyle={styles.palette}>
+                <SwatchInput {...properties} />
+            </PopoverContent>
+        </Popover>
     );
 }
 
