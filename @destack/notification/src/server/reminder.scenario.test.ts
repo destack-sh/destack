@@ -1,7 +1,8 @@
 import { TITLE_LINE } from "@destack/object";
+import type { ObjectReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { reminder } from "../object/index.ts";
-import { meeting, NOTES } from "../test/notes.ts";
+import { agenda, meeting, NOTES, talk } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
 
 /** The milliseconds of a minute. */
@@ -111,4 +112,73 @@ test("remind again of a meeting moved later on the same day", async () => {
     // remind of both times
     const bodies = (await fixture.notices()).map((each) => each.body);
     expect(bodies).toEqual(["Mon, Sep 28, 1:00 – 1:30 PM", "Mon, Sep 28, 1:00 – 1:30 PM"]);
+});
+
+test("remind before each talk on an agenda, unless a talk has its own reminder", async () => {
+    // plan a talk, remind alice ten minutes before every talk, then plan two more
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+    const now = fixture.clock.now();
+    const open = async (title: string) => {
+        const { id } = await fixture.call("alice", agenda.call("create", { ...scope, title }));
+
+        return agenda.reference(scope.spaceId, id);
+    };
+    const [day, other] = [await open("Day one"), await open("Day two")];
+    const plan = async (title: string, minutes: number) => {
+        const startsAt = now + minutes * MINUTE;
+        const { id } = await fixture.call(
+            "alice",
+            talk.call("create", { ...scope, parent: day, title, startsAt }),
+        );
+
+        return id;
+    };
+    const remind = async (parent: ObjectReference, minutes: number) =>
+        fixture.call(
+            "alice",
+            reminder.call("create", { ...scope, parent, before: minutes * MINUTE }),
+        );
+    await plan("Opening", 60);
+    const { id: whole } = await remind(day, 10);
+    await fixture.simulation.idle();
+    const panel = await plan("Panel", 120);
+    const moved = await plan("Moved", 150);
+    await plan("Closing", 240);
+    await fixture.simulation.idle();
+
+    // remind of the panel half an hour before instead, and move one talk to another agenda
+    await remind(talk.reference(scope.spaceId, panel), 30);
+    await fixture.call("alice", talk.call("move", { ...scope, id: moved, parent: other }));
+    await fixture.simulation.idle();
+
+    // count the reminders before and after each comes due
+    const counts: number[] = [];
+    const reach = async (minutes: number) => {
+        await fixture.reach(now + minutes * MINUTE);
+        await fixture.simulation.idle();
+        counts.push((await fixture.notices()).length);
+    };
+    for (const minutes of [49, 51, 89, 91, 111, 141]) {
+        await reach(minutes);
+    }
+
+    // remind twenty minutes before from now on
+    const target = { ...scope, id: whole };
+    await fixture.call("alice", reminder.call("update", { ...target, before: 20 * MINUTE }));
+    await fixture.simulation.idle();
+    await reach(221);
+    const titles = (await fixture.notices()).map((each) => each.title);
+
+    // stop, which takes the notices of the agenda's reminder along
+    await fixture.call("alice", reminder.call("delete", target));
+    await plan("Dinner", 300);
+    await fixture.simulation.idle();
+    await reach(295);
+
+    // remind of the opening, the panel by its own reminder, and the closing
+    expect({ counts, titles }).toEqual({
+        counts: [0, 1, 1, 2, 2, 2, 3, 1],
+        titles: ["Opening", "Panel", "Closing"],
+    });
 });

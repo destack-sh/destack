@@ -22,6 +22,7 @@ import type { BuildReader } from "@destack/package/manifest";
 import { type Identifier, Repeat, schema, TimeZone } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { defineNotification } from "../declare/index.ts";
+import { reminder } from "../object/reminder.ts";
 import notificationPackage from "../package.ts";
 import { shareable } from "@destack/object";
 
@@ -256,6 +257,53 @@ export const meeting = defineObject(
         create: method.create({ permission: "manage" }),
         update: method.update({ permission: "write" }),
         delete: method.delete({ permission: "manage" }),
+    }),
+    { package: NOTES },
+);
+
+/** Agendas of talks, which people are reminded of as a whole. */
+export const agenda = defineObject(
+    {
+        name: "agenda",
+        plural: "agendas",
+        title: t`${plural(argument("count"), { one: "agenda", other: "agendas" })}`,
+        scope: space,
+        fields: {
+            /** The title. */
+            title: field.string(schema.string().min(1)),
+        },
+        attachments: [reminder.attach({ by: "read" })],
+        traits: [shareable({}), tracked({ by: "read" })],
+    },
+    (method) => ({ create: method.create({ permission: "manage" }) }),
+    { package: NOTES },
+);
+
+/** Talks on an agenda, each at a time. */
+export const talk = defineObject(
+    {
+        name: "talk",
+        plural: "talks",
+        title: t`${plural(argument("count"), { one: "talk", other: "talks" })}`,
+        scope: space,
+        fields: {
+            /** The title. */
+            title: field.string(schema.string().min(1)),
+            /** When it starts. */
+            startsAt: field.time(),
+        },
+        access: {
+            permissions: { read: through("parent", "read"), write: through("parent", "write") },
+        },
+        traits: [
+            nested({ in: agenda, delete: "cascade", add: "write", move: "write" }),
+            tracked({ by: "read" }),
+            timed({ start: "startsAt" }),
+        ],
+    },
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        update: method.update({ permission: "write", fields: ["startsAt"] }),
     }),
     { package: NOTES },
 );
@@ -562,7 +610,10 @@ const NOTES_CATALOG: Catalog = {
 
 /** The documents package's handle. */
 export const notesPackage = definePackage(
-    { ...testIdentity, objects: [document, folder, draft, journal, outline, meeting] },
+    {
+        ...testIdentity,
+        objects: [document, folder, draft, journal, outline, meeting, agenda, talk],
+    },
     { package: NOTES },
 );
 

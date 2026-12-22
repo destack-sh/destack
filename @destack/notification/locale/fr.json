@@ -2,6 +2,12 @@
     "package": "package-01a0e95b-c8db-7258-a257-e7661dbc93c3",
     "locale": "fr",
     "messages": {
+        "12or0glb5bmbs": {
+            "source": "Cover",
+            "context": "action",
+            "locations": ["src/object/reminder.ts"],
+            "translation": "Couvrir"
+        },
         "146tpr7bs95ay": {
             "source": [
                 ".input {$count :number}",
@@ -253,6 +259,12 @@
             "context": "label",
             "locations": ["src/object/notice.ts"],
             "translation": "heure"
+        },
+        "2lo7a6by6xpli": {
+            "source": "Spread",
+            "context": "action",
+            "locations": ["src/object/reminder.ts"],
+            "translation": "Étendre"
         },
         "2mvmkmijl6b5u": {
             "source": "Owner",
