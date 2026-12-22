@@ -117,6 +117,9 @@ const RANDOM_SHIFT = 11n;
 /** The phases of a live object's children that a copy includes. */
 const LIVE_PHASES: readonly ObjectPhase[] = ["live", "suspended", "archived"];
 
+/** The objects a creation's attachments point to, each by its identifier. */
+const ATTACHED = schema.array(schema.looseObject({ id: schema.string() }));
+
 /** The phases of a template's children that a copy includes. */
 const TEMPLATE_PHASES: readonly ObjectPhase[] = ["template"];
 
@@ -1934,8 +1937,41 @@ export class MethodCall<
         return rows;
     }
 
-    /** Insert a created object, else answer the existing one its written row matches on a key. */
+    /** Insert a created object with its given attachments, else answer the one a key matches. */
     async createObject(
+        this: MethodCall<MethodConfiguration, unknown, string>,
+        conflict?: MethodConflict,
+    ): Promise<Select<Table>> {
+        // write the object, then what its attachments point to
+        const row = await this.#createRow(conflict);
+        await this.#attachTargets(schema.string().parse(row["id"]));
+
+        return row;
+    }
+
+    /** Attach the objects the call gives to a created object, such as its tags. */
+    async #attachTargets(this: MethodCall, id: string): Promise<void> {
+        for (const { attachment, field } of this.object.attachedReferences) {
+            // read the objects given for the attachment, once each
+            const { object, input } = attachment;
+            const given = ATTACHED.parse(this.input[object.plural] ?? []);
+            const unique = new Map(given.map((each) => [each.id, each]));
+
+            // create an attachment to each, under the object
+            for (const reference of unique.values()) {
+                const attachedId = await this.deriveId(object.identity);
+                const values = JsonValue.object({
+                    id: attachedId,
+                    [input]: this.object.reference(this.scope, id),
+                    [field]: reference,
+                });
+                await this.#createAs(object, values, attachedId);
+            }
+        }
+    }
+
+    /** Insert a created object, else answer the existing one its written row matches on a key. */
+    async #createRow(
         this: MethodCall<MethodConfiguration, unknown, string>,
         conflict?: MethodConflict,
     ): Promise<Select<Table>> {

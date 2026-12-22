@@ -1014,6 +1014,8 @@ export interface ObjectConfiguration {
     readonly owner: string | undefined;
     /** The identities of the attachment types the objects take, never for none. */
     readonly attachments: string;
+    /** The plurals of the labeled attachments a creation takes, never for none. */
+    readonly attached: string;
     /** Whether a parent has at most one of the objects, which then extends it. */
     readonly isOnce: boolean;
     /** Whether the objects join two other types, which relate to each other through them. */
@@ -2659,32 +2661,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const fields = filters.toSorted((one, other) => rank(one) - rank(other));
 
         // take each labeled attachment pointing to one other type, compared through that reference
-        const attached = this.attachments.flatMap(({ object, label }) => {
-            // leave out an attachment with nothing to compare, such as a comment
-            const [reference, ...others] = object.references();
-            if (label === undefined || reference === undefined || others.length > 0) {
-                return [];
-            }
-
-            // compare the objects it points to, under the attachment's label
-            const input = new ActionInput({
-                name: object.plural,
-                label,
-                presence: "optional",
-                type: {
-                    kind: "object",
-                    types: [reference.target.typeReference],
-                    source: "picked",
-                    where: undefined,
-                    within: undefined,
-                    typesByChoice: undefined,
-                    under: undefined,
-                    initial: undefined,
-                },
-            });
-
-            return [new FilterField(input, [Comparison.through(reference.name)])];
-        });
+        const attached = this.attachedReferences.map(
+            (reference) =>
+                new FilterField(ObjectType.#attachedInput(reference, false), [
+                    Comparison.through(reference.field),
+                ]),
+        );
 
         // search the text of searchable objects
         const searched =
@@ -2762,6 +2744,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             const target = field.target?.();
 
             return target === undefined || field.type !== "reference" ? [] : [{ name, target }];
+        });
+    }
+
+    /** The labeled attachments that refer to one other object, such as a task's taggings. */
+    get attachedReferences(): readonly AttachedReference[] {
+        return this.attachments.flatMap((attachment) => {
+            const [reference, ...others] = attachment.object.references();
+            const isOne = reference !== undefined && others.length === 0;
+
+            return attachment.label === undefined || !isOne
+                ? []
+                : [{ attachment, field: reference.name, target: reference.target }];
         });
     }
 
@@ -3023,6 +3017,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const fields = { ...written, ...inputFields };
         const names = Object.keys(shape).filter((name) => !left.has(name));
 
+        // read an input for the objects each labeled attachment points to
+        const attached = new Map(
+            this.attachedReferences.map((reference) => [
+                reference.attachment.object.plural,
+                ObjectType.#attachedInput(reference, true),
+            ]),
+        );
+
         // map each remaining property to its action input and store the result
         const inputs = names.map((name) => {
             // take the input of the field it writes, a creation's template, else its schema
@@ -3042,6 +3044,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 this.lifecycle.templated !== undefined
             ) {
                 return Templated.input(this, presence);
+            }
+            // take the objects a creation's attachments point to
+            else if (kind === "create" && attached.has(name)) {
+                return present(attached.get(name), `the attachments of '${name}'`);
             }
             // take a merge's duplicate and its fields as the trait does
             else if (method === "merge" && this.definition.mergeable !== undefined) {
@@ -3289,6 +3295,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 source: "selected",
                 where: undefined,
                 within: undefined,
+                isSeveral: false,
                 typesByChoice: undefined,
                 under: undefined,
                 initial: undefined,
@@ -3357,6 +3364,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 source: "picked",
                 where: undefined,
                 within: undefined,
+                isSeveral: false,
                 typesByChoice: undefined,
                 under: host,
                 initial: undefined,
@@ -4310,9 +4318,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Take these objects as attachments of a host, many to each, a property once labeled. */
-    attach(
-        options: AttachmentOptions,
-    ): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
+    attach<const Label extends Message | string | undefined = undefined>(
+        options: AttachmentOptions & { readonly label?: Label },
+    ): Attachment<HostedType<Configuration>, Label> {
         // refuse a type a host has once, which extends it instead
         if (this.parent?.object !== "any" && this.on === undefined) {
             throw new TypeError(`object '${this.name}' attaches to no host`);
@@ -4324,9 +4332,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Take one of these objects as an extension of a host, which it then also is. */
-    extend(
-        options: AttachmentOptions,
-    ): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
+    extend<const Label extends Message | string | undefined = undefined>(
+        options: AttachmentOptions & { readonly label?: Label },
+    ): Attachment<HostedType<Configuration>, Label> {
         // refuse a type a host may have many of, which attaches to it instead
         if (this.parent?.object !== "any") {
             throw new TypeError(`object '${this.name}' is not nested in any parent`);
@@ -4338,9 +4346,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Build the attachment a host takes. */
-    #hosted(
-        options: AttachmentOptions,
-    ): Attachment<ObjectType & { readonly identity: Configuration["identity"] }> {
+    #hosted<const Label extends Message | string | undefined = undefined>(
+        options: AttachmentOptions & { readonly label?: Label },
+    ): Attachment<HostedType<Configuration>, Label> {
         // refuse kinds on a type without an open kind, and those the type has itself
         const kinds = options.kinds ?? {};
         const kind = this.fields[KIND_FIELD];
@@ -4983,6 +4991,29 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return isOptional ? declared.exactOptional() : declared;
     }
 
+    /** Build the input of the objects attachments point to, such as a task's tags. */
+    static #attachedInput(reference: AttachedReference, isSeveral: boolean): ActionInput {
+        const { attachment, target } = reference;
+
+        return new ActionInput({
+            name: attachment.object.plural,
+            label: attachment.label,
+            icon: attachment.object.fields[reference.field]?.icon,
+            presence: "optional",
+            type: {
+                kind: "object",
+                types: [target.typeReference],
+                source: "picked",
+                where: undefined,
+                within: undefined,
+                isSeveral,
+                typesByChoice: undefined,
+                under: undefined,
+                initial: undefined,
+            },
+        });
+    }
+
     /** Describe an object input as a reference or an identifier. */
     static #targetInput(
         input: ActionInput,
@@ -5009,6 +5040,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             source: "picked",
             where: undefined,
             within: undefined,
+            isSeveral: false,
             typesByChoice: undefined,
             under: undefined,
             initial: undefined,
@@ -6479,7 +6511,10 @@ export interface AttachmentKind extends ChoiceDefinition {
 }
 
 /** A type of attachments a host takes. */
-export interface Attachment<Object extends ObjectType = ObjectType> {
+export interface Attachment<
+    Object extends ObjectType = ObjectType,
+    Label = Message | string | undefined,
+> {
     /** The attachment type. */
     readonly object: Object;
     /** The input taking the host. */
@@ -6489,11 +6524,35 @@ export interface Attachment<Object extends ObjectType = ObjectType> {
     /** The host permission whose holders attach. */
     readonly by: string;
     /** What people call the attachments on a host, absent where they show as no property. */
-    readonly label: Message | string | undefined;
+    readonly label: Label | undefined;
     /** The types each field referring to any type takes, "self" for the host's type. */
     readonly types: NonNullable<AttachmentOptions["types"]>;
     /** The kinds the host adds, absent for none, as in descriptions from before kinds. */
     readonly kinds?: NonNullable<AttachmentOptions["kinds"]>;
+}
+
+/** An attachment's type in its host's signature: its identity and plural. */
+type HostedType<Configuration extends ObjectConfiguration> = ObjectType & {
+    readonly identity: Configuration["identity"];
+    readonly plural: Configuration["plural"];
+};
+
+/** The plurals of labeled attachments, which their host's creation takes. */
+type LabeledPlural<Attached> =
+    Attached extends Attachment<infer Object, infer Label>
+        ? Label extends Message | string
+            ? Object["plural"]
+            : never
+        : never;
+
+/** The one reference of a labeled attachment beside its host, such as a tagging's tag. */
+export interface AttachedReference {
+    /** The attachment. */
+    readonly attachment: Attachment;
+    /** The attachment's field with the reference. */
+    readonly field: string;
+    /** The type it refers to. */
+    readonly target: ObjectType;
 }
 
 /** The builder of a definition's declared methods, typed by its table, fields and permissions. */
@@ -6523,6 +6582,7 @@ type MappingConfiguration<Definition extends ObjectDefinition, Methods> = {
     readonly parent: undefined;
     readonly owner: Option<Definition, "owner">;
     readonly attachments: never;
+    readonly attached: never;
     readonly isOnce: false;
     readonly isJunction: false;
     readonly storage: "durable";
@@ -6766,6 +6826,7 @@ type TableConfiguration<Definition extends ObjectDefinition, Methods> = {
         : undefined;
     readonly owner: Option<Definition, "owner">;
     readonly attachments: IdentityOf<Option<Definition, "attachments", []>[number]["object"]>;
+    readonly attached: LabeledPlural<Option<Definition, "attachments", []>[number]>;
     readonly isOnce: Option<Definition, "nested"> extends { readonly once: true } ? true : false;
     readonly isJunction: Option<Definition, "isJunction"> extends true ? true : false;
     readonly storage: StorageKind<Option<Definition, "storage", "durable">>;

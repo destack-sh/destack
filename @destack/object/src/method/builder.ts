@@ -34,6 +34,7 @@ import {
     type IdSchema,
     type ParentFields,
     type TemplateFields,
+    type AttachedFields,
     type AnchorFields,
     type RowIdSchema,
     type RowParentFields,
@@ -432,6 +433,7 @@ type CreateFields<Object extends ObjectType, Declaration extends Method> = Scope
     CreationFields<Object> &
     ParentFields<Object> &
     TemplateFields<Object> &
+    AttachedFields<Object> &
     AnchorFields<Object> &
     ReplayFields<Object> &
     WriteFields<Object, Declaration, false> &

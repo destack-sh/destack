@@ -1,9 +1,10 @@
 import { RelationGraph } from "../query/query.ts";
-import { principal, through } from "@destack/access";
+import { Caller, principal, through } from "@destack/access";
+import { TestDatabase } from "@destack/db/test";
 import { argument, plural, t } from "@destack/locale";
 import { present, schema } from "@destack/schema";
 import { Scope, ObjectReference } from "@destack/sync";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
 import {
     type Action,
     defineObject,
@@ -14,6 +15,8 @@ import {
     tag,
     tagging,
 } from "../index.ts";
+import { TaskGroup } from "@destack/environment";
+import { DeviceReplica } from "../device/replica.ts";
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
@@ -30,7 +33,7 @@ const task = defineObject(
         attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
         traits: [shareable({})],
     },
-    (method) => ({ create: method.create() }),
+    (method) => ({ create: method.create(), delete: method.delete() }),
 );
 
 /** Notes, which their writers tag too. */
@@ -57,6 +60,100 @@ const Tagged = schema.object({
 const workPackage = definePackage({
     ...testIdentity,
     objects: [...Object.values(objectPackage.objects), task, note],
+});
+
+test("tag an object as it is created", async () => {
+    // serve alice's space with two tags
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const spaceId = objects.scope;
+    const q4 = await work.tag.create({ scope: spaceId, name: "Q4" });
+    const health = await work.tag.create({ scope: spaceId, name: "Health" });
+
+    // create a task with both, one given twice, then one with a tag that does not exist
+    const post = await work.task.create({
+        scope: spaceId,
+        title: "Post",
+        taggings: [{ id: q4.id }, { id: health.id }, { id: q4.id }],
+    });
+    const refused = await work.task
+        .create({
+            scope: spaceId,
+            title: "Run",
+            taggings: [{ id: "tag-01996ab0-0000-7000-8000-000000000009" }],
+        })
+        .then(
+            () => undefined,
+            (error: unknown) => (error instanceof Error ? error.message : undefined),
+        );
+
+    // read every task with its tags, the refused one left out whole
+    const listed = await work.task.findMany({
+        scope: spaceId,
+        with: { taggings: { with: { tag: true } } },
+    });
+    const tags = listed.map(({ id, taggings }) => [
+        id,
+        taggings.map((each) => each.tag?.name).toSorted(),
+    ]);
+    expect([tags, refused]).toEqual([
+        [[post.id, ["Health", "Q4"]]],
+        "cannot change the record: the change would leave a reference to a missing record",
+    ]);
+});
+
+test("undo a creation with its tags from a device", async () => {
+    // serve alice's space with a tag to her device
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        scope: principal.space.reference(
+            Scope.universe.id,
+            "space-01996ab0-0000-7000-8000-000000000301",
+        ),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { environment, scope } = objects;
+    const work = objects.as(users.alice).client(workPackage);
+    const urgent = await work.tag.create({ scope, name: "Urgent" });
+    const caller = principal.user.reference(Scope.universe.id, users.alice);
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    const types = { task, tag, tagging };
+    await DeviceReplica.migrate(storage.database, scope, types);
+    const device = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: types,
+        scope,
+        caller,
+        remote: objects.store.asRemote(Caller.of(caller)),
+    });
+    const running = new TaskGroup();
+    running.run((signal) => device.$run(signal));
+    onTestFinished(async () => {
+        await running.close();
+        await device.$close();
+    });
+    for (const object of [task, tag, tagging]) {
+        await device.$collection(object).findMany().subscribe().ready;
+    }
+
+    // create a tagged task on the device, reading the space after it and after its undo
+    const counts = async () => [
+        (await work.task.findMany({ scope })).length,
+        (await work.tagging.findMany({ scope })).length,
+    ];
+    await device.task.create({ title: "Post", taggings: [{ id: urgent.id }] });
+    const created = await counts();
+    await device.$undoStack.undo();
+
+    expect([created, await counts()]).toEqual([
+        [1, 1],
+        [0, 0],
+    ]);
 });
 
 test("tag and filter objects", async () => {

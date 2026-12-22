@@ -163,6 +163,8 @@ export interface ActionObjects {
     readonly where: JsonCondition | undefined;
     /** The field they share with the objects the action is on, absent for none. */
     readonly within: ActionWithin | undefined;
+    /** Whether a person picks several, a list as the value. */
+    readonly isSeveral: boolean;
     /** The types they have by the choice of another input, absent for the same types always. */
     readonly typesByChoice: ActionTypes | undefined;
     /** The field referring to the objects the action is on, absent for none. */
@@ -225,9 +227,9 @@ export class ActionInput {
         return this.#with({ name });
     }
 
-    /** Copy the input under a label. */
-    labeled(label: Message | string): ActionInput {
-        return this.#with({ label });
+    /** Copy the input under a label, beside an icon where one is given. */
+    labeled(label: Message | string, icon: IconName | undefined = this.icon): ActionInput {
+        return this.#with({ label, icon });
     }
 
     /** Narrow an input of objects to some types, and to others by the choice of another input. */
@@ -356,6 +358,7 @@ export class ActionInput {
                     source,
                     where: where === undefined ? undefined : type.condition(where),
                     within: undefined,
+                    isSeveral: false,
                     typesByChoice: undefined,
                     under: undefined,
                     initial: undefined,
@@ -372,6 +375,7 @@ export class ActionInput {
                     source: definition.source,
                     where: undefined,
                     within: undefined,
+                    isSeveral: false,
                     typesByChoice: undefined,
                     under: undefined,
                     initial: undefined,
@@ -497,7 +501,8 @@ export class ActionInput {
         }
         // take objects of the type, several only where several are selected
         else if (taken.kind === "object") {
-            const isSeveral = Array.isArray(value) && taken.source === "selected";
+            const isSeveral =
+                Array.isArray(value) && (taken.source === "selected" || taken.isSeveral);
             const references = schema
                 .array(ObjectReference)
                 .safeParse(isSeveral ? value : [value]).data;
@@ -656,6 +661,7 @@ export class ActionInput {
                 source: type.source,
                 ...(type.where === undefined ? {} : { where: type.where }),
                 ...(type.within === undefined ? {} : { within: type.within }),
+                ...(type.isSeveral ? { isSeveral: true } : {}),
                 ...(type.typesByChoice === undefined
                     ? {}
                     : {
@@ -719,6 +725,7 @@ export class ActionInput {
                 source: present(description.source, `the source of input '${name}'`),
                 where: description.where,
                 within: description.within,
+                isSeveral: description.isSeveral ?? false,
                 typesByChoice: description.typesByChoice,
                 under: description.under,
                 initial: description.initial,
@@ -992,6 +999,8 @@ export const ActionInputDescription = schema.object({
     where: Condition.schema.exactOptional(),
     /** The field an object shares with the objects the action is on. */
     within: schema.object({ field: schema.string(), as: schema.string() }).exactOptional(),
+    /** Whether a person picks several objects. */
+    isSeveral: schema.literal(true).exactOptional(),
     /** The types an object has by the choice of another input. */
     typesByChoice: schema
         .object({

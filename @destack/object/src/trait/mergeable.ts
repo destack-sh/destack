@@ -286,6 +286,7 @@ export class Merge {
                 source: "picked",
                 where: undefined,
                 within: undefined,
+                isSeveral: false,
                 typesByChoice: undefined,
                 under: undefined,
                 initial: undefined,

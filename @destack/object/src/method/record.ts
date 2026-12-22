@@ -62,6 +62,7 @@ export const ObjectRecord = {
             ...schemas.anchor,
             ...schemas.replay,
             ...written,
+            ...schemas.attached,
             ...LabelFields,
             ...(options.visibility !== undefined && options.visibility !== "client"
                 ? schemas.callers

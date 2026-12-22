@@ -1320,6 +1320,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                       source: "picked",
                       where: undefined,
                       within,
+                      isSeveral: false,
                       typesByChoice: undefined,
                       under: undefined,
                       initial: undefined,

@@ -70,6 +70,8 @@ export interface ObjectSchema {
     readonly parent: InputObject["shape"];
     /** The template a creation of a templated object copies. */
     readonly template: InputObject["shape"];
+    /** The objects a creation's attachments point to, by the attachments' plural. */
+    readonly attached: InputObject["shape"];
     /** The parent a moved object moves to. */
     readonly destination: InputObject["shape"];
     /** The place among its siblings a moved object of an ordered type takes. */
@@ -237,6 +239,7 @@ export function objectSchema(object: ObjectType): ObjectSchema {
             object.lifecycle.templated === undefined
                 ? {}
                 : { template: ObjectReference.exactOptional() },
+        attached: attachedShape(object),
         placement: {
             after: id.nullable().exactOptional(),
             position: FractionalIndex.exactOptional(),
@@ -247,6 +250,19 @@ export function objectSchema(object: ObjectType): ObjectSchema {
                 ? { writerId: WriterId }
                 : { requestId: RequestId.schema },
     };
+}
+
+/** Read the lists a creation takes the objects its attachments point to by. */
+function attachedShape(object: ObjectType): InputObject["shape"] {
+    return Object.fromEntries(
+        object.attachedReferences.map(({ attachment, field }) => {
+            // take a list of what the attachment's own creation takes at the field
+            const written = ObjectProcedure.writtenSchema(attachment.object)([field], false);
+            const reference = present(written[field], `the schema of '${field}'`);
+
+            return [attachment.object.plural, schema.array(reference).exactOptional()];
+        }),
+    );
 }
 
 /** The route prefix and input field selecting an object's scope. */
@@ -499,6 +515,21 @@ export type TemplateFields<Object extends ObjectType> = "templateId" extends key
 >
     ? { template: schema.ExactOptional<typeof ObjectReference> }
     : {};
+
+/** The objects a creation's attachments point to, by the attachments' plural. */
+export type AttachedFields<Object extends ObjectType> = {
+    [Name in AttachedOf<Object>]: schema.ExactOptional<
+        schema.Schema<readonly ObjectReference[], readonly (ObjectReference | { id: string })[]>
+    >;
+};
+
+/** The plurals of the attachments a creation takes, none for a wide type. */
+type AttachedOf<Object extends ObjectType> =
+    Object extends ObjectType<infer Configuration>
+        ? string extends Configuration["attached"]
+            ? never
+            : Configuration["attached"]
+        : never;
 
 /** The sibling a creation of an ordered object goes after, first for null, else last. */
 export type AnchorFields<Object extends ObjectType> = "position" extends keyof SelectRecord<

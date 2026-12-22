@@ -611,6 +611,7 @@ test("pick a template of the created type", () => {
         source: "picked",
         where: { of: task.typeReference },
         within: undefined,
+        isSeveral: false,
         typesByChoice: undefined,
         under: undefined,
         initial: { of: task.typeReference, isDefault: true },
