@@ -851,11 +851,11 @@ export class Project {
                 : [join(this.directory, "src/test/index.ts")]
             : undefined;
 
-        // split scenario files individually to avoid stragglers, and batch fast unit files by worker count
+        // split small scenario suites individually to avoid stragglers, and batch larger suites by worker count
         const shardCount =
             options.mode === "watch"
                 ? 1
-                : target.tier === "scenario"
+                : target.tier === "scenario" && target.files.length <= workers * 2
                   ? target.files.length
                   : Math.min(workers, Math.max(1, target.files.length));
         const shards = Array.from({ length: shardCount }, (_, shard) =>
