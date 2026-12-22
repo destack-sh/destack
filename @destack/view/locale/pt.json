@@ -250,6 +250,12 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Pede acesso ao dono deste espaço."
         },
+        "2t59yxdldtkaq": {
+            "source": "Forward",
+            "context": "action",
+            "locations": ["src/declare/action.ts"],
+            "translation": "Avançar"
+        },
         "2uqi7r1jh0hl2": {
             "source": "Choose one of the options",
             "locations": ["src/form/form.ts"],
@@ -393,6 +399,12 @@
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "Pequeno"
+        },
+        "3t48mqkx14c62": {
+            "source": "Back",
+            "context": "action",
+            "locations": ["src/declare/action.ts"],
+            "translation": "Voltar"
         },
         "3tibp3arrhatx": {
             "source": "Density",

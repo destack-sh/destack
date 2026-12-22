@@ -39,6 +39,8 @@ export class FrameNavigation implements Navigation {
     readonly #listeners = new Set<(change: NavigationChange) => void>();
     /** The current entry, as the shell last sent it. */
     #entry: NavigationEntry;
+    /** The position of the last entry the shell sent. */
+    #last = 0;
 
     /** Start at the page's first address. */
     constructor(
@@ -66,6 +68,11 @@ export class FrameNavigation implements Navigation {
     /** Whether an earlier entry lies behind the current one. */
     get canGoBack(): boolean {
         return this.#entry.index > 0;
+    }
+
+    /** Whether a later entry the shell sent lies ahead of the current one. */
+    get canGoForward(): boolean {
+        return this.#entry.index < this.#last;
     }
 
     /** Ask the shell to move to a URL below the view, adding an entry unless asked to replace. */
@@ -120,6 +127,9 @@ export class FrameNavigation implements Navigation {
         for (const [name, value] of this.#parameters) {
             url.searchParams.set(name, value);
         }
+
+        // follow the last entry, which an added one becomes
+        this.#last = type === "push" ? index : Math.max(this.#last, index);
 
         // tell each listener of a new entry or new objects
         const next = { url: url.href, key, index, state };

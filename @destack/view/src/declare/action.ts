@@ -19,6 +19,22 @@ export const redo = defineAction({
     keybinding: "mod+shift+z",
 });
 
+/** Go back to the page before. */
+export const back = defineAction({
+    name: "back",
+    title: t.context("action")`Back`,
+    icon: "arrow-left",
+    focus: "any",
+});
+
+/** Go forward to the page the person went back from. */
+export const forward = defineAction({
+    name: "forward",
+    title: t.context("action")`Forward`,
+    icon: "arrow-right",
+    focus: "any",
+});
+
 /** Reload the page, taking the build its origin serves now. */
 export const reload = defineAction({
     name: "reload",

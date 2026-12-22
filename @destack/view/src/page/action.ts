@@ -5,7 +5,7 @@ import { TaskGroup } from "@destack/environment";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { TelemetryScope } from "@destack/telemetry";
 import { type ActionRun, PageUndo } from "./undo.ts";
-import { undo, redo, reload } from "../declare/action.ts";
+import { back, forward, undo, redo, reload } from "../declare/action.ts";
 import { isServer } from "@solidjs/web";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import {
@@ -1826,7 +1826,9 @@ export class ActionRegistry {
                 lifetime.addEventListener("abort", stop, { once: true });
             }
 
-            // run undo and redo through it
+            // run undo and redo through it, and move through the page's history
+            const navigation = () =>
+                present(this.#environment, "the page's environment").navigation;
             const stops = [
                 this.handle(undo, {
                     run: async () => void (await pageUndo.undo()),
@@ -1836,11 +1838,15 @@ export class ActionRegistry {
                     run: async () => void (await pageUndo.redo()),
                     isEnabled: pageUndo.canRedo,
                 }),
-                this.handle(reload, {
-                    run: async () => {
-                        present(this.#environment, "the page's environment").navigation.reload();
-                    },
+                this.handle(back, {
+                    run: async () => navigation().back(),
+                    isEnabled: () => this.#environment?.navigation.canGoBack === true,
                 }),
+                this.handle(forward, {
+                    run: async () => navigation().go(1),
+                    isEnabled: () => this.#environment?.navigation.canGoForward === true,
+                }),
+                this.handle(reload, { run: async () => navigation().reload() }),
             ];
             lifetime.addEventListener("abort", () => stops.forEach((stop) => stop()), {
                 once: true,

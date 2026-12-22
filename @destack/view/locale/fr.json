@@ -250,6 +250,12 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Demande l'accès au propriétaire de cet espace."
         },
+        "2t59yxdldtkaq": {
+            "source": "Forward",
+            "context": "action",
+            "locations": ["src/declare/action.ts"],
+            "translation": "Suivant"
+        },
         "2uqi7r1jh0hl2": {
             "source": "Choose one of the options",
             "locations": ["src/form/form.ts"],
@@ -393,6 +399,12 @@
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "Petit"
+        },
+        "3t48mqkx14c62": {
+            "source": "Back",
+            "context": "action",
+            "locations": ["src/declare/action.ts"],
+            "translation": "Retour"
         },
         "3tibp3arrhatx": {
             "source": "Density",

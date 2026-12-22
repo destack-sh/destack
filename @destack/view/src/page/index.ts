@@ -51,7 +51,7 @@ export {
     placeAt,
     useActions,
 } from "./action.ts";
-export { palette, redo, reload, undo } from "../declare/action.ts";
+export { back, forward, palette, redo, reload, undo } from "../declare/action.ts";
 export { type ActionRun, PageUndo } from "./undo.ts";
 export { ShortcutSequence, STROKE_TIME } from "./sequence.ts";
 export * from "./sprite.ts";
