@@ -2293,7 +2293,8 @@ export class DeviceReplica<
                     ? { changed: "desc", relevance: "desc" }
                     : { relevance: "desc", changed: "desc" },
             limit: isCounted ? Math.max(options.limit, FACET_CAP) : options.limit,
-            source: "device",
+            // follow only the types the server's index leaves out, as it finds the others
+            source: (type) => (type.isSearchable ? "device" : "home"),
         });
 
         return Subscription.map(union, (entries) => {
@@ -2511,7 +2512,7 @@ export class DeviceReplica<
             live: this.#followRows(
                 member.object,
                 { ...member.options, orderBy, limit: options.limit },
-                options.source,
+                options.source?.(member.object),
             ),
         }));
         const byName = new Map(followed.map((member) => [member.name, member]));

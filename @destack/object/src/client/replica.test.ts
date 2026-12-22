@@ -1617,14 +1617,21 @@ test("keep a query's rows through a search over their types", async () => {
     // search the notebooks once, then stop
     const followed = async () => (await device.client.$inspect()).followed;
     const following = await followed();
-    const searched = device.client.$search("", { types: [notebook, note], limit: 5 });
-    await searched.read();
-    const searching = await followed();
-    await searched.close();
+    const searching = [];
+    for (const type of [notebook, note]) {
+        const searched = device.client.$search("", { types: [type], limit: 5 });
+        await searched.read();
+        const { length } = await followed();
+        searching.push([type.isSearchable, length - following.length]);
+        await searched.close();
+    }
 
-    // expect the same rows, and no follow of what the search reads
+    // expect the same rows, and a follow of the type alone that the home does not index
     expect([before, await parents()]).toEqual([["Travel"], ["Travel"]]);
-    expect(searching).toEqual(following);
+    expect(searching).toEqual([
+        [true, 0],
+        [false, 1],
+    ]);
 });
 
 test("search objects at their home that the device lacks", async () => {
