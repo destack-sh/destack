@@ -49,7 +49,13 @@ import type { ProcedureClient } from "../procedure/index.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { procedureHeaders } from "../client/package.ts";
 import { BOOKMARK_HEADER, Bookmark } from "../procedure/bookmark.ts";
-import { ObjectConnectionState, ObjectRemote, type Push, type Signer } from "./remote.ts";
+import {
+    ObjectConnectionState,
+    ObjectRemote,
+    type Push,
+    type RoutedCall,
+    type Signer,
+} from "./remote.ts";
 import { Observable } from "../client/observable.ts";
 import {
     type ObjectQueryInput,
@@ -474,15 +480,12 @@ export class ObjectConnection implements ObjectRemote {
         return ObjectRemote.run(this, object, name, input, scope, this.#options.environment);
     }
 
-    /** Run a routed method across many JSON inputs in the follower's scope. */
-    async runMany(
-        object: ObjectType,
-        name: string,
-        inputs: readonly JsonObject[],
-    ): Promise<JsonValue[]> {
-        const scope = present(this.scope, `the scope '${object.name}.${name}' acts in`);
+    /** Run calls of routed methods in the follower's scope, each home's changes as one. */
+    async runMany(calls: readonly RoutedCall[]): Promise<JsonValue[]> {
+        const [first] = calls;
+        const scope = present(this.scope, `the scope '${first?.object.name}' acts in`);
 
-        return ObjectRemote.runMany(this, object, name, inputs, scope, this.#options.environment);
+        return ObjectRemote.runMany(this, calls, scope, this.#options.environment);
     }
 
     /** List a type's rows through its list method, page by page up to the query's limit. */

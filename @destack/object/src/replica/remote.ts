@@ -26,6 +26,16 @@ const CALL_RESULTS = schema.array(schema.json());
 /** The maximum calls packed into one batched mutation. */
 const BATCH_CALLS = 500;
 
+/** A call of a type's routed method with its JSON input. */
+export interface RoutedCall {
+    /** The type. */
+    readonly object: ObjectType;
+    /** The method's name. */
+    readonly method: string;
+    /** The method's input. */
+    readonly input: JsonObject;
+}
+
 /** Whom a forwarding node signs as: a principal it holds keys for, or one acting under grants. */
 export type Signer = Pick<Caller, "subject" | "actors" | "grants" | "permissions">;
 
@@ -357,70 +367,54 @@ export const ObjectRemote = {
         return result;
     },
 
-    /** Run a routed method across many inputs in a scope, batching mutations per home. */
+    /** Run calls of routed methods in a scope in order, the changes of one home as one mutation. */
     async runMany(
         remote: ObjectRemote,
-        object: ObjectType,
-        name: string,
-        inputs: readonly JsonObject[],
+        calls: readonly RoutedCall[],
         scope: string,
         environment: UuidEnvironment,
     ): Promise<JsonValue[]> {
-        // return early for an empty batch
-        if (inputs.length === 0) {
-            return [];
-        }
+        // build each call first, so an invalid input fails before any remote work
+        const built = calls.map(({ object, method, input }) => {
+            const call = object.callFrom(method, input, scope, environment);
+            const recorded = call.kind === "query" ? call.call : nth(call.mutation.calls, 0);
 
-        // build each call upfront so validation fails before any remote work
-        const built = inputs.map((input) => object.callFrom(name, input, scope, environment));
+            return { ...call, home: object.readScope(method, recorded.input) };
+        });
         const results: JsonValue[] = [];
         let index = 0;
         while (index < built.length) {
+            // run a query by itself
             const first = nth(built, index);
-            // run queries one by one in order
             if (first.kind === "query") {
-                results.push(
-                    await remote.call(object.readScope(name, first.call.input), first.call),
-                );
+                results.push(await remote.call(first.home, first.call));
+                index += 1;
+                continue;
+            }
+
+            // take the changes after it of the same home and writer
+            const { home, writerId, mutation } = first;
+            const packed: sync.Call[] = [];
+            for (const next of built.slice(index)) {
+                const isJoining =
+                    next.kind === "mutation" && next.writerId === writerId && next.home === home;
+                if (!isJoining || packed.length + next.mutation.calls.length > BATCH_CALLS) {
+                    break;
+                }
+                packed.push(...next.mutation.calls);
                 index += 1;
             }
-            // pack contiguous mutations for the same home and writer into one transaction
-            else {
-                const home = object.readScope(name, nth(first.mutation.calls, 0).input);
-                const { writerId } = first;
-                const calls: sync.Call[] = [];
-                while (index < built.length) {
-                    const next = nth(built, index);
-                    if (next.kind !== "mutation" || next.writerId !== writerId) {
-                        break;
-                    }
-                    if (
-                        calls.length > 0 &&
-                        calls.length + next.mutation.calls.length > BATCH_CALLS
-                    ) {
-                        break;
-                    }
-                    const nextHome = object.readScope(name, nth(next.mutation.calls, 0).input);
-                    if (nextHome !== home) {
-                        break;
-                    }
-                    calls.push(...next.mutation.calls);
-                    index += 1;
-                }
-                const mutation: sync.Mutation = {
-                    id: first.mutation.id,
-                    calls,
-                };
-                const pushed = await ObjectRemote.mutate(
-                    remote,
-                    home,
-                    mutation,
-                    undefined,
-                    undefined,
-                    writerId,
-                );
-                results.push(...pushed.results);
-            }
+
+            // push them as one mutation
+            const pushed = await ObjectRemote.mutate(
+                remote,
+                home,
+                { id: mutation.id, calls: packed },
+                undefined,
+                undefined,
+                writerId,
+            );
+            results.push(...pushed.results);
         }
 
         return results;
