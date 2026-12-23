@@ -33,6 +33,7 @@ import {
     type BuildReader,
     ImportMap,
     LAYER_INDEX,
+    LAYER_SERVED,
     BuildManifest,
 } from "@destack/package/manifest";
 import { Runtime } from "@destack/package/runtime";
@@ -716,9 +717,10 @@ export class PlatformBuild implements AsyncDisposable {
         await this.store.writeLayer(images, this.#bundled(images), staging, "cloud");
         await this.store.pruneLayer(staging);
 
-        // keep it under its index's digest, so a written layer never changes under a watcher
+        // keep it under the digest of its lists, so a written layer never changes under a watcher
         const index = await files.readTextFile(join(staging, LAYER_INDEX));
-        const layer = join(directory, await Digest.of(index, crypto));
+        const served = await files.readTextFile(join(staging, LAYER_SERVED));
+        const layer = join(directory, await Digest.of(`${index}${served}`, crypto));
         if (await files.exists(layer)) {
             await files.remove(staging, { recursive: true });
         } else {
