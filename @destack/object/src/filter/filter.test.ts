@@ -112,6 +112,11 @@ test("derive filters from fields", () => {
             ],
         ],
         ["taggings", "object", ["has"]],
+        ...["createdAt", "updatedAt"].map((name) => [
+            name,
+            "time",
+            ["within", "before", "after", "since", "until", "between", "is-empty", "is-present"],
+        ]),
     ]);
 });
 

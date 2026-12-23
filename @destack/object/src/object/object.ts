@@ -2724,7 +2724,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const searched =
             this.search === undefined ? [] : [new FilterField(SEARCH_INPUT, [Comparison.search])];
 
-        return [...fields, ...attached, ...searched];
+        // compare when each was created and changed
+        const times = RECORD_TIMES.map((time) => new FilterField(time));
+
+        return [...fields, ...attached, ...times, ...searched];
     }
 
     /** List the fields people see and sort the objects by, named by the columns orders take. */
