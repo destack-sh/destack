@@ -380,6 +380,6 @@ export function jsonLines(output: string): unknown[] {
 }
 
 /** Decode the chunks a process wrote to one of its standard streams. */
-function decodeChunks(chunks: readonly Uint8Array[]): string {
+export function decodeChunks(chunks: readonly Uint8Array[]): string {
     return chunks.map((chunk) => new TextDecoder().decode(chunk)).join("");
 }

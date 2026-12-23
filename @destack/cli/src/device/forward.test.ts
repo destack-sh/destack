@@ -1,7 +1,9 @@
 import { join } from "node:path";
+import { NdjsonDecoderStream, Pipe } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
 import { expect, test } from "@destack/test";
 import { testSimulationOptions } from "@destack/test/world";
+import { present } from "@destack/schema";
 import { CLI_DAEMON_PATH, CLI_VERSION_HEADER, DaemonClient } from "./forward.ts";
 
 /** Create a simulated host environment rooted at `/home/ada`. */
@@ -38,7 +40,7 @@ test("forward commands through the local daemon and stream stdout, stderr and ex
         process: {
             ...base.process,
             workingDirectory: base.process.workingDirectory,
-            stdin: base.process.stdin,
+            stdin: { ...base.process.stdin, isTerminal: true },
             on: base.process.on.bind(base.process),
             variables: { DESTACK_DIRECTORY: directory, NO_COLOR: "1" },
             stdout: {
@@ -74,8 +76,9 @@ test("forward commands through the local daemon and stream stdout, stderr and ex
                 }
                 receivedAuth = request.headers.get("authorization");
                 receivedHeader = request.headers.get(CLI_VERSION_HEADER);
-                const text = await request.text();
-                receivedBody = JSON.parse(text.split("\n")[0] ?? "");
+                const body = present(request.body, "the request's body");
+                const reader = Pipe.through(body, new NdjsonDecoderStream()).getReader();
+                receivedBody = (await reader.read()).value;
                 const frames = [
                     JSON.stringify({ stdout: "hello\n" }),
                     JSON.stringify({ stderr: "warn\n" }),
@@ -145,4 +148,96 @@ test("fall back in-process for local commands, missing machine.json, or version 
         undefined,
         undefined,
     ]);
+});
+
+/** Open an environment whose daemon answers a request, over an input that stays open. */
+async function openForwarding(fetch: (request: Request) => Promise<Response>) {
+    // write the daemon's endpoint
+    const base = createEnvironment();
+    const directory = await base.files.makeTemporaryDirectory("destack-forward-");
+    const machine = JSON.stringify({ port: 4199, token: "secret-token" });
+    await base.files.writeTextFile(join(directory, "machine.json"), machine);
+
+    // record the reads of the input, and the listeners of a signal
+    let reads = 0;
+    const listeners = new Set<() => void>();
+    const readable = new ReadableStream<Uint8Array>(
+        {
+            pull: async () => {
+                reads += 1;
+                await Promise.withResolvers<void>().promise;
+            },
+        },
+        { highWaterMark: 0 },
+    );
+    const environment = {
+        ...base,
+        process: {
+            ...base.process,
+            stdin: { ...base.process.stdin, readable, isTerminal: false },
+            stdout: base.process.stdout,
+            stderr: base.process.stderr,
+            workingDirectory: base.process.workingDirectory,
+            variables: { DESTACK_DIRECTORY: directory },
+            on: (_signal: string, listener: () => void) => {
+                listeners.add(listener);
+
+                return { [Symbol.dispose]: () => listeners.delete(listener) };
+            },
+        },
+        network: { ...base.network, fetch },
+    };
+
+    return {
+        environment,
+        reads: () => reads,
+        interrupt: () => listeners.forEach((listener) => listener()),
+    };
+}
+
+test("end with the command while its input stays open", async () => {
+    // answer an exit while the input has no end
+    const { environment } = await openForwarding(
+        async () => new Response(`${JSON.stringify({ exit: 3 })}\n`),
+    );
+    expect(await DaemonClient.run(["tasks"], environment)).toBe(3);
+});
+
+test("leave the input to the process where the daemon refuses the command", async () => {
+    // refuse a client of another version
+    const { environment, reads } = await openForwarding(
+        async () => new Response(null, { status: 409 }),
+    );
+    expect([await DaemonClient.run(["tasks"], environment), reads()]).toEqual([undefined, 0]);
+});
+
+test("end an interrupted command instead of running it again", async () => {
+    // interrupt a command the daemon has not answered yet
+    const started = Promise.withResolvers<void>();
+    const { environment, interrupt } = await openForwarding(
+        async (request) =>
+            await new Promise((_resolve, reject) => {
+                request.signal.addEventListener("abort", () => reject(request.signal.reason));
+                started.resolve();
+            }),
+    );
+    const running = DaemonClient.run(["tasks"], environment);
+    await started.promise;
+    interrupt();
+    expect(await running).toBe(130);
+});
+
+/** Fail each request by a connection's code. */
+function failFetch(code: string): () => Promise<Response> {
+    return () => Promise.reject(Object.assign(new Error("the connection failed"), { code }));
+}
+
+test("run a command again only where no daemon took it", async () => {
+    // refuse one connection, then break one the daemon had
+    const refused = await openForwarding(failFetch("ConnectionRefused"));
+    const broken = await openForwarding(failFetch("ECONNRESET"));
+    expect(await DaemonClient.run(["tasks"], refused.environment)).toBe(undefined);
+    await expect(DaemonClient.run(["tasks"], broken.environment)).rejects.toThrow(
+        new Error("the connection failed"),
+    );
 });
