@@ -336,7 +336,7 @@ export class InstallationFacet {
         const description = SocketDescription.parse(socket.deserializeAttachment());
         const started = await this.#started();
         if (started === undefined) {
-            socket.close();
+            socket.close(WebSocketClosure.goingAway, "the workload stopped");
 
             return;
         }
@@ -391,7 +391,8 @@ export class InstallationFacet {
         }
         // close the socket
         else if (request.method === "DELETE") {
-            socket.close();
+            const closed = await SocketMessage.closed(request);
+            socket.close(closed?.code, closed?.reason);
         }
         // replace its stored value
         else if (request.method === "PUT") {

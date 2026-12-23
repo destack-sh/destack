@@ -588,13 +588,11 @@ export class PartitionObject {
                 }
             },
         });
-        // read the machine's health from its directory copy, then start the partition directly
+        // read the machine's health from its directory copy
         await machine.updateHealth();
-        const refused = machine.health.refusal();
-        if (refused !== undefined) {
-            throw refused;
-        }
-        served = await SpacePartition.start(machine, space);
+
+        // start its one space, refused while the machine is down
+        served = await machine.space(space);
 
         return { space: served, host, runtime };
     }
