@@ -6,3 +6,4 @@ export * from "./sortable.tsx";
 export * from "./object.tsx";
 export * from "./end.tsx";
 export * from "./group.tsx";
+export * from "./favorite.tsx";

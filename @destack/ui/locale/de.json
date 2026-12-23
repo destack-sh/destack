@@ -270,6 +270,12 @@
             "locations": ["src/activity/entry.tsx"],
             "translation": "hat einen Thread gelöst"
         },
+        "13mm441nyy000": {
+            "source": "Favorites",
+            "context": "title",
+            "locations": ["src/panel/favorite.tsx"],
+            "translation": "Favoriten"
+        },
         "13nz0i2dxe3t9": {
             "source": "Connecting",
             "context": "label",
