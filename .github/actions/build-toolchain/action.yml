@@ -13,18 +13,21 @@ runs:
         # Base layer: Bun, Node, just, OpenTofu, the sandbox's tools and node_modules
         # ================================================================================
 
+        # save each layer under the run's own key, as a cancelled run leaves its key reserved
         - name: Look up the base layer
           id: base
           uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
               path: ~/.cache/toolchain/base
-              key: ${{ steps.toolchain.outputs.key }}-base
+              key: ${{ steps.toolchain.outputs.key }}-base-${{ github.run_id }}-${{ github.run_attempt }}
+              restore-keys: |
+                  ${{ steps.toolchain.outputs.key }}-base-
               lookup-only: true
         - name: Install the base layer's tools
-          if: steps.base.outputs.cache-hit != 'true'
+          if: steps.base.outputs.cache-matched-key == ''
           uses: ./.github/actions/setup-platform
         - name: Build the base layer
-          if: steps.base.outputs.cache-hit != 'true'
+          if: steps.base.outputs.cache-matched-key == ''
           shell: bash
           env:
               # the pinned actionlint release and its archives' SHA-256 from the release's checksums
@@ -57,11 +60,11 @@ runs:
               find . -name node_modules -type d -prune -print0 \
                   | tar --create --null --files-from - | zstd -T0 -3 -o ~/.cache/toolchain/base/modules.tar.zst
         - name: Save the base layer
-          if: steps.base.outputs.cache-hit != 'true'
+          if: steps.base.outputs.cache-matched-key == ''
           uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
               path: ~/.cache/toolchain/base
-              key: ${{ steps.toolchain.outputs.key }}-base
+              key: ${{ steps.toolchain.outputs.key }}-base-${{ github.run_id }}-${{ github.run_attempt }}
         - name: Set up the toolchain
           uses: ./.github/actions/setup-toolchain
 
@@ -74,10 +77,12 @@ runs:
           uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
               path: ~/.cache/toolchain/browser
-              key: ${{ steps.toolchain.outputs.key }}-browser
+              key: ${{ steps.toolchain.outputs.key }}-browser-${{ github.run_id }}-${{ github.run_attempt }}
+              restore-keys: |
+                  ${{ steps.toolchain.outputs.key }}-browser-
               lookup-only: true
         - name: Build the browser layer
-          if: steps.browser.outputs.cache-hit != 'true'
+          if: steps.browser.outputs.cache-matched-key == ''
           shell: bash
           run: |
               # stage Playwright's Ubuntu 24.04 libraries for Chromium and its fonts, without Xvfb, as the headless shell needs no display
@@ -94,8 +99,8 @@ runs:
               (cd @destack/view && PLAYWRIGHT_BROWSERS_PATH="$stage$HOME/.cache/ms-playwright" bunx playwright install chromium-headless-shell)
               (cd "$stage" && tar --create -- *) | zstd -T0 -3 -o ~/.cache/toolchain/browser/system.tar.zst
         - name: Save the browser layer
-          if: steps.browser.outputs.cache-hit != 'true'
+          if: steps.browser.outputs.cache-matched-key == ''
           uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
               path: ~/.cache/toolchain/browser
-              key: ${{ steps.toolchain.outputs.key }}-browser
+              key: ${{ steps.toolchain.outputs.key }}-browser-${{ github.run_id }}-${{ github.run_attempt }}

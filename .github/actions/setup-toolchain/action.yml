@@ -33,7 +33,9 @@ runs:
           uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
               path: ~/.cache/toolchain/base
-              key: ${{ steps.toolchain.outputs.key }}-base
+              key: ${{ steps.toolchain.outputs.key }}-base-${{ github.run_id }}-${{ github.run_attempt }}
+              restore-keys: |
+                  ${{ steps.toolchain.outputs.key }}-base-
               fail-on-cache-miss: true
         - name: Unpack the base layer
           shell: bash
@@ -62,7 +64,9 @@ runs:
           uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
               path: ~/.cache/toolchain/browser
-              key: ${{ steps.toolchain.outputs.key }}-browser
+              key: ${{ steps.toolchain.outputs.key }}-browser-${{ github.run_id }}-${{ github.run_attempt }}
+              restore-keys: |
+                  ${{ steps.toolchain.outputs.key }}-browser-
               fail-on-cache-miss: true
         - name: Unpack the browser layer
           if: inputs.isBrowsing == 'true'
