@@ -365,6 +365,7 @@ export class LocalUniverse {
             DESTACK_PROFILE: this.home.profile.name,
             DESTACK_UNIVERSE_ORIGIN: this.home.universe,
             ...(this.home.isCustom ? { DESTACK_DIRECTORY: this.home.directory } : {}),
+            DESTACK_PORT: String(this.ports.machine),
             DESTACK_DISTRIBUTION: this.distribution,
         };
     }
@@ -1763,7 +1764,6 @@ export class LocalUniverse {
                             ...Object.fromEntries(inherited),
                             ...this.variables,
                             DESTACK_DIRECTORY: home.directory,
-                            DESTACK_PORT: String(this.ports.machine),
                         },
                         print: (name, line) => this.print(name, line),
                     },
