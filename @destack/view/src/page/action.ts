@@ -1212,10 +1212,10 @@ export class ActionRegistry {
             throw new TypeError(`input '${input.name}' of '${action.name}' writes no person field`);
         }
 
-        // list who reads the space, for a new object
+        // follow the object the action is on, then list who reads the space, for a new object
+        const [target] = this.#on(action, element);
         const host = present(this.#host, `the host of ${action.name}`);
         const members = await host.subjects(await host.space(), "read", kinds);
-        const [target] = this.#on(action, element);
         if (target === undefined) {
             return await host.choices(members, localization);
         }
