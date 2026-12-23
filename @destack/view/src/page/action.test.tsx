@@ -1323,24 +1323,33 @@ test("follow whether the person may run an action", async () => {
 });
 
 test("ask a board, which decides its own access, instead of the space with its row", async () => {
-    // open a board beside its space, neither of which gives the person a permission on it
+    // open the space alone, and the board beside it, neither giving the person a permission on it
     const [client, , open, scope] = await openBoards({ card });
     const outside = await open(scope);
-    const host = new ActionHost({
-        open: ActionHost.closed,
-        clients: new Map([
-            [client.$scope, client],
-            [scope, outside],
-        ]),
+    const options = {
+        open: async () => client,
         scope,
         installation: "installation-1",
         person: PERSON,
-    });
-    const need = PermissionNeed.on(board.reference(scope, client.$scope), "manage", client.$scope);
-    const { signal } = new AbortController();
+    };
+    const hosts = [
+        new ActionHost({ ...options, clients: new Map([[scope, outside]]) }),
+        new ActionHost({
+            ...options,
+            clients: new Map([
+                [scope, outside],
+                [client.$scope, client],
+            ]),
+        }),
+    ];
 
     // answer from the board, whose scope the space's device does not keep
-    expect(await (await host.permits(need, signal))?.read()).toBe(false);
+    const need = PermissionNeed.on(board.reference(scope, client.$scope), "manage");
+    const { signal } = new AbortController();
+    const answers = await Promise.all(
+        hosts.map(async (host) => await (await host.permits(need, signal))?.read()),
+    );
+    expect(answers).toEqual([false, false]);
 });
 
 test("refuse to add to a card what its type does not take", async () => {
@@ -1384,7 +1393,6 @@ test("add across the space while no parent is chosen", async () => {
                     principal.space.reference(Scope.universe.id, "space-1"),
                 ),
                 scope: Scope.universe.id,
-                governing: client.$scope,
                 id: client.$scope,
                 permission: "write",
             },
@@ -1393,7 +1401,6 @@ test("add across the space while no parent is chosen", async () => {
             {
                 type: card.typeReference,
                 scope: client.$scope,
-                governing: client.$scope,
                 id: apples.id,
                 permission: "write",
             },
@@ -1443,7 +1450,6 @@ test("create in the space a type whose field alone is called parent", async () =
         {
             type: folder.typeReference,
             scope: client.$scope,
-            governing: client.$scope,
             id: null,
             permission: folder.method("create").permission,
         },

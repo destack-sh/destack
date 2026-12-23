@@ -401,11 +401,12 @@ export class ActionHost {
 
     /** Follow whether the person has a permission, undefined for one the type has not. */
     async permits(
-        { type, scope, governing, id, permission }: PermissionNeed,
+        { type, scope, id, permission }: PermissionNeed,
         signal: AbortSignal,
     ): Promise<Subscription<boolean> | undefined> {
-        // declare the type in the scope that decides
-        const client = await this.client(governing, signal);
+        // ask an open scope for its own access, else the scope the object is in
+        const isOpen = id !== null && this.clients.has(id);
+        const client = await this.client(isOpen ? id : scope, signal);
         await client.$declare([type]);
         const object = client.$type(type);
 
@@ -414,10 +415,17 @@ export class ActionHost {
             return undefined;
         }
 
-        // ask for an object in the scope, else for the scope itself
-        return governing === scope
-            ? client.$check(object, id, permission)
-            : client.$source.check(object, { ...type, scope, id }, permission);
+        // open the scope a scope itself decides in, where the page has not
+        const reference = id === null ? null : ObjectReference.parse({ ...type, scope, id });
+        const governing = reference === null ? scope : object.governingScope(reference);
+        if (reference === null || governing === scope) {
+            return client.$check(object, id, permission);
+        } else {
+            const itself = isOpen ? client : await this.client(governing, signal);
+            await itself.$declare([type]);
+
+            return itself.$source.check(object, reference, permission);
+        }
     }
 
     /** Take the client of the universe the page's people live in. */
@@ -1784,10 +1792,8 @@ export class ActionRegistry {
             const { permission } = object.method(call.method);
 
             return this.#opened(values[call.target])
-                .map((target) =>
-                    PermissionNeed.on(target, permission, object.governingScope(target)),
-                )
-                .filter(({ governing }) => this.#host?.clients.has(governing) === true);
+                .filter((target) => this.#host?.clients.has(object.governingScope(target)) === true)
+                .map((target) => PermissionNeed.on(target, permission));
         }
         // need to add to each parent of an attachment
         else if (call.parent !== undefined) {
@@ -1810,7 +1816,7 @@ export class ActionRegistry {
             const { scope } = this.#host;
             const itself = principal.space.reference(Scope.universe.id, scope);
 
-            return [PermissionNeed.on(itself, object.parent.add, scope)];
+            return [PermissionNeed.on(itself, object.parent.add)];
         } else {
             return this.creating(object, call.method);
         }
