@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { type LogPosition, Search } from "@destack/db";
 import {
-    type Choice,
+    Choice,
     comment,
     file,
     presence,
@@ -434,7 +434,7 @@ function ObjectTextEmbeds(properties: {
     /** The identifier of the text's object, never offered. */
     readonly id: string;
 }): JSX.Element {
-    // search for the text after the slash, keeping the objects with it in their title or key
+    // search for the text after the slash, keeping the objects found by more than their text
     const locale = useLocale();
     const menu = useTextEditorMenu();
     const search = () => (menu.typeahead.search() === "" ? undefined : menu.typeahead.search());
@@ -446,7 +446,7 @@ function ObjectTextEmbeds(properties: {
             .filter(
                 (choice) =>
                     Subject.parse(choice.value).id !== properties.id &&
-                    text.isIn([choice.title, choice.identifier ?? ""]),
+                    Choice.isNamed(choice, text),
             )
             .slice(0, EMBEDS);
     };
