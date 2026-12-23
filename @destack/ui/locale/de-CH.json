@@ -90,7 +90,7 @@
         "7rcz2p7nq1cr": {
             "source": "Dismiss",
             "context": "action",
-            "locations": ["src/alert/alert.tsx", "src/status/status.tsx", "src/status/sync.tsx"],
+            "locations": ["src/alert/alert.tsx", "src/status/status.tsx"],
             "translation": "Schliessen"
         },
         "cdh78eondak1": {

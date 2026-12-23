@@ -15,6 +15,7 @@ import {
 } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
 import type { FrameRefusal } from "@destack/view/frame";
+import { writeClipboard } from "@destack/view/primitives/clipboard";
 
 /** The view's sync status. */
 export const sync = defineStatus({ name: "sync", title: t.context("title")`Sync` });
@@ -22,24 +23,25 @@ export const sync = defineStatus({ name: "sync", title: t.context("title")`Sync`
 /** The refused or failing change a status row acts on, by its mutation's id. */
 export const refusal = definePlaceKey({ name: "refusal", schema: schema.uuidv7() });
 
-/** Dismiss a change its home refused. */
-export const dismissRefusal = defineAction({
-    name: "sync.dismiss",
-    title: t.context("action")`Dismiss`,
-    icon: "x",
+/** Push a change that keeps failing again at once, or a refused one as a new change. */
+export const retryChange = defineAction({
+    name: "sync.retry",
+    title: t.context("action")`Try again`,
+    icon: "rotate-cw",
     category: t.context("title")`Sync`,
     input: { id: refusal },
 });
 
-/** Push the changes that keep failing again at once. */
-export const retryChanges = defineAction({
-    name: "sync.retry",
-    title: t.context("action")`Retry unsaved changes`,
-    icon: "rotate-cw",
+/** Copy the text of a change that is not saved. */
+export const copyChange = defineAction({
+    name: "sync.copy",
+    title: t.context("action")`Copy text`,
+    icon: "copy",
     category: t.context("title")`Sync`,
+    input: { id: refusal },
 });
 
-/** Drop a change that keeps failing, as if the person never made it. */
+/** Drop a change that is not saved, as if the person never made it. */
 export const discardChange = defineAction({
     name: "sync.discard",
     title: t.context("action")`Discard change`,
@@ -55,38 +57,39 @@ export function SyncStatus(): JSX.Element {
     const locale = useLocale();
     const viewSync = useSync();
     const actions = useActions();
-    const failing = () => viewSync.sync().push.failing;
+    const find = (id: string) => {
+        const { refusals, failing } = viewSync.sync().push;
+
+        return [...refusals, ...(failing === null ? [] : [failing])].find((each) => each.id === id);
+    };
     const handlers = [
-        actions.handle(dismissRefusal, { run: async ({ values: { id } }) => viewSync.dismiss(id) }),
         actions.handle(discardChange, { run: async ({ values: { id } }) => viewSync.dismiss(id) }),
-        actions.handle(retryChanges, {
-            run: async () => viewSync.retry(),
-            isEnabled: () => failing() !== null,
+        actions.handle(retryChange, { run: async ({ values: { id } }) => viewSync.retry(id) }),
+        actions.handle(copyChange, {
+            run: async ({ values: { id } }) => writeClipboard(find(id)?.text ?? ""),
         }),
     ];
     onCleanup(() => handlers.forEach((stop) => stop()));
 
-    // read a refused change as a row
-    const rowOf = (change: FrameRefusal): StatusRow => ({
+    // read a change that is not saved as a row, with why and what a person can do
+    const rowOf = (change: FrameRefusal, detail: string): StatusRow => ({
         text: change.title,
-        detail: locale().render(ViewState.describe(ViewState.of(change.error)).title),
-        dismiss: dismissRefusal.reference,
-        input: { id: change.id },
-    });
-
-    // read the change that keeps failing as a row, with why and what a person can do
-    const failingRow = (change: FrameRefusal): StatusRow => ({
-        text: change.title,
-        detail: locale().render(
-            ViewState.of(change.error) === "not-found"
-                ? t`What it belongs to is gone. Your change is kept on this device.`
-                : t`The server has a problem. Your change is kept on this device.`,
-        ),
+        detail,
         actions: [
             {
-                title: locale().render(t.context("action")`Try again`),
-                action: retryChanges.reference,
+                title: locale().render(retryChange.title),
+                action: retryChange.reference,
+                input: { id: change.id },
             },
+            ...(change.text === ""
+                ? []
+                : [
+                      {
+                          title: locale().render(copyChange.title),
+                          action: copyChange.reference,
+                          input: { id: change.id },
+                      },
+                  ]),
             {
                 title: locale().render(t.context("action")`Discard`),
                 action: discardChange.reference,
@@ -95,6 +98,28 @@ export function SyncStatus(): JSX.Element {
             },
         ],
     });
+
+    // say why its home refused a change, by the failure's own words, else by its state
+    const refusedRow = (change: FrameRefusal): StatusRow => {
+        const { description, arguments: values } = actions.describe(change.error, []);
+        const state = ViewState.describe(ViewState.of(change.error));
+
+        return rowOf(
+            change,
+            locale().render(description ?? state.title, description === null ? {} : values),
+        );
+    };
+
+    // say what a change that keeps failing waits for
+    const failingRow = (change: FrameRefusal): StatusRow =>
+        rowOf(
+            change,
+            locale().render(
+                ViewState.of(change.error) === "not-found"
+                    ? t`What it belongs to is gone. Your change is kept on this device.`
+                    : t`The server has a problem. Your change is kept on this device.`,
+            ),
+        );
 
     // describe what asks for the person, and nothing of a calm sync
     const content = (): StatusContent | undefined => {
@@ -112,7 +137,7 @@ export function SyncStatus(): JSX.Element {
                 ),
                 icon: "triangle-exclamation-point",
                 tone: "danger",
-                rows: refusals.map(rowOf),
+                rows: refusals.map(refusedRow),
             };
         }
         // failing, with the change the others wait for

@@ -7445,7 +7445,7 @@
         "7rcz2p7nq1cr": {
             "source": "Dismiss",
             "context": "action",
-            "locations": ["src/alert/alert.tsx", "src/status/status.tsx", "src/status/sync.tsx"],
+            "locations": ["src/alert/alert.tsx", "src/status/status.tsx"],
             "translation": "Cerrar"
         },
         "7rth0ridshmh": {
@@ -7557,12 +7557,6 @@
             "context": "label",
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Disposición"
-        },
-        "96luhe848fgy": {
-            "source": "Retry unsaved changes",
-            "context": "action",
-            "locations": ["src/status/sync.tsx"],
-            "translation": "Reintentar los cambios sin guardar"
         },
         "96oyu7ywszmt": {
             "source": "Refuses every part, so the value cannot change now.",
@@ -8161,6 +8155,12 @@
             "context": "option",
             "locations": ["src/canvas/action.ts"],
             "translation": "Seleccionar"
+        },
+        "gqhpzvchv4fn": {
+            "source": "Copy text",
+            "context": "action",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Copiar texto"
         },
         "gqzthbm80llv": {
             "source": "Amount",

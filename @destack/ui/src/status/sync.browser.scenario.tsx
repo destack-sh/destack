@@ -48,16 +48,16 @@ export const syncRefuseRename = defineScenario({
     then: [{ count: { role: "button", name: "1 change not saved" }, is: 1 }],
 });
 
-/** Dismiss a refused change from the sync status's panel on the tile. */
-export const syncDismissRefusal = defineScenario({
+/** Discard a refused change from the sync status's panel on the tile. */
+export const syncDiscardRefusal = defineScenario({
     of: wiki,
     interaction: viewInteraction,
-    name: "dismissRefusal",
+    name: "discardRefusal",
     from: syncRefuseRename,
     parameters: {},
     when: [
         { click: { role: "button", name: "1 change not saved" } },
-        { click: { role: "button", name: "Dismiss" } },
+        { click: { role: "button", name: "Discard" } },
     ],
     then: [
         { count: { role: "button", name: "1 change not saved" }, is: 0 },
