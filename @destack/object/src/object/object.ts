@@ -430,7 +430,6 @@ const REQUEST_FIELD = "requestId";
 
 /** The titles of the built-in methods people run on objects from a list. */
 const METHOD_TITLES: Readonly<Partial<Record<MethodKind, Message>>> = {
-    create: t.context("action")`Create`,
     update: t.context("action")`Edit`,
     copy: t.context("action")`Duplicate`,
     delete: t.context("action")`Delete`,
@@ -3778,11 +3777,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return name === undefined ? undefined : this.action(name);
     }
 
+    /** Title the creation of one object, such as "New card". */
+    #newTitle(): Message {
+        const title = t.context("action")`New ${argument("type")}`;
+
+        return { ...title, values: { type: { ...this.source.title, values: { count: 1 } } } };
+    }
+
     /** Build a titled method's action, under each selected object of a host where given. */
     action(this: ObjectType, method: string, host?: ObjectType): Action {
         // call the method on its own, by its declared title, else by its kind
         if (host === undefined) {
-            const { title = METHOD_TITLES[this.method(method).kind] } = this.method(method);
+            const { kind } = this.method(method);
+            const { title = kind === "create" ? this.#newTitle() : METHOD_TITLES[kind] } =
+                this.method(method);
             if (title === undefined) {
                 throw new TypeError(`method '${method}' of object '${this.name}' has no title`);
             }
