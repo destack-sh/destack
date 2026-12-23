@@ -77,8 +77,8 @@ export interface ObjectReplica<
     readonly $declare: (types: readonly ObjectTypeReference[]) => Promise<void>;
     /** Remove a refused or a failing change once its person dismisses it. */
     readonly $dismiss: (id: string) => Promise<void>;
-    /** Push a failing change again at once. */
-    readonly $retry: () => Promise<void>;
+    /** Push a failing change again at once, or a refused one as a new change. */
+    readonly $retry: (id: string) => Promise<void>;
     /** Stop following and close. */
     readonly $close: () => Promise<void>;
 }

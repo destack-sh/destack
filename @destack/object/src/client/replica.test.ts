@@ -3164,8 +3164,11 @@ test("fail the live queries of a refused follow", async () => {
     ]).toEqual([[[message], [message]], [message]]);
 });
 
-/** Open a device whose home answers each push as given, in a simulated world. */
-async function openPushing(answer: () => Promise<void>) {
+/** Open a device whose home answers each push once a given answer lets it, in a simulated world. */
+async function openPushing(
+    answer: () => Promise<void>,
+    pushing: (home: ObjectConnection) => ObjectRemote["push"] = (home) => home.push.bind(home),
+) {
     // serve the notes, and migrate the device
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
     const { connection, database, environment } = await serveNotes({ simulation });
@@ -3181,7 +3184,7 @@ async function openPushing(answer: () => Promise<void>) {
         push: async (...given: Parameters<typeof home.push>) => {
             await answer();
 
-            return home.push(...given);
+            return pushing(home)(...given);
         },
     };
     const client = await DeviceReplica.open({
@@ -3235,7 +3238,7 @@ test("tell of a change whose pushes keep failing, until it passes or is dropped"
     const dropped = refusal(first);
     await simulation.wait(client.$dismiss(present(sync().failing, "the failing change").id));
     isBroken = false;
-    await client.$retry();
+    await client.$retry(present(sync().waiting[0], "the second change"));
     await simulation.wait(second);
     expect([await dropped, await titles(database), sync()]).toEqual([
         ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "the home is broken"],
@@ -3284,7 +3287,7 @@ test.for(UNDECIDED)(
 
         // let the home answer
         isBefore = false;
-        await client.$retry();
+        await client.$retry(present(waiting[0], "the waiting change"));
         await simulation.wait(created);
         worldTelemetry(environment).take();
 
@@ -3301,6 +3304,54 @@ test.for(UNDECIDED)(
         });
     },
 );
+
+test("send a refused change again with the text it wrote", async () => {
+    // refuse each change a home gets until it is told otherwise
+    let isRefusing = true;
+    const { client, database, environment, simulation, pass } = await openPushing(
+        async () => undefined,
+        (home) =>
+            async (...given) => {
+                // answer each change with a refusal, at the home's watermark
+                if (isRefusing) {
+                    const error = Failure.http("FORBIDDEN", "the note is forbidden");
+                    const outcomes = given[1].mutations.map(({ id }) => ({
+                        id,
+                        outcome: { error },
+                    }));
+                    const watermark = await home.store.watermark({ scope: spaceId, homes: [] });
+
+                    return { outcomes, queued: [], watermark };
+                }
+
+                return home.push(...given);
+            },
+    );
+    const refused = refusal(client.note.create({ title: "First" }));
+    await pass(2_000);
+    const [change] = client.$sync.value.push.refusals;
+
+    // send it again once the home takes it
+    isRefusing = false;
+    await simulation.wait(client.$retry(present(change, "the refused change").id));
+    const again = (await client.note.findMany()).map(({ title }) => title);
+    await pass(2_000);
+    worldTelemetry(environment).take();
+
+    expect({
+        refused: await refused,
+        text: change?.text,
+        again,
+        stored: await titles(database),
+        after: client.$sync.value.push,
+    }).toEqual({
+        refused: ["FORBIDDEN", "FORBIDDEN", "the note is forbidden"],
+        text: "First",
+        again: ["First"],
+        stored: ["First"],
+        after: { waiting: [], refusals: [], failing: null },
+    });
+});
 
 test("fail a drop the device closes before", async () => {
     // hold the push after three failures, and drop its change meanwhile

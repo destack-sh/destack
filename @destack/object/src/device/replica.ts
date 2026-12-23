@@ -2511,7 +2511,7 @@ export class DeviceReplica<
         };
     }
 
-    /** Title a refused or a failing change by its leading call. */
+    /** Title a refused or a failing change by its leading call, with the text it writes. */
     #title(refusal: sync.Refusal): ObjectRefusal {
         // find the leading call's type among the store's
         const call = present(refusal.calls[0], `the leading call of refusal '${refusal.id}'`);
@@ -2521,7 +2521,12 @@ export class DeviceReplica<
                 ? t`Could not save a change`
                 : type.message(call.method, "failure", type.amount(1));
 
-        return { ...refusal, title };
+        // read the text of each call
+        const texts = refusal.calls.flatMap(
+            (each) => this.$store.typeOf(each)?.writing(each.input) ?? [],
+        );
+
+        return { ...refusal, title, text: texts.join("\n\n") };
     }
 
     /** Settle once the replica has the caller's access rows, or at once for local types. */
@@ -2578,11 +2583,9 @@ export class DeviceReplica<
         await this.#outbox.dismiss(id);
     }
 
-    /** Push a failing change again at once. */
-    $retry(): Promise<void> {
-        this.#outbox.retry();
-
-        return Promise.resolve();
+    /** Push a failing change again at once, or a refused one as a new change. */
+    async $retry(id: string): Promise<void> {
+        await this.#outbox.retry(id, this.$party);
     }
 
     /** Follow a live union of several queries in one order and limit, with each entry's member. */

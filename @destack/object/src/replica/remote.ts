@@ -141,10 +141,12 @@ export const ObjectConnectionState = Object.assign(connectionState, {
     },
 });
 
-/** A change its home refused, with its title. */
+/** A change its home refused, with its title and its text. */
 export const ObjectRefusal = Refusal.extend({
     /** What the change did, such as New task. */
     title: Message,
+    /** The text the person wrote in it, empty for none. */
+    text: schema.string(),
 });
 /** A change its home refused, with its title. */
 export type ObjectRefusal = schema.Infer<typeof ObjectRefusal>;

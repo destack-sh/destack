@@ -298,7 +298,7 @@ import { type ConstraintColumn, ObjectTable, type TraitOf, type TraitTable } fro
 import { FormerKey } from "./former.ts";
 import type { ObjectConstraint } from "./constraint.ts";
 
-import type { TextSpan } from "../sequence/index.ts";
+import { TextEdit, type TextSpan } from "../sequence/index.ts";
 
 /** The methods callers call, by name, with the schema parts they share. */
 interface MethodDescriptions {
@@ -2043,6 +2043,31 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return title !== undefined && this.fields[title]?.isObjectReference === true
             ? title
             : undefined;
+    }
+
+    /** List the texts the input of a call writes: its text fields, and what an edit inserts. */
+    writing(input: JsonObject): string[] {
+        // read the text a replacement or an edit writes to its field
+        const { field, text: replacement, edits } = input;
+        const inserted = schema.array(TextEdit).safeParse(edits).data ?? [];
+        const typed = inserted.map((edit) =>
+            "insert" in edit && typeof edit.insert === "string" ? edit.insert : "",
+        );
+        const given =
+            typeof field === "string" && replacement !== undefined
+                ? { [field]: replacement }
+                : input;
+
+        // read each text field given a value
+        const written = Object.entries(given).flatMap(([name, value]) => {
+            const type = this.fields[name]?.valueType;
+
+            return type?.kind === "text" && value !== null && value !== undefined
+                ? [ValueType.text(type, value, SOURCE_LOCALIZATION)]
+                : [];
+        });
+
+        return [typed.join(""), ...written].filter((each) => each.trim() !== "");
     }
 
     /** Read the object titling a row by its title field, else by its `titledBy`. */

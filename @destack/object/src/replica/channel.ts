@@ -167,7 +167,11 @@ const Send = schema.discriminatedUnion("verb", [
         scope: schema.string(),
         mutation: schema.string(),
     }),
-    schema.object({ verb: schema.literal("retry"), scope: schema.string() }),
+    schema.object({
+        verb: schema.literal("retry"),
+        scope: schema.string(),
+        mutation: schema.string(),
+    }),
     schema.object({ verb: schema.literal("chain"), scope: schema.string(), of: schema.string() }),
 
     // a party's telemetry, stored at the serving node until delivered
@@ -972,9 +976,9 @@ export class ObjectChannel implements ObjectRemote {
         await this.#send({ verb: "dismiss", scope, mutation });
     }
 
-    /** Push a failing change of the scope's node again at once. */
-    async retry(scope: string): Promise<void> {
-        await this.#send({ verb: "retry", scope });
+    /** Push a failing change of the scope's node again, or a refused one as a new change. */
+    async retry(scope: string, mutation: string): Promise<void> {
+        await this.#send({ verb: "retry", scope, mutation });
     }
 
     /** Store an OTLP/JSON export at the node until it delivers it. */
@@ -1771,9 +1775,9 @@ export class ObjectChannel implements ObjectRemote {
                 await (await replicas(send.scope)).$dismiss(send.mutation);
                 channel.notify({ kind: "answer", to, id, value: null });
             }
-            // push a failing change again at the scope's node
+            // push a failing or a refused change again at the scope's node
             else if (send.verb === "retry") {
-                await (await replicas(send.scope)).$retry();
+                await (await replicas(send.scope)).$retry(send.mutation);
                 channel.notify({ kind: "answer", to, id, value: null });
             }
             // store a party's telemetry at the node until delivered

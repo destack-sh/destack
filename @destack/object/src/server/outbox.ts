@@ -474,9 +474,22 @@ export class Outbox {
         await this.#refresh();
     }
 
-    /** Push a failing mutation again at once. */
-    retry(): void {
-        this.#backoff?.wake();
+    /** Push a failing mutation again at once, or a refused one's calls as a new mutation. */
+    async retry(id: string, origin: string): Promise<void> {
+        // queue the calls anew, as the home replays its answer to the refused one
+        const refused = this.refusals.value.find((each) => each.id === id);
+        if (refused !== undefined) {
+            const { environment } = this.#store;
+            await this.queue(
+                { id: sync.RequestId.create(environment), calls: refused.calls },
+                origin,
+            );
+            await this.dismiss(id);
+        }
+        // wake the push that waits to try again
+        else {
+            this.#backoff?.wake();
+        }
     }
 
     /** Push the queued mutations until aborted, retrying transient failures. */
