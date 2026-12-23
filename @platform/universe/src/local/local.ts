@@ -32,7 +32,6 @@ import { MachineHome } from "@destack/machine/home";
 import { Command } from "@destack/machine/process";
 import { PrintTransport } from "@destack/mail/print";
 import { Bookmark } from "@destack/object/client";
-import { Failure } from "@destack/error";
 import { SpaceMount } from "@destack/object";
 import { Health } from "@destack/object/server";
 import type { HostListening } from "@destack/object/workload";
@@ -979,7 +978,7 @@ export class LocalUniverse {
         while (clock.now() < deadline) {
             const answered = await network
                 .fetch(new Request(`${url}${READINESS}`))
-                .catch((error: unknown) => Failure.of(error).message);
+                .catch((error: unknown) => String(error));
             if (typeof answered === "string") {
                 refusal = answered;
             } else if (answered.ok) {
