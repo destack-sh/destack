@@ -2,7 +2,15 @@ import { SYSTEM_TABLES } from "../stack/db.ts";
 import { none, principal, relation, through } from "@destack/access";
 import { defineIcon } from "@destack/icon/declare";
 import { argument, plural, t } from "@destack/locale";
-import { schema, canonicalize, nth, present, toJsonSchema } from "@destack/schema";
+import {
+    schema,
+    canonicalize,
+    Hours,
+    nth,
+    PlainTime,
+    present,
+    toJsonSchema,
+} from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { field } from "../field/index.ts";
@@ -589,6 +597,27 @@ test("describe as written calls", () => {
             },
         },
     ]);
+});
+
+test("roundtrip a named schema in two fields", () => {
+    // declare hours by weekday and by date, both with the same named time
+    const hours = defineObject({
+        name: "hours",
+        plural: "hours",
+        title: t`hours`,
+        scope: space,
+        fields: {
+            weekly: field.json(schema.array(Hours)),
+            days: field.json(schema.array(schema.object({ from: PlainTime, to: PlainTime }))),
+        },
+        access: { permissions: ["write"] },
+    });
+
+    // store its description, declare it again and describe that
+    const described = ObjectDescription.of(hours);
+    const stored = ObjectDescription.parse(JSON.parse(canonicalize(described)));
+    const declared = nth(ObjectTypePool.of([space]).declare([stored]), 0);
+    expect(ObjectDescription.of(declared)).toEqual(described);
 });
 
 test("encode message fields", () => {

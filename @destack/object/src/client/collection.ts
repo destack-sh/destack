@@ -1,5 +1,5 @@
-import type { ActionContext } from "../declare/template.ts";
-import { type Extras, type LogPosition, Table } from "@destack/db";
+import { ActionContext } from "../declare/template.ts";
+import { Condition, type Extras, type LogPosition, Table } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import {
     type JsonObject,
@@ -28,7 +28,7 @@ import type {
     FindOptions,
     FindResult,
 } from "../query/item.ts";
-import type { ObjectQueryInput } from "../replica/replica.ts";
+import type { CheckTarget, ObjectQueryInput } from "../replica/replica.ts";
 import type { Submission } from "./submission.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { ObjectLink, ObjectTransport } from "./link.ts";
@@ -107,10 +107,10 @@ export interface ObjectSource {
     ) => Promise<unknown>;
     /** Start sending a file to the store keeping an object type's objects. */
     readonly upload: (object: ObjectType, body: UploadSource, input: UploadInput) => Upload;
-    /** Follow whether the caller has a permission on an object. */
+    /** Follow whether the caller has a permission on an object, or on a new one in the scope. */
     readonly check: (
         object: ObjectType,
-        target: ObjectReference,
+        target: CheckTarget,
         permission: string,
     ) => Subscription<boolean>;
 }
@@ -490,7 +490,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             },
     ): ObjectQuery<ObjectTotals> {
         // measure the layout's totals by no field, then by one more of its fields at each depth
-        const { layout, where, scope, window } = options;
+        const { layout, where, scope, window, phase } = options;
         const values = layout.totals ?? {};
         const groupBy = layout.groupBy ?? [];
         const depths = [0, ...groupBy.map((_by, index) => index + 1)];
@@ -502,6 +502,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                 ...(where === undefined ? {} : { where }),
                 ...(scope === undefined ? {} : { scope }),
                 ...(window === undefined ? {} : { window }),
+                ...(phase === undefined ? {} : { phase }),
             }),
         );
 
@@ -534,7 +535,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         } & ReadOptions & { readonly layout: Layout },
     ): ObjectQuery<ObjectFacet> {
         // count the objects by the field
-        const { name, layout, where, scope, window } = options;
+        const { name, layout, where, scope, window, phase } = options;
         const counted = this.aggregate({
             layout,
             groupBy: [name],
@@ -542,6 +543,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             ...(where === undefined ? {} : { where }),
             ...(scope === undefined ? {} : { scope }),
             ...(window === undefined ? {} : { window }),
+            ...(phase === undefined ? {} : { phase }),
         });
 
         // read the counts as the facet's values, live
@@ -600,8 +602,15 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     #narrowed(
         options: Omit<ObjectQueryInput, "object" | "package"> & ReadOptions,
     ): Omit<ObjectQueryInput, "object" | "package"> {
+        // bind the time and the caller the condition compares with
+        const { layout, window, phase, where, ...others } = options;
+        const bind = (name: string) => ActionContext.comparable(this.#context(), name);
+        const given = {
+            ...others,
+            ...(where === undefined ? {} : { where: Condition.bind(where, bind) }),
+        };
+
         // select the phase's objects alone, then narrow to what the layout shows where it runs
-        const { layout, window, phase, ...given } = options;
         const query = phase === undefined ? given : { ...given, ...QueryPhase.only(phase) };
 
         return layout === undefined

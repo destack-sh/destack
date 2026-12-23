@@ -33,7 +33,7 @@ import {
     anyone,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { defineDatabase, eq, Expression, Table } from "@destack/db";
+import { defineDatabase, eq, Expression, now, Table } from "@destack/db";
 import { ControlLoop, type DatabaseConnection } from "@destack/db/database";
 import { Duration, Identifier, present, schema, nth } from "@destack/schema";
 import { QUERY_TTL } from "../replica/shape.ts";
@@ -1873,6 +1873,40 @@ test("count notes predictively", async () => {
     expect(device.errors).toEqual([]);
 });
 
+test.each([
+    { name: "a relative time", where: { updatedAt: { lte: now } }, count: 1 },
+    { name: "a later time", where: { updatedAt: { gt: now.plus({ days: 1 }) } }, count: 0 },
+    { name: "the trash", phase: "trashed", count: 1 },
+] as const)("count notes by $name", async ({ count, name: _name, ...options }) => {
+    // write two notes and trash one
+    const { connect, openDevice } = await serveNotes();
+    const alice = connect(users.alice);
+    const travel = await alice.notebook.create({ spaceId, name: "Travel" });
+    const parent = { id: travel.id };
+    await alice.note.create({ spaceId, parent, title: "Packing" });
+    const { id } = await alice.note.create({ spaceId, parent, title: "Tickets" });
+    await alice.note.delete({ spaceId, id });
+
+    // read them on a device
+    const device = await openDevice(users.alice);
+    device.follow();
+    await device.waitFor(
+        async () => device.client.$database.select({ id: notebook.table.id }).from(notebook.table),
+        [{ id: travel.id }],
+    );
+
+    // count them as a group and as a layout's total
+    const values = { count: { function: "count" } } as const;
+    const layout = present(note.layouts[0], "the first layout of notes");
+    const groups = await device.client.note.aggregate({ values, ...options });
+    const totals = await device.client.note.totals({
+        layout: { ...layout, groupBy: [], totals: values },
+        ...options,
+    });
+    expect([groups[0]?.values.count ?? 0, totals.of()?.["count"] ?? 0]).toEqual([count, count]);
+    expect(device.errors).toEqual([]);
+});
+
 test("share a device between tabs", async () => {
     const simulation = testSimulation();
     const { connect, connection } = await serveNotes({ simulation, node: "browser" });
@@ -2524,6 +2558,21 @@ test("decide checks on the device under the caller's grant", async () => {
         await device.client.$check(notebook, research.id, "write").read(),
     ];
     await device.waitFor(checks, [true, false]);
+    expect(device.errors).toEqual([]);
+});
+
+test("decide checks on the scope itself, whose type the device does not serve", async () => {
+    // ask on a reader's device whether they may read the space, and whether they may change it
+    const { openDevice } = await serveNotes();
+    const device = await openDevice(users.alice);
+    device.online();
+    const itself = space.reference(Scope.universe.id, spaceId);
+    const checks = async () => [
+        await device.client.$permits(itself, "read").read(),
+        await device.client.$permits(itself, "manage").read(),
+    ];
+
+    await device.waitFor(checks, [false, false]);
     expect(device.errors).toEqual([]);
 });
 

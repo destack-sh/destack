@@ -852,6 +852,20 @@ export class Authorization extends access.Authorization {
         return authorizer.explain(snapshot, permission, target, explained);
     }
 
+    /** Report whether the caller may have a permission on some row of the scope. */
+    async permitsAny(object: ObjectType, permission: Permission): Promise<boolean> {
+        // leave a permission that depends on the row to each row
+        if (!this.authorizer.schema.isScopeWide(permission)) {
+            return true;
+        }
+
+        // decide it once on a row of the scope alone
+        const row = { id: object.generateId(this.environment), scope: this.access.scope };
+        const { rows } = await this.filter(object, permission, [row]);
+
+        return rows.length > 0;
+    }
+
     /** Read the permission reading an object of a type needs. */
     static #reading(object: ObjectType): Permission {
         if (object.reading === undefined) {

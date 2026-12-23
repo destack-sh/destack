@@ -152,7 +152,11 @@ export const Tracked = {
                 const sensitive = new Set(context.object.sensitive);
                 const changes = Object.fromEntries(
                     context.object.written.flatMap((name) => {
-                        if (guarded.has(name) || sensitive.has(name)) {
+                        // leave guarded fields, such as who has access, to their own permission
+                        const isGuarded =
+                            guarded.has(name) ||
+                            context.object.fields[name]?.access?.write !== undefined;
+                        if (isGuarded || sensitive.has(name)) {
                             return [];
                         }
                         const value = earlier[name];

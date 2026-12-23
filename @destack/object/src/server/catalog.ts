@@ -146,6 +146,8 @@ export class Catalog {
     readonly relations: RelationGraph;
     /** The tables the store's feed follows: decided, served local and decision tables. */
     readonly tables: readonly Table[];
+    /** The tables of the served and replicated types, which the store declares to its database. */
+    readonly stored: readonly Table[];
     /** The served kinds' resources, each controlled by the loop its trait builds. */
     readonly provisioned: readonly ObjectType[];
     /** The resource controllers reconciling the served kinds' resources. */
@@ -201,6 +203,7 @@ export class Catalog {
         this.followed = fields.followed;
         this.relations = fields.relations;
         this.tables = fields.tables;
+        this.stored = fields.stored;
         this.provisioned = fields.provisioned;
         this.resources = fields.resources;
         this.providers = fields.providers;
@@ -378,11 +381,17 @@ export class Catalog {
         const objects = relations.objects;
         Catalog.#serveStores(objects, given);
 
+        // list the tables the objects and replicas store in the database
+        const stored = [...objects, ...replicas]
+            .filter((object) => object.storage === "durable" || object.storage === "events")
+            .flatMap((object) => object.tables);
+
         // authorize the objects and the replicas the policies do not already decide
         const policed = new Set(policies.map((each) => Catalog.#policyKey(each)));
         const unpoliced = replicas.filter((type) => !policed.has(Catalog.#policyKey(type)));
         const authorizer = Catalog.#authorizer([...objects, ...unpoliced], {
             database,
+            tables: [...new Set([...database.tables, ...stored])],
             policies,
             installed,
             ...(given.partition === undefined ? {} : { partition: given.partition }),
@@ -454,6 +463,7 @@ export class Catalog {
             replicated,
             followed: new RelationGraph([...follows, ...decided, ...local, ...events]),
             tables,
+            stored,
             provisioned: controlled.provisioned,
             resources: controlled.resources,
             providers,
@@ -540,6 +550,8 @@ export class Catalog {
         objects: readonly ObjectType[],
         options: {
             readonly database: DatabaseConnection;
+            /** The tables the database declares, and those the store declares to it. */
+            readonly tables: readonly Table[];
             readonly policies: readonly CatalogPolicy[];
             readonly installed: ReadonlyMap<string, ObjectTypeImplementation>;
             readonly partition?: string;
@@ -547,7 +559,7 @@ export class Catalog {
         },
     ): Authorizer {
         // map the types attached to the objects whose tables the database has beside them
-        const stored = new Set(options.database.tables.map((table) => table[TABLE].sqlName));
+        const stored = new Set(options.tables.map((table) => table[TABLE].sqlName));
         const attached: ObjectType[] = [];
         const known = new Set(objects.map((object) => object.sqlName));
         const pending = objects.flatMap((object) => object.attachments.map((each) => each.object));
@@ -592,7 +604,7 @@ export class Catalog {
         ];
 
         // compile only against the tables the database declares, as its SQL runs there alone
-        const { database, partition, machine } = options;
+        const { database, tables, partition, machine } = options;
         const server =
             machine === undefined
                 ? undefined
@@ -619,8 +631,8 @@ export class Catalog {
                 ),
             ],
             {
-                replicated: new Set(database.tables.filter((table) => database.replicates(table))),
-                tables: new Set(database.tables),
+                replicated: new Set(tables.filter((table) => database.replicates(table))),
+                tables: new Set(tables),
                 ...(partition === undefined ? {} : { partition }),
                 ...(server === undefined ? {} : { server }),
                 sets,

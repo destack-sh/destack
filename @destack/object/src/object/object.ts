@@ -27,6 +27,7 @@ import { ObjectError, type ObjectReason, refuseInput } from "../error/error.ts";
 import { Issues } from "../error/detail.ts";
 import { CallError } from "../error/call.ts";
 import {
+    isPrincipal,
     Policy,
     none,
     type AccessExpression,
@@ -2639,8 +2640,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         else if (this.isRecordTime(name)) {
             return { kind: "time", unit: "millisecond", precision: "minute" };
         }
-        // read a relation as objects
-        else if (Object.hasOwn(this.mapping.relations, name)) {
+        // read a relation, or a reference a mapped table reads over its columns, as objects
+        else if (
+            Object.hasOwn(this.mapping.relations, name) ||
+            Object.hasOwn(this.table[TABLE].composites, name)
+        ) {
             return { kind: "object", types: "any" };
         }
 
@@ -5301,6 +5305,33 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 return !isOwner && name !== "inheritance";
             }),
         );
+    }
+
+    /** Build the row of an object a caller would create, absent for one who creates none. */
+    newRow(caller: Subject, scope: string, id: string): Row | undefined {
+        // take only a principal of the kinds each field the call fills in takes
+        const filled = Object.entries(this.fields).filter(
+            ([, each]) => each.fill === "caller" && each.reference !== "none",
+        );
+        const isTaken = filled.every(
+            ([, { principals }]) => principals?.some((kind) => kind.is(caller)) ?? true,
+        );
+        if (!isPrincipal(caller) || !isTaken) {
+            return undefined;
+        }
+
+        // fill in the caller, and the defaults of the other columns
+        const definition = this.table[TABLE];
+        const subject = Subject.object(caller);
+        const isAuthored = Object.hasOwn(definition.columns, "createdById");
+        const values = this.inherit({
+            id,
+            scope,
+            ...Object.fromEntries(filled.map(([name]) => [name, subject])),
+            ...(isAuthored ? { createdBy: subject, updatedBy: subject } : {}),
+        });
+
+        return definition.defaults(Table.values(this.table, values));
     }
 
     /** List the terms of a permission's expression: relations, permissions and conditions. */

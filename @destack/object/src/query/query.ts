@@ -794,16 +794,26 @@ const QueryDerivation = {
     ): Condition[] {
         // take the phases asked for alone, else leave out the excluded ones
         const only = SELECTIONS.filter(({ option }) => options[option] === "only");
-        const left = object.lifecycle.phases.filter((phase) =>
+        const { phases } = object.lifecycle;
+        const left = phases.filter((phase) =>
             SELECTIONS.every(
                 (selection) => selection.phase !== phase || options[selection.option] === "include",
             ),
         );
-        // select each phase asked for alone, its roots only
+        // select each phase asked for alone, its roots only, without the rows in an earlier phase
         if (only.length > 0) {
-            const each = only.map(({ phase }) => ({
-                AND: [object.lifecycle.where([phase]), ...QueryDerivation.roots(object, phase)],
-            }));
+            const each = only.map(({ phase }) => {
+                const later = phases.slice(phases.indexOf(phase));
+                const first = object.lifecycle.where([...left, ...later]);
+
+                return {
+                    AND: [
+                        object.lifecycle.where([phase]),
+                        ...(Object.keys(first).length === 0 ? [] : [first]),
+                        ...QueryDerivation.roots(object, phase),
+                    ],
+                };
+            });
             const [one] = each;
 
             return [each.length === 1 && one !== undefined ? one : { OR: each }];

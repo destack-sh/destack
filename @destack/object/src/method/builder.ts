@@ -102,7 +102,7 @@ export interface CreateOptions<
     readonly prepared?: Prepared;
     /** The relation the calling principal takes to the new object. */
     readonly creator?: string;
-    /** Whether clients predict the creation. */
+    /** Whether clients predict the creation, by default unless its handler fills some fields. */
     readonly isPredicted?: boolean;
     /** Whether undo takes the creation back, true by default. */
     readonly isUndoable?: boolean;
@@ -658,6 +658,8 @@ export class MethodBuilder<
             source: { builder: "create", arguments: [options] },
             permission,
             mutates: true,
+            // leave a creation whose fields its home fills to the home, unless declared otherwise
+            isPredicted: options.filled === undefined,
             ...declared,
             target: "scope",
             result: "object",

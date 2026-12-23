@@ -69,6 +69,16 @@ export const EventLog = {
             );
         }
 
+        // answer a caller who may read no row of the scope before reading one
+        const permission = context.permission();
+        const scopes = await EventLog.scopes(context, context.snapshot.database);
+        if (
+            scopes.length === 1 &&
+            !(await context.authorization.permitsAny(context.object, permission))
+        ) {
+            return { items: [], cursor: null };
+        }
+
         // read one event past the page from the log, the condition pruning segments
         const { where, orderBy, cursor, limit } = input;
         const listing = new Page(
@@ -82,7 +92,7 @@ export const EventLog = {
         const read = await context.execution.store.events.query(
             kind,
             {
-                scopes: await EventLog.scopes(context, context.snapshot.database),
+                scopes,
                 ...(where === undefined ? {} : { where }),
             },
             {
@@ -97,11 +107,7 @@ export const EventLog = {
             read.events.map((event) => kind.row(event)),
             (row) => EventCursor.parse({ time: row["time"], id: row["id"] }),
         );
-        const { rows } = await context.authorization.filter(
-            context.object,
-            context.permission(),
-            page.items,
-        );
+        const { rows } = await context.authorization.filter(context.object, permission, page.items);
 
         return { items: rows, cursor: page.cursor };
     },

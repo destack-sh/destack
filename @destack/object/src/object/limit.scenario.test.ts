@@ -1,12 +1,14 @@
 import { principal, Role } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { Table } from "@destack/db";
+import { TestDatabase } from "@destack/db/test";
+import { TaskGroup } from "@destack/environment";
 import { t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
-import { Identifier } from "@destack/schema";
+import { Identifier, PlainDate, TimeZone } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { createRouterClient } from "@orpc/server";
-import { expect, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import {
     authored,
     comment,
@@ -19,6 +21,8 @@ import {
     templated,
 } from "../index.ts";
 import { role } from "../access/index.ts";
+import { Subscription } from "../client/index.ts";
+import { DeviceReplica } from "../device/index.ts";
 import objectPackage from "../package.ts";
 import { implementPackage } from "../server/implementation.ts";
 import {
@@ -187,6 +191,9 @@ function refused(target: string, user: "dave" | "heidi" = "dave"): readonly stri
     ];
 }
 
+/** The refusal of a new page for a person who sees nothing at the top of the space. */
+const hidden = ["NOT_FOUND", "OBJECT_NOT_FOUND", "page not found"];
+
 /** What a person sees: the titles they list, and how many a search finds. */
 const seen = (...titles: readonly string[]) => ({ titles, found: titles.length });
 
@@ -246,7 +253,6 @@ test("create a page only where the space or the parent page allows it", async ()
     const { outcomes } = await device.store.push({ scope, mutations });
 
     // expect the viewer refused, and the page and its type hidden from whoever cannot see them
-    const hidden = ["NOT_FOUND", "OBJECT_NOT_FOUND", "page not found"];
     const [, , forbidden] = refused(`a new page in '${scope}'`);
     expect(
         outcomes.map(({ outcome }) => ("error" in outcome ? outcome.error.message : "done")),
@@ -279,4 +285,343 @@ test("create a page only where the space or the parent page allows it", async ()
             "secret of carol alone",
         ),
     );
+});
+
+test("check on a device whether its person may create a page", async () => {
+    const { objects, scope } = await openLimited();
+    await using _objects = objects;
+
+    // follow the pages on a device of an editor, a viewer and a stranger
+    const { environment } = objects;
+    const open = async (user: "carol" | "dave" | "frank") => {
+        const storage = await TestDatabase.create(DeviceReplica.tables({ page }), {
+            environment,
+            dialect: "sqlite",
+            storage: "file",
+        });
+        await DeviceReplica.migrate(storage.database, scope, { page });
+        const device = await DeviceReplica.open({
+            environment,
+            database: storage.database,
+            objects: { page },
+            scope,
+            caller: principal.user.reference(Scope.universe.id, users[user]),
+            remote: objects.as(users[user]).connect(wikiPackage),
+        });
+        const tasks = new TaskGroup();
+        tasks.run((signal) => device.$push(signal));
+        tasks.run((signal) => device.$follow(signal));
+        onTestFinished(async () => {
+            await tasks.close();
+            await device.$close();
+            await storage.close();
+        });
+
+        return device;
+    };
+    const [carol, dave, frank] = [await open("carol"), await open("dave"), await open("frank")];
+
+    // check a new page in the space on each
+    const checked = {
+        carol: await carol.$check(page, null, "write").read(),
+        dave: await dave.$check(page, null, "write").read(),
+        frank: await frank.$check(page, null, "write").read(),
+    };
+
+    // follow the check of the viewer as they become an editor of the space
+    const following = Subscription.watch(
+        dave.$check(page, null, "write"),
+        objects.clock.timeout(5000),
+    );
+    const first = await following.next();
+    const before = first.done === true ? undefined : first.value.value;
+    await new TestAccess(objects.database, environment).relate({
+        id: Identifier.create("relationship", environment),
+        object: principal.space.reference(Scope.universe.id, scope),
+        role: Role.EDITOR.id,
+        subject: principal.user.reference(Scope.universe.id, users.dave),
+        createdAt: 0,
+        expiresAt: null,
+    });
+    let after: boolean | undefined;
+    for await (const { value } of following) {
+        after = value;
+        if (value) {
+            break;
+        }
+    }
+
+    // follow the check of a page before it is created
+    const id = page.generateId(environment);
+    const arriving = Subscription.watch(
+        carol.$check(page, id, "write"),
+        objects.clock.timeout(5000),
+    );
+    const early = await arriving.next();
+    const reading = carol.page.findMany().subscribe();
+    onTestFinished(() => reading.close());
+    await reading.read();
+    await objects.as(users.carol).client(wikiPackage).page.create({ id, scope, title: "Late" });
+    let arrived: boolean | undefined;
+    for await (const { value } of arriving) {
+        arrived = value;
+        if (value) {
+            break;
+        }
+    }
+
+    // expect the answers the home gives a creation, and the page's once it arrives
+    expect({
+        checked,
+        before,
+        after,
+        missing: early.done === true ? undefined : early.value.value,
+        arrived,
+    }).toEqual({
+        checked: { carol: true, dave: false, frank: false },
+        before: false,
+        after: true,
+        missing: false,
+        arrived: true,
+    });
+});
+
+test("move a sub-page to the top only for a person who may create there", async () => {
+    const { objects, scope, id, as, see } = await openLimited();
+    await using _objects = objects;
+
+    // let grace edit an open page of the space and write a sub-page as its guest
+    const { page: pages, relationship } = as("alice");
+    const open = await pages.create({ scope, title: "secret plan" });
+    await relationship.create({
+        object: page.reference(scope, open.id),
+        role: role.reference(scope, Role.EDITOR.id),
+        subject: principal.user.reference(Scope.universe.id, users.grace),
+    });
+    const parent = page.reference(scope, open.id);
+    const child = await as("grace").page.create({ scope, parent, title: "secret pay" });
+
+    // move it to the top and into a page she cannot see as grace, then to the top as an editor
+    const move = async (user: keyof typeof users, to: typeof parent | null) =>
+        await refusal(as(user).page.move({ scope, id: child.id, parent: to }));
+    const moved = {
+        top: await move("grace", null),
+        unseen: await move("grace", page.reference(scope, id)),
+        editor: await move("bob", null),
+    };
+
+    // expect the space and the other page to refuse the guest
+    expect({ moved, bob: (await see())["bob"] }).toEqual({
+        moved: {
+            top: hidden,
+            unseen: missing("page", id),
+            editor: "done",
+        },
+        bob: seen("secret pay", "secret plan"),
+    });
+});
+
+test("copy a limited page for the person who copies it alone", async () => {
+    const { objects, scope, id, as, see } = await openLimited();
+    await using _objects = objects;
+
+    // copy the page as an editor of the space who sees it, and manage the copy
+    const { page: pages } = as("carol");
+    const copy = await pages.copy({ scope, id, title: "secret of carol" });
+    await pages.update({ scope, id: copy.id, inheritance: "inherit" });
+    await pages.update({ scope, id: copy.id, inheritance: "limit" });
+
+    // copy it as a viewer of the space, and as an editor who cannot see it
+    const viewer = await refusal(as("dave").page.copy({ scope, id, title: "secret of dave" }));
+    const denied = await refusal(as("bob").page.copy({ scope, id, title: "secret of bob" }));
+
+    // expect the copy with its sub-page to show to its owner and the space's owner alone
+    const listed = ["secret", "secret child"];
+    expect({ viewer, denied, seen: await see() }).toEqual({
+        viewer: refused(`a new page in '${scope}'`),
+        denied: [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'page.read' is forbidden: user 'universe/${users.bob}' cannot read page '${scope}/${id}'`,
+        ],
+        seen: {
+            alice: seen(...listed, "secret child", "secret of carol"),
+            carol: seen(...listed, "secret child", "secret of carol"),
+            dave: seen(...listed),
+            bob: seen(),
+        },
+    });
+});
+
+test("copy a page without the limited sub-page the person cannot see", async () => {
+    const { objects, scope, as, see } = await openLimited();
+    await using _objects = objects;
+    const { page: pages } = as("alice");
+
+    // copy an open page with a limited sub-page, as its owner and as another editor
+    const { id } = await pages.create({ scope, title: "secret plan" });
+    const parent = page.reference(scope, id);
+    await pages.create({ scope, parent, title: "secret pay", inheritance: "limit" });
+    await pages.copy({ scope, id, title: "secret copy" });
+    await as("bob").page.copy({ scope, id, title: "secret other" });
+
+    // expect both limited sub-pages to show to the space's owner alone
+    const open = ["secret copy", "secret other", "secret plan"];
+    const own = ["secret", "secret child"];
+    expect(await see()).toEqual({
+        alice: seen(
+            ...own,
+            "secret copy",
+            "secret other",
+            "secret pay",
+            "secret pay",
+            "secret plan",
+        ),
+        carol: seen(...own, ...open),
+        dave: seen(...own, ...open),
+        bob: seen(...open),
+    });
+});
+
+test("limit a template saved in a limited page", async () => {
+    const { objects, scope, childId, as, see } = await openLimited();
+    await using _objects = objects;
+
+    // save the sub-page as a template, and create from it as its owner and as others
+    const saved = await as("carol").page.saveTemplate({ scope, id: childId, title: "plan" });
+    const use = async (user: (typeof PEOPLE)[number]) =>
+        await refusal(as(user).page.create({ scope, title: `secret of ${user}`, template: saved }));
+    const used = { carol: await use("carol"), dave: await use("dave"), bob: await use("bob") };
+
+    // list the titles of the templates each person sees
+    const templates = await Promise.all(
+        PEOPLE.map(async (user) => {
+            const rows = await as(user).template.findMany({ scope });
+
+            return [user, rows.map(({ title }) => title)];
+        }),
+    );
+
+    // expect the template and what it creates to show to their owner and the space's owner alone
+    const listed = ["secret", "secret child"];
+    expect({ used, templates, seen: await see() }).toEqual({
+        used: {
+            carol: "done",
+            dave: refused(`a new page in '${scope}'`),
+            bob: missing("template", saved.id),
+        },
+        templates: [
+            ["alice", ["plan"]],
+            ["carol", ["plan"]],
+            ["dave", []],
+            ["bob", []],
+        ],
+        seen: {
+            alice: seen(...listed, "secret of carol"),
+            carol: seen(...listed, "secret of carol"),
+            dave: seen(...listed),
+            bob: seen(),
+        },
+    });
+});
+
+test("repeat a limited page for the person who repeats it", async () => {
+    const { objects, scope, id, as, see } = await openLimited();
+    await using _objects = objects;
+
+    // repeat the page every day from tomorrow, and reach the first day
+    const today = TimeZone.date("UTC", objects.environment.clock.now());
+    const startsOn = PlainDate.add(today, { days: 1 });
+    await as("carol").page.repeat({
+        scope,
+        id,
+        title: "secret daily",
+        timing: {
+            timing: "calendar",
+            rule: { frequency: "daily" },
+            startsOn,
+            at: "09:00",
+            timezone: "UTC",
+        },
+    });
+    await settleControl(objects.store);
+    await objects.simulation.jump(TimeZone.instant("UTC", startsOn, "09:00"));
+
+    // expect the new page with its sub-page to show to carol and the space's owner alone
+    const listed = ["secret", "secret child"];
+    expect(await see()).toEqual({
+        alice: seen(...listed, "secret child", "secret daily"),
+        carol: seen(...listed, "secret child", "secret daily"),
+        dave: seen(...listed),
+        bob: seen(),
+    });
+});
+
+test("revert and restore a page without opening it", async () => {
+    const { objects, scope, as, see } = await openLimited();
+    await using _objects = objects;
+    const { page: pages, relationship } = as("alice");
+
+    // limit a page carol edits after it was open
+    const { id } = await pages.create({ scope, title: "secret plan" });
+    await relationship.create({
+        object: page.reference(scope, id),
+        role: role.reference(scope, Role.EDITOR.id),
+        subject: principal.user.reference(Scope.universe.id, users.carol),
+    });
+    const at = await objects.database.log.position();
+    await pages.update({ scope, id, title: "secret pay", inheritance: "limit" });
+
+    // revert it as its editor, then delete and restore it
+    await as("carol").page.revert({ scope, id, at });
+    const reverted = await see();
+    await pages.delete({ scope, id });
+    await pages.restore({ scope, id });
+
+    // expect the earlier title, still for the listed people alone
+    const listed = ["secret", "secret child"];
+    const limited = {
+        alice: seen(...listed, "secret plan"),
+        carol: seen(...listed, "secret plan"),
+        dave: seen(...listed),
+        bob: seen(),
+    };
+    expect({ reverted, restored: await see() }).toEqual({ reverted: limited, restored: limited });
+});
+
+test("refuse a page created in another person's name", async () => {
+    const { objects, scope, id, as } = await openLimited();
+    await using _objects = objects;
+
+    // give an owner to a creation and a copy, as a client past its types would
+    const { page: pages } = as("carol");
+    const owner = principal.user.reference(Scope.universe.id, users.alice);
+    const created = { scope, title: "secret", owner };
+    const copied = { scope, id, title: "secret", owner };
+
+    // push the creation as a device does
+    const { environment } = objects;
+    const context = userContext(users.carol, scope, { environment });
+    const device = createRouterClient({ store: objects.store.procedures() }, { context });
+    const { type } = page.call("create", { scope, title: "secret" });
+    const call = {
+        type,
+        method: "create",
+        release: page.package.version,
+        edition: 1,
+        input: created,
+    };
+    const { outcomes } = await device.store.push({
+        scope,
+        mutations: [{ id: RequestId.create(environment), calls: [call] }],
+    });
+
+    // expect each to refuse the owner
+    const message = 'invalid input: unrecognized key: "owner"';
+    const invalid = ["BAD_REQUEST", "INPUT_INVALID", message];
+    expect({
+        create: await refusal(pages.create(created)),
+        copy: await refusal(pages.copy(copied)),
+        push: outcomes.map(({ outcome }) => ("error" in outcome ? outcome.error.message : "done")),
+    }).toEqual({ create: invalid, copy: invalid, push: [message] });
 });

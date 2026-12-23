@@ -48,7 +48,7 @@ export const template = defineObject(
             },
         },
         access: {
-            permissions: { read: through("scope", "read"), write: through("scope", "write") },
+            permissions: { read: through("root", "read"), write: through("root", "write") },
         },
         traits: [presentable({ icon: true })],
     },

@@ -99,6 +99,9 @@ export const counter = defineTable("counter", {
 
 /** Objects numbered within a scope or a column's value, each number issued once. */
 export const Numbered = {
+    /** The fields a store assigns with each number. */
+    assigned: ["number", "identifier"],
+
     /** Add the fields a numbered definition has, refusing fields it declares itself. */
     expand<Definition extends ObjectDefinition>(
         definition: Definition,

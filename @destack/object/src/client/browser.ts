@@ -256,13 +256,17 @@ export class ChannelReplica<
         return this.#remote.chain(this.$scope, scope);
     }
 
-    /** Follow at the device whether the caller has a permission on an object. */
+    /** Follow at the device whether the caller has a permission on an object, or on a new one. */
     $check<Object extends ObjectType>(
         object: Object,
-        id: string,
+        id: string | null,
         permission: PermissionOf<Object>,
     ): Subscription<boolean> {
-        return this.$source.check(object, object.reference(this.$scope, id), permission);
+        return this.$source.check(
+            object,
+            { ...object.typeReference, scope: this.$scope, id },
+            permission,
+        );
     }
 
     /** Describe what the store serving a scope serves. */

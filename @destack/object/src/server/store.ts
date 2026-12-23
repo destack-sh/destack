@@ -228,6 +228,17 @@ const REPLICA_RETRY_MILLISECONDS = 1000;
 /** How long a store waits for a key it acquires to replicate: 5 s, above sub-second replica lag. */
 const ACQUIRE_MILLISECONDS = 5000;
 
+/** How long an edit time stands while contents change: a minute, the finest time shown. */
+const STAMP_MILLISECONDS = 60_000;
+
+/** The columns recording who edited a row last, and when. */
+const RowStamp = schema.looseObject({
+    /** The time of the last edit in UTC epoch milliseconds. */
+    updatedAt: schema.number(),
+    /** The identifier of who made it, absent where the table records no author. */
+    updatedById: schema.string().nullable().exactOptional(),
+});
+
 /** A call a predicted call ran, with its rows and result. */
 export interface NestedCall {
     /** The nested call. */
@@ -1069,11 +1080,7 @@ export class ObjectStore {
 
     /** Declare the tables of the objects and replicas stored in the database. */
     #declare(): void {
-        this.database.state.declare(
-            [...this.objects, ...this.replicas]
-                .filter((object) => object.storage === "durable" || object.storage === "events")
-                .flatMap((object) => object.tables),
-        );
+        this.database.state.declare(this.#catalog.stored);
     }
 
     /** Implement each newly served package, and update the loop once the served jobs change. */
@@ -6787,8 +6794,33 @@ export class ObjectStore {
                     contents: [relation],
                     from,
                 });
+                await ObjectStore.#stamp(owner, context, found);
             }
         }
+    }
+
+    /** Stamp an owner edited through its contents, once a minute for each person. */
+    static async #stamp(owner: ObjectType, context: MethodCall, before: Row): Promise<void> {
+        // leave an owner whose table records no edits, or which the person edited just now
+        const stamped = RowStamp.safeParse(before).data;
+        const caller = present(context.caller.subject, "the author of a tracked change");
+        const isAuthored = stamped?.updatedById !== undefined;
+        const isRecent =
+            stamped !== undefined &&
+            stamped.updatedAt > context.now - STAMP_MILLISECONDS &&
+            (!isAuthored || stamped.updatedById === caller.id);
+        if (stamped === undefined || isRecent) {
+            return;
+        }
+
+        // stamp the next revision, the time and the author
+        const after = Row.parse({
+            ...before,
+            revision: RowRevision.parse(before).revision + 1,
+            updatedAt: context.now,
+            ...(isAuthored ? { updatedBy: Subject.object(caller) } : {}),
+        });
+        await context.write({ table: owner.table, before, after });
     }
 
     /** Record a principal's call: audit durable changes, and journal requests for retries. */

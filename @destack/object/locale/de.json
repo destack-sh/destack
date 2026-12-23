@@ -1746,6 +1746,11 @@
             "locations": ["src/trait/mergeable.ts"],
             "translation": "zu übernehmende Werte"
         },
+        "3vrd3zeof8vm6": {
+            "source": "The database in your browser stopped. Load the page again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Die Datenbank in deinem Browser wurde beendet. Lade die Seite neu."
+        },
         "3w5alc5ei3jwt": {
             "source": "the next 30 days",
             "locations": ["src/filter/comparison.ts"],

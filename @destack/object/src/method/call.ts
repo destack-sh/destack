@@ -1542,12 +1542,27 @@ export class MethodCall<
         await this.#requireCreatable(reader);
     }
 
-    /** Require the add permission on a created object's parent. */
+    /** Require the add permission on an object's new parent, or on the scope for none. */
     async requireReceiving(
         this: MethodCall,
-        parent: ObjectReference,
+        parent: ObjectReference | undefined,
         reader?: Reader,
     ): Promise<void> {
+        // require the scope to take the object as it takes a new one
+        if (parent === undefined) {
+            const creation = new MethodCall<MethodConfiguration, unknown, undefined, undefined>({
+                ...this.#fields,
+                name: "create",
+                method: this.object.method("create"),
+                input: { scope: this.scope },
+                id: undefined,
+                target: undefined,
+            });
+            await creation.#requireCreatable();
+
+            return;
+        }
+
         // require a nested object, and an attachment host type
         const declared = this.object.parent;
         if (declared === undefined) {
@@ -2131,13 +2146,47 @@ export class MethodCall<
         const { parent } = this.object;
         const isDetached = parent?.optional === true && parent.object !== "any";
         const marks = { ...this.#titled(title), templateId, isTemplateRoot: true };
-        const overrides = isDetached ? { ...marks, parent: null } : marks;
+        const overrides = isDetached
+            ? { ...marks, parent: null, ...(await this.#limits(target)) }
+            : marks;
         const root = await this.copy(this.object, target, overrides, id);
 
         // create the template over the copy
         const reference = this.object.reference(this.scope, schema.string().parse(root["id"]));
 
         return await this.#template(templateId, title, reference, values);
+    }
+
+    /** Limit a copy leaving its source's parent, where the source is or is in a limited object. */
+    async #limits(this: MethodCall, source: Row): Promise<JsonObject> {
+        // leave a type without a limit of its own
+        if (this.object.fields["inheritance"] === undefined) {
+            return {};
+        }
+
+        // look for the nearest limited object, from the source outward
+        let { object } = this;
+        let row: Row | undefined = source;
+        while (row !== undefined) {
+            const values = Table.json(object.table, row);
+            if (values["inheritance"] === "limit") {
+                return { inheritance: "limit" };
+            }
+
+            // read the object it is in
+            const parent = ObjectReference.safeParse(values["parent"]).data;
+            const type = parent === undefined ? undefined : this.type(parent);
+            if (parent === undefined || type === undefined) {
+                return {};
+            }
+            object = type;
+            row = await this.read<Table>(type.table).findFirst({
+                where: { id: parent.id },
+                ...type.lifecycle.everyPhase,
+            });
+        }
+
+        return {};
     }
 
     /** Save a copy of the target as a template under a title, repeating on a timing. */
@@ -2337,18 +2386,20 @@ export class MethodCall<
             : ((await this.authorization.redact(type, [source])).rows[0] ?? source);
         const json = Table.json(type.table, visible);
         const fields = type.created.flatMap((name): [string, JsonValue][] => {
-            // leave out ids, a root's place, texts, states and guarded fields
+            // leave out ids, a root's place, texts, states, numbers and guarded defaults
             const field = type.fields[name];
             const value = json[name];
             const isOmitted =
                 field === undefined ||
+                value === undefined ||
                 name === "id" ||
                 (place.kind === "call" && Orderable.inputs.includes(name)) ||
                 field.type === "text" ||
                 field.type === "state" ||
-                field.access?.write !== undefined;
+                (type.numbering !== undefined && Numbered.assigned.includes(name)) ||
+                (field.access?.write !== undefined && field.isInitial(value));
 
-            return value === undefined || isOmitted ? [] : [[name, value]];
+            return isOmitted ? [] : [[name, value]];
         });
         const texts = await this.#texts(type, sourceId);
 
@@ -2361,9 +2412,28 @@ export class MethodCall<
                 : json["parent"] === undefined
                   ? {}
                   : { parent: json["parent"] };
-        const input = JsonValue.object({ id, ...values, ...nesting, ...overrides });
+        const creators = this.#creators(type, json);
+        const input = JsonValue.object({ id, ...values, ...creators, ...nesting, ...overrides });
 
         return await this.#createAs(type, input, id);
+    }
+
+    /** Read who made a copied object, whom a copy no person makes belongs to. */
+    #creators(this: MethodCall, type: ObjectType, source: JsonObject): JsonObject {
+        // leave a person's copy to the person
+        const { subject } = this.caller;
+        const isPlatform =
+            subject !== undefined &&
+            (principal.installation.is(subject) || principal.space.is(subject));
+        if (this.isPredicted || !isPlatform) {
+            return {};
+        }
+
+        return Object.fromEntries(
+            Object.entries(type.fields).flatMap(([name, { fill }]) =>
+                fill === "caller" ? [[name, source[name] ?? null]] : [],
+            ),
+        );
     }
 
     /** Create an object as its type's create method, under the type's own refusals. */
@@ -2385,12 +2455,14 @@ export class MethodCall<
         });
         // predict it under its identifier, whose home authorizes it
         if (this.isPredicted) {
-            return Row.parse(await creation.createObject());
+            return Row.parse(await Method.handle(creation.method, creation));
         }
         // authorize it, then insert it
         else {
             await creation.authorizeCreate();
-            const { row } = await creation.insertAuthorized((call) => call.createObject());
+            const { row } = await creation.insertAuthorized((call) =>
+                Method.handle(creation.method, call),
+            );
 
             return Row.parse(row);
         }
@@ -2533,14 +2605,15 @@ export class MethodCall<
 
     /** Build the columns a creation gives without reads: input, callers, scope, times, manager. */
     #columns(this: MethodCall): Row {
-        // fill caller fields with a calling principal of the declared kinds, a reference by its identifier column
+        // fill caller fields a copy leaves open with a calling principal of the declared kinds
         const { object } = this;
         const caller = this.caller.subject;
         const isServerOnly = !Method.isRouted(this.method);
         const callers: Record<string, string | null> = {};
         for (const [name, declared] of Object.entries(object.fields)) {
             const kinds = declared.principals;
-            if (declared.fill !== "caller" || isServerOnly || declared.reference === "none") {
+            const isGiven = isServerOnly || Object.hasOwn(this.input, name);
+            if (declared.fill !== "caller" || isGiven || declared.reference === "none") {
                 continue;
             } else if (
                 caller === undefined ||

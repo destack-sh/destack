@@ -1107,6 +1107,30 @@ test("record and revert a board's cards as its history", async () => {
     ]);
 });
 
+test("count a change of a board's cards as an edit of the board, once a minute", async () => {
+    // create a board, then change its cards within the minute, after it and shortly after that
+    const { call, at } = await servePages();
+    const created = await call(board, "create", { title: "Launch" });
+    const parent = { id: created.id };
+    const edited = async () => {
+        const { revision: count, updatedAt } = await call(board, "get", { id: created.id });
+
+        return [count, updatedAt - created.updatedAt];
+    };
+    const first = await call(card, "create", { board: parent, label: "Plan" });
+    const within = await edited();
+    await at(5 * MINUTE);
+    await call(card, "update", { id: first.id, label: "Roadmap" });
+    const after = await edited();
+    await call(card, "delete", { id: first.id });
+
+    expect({ within, after, again: await edited() }).toEqual({
+        within: [1, 0],
+        after: [2, 5 * MINUTE],
+        again: [2, 5 * MINUTE],
+    });
+});
+
 test("record a copy in its own history, none in its source's", async () => {
     // create a board, then copy it in a later session
     const { call, at } = await servePages();

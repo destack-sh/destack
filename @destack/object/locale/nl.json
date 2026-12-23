@@ -1746,6 +1746,11 @@
             "locations": ["src/trait/mergeable.ts"],
             "translation": "over te nemen waarden"
         },
+        "3vrd3zeof8vm6": {
+            "source": "The database in your browser stopped. Load the page again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "De database in je browser is gestopt. Laad de pagina opnieuw."
+        },
         "3w5alc5ei3jwt": {
             "source": "the next 30 days",
             "locations": ["src/filter/comparison.ts"],

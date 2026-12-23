@@ -96,6 +96,7 @@ import { Method } from "../method/method.ts";
 import { BatchItem } from "../method/record.ts";
 
 import {
+    type CheckTarget,
     DurableParameters,
     EPHEMERAL_PUBLICATION,
     EphemeralParameters,
@@ -1623,17 +1624,17 @@ export class DeviceReplica<
         }
     }
 
-    /** Follow whether the caller has a permission on an object, over the client's replica. */
+    /** Follow whether the caller has a permission on an object, or on a new one in the scope. */
     $check<Object extends ObjectType>(
         object: Object,
-        id: string,
+        id: string | null,
         permission: PermissionOf<Object>,
     ): Subscription<boolean> {
-        return this.$permits(object.reference(this.$scope, id), permission);
+        return this.$permits({ ...object.typeReference, scope: this.$scope, id }, permission);
     }
 
-    /** Follow whether the caller has a permission on the scope or an object in it. */
-    $permits(object: ObjectReference, name: string): Subscription<boolean> {
+    /** Follow whether the caller has a permission on the scope, an object in it or a new one. */
+    $permits(object: CheckTarget, name: string): Subscription<boolean> {
         // refuse an object another scope decides
         if (object.scope !== this.$scope && object.id !== this.$scope) {
             throw new TypeError(
@@ -1642,7 +1643,7 @@ export class DeviceReplica<
         }
 
         // decide in the store over the replicated access rows
-        const { packageId, type } = object;
+        const { packageId, type, scope, id } = object;
         const permission = PermissionReference.parse({ packageId, type, name });
         const database = this.$database;
         const decide = async (): Promise<boolean> => {
@@ -1653,13 +1654,42 @@ export class DeviceReplica<
             const authorization = await this.$store.authorize(transaction, this.$scope, caller);
 
             // check the permission on the object
-            const decision = await authorization.check(permission, object);
+            if (id !== null) {
+                const decision = await authorization.check(permission, { ...object, id });
 
-            return decision.isAllowed;
+                return decision.isAllowed;
+            }
+
+            // else check it on the row of a new object, which no caller of another kind creates
+            const created = this.$type({ packageId, type });
+            const reference = created.reference(scope, created.generateId(this.$environment));
+            const row = created.newRow(caller.subject, scope, reference.id);
+            if (row === undefined) {
+                return false;
+            }
+            const reader = await authorization.reader(scope);
+            reader.creating(reference, row, []);
+            const { permitted } = await authorization.checkRows(permission, scope, [row], reader);
+
+            return permitted.has(0);
         };
 
-        // decide again at each change of the access rows
-        const tables = [...accessTables, ...decisionTables];
+        // decide again at each change of the access rows, and of the rows an object in the scope
+        //  inherits by
+        const isInside = id !== null && id !== this.$scope;
+        const lineage = isInside ? this.#lineage(this.$type({ packageId, type })) : [];
+        const tables = [...accessTables, ...decisionTables, ...lineage];
+        const isDeciding = (change: Change): boolean => {
+            // follow another object's row only as it comes, goes or moves
+            const [before, after] = [Change.before(change), Change.after(change)];
+
+            return (
+                !lineage.includes(change.table) ||
+                Change.image(change)["id"] === id ||
+                before?.["parent"] !== after?.["parent"] ||
+                change.operation !== "update"
+            );
+        };
         const changes = async function* (
             signal: AbortSignal,
         ): AsyncGenerator<QuerySnapshot<boolean>> {
@@ -1675,7 +1705,7 @@ export class DeviceReplica<
                     const options = { isAdvancing: true };
                     for await (const page of database.log.follow(selection, signal, options)) {
                         // decide again after a change
-                        value = page.changes.length === 0 ? value : await decide();
+                        value = page.changes.some(isDeciding) ? await decide() : value;
                         const at = { ...position, sequence: page.sequence };
                         yield { value, position: at, isComplete: true };
                     }
@@ -1695,6 +1725,20 @@ export class DeviceReplica<
             watch: changes,
             close: async () => {},
         });
+    }
+
+    /** List the tables of a type and of the types its objects may be under, at any depth. */
+    #lineage(object: ObjectType): readonly Table[] {
+        // add the types above each type found
+        const types = new Set([object]);
+        for (const { parent } of types) {
+            const above = parent === undefined ? [] : parent.object;
+            for (const type of above === "any" ? this.$objects.value : [above].flat()) {
+                types.add(type);
+            }
+        }
+
+        return [...types].map((type) => type.table);
     }
 
     /** Push the queued mutations and follow the open queries until aborted. */
@@ -1874,7 +1918,7 @@ export class DeviceReplica<
         return {
             "destack.object.type": object.name,
             "destack.scope.id": this.#readScope(object),
-            "destack.query.where": JSON.stringify(query.where ?? {}),
+            "destack.query.where": Condition.mask(query.where ?? {}),
         };
     }
 
@@ -3119,11 +3163,11 @@ export class DeviceReplica<
                   ? "contained"
                   : "relation";
 
-        // log the decision beside the query and the followed queries of its scope
+        // log the decision beside the query and the followed queries of its scope, without values
         this.#instruments.log.debug("destack.query.containment", {
             "destack.query.containment": containment,
-            "destack.query": canonicalize(split.query),
-            "destack.query.followed": canonicalize(followed.flatMap((shape) => shape.queries)),
+            "destack.query": maskQuery(split.query),
+            "destack.query.followed": followed.flatMap((shape) => shape.queries.map(maskQuery)),
         });
 
         return { shape: containment === "contained" ? (container ?? own) : own, containment };
@@ -3996,4 +4040,9 @@ function mergeSearchResults(
         hits: merged,
         ...(facets === undefined ? {} : { facets }),
     };
+}
+
+/** Write a query for telemetry: its type and its filter without values. */
+function maskQuery({ object, where }: ObjectQueryInput): string {
+    return `${object} ${Condition.mask(where ?? {})}`;
 }

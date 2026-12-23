@@ -1746,6 +1746,11 @@
             "locations": ["src/trait/mergeable.ts"],
             "translation": "valores que tomar"
         },
+        "3vrd3zeof8vm6": {
+            "source": "The database in your browser stopped. Load the page again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "La base de datos de tu navegador se detuvo. Vuelve a cargar la página."
+        },
         "3w5alc5ei3jwt": {
             "source": "the next 30 days",
             "locations": ["src/filter/comparison.ts"],

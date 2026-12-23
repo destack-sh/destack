@@ -710,6 +710,13 @@ const ticket = defineObject(
     (method) => ({ create: method.create({ filled: ["queue"] }) }),
 );
 
+test("leave a creation whose fields its home fills unpredicted", () => {
+    expect([ticket.method("create").isPredicted, contact.method("create").isPredicted]).toEqual([
+        false,
+        true,
+    ]);
+});
+
 test("fill a create-filled field the caller cannot give", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");

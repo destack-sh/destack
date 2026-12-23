@@ -35,7 +35,13 @@ import { ObjectType } from "../object/object.ts";
 import type { FindResult } from "../query/item.ts";
 import { ObjectConnectionState, type ObjectRemote, ObjectSync, type Push } from "./remote.ts";
 import { Observable } from "../client/observable.ts";
-import { ApplyResult, ObjectQueryInput, PushResult, StoreDescription } from "./replica.ts";
+import {
+    ApplyResult,
+    CheckTarget,
+    ObjectQueryInput,
+    PushResult,
+    StoreDescription,
+} from "./replica.ts";
 import { ObjectDescription } from "../object/description.ts";
 import { OtlpSignal } from "@destack/telemetry/otlp";
 
@@ -159,7 +165,7 @@ const Send = schema.discriminatedUnion("verb", [
     schema.object({
         verb: schema.literal("check"),
         scope: schema.string(),
-        target: sync.ObjectReference,
+        target: CheckTarget,
         permission: schema.string(),
     }),
     schema.object({ verb: schema.literal("undo"), scope: schema.string() }),
@@ -336,7 +342,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 13, oldest: 13 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 14, oldest: 14 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
