@@ -58,6 +58,7 @@ import {
     renderElement,
 } from "../render/index.ts";
 import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
+import { Hint } from "../tooltip/index.ts";
 import { ValueIcon, ValueInput } from "../value-field/index.ts";
 import { addFilter, clearFilter } from "./actions.ts";
 import {
@@ -864,20 +865,26 @@ export function ObjectFilterAdd(properties: ObjectFilterAddProperties): JSX.Elem
 
     return (
         <Popover open={isOpen()} onOpenChange={(next) => void setOpen(next)}>
-            <PopoverTrigger
-                render={(attributes) => (
-                    <Button {...attributes} variant="ghost" size="sm" {...rest} />
+            <Hint text={label()}>
+                {(hint) => (
+                    <PopoverTrigger
+                        {...mergeProperties(hint, {
+                            ref: (element: HTMLElement) => (trigger = element),
+                            "data-slot": "filter-add",
+                        })}
+                        render={(attributes) => (
+                            <Button {...attributes} variant="ghost" size="sm" {...rest} />
+                        )}
+                    >
+                        {contentOr(properties, () => (
+                            <>
+                                <Icon icon={set === null ? "funnel" : "plus"} />
+                                {label()}
+                            </>
+                        ))}
+                    </PopoverTrigger>
                 )}
-                ref={(element: HTMLElement) => (trigger = element)}
-                data-slot="filter-add"
-            >
-                {contentOr(properties, () => (
-                    <>
-                        <Icon icon={set === null ? "funnel" : "plus"} />
-                        {label()}
-                    </>
-                ))}
-            </PopoverTrigger>
+            </Hint>
             <PopoverContent align="start" xstyle={styles.menu}>
                 <Command aria-label={label()} shouldFilter={false}>
                     <CommandInput

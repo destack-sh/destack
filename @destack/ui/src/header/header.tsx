@@ -12,6 +12,7 @@ import {
     omit,
     onSettled,
     Show,
+    untrack,
 } from "@destack/view";
 import {
     Overflow,
@@ -29,6 +30,12 @@ const ACTIONS_SHRINK = 10;
 
 /** The button of the menu of every action on what a header shows. */
 const MENU = "[data-slot=action-menu-button]";
+
+/** The icon in an action. */
+const ICON = "[data-slot=icon]";
+
+/** The pixels by which browsers round a length. */
+const ROUNDING = 1;
 
 /** The styles of a header and its parts. */
 const styles = style.create({
@@ -97,7 +104,7 @@ export function HeaderTitle(properties: HeaderElementProperties<HTMLHeadingEleme
     return renderElement("h2", "header-title", properties, styles.title);
 }
 
-/** Render the actions at a header's end, those that do not fit in its menu. */
+/** Render the actions at a header's end, as icons where room is short, then in its menu. */
 export function HeaderActions(properties: HeaderElementProperties<HTMLDivElement>): JSX.Element {
     // tell the actions' own menu what hides in the overflow
     const [overflow, setOverflow] = createSignal<OverflowState | undefined>(undefined, {
@@ -121,11 +128,13 @@ function HeaderActionList(
         readonly onOverflow: (overflow: OverflowState) => void;
     },
 ): JSX.Element {
+    // read the actions, and whether they have a menu of their own
     const actions = children(() => properties.children);
     const hasMenu = () =>
         actions
             .toArray()
             .some((action) => !isServer && action instanceof HTMLElement && action.matches(MENU));
+    let element: HTMLElement | undefined;
 
     return renderElement(
         "div",
@@ -133,6 +142,9 @@ function HeaderActionList(
         omit(properties, "children", "onOverflow"),
         styles.actions,
         {
+            ref: (created: HTMLElement) => {
+                element = created;
+            },
             get children() {
                 return (
                     <Overflow xstyle={styles.overflow}>
@@ -151,7 +163,13 @@ function HeaderActionList(
                                 )
                             }
                         </For>
-                        <HeaderOverflow onOverflow={properties.onOverflow} />
+                        <HeaderOverflow
+                            onOverflow={properties.onOverflow}
+                            header={() => element?.parentElement ?? undefined}
+                            actions={() =>
+                                actions.toArray().filter((action) => action instanceof HTMLElement)
+                            }
+                        />
                     </Overflow>
                 );
             },
@@ -159,17 +177,84 @@ function HeaderActionList(
     );
 }
 
-/** Hand on the overflow around it. */
+/** Hand on the overflow around it, and shorten its actions to icons where room is short. */
 function HeaderOverflow(properties: {
     /** Take the overflow. */
     readonly onOverflow: (overflow: OverflowState) => void;
+    /** Read the header, none before it mounts. */
+    readonly header: () => HTMLElement | undefined;
+    /** List the actions' elements. */
+    readonly actions: () => readonly HTMLElement[];
 }): JSX.Element {
     const overflow = useOverflow();
     onSettled(() => {
+        // hand on the overflow
         properties.onOverflow(overflow);
+        const header = properties.header();
+        if (header === undefined) {
+            return undefined;
+        }
+
+        // fit the actions again as the header's room or what stands in it changes
+        const fit = () => {
+            fitActions(header, untrack(properties.actions), overflow);
+            changes.takeRecords();
+        };
+        const changes = new MutationObserver((records) => {
+            if (records.some(({ target }) => !isInPopover(target))) {
+                fit();
+            }
+        });
+        changes.observe(header, {
+            subtree: true,
+            childList: true,
+            characterData: true,
+            attributeFilter: ["style"],
+        });
+        const resizes = new ResizeObserver(fit);
+        resizes.observe(header);
+
+        return () => {
+            changes.disconnect();
+            resizes.disconnect();
+        };
     });
 
     return null;
+}
+
+/** Show a header's actions as icons where the whole header with their words does not fit. */
+function fitActions(
+    header: HTMLElement,
+    actions: readonly HTMLElement[],
+    overflow: OverflowState,
+): void {
+    // measure the header with every word
+    const labeled = actions.filter(
+        (action) => action.querySelector(ICON) !== null && action.textContent.trim() !== "",
+    );
+    const draw = (isCompact: boolean) => {
+        labeled.forEach((action) => action.toggleAttribute("data-compact", isCompact));
+        overflow.measure();
+    };
+    draw(false);
+    const room = header.offsetWidth;
+    const { inlineSize } = header.style;
+    header.style.inlineSize = "max-content";
+    const whole = header.offsetWidth;
+    header.style.inlineSize = inlineSize;
+
+    // shorten the actions before a layout or the title gives up room
+    if (whole > room + ROUNDING) {
+        draw(true);
+    }
+}
+
+/** Report whether a node stands in a popover, which takes no room in a header. */
+function isInPopover(node: Node): boolean {
+    const element = node instanceof Element ? node : node.parentElement;
+
+    return element?.closest("[popover]") !== null;
 }
 
 /** Render one of a header's actions, which hides in the menu where it does not fit. */

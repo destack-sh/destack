@@ -33,6 +33,7 @@ import type { ObjectFieldValueProperties } from "../value-field/index.ts";
 import { Icon } from "../icon/index.ts";
 import { ObjectFilterContext } from "../object-filter/state.ts";
 import { PopoverContent, PopoverTrigger } from "../popover/index.ts";
+import { Hint } from "../tooltip/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { Separator } from "../separator/index.ts";
@@ -240,13 +241,19 @@ export type ObjectLayoutOptionsElementProperties<Element extends HTMLElement = H
 /** Render the button that opens the display options in a popover. */
 export function ObjectLayoutOptionsTrigger(): JSX.Element {
     const locale = useLocale();
+    const label = () => locale().render(t.context("action")`Display`);
 
     return (
-        <PopoverTrigger
-            render={(attributes) => <Button {...attributes} variant="ghost" size="sm" />}
-        >
-            <Icon icon="sliders-horizontal" /> {locale().render(t.context("action")`Display`)}
-        </PopoverTrigger>
+        <Hint text={label()}>
+            {(hint) => (
+                <PopoverTrigger
+                    {...hint}
+                    render={(attributes) => <Button {...attributes} variant="ghost" size="sm" />}
+                >
+                    <Icon icon="sliders-horizontal" /> {label()}
+                </PopoverTrigger>
+            )}
+        </Hint>
     );
 }
 
