@@ -313,8 +313,6 @@ export const relationship = defineObject(
             locate: true;
             table: typeof accessRelationship;
         }>({
-            title: t.context("action")`Leave`,
-            icon: "log-out",
             kind: "custom",
             permission: "read",
             input: LeaveInput,

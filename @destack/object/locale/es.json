@@ -803,12 +803,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "duplicó {$objects}"
         },
-        "27b29qknvy8i0": {
-            "source": "Leave",
-            "context": "action",
-            "locations": ["src/access/relationship.ts"],
-            "translation": "Salir"
-        },
         "27h4fkaiul71u": {
             "source": "Read owner",
             "context": "action",
