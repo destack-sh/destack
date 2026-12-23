@@ -1867,7 +1867,7 @@ export class DeviceReplica<
         return {
             "destack.object.type": object.name,
             "destack.scope.id": this.#readScope(object),
-            "destack.query.where": JSON.stringify(query.where ?? {}),
+            "destack.query.where": Condition.mask(query.where ?? {}),
         };
     }
 
@@ -3072,11 +3072,11 @@ export class DeviceReplica<
                   ? "contained"
                   : "relation";
 
-        // log the decision beside the query and the followed queries of its scope
+        // log the decision beside the query and the followed queries of its scope, without values
         this.#instruments.log.debug("destack.query.containment", {
             "destack.query.containment": containment,
-            "destack.query": canonicalize(split.query),
-            "destack.query.followed": canonicalize(followed.flatMap((shape) => shape.queries)),
+            "destack.query": maskQuery(split.query),
+            "destack.query.followed": followed.flatMap((shape) => shape.queries.map(maskQuery)),
         });
 
         return { shape: containment === "contained" ? (container ?? own) : own, containment };
@@ -3949,4 +3949,9 @@ function mergeSearchResults(
         hits: merged,
         ...(facets === undefined ? {} : { facets }),
     };
+}
+
+/** Write a query for telemetry: its type and its filter without values. */
+function maskQuery({ object, where }: ObjectQueryInput): string {
+    return `${object} ${Condition.mask(where ?? {})}`;
 }

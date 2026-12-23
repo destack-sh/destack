@@ -1033,6 +1033,70 @@ test("keep changes through a device restart, each once", async () => {
     });
 });
 
+test("keep what people write out of telemetry", async () => {
+    // serve a device to a tab, its home in the same world
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const stop = await deviceWorker({
+        database: await deviceDatabase({ draft }, environment),
+        objects: { draft },
+        caller: principal.user.reference("universe", alice),
+        device: principal.device.reference("universe", Identifier.create("device", world)),
+        remote: (scope: string) => connection(alice).at(scope),
+        environment,
+    })(() => undefined, new AbortController().signal);
+    onTestFinished(() => stop());
+    const party = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        RequestId.create(environment),
+        environment,
+    );
+    onTestFinished(() => party.close());
+    await party.declare(spaceId, [notebook.typeReference]);
+
+    // write, read by and search a word nothing else has
+    const word = "Zwetschge";
+    const created = schema
+        .looseObject({ id: schema.string() })
+        .parse(await party.mutate(spaceId, notebook, "create", { name: `${word} plan` }));
+    await party.mutate(spaceId, notebook, "update", { id: created.id, name: `${word} two` });
+    const reads = party.reads(spaceId);
+    const filtered = reads.rows(notebook, { where: { name: { startsWith: word } } });
+    const found = (await filtered.read()).length;
+    await filtered.close();
+    const searched = party.hits(spaceId, () => {}, word, { types: [notebook], limit: 10 });
+    const hits = (await searched.read()).hits.length;
+    await searched.close();
+
+    // have a change refused by its input, and one by its home
+    const refused = [
+        await refusal(party.mutate(spaceId, notebook, "create", { name: word.repeat(100) })),
+        await refusal(
+            party.mutate(spaceId, notebook, "update", {
+                id: notebook.generateId(world),
+                name: `${word} three`,
+            }),
+        ),
+    ].map(([code]) => code);
+
+    // expect the word in no span, log or metric
+    const { spans, logs } = simulation.telemetry;
+    const signals = [
+        ...spans.map((span) => [span.name, span.attributes, span.events, span.status]),
+        ...logs.map((log) => [log.eventName, log.body, log.attributes]),
+        await simulation.telemetry.metrics(),
+    ].map((signal) => JSON.stringify(signal));
+    expect({
+        found,
+        hits,
+        refused,
+        leaked: signals.filter((signal) => signal.toLowerCase().includes(word.toLowerCase())),
+    }).toEqual({ found: 1, hits: 1, refused: ["BAD_REQUEST", "NOT_FOUND"], leaked: [] });
+});
+
 test("reopen a device with waiting and refused changes of another scope's type", async () => {
     // serve a device of drafts in alice's own scope, over one database
     const simulation = testSimulation();
