@@ -23,6 +23,13 @@ const FAILURES: Readonly<Record<TupleFailure, string>> = {
     arrow: "the path to it is not active",
 };
 
+/** The words a condition shows for what it reads. */
+const CONDITIONS = {
+    resource: "condition on the object",
+    context: "condition on the request",
+    place: "a place in the space",
+} as const;
+
 /** An explained check drawn for a terminal: the answer, then its tree. */
 export class ExplanationTree {
     /** The terminal the tree draws for. */
@@ -161,7 +168,7 @@ export class ExplanationTree {
             case "except":
                 return "except";
             case "condition":
-                return `condition on the ${node.on === "resource" ? "object" : "request"}`;
+                return CONDITIONS[node.on];
         }
     }
 
