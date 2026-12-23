@@ -43,7 +43,8 @@ import { type ObjectReference, Scope } from "@destack/sync";
 import { testWorld } from "../test/browser.ts";
 import { frame } from "../test/dom.ts";
 import { render } from "../test/index.ts";
-import { useSearch } from "../scope/index.ts";
+import { type SearchState, useSearch } from "../scope/index.ts";
+import { type SearchResult, Subscription } from "@destack/object/client";
 import { useAction } from "./state.ts";
 
 /** Bold the selected text of an editor. */
@@ -2474,6 +2475,59 @@ test("leave out the objects other inputs have", async () => {
             return container.textContent;
         })
         .toBe("Radia,Grace,Bread,Apples");
+});
+
+test("stop waiting for a silent scope", async () => {
+    // attach a board beside one whose search never answers
+    const { actions, clients } = await openPage();
+    const [first, second] = clients;
+    const { promise: never } = Promise.withResolvers<Subscription<SearchResult>>();
+    const silent = new Proxy(second, {
+        get: (target, name): unknown =>
+            name === "$search"
+                ? () => Subscription.defer(() => never)
+                : Reflect.get(target, name, target),
+    });
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([
+                [first.$scope, first],
+                [silent.$scope, silent],
+            ]),
+            scope: first.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // search a text no card has
+    let found: SearchState | undefined;
+    render(
+        () => {
+            found = useSearch(() => "zebra", { types: [card], limit: 5 });
+
+            return <output>{titlesOf(found.choices())}</output>;
+        },
+        { actions },
+    );
+    const read = () => {
+        flush();
+
+        return [found?.choices(), found?.isPending(), found?.isComplete()];
+    };
+
+    // expect it to wait less than a second, then to list nothing without being complete
+    await testWorld().simulation.sleep(500);
+    const waiting = read();
+    await testWorld().simulation.sleep(600);
+    expect({ waiting, late: read() }).toEqual({
+        waiting: [undefined, true, false],
+        late: [[], false, false],
+    });
 });
 
 test("search scopes live", async () => {

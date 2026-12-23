@@ -4,13 +4,15 @@ import {
     Subscription,
     type ObjectReplica,
     Observable,
+    type QuerySnapshot,
     type SearchFacets,
     type SearchOptions,
     type SearchResult,
 } from "@destack/object/client";
 import { Condition, type JsonCondition, Search } from "@destack/db";
 import { Scope } from "@destack/sync";
-import { type JsonValue, zip } from "@destack/schema";
+import type { JsonValue } from "@destack/schema";
+import type { Clock } from "@destack/environment";
 import { useContext } from "solid-js";
 import {
     ActionRegistryContext,
@@ -32,6 +34,9 @@ import {
 
 /** How long typing pauses before a search follows it, under the 100 ms a reply feels instant in. */
 const SEARCH_PAUSE = 100;
+
+/** How long a search waits for a silent scope: 1 s, as a longer wait breaks a train of thought. */
+const SILENCE = 1000;
 
 /** What a search finds now, which lists and palettes draw. */
 export interface SearchState {
@@ -81,9 +86,10 @@ export function useSearch(
     const actions = useContext(ActionRegistryContext);
     const locale = useLocale();
     const telemetry = useTelemetry();
+    const { clock } = useEnvironment();
     const relations = useRelations();
     const [active, setActive] = createSignal<string | undefined>(undefined, { ownedWrite: true });
-    const paused = debounce(setActive, SEARCH_PAUSE, useEnvironment().clock);
+    const paused = debounce(setActive, SEARCH_PAUSE, clock);
     let isLeading = true;
     let isDisposed = false;
     let generation = 0;
@@ -187,7 +193,7 @@ export function useSearch(
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
-        return follow(searches, stopping.signal, (results, isComplete) => {
+        return follow(searches, clock, stopping.signal, (results, isComplete) => {
             // keep each choice that looks the same, so its row stays mounted
             const found = merge(typed, results, options.limit, locale());
             shown = Choice.reuse(shown, found.choices);
@@ -325,9 +331,35 @@ interface ReplicaSearch {
     readonly live: Subscription<SearchResult>;
 }
 
+/** The latest results of the replicas that answered. */
+interface ReplicaResults {
+    /** Each one's latest result. */
+    readonly results: readonly (SearchResult & ReplicaSearch)[];
+    /** Whether every replica answered completely. */
+    readonly isComplete: boolean;
+}
+
+/** A replica's search with its latest snapshot, none while its scope is silent. */
+interface ReplicaAnswer extends ReplicaSearch {
+    /** The latest snapshot. */
+    readonly snapshot: QuerySnapshot<SearchResult> | undefined;
+}
+
+/** Yield a search without a snapshot, then with each of its snapshots. */
+async function* answersOf(
+    search: ReplicaSearch,
+    signal: AbortSignal,
+): AsyncGenerator<ReplicaAnswer> {
+    yield { ...search, snapshot: undefined };
+    for await (const snapshot of Subscription.watch(search.live, signal)) {
+        yield { ...search, snapshot };
+    }
+}
+
 /** Follow searches together until the signal aborts, listing each change, then close them. */
 async function* follow(
     searches: readonly ReplicaSearch[],
+    clock: Clock,
     signal: AbortSignal,
     combine: (
         results: readonly (SearchResult & ReplicaSearch)[],
@@ -335,22 +367,49 @@ async function* follow(
     ) => SearchResults,
 ): AsyncGenerator<SearchResults> {
     try {
-        // read every search's latest result at each change
+        // read every search's latest result at each change, none of a scope yet silent
         const watched = Observable.latest(
-            searches.map(({ live }) => Subscription.watch(live, signal)),
-            (snapshots) => ({
-                results: zip(snapshots, searches).map(([{ value }, search]) => ({
-                    ...value,
-                    ...search,
-                })),
-                isComplete: snapshots.every((each) => each.isComplete),
+            searches.map((search) => answersOf(search, signal)),
+            (answers): ReplicaResults => ({
+                results: answers.flatMap(({ snapshot, ...search }) =>
+                    snapshot === undefined ? [] : [{ ...snapshot.value, ...search }],
+                ),
+                isComplete: answers.every(({ snapshot }) => snapshot?.isComplete === true),
             }),
         );
+        const late = clock.sleep(SILENCE, signal).then(() => "late" as const);
+        late.catch(() => undefined);
+        const read = () => {
+            // take the failure of a read the reader left
+            const reading = watched.next();
+            reading.catch(() => undefined);
 
-        // list what is found so far, and that nothing is once every search is complete
-        for await (const { results, isComplete } of watched) {
-            if (isComplete || results.some(({ hits }) => hits.length > 0)) {
-                yield combine(results, isComplete);
+            return reading;
+        };
+
+        // list what is found so far, and that nothing is once every scope answered or one is late
+        let found: ReplicaResults = { results: [], isComplete: false };
+        let isListed = false;
+        let next = read();
+        while (true) {
+            // list what there is once a scope is late
+            const event = await Promise.race([next, ...(isListed ? [] : [late])]);
+            if (event === "late") {
+                isListed = true;
+                yield combine(found.results, found.isComplete);
+            }
+            // end with the searches
+            else if (event.done === true) {
+                break;
+            }
+            // list a change that finds something or completes
+            else {
+                found = event.value;
+                if (found.isComplete || found.results.some(({ hits }) => hits.length > 0)) {
+                    isListed = true;
+                    yield combine(found.results, found.isComplete);
+                }
+                next = read();
             }
         }
     } finally {
