@@ -11,6 +11,7 @@ import { Deadline } from "@destack/environment";
 import { testHost } from "@destack/test/host";
 import { Failure } from "@destack/error";
 import { PageDebugger } from "./debugger.ts";
+import { HeapSnapshot } from "./heap.ts";
 import type { JSX } from "@solidjs/web";
 import {
     type Browser,
@@ -299,8 +300,16 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         return driver;
     }
 
-    /** Give the tab back for the next scenario. */
+    /** Give the tab back for the next scenario, saving its heaps when the run profiles. */
     async [Symbol.asyncDispose](): Promise<void> {
+        // save the heap of the page and of each worker
+        if (this.#profiler !== undefined) {
+            for await (const { name, text } of HeapSnapshot.take(this.#tab.page, this.#profiler)) {
+                await Driver.save(this.#scenario, `${name}.heapsnapshot`, text);
+            }
+        }
+
+        // give the tab back
         this.#tab.page.off("load", this.#reloaded);
         await this.#tab.release(this.#scenario, this.#frames);
     }
