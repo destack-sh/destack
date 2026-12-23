@@ -1,9 +1,23 @@
 import type { LogPosition } from "@destack/db";
-import { type ObjectType, type TextBuffer, TextChange, type TextRope } from "@destack/object";
+import {
+    type ObjectType,
+    type TextBlock,
+    type TextBuffer,
+    TextChange,
+    type TextRope,
+    TextState,
+} from "@destack/object";
+import { TaskGroup } from "@destack/environment";
 import { TextDocument } from "@destack/object/client";
 import { present } from "@destack/schema";
 import { useActions } from "../page/action.ts";
-import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
+import {
+    type Accessor,
+    createEffect,
+    createMemo,
+    createSignal,
+    onCleanup,
+} from "../solid/reactive.ts";
 import type { ScopeOptions } from "./query.ts";
 import { useReplica } from "./replica.ts";
 
@@ -20,6 +34,41 @@ export function useTextField(
     return at === undefined
         ? followText(object, id, field, options)
         : readTextAt(object, id, field, at, options);
+}
+
+/** Follow the blocks of a text field of an object, each with the key the text's page gives it. */
+export function useTextBlocks(
+    object: ObjectType,
+    id: string,
+    field: string,
+    options: ScopeOptions = {},
+): Accessor<readonly TextBlock[]> {
+    // read the text again after each change
+    const text = useTextField(object, id, field, options);
+    const [changed, setChanged] = createSignal<unknown>(undefined, {
+        ownedWrite: true,
+        equals: false,
+    });
+    createEffect(text, (buffer) => {
+        const stopping = new AbortController();
+        TaskGroup.detached(stopping.signal).run(async (signal) => {
+            for await (const rope of buffer.watch(signal)) {
+                setChanged(rope);
+            }
+        });
+
+        return () => stopping.abort();
+    });
+
+    // nest its lines, reusing unchanged blocks
+    const state = createMemo(() => ({ buffer: text(), state: new TextState(text()) }));
+
+    return createMemo(() => {
+        changed();
+        const { buffer, state: read } = state();
+
+        return read.nest(read.read(buffer.read()).lines);
+    });
 }
 
 /** Follow a text field live, its edits undoable. */
