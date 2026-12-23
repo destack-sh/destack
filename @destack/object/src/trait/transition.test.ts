@@ -1,7 +1,7 @@
 import { none, principal, through } from "@destack/access";
 import { ObjectStore } from "../server/store.ts";
 import { connectBunSqlite } from "@destack/db/bun";
-import { argument, plural, t } from "@destack/locale";
+import { argument, Localization, plural, t } from "@destack/locale";
 import { Identifier, present, schema } from "@destack/schema";
 import { Scope, type Call, RequestId } from "@destack/sync";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
@@ -255,6 +255,20 @@ test("create in a state one transition reaches", async () => {
             "cannot create task with 'status' 'archived': missing transition from 'open'",
         ],
     });
+});
+
+test("tell a transition by the state it enters", () => {
+    // word completing one task and canceling three, whose state has no title
+    const english = Localization.of("en", [], { timeZone: "UTC", bidiIsolation: "none" });
+    const one = task.message("complete", "success", task.titled("Write"));
+    const three = task.message("cancel", "success", task.amount(3));
+    const failure = task.message("complete", "failure", task.titled("Write"));
+
+    expect([one, three, failure].map((message) => english.render(message))).toEqual([
+        "“Write”: Done",
+        "3 tasks: canceled",
+        "Could not change the state of “Write”",
+    ]);
 });
 
 test("undo along transitions", () => {

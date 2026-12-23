@@ -128,6 +128,18 @@ export const LayoutArrangement = Object.assign(arrangementShape, {
 /** An object's row: its fields, with its identifier and scope. */
 export type ObjectRow = JsonObject & { readonly id: string; readonly scope: string };
 
+/** Read rows of any object type. */
+export const ObjectRow = {
+    /** Read a stored row's id and scope, which every stored object has. */
+    of(row: JsonObject): ObjectRow {
+        return {
+            ...row,
+            id: schema.string().parse(row["id"]),
+            scope: schema.string().parse(row["scope"]),
+        };
+    },
+};
+
 /** The values a layout's field groups by in order, or the objects they refer to, or none. */
 export type ObjectGroupListing = readonly ChoiceValue[] | readonly JsonObject[] | undefined;
 

@@ -275,6 +275,12 @@
             "locations": ["src/tag/tagging.ts"],
             "translation": "Añadir etiqueta"
         },
+        "1edm6ivtptdt0": {
+            "source": "in the past",
+            "context": "option",
+            "locations": ["src/filter/comparison.ts"],
+            "translation": "en el pasado"
+        },
         "1ejz2ppu4ldz0": {
             "source": [
                 ".input {$count :number}",
@@ -645,6 +651,12 @@
             "locations": ["src/display/display.ts"],
             "translation": "Cronograma"
         },
+        "1xpkz1ig8520c": {
+            "source": "Overdue",
+            "context": "option",
+            "locations": ["src/object/object.ts"],
+            "translation": "Vencidas"
+        },
         "1y92x9g8sqaxh": {
             "source": "Favorite",
             "context": "action",
@@ -779,6 +791,12 @@
             ],
             "locations": ["src/branch/object.ts"],
             "translation": ".input {$count :number} .match $count one {{entrada de rama}} * {{entradas de rama}}"
+        },
+        "26m8xyr5ld9so": {
+            "source": "Changed this week",
+            "context": "option",
+            "locations": ["src/object/object.ts"],
+            "translation": "Cambios de esta semana"
         },
         "273q061hxi0os": {
             "source": "duplicated {$objects}",
@@ -2097,6 +2115,11 @@
             "context": "option",
             "locations": ["src/declare/description.ts"],
             "translation": "Diseño"
+        },
+        "n4yigz6abnxu": {
+            "source": "{$objects}: {$state}",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects}: {$state}"
         },
         "no4oz3ygmnbe": {
             "source": [".input {$count :number}", ".match $count", "one {{link}}", "* {{links}}"],

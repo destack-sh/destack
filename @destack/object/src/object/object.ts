@@ -102,6 +102,7 @@ import { ActionInput, type ActionWithin } from "../declare/input.ts";
 import { current } from "../declare/variable.ts";
 import { Comparison } from "../filter/comparison.ts";
 import { FilterField } from "../filter/filter.ts";
+import { QuickFilter } from "../filter/quick.ts";
 import { ActionContext, Template } from "../declare/template.ts";
 import {
     type ActionInputs,
@@ -136,6 +137,7 @@ import { MethodBuilder } from "../method/builder.ts";
 import {
     KIND_ALIASES,
     KIND_MESSAGES,
+    STATE_SUCCESS,
     type MessageKind,
     OUTCOME_KINDS,
     type MethodMessage,
@@ -1317,6 +1319,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         };
     }
 
+    /** Read what changing a field of an object takes, undefined where no method changes it. */
+    updateCheck(field: string, reference: ObjectReference): PermissionCheck | undefined {
+        // take the edit of a text field, else the update taking the field
+        const method = this.text.includes(field) ? "edit" : this.updater([field])?.call?.method;
+
+        return method === undefined
+            ? undefined
+            : { ...reference, permission: this.method(method).permission };
+    }
+
     /** Name the scope that decides access to an object: a partition itself, else its scope. */
     accessScope(row: { readonly id: string; readonly scope: string }): string {
         return this.isPartition ? row.id : row.scope;
@@ -2066,6 +2078,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             : undefined;
     }
 
+    /** Read the object whose title a row shows, none for a row with a title of its own. */
+    titleReference(row: JsonObject): ObjectReference | undefined {
+        const { titledBy } = this;
+
+        return titledBy === undefined ? undefined : ObjectReference.safeParse(row[titledBy]).data;
+    }
+
     /** Check whether any of the objects' fields has a final state, such as a task's done status. */
     get isFinishable(): boolean {
         return Object.values(this.fields).some((field) => (field.machine?.final ?? []).length > 0);
@@ -2755,7 +2774,68 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const searched =
             this.search === undefined ? [] : [new FilterField(SEARCH_INPUT, [Comparison.search])];
 
-        return [...fields, ...attached, ...searched];
+        // compare when each was created and changed, which events do not store
+        const times = RECORD_TIMES.filter(({ name }) => this.isRecordTime(name));
+
+        return [...fields, ...attached, ...times.map((time) => new FilterField(time)), ...searched];
+    }
+
+    /** List the one-click filters: what is overdue, who is missing, and what changed. */
+    quickFilters(this: ObjectType): QuickFilter[] {
+        // read the fields people inspect
+        const properties = this.properties.flatMap((name) => {
+            const field = this.fields[name];
+
+            return field === undefined ? [] : [{ name, field }];
+        });
+
+        // find the dates and times that show as a danger, such as a due date in the past
+        const overdue = properties.flatMap(({ name, field }) => {
+            const danger = ObjectAppearance.tones(this, name)?.danger;
+
+            return danger === undefined || (field.type !== "date" && field.type !== "time")
+                ? []
+                : [
+                      new QuickFilter(
+                          `${name}-overdue`,
+                          t.context("option")`Overdue`,
+                          "clock-alert",
+                          danger,
+                      ),
+                  ];
+        });
+
+        // find the unfinished objects without a person, titled as the field titles none
+        const unfinished = Object.fromEntries(this.unfinished(undefined).flatMap(Object.entries));
+        const missing = properties.flatMap(({ name, field }) =>
+            field.none === undefined || field.valueType.kind !== "person"
+                ? []
+                : [
+                      new QuickFilter(`${name}-missing`, field.none, "circle-user-dashed", {
+                          [name]: { isNull: true },
+                          ...unfinished,
+                      }),
+                  ],
+        );
+
+        // find the objects changed this week
+        const [within] = Comparison.of({ kind: "time", unit: "millisecond", precision: "minute" });
+        const week = within?.write(["this-week"]);
+        const changed =
+            week === undefined || !this.isRecordTime("updatedAt")
+                ? []
+                : [
+                      new QuickFilter(
+                          "changed",
+                          t.context("option")`Changed this week`,
+                          "history",
+                          {
+                              updatedAt: week,
+                          },
+                      ),
+                  ];
+
+        return [...overdue, ...missing, ...changed];
     }
 
     /** List the fields people see and sort the objects by, named by the columns orders take. */
@@ -3597,11 +3677,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             method.title === undefined || OUTCOME_KINDS.has(read)
                 ? KIND_MESSAGES[read]?.[which]
                 : undefined;
-        const message = method[which] ?? known ?? TITLE_MESSAGES[which];
+
+        // tell an untitled transition's success by the state it enters
+        const state = method.title === undefined ? this.transition(name)?.to : undefined;
+        const entered = which === "success" && state !== undefined ? { state } : undefined;
+        const derived = entered === undefined ? known : STATE_SUCCESS;
+        const message = method[which] ?? derived ?? TITLE_MESSAGES[which];
 
         return {
             ...message,
-            values: { ...message.values, action: title, objects },
+            values: { ...message.values, action: title, objects, ...entered },
         };
     }
 

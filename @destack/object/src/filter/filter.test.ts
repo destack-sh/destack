@@ -1,5 +1,6 @@
 import { RelationGraph } from "../query/query.ts";
 import { principal } from "@destack/access";
+import { now } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
@@ -112,6 +113,75 @@ test("derive filters from fields", () => {
             ],
         ],
         ["taggings", "object", ["has"]],
+        ...["createdAt", "updatedAt"].map((name) => [
+            name,
+            "time",
+            ["within", "before", "after", "since", "until", "between", "is-empty", "is-present"],
+        ]),
+    ]);
+});
+
+test("derive quick filters from tones, people and final states", () => {
+    // declare a due date that shows as a danger, a person who may be missing, and a final state
+    const overdue = { dueOn: { lt: now.date() }, status: { notIn: ["done"] } };
+    const chore = defineObject({
+        name: "chore",
+        plural: "chores",
+        title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
+        scope: [principal.space],
+        fields: {
+            title: field.string(schema.string().min(1)).labeled(t.context("label")`title`),
+            status: field
+                .state({
+                    initial: "todo",
+                    final: ["done"],
+                    moves: "any",
+                    transitions: {},
+                    states: {
+                        todo: { title: t.context("option")`To do` },
+                        done: { title: t.context("option")`Done` },
+                    },
+                })
+                .labeled(t.context("label")`status`),
+            assignee: field
+                .subject()
+                .optional()
+                .labeled(t.context("label")`assignee`)
+                .labeledNone(t.context("option")`No assignee`),
+            dueOn: field
+                .date()
+                .optional()
+                .labeled(t.context("label")`due`),
+        },
+        traits: [
+            presentable({
+                title: "title",
+                properties: ["status", "assignee", { field: "dueOn", tone: { danger: overdue } }],
+            }),
+        ],
+    });
+    const changed = {
+        updatedAt: {
+            gte: { placeholder: "now1_0_week" },
+            lt: { placeholder: "now1_604800000_week" },
+        },
+    };
+
+    // offer all three for chores, and only what changed for tasks, which declare none of them
+    expect(
+        [chore, task].map((object) =>
+            object.quickFilters().map(({ name, where }) => [name, where]),
+        ),
+    ).toEqual([
+        [
+            [
+                "dueOn-overdue",
+                { dueOn: { lt: { placeholder: "nowdate_0" } }, status: { notIn: ["done"] } },
+            ],
+            ["assignee-missing", { assignee: { isNull: true }, status: { notIn: ["done"] } }],
+            ["changed", changed],
+        ],
+        [["changed", changed]],
     ]);
 });
 

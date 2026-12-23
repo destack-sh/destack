@@ -323,6 +323,34 @@ test("move an object within its variant", () => {
     });
 });
 
+test("give an object's days a time, and its time whole days", () => {
+    // a night in Tokyo and two days, read in Zurich
+    const times = present(meeting.timed, "the meeting's times");
+    const moment = { now: 0, timeZone: TimeZone.parse("Europe/Zurich") };
+    const night = {
+        when: {
+            kind: "timed",
+            startsAt: Date.UTC(2026, 9, 6, 14),
+            endsAt: Date.UTC(2026, 9, 6, 16),
+            zone: "Asia/Tokyo",
+        },
+    };
+    const days = { when: { kind: "days", startsOn: "2026-10-08", endsOn: "2026-10-09" } };
+
+    // the night meets two days in Tokyo, and the days start at nine in Zurich
+    expect([times.convert(night, "days", moment), times.convert(days, "timed", moment)]).toEqual([
+        { when: { kind: "days", startsOn: "2026-10-06", endsOn: "2026-10-07" } },
+        {
+            when: {
+                kind: "timed",
+                startsAt: Date.UTC(2026, 9, 8, 7),
+                endsAt: Date.UTC(2026, 9, 8, 8),
+                zone: "Europe/Zurich",
+            },
+        },
+    ]);
+});
+
 test("place a new object over a period", () => {
     const zoned = { now: 0, timeZone: "Asia/Tokyo" };
     const period = { start: 0, end: 14 * DAY };

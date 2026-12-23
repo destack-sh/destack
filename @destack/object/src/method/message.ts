@@ -106,6 +106,9 @@ export const KIND_MESSAGES: Readonly<
     },
 };
 
+/** The success of a transition, by the state the objects are in now. */
+export const STATE_SUCCESS: Message = t`${argument("objects")}: ${argument("state")}`;
+
 /** The kinds that read as another kind, such as a bulk creation as a creation. */
 export const KIND_ALIASES: Readonly<Partial<Record<MessageKind, MessageKind>>> = {
     createMany: "create",
