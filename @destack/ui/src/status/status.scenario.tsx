@@ -3,7 +3,14 @@ import { defineScenario } from "@destack/scenario";
 import { Cluster } from "../cluster/index.ts";
 import { Popover, PopoverContent } from "../popover/index.ts";
 import { StatusMark, StatusPanel } from "./status.tsx";
-import { discardChange, dismissRefusal, retryChanges, sync } from "./sync.tsx";
+import { copyChange, discardChange, retryChange, sync } from "./sync.tsx";
+
+/** What a person can do with a refused change that has text. */
+const ACTIONS = [
+    { title: "Try again", action: retryChange.reference },
+    { title: "Copy text", action: copyChange.reference },
+    { title: "Discard", action: discardChange.reference, isDestructive: true },
+];
 
 /** A status's marks side by side: work under way, a share done, a warning and a failure. */
 export const statusMarks = defineScenario({
@@ -36,13 +43,13 @@ export const statusPanel = defineScenario({
                             rows: [
                                 {
                                     text: "Could not rename page",
-                                    detail: "Not found",
-                                    dismiss: dismissRefusal.reference,
+                                    detail: "It was deleted, or you lost access.",
+                                    actions: ACTIONS,
                                 },
                                 {
                                     text: "Could not create setting",
                                     detail: "Not found",
-                                    dismiss: dismissRefusal.reference,
+                                    actions: ACTIONS,
                                 },
                             ],
                         },
@@ -73,7 +80,7 @@ export const statusFailing = defineScenario({
                                     text: "Could not rename page",
                                     detail: "The server has a problem. Your change is kept on this device.",
                                     actions: [
-                                        { title: "Try again", action: retryChanges.reference },
+                                        { title: "Try again", action: retryChange.reference },
                                         {
                                             title: "Discard",
                                             action: discardChange.reference,

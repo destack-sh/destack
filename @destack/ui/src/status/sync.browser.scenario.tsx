@@ -48,21 +48,43 @@ export const syncRefuseRename = defineScenario({
     then: [{ count: { role: "button", name: "1 change not saved" }, is: 1 }],
 });
 
-/** Dismiss a refused change from the sync status's panel on the tile. */
-export const syncDismissRefusal = defineScenario({
+/** Discard a refused change from the sync status's panel on the tile. */
+export const syncDiscardRefusal = defineScenario({
     of: wiki,
     interaction: viewInteraction,
-    name: "dismissRefusal",
+    name: "discardRefusal",
     from: syncRefuseRename,
     parameters: {},
     when: [
-        { click: { role: "button", name: "1 change not saved" } },
-        { click: { role: "button", name: "Dismiss" } },
+        {
+            click: { role: "button", name: "1 change not saved" },
+            then: [{ count: { text: "It was deleted, or you lost access. “Deploys!”" }, is: 1 }],
+        },
+        { click: { role: "button", name: "Discard" } },
     ],
     then: [
         { count: { role: "button", name: "1 change not saved" }, is: 0 },
         { count: { css: "[data-slot=rail-status]" }, is: 0 },
     ],
+});
+
+/** Copy a refused change's text, then send it again, which its home refuses once more. */
+export const syncRetryRefusal = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "retryRefusal",
+    from: syncRefuseRename,
+    parameters: {},
+    when: [
+        {
+            click: { role: "button", name: "1 change not saved" },
+            then: [{ count: { text: "It was deleted, or you lost access. “Deploys!”" }, is: 1 }],
+        },
+        { click: { role: "button", name: "Copy text" } },
+        { click: { role: "button", name: "Try again" } },
+        { wait: 500 },
+    ],
+    then: [{ count: { role: "button", name: "1 change not saved" }, is: 1 }],
 });
 
 /** Render the space's notes, each renamed on a click, beside the space's tile and its statuses. */

@@ -5469,6 +5469,11 @@
             "locations": ["src/setting-target/setting-target.tsx"],
             "translation": "Ovunque"
         },
+        "37vs5r8am9s3l": {
+            "source": "{$reason} “{$text}”",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "{$reason} «{$text}»"
+        },
         "37zvv5b8mycup": {
             "source": "no padding",
             "context": "label",
@@ -7413,7 +7418,7 @@
         "7rcz2p7nq1cr": {
             "source": "Dismiss",
             "context": "action",
-            "locations": ["src/alert/alert.tsx", "src/status/status.tsx", "src/status/sync.tsx"],
+            "locations": ["src/alert/alert.tsx", "src/status/status.tsx"],
             "translation": "Chiudi"
         },
         "7rth0ridshmh": {
@@ -7525,12 +7530,6 @@
             "context": "label",
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Disposizione"
-        },
-        "96luhe848fgy": {
-            "source": "Retry unsaved changes",
-            "context": "action",
-            "locations": ["src/status/sync.tsx"],
-            "translation": "Riprova le modifiche non salvate"
         },
         "96oyu7ywszmt": {
             "source": "Refuses every part, so the value cannot change now.",
@@ -8119,6 +8118,12 @@
             "context": "option",
             "locations": ["src/canvas/action.ts"],
             "translation": "Seleziona"
+        },
+        "gqhpzvchv4fn": {
+            "source": "Copy text",
+            "context": "action",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Copia testo"
         },
         "gqzthbm80llv": {
             "source": "Amount",
