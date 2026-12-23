@@ -690,7 +690,8 @@ export class BrowserScreen {
         });
 
         // refuse a point outside the viewport, where a pointer reaches no element
-        const isShown = to.x >= 0 && to.y >= 0 && to.x < VIEWPORT.width && to.y < VIEWPORT.height;
+        const window = this.page.viewportSize() ?? VIEWPORT;
+        const isShown = to.x >= 0 && to.y >= 0 && to.x < window.width && to.y < window.height;
         if (!isShown) {
             throw new TypeError(
                 `pointing at ${JSON.stringify(target)} is invalid: its point '${String(to.x)}', '${String(to.y)}' lies outside the viewport`,
