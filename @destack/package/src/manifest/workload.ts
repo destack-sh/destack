@@ -18,8 +18,8 @@ export const WorkloadDefinition = schema
 /** A unit of deployment, as its declaration defines it. */
 export type WorkloadDefinition = schema.Infer<typeof WorkloadDefinition>;
 
-/** The requests a workload answers: its package's calls, its store's hooks, or its host's views. */
-export const WorkloadKind = schema.enum(["call", "hook", "view"]);
+/** The requests a workload answers: calls, its handlers' phases, or renders of its views. */
+export const WorkloadKind = schema.enum(["call", "handler", "view"]);
 /** The requests a workload answers. */
 export type WorkloadKind = schema.Infer<typeof WorkloadKind>;
 

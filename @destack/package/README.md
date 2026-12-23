@@ -214,6 +214,7 @@ Name each file after the one thing it contains, in one singular word, and put it
 | File                 | What it contains         |
 | -------------------- | ------------------------ |
 | `panel.tsx`          | `Panel`                  |
+| `task.handler.ts`    | the code of `task`       |
 | `panel.test.tsx`     | the tests of `Panel`     |
 | `panel.scenario.tsx` | the scenarios of `Panel` |
 | `index.ts`           | re-exports only          |

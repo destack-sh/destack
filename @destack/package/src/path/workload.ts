@@ -12,8 +12,8 @@ export const WorkloadPath = {
     /** Ring an instance's alarm. */
     alarm: `${ROOT}/alarm`,
 
-    /** Run a hook in the runner. */
-    hook: `${ROOT}/hook`,
+    /** Run a handler in the runner. */
+    handler: `${ROOT}/handler`,
     /** Render a view in the runner. */
     view: `${ROOT}/view`,
     /** Exchange a hibernated socket's messages and closes, each socket below by its identifier. */
