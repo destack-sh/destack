@@ -48,7 +48,15 @@ import {
     ComboboxItem,
 } from "../combobox/index.ts";
 import { ObjectRequests, ObjectViewOnly } from "../object-request/index.ts";
-import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "../item/index.ts";
+import {
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemMedia,
+    ItemTitle,
+} from "../item/index.ts";
 import {
     Popover,
     PopoverContent,
@@ -903,12 +911,8 @@ function ObjectShareSubject(properties: {
     const kind = () => {
         const { type, relation } = properties.subject;
         const label = KINDS[type];
-        // tell that the access gives nothing
-        if (properties.isEnded === true) {
-            return locale().render(t.context("label")`No longer in the space`);
-        }
         // name the members of a group or an account
-        else if (relation !== undefined) {
+        if (relation !== undefined) {
             return locale().render(present(MEMBER_KINDS[type], `the members of a ${type}`));
         }
         // name an agent
@@ -933,6 +937,13 @@ function ObjectShareSubject(properties: {
                         {(shown) => <span {...style.attrs(styles.kind)}>{shown()}</span>}
                     </Show>
                 </ItemTitle>
+
+                {/* Why the access gives nothing */}
+                <Show when={properties.isEnded}>
+                    <ItemDescription>
+                        {locale().render(t.context("label")`No longer in the space`)}
+                    </ItemDescription>
+                </Show>
             </ItemContent>
 
             {/* Role */}
