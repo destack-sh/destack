@@ -51,6 +51,9 @@ const DRAWER_FADE = `max(${motion.durationLong}, ${fade.reduced})`;
 /** An overlay the keyboard opened or closed, which people do too often to wait for. */
 const INSTANT = ":is([data-instant])";
 
+/** A popover that is open, as a popover or as a modal. */
+const SHOWN = ":is(:popover-open, :modal)";
+
 /** A dialog that is open, over the page or beside it. */
 const OPEN = ":is([open])";
 
@@ -112,6 +115,22 @@ export const transition = style.create({
             default: MEDIUM_EXIT,
             [INSTANT]: "0s",
             [OPEN]: { default: MEDIUM, [INSTANT]: "0s" },
+        },
+        transitionTimingFunction: motion.easingEmphasised,
+        transitionBehavior: "allow-discrete",
+    },
+    /** A popover at the bottom edge of a compact window, fading as it slides up from it. */
+    popoverSheet: {
+        opacity: { default: 0, [SHOWN]: { default: 1, "@starting-style": 0 } },
+        transform: {
+            default: "translateY(100%)",
+            [SHOWN]: { default: "none", "@starting-style": "translateY(100%)" },
+        },
+        transitionProperty: `${PROPERTIES}, translate`,
+        transitionDuration: {
+            default: MEDIUM_EXIT,
+            [INSTANT]: "0s",
+            [SHOWN]: { default: MEDIUM, [INSTANT]: "0s" },
         },
         transitionTimingFunction: motion.easingEmphasised,
         transitionBehavior: "allow-discrete",
