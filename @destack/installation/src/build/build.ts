@@ -15,6 +15,7 @@ import type {
 } from "@destack/package/build";
 import { DeclarationReference } from "@destack/package/declare";
 import { WorkloadDefinition, WorkloadDescription } from "@destack/package/manifest";
+import type { ServerRuntime } from "@destack/package/runtime";
 import { WORKLOAD_KIND, WorkloadModule } from "@destack/object/workload";
 import { PACKAGE_KIND, PackageDescription } from "@destack/object";
 import { InstallationError } from "../error/index.ts";
@@ -60,7 +61,7 @@ interface Runnable {
     readonly code: string;
 }
 
-/** List the workloads a server output runs: the package's own, and one serving its hooks on Bun. */
+/** List the workloads a server output runs: the package's own, and one serving its hooks. */
 function runnable(compilation: Compilation): Runnable[] {
     // run workloads only in Bun and workerd outputs
     const { runtime } = compilation;
@@ -99,16 +100,17 @@ function runnable(compilation: Compilation): Runnable[] {
         ),
     }));
 
-    // serve the hooks of the types the package routes with code, in a Bun sandbox
-    const hooks = runtime === "bun" ? hookRunnable(compilation, declarations) : undefined;
+    // serve the hooks of the types the package routes with code
+    const hooks = hookWorkload(compilation, declarations, runtime);
 
     return hooks === undefined ? workloads : [...workloads, hooks];
 }
 
 /** Derive the workload serving the hooks of the types a package routes, if any. */
-function hookRunnable(
+function hookWorkload(
     compilation: Compilation,
     declarations: readonly DeclarationDescription[],
+    runtime: ServerRuntime,
 ): Runnable | undefined {
     // derive none for a package routing no types with code
     const hooked = declarations.filter(hasHooks);
@@ -129,7 +131,7 @@ function hookRunnable(
         ],
         "workload",
         [],
-        "bun",
+        runtime,
     );
 
     return {
