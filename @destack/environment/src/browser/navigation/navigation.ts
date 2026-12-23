@@ -81,7 +81,7 @@ class BrowserNavigation implements Navigation {
     /** The current entry. */
     get currentEntry(): NavigationEntry {
         // stamp an entry other code wrote, so its key stays
-        BrowserNavigation.#stamp();
+        this.#stamp();
         const { key, index, state } = BrowserNavigation.#read();
 
         return { url: location.href, key, index, state };
@@ -148,7 +148,7 @@ class BrowserNavigation implements Navigation {
     on(listener: (change: NavigationChange) => void): Disposable {
         // listen to traversals, stamping an entry other code wrote, and to this navigation's own moves
         const traverse = () => {
-            BrowserNavigation.#stamp();
+            this.#stamp();
             listener({ entry: this.currentEntry, type: "traverse" });
         };
         this.#listeners.add(listener);
@@ -180,9 +180,12 @@ class BrowserNavigation implements Navigation {
     }
 
     /** Stamp an entry other code wrote with its position, as solid-router stamps its depth. */
-    static #stamp(): void {
+    #stamp(): void {
+        // take it as the last entry, as an entry other code adds drops the later ones
         if (!BrowserNavigation.#isStamped(history.state)) {
-            history.replaceState(BrowserNavigation.#read(), "");
+            const added = BrowserNavigation.#read();
+            history.replaceState(added, "");
+            this.#last = added.index;
         }
     }
 
