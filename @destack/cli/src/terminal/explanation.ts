@@ -20,8 +20,16 @@ const FAILURES: Readonly<Record<TupleFailure, string>> = {
     pending: "not accepted yet",
     expired: "expired",
     linkDigest: "needs the link",
+    member: "no longer a member of the space",
     arrow: "the path to it is not active",
 };
+
+/** The words a condition shows for what it reads. */
+const CONDITIONS = {
+    resource: "condition on the object",
+    context: "condition on the request",
+    member: "a member of the space",
+} as const;
 
 /** An explained check drawn for a terminal: the answer, then its tree. */
 export class ExplanationTree {
@@ -161,7 +169,7 @@ export class ExplanationTree {
             case "except":
                 return "except";
             case "condition":
-                return `condition on the ${node.on === "resource" ? "object" : "request"}`;
+                return CONDITIONS[node.on];
         }
     }
 
