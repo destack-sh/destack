@@ -673,23 +673,23 @@ export class Replica {
 
     /** Read the replica's scope chain, nearest first: only its scope until its source sends it. */
     async chain(database: DatabaseConnection): Promise<readonly string[]> {
-        const record = await this.#record(database);
+        const registered = await new ReplicaSet(database).registration(this.name, this.scope);
 
-        return record?.scopes ?? [this.scope];
+        return registered?.scopes ?? [this.scope];
     }
 
     /** Read the replicas of other scopes the source reads the queries in: none until sent. */
     async replicas(database: DatabaseConnection): Promise<readonly ReplicaTables[]> {
-        const record = await this.#record(database);
+        const registered = await new ReplicaSet(database).registration(this.name, this.scope);
 
-        return record?.replicas ?? [];
+        return registered?.replicas ?? [];
     }
 
     /** Read the subjects the replica's rows are decided for: none until its source sends them. */
     async subjects(database: DatabaseConnection): Promise<readonly Subject[]> {
-        const record = await this.#record(database);
+        const registered = await new ReplicaSet(database).registration(this.name, this.scope);
 
-        return record?.subjects ?? [];
+        return registered?.subjects ?? [];
     }
 
     /** Read a query's rows from the replica, predictions included. */

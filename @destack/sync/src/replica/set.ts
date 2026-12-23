@@ -230,6 +230,9 @@ const FIND_TABLES = [
     replicaScope[TABLE].sqlName,
 ];
 
+/** The SQL name of the replica table read by registration. */
+const REGISTRATION_TABLES = [replica[TABLE].sqlName];
+
 /** The SQL names of the replica metadata tables read by including. */
 const INCLUDING_TABLES = [...FIND_TABLES, replicaKey[TABLE].sqlName];
 
@@ -282,14 +285,16 @@ export interface RecordedReplica {
 interface VersionedMap<Value> {
     /** The commit versions of the tables when the map was populated. */
     readonly versions: readonly number[];
-    /** The cached values by key. */
-    readonly entries: Map<string, { readonly value: Value }>;
+    /** The cached values and running reads by key. */
+    readonly entries: Map<string, Promise<Value>>;
 }
 
 /** A database's cached replica metadata, valid at unchanged table commit versions. */
 class ReplicaCache {
     /** Cached `find` records by `name\0scope`. */
     #found: VersionedMap<ReplicaRecord | undefined> | undefined;
+    /** Cached `registration` rows by `name\0scope`. */
+    #registered: VersionedMap<Select<typeof replica> | undefined> | undefined;
     /** Cached `including` results by joined scopes. */
     #included: VersionedMap<readonly ReplicaRecord[]> | undefined;
     /** Cached `tables` listings by reader key. */
@@ -322,6 +327,25 @@ class ReplicaCache {
             () => this.#found,
             (next) => {
                 this.#found = next;
+            },
+            `${name}\0${scope}`,
+            read,
+        );
+    }
+
+    /** Read or populate a `registration` entry when the watch versions its table. */
+    registration(
+        database: DatabaseConnection,
+        name: string,
+        scope: string,
+        read: () => Promise<Select<typeof replica> | undefined>,
+    ): Promise<Select<typeof replica> | undefined> {
+        return this.#read(
+            database,
+            REGISTRATION_TABLES,
+            () => this.#registered,
+            (next) => {
+                this.#registered = next;
             },
             `${name}\0${scope}`,
             read,
@@ -436,30 +460,26 @@ class ReplicaCache {
             return read();
         }
 
-        // reuse a cached value at the same versions
-        const current = get();
-        if (current !== undefined && ReplicaCache.#same(current.versions, versions)) {
-            const cached = current.entries.get(key);
-            if (cached !== undefined) {
-                return cached.value;
-            }
-        } else {
-            set({ versions, entries: new Map() });
+        // start again at other versions
+        const known = get();
+        const isCurrent = known !== undefined && ReplicaCache.#same(known.versions, versions);
+        const { entries } = isCurrent ? known : { entries: new Map<string, Promise<Value>>() };
+        if (!isCurrent) {
+            set({ versions, entries });
         }
 
-        // read and cache only when no commit advanced the tables during the read
-        const value = await read();
-        const after = ReplicaCache.#versions(database, tables);
-        if (after !== undefined && ReplicaCache.#same(versions, after)) {
-            const latest = get();
-            if (latest === undefined || !ReplicaCache.#same(latest.versions, versions)) {
-                set({ versions, entries: new Map([[key, { value }]]) });
-            } else {
-                latest.entries.set(key, { value });
-            }
+        // take a value cached or being read at the same versions
+        const cached = entries.get(key);
+        if (cached !== undefined) {
+            return await cached;
         }
 
-        return value;
+        // read it for every reader until then, forgetting a failed read
+        const reading = read();
+        entries.set(key, reading);
+        reading.catch(() => entries.delete(key));
+
+        return await reading;
     }
 
     /** Report whether a scope or `(scope, table)` is replicated, absent when uncacheable. */
@@ -1133,6 +1153,21 @@ export class ReplicaSet {
                       record.subscription,
                       ReplicaSet.#readLiving(record.living),
                   );
+        });
+    }
+
+    /** Read a replica's own row, which its pages leave as it is, absent before it follows. */
+    async registration(name: string, scope: string): Promise<Select<typeof replica> | undefined> {
+        // reuse the row until a commit registers a replica again
+        const { database } = this;
+
+        return ReplicaSet.#cache(database).registration(database, name, scope, async () => {
+            const [row] = await database
+                .select()
+                .from(replica)
+                .where(and(eq(replica.name, name), eq(replica.scope, scope)));
+
+            return row;
         });
     }
 
