@@ -61,6 +61,7 @@ import {
     replicaSubscription,
     SyncError,
 } from "@destack/sync";
+import { connectBunSqlite } from "@destack/db/bun";
 import { TestDatabase } from "@destack/db/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
@@ -1470,6 +1471,54 @@ test("read a principal's type through the device", async () => {
         package: principal.agent.package.id,
         rows: [],
     });
+});
+
+test("refuse a local method without a handler", async () => {
+    // declare a local lamp whose switch has no code
+    const lamp = defineObject(
+        {
+            name: "lamp",
+            plural: "lamps",
+            title: t`${plural(argument("count"), { one: "lamp", other: "lamps" })}`,
+            scope: device,
+            storage: "local",
+            fields: { isOn: field.boolean().default(false) },
+            access: {
+                permissions: {
+                    read: through("device", "use"),
+                    create: through("device", "use"),
+                    write: through("device", "use"),
+                },
+            },
+        },
+        (method) => ({
+            create: method.create(),
+            toggle: method.mutation({ title: t`Toggle`, permission: "write" }),
+        }),
+    );
+
+    // open it on a device without a server
+    const environment = testSimulation().environment("test");
+    const database = await connectBunSqlite(":memory:", [], { environment });
+    onTestFinished(() => database.close());
+    const self = principal.device.reference("universe", Identifier.create("device", environment));
+    await DeviceReplica.migrate(database, self.id, { lamp });
+    const client = await DeviceReplica.open({
+        environment,
+        database,
+        objects: { lamp },
+        scope: self.id,
+        caller: self,
+        device: self,
+        remote: ObjectRemote.local(() => new TypeError("a lamp has no server")),
+    });
+    onTestFinished(() => client.$close());
+
+    // create one, then switch it
+    const { id } = await client.lamp.create({}).predicted;
+    expect(() => client.lamp.toggle({ id })).toThrow(
+        new TypeError("method 'lamp.toggle' of a local object has no handler"),
+    );
 });
 
 test("declare a type with its package's types", async () => {

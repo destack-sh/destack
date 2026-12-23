@@ -1261,6 +1261,11 @@ export class DeviceReplica<
         input: JsonObject,
         mutation = RequestId.create(this.$environment),
     ): Submission<unknown> {
+        // refuse a local object's method without its code, as no server runs it
+        if (object.storage === "local" && !object.method(name).isPredicted) {
+            throw new TypeError(`method '${object.name}.${name}' of a local object has no handler`);
+        }
+
         // send an ephemeral call at once, and write a local one at once in the client's database
         if (object.storage === "ephemeral" || object.storage === "local") {
             const done = this.#recordCall(object, name, input).then((call) =>
