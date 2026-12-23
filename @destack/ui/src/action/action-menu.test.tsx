@@ -253,6 +253,20 @@ test("leave a click in a mounted view to that view", () => {
     expect({ isTaken: askAt(row), titles: listed() }).toEqual({ isTaken: false, titles: [] });
 });
 
+test("list the actions of a part that takes no focus", async () => {
+    // press the second note's text, once neither it nor the note takes the focus
+    const { container } = drawNotes();
+    const note = present(container.querySelectorAll("li")[1], "the second note");
+    note.removeAttribute("tabindex");
+    const words = document.createElement("span");
+    note.append(words);
+
+    expect({ isTaken: askAt(words), titles: listed() }).toEqual({
+        isTaken: true,
+        titles: ["Open", "Move", "Paint", "Schedule", "Duplicate", "Delete"],
+    });
+});
+
 test("open under the current item", async () => {
     // run the action at the first note
     const { container, actions, ran } = drawNotes();

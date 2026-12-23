@@ -425,12 +425,20 @@ export function ActionMenu(): JSX.Element {
     const [isPage, setPage] = createSignal(false, { ownedWrite: true });
     const open = (target: Element, point: Point, focus: MenuFocus): boolean => {
         // offer the page's own actions where none acts on what is there, else leave the browser's menu
-        const isEmpty = actions.targetAt(target)?.element === undefined;
+        const around = actions.targetAt(target)?.element;
+        const isEmpty = around === undefined;
         const running = isEmpty ? pageActions(actions, target) : actions.actionsOn(target);
         if (isEmpty && running.length === 0) {
             return false;
         }
-        const element = focusableAround(target, target.ownerDocument.documentElement);
+
+        // open it for the part there that takes the focus, else for what the pointer is on
+        const root = target.ownerDocument.documentElement;
+        const focusable = focusableAround(target, root);
+        const isInside = isEmpty || around.contains(focusable);
+        const element = isInside
+            ? focusable
+            : (target.closest<HTMLElement>("*:not(svg, svg *)") ?? root);
 
         // ask a framing shell to draw it over the window once its rows load, else draw it here
         if (shell !== null) {
