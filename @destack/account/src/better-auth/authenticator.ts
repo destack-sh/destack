@@ -341,7 +341,9 @@ export class BetterAuthAuthenticator {
             this.clock.now(),
         );
 
-        return redirect(located.status === "serving" ? located.url : `${this.universe.origin}/`);
+        return redirect(
+            located.status === "serving" ? located.url : this.universe.page("start").href,
+        );
     }
 
     /** Answer a request below the issuer: its key set, a page, or an endpoint. */

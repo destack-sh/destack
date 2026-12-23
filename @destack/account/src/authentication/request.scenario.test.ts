@@ -489,7 +489,7 @@ test("locate the person's Home", async () => {
             },
         ],
         pages: [
-            [302, `${UNIVERSE.origin}/`],
+            [302, UNIVERSE.page("start").href],
             [302, `${UNIVERSE.url("ada.destack.space")}/`],
             [302, UNIVERSE.page("signIn").href],
         ],
