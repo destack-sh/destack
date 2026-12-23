@@ -2,7 +2,8 @@ import { join } from "node:path";
 import { Simulation } from "@destack/environment/simulation";
 import { expect, test } from "@destack/test";
 import { testSimulationOptions } from "@destack/test/world";
-import { CLI_DAEMON_PATH, CLI_VERSION_HEADER, DaemonClient } from "./forward.ts";
+import { present } from "@destack/schema";
+import { CLI_DAEMON_PATH, CLI_VERSION_HEADER, DaemonClient, readLines } from "./forward.ts";
 
 /** Create a simulated host environment rooted at `/home/ada`. */
 function createEnvironment() {
@@ -74,8 +75,8 @@ test("forward commands through the local daemon and stream stdout, stderr and ex
                 }
                 receivedAuth = request.headers.get("authorization");
                 receivedHeader = request.headers.get(CLI_VERSION_HEADER);
-                const text = await request.text();
-                receivedBody = JSON.parse(text.split("\n")[0] ?? "");
+                const lines = readLines(present(request.body, "the request's body"));
+                receivedBody = JSON.parse((await lines.next()).value ?? "");
                 const frames = [
                     JSON.stringify({ stdout: "hello\n" }),
                     JSON.stringify({ stderr: "warn\n" }),

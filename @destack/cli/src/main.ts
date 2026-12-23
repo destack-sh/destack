@@ -20,6 +20,12 @@ const PROCESSES: Readonly<
             import("@destack/machine/home"),
         ]);
 
+        // run the commands forwarded to the machine
+        const commands = new DaemonServer(
+            async () => MachineHome.current(BunEnvironment.system).directory,
+            BunEnvironment.system,
+        );
+
         return {
             main: () =>
                 main(
@@ -27,10 +33,7 @@ const PROCESSES: Readonly<
                         const { configurePackage } = await import("@destack/check");
                         await configurePackage(directory, toolchain, files);
                     },
-                    DaemonServer.handler(
-                        async () => MachineHome.current(BunEnvironment.system).directory,
-                        BunEnvironment.system,
-                    ),
+                    (request, device) => commands.fetch(request, device),
                 ),
         };
     },
