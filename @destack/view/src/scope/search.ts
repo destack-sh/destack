@@ -4,13 +4,15 @@ import {
     Subscription,
     type ObjectReplica,
     Observable,
+    type QuerySnapshot,
     type SearchFacets,
     type SearchOptions,
     type SearchResult,
 } from "@destack/object/client";
-import { type JsonCondition, Search } from "@destack/db";
+import { Condition, type JsonCondition, Search } from "@destack/db";
 import { Scope } from "@destack/sync";
-import { type JsonValue, zip } from "@destack/schema";
+import { type JsonValue, nth } from "@destack/schema";
+import type { Clock } from "@destack/environment";
 import { useContext } from "solid-js";
 import {
     ActionRegistryContext,
@@ -33,6 +35,9 @@ import {
 /** How long typing pauses before a search follows it, under the 100 ms a reply feels instant in. */
 const SEARCH_PAUSE = 100;
 
+/** How long a search waits for a silent scope: 1 s, as a longer wait breaks a train of thought. */
+const SEARCH_TIMEOUT = 1000;
+
 /** What a search finds now, which lists and palettes draw. */
 export interface SearchState {
     /** The text it found the choices by: the one typed, else what that most likely meant. */
@@ -41,9 +46,9 @@ export interface SearchState {
     readonly isCorrected: Accessor<boolean>;
     /** The heading of what a corrected text found, such as Results for “Ada”, none otherwise. */
     readonly title: Accessor<string | undefined>;
-    /** The objects found, pending until the first answer and undefined without a text. */
+    /** The objects found, undefined until the first answer and without a text. */
     readonly choices: Accessor<readonly Choice[] | undefined>;
-    /** Whether a newer text's answer is on its way, the last one shown meanwhile. */
+    /** Whether an answer is on its way, the last one shown meanwhile. */
     readonly isPending: Accessor<boolean>;
     /** Whether every scope answered, so the order of the choices no longer changes. */
     readonly isComplete: Accessor<boolean>;
@@ -81,9 +86,10 @@ export function useSearch(
     const actions = useContext(ActionRegistryContext);
     const locale = useLocale();
     const telemetry = useTelemetry();
+    const { clock } = useEnvironment();
     const relations = useRelations();
     const [active, setActive] = createSignal<string | undefined>(undefined, { ownedWrite: true });
-    const paused = debounce(setActive, SEARCH_PAUSE, useEnvironment().clock);
+    const paused = debounce(setActive, SEARCH_PAUSE, clock);
     let isLeading = true;
     let isDisposed = false;
     let generation = 0;
@@ -149,7 +155,7 @@ export function useSearch(
                   where: where?.(),
               };
     };
-    const result = createDeferred(() => {
+    const find = () => {
         // find nothing without a text
         const search = searched();
         if (search === undefined) {
@@ -162,7 +168,7 @@ export function useSearch(
             "destack.search.length": typed.length,
             "destack.search.scopes": replicas.map((replica) => replica.$scope),
             "destack.search.clients": actions.clients().map((replica) => replica.$scope),
-            "destack.search.where": JSON.stringify(condition ?? null),
+            "destack.search.where": Condition.mask(condition ?? {}),
             ...(types === undefined ? {} : { "destack.search.types": types.length }),
         });
 
@@ -187,14 +193,17 @@ export function useSearch(
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
-        return follow(searches, stopping.signal, (results, isComplete) => {
+        return follow(searches, clock, stopping.signal, (results, isComplete) => {
             // keep each choice that looks the same, so its row stays mounted
             const found = merge(typed, results, options.limit, locale());
             shown = Choice.reuse(shown, found.choices);
 
             return { ...found, choices: shown, isComplete };
         });
-    });
+    };
+
+    // answer nothing until the first results, so what else the reader shows never waits for them
+    const result = createDeferred<SearchResults | undefined>(find, { loadingValue: undefined });
 
     // read the types the searched scopes know
     const searchable = () => {
@@ -225,7 +234,8 @@ export function useSearch(
 
             return found.choices.filter((choice) => search.score([choice.title]) !== undefined);
         },
-        isPending: () => isPending(() => result()),
+        isPending: () =>
+            (settled() !== undefined && result() === undefined) || isPending(() => result()),
         isComplete: () => result()?.isComplete === true,
         facets: () => result()?.facets,
         types: searchable,
@@ -275,10 +285,16 @@ export function useSearch(
 
             // add a lone type's own filters
             const [lone, ...others] = searchable();
+            const names = new Set(shared.map(({ input }) => input.name));
 
             return lone === undefined || others.length > 0
                 ? shared
-                : [...shared, ...lone.filters({}, relations())];
+                : [
+                      ...shared,
+                      ...lone
+                          .filters({}, relations())
+                          .filter(({ input }) => !names.has(input.name)),
+                  ];
         },
         count: (name, value) => {
             // count a subject by its identifier
@@ -318,28 +334,54 @@ interface ReplicaSearch {
 /** Follow searches together until the signal aborts, listing each change, then close them. */
 async function* follow(
     searches: readonly ReplicaSearch[],
+    clock: Clock,
     signal: AbortSignal,
     combine: (
         results: readonly (SearchResult & ReplicaSearch)[],
         isComplete: boolean,
     ) => SearchResults,
 ): AsyncGenerator<SearchResults> {
+    // read each search from the start, so a silent scope delays no other
+    type Snapshots = AsyncGenerator<QuerySnapshot<SearchResult> | null>;
+    const watch = async function* ({ live }: ReplicaSearch): Snapshots {
+        yield null;
+
+        // follow its answers
+        yield* Subscription.watch(live, signal);
+    };
+
+    // stop waiting for a silent scope after a while
+    let isLate = false;
+
+    // tell it as one more search
+    const wait = async function* (): Snapshots {
+        // start with the searches, then end the wait
+        yield null;
+        await clock.sleep(SEARCH_TIMEOUT, signal);
+        isLate = true;
+        yield null;
+    };
+
+    // follow them all, closing each at the end
     try {
         // read every search's latest result at each change
-        const watched = Observable.latest(
-            searches.map(({ live }) => Subscription.watch(live, signal)),
-            (snapshots) => ({
-                results: zip(snapshots, searches).map(([{ value }, search]) => ({
-                    ...value,
-                    ...search,
-                })),
-                isComplete: snapshots.every((each) => each.isComplete),
-            }),
-        );
+        const watched = Observable.latest([...searches.map(watch), wait()], (snapshots) => {
+            const answers = searches.map((search, index) => ({
+                search,
+                latest: nth(snapshots, index),
+            }));
 
-        // list what is found so far, and that nothing is once every search is complete
+            return {
+                results: answers.flatMap(({ search, latest }) =>
+                    latest === null ? [] : [{ ...latest.value, ...search }],
+                ),
+                isComplete: answers.every(({ latest }) => latest?.isComplete === true),
+            };
+        });
+
+        // list what is found so far, and that nothing is once every scope answered or one is late
         for await (const { results, isComplete } of watched) {
-            if (isComplete || results.some(({ hits }) => hits.length > 0)) {
+            if (isComplete || isLate || results.some(({ hits }) => hits.length > 0)) {
                 yield combine(results, isComplete);
             }
         }
