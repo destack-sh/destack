@@ -2747,10 +2747,10 @@ export class MethodCall<
 
     /** Require the create permission on the object as its input gives it. */
     async #requireCreatable(this: MethodCall, reader?: Reader): Promise<void> {
-        // build the row under an identifier, with column defaults
+        // build the row under an identifier, with column defaults, as its place decides on it
         const id = this.id ?? this.object.generateId(this.environment);
         const definition = this.object.table[TABLE];
-        const values = this.with({ id }).#columns();
+        const values = this.object.unowned(this.with({ id }).#columns());
         const row = definition.defaults(Table.values(this.object.table, values));
 
         // grant the creation's first relationships, then check the permission on the row
