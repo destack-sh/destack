@@ -25,6 +25,7 @@ import {
     For,
     type JSX,
     Loading,
+    usePermitted,
     type LookupObject,
     ObjectLookupContext,
     place,
@@ -517,8 +518,9 @@ function InspectorLinksOf(properties: { readonly object: LookupObject }): JSX.El
     const links = useObjectLinks(() =>
         properties.object.type.reference(properties.object.row.scope, properties.object.row.id),
     );
+    const isAdding = useAdding(link, () => properties.object);
     const isLinking = () =>
-        properties.object.type.attachments.some((each) => each.object.same(link));
+        properties.object.type.attachments.some((each) => each.object.same(link)) && isAdding();
 
     return (
         <Show when={links().length > 0 || isLinking()}>
@@ -608,6 +610,18 @@ export function InspectorActivity(properties: {
     );
 }
 
+/** Follow whether the person may add an object of a type under an inspected one. */
+function useAdding(added: ObjectType, read: () => LookupObject): () => boolean {
+    const actions = useActions();
+    const isPermitted = usePermitted(() => {
+        const { type, row } = read();
+
+        return actions.adding(added, type.reference(row.scope, row.id));
+    });
+
+    return () => isPermitted() === true;
+}
+
 /** Render one object's tags, with a button to add one. */
 function InspectorTags(properties: { readonly object: LookupObject }): JSX.Element {
     // follow the object's taggings with their tags
@@ -618,37 +632,40 @@ function InspectorTags(properties: { readonly object: LookupObject }): JSX.Eleme
             with: { tag: true },
         }),
     );
+    const isAdding = useAdding(tagging, () => properties.object);
 
     return (
-        <ObjectProperties>
-            <ObjectPropertiesTitle>
-                <ObjectFieldLabel object={properties.object.type} name="taggings" />
-            </ObjectPropertiesTitle>
-            <Cluster space="1" align="center">
-                <For each={taggings()}>
-                    {(one) => (
-                        <Show when={one.tag}>
-                            {(found) => (
-                                <ObjectTag tag={found()}>
-                                    <ObjectTagRemove
-                                        object={properties.object.type}
-                                        tagging={one}
-                                    />
-                                </ObjectTag>
-                            )}
-                        </Show>
-                    )}
-                </For>
-                <ActionButton
-                    action={tagging.action("create", properties.object.type)}
-                    variant="quiet"
-                    size={taggings().length > 0 ? "sm" : "default"}
-                    icon="tag"
-                    isIconOnly={taggings().length > 0}
-                    xstyle={taggings().length === 0 && styles.add}
-                />
-            </Cluster>
-        </ObjectProperties>
+        <Show when={taggings().length > 0 || isAdding()}>
+            <ObjectProperties>
+                <ObjectPropertiesTitle>
+                    <ObjectFieldLabel object={properties.object.type} name="taggings" />
+                </ObjectPropertiesTitle>
+                <Cluster space="1" align="center">
+                    <For each={taggings()}>
+                        {(one) => (
+                            <Show when={one.tag}>
+                                {(found) => (
+                                    <ObjectTag tag={found()}>
+                                        <ObjectTagRemove
+                                            object={properties.object.type}
+                                            tagging={one}
+                                        />
+                                    </ObjectTag>
+                                )}
+                            </Show>
+                        )}
+                    </For>
+                    <ActionButton
+                        action={tagging.action("create", properties.object.type)}
+                        variant="quiet"
+                        size={taggings().length > 0 ? "sm" : "default"}
+                        icon="tag"
+                        isIconOnly={taggings().length > 0}
+                        xstyle={taggings().length === 0 && styles.add}
+                    />
+                </Cluster>
+            </ObjectProperties>
+        </Show>
     );
 }
 
@@ -667,6 +684,7 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
     const owner = () =>
         properties.object.type.reference(properties.object.row.scope, properties.object.row.id);
     const uploads = new ObjectUploads(owner, client);
+    const isAdding = useAdding(file, () => properties.object);
 
     // delete a file through the attached delete
     let element: HTMLDivElement | undefined;
@@ -680,62 +698,69 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
     };
 
     return (
-        <ObjectProperties>
-            <ObjectPropertiesTitle>
-                {locale().capitalize(locale().render(file.title, { count: 2 }))}
-            </ObjectPropertiesTitle>
-            <Dropzone
-                variant="plain"
-                onFiles={(dropped) => uploads.send(dropped)}
-                xstyle={styles.files}
-            >
-                {/* Files and uploads */}
-                <Show when={files().length > 0 || uploads.list().length > 0}>
-                    <FileItemGroup
-                        ref={(each) => {
-                            element = each;
-                        }}
-                        aria-label={locale().capitalize(locale().render(file.title, { count: 2 }))}
-                    >
-                        <For each={files()}>
-                            {(one) => {
-                                const reference = file.reference(one.scope, one.id);
-                                const content = ObjectFile.parse(one.content);
-
-                                return (
-                                    <FileItem
-                                        size="sm"
-                                        file={{
-                                            name: one.name,
-                                            size: content.size,
-                                            type: content.type,
-                                        }}
-                                        source={lookup.address(
-                                            { type: file, row: one },
-                                            "content",
-                                            content,
-                                        )}
-                                        reference={reference}
-                                        onRemove={() => remove(reference)}
-                                    />
-                                );
-                            }}
-                        </For>
-                        <ObjectUploadItems uploads={uploads} size="sm" />
-                    </FileItemGroup>
-                </Show>
-
-                {/* Add button */}
-                <DropzoneTrigger
-                    render={(attributes) => (
-                        <Button {...attributes} variant="quiet" xstyle={styles.add} />
-                    )}
+        <Show when={files().length > 0 || isAdding()}>
+            <ObjectProperties>
+                <ObjectPropertiesTitle>
+                    {locale().capitalize(locale().render(file.title, { count: 2 }))}
+                </ObjectPropertiesTitle>
+                <Dropzone
+                    variant="plain"
+                    disabled={!isAdding()}
+                    onFiles={(dropped) => uploads.send(dropped)}
+                    xstyle={styles.files}
                 >
-                    <Icon icon="paperclip" />
-                    {locale().render(t.context("action")`Add file`)}
-                </DropzoneTrigger>
-                <DropzoneOverlay />
-            </Dropzone>
-        </ObjectProperties>
+                    {/* Files and uploads */}
+                    <Show when={files().length > 0 || uploads.list().length > 0}>
+                        <FileItemGroup
+                            ref={(each) => {
+                                element = each;
+                            }}
+                            aria-label={locale().capitalize(
+                                locale().render(file.title, { count: 2 }),
+                            )}
+                        >
+                            <For each={files()}>
+                                {(one) => {
+                                    const reference = file.reference(one.scope, one.id);
+                                    const content = ObjectFile.parse(one.content);
+
+                                    return (
+                                        <FileItem
+                                            size="sm"
+                                            file={{
+                                                name: one.name,
+                                                size: content.size,
+                                                type: content.type,
+                                            }}
+                                            source={lookup.address(
+                                                { type: file, row: one },
+                                                "content",
+                                                content,
+                                            )}
+                                            reference={reference}
+                                            onRemove={() => remove(reference)}
+                                        />
+                                    );
+                                }}
+                            </For>
+                            <ObjectUploadItems uploads={uploads} size="sm" />
+                        </FileItemGroup>
+                    </Show>
+
+                    {/* Add button */}
+                    <Show when={isAdding()}>
+                        <DropzoneTrigger
+                            render={(attributes) => (
+                                <Button {...attributes} variant="quiet" xstyle={styles.add} />
+                            )}
+                        >
+                            <Icon icon="paperclip" />
+                            {locale().render(t.context("action")`Add file`)}
+                        </DropzoneTrigger>
+                    </Show>
+                    <DropzoneOverlay />
+                </Dropzone>
+            </ObjectProperties>
+        </Show>
     );
 }

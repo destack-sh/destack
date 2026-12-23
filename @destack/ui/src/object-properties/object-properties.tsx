@@ -38,6 +38,7 @@ import {
     Show,
     useActionContext,
     useActions,
+    usePermitted,
     useEnvironment,
     useContext,
     useLocale,
@@ -1141,6 +1142,8 @@ export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.
     const catalog = new LayoutCatalog(properties.object);
     const locale = useLocale();
     const added = useContext(AddedContext);
+    const actions = useActions();
+    const isPermitted = usePermitted(() => actions.creating(property));
     const adding = handle(addProperty, {
         run: async ({ values }) => {
             // read the names taken, so the new one stands apart
@@ -1158,31 +1161,33 @@ export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.
     });
 
     return (
-        <Autocomplete filter={null}>
-            <DropdownMenu>
-                {/* Button that opens the types */}
-                <DropdownMenuTrigger
-                    render={(attributes) => (
-                        <Button
-                            {...mergeProperties(attributes, {
-                                variant: "quiet" as const,
-                                "data-action": addProperty.name,
-                                ref: adding,
-                            })}
-                            xstyle={styles.add}
-                        />
-                    )}
-                >
-                    <Icon icon="list-plus" />
-                    {locale().render(addProperty.title)}
-                </DropdownMenuTrigger>
+        <Show when={isPermitted()}>
+            <Autocomplete filter={null}>
+                <DropdownMenu>
+                    {/* Button that opens the types */}
+                    <DropdownMenuTrigger
+                        render={(attributes) => (
+                            <Button
+                                {...mergeProperties(attributes, {
+                                    variant: "quiet" as const,
+                                    "data-action": addProperty.name,
+                                    ref: adding,
+                                })}
+                                xstyle={styles.add}
+                            />
+                        )}
+                    >
+                        <Icon icon="list-plus" />
+                        {locale().render(addProperty.title)}
+                    </DropdownMenuTrigger>
 
-                {/* Types to pick from */}
-                <DropdownMenuContent align="start">
-                    <MenuActionInput action={addProperty} />
-                </DropdownMenuContent>
-            </DropdownMenu>
-        </Autocomplete>
+                    {/* Types to pick from */}
+                    <DropdownMenuContent align="start">
+                        <MenuActionInput action={addProperty} />
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </Autocomplete>
+        </Show>
     );
 }
 

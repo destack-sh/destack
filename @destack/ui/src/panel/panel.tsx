@@ -171,6 +171,9 @@ const styles = style.create({
     menuSubButton: {
         paddingInlineStart: `calc(${space.rowInset} + ${nest.inset})`,
     },
+    // keep the room of an entry until it is known whether the person may run it
+    menuUnknown: { visibility: "hidden" },
+    menuRefused: { display: "none" },
     // push an action's keys to the end of its entry
     menuKeys: {
         // leave out what a finger cannot press
@@ -574,6 +577,10 @@ export function PanelMenuActionButton<Inputs extends ActionInputs>(
                             keys() === undefined ? undefined : actions.keyboard().aria(keys() ?? "")
                         }
                         aria-disabled={own.isEnabled() ? undefined : "true"}
+                        xstyle={[
+                            own.isPermitted() === undefined && styles.menuUnknown,
+                            own.isPermitted() === false && styles.menuRefused,
+                        ]}
                         onClick={() => own.isEnabled() && own.start()}
                     >
                         <Icon icon={properties.icon ?? properties.action.icon} />
