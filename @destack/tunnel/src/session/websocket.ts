@@ -31,7 +31,7 @@ export interface WebSocketEnd {
     /** Send one message, settling once the socket took it, which holds back the next frame. */
     readonly send: (message: string | Uint8Array<ArrayBuffer>) => Promise<void>;
     /** Close with a code and reason. */
-    readonly close: (code?: number, reason?: string) => void;
+    readonly close: (code: number, reason: string) => void;
 }
 
 /** One WebSocket frame on a tunnel stream, unmasked as RFC 8441 carries them. */
