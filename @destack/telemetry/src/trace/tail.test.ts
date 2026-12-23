@@ -176,6 +176,30 @@ test("bound failed traces", async () => {
     });
 });
 
+test("release traces whose child outlives its root", async () => {
+    // run a stream, then more quiet traces than the sampler follows, each with a late child
+    const exported = await exportThroughTail(async ({ span }, clock) => {
+        const ended = Promise.withResolvers<void>();
+        const stream = span("stream", {}, () => ended.promise);
+        for (let index = 0; index < 1001; index += 1) {
+            const child = Promise.withResolvers<void>();
+            await span("quiet", {}, () => {
+                void Promise.resolve()
+                    .then(() => Promise.resolve())
+                    .then(() => clock.sleep(0))
+                    .then(() => span("late", {}, () => child.resolve()));
+            });
+            await child.promise;
+        }
+        await clock.sleep(30);
+        ended.resolve();
+        await stream;
+    });
+
+    // keep the slow stream alone, as no quiet trace pushed it out
+    expect(exported).toEqual(["span stream"]);
+});
+
 test("sample root traces", () => {
     // decide roots by the identifier's last 8 hexadecimal digits against the ratio
     const sampler = new RatioSampler(0.5);
