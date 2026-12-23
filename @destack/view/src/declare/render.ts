@@ -1,6 +1,8 @@
+import { SOURCE_LOCALE, SOURCE_LOCALIZATION } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { CONTEXT_ELEMENT, HOST_PARAMETER, ViewContext } from "./context.ts";
 import { ViewError } from "../error/error.ts";
+import { ViewState } from "./state.ts";
 import { Failure } from "@destack/error";
 
 /** The message a framed page sends its shell when it shows no app. */
@@ -80,6 +82,58 @@ const THEME_SCRIPT = `try {
         document.documentElement.style.setProperty(name, value);
     }
 } catch {}`;
+
+/** The style of a failure's page: its words centered, in the colors of the theme last seen. */
+const FAILURE_STYLE = `body {
+    min-height: 100dvh;
+    margin: 0;
+    display: grid;
+    place-content: center;
+    text-align: center;
+    font: 14px/1.5 system-ui, sans-serif;
+    color: var(--destack-color-foreground, CanvasText);
+    background: var(--destack-color-background, Canvas);
+}
+h1 { margin: 0; font-size: 16px; font-weight: 600; }
+p { margin: 4px 0 0; opacity: 0.7; }`;
+
+/** The page a document shows in place of a view its server refused, which loads no module. */
+export const FailurePage = {
+    /** Write the state a failure leaves the page in, loading it again when it says when. */
+    document(failure: Failure): string {
+        // read the state's words, which contain no markup
+        const state = ViewState.of(failure);
+        const described = ViewState.describe(state);
+        const title = SOURCE_LOCALIZATION.render(described.title);
+        const description = SOURCE_LOCALIZATION.render(described.description);
+
+        // load the page again after a second at least, the shortest wait a refresh counts in
+        const wait = Failure.isTransient(failure) ? failure.retryAfter : undefined;
+        const seconds = Math.max(1, Math.ceil((wait ?? 0) / 1000));
+        const refresh =
+            wait === undefined ? "" : `\n<meta http-equiv="refresh" content="${seconds}">`;
+
+        return `<!doctype html>
+<html lang="${SOURCE_LOCALE}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">${refresh}
+<script>${THEME_SCRIPT}</script>
+<link rel="icon" href="data:,">
+<title>${title}</title>
+<style>${FAILURE_STYLE}</style>
+</head>
+<body>
+<main role="${state === "starting" ? "status" : "alert"}">
+<h1>${title}</h1>
+<p>${description}</p>
+</main>
+</body>
+</html>
+`;
+    },
+};
 
 /**
  * The longest a page's server render runs before it fails, in milliseconds.
