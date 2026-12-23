@@ -1,6 +1,6 @@
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { breadcrumbLongTrail } from "./breadcrumb.scenario.tsx";
+import { breadcrumbLongTrail, breadcrumbShortTrail } from "./breadcrumb.scenario.tsx";
 import { Breadcrumb } from "./index.ts";
 
 /** Fold a trail's steps from the second on, and list them in its menu. */
@@ -20,5 +20,24 @@ export const breadcrumbFoldSteps = defineScenario({
                 { visible: { role: "button", name: "Share" }, is: true },
             ],
         },
+    ],
+});
+
+/** Fold the only step above a page into a back arrow, which follows its link. */
+export const breadcrumbGoBack = defineScenario({
+    of: Breadcrumb,
+    interaction: viewInteraction,
+    name: "goBack",
+    from: breadcrumbShortTrail,
+    parameters: {},
+    when: [
+        {
+            focus: { role: "button", name: "Notebooks" },
+            then: [
+                { visible: { css: "[data-slot=breadcrumb-link]" }, is: false },
+                { visible: { css: "[data-slot=breadcrumb-page]" }, is: true },
+            ],
+        },
+        { click: { role: "button", name: "Notebooks" } },
     ],
 });

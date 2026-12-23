@@ -76,3 +76,35 @@ export const breadcrumbLongTrail = defineScenario({
         </div>
     ),
 });
+
+/** One step above a long title in a header as narrow as a phone's: a back arrow in its place. */
+export const breadcrumbShortTrail = defineScenario({
+    of: Breadcrumb,
+    name: "shortTrail",
+    render: () => (
+        <div style={{ width: "200px" }}>
+            <Header>
+                <Breadcrumb>
+                    <BreadcrumbList>
+                        <BreadcrumbItem>
+                            <BreadcrumbLink href="#notebooks">Notebooks</BreadcrumbLink>
+                        </BreadcrumbItem>
+                        <BreadcrumbSeparator />
+                        <BreadcrumbItem>
+                            <BreadcrumbEllipsis />
+                        </BreadcrumbItem>
+                        <BreadcrumbSeparator />
+                        <BreadcrumbItem>
+                            <BreadcrumbPage>Day two in Lisbon</BreadcrumbPage>
+                        </BreadcrumbItem>
+                    </BreadcrumbList>
+                </Breadcrumb>
+                <HeaderActions>
+                    <Button variant="ghost" size="sm">
+                        Share
+                    </Button>
+                </HeaderActions>
+            </Header>
+        </div>
+    ),
+});

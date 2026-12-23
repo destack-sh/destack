@@ -27,6 +27,12 @@ const styles = style.create({
         fontSize: icons.size,
         color: "inherit",
     },
+    // stand the identifier beside the title
+    page: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[1],
+    },
     identifier: {
         color: color.mutedForeground,
         marginInlineEnd: space[1],
@@ -71,7 +77,7 @@ function ObjectTrailSteps<State extends schema.Object>(
         <>
             <ObjectTrailParents view={properties.view} reference={properties.reference} />
             <BreadcrumbItem>
-                <BreadcrumbPage>
+                <BreadcrumbPage xstyle={styles.page}>
                     <Show when={identifier()}>
                         {(shown) => <span {...style.attrs(styles.identifier)}>{shown()}</span>}
                     </Show>

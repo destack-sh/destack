@@ -5,11 +5,14 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, motion, size, space } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { type JSX, omit, useContext, useLocale } from "@destack/view";
+import { type Accessor, type JSX, omit, Show, useContext, useLocale } from "@destack/view";
+import { Button } from "../button/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { headerMarker } from "../header/marker.stylex.ts";
 import {
     Overflow,
+    OverflowContext,
+    type OverflowEntry,
     OverflowEntryContext,
     OverflowMenu,
     OverflowMenuContent,
@@ -66,6 +69,10 @@ const styles = style.create({
         [icons.size]: `calc(0.75 * ${icon.base})`,
         opacity: 0.6,
     },
+    // keep its room beside a back arrow, as its size decides which steps fit
+    unseen: {
+        visibility: "hidden",
+    },
     // stand as close to the separators as a crumb
     ellipsis: {
         marginInline: `calc(-1 * ${space[1]})`,
@@ -84,6 +91,7 @@ const styles = style.create({
     },
     // end a long page in "…", as the page itself shows its whole title
     page: {
+        display: "block",
         color: color.foreground,
         minWidth: 0,
         maxWidth: PAGE_WIDTH,
@@ -165,7 +173,7 @@ export function BreadcrumbLink(properties: BreadcrumbLinkProperties): JSX.Elemen
 export function BreadcrumbPage(
     properties: BreadcrumbElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
-    return renderElement("span", "breadcrumb-page", properties, [styles.crumb, styles.page], {
+    return renderElement("span", "breadcrumb-page", properties, styles.page, {
         "aria-current": "page",
     });
 }
@@ -177,12 +185,16 @@ export function BreadcrumbSeparator(
     // point along the text
     const locale = useLocale();
     const rest = omit(properties, "children");
+    const parent = useFoldedParent();
 
     // show only between two that show
     let element: HTMLElement | undefined;
     useOverflowEntry({ kind: "separator", element: () => element });
 
-    return renderElement("li", "breadcrumb-separator", rest, [styles.item, styles.separator], {
+    // leave the chevron out beside a back arrow
+    const drawn = () => [styles.item, styles.separator, parent() !== undefined && styles.unseen];
+
+    return renderElement("li", "breadcrumb-separator", rest, drawn, {
         role: "presentation" as const,
         "aria-hidden": "true" as const,
         ref: [rest.ref, (created: HTMLElement) => (element = created)],
@@ -194,12 +206,46 @@ export function BreadcrumbSeparator(
     });
 }
 
-/** Render the menu of the steps that do not fit, which fold from the one after it onward. */
+/** Render the menu of the steps that do not fit, or a back arrow where one step leads the page. */
 export function BreadcrumbEllipsis(): JSX.Element {
+    const locale = useLocale();
+    const parent = useFoldedParent();
+
     return (
-        <OverflowMenu>
-            <OverflowMenuTrigger isIconOnly size="sm" xstyle={styles.ellipsis} />
-            <OverflowMenuContent />
-        </OverflowMenu>
+        <Show
+            when={parent()}
+            fallback={
+                <OverflowMenu>
+                    <OverflowMenuTrigger isIconOnly size="sm" xstyle={styles.ellipsis} />
+                    <OverflowMenuContent />
+                </OverflowMenu>
+            }
+        >
+            {(step) => (
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    isIconOnly
+                    aria-label={step().label()}
+                    data-slot="breadcrumb-back"
+                    xstyle={styles.ellipsis}
+                    onClick={() => step().press()}
+                >
+                    <Icon icon={locale().direction === "rtl" ? "chevron-right" : "chevron-left"} />
+                </Button>
+            )}
+        </Show>
     );
+}
+
+/** Follow the one step above the page while it does not fit, none where more or fewer fold. */
+function useFoldedParent(): Accessor<OverflowEntry | undefined> {
+    const overflow = useContext(OverflowContext);
+
+    return () => {
+        const [first, ...others] = overflow?.hidden() ?? [];
+        const isFirst = first?.element()?.previousElementSibling === null;
+
+        return isFirst && others.length === 0 ? first : undefined;
+    };
 }
