@@ -1,3 +1,4 @@
+import type { Clock } from "@destack/environment";
 import { type ObjectType, preview, revision } from "@destack/object";
 import * as style from "@destack/style";
 import type { JSX } from "@solidjs/web";
@@ -11,6 +12,12 @@ import { useClient, useQuery } from "../scope/query.ts";
 import { Show } from "../solid/flow.ts";
 import { type Accessor, createEffect, createSignal, onCleanup } from "../solid/reactive.ts";
 import { Preview, type PreviewScheme } from "./preview.ts";
+
+/** The parts of a picture that still load. */
+const BUSY = "[aria-busy=true]";
+
+/** How long a preview waits for its picture to load, far above a page's first load. */
+const PREVIEW_TIMEOUT = 10_000;
 
 /** How long edits pause before a preview draws anew, so a burst of edits draws once. */
 export const PREVIEW_PAUSE = 2000;
@@ -123,6 +130,15 @@ export function PreviewCapture(properties: PreviewCaptureProperties): JSX.Elemen
             throw new TypeError("cannot capture a preview: its picture is no element");
         }
 
+        // wait for what loads in it, and keep the stored preview where that takes too long
+        if (!(await isLoaded(element, environment.clock))) {
+            telemetry.log.info("destack.view.preview.skipped", {
+                "destack.object.type": properties.object.name,
+            });
+
+            return;
+        }
+
         // draw and upload it in a scheme
         const upload = async (scheme: PreviewScheme) => {
             const blob = await Preview.capture(element, scheme, environment.network);
@@ -151,6 +167,31 @@ export function PreviewCapture(properties: PreviewCaptureProperties): JSX.Elemen
             </div>
         </Show>
     );
+}
+
+/** Wait until nothing in an element loads, answering whether that came within the limit. */
+async function isLoaded(element: HTMLElement, clock: Clock): Promise<boolean> {
+    // look again on each change, as each part shows once it has loaded
+    const isBusy = () => element.querySelector(BUSY) !== null;
+    const settled = Promise.withResolvers<boolean>();
+    const observer = new MutationObserver(() => {
+        if (!isBusy()) {
+            settled.resolve(true);
+        }
+    });
+    observer.observe(element, { attributes: true, childList: true, subtree: true });
+    const limit = clock.setTimeout(() => settled.resolve(false), PREVIEW_TIMEOUT);
+    if (!isBusy()) {
+        settled.resolve(true);
+    }
+
+    // stop looking once settled
+    try {
+        return await settled.promise;
+    } finally {
+        observer.disconnect();
+        clock.clearTimeout(limit);
+    }
 }
 
 /** Follow the scheme an element draws in, as its theme, display or device changes. */
