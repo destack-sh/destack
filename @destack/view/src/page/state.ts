@@ -3,7 +3,6 @@ import {
     type ActionInput,
     type ActionInputs,
     Choice,
-    type PermissionCheck,
     type ValuesOf,
 } from "@destack/object";
 import { Moment } from "@destack/db";
@@ -26,8 +25,8 @@ import { useLocale } from "./locale.ts";
 export interface ActionPlace<Inputs extends ActionInputs = ActionInputs> {
     /** The action. */
     readonly action: Action<Inputs>;
-    /** Where it runs. */
-    readonly element: Element | null;
+    /** Where it runs, the page when absent. */
+    readonly element?: Element | null;
     /** The control the person presses to run it, which its questions stand beside. */
     readonly trigger?: Element | null;
     /** The values given, the rest from where it runs. */
@@ -62,17 +61,45 @@ export interface ActionState {
     readonly start: (value?: JsonValue) => void;
 }
 
-/** Follow whether the person passes every one of some checks, undefined until it is known. */
-export function usePermission(
-    read: Accessor<readonly PermissionCheck[] | undefined>,
-): Accessor<boolean | undefined> {
-    // follow the checks, anew only when they differ
+/** Follow what an action does at a place, nothing while there is none. */
+export function useAction<Inputs extends ActionInputs>(
+    read: () => ActionPlace<Inputs> | undefined,
+): ActionState {
+    // run it on the page without an element
     const actions = useActions();
-    const checks = createMemo(read, {
-        equals: (one, other) => canonicalize(one ?? null) === canonicalize(other ?? null),
+    const locale = useLocale();
+    const environment = useEnvironment();
+    const place = () => {
+        const given = read();
+
+        return given === undefined ? undefined : { ...given, element: given.element ?? null };
+    };
+
+    // read whether it runs
+    const isEnabled = createMemo(() => {
+        // run nothing without a place
+        const own = place();
+
+        return (
+            own !== undefined &&
+            actions.has(own.action, own.element, JsonValue.object(own.given ?? {}))
+        );
     });
 
-    return createDeferred<boolean | undefined>(
+    // list the checks of its permission, anew only when they differ
+    const checks = createMemo(
+        () => {
+            const own = place();
+
+            return own === undefined
+                ? []
+                : actions.checks(own.action, own.element, JsonValue.object(own.given ?? {}));
+        },
+        {
+            equals: (one, other) => canonicalize(one ?? null) === canonicalize(other ?? null),
+        },
+    );
+    const isPermitted = createDeferred<boolean | undefined>(
         () => {
             // pass no checks at once
             const current = checks();
@@ -88,33 +115,8 @@ export function usePermission(
         },
         { loadingValue: undefined },
     );
-}
 
-/** Follow what an action does at a place, nothing while there is none. */
-export function useAction<Inputs extends ActionInputs>(
-    place: () => ActionPlace<Inputs> | undefined,
-): ActionState {
-    // read whether it runs, and whether what it turns on is on
-    const actions = useActions();
-    const locale = useLocale();
-    const environment = useEnvironment();
-    const isEnabled = createMemo(() => {
-        // run nothing without a place
-        const own = place();
-
-        return (
-            own !== undefined &&
-            actions.has(own.action, own.element, JsonValue.object(own.given ?? {}))
-        );
-    });
-    const isPermitted = usePermission(() => {
-        // check nothing without a place
-        const own = place();
-
-        return own === undefined
-            ? []
-            : actions.checks(own.action, own.element, JsonValue.object(own.given ?? {}));
-    });
+    // read whether what it turns on is on
     const isOn = createMemo(() => {
         // tell nothing of one that does not run
         const own = place();

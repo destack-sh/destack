@@ -23,9 +23,9 @@ import type { Route, View } from "../declare/view.ts";
 import { ViewBoundary } from "../page/mount.ts";
 import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
-import { usePermission } from "../page/state.ts";
+import { useAction } from "../page/state.ts";
 import { ViewError } from "../error/error.ts";
-import { ObjectLookupContext, useEnvironment, useView } from "../page/context.ts";
+import { ObjectLookupContext, useEnvironment } from "../page/context.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
 import { frameAction, type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
@@ -394,12 +394,11 @@ function followShell<State extends schema.Object>(
 ): void {
     // read what the route creates, unless the person may not
     const actions = useActions();
-    const page = useView();
-    const type = createMemo(() => shown.route().creation(view));
-    const isPermitted = usePermission(() => {
-        const created = type();
+    const created = createMemo(() => shown.route().creation(view)?.creation());
+    const creator = useAction(() => {
+        const action = created();
 
-        return created === undefined ? undefined : [created.creationCheck(page().space)];
+        return action === undefined ? undefined : { action, isFollowed: false };
     });
 
     // read the innermost object the route shows, else the page's current one
@@ -415,7 +414,7 @@ function followShell<State extends schema.Object>(
     const context = useActionContext();
     const localization = useLocale();
     const creation = () => {
-        const action = isPermitted() === true ? type()?.creation() : undefined;
+        const action = creator.isPermitted() === true ? created() : undefined;
 
         return action === undefined ? null : frameAction(action, localization(), actions);
     };
