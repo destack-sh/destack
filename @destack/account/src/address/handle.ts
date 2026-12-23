@@ -11,13 +11,7 @@ const DEFAULT_HANDLE_STEM = "user";
 export const AccountHandle = Object.assign(Label.schema(HANDLE_LENGTH), {
     /** Make a name, such as a login or an email's local part, the stem of suggested handles. */
     stem(name: string): string {
-        return (
-            name
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/gu, "-")
-                .slice(0, HANDLE_LENGTH)
-                .replace(/^-+|-+$/gu, "") || DEFAULT_HANDLE_STEM
-        );
+        return Label.stem(name, HANDLE_LENGTH) || DEFAULT_HANDLE_STEM;
     },
 
     /** List the suggested handles of a stem from a number on: the stem, then the stem numbered. */

@@ -19,6 +19,16 @@ export const Label = {
             .regex(UNPREFIXED_LABEL, "labels other than xn, which starts punycode");
     },
 
+    /** Make a name, such as a title, a label of at most a length, empty without its characters. */
+    stem(name: string, length: number): string {
+        return name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/gu, "-")
+            .replace(/^-+/u, "")
+            .slice(0, length)
+            .replace(/-+$/u, "");
+    },
+
     /** Check a label of at most a length, as a column's condition. */
     condition(length: number): FieldCondition {
         return {

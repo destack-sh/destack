@@ -1,7 +1,14 @@
 import { schema, nth, present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { InstallationOrigin, MachineOrigin, UniverseOrigin } from "./address.ts";
-import { MachineAddress, ObjectPermalink, S3Origin, SpaceAddress, SpaceOrigin } from "./index.ts";
+import {
+    MachineAddress,
+    ObjectPermalink,
+    S3Origin,
+    SpaceAddress,
+    SpaceName,
+    SpaceOrigin,
+} from "./index.ts";
 import { PackageId } from "@destack/package";
 
 /** A machine's identifier. */
@@ -467,4 +474,12 @@ test("add a return to universe pages only", () => {
         other: "https://example.com/docs?page=1",
         lookalike: "https://destack.app.evil.example/grants?grant=grant-1",
     });
+});
+
+test("name a space after its title", () => {
+    expect(
+        ["Lisbon Trip!", "  Ada & Emil, planning the summer", "東京"].map((title) =>
+            SpaceName.stem(title),
+        ),
+    ).toEqual(["lisbon-trip", "ada-emil-planning-th", ""]);
 });
