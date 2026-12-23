@@ -492,7 +492,6 @@ class OtlpDecoder {
         const { attributes, person, personal } = read.split;
         const text = (key: string) => textOf(attributes[key]);
         const path = text(ANALYTICS_ATTRIBUTES.path);
-        const title = text(ANALYTICS_ATTRIBUTES.title);
         const referrer = text(ANALYTICS_ATTRIBUTES.referrer);
         const locale = text(ANALYTICS_ATTRIBUTES.locale);
 
@@ -513,7 +512,6 @@ class OtlpDecoder {
             person,
             data: {
                 ...(path === undefined ? {} : { path }),
-                ...(title === undefined ? {} : { title }),
                 ...(referrer === undefined ? {} : { referrer }),
                 ...(locale === undefined ? {} : { locale }),
                 ...(personal === undefined ? {} : { personal }),

@@ -1,5 +1,5 @@
 import type { Environment, Crypto } from "@destack/environment";
-import { type PermissionReference, principal } from "@destack/access";
+import { type PermissionReference, principal, type RolePermission } from "@destack/access";
 import * as account from "@destack/account/object";
 import type { TestPerson } from "@destack/account/test";
 import type { Simulation, SimulatedClock } from "@destack/environment/simulation";
@@ -239,7 +239,7 @@ export class TestObservability implements AsyncDisposable {
     }
 
     /** Grant the member exactly some permissions through its role in the space. */
-    async allow(permissions: readonly PermissionReference[]): Promise<void> {
+    async allow(permissions: readonly RolePermission[]): Promise<void> {
         await this.space.role("observer", permissions, [this.#member.subject]);
     }
 

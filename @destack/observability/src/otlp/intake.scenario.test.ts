@@ -1,5 +1,7 @@
 import { sql } from "@destack/db";
+import { Failure } from "@destack/error";
 import { BATCH_LIMIT } from "@destack/object";
+import type { TestCaller } from "@destack/object/test";
 import { Digest, present, schema } from "@destack/schema";
 import type { EventFilter } from "@destack/event";
 import { Installation } from "@destack/installation/object";
@@ -34,6 +36,9 @@ const VISITOR_DIGITS = 32;
 
 /** The milliseconds in a minute. */
 const MINUTE = 60_000;
+
+/** The microseconds in a millisecond, in which events are timed. */
+const MICROSECONDS = 1000;
 
 /** The browser a page's export came from, as its machine saw it. */
 const BROWSER = {
@@ -126,11 +131,24 @@ test("store forwarded exports", async () => {
     });
 });
 
-test("list exported spans and logs to their reader", async () => {
+/** List the spans and logs of the space a caller reads. */
+async function readRecords(caller: TestCaller) {
+    // list both as the caller
+    const client = caller.client(observabilityPackage);
+    const spans = await client.span.findMany({ scope: ids.space });
+    const logs = await client.log.findMany({ scope: ids.space });
+
+    return {
+        spans: spans.map((each) => ({ name: each.name, trace: each.trace })),
+        logs: logs.map((each) => each.name),
+    };
+}
+
+test("list exported spans and logs to the space's owner, none by a role reading every type", async () => {
     await using fixture = await TestObservability.open();
     const now = fixture.clock.now();
 
-    // export a span and a log as the machine, then let the member read both
+    // export a span and a log as the machine, then let the member read every type
     await fixture.post(
         "traces",
         fixture.emitter.traces([
@@ -147,19 +165,68 @@ test("list exported spans and logs to their reader", async () => {
         "logs",
         fixture.emitter.logs([{ time: now, name: "note.saved", severity: 9 }]),
     );
-    await fixture.allow([span.permission("read"), log.permission("read")]);
+    await fixture.allow([{ packageId: observabilityPackage.id, type: null, name: "read" }]);
+    const owner = fixture.person(await fixture.space.universe.elevate(fixture.space.owner));
 
-    // list both as the member
-    const client = fixture.member.client(observabilityPackage);
-    const spans = await client.span.findMany({ scope: ids.space });
-    const logs = await client.log.findMany({ scope: ids.space });
-    expect({
-        spans: spans.map((each) => ({ name: each.name, trace: each.trace })),
-        logs: logs.map((each) => each.name),
-    }).toEqual({
-        spans: [{ name: "note.save", trace: "1".repeat(32) }],
-        logs: ["note.saved"],
+    // list both as each
+    expect({ owner: await readRecords(owner), member: await readRecords(fixture.member) }).toEqual({
+        owner: {
+            spans: [{ name: "note.save", trace: "1".repeat(32) }],
+            logs: ["note.saved"],
+        },
+        member: { spans: [], logs: [] },
     });
+});
+
+/** List a page of one log as a caller: its rows, and whether it is the last. */
+async function listPage(caller: TestCaller) {
+    const { items, cursor } = await caller
+        .procedures(observabilityPackage)
+        .log.list({ scope: ids.space, limit: 1 });
+
+    return { count: items.length, isOver: cursor === null };
+}
+
+/** Count the logs of a minute by name as a caller, or read why it may not. */
+async function countNames(caller: TestCaller, from: number) {
+    const counted = caller.procedures(observabilityPackage).log.series({
+        scope: ids.space,
+        fold: "count",
+        group: ["name"],
+        from: from * MICROSECONDS,
+        before: (from + MINUTE) * MICROSECONDS,
+    });
+
+    return await counted.then(
+        ({ series }) => series.map(({ group }) => group),
+        (error: unknown) => Failure.of(error).code,
+    );
+}
+
+test("end a refused list of logs at once", async () => {
+    await using fixture = await TestObservability.open();
+    const now = fixture.clock.now();
+
+    // export three logs, then list them one a page as the member and as the owner
+    const records = [0, 1, 2].map((each) => ({
+        time: now + each,
+        name: "note.saved",
+        severity: 9,
+    }));
+    await fixture.post("logs", fixture.emitter.logs(records));
+    await fixture.allow([{ packageId: observabilityPackage.id, type: null, name: "read" }]);
+    const owner = fixture.person(await fixture.space.universe.elevate(fixture.space.owner));
+
+    expect({ member: await listPage(fixture.member), owner: await listPage(owner) }).toEqual({
+        member: { count: 0, isOver: true },
+        owner: { count: 1, isOver: false },
+    });
+
+    // count them for the owner alone
+    expect([await countNames(fixture.member, now), await countNames(owner, now)]).toEqual([
+        "FORBIDDEN",
+        [{ name: "note.saved" }],
+    ]);
 });
 
 test("store exports past one append", async () => {
