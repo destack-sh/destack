@@ -1743,6 +1743,33 @@ test("search objects at their home that the device lacks", async () => {
     expect(complete).toEqual([1]);
 });
 
+test("complete a search of no type the device matches", async () => {
+    // search the device by a field its type lacks, which ends its own read at once
+    const { openDevice } = await serveNotes();
+    const device = await openDevice(users.alice, []);
+    device.online();
+    await expect.poll(() => device.client.$sync.value.connection.status).toBe("online");
+    const searched = device.client.$search("travel", {
+        types: [notebook],
+        where: { words: 3 },
+        limit: 5,
+    });
+    onTestFinished(() => searched.close());
+
+    // expect the home's answer to complete it
+    const snapshots: [number, boolean][] = [];
+    for await (const { value, isComplete } of Subscription.watch(
+        searched,
+        new AbortController().signal,
+    )) {
+        snapshots.push([value.hits.length, isComplete]);
+    }
+    expect(snapshots).toEqual([
+        [0, false],
+        [0, true],
+    ]);
+});
+
 test("follow a rollup as its related objects change", async () => {
     const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);

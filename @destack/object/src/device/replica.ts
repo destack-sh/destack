@@ -2350,13 +2350,22 @@ export class DeviceReplica<
                 let isRemoteMerged = false;
 
                 // start the first local read and keep an aborted read handled on exit
-                let pendingLocal = iterator.next();
+                let pendingLocal: Promise<IteratorResult<QuerySnapshot<SearchResult>>> | undefined =
+                    iterator.next();
                 pendingLocal.catch(() => undefined);
                 try {
-                    while (!signal.aborted) {
+                    // follow both until aborted, or until the local read ended and the server answered
+                    while (!signal.aborted && !(pendingLocal === undefined && isRemoteMerged)) {
                         // race the next local update against the one-shot remote completion
                         const event = await Promise.race([
-                            pendingLocal.then((result) => ({ kind: "local" as const, result })),
+                            ...(pendingLocal === undefined
+                                ? []
+                                : [
+                                      pendingLocal.then((result) => ({
+                                          kind: "local" as const,
+                                          result,
+                                      })),
+                                  ]),
                             aborted.then(() => ({ kind: "abort" as const })),
                             ...(isRemoteMerged
                                 ? []
@@ -2377,11 +2386,12 @@ export class DeviceReplica<
                                 };
                             }
                         }
+                        // wait for the server alone once the local read ended, as one of no type does
+                        else if (event.result.done === true) {
+                            pendingLocal = undefined;
+                        }
                         // emit each local snapshot at once, incomplete before the server's hits
                         else {
-                            if (event.result.done === true) {
-                                break;
-                            }
                             latest = event.result.value;
                             pendingLocal = iterator.next();
                             pendingLocal.catch(() => undefined);
