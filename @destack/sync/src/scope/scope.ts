@@ -70,6 +70,16 @@ export const Scope = {
         return outer === row.scope || outer === UNIVERSE_ID || row.ancestors.includes(outer);
     },
 
+    /** Report whether a scope is the root, the only one that lives in itself. */
+    isRoot(scope: ObjectReference): boolean {
+        return scope.scope === scope.id;
+    },
+
+    /** List a chain's scopes one can belong to: its first, and those above it up to the root. */
+    places<Link extends ObjectReference>(chain: readonly Link[]): readonly Link[] {
+        return chain.filter((link, position) => position === 0 || !Scope.isRoot(link));
+    },
+
     /** Read a scope and every scope below it, nearest first and by key, one level per read. */
     async subtree(reader: Pick<Snapshot, "read">, scope: string): Promise<string[]> {
         // start at the scope and walk down a level at a time
