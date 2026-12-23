@@ -21,8 +21,8 @@ import {
 import { type ScopeOptions, useClient, useQuery } from "./query.ts";
 import { useReplica } from "./replica.ts";
 
-/** How often a writer moves its presence at most, five times a second for a moving cursor. */
-const MOVE_INTERVAL = 200;
+/** The milliseconds between two moves of a presence at least, five a second for a moving cursor. */
+export const PRESENCE_INTERVAL = 200;
 
 /** How long a person goes without a key before they stop typing, a pause between words. */
 const TYPING_PAUSE = 2000;
@@ -150,7 +150,7 @@ export function followPresence(object: ObjectReference, state: Accessor<Presence
 
             // leave a scope that cannot open to the route's queries, which show why
             shown.then(undefined, () => undefined);
-            handle = clock.setTimeout(send, MOVE_INTERVAL);
+            handle = clock.setTimeout(send, PRESENCE_INTERVAL);
         }
     };
 
