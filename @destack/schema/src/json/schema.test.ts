@@ -1,6 +1,12 @@
 import { expect, test } from "@destack/test";
 import { canonicalize, JsonValue } from "./json.ts";
-import { fromJsonSchema, SchemaReference, toJsonSchema, toJsonSchemas } from "./schema.ts";
+import {
+    fromJsonSchema,
+    SchemaDefinitions,
+    SchemaReference,
+    toJsonSchema,
+    toJsonSchemas,
+} from "./schema.ts";
 import * as schema from "../validate/index.ts";
 import { present } from "../presence/presence.ts";
 
@@ -424,6 +430,46 @@ function person() {
         Object.fromEntries(PERSON_KEYS.map((key) => [key, schema.string().min(1).max(200)])),
     );
 }
+
+test("share a named schema between documents", () => {
+    // read two documents with the same named schema, and describe both as one
+    const time = schema.string().max(5).meta({ id: "time" });
+    const day = schema.object({ from: time, to: time });
+    const definitions = new SchemaDefinitions();
+    const read = (each: schema.Schema) => fromJsonSchema(toJsonSchema(each), {}, definitions);
+    const both = schema.object({ days: read(schema.array(day)), times: read(schema.array(time)) });
+
+    expect(toJsonSchema(both)).toEqual(
+        toJsonSchema(schema.object({ days: schema.array(day), times: schema.array(time) })),
+    );
+
+    // refuse another schema of the name
+    const other = schema.string().max(8).meta({ id: "time" });
+    expect(() => read(schema.array(other))).toThrow(
+        new TypeError("schema 'time' is invalid: defined twice, each time different"),
+    );
+});
+
+test("read schemas that refer to themselves without a name", () => {
+    // read a tree and a list from their own documents, and describe both as one
+    const tree = schema.object({
+        get children() {
+            return schema.array(tree);
+        },
+    });
+    const list = schema.object({
+        value: schema.string(),
+        get next() {
+            return list.exactOptional();
+        },
+    });
+    const definitions = new SchemaDefinitions();
+    const read = (each: schema.Schema) => fromJsonSchema(toJsonSchema(each), {}, definitions);
+
+    expect(
+        toJsonSchema(schema.object({ tree: read(tree.array()), list: read(list.array()) })),
+    ).toEqual(toJsonSchema(schema.object({ tree: tree.array(), list: list.array() })));
+});
 
 test("share repeated parts by content", () => {
     // build a large part twice, and a small one
