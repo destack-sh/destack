@@ -2337,18 +2337,20 @@ export class MethodCall<
             : ((await this.authorization.redact(type, [source])).rows[0] ?? source);
         const json = Table.json(type.table, visible);
         const fields = type.created.flatMap((name): [string, JsonValue][] => {
-            // leave out ids, a root's place, texts, states and guarded fields
+            // leave out ids, a root's place, texts, states, numbers and guarded defaults
             const field = type.fields[name];
             const value = json[name];
             const isOmitted =
                 field === undefined ||
+                value === undefined ||
                 name === "id" ||
                 (place.kind === "call" && Orderable.inputs.includes(name)) ||
                 field.type === "text" ||
                 field.type === "state" ||
-                field.access?.write !== undefined;
+                (type.numbering !== undefined && Numbered.assigned.includes(name)) ||
+                (field.access?.write !== undefined && field.isInitial(value));
 
-            return value === undefined || isOmitted ? [] : [[name, value]];
+            return isOmitted ? [] : [[name, value]];
         });
         const texts = await this.#texts(type, sourceId);
 
@@ -2385,12 +2387,14 @@ export class MethodCall<
         });
         // predict it under its identifier, whose home authorizes it
         if (this.isPredicted) {
-            return Row.parse(await creation.createObject());
+            return Row.parse(await Method.handle(creation.method, creation));
         }
         // authorize it, then insert it
         else {
             await creation.authorizeCreate();
-            const { row } = await creation.insertAuthorized((call) => call.createObject());
+            const { row } = await creation.insertAuthorized((call) =>
+                Method.handle(creation.method, call),
+            );
 
             return Row.parse(row);
         }

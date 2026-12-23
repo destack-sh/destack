@@ -45,6 +45,7 @@ import {
 } from "@destack/db";
 import { Message, NumberFormat, type Localization } from "@destack/locale";
 import {
+    canonicalize,
     Identifier,
     type JsonObject,
     JsonValue,
@@ -1120,6 +1121,13 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     /** The field's meaning, as its builder declares it. */
     get type(): FieldType {
         return BUILDER_TYPES[this.source.builder];
+    }
+
+    /** Whether a value is the one an object starts with: its default, else none. */
+    isInitial(value: JsonValue): boolean {
+        const initial = schema.json().safeParse(this.initial?.value ?? null).data;
+
+        return initial !== undefined && canonicalize(initial) === canonicalize(value);
     }
 
     /** The relation and column of a value rollup. */

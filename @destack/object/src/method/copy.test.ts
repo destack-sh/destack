@@ -1,4 +1,4 @@
-import { principal, through } from "@destack/access";
+import { principal, relation, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { PlainDate, present, schema, TimeZone } from "@destack/schema";
 import type { TextSpan } from "../sequence/mark.ts";
@@ -706,4 +706,63 @@ test("start an object in the state its values meet, created or copied", async ()
         ["Paid copy", "paid"],
         ["From template", "paid"],
     ]);
+});
+
+test("copy as the type creates, guarded fields included", async () => {
+    // serve visits with a rank only their author writes, whose creation runs logic of its own
+    const created: unknown[] = [];
+    const visit = defineObject(
+        {
+            name: "visit",
+            plural: "visits",
+            title: t`${plural(argument("count"), { one: "visit", other: "visits" })}`,
+            scope: [principal.space],
+            fields: {
+                author: field.reference(principal.user).caller().relate("author"),
+                title: field.string(),
+                rank: field.integer().default(0).guardWrite("write"),
+            },
+            access: {
+                relations: { author: { subjects: [principal.user] } },
+                permissions: { write: relation("author") },
+                reserved: ["write"],
+            },
+            traits: [shareable({})],
+        },
+        (method) => ({ create: method.create(), copy: method.copy() }),
+    ).implement({
+        methods: {
+            create: async (call, next) => {
+                created.push(call.input.title);
+
+                return await next();
+            },
+        },
+    });
+    const visitPackage = definePackage({
+        ...testIdentity,
+        objects: [...Object.values(objectPackage.objects), visit],
+    });
+    await using objects = await TestObjectStore.open({
+        packages: [visitPackage],
+        owners: [users.alice, users.bob].map((id) =>
+            principal.user.reference(Scope.universe.id, id),
+        ),
+    });
+    const { scope } = objects;
+    const alice = objects.as(users.alice).client(visitPackage);
+    const bob = objects.as(users.bob).client(visitPackage);
+
+    // copy a ranked visit as its author and as another person, who becomes the copy's author
+    const { id } = await alice.visit.create({ scope, title: "First", rank: 3 });
+    const own = await alice.visit.copy({ scope, id, title: "Own" });
+    const other = await bob.visit.copy({ scope, id, title: "Other" });
+
+    expect({ created, ranks: [own, other].map(({ title, rank }) => [title, rank]) }).toEqual({
+        created: ["First", "Own", "Other"],
+        ranks: [
+            ["Own", 3],
+            ["Other", 3],
+        ],
+    });
 });
