@@ -680,6 +680,17 @@ export class DeviceReplica<
         );
     }
 
+    /** Read the client's own copy of a type at its release, the given one where it lacks that. */
+    #declared(object: ObjectType): ObjectType {
+        const { version } = object.package;
+
+        return (
+            this.$objects.value.find(
+                (each) => each.same(object) && each.package.version === version,
+            ) ?? object
+        );
+    }
+
     /** Replicate more object types in the client's scope, as the scope's home describes them. */
     $declare(types: readonly sync.ObjectTypeReference[]): Promise<void> {
         // declare the bare types after the declarations before, so each type is added once
@@ -1256,11 +1267,14 @@ export class DeviceReplica<
 
     /** Call an object type's mutating method by name as one mutation, as recorded calls do. */
     $call(
-        object: ObjectType,
+        called: ObjectType,
         name: string,
         input: JsonObject,
         mutation = RequestId.create(this.$environment),
     ): Submission<unknown> {
+        // take the client's own copy of the type, which has its handler
+        const object = this.#declared(called);
+
         // refuse a local object's method without its code, as no server runs it
         if (object.storage === "local" && !object.method(name).isPredicted) {
             throw new TypeError(`method '${object.name}.${name}' of a local object has no handler`);
@@ -1381,7 +1395,10 @@ export class DeviceReplica<
 
                 // predict each call under the mutation's request
                 let position = 0;
-                const invoke = async (object: ObjectType, name: string, input: JsonObject) => {
+                const invoke = async (called: ObjectType, name: string, input: JsonObject) => {
+                    // take the client's own copy of the type, which has its handler
+                    const object = this.#declared(called);
+
                     // reject ephemeral and local objects, and branch calls on a branch
                     if (object.storage === "ephemeral" || object.storage === "local") {
                         throw new TypeError(
