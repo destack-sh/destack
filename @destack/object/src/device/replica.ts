@@ -1672,8 +1672,10 @@ export class DeviceReplica<
             return permitted.has(0);
         };
 
-        // decide again at each change of the access rows, and of the rows the object inherits by
-        const lineage = id === null ? [] : this.#lineage(this.$type({ packageId, type }));
+        // decide again at each change of the access rows, and of the rows an object in the scope
+        //  inherits by
+        const isInside = id !== null && id !== this.$scope;
+        const lineage = isInside ? this.#lineage(this.$type({ packageId, type })) : [];
         const tables = [...accessTables, ...decisionTables, ...lineage];
         const isDeciding = (change: Change): boolean => {
             // follow another object's row only as it comes, goes or moves

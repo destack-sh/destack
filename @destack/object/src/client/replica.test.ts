@@ -2561,6 +2561,21 @@ test("decide checks on the device under the caller's grant", async () => {
     expect(device.errors).toEqual([]);
 });
 
+test("decide checks on the scope itself, whose type the device does not serve", async () => {
+    // ask on a reader's device whether they may read the space, and whether they may change it
+    const { openDevice } = await serveNotes();
+    const device = await openDevice(users.alice);
+    device.online();
+    const itself = space.reference(Scope.universe.id, spaceId);
+    const checks = async () => [
+        await device.client.$permits(itself, "read").read(),
+        await device.client.$permits(itself, "manage").read(),
+    ];
+
+    await device.waitFor(checks, [false, false]);
+    expect(device.errors).toEqual([]);
+});
+
 test("resume a stream under its access", async () => {
     // run in a world of its own
     const simulation = testSimulation();
