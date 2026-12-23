@@ -34,6 +34,15 @@ import { RolePermission } from "../role/role.ts";
 import type { RoleGrant } from "../role/grant.ts";
 import { TableMapping, type FieldRelation } from "./mapping.ts";
 
+/** The expressions that read the caller and its request alone, the same on every row. */
+const ROWLESS_EXPRESSIONS: ReadonlySet<AccessExpression["kind"]> = new Set([
+    "none",
+    "context",
+    "contained",
+    "member",
+    "subjectSet",
+]);
+
 /** The policies whose scopes their principal owns: the universe and every kind of principal. */
 const OWNING_POLICIES = [universe, ...Object.values(principal)];
 
@@ -1070,6 +1079,35 @@ export class AccessSchema {
         }
 
         return sets;
+    }
+
+    /** Report whether a permission is the same on every row of a scope, decided by it alone. */
+    isScopeWide(reference: PermissionReference): boolean {
+        // follow the operands and the named permissions of its type once each
+        const seen = new Set<string>([reference.name]);
+        const pending = [this.expression(reference)];
+        for (let expression = pending.pop(); expression !== undefined; expression = pending.pop()) {
+            // follow the operands
+            if (expression.kind === "union" || expression.kind === "intersection") {
+                pending.push(...expression.expressions);
+            }
+            // follow a named permission once
+            else if (expression.kind === "permission") {
+                if (!seen.has(expression.name)) {
+                    seen.add(expression.name);
+                    pending.push(this.expression({ ...reference, name: expression.name }));
+                }
+            }
+            // stop at an expression that reads the row beside its scope
+            else if (
+                !ROWLESS_EXPRESSIONS.has(expression.kind) &&
+                !(expression.kind === "through" && expression.relation === "scope")
+            ) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Resolve a declared relation without accepting inherited JavaScript properties. */
