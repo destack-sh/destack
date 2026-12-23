@@ -1,5 +1,5 @@
 import type { ObjectStore } from "@destack/object/server";
-import type { ObjectReconciliation } from "@destack/object";
+import type { ObjectReconciliation, ObjectServer } from "@destack/object";
 import type { Identifier } from "@destack/schema";
 import { now } from "@destack/db";
 import type { Install } from "../distribution/index.ts";
@@ -48,8 +48,10 @@ export const DistributionHost = {
 };
 
 /** Stage releases through the installed distribution, and hand activation to the host. */
-export function serveDistributions(host: DistributionHost | undefined) {
-    return distribution.implement({
+export function distributionServer(
+    host: DistributionHost | undefined,
+): ObjectServer<typeof distribution> {
+    return {
         methods: {
             stage: {
                 prepare: async () => {
@@ -111,7 +113,7 @@ export function serveDistributions(host: DistributionHost | undefined) {
                           reconcile: stage,
                       },
                   ],
-    });
+    };
 }
 
 /** Stage the latest release of each pending distribution. */

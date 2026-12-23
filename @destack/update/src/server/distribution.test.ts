@@ -12,7 +12,7 @@ import updatePackage from "../package.ts";
 import { SignedRepository, type SigningKey } from "../publish/index.ts";
 import { Release } from "../release/index.ts";
 import { createRootKey, TestUpdate } from "../test/index.ts";
-import { distributionServer } from "./server.ts";
+import { serveUpdate } from "./server.ts";
 import { DistributionHost } from "./distribution.ts";
 
 /** Offline signers shared as immutable key material. */
@@ -55,7 +55,7 @@ test("stage and offer a release", async () => {
     const device = principal.device.reference(Scope.universe.id, deviceId);
     const host = { distribution: installed, activate: () => {} };
     await using served = await TestObjectStore.open({
-        packages: [distributionServer(host)],
+        packages: [serveUpdate(host)],
         scope: device,
         visibility: "private",
         simulation: repository.simulation,
