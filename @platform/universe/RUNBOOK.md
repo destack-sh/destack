@@ -38,10 +38,14 @@ production.machineOrigin(REGIONS[0]); // https://eu-central--platform.destack.co
 ```
 
 `Cloudflare` runs a Cloudflare deployment: `deploy` applies the roots and releases the Workers, `release` deploys the Workers alone, and `seal` seals the keys the custody record lacks.
-`platform publish` then publishes the checkout's releases into the platform accounts' forges through the universe, signed in as the workflow's trusted publisher.
-`platform seed` sets up the platform's home as the operator signed in on this computer, with the same calls a person makes.
-It installs finance and the site beside Home, sells the plans of `@platform/pricing` through Stripe, routes the universe's and the site's domains, and sets the payment provider.
-Each run creates what is missing and updates what changed, and it refuses a changed price, which only archiving replaces.
+Each step of a release can run again, and changes only what differs.
+
+1. **Deploy**: `platform deploy production` applies the roots and releases the Workers.
+2. **Publish the platform**: `platform publish production` publishes the checkout's releases through the universe, signed in as the workflow's trusted publisher.
+3. **Publish the apps**: publish each app again, so that a new space finds its packages in the Workers.
+4. **Seed**: `platform seed production` installs finance and the site, sells the plans of `@platform/pricing`, and routes the domains, signed in as the operator.
+
+`platform seed` refuses a changed price, which only archiving replaces.
 
 ## Local universe
 
@@ -53,6 +57,7 @@ A fresh local universe signs the operator in, accredits the platform's publisher
 | `just local universe`                   | Serve the universe until Ctrl-C.                               |
 | `just local universe --runtime workerd` | Serve it on workerd, as production runs.                       |
 | `just local reset`                      | Drop its database, directory and machine, then serve it fresh. |
+| `just local restart`                    | Restart it on the checkout's code, without publishing.         |
 | `just local publish`                    | Publish the checkout's platform releases to the universe.      |
 | `just local desktop`                    | Serve it and run the desktop app on its device, signed in.     |
 | `just local cli <command>`              | Run the cli on its device.                                     |
