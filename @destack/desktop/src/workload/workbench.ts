@@ -5,7 +5,7 @@ import type { ComputerDevice } from "@destack/machine/device";
 import type { Session, UserIdentity } from "@destack/account/client";
 import type { SpaceAddress } from "@destack/account/address";
 import { type ViewCategory, ViewPath } from "@destack/package/manifest";
-import { ViewAddress } from "@destack/view/declare";
+import { ViewAddress, WINDOW_PARAMETER } from "@destack/view/declare";
 import type { DeviceClient } from "@destack/object/device";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { banners } from "@destack/notification/setting";
@@ -19,7 +19,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/bun";
 import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
 import type { Telemetry } from "@destack/telemetry/sdk";
-import { SHOW_CONTROLLER, type WindowRow } from "../object/index.ts";
+import { SHOW_CONTROLLER, type WindowBounds, type WindowRow } from "../object/index.ts";
 import type { DESKTOP_OBJECTS } from "../server/objects.ts";
 import { Link } from "../link/index.ts";
 import {
@@ -303,7 +303,8 @@ export class Workbench {
         }
         // open a location a window navigated to off its origin
         else if (event.action === "window.navigated") {
-            await this.navigated(schema.identifier("window").parse(event.id), event.url);
+            const id = schema.identifier("window").parse(event.id);
+            await this.navigated(id, event.url, event.bounds);
         }
         // remember the window in focus while it shows
         else if (event.action === "window.focused") {
@@ -323,9 +324,17 @@ export class Workbench {
 
     /** Make the windows match the rows, leaving the ones launching. */
     async showWindows(rows: readonly WindowRow[]): Promise<void> {
-        // plan the steps, then apply them together
+        // update the shown windows
         const steps = Window.plan(this.#windows, rows);
-        await Promise.all(steps.map((step) => this.#apply(step)));
+        const [shows, changes] = [true, false].map((isShow) =>
+            steps.filter((step) => (step.kind === "show") === isShow),
+        );
+        await Promise.all((changes ?? []).map((step) => this.#apply(step)));
+
+        // open new windows one by one
+        for (const step of shows ?? []) {
+            await this.#apply(step);
+        }
     }
 
     /** Close every palette, as at most one floats and only while it has focus. */
@@ -351,8 +360,8 @@ export class Workbench {
         await this.#rows().close({ id });
     }
 
-    /** Open a location a window navigated to off its origin. */
-    async navigated(id: Identifier<"window">, href: string): Promise<void> {
+    /** Open a location outside the window's origin. */
+    async navigated(id: Identifier<"window">, href: string, bounds?: WindowBounds): Promise<void> {
         // hand a location outside the views beside the window to the browser
         const source = this.#shown(id);
         const address = source?.beside(href);
@@ -361,7 +370,10 @@ export class Workbench {
         }
         // open the view in a new window, closing the palette or an object's window that led to it
         else {
-            await this.#rows().open({ link: this.#desktop.links.format(address) });
+            await this.#rows().open({
+                link: this.#desktop.links.format(address),
+                ...(bounds === undefined ? {} : { bounds }),
+            });
             if (source.kind === "palette" || ViewAddress.from(source.address) === undefined) {
                 await this.closed(id);
                 await source.close();
@@ -384,35 +396,33 @@ export class Workbench {
         return this.inFocus() ?? shown[0];
     }
 
-    /** Show a link in a window of its space, the one in focus first, else in one of its own. */
-    async openLink(link: string): Promise<void> {
-        // address its page, leaving a link that fails to its row
-        const address = this.#desktop.links.parse(link);
-        const page =
-            address === undefined
-                ? undefined
-                : await this.#desktop.device.page(this.session, address).catch(() => undefined);
+    /** Show an address in its space's main window, if one is open. */
+    async #showInMain(address: Address): Promise<boolean> {
+        const { main, page } = await this.main(address);
+        await main?.navigate(page.href);
 
-        // show it in a view of its space, else open a window
-        const near =
-            page === undefined
-                ? undefined
-                : this.#views().find((view) => new URL(view.url).origin === new URL(page).origin);
-        await (page === undefined || near === undefined
-            ? this.#rows().open({ link })
-            : near.navigate(page));
+        return main !== undefined;
     }
 
-    /** List the shown views, the one last in focus first. */
-    #views(): Window[] {
-        const shown = [...this.#windows.values()].flatMap((state) =>
+    /** Read an address's page and its space's main window. */
+    async main(address: Address): Promise<{ readonly page: URL; readonly main?: Window }> {
+        // skip pages of extra windows
+        const page = new URL(await this.#desktop.device.page(this.session, address));
+        if (page.searchParams.has(WINDOW_PARAMETER)) {
+            return { page };
+        }
+
+        // find the main window
+        const views = [...this.#windows.values()].flatMap((state) =>
             state.kind === "shown" && state.window.kind === "view" ? [state.window] : [],
         );
-        const focused = this.inFocus();
+        const main = views.find((view) => {
+            const url = new URL(view.url);
 
-        return shown.toSorted(
-            (left, right) => Number(right === focused) - Number(left === focused),
-        );
+            return url.origin === page.origin && !url.searchParams.has(WINDOW_PARAMETER);
+        });
+
+        return main === undefined ? { page } : { page, main };
     }
 
     /** Show the new banners of this client's unread messages, and record them received. */
@@ -598,6 +608,14 @@ export class Workbench {
                     : Link.title(address);
             this.#windows.set(row.id, { kind: "launching" });
             try {
+                // show the view in the main window
+                if (row.kind === "view" && (await this.#showInMain(address))) {
+                    await this.#rows().close({ id: row.id });
+
+                    return;
+                }
+
+                // open a new window
                 const launching = {
                     url: (asked: Address) => this.#desktop.device.url(this.session, asked),
                 };

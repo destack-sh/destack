@@ -229,14 +229,6 @@ test("open views signed in", async () => {
     }).toEqual({
         sent: [
             {
-                action: "banner.show",
-                id: `notice.${nothing.id}`,
-                title: "Cannot open this link",
-                body: "destack://nothing addresses no Destack view or object",
-                interruption: "active",
-                actions: [],
-            },
-            {
                 action: "window.open",
                 id: notes.id,
                 kind: "view",
@@ -244,6 +236,14 @@ test("open views signed in", async () => {
                 origins: ["https://destack.test"],
                 profile: PERSON_PROFILE,
                 title: "notes",
+            },
+            {
+                action: "banner.show",
+                id: `notice.${nothing.id}`,
+                title: "Cannot open this link",
+                body: "destack://nothing addresses no Destack view or object",
+                interruption: "active",
+                actions: [],
             },
         ],
         closed: [
@@ -253,13 +253,16 @@ test("open views signed in", async () => {
     });
 });
 
-test("show a link in the front window of its space, else in a new one", async () => {
+test("show a link in the main window of its space, else in a new one", async () => {
     // show notes as a person launching each view below its space
     const simulation = testSimulation();
     const { person, objects, sent } = await signedIn(simulation, {
         url: async (address) => ({
-            url:
-                name(address) === "tasks" ? "http://b.localhost/tasks" : "http://a.localhost/notes",
+            url: address.includes("window=")
+                ? "http://a.localhost/notes?window=extra"
+                : name(address) === "tasks"
+                  ? "http://b.localhost/tasks"
+                  : "http://a.localhost/notes",
             space: SPACE,
         }),
     });
@@ -267,14 +270,29 @@ test("show a link in the front window of its space, else in a new one", async ()
     await person.showWindows(await objects.window.findMany());
     sent.length = 0;
 
-    // show a link to the same space, then one to another
-    await person.openLink(NOTES);
-    await person.openLink(TASKS);
-    const rows = await objects.window.findMany();
+    // open two links and an extra window
+    const extra = `${NOTES}?window=extra`;
+    await objects.window.open({ link: NOTES });
+    await objects.window.open({ link: TASKS });
+    await objects.window.open({ link: extra });
+    await person.showWindows(await objects.window.findMany());
+    const rows = await objects.window.findMany({ where: { deletedAt: { isNull: true } } });
 
-    expect({ sent, links: rows.map(({ link }) => link).toSorted() }).toEqual({
-        sent: [{ action: "window.navigate", id: notes.id, url: "http://a.localhost/notes" }],
-        links: [NOTES, TASKS].toSorted(),
+    // expect one navigation and two new windows
+    const shown = sent.flatMap((command) => {
+        if (command.action === "window.navigate") {
+            return [["navigate", command.id === notes.id, command.url]];
+        }
+
+        return command.action === "window.open" ? [["open", command.url]] : [];
+    });
+    expect({ shown, links: rows.map(({ link }) => link).toSorted() }).toEqual({
+        shown: [
+            ["navigate", true, "http://a.localhost/notes"],
+            ["open", "http://b.localhost/tasks"],
+            ["open", "http://a.localhost/notes?window=extra"],
+        ],
+        links: [NOTES, TASKS, extra].toSorted(),
     });
 });
 
@@ -291,14 +309,22 @@ test("open navigations in new windows", async () => {
     await person.showWindows(await objects.window.findMany());
     sent.length = 0;
 
-    // navigate to the board beside notes, then to a site off the views
-    await person.navigated(notes.id, "http://tasks--personal--florian.localhost:7470/board");
+    // open a view at a place, then a website
+    const bounds = { x: 40, y: 60, width: 900, height: 700 };
+    await person.navigated(
+        notes.id,
+        "http://tasks--personal--florian.localhost:7470/board",
+        bounds,
+    );
     await person.navigated(notes.id, "https://example.test/docs");
     const rows = await objects.window.findMany();
 
-    // expect the board opened as a second row beside notes, and the site in the browser
-    expect({ links: rows.map((row) => row.link), sent }).toEqual({
-        links: [NOTES, TASKS],
+    // expect a second window and a browser page
+    expect({ windows: rows.map((row) => [row.link, row.bounds]), sent }).toEqual({
+        windows: [
+            [NOTES, null],
+            [TASKS, bounds],
+        ],
         sent: [{ action: "browser.open", url: "https://example.test/docs" }],
     });
 });

@@ -10,8 +10,8 @@ import { Profile } from "@destack/update/release";
 import { computer, ComputerDevice } from "@destack/machine/device";
 import { Subscription } from "@destack/object/client";
 import { type DeviceClient } from "@destack/object/device";
-import { schema } from "@destack/schema";
-import { FOCUS_PARAMETER } from "@destack/view/declare";
+import { present, schema, Uuid } from "@destack/schema";
+import { FOCUS_PARAMETER, WINDOW_PARAMETER } from "@destack/view/declare";
 import { start } from "@destack/view/setting";
 import { DESKTOP_OBJECTS } from "../server/objects.ts";
 import { Autostart, Menu, type MenuEntry, PERSON_PROFILE } from "../server/index.ts";
@@ -338,15 +338,26 @@ export class Desktop implements AsyncDisposable {
 
     /** Show a link in the person's windows, or a new window at their start link for null. */
     async openLink(url: string | null): Promise<void> {
-        // open a window at the start link
+        // open the link, or a new window
+        const link = url ?? (await this.#newLink());
+        await this.#windows().open({ link });
+    }
+
+    /** Write the link of a new window. */
+    async #newLink(): Promise<string> {
+        // open the main window first
         const workbench = this.#requireWorkbench();
-        if (url === null) {
-            await this.#windows().open({ link: await this.#startLink(workbench) });
+        const link = await this.#startLink(workbench);
+        const address = present(this.links.parse(link), `the address of link '${link}'`);
+        const { main } = await workbench.main(address);
+        if (main === undefined) {
+            return link;
         }
-        // show the link in the window the person returns to
-        else {
-            await workbench.openLink(url);
-        }
+
+        // add a window identifier
+        const separator = link.includes("?") ? "&" : "?";
+
+        return `${link}${separator}${WINDOW_PARAMETER}=${Uuid.v4(this.environment.random)}`;
     }
 
     /** Bring the window the person returns to into focus, or open the start link without one. */
@@ -378,7 +389,7 @@ export class Desktop implements AsyncDisposable {
     async openSettings(): Promise<void> {
         const workbench = this.#requireWorkbench();
         const address = await workbench.home(SETTINGS_PATH);
-        await workbench.openLink(this.links.format(address));
+        await this.openLink(this.links.format(address));
     }
 
     /** Float the command palette over a space, the focused window's by default, as a window row. */
