@@ -1,4 +1,4 @@
-import { principal, through } from "@destack/access";
+import { intersection, principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { Now } from "@destack/db";
 import { present, schema, Timing, TimeZone } from "@destack/schema";
@@ -48,7 +48,10 @@ export const template = defineObject(
             },
         },
         access: {
-            permissions: { read: through("scope", "read"), write: through("scope", "write") },
+            permissions: {
+                read: through("root", "read"),
+                write: intersection(through("scope", "write"), through("root", "read")),
+            },
         },
         traits: [presentable({ icon: true })],
     },
