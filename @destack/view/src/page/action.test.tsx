@@ -1614,6 +1614,18 @@ test("title a lone target and count several", async () => {
     ]).toEqual(["2 cards", "Apples"]);
 });
 
+test("change an object before its title is read", async () => {
+    // leave each read of an object by reference without an answer
+    const { actions, cards, clients, state } = await openPage();
+    vi.spyOn(clients[0].$source, "get").mockImplementation(() => new Promise(() => {}));
+
+    // give a card another title
+    const id = present(cards[0], "the first card");
+    await actions.run(card.setter("title"), null, { id, title: "Apricots" });
+
+    expect(await state()).toEqual([["Apricots open", "Bread open"], ["Cheese open"]]);
+});
+
 test("call across spaces", async () => {
     // select a card of each board in a part of the page
     const { actions, cards, clients, state } = await openPage();

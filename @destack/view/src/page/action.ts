@@ -2753,18 +2753,23 @@ export class ActionRegistry {
             const run: ActionRun = { action, place: element };
             this.#undo?.act(run);
 
-            // call its method in the space of each target, named by its one target's title read before
+            // call its method in the space of each target, telling the change by its one target's title
             let results: readonly unknown[];
             if (handler === undefined) {
                 const called = present(call, "the call of an action without a handler");
-                const title = await this.#title(called, resolved.values);
-                const titled = ActionRegistry.change(action, resolved.values, title);
+                const read = () => this.#title(called, resolved.values);
+                const removed = called.isDestructive ? await read() : undefined;
+                const tell = async () => {
+                    const title = removed === undefined ? await read() : removed;
+
+                    return ActionRegistry.change(action, resolved.values, title);
+                };
                 results = await this.#perform(
                     action,
                     called,
                     present(client, "the client of an action without a handler"),
                     resolved,
-                    titled,
+                    tell,
                     () => void reopen?.().catch((error: unknown) => this.fail(change, error)),
                 );
 
@@ -2781,7 +2786,7 @@ export class ActionRegistry {
                 const [made, ...others] = called.created(results);
                 const isOne = !isAsked && !isNested && others.length === 0 && isEntered;
                 const next = isOne ? (made ?? null) : null;
-                void this.#succeed(titled, run, next).catch((error: unknown) =>
+                void this.#succeed(tell, run, next).catch((error: unknown) =>
                     globalThis.reportError(error),
                 );
             }
@@ -2996,13 +3001,13 @@ export class ActionRegistry {
         call: ActionCall,
         client: ObjectReplica,
         resolved: ActionResolution,
-        change: ActionChange,
+        tell: () => Promise<ActionChange>,
         onRefused: () => void,
     ): Promise<readonly unknown[]> {
         // call a method on a scope at once
         const { target } = call;
         if (target === undefined) {
-            return this.#predicted(action, client.$perform(action, resolved), change, onRefused);
+            return this.#predicted(action, client.$perform(action, resolved), tell, onRefused);
         }
 
         // call it for each space's targets together
@@ -3029,7 +3034,7 @@ export class ActionRegistry {
                 const settle = () => settling.abort();
                 void Promise.resolve(submission).then(settle, settle);
 
-                return await this.#predicted(action, submission, change, onRefused);
+                return await this.#predicted(action, submission, tell, onRefused);
             }),
         );
 
@@ -3047,7 +3052,7 @@ export class ActionRegistry {
     #predicted(
         action: Action,
         submission: Submission<readonly unknown[]>,
-        change: ActionChange,
+        tell: () => Promise<ActionChange>,
         onRefused: () => void,
     ): Promise<readonly unknown[]> {
         // wait for the home's answer of a call only the home decides
@@ -3058,10 +3063,10 @@ export class ActionRegistry {
 
         // tell of a refusal after the prediction, whose own failure the caller takes
         const { predicted } = submission;
-        const refuse = (error: unknown): void => {
+        const refuse = async (error: unknown): Promise<void> => {
             // ask the person to lift a refusal of their own change, else tell it
             if (!this.#request(error)) {
-                this.refuse(change, error);
+                this.refuse(await tell(), error);
                 if (ActionRegistry.#isAnswerable(error)) {
                     onRefused();
                 }
@@ -3077,7 +3082,7 @@ export class ActionRegistry {
 
     /** Tell the person a call succeeded once the frame showing it paints, as a task of the page. */
     async #succeed(
-        change: ActionChange,
+        tell: () => Promise<ActionChange>,
         run: ActionRun,
         next: ObjectReference | null,
     ): Promise<void> {
@@ -3089,6 +3094,7 @@ export class ActionRegistry {
         });
 
         // tell it at once off a page
+        const change = await tell();
         const report = () => this.#reports.at(-1)?.({ ...change, kind: "succeeded", run, next });
         const environment = this.#environment;
         if (environment === undefined) {
