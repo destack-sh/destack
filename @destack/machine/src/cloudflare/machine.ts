@@ -7,7 +7,7 @@ import * as accountObject from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import { UniverseOrigin } from "@destack/account/address";
 import type { ArtifactsNamespace } from "@destack/git/cloudflare";
-import type { DatabaseConnection, Snapshot, Alarm } from "@destack/db/database";
+import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import {
     DurableObjectReader,
     Jurisdiction,
@@ -355,7 +355,6 @@ export class CloudflareMachine {
     /** Store the machine's replicas in its object's storage, starting each space placed here. */
     async startDirectory(
         storage: DurableObjectStorage,
-        alarm: Alarm,
         start: (space: Identifier<"space">) => Promise<void>,
     ): Promise<DurableObjectWorkloadInstance> {
         // store the replicas in the object's own storage, in the isolate's environment
@@ -380,7 +379,6 @@ export class CloudflareMachine {
                 start,
             }),
             callKey: () => this.callKey(),
-            alarm,
             serverOptions: () => ({
                 environment: this.environment,
                 authenticate: () => Promise.reject(CloudflareMachine.#refusal()),

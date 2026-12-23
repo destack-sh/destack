@@ -61,7 +61,7 @@ export { GraphIndexObject } from "./graph.ts";
 /** The key of the space an object serves, which it resumes after an eviction. */
 const SPACE_KEY = "space";
 
-/** The party of the object's alarm that runs the machine's directory controllers. */
+/** The party of the object's alarm that runs the machine's directory without a pause. */
 const DIRECTORY_PARTY = "directory";
 
 /** The party of the object's alarm that runs the space's controllers. */
@@ -165,13 +165,15 @@ export class PartitionObject {
         const machine = objects.idFromName(bindings.DESTACK_MACHINE_ID);
         this.#directory =
             state.id.toString() === String(machine)
-                ? state.blockConcurrencyWhile(async () =>
-                      (await this.#machine()).startDirectory(
-                          state.storage,
-                          this.#alarms.alarm(DIRECTORY_PARTY),
-                          (space) => this.#startSpace(space),
-                      ),
-                  )
+                ? state.blockConcurrencyWhile(async () => {
+                      // ring at once, as only an alarm runs the object between requests
+                      const { clock } = WorkerdEnvironment.system;
+                      await this.#alarms.alarm(DIRECTORY_PARTY).setAlarm(clock.now());
+
+                      return (await this.#machine()).startDirectory(state.storage, (space) =>
+                          this.#startSpace(space),
+                      );
+                  })
                 : undefined;
 
         // read the space served before under the input gate, then resume it as a request starts it
