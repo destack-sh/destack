@@ -2,6 +2,7 @@ import { OriginPath } from "@destack/package";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { Failure } from "@destack/error";
 import { ViewState } from "../declare/state.ts";
+import type { PageSession } from "./session.ts";
 
 /** The browser a page reaches its person through: its network and navigation. */
 type AuthorizeEnvironment = Pick<BrowserEnvironment, "network" | "navigation">;
@@ -10,31 +11,17 @@ type AuthorizeEnvironment = Pick<BrowserEnvironment, "network" | "navigation">;
 export class PageAuthorization {
     /** The page's origin with its base, which serves the request. */
     readonly root: string;
-    /** The origin's bearer session, null for a cookie. */
-    readonly session: string | null;
+    /** The page's session at the origin. */
+    readonly session: PageSession;
     /** The browser the page reaches its person through. */
     readonly #environment: AuthorizeEnvironment;
 
     /** Authorize calls to a page's origin. */
-    constructor(root: string, session: string | null, environment: AuthorizeEnvironment) {
+    constructor(root: string, session: PageSession, environment: AuthorizeEnvironment) {
         // take the origin and the browser
         this.root = root;
         this.session = session;
         this.#environment = environment;
-    }
-
-    /** Add a bearer session to a request, if any. */
-    static authorize(request: Request, session: string | null): Request {
-        // keep the cookie
-        if (session === null) {
-            return request;
-        }
-
-        // send the session as bearer
-        const headers = new Headers(request.headers);
-        headers.set("authorization", `Bearer ${session}`);
-
-        return new Request(request, { headers });
     }
 
     /** Write the address requesting what lifts a refusal from the page's person, if any. */

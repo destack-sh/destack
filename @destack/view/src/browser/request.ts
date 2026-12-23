@@ -3,6 +3,7 @@ import { Digest, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { account, space, user } from "@destack/account/object";
 import { deviceSetting, setting } from "@destack/setting/object";
+import { PageSession } from "./session.ts";
 
 /** Every part a scope plays for a page, whose object types the person's device stores together. */
 const DEVICE_ROLES = ["user", "device", "account", "space", "universe"] as const;
@@ -68,8 +69,8 @@ export const DeviceRequest = schema.object({
     device: Subject.exactOptional(),
     /** The page's origin with its base, which serves the package and the homes. */
     root: schema.string().min(1),
-    /** The root's bearer session, null for a cookie. */
-    session: schema.string().min(1).nullable(),
+    /** The page's session at the root. */
+    session: PageSession,
     /** The image of the build a released page runs from, null for source. */
     build: Digest.nullable(),
     /** The lowest level the page's address asks its console to log, null for none. */

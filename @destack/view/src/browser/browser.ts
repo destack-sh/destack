@@ -26,6 +26,7 @@ import { recordVisits } from "./visit.ts";
 import { DeviceRole } from "./request.ts";
 import { mountPackages } from "../page/view.ts";
 import { PageAuthorization } from "./authorization.ts";
+import { PageSession } from "./session.ts";
 import { PaletteContext, Palette } from "../palette/palette.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { PageBuilds } from "./reload.ts";
@@ -106,10 +107,9 @@ class BrowserMount {
         // call the view's origin
         const call = (path: string): Endpoint => ({
             url: `${root}${path}`,
-            fetch: (request) =>
-                environment.network.fetch(PageAuthorization.authorize(request, session)),
+            fetch: (request) => environment.network.fetch(PageSession.authorize(session, request)),
         });
-        const authorize = async (request: Request) => PageAuthorization.authorize(request, session);
+        const authorize = async (request: Request) => PageSession.authorize(session, request);
 
         // connect to each path once
         const connections = new Map<string, ObjectConnection>();

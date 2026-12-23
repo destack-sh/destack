@@ -12,6 +12,7 @@ import { ObjectTypeReference, type Subject } from "@destack/sync";
 import { CONTEXT_ELEMENT, LOG_PARAMETER, ViewContext } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
 import { DeviceRequest } from "./request.ts";
+import type { PageSession } from "./session.ts";
 
 export { BrowserEnvironment } from "@destack/environment/browser";
 
@@ -21,8 +22,8 @@ export class PageDevice {
     readonly context: ViewContext;
     /** The device's name: the installation, then the person. */
     readonly name: string;
-    /** The session token authorizing the device, absent when cookie-authorized. */
-    readonly session: string | null;
+    /** The page's session, which authorizes the device. */
+    readonly session: PageSession;
     /** The page's election to lead the device, running its worker while it leads. */
     readonly election: DeviceElection;
     /** The browser's device storing the person's device-scoped objects, absent for an agent. */
@@ -41,7 +42,7 @@ export class PageDevice {
     private constructor(
         context: ViewContext,
         name: string,
-        session: string | null,
+        session: PageSession,
         election: DeviceElection,
         subject: Promise<Subject | undefined>,
         discardPreloaded: () => void = () => undefined,
@@ -146,7 +147,7 @@ export class PageDevice {
     /** Ask for the person's device of an installation, at the page's log level. */
     static #request(
         context: ViewContext,
-        authorization: { readonly root: string; readonly session: string | null },
+        authorization: { readonly root: string; readonly session: PageSession },
         subject: Promise<Subject | undefined>,
         environment: Environment<"workers" | BrowserCapability>,
     ): Promise<JsonObject> {
@@ -173,7 +174,7 @@ export class PageDevice {
     static start(
         worker: URL,
         context: ViewContext,
-        authorization: { readonly root: string; readonly session: string | null },
+        authorization: { readonly root: string; readonly session: PageSession },
         subject: Promise<Subject | undefined>,
         environment: Environment<"workers" | BrowserCapability>,
         preloaded?: ReturnType<Environment<"workers">["workers"]["start"]>,
