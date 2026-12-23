@@ -227,7 +227,8 @@ fn observe(
                 Event::failed("window.titlebar", error).report(app, input);
             }
             match bounds(window) {
-                Ok(bounds) => Event::WindowMoved { id, bounds }.report(app, input),
+                Ok(Some(bounds)) => Event::WindowMoved { id, bounds }.report(app, input),
+                Ok(None) => {}
                 Err(error) => Event::failed("window.moved", error).report(app, input),
             }
         }
@@ -243,18 +244,24 @@ fn observe(
     }
 }
 
-/// Read where a window sits, in logical pixels.
-fn bounds(window: &WebviewWindow) -> tauri::Result<Bounds> {
+/// Read where a window sits, in logical pixels, none in full screen.
+fn bounds(window: &WebviewWindow) -> tauri::Result<Option<Bounds>> {
+    // leave the place from before full screen as it is
+    if window.is_fullscreen()? {
+        return Ok(None);
+    }
+
+    // read the window's position and size
     let scale = window.scale_factor()?;
     let position: LogicalPosition<f64> = window.outer_position()?.to_logical(scale);
     let size: LogicalSize<f64> = window.inner_size()?.to_logical(scale);
 
-    Ok(Bounds {
+    Ok(Some(Bounds {
         x: position.x,
         y: position.y,
         width: size.width,
         height: size.height,
-    })
+    }))
 }
 
 /// Ask the host to open a location a window navigated to off its origin.
