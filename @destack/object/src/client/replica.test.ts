@@ -1789,6 +1789,7 @@ test("count notes predictively", async () => {
 test.each([
     { name: "a relative time", where: { updatedAt: { lte: now } }, count: 1 },
     { name: "a later time", where: { updatedAt: { gt: now.plus({ days: 1 }) } }, count: 0 },
+    { name: "the trash", phase: "trashed", count: 1 },
 ] as const)("count notes by $name", async ({ count, name: _name, ...options }) => {
     // write two notes and trash one
     const { connect, openDevice } = await serveNotes();

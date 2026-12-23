@@ -497,7 +497,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             },
     ): ObjectQuery<ObjectTotals> {
         // measure the layout's totals by no field, then by one more of its fields at each depth
-        const { layout, where, scope, window } = options;
+        const { layout, where, scope, window, phase } = options;
         const values = layout.totals ?? {};
         const groupBy = layout.groupBy ?? [];
         const depths = [0, ...groupBy.map((_by, index) => index + 1)];
@@ -509,6 +509,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                 ...(where === undefined ? {} : { where }),
                 ...(scope === undefined ? {} : { scope }),
                 ...(window === undefined ? {} : { window }),
+                ...(phase === undefined ? {} : { phase }),
             }),
         );
 
@@ -541,7 +542,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         } & ReadOptions & { readonly layout: Layout },
     ): ObjectQuery<ObjectFacet> {
         // count the objects by the field
-        const { name, layout, where, scope, window } = options;
+        const { name, layout, where, scope, window, phase } = options;
         const counted = this.aggregate({
             layout,
             groupBy: [name],
@@ -549,6 +550,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             ...(where === undefined ? {} : { where }),
             ...(scope === undefined ? {} : { scope }),
             ...(window === undefined ? {} : { window }),
+            ...(phase === undefined ? {} : { phase }),
         });
 
         // read the counts as the facet's values, live
