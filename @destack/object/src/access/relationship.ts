@@ -40,6 +40,12 @@ const UnshareInput = schema.object({
     role: StackTarget.on(ObjectReference.exactOptional(), () => role),
 });
 
+/** The object to leave, by every relationship naming the caller or its one binding of a role. */
+const LeaveInput = schema.object({
+    object: StackTarget.on(ObjectReference, () => "object"),
+    role: StackTarget.on(ObjectReference.exactOptional(), () => role),
+});
+
 /** A role binding's new role, and whether its link takes a new secret. */
 const RelationshipUpdate = schema.object({
     /** The role to bind in place of the current one. */
@@ -295,6 +301,40 @@ export const relationship = defineObject(
                 }
 
                 return removed;
+            },
+        }),
+        leave: defineMethod<{
+            kind: "custom";
+            permission: "read";
+            input: typeof LeaveInput;
+            output: typeof RelationshipList;
+            mutates: true;
+            target: "scope";
+            locate: true;
+            table: typeof accessRelationship;
+        }>({
+            title: t.context("action")`Leave`,
+            icon: "log-out",
+            kind: "custom",
+            permission: "read",
+            input: LeaveInput,
+            output: RelationshipList,
+            mutates: true,
+            target: "scope",
+            locate: (input) => Relationship.locate(RelationshipPlace.parse(input)),
+            result: "value",
+            isPredicted: false,
+            procedure: (_name, schemas) => ({
+                route: { method: "POST", path: "/leave" },
+                input: schema.object({ ...schemas.replay, ...LeaveInput.shape }),
+                output: RelationshipList,
+            }),
+            handler: async (context) => {
+                // end the caller's own relationships, which takes no permission to share
+                const { object, role: given } = LeaveInput.parse(context.input);
+                const roleId = given === undefined ? undefined : Shareable.readRole(given);
+
+                return [...(await Relationship.leave(object, roleId, context.authorization))];
             },
         }),
         update: defineMethod<{

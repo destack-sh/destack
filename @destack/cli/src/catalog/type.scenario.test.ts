@@ -321,6 +321,7 @@ Usage: destack card <command>
   <id> invite         Invite
   <id> share          Share
   <id> unshare        Unshare
+  <id> leave          Leave
 
   -h, --help              Show help
 `,
