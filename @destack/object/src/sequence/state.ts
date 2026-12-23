@@ -457,7 +457,7 @@ export class TextState {
         }
         // run the verbs in a new one
         else {
-            this.#submit(build, []);
+            this.#submit(build, [], this);
         }
     }
 
@@ -471,14 +471,14 @@ export class TextState {
         }
         // store what the person typed there before, then the change with the edit
         else {
-            save((calls) => this.#submit(() => undefined, calls));
+            save((calls) => this.#submit(() => undefined, calls, other));
             change();
-            save((calls) => this.#submit(build, calls));
+            save((calls) => this.#submit(build, calls, this));
         }
     }
 
-    /** Run verbs in a new transaction, with the edges before them and the calls made with it. */
-    #submit(build: () => void, calls: readonly Call[]): Submission<void> {
+    /** Run verbs and calls in a new transaction, whose undo restores a text's edges before them. */
+    #submit(build: () => void, calls: readonly Call[], edited: TextState): Submission<void> {
         const submission = this.#text.edit(
             (transaction) => {
                 this.#transaction = transaction;
@@ -488,7 +488,7 @@ export class TextState {
                     this.#transaction = undefined;
                 }
             },
-            this.#undoSelection(this.#edges),
+            edited.#undoSelection(edited.#edges),
             calls,
         );
         this.#tell("edit");

@@ -668,6 +668,19 @@ test("move text from a title to a body as one change", async () => {
         redone: ["Hello ", "world"],
     });
 
+    // store what was typed before the move in an undo step of its own
+    await alice.client.$undoStack.undo();
+    const typed = text.edit(
+        () => undefined,
+        [document.call("update", { id, title: "Hello world!" })],
+    );
+    await Promise.all([typed, move(text)]);
+    const both = await read(alice.client, text);
+    await alice.client.$undoStack.undo();
+    const kept = await read(alice.client, text);
+
+    expect({ both, kept }).toEqual({ both: ["Hello ", "world"], kept: ["Hello world!", ""] });
+
     // put both back where the home refuses the change
     await alice.client.$undoStack.undo();
     const theirs = bob.client.$text(document, id, "body");
