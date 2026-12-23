@@ -11,13 +11,14 @@ import { Digest, type JsonObject } from "@destack/schema";
 import { waitAborted } from "@destack/environment";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
-import { ActionRegistry, createSignal, ViewMount } from "@destack/view";
+import { ActionRegistry, type ActionResult, createSignal, ViewMount } from "@destack/view";
 import { ViewContext } from "@destack/view/declare";
 import { renderView, testWorld } from "@destack/view/test";
 import { openOfflineReplica } from "@destack/object/test";
 import { settingReplica } from "@destack/setting/test";
 import type { ObjectReplica } from "@destack/object/client";
-import { presence } from "@destack/object";
+import { CallError, presence } from "@destack/object";
+import { Failure } from "@destack/error";
 import { followPresence, type PresenceState } from "./presence.ts";
 
 /** The space the article lives in. */
@@ -91,7 +92,9 @@ function recording(
 
                 return {
                     id: mutation.id,
-                    outcome: { value: mutation.calls.map(() => ({ id: "presence-1" })) },
+                    outcome: mutation.calls.some((call) => call.method === "delete")
+                        ? { error: Failure.of(CallError.http("NOT_FOUND", { message: "gone" })) }
+                        : { value: mutation.calls.map(() => ({ id: "presence-1" })) },
                 };
             });
 
@@ -104,7 +107,7 @@ function recording(
     };
 }
 
-test("show and leave a presence", async () => {
+test("show and leave a presence, telling the person of no refusal", async () => {
     // open the space's presences against a server recording each call
     const { simulation, tab } = testWorld();
     const calls: [string, JsonObject][] = [];
@@ -131,6 +134,9 @@ test("show and leave a presence", async () => {
 
     // be on the article while viewing it
     const [state, setState] = createSignal<PresenceState>({ status: "viewing", place: {} });
+    const told: ActionResult[] = [];
+    const actions = new ActionRegistry();
+    actions.report((result) => void told.push(result));
     const element = document.createElement("main");
     const stop = renderView(
         () => {
@@ -141,7 +147,7 @@ test("show and leave a presence", async () => {
         element,
         {
             package: import.meta.destack.package,
-            actions: new ActionRegistry(),
+            actions,
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.of({
@@ -197,16 +203,18 @@ test("show and leave a presence", async () => {
     await simulation.jump(tab.clock.now() + 500);
     await expect.poll(() => calls.length).toBe(3);
 
-    // leave the article
+    // leave the article, whose home ended the presence before
     stop();
     await expect.poll(() => calls.length).toBe(4);
+    await simulation.jump(tab.clock.now() + 500);
 
     // send each call with the space, a created presence under a new id
     const sent = calls.map(([method, input]) => [
         method,
         method === "set" ? { ...input, id: typeof input["id"] } : input,
     ]);
-    expect([early, sent]).toEqual([
+    expect([told, early, sent]).toEqual([
+        [],
         1,
         [
             ["set", { parent, party, status: "viewing", place: {}, scope: SPACE, id: "string" }],
