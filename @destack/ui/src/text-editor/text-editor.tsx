@@ -379,11 +379,13 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         // move the text after the caret to a new first line of the next editor
         else if (after !== undefined && event.key === "Enter" && editor.state.isLine) {
             const rest = editor.state.slice(head, length);
-            if (head < length) {
-                editor.state.select(head, length);
-                editor.state.erase("backward");
-            }
-            after.state.edit(() => {
+            const erase = () => {
+                if (head < length) {
+                    editor.state.select(head, length);
+                    editor.state.erase("backward");
+                }
+            };
+            after.state.editWith(editor.state, erase, () => {
                 // open a first line in the next editor and write the rest into it
                 after.state.select(after.state.start(nth(after.state.current(), 0)));
                 after.split();
@@ -403,13 +405,16 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         ) {
             const rest = editor.state.slice(editor.state.start(first), editor.state.end(0));
             const end = before.state.length();
-            editor.state.selectBlocks(0, 0);
-            editor.state.remove();
-            before.state.edit(() => {
-                // append the paragraph's text to the previous editor
-                before.state.select(end);
-                before.state.insert(rest);
-                before.state.select(end);
+            const append = () =>
+                before.state.edit(() => {
+                    // append the paragraph's text to the previous editor
+                    before.state.select(end);
+                    before.state.insert(rest);
+                    before.state.select(end);
+                });
+            editor.state.editWith(before.state, append, () => {
+                editor.state.selectBlocks(0, 0);
+                editor.state.remove();
             });
             before.focus();
         }
