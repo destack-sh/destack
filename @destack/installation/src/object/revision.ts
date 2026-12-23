@@ -1,11 +1,19 @@
 import { Installation, installation } from "./installation.ts";
 import { none, through } from "@destack/access";
-import { type SelectRecord } from "@destack/db";
+import { and, eq, gte, isNotNull, isNull, lt, max, or, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { defineObject, field, type ObjectOf, presentable } from "@destack/object";
 import { PackageId, PackageBuild } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
-import { Digest, type DigestCrypto, Identifier, schema, type Uuid, Version } from "@destack/schema";
+import {
+    Digest,
+    type DigestCrypto,
+    Identifier,
+    present,
+    schema,
+    type Uuid,
+    Version,
+} from "@destack/schema";
 import { build, Build } from "./build.ts";
 import { space } from "@destack/account/object";
 import { InstallationError } from "../error/index.ts";
@@ -163,6 +171,42 @@ export const InstallationRevision = {
             .snapshot()
             .read(installationRevision.table)
             .findFirst({ where: { id: followed.id } });
+    },
+
+    /** List the images open pages of a space may run: of its revisions since a time, and before. */
+    async served(
+        database: DatabaseConnection,
+        spaceId: Identifier<"space">,
+        since: number,
+    ): Promise<Digest[]> {
+        // find the last built revision of each installation before the time, which it ran then
+        const { installationId, createdAt, scope, buildId } = installationRevision.table;
+        const built = and(
+            eq(scope, spaceId),
+            isNull(build.table.expiredAt),
+            isNotNull(build.table.image),
+        );
+        const before = await database
+            .select({ installationId, createdAt: max(createdAt) })
+            .from(installationRevision.table)
+            .innerJoin(build.table, eq(build.table.id, buildId))
+            .where(and(built, lt(createdAt, since)))
+            .groupBy(installationId);
+
+        // read its image and those of every revision since
+        const ran = before.map((each) =>
+            and(
+                eq(installationId, each.installationId),
+                eq(createdAt, present(each.createdAt, "a time")),
+            ),
+        );
+        const revisions = await database
+            .selectDistinct({ image: build.table.image })
+            .from(installationRevision.table)
+            .innerJoin(build.table, eq(build.table.id, buildId))
+            .where(and(built, or(gte(createdAt, since), ...ran)));
+
+        return revisions.map(({ image }) => present(image, "a built revision's image"));
     },
 
     /** Digest a build's image and its bindings, which decide a revision. */
