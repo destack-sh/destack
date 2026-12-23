@@ -587,16 +587,11 @@ function buildDocument(
     row: Row,
     chunks: readonly RecordImage<typeof textChunkTable>[],
 ): SearchDocument {
-    // extract presentation fields (title, subtitle, icon, color)
-    const presentable =
-        typeof object.definition.presentable === "object"
-            ? object.definition.presentable
-            : undefined;
-    const titleField =
-        presentable?.title ?? (Object.hasOwn(object.fields, "title") ? "title" : "name");
-    const subtitleField = presentable?.subtitle;
+    // read the title by the type's presentation, none for a type titled by its identifier
+    const { title: titleField, subtitle: subtitleField } = object.presentation;
     const key = keyOf(object, row);
-    const title = readFieldText(object, row, chunks, titleField).text;
+    const title =
+        titleField === undefined ? "" : readFieldText(object, row, chunks, titleField).text;
 
     // extract subtitle and labels for weight B
     const subtitleSegments: string[] = [];
@@ -615,10 +610,7 @@ function buildDocument(
     // collect remaining searchable fields and text chunks into weight C body
     const bodySections: string[] = [];
     const nodes: TextInlineNode[] = [];
-    const seenFields = new Set<string>([titleField]);
-    if (subtitleField !== undefined) {
-        seenFields.add(subtitleField);
-    }
+    const seenFields = new Set([titleField, subtitleField]);
     const searchedFields = object.search?.text ?? object.text;
     for (const fieldName of searchedFields) {
         if (seenFields.has(fieldName)) {

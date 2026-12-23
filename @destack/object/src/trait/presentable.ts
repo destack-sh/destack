@@ -70,12 +70,16 @@ export const OBJECT_SCHEMAS: SchemaRegistry = {
 
 /** How an object type presents its objects, piece by piece. */
 export interface PresentableOptions {
-    /** The field titling each object, a string or a reference, `title` or `name` when absent. */
-    readonly title?: string;
+    /**
+     * The field titling each object, a string or a reference, `title` or `name` when absent.
+     *
+     * A second one refers to the object that titles one without a title, such as `form.object`.
+     */
+    readonly title?: string | readonly [field: string, reference: string];
     /** The field shown under the title. */
     readonly subtitle?: string;
     /** Each object's icon: chosen, with images within limits, a set's icon, or a choice's. */
-    readonly icon?: true | string | ObjectFileLimits | PresentableChoice;
+    readonly icon?: true | string | ObjectFileLimits | PresentableChoice | PresentableIcon;
     /** Each object's color: stored, by conditions, the first met winning, or a choice's. */
     readonly color?:
         | true
@@ -115,19 +119,30 @@ export interface PresentableChoice {
     readonly choice: string;
 }
 
+/** An icon each object may store, else the one of a field's current choice. */
+export interface PresentableIcon extends PresentableChoice {
+    /** The images an object stores as its icon. */
+    readonly limits: ObjectFileLimits;
+}
+
 /** The presentation a type declares: a glyph and a stored color, or each piece set. */
 export type PresentableDefinition = true | PresentableOptions;
 
 /** The fields presentation adds: the icon, the color and the cover. */
 export type PresentationFieldsOf<Presenting> = Presenting extends PresentableDefinition
-    ? (Presenting extends { readonly icon: PresentableChoice }
-          ? {}
-          : Presenting extends true | { readonly icon: true | ObjectFileLimits }
-            ? {
-                  /** The object's icon. */
-                  readonly icon: ReturnType<typeof Presentable.iconField>;
-              }
-            : {}) &
+    ? (Presenting extends { readonly icon: PresentableIcon }
+          ? {
+                /** The object's icon. */
+                readonly icon: ReturnType<typeof Presentable.iconField>;
+            }
+          : Presenting extends { readonly icon: PresentableChoice }
+            ? {}
+            : Presenting extends true | { readonly icon: true | ObjectFileLimits }
+              ? {
+                    /** The object's icon. */
+                    readonly icon: ReturnType<typeof Presentable.iconField>;
+                }
+              : {}) &
           (Presenting extends true | { readonly color: true }
               ? {
                     /** The object's color. */
@@ -146,14 +161,17 @@ export type PresentationFieldsOf<Presenting> = Presenting extends PresentableDef
 const PresentationSchema = schema.object({
     /** The field titling each object, absent for a type titled by its identifier. */
     title: schema.string().min(1).exactOptional(),
+    /** The reference whose object titles one without a title: a field, or a member of its kinds. */
+    reference: schema.string().min(1).exactOptional(),
     /** The field shown under the title. */
     subtitle: schema.string().min(1).exactOptional(),
-    /** The icon field and the limits of its images, or the icon of every object. */
+    /** The icon's field, its images' limits and the choice standing in, or every object's icon. */
     icon: schema
         .union([
             schema.object({
                 field: schema.string().min(1),
                 limits: ObjectFileLimits.exactOptional(),
+                choice: schema.string().min(1).exactOptional(),
             }),
             schema.object({ fixed: IconName }),
             schema.object({ choice: schema.string().min(1) }),
@@ -272,11 +290,8 @@ export const Presentation = Object.assign(PresentationSchema, {
         const fields = [
             title,
             subtitle,
-            icon === undefined || "fixed" in icon
-                ? undefined
-                : "field" in icon
-                  ? icon.field
-                  : icon.choice,
+            icon !== undefined && "field" in icon ? icon.field : undefined,
+            icon !== undefined && "choice" in icon ? icon.choice : undefined,
             color === undefined || "conditions" in color
                 ? undefined
                 : "field" in color
@@ -303,12 +318,13 @@ export const Presentable = {
 
         // add each stored piece's field: a glyph, or an icon with images
         const { icon } = options;
+        const limits = Presentable.iconLimits(icon);
         const stored =
             icon === true
                 ? Presentable.glyphField()
-                : typeof icon === "object" && !("choice" in icon)
-                  ? Presentable.iconField(icon)
-                  : undefined;
+                : limits === undefined
+                  ? undefined
+                  : Presentable.iconField(limits);
         const added: Record<string, Field> = {
             ...(stored === undefined ? {} : { icon: stored }),
             ...(options.color === true ? { color: Presentable.colorField() } : {}),
@@ -334,7 +350,8 @@ export const Presentable = {
         // title by the given field or the first title field, decorating only a presentable type
         const options = Presentable.options(definition) ?? {};
         const fields = definition.fields ?? {};
-        const title = options.title ?? TITLE_FIELDS.find((name) => Object.hasOwn(fields, name));
+        const [given, reference] = [options.title ?? []].flat();
+        const title = given ?? TITLE_FIELDS.find((name) => Object.hasOwn(fields, name));
         const isParent = title === "parent" && definition.nested !== undefined;
         if (
             title !== undefined &&
@@ -344,6 +361,11 @@ export const Presentable = {
         ) {
             throw new TypeError(
                 `object '${definition.name}' presents '${title}', which is not a string or a reference field`,
+            );
+        }
+        if (reference !== undefined && !Presentable.isReference(fields, reference)) {
+            throw new TypeError(
+                `object '${definition.name}' takes its title from '${reference}', which is not a reference`,
             );
         }
         const { subtitle } = options;
@@ -392,6 +414,7 @@ export const Presentable = {
 
         return PresentationSchema.parse({
             ...(title === undefined ? {} : { title }),
+            ...(reference === undefined ? {} : { reference }),
             ...(options.subtitle === undefined ? {} : { subtitle: options.subtitle }),
             ...(icon === undefined ? {} : { icon: Presentable.icon(icon) }),
             ...(color === undefined ? {} : { color: Presentable.color(color) }),
@@ -438,6 +461,10 @@ export const Presentable = {
         // show one icon of a set
         else if (typeof icon === "string") {
             return { fixed: IconName.parse(icon) };
+        }
+        // store an icon per object, images within limits, else show a choice's
+        else if ("choice" in icon && "limits" in icon) {
+            return { field: PresentableField.icon, limits: icon.limits, choice: icon.choice };
         }
         // show the icon of a field's choice
         else if ("choice" in icon) {
@@ -495,6 +522,32 @@ export const Presentable = {
         piece: PresentableOptions["icon"] | PresentableOptions["color"],
     ): string | undefined {
         return typeof piece === "object" && "choice" in piece ? piece.choice : undefined;
+    },
+
+    /** Read the limits of the images objects store as their icon, none for a type storing none. */
+    iconLimits(icon: PresentableOptions["icon"]): ObjectFileLimits | undefined {
+        // store none for a glyph, an icon of a set or a choice's alone
+        if (typeof icon !== "object") {
+            return undefined;
+        } else if ("choice" in icon) {
+            return "limits" in icon ? icon.limits : undefined;
+        } else {
+            return icon;
+        }
+    },
+
+    /** Decide whether a path refers to an object: a reference field, or a member of its kinds. */
+    isReference(fields: Readonly<Record<string, Field>>, path: string): boolean {
+        // read the field, and the member of its kinds
+        const [name = "", member] = path.split(".");
+        const type = fields[name]?.valueType;
+
+        return member === undefined
+            ? fields[name]?.isObjectReference === true
+            : type?.kind === "variant" &&
+                  type.kinds.some(({ members }) =>
+                      members.some((each) => each.name === member && each.type.kind === "object"),
+                  );
     },
 
     /** Decide whether a field stores text a title shows: plain text, a choice or a message. */

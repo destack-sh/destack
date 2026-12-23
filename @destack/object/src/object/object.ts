@@ -9,7 +9,14 @@ import {
 } from "../history/line.ts";
 import type { Revision } from "../history/revision.ts";
 import type { IconName } from "@destack/icon/name";
-import { argument, type Localization, type Message, plural, t } from "@destack/locale";
+import {
+    argument,
+    type Localization,
+    type Message,
+    plural,
+    SOURCE_LOCALIZATION,
+    t,
+} from "@destack/locale";
 import { ObjectAppearance } from "../presentation/appearance.ts";
 import { ValueType } from "../presentation/value.ts";
 import { ObjectDisplay } from "../display/display.ts";
@@ -2080,9 +2087,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Read the object whose title a row shows, none for a row with a title of its own. */
     titleReference(row: JsonObject): ObjectReference | undefined {
-        const { titledBy } = this;
+        // refer to it by the title field, else by the reference standing in for a missing title
+        const { titledBy, presentation } = this;
+        const isTitled = Presentation.title(presentation, row, SOURCE_LOCALIZATION) !== undefined;
+        const path = titledBy ?? (isTitled ? undefined : presentation.reference);
+        if (path === undefined) {
+            return undefined;
+        }
 
-        return titledBy === undefined ? undefined : ObjectReference.safeParse(row[titledBy]).data;
+        // read the field, or the member of its current kind
+        const [name = "", member] = path.split(".");
+        const value = row[name] ?? null;
+        const members = JsonValue.isObject(value) ? value : {};
+
+        return ObjectReference.safeParse(member === undefined ? value : members[member]).data;
     }
 
     /** Check whether any of the objects' fields has a final state, such as a task's done status. */

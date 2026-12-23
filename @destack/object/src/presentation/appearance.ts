@@ -145,16 +145,14 @@ export const ObjectAppearance = {
         else if ("fixed" in icon) {
             return { icon: icon.fixed };
         }
-        // show the icon of the choice a field has, such as a task's status
-        else if ("choice" in icon) {
-            return ObjectAppearance.chosen(type, icon.choice, row, localization)?.icon;
-        }
-        // show the icon stored, else the type's
-        else {
-            const value = row[icon.field];
+        // show the icon stored, of the choice a field has, such as a task's status, or of the type
+        const value = "field" in icon ? row[icon.field] : undefined;
+        const chosen =
+            icon.choice === undefined
+                ? fallback
+                : ObjectAppearance.chosen(type, icon.choice, row, localization)?.icon;
 
-            return value === null || value === undefined ? fallback : Icon.parse(value);
-        }
+        return value === null || value === undefined ? chosen : Icon.parse(value);
     },
 
     /** Read an object's color: stored, its choice's, or by the first condition met. */

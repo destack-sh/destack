@@ -369,6 +369,13 @@ test("refuse invalid presentations", () => {
     expect(declare({ traits: [presentable({ title: "body" })] })).toThrow(
         "object 'card' presents 'body', which is not a string or a reference field",
     );
+    const titled = {
+        fields: { name: field.string(), body: field.json(schema.json()) },
+        traits: [presentable({ title: ["name", "body"] })],
+    };
+    expect(declare(titled)).toThrow(
+        "object 'card' takes its title from 'body', which is not a reference",
+    );
     expect(declare({ traits: [presentable({ cover: { field: "body" } })] })).toThrow(
         "object 'card' presents 'body' as its cover, which is not a file field",
     );
@@ -419,5 +426,43 @@ test("title an object by the object it refers to", () => {
         traits: [presentable()],
     });
 
-    expect([pin.titledBy, note.titledBy]).toEqual(["object", undefined]);
+    // title a shape by its label, else by the object its kind embeds
+    const shape = defineObject({
+        name: "shape",
+        plural: "shapes",
+        title: t`${plural(argument("count"), { one: "shape", other: "shapes" })}`,
+        scope: space,
+        fields: {
+            label: field.string().labeled(t.context("label")`label`),
+            form: field.variant({
+                box: { title: t.context("option")`Box`, members: {} },
+                embed: {
+                    title: t.context("option")`Embed`,
+                    members: { object: field.reference().labeled(t.context("label")`object`) },
+                },
+            }),
+        },
+        traits: [presentable({ title: ["label", "form.object"] })],
+    });
+    const target = note.reference(
+        "space-01996ab0-0000-7000-8000-000000000001",
+        "note-01996ab0-0000-7000-8000-000000000002",
+    );
+    const embed = { kind: "embed", object: target };
+
+    expect({
+        types: [pin, note, shape].map((type) => type.titledBy),
+        pin: pin.titleReference({ object: target }),
+        note: note.titleReference({ title: "" }),
+        embed: shape.titleReference({ label: "", form: embed }),
+        labeled: shape.titleReference({ label: "Plan", form: embed }),
+        box: shape.titleReference({ label: "", form: { kind: "box" } }),
+    }).toEqual({
+        types: ["object", undefined, undefined],
+        pin: target,
+        note: undefined,
+        embed: target,
+        labeled: undefined,
+        box: undefined,
+    });
 });
