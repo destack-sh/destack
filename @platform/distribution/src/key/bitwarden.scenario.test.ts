@@ -49,11 +49,11 @@ test("persist hardware credentials", async () => {
     });
     const bitwarden = new Bitwarden(simulation.environment("vault"));
     await bitwarden.sync();
-    expect(await bitwarden.get("23503038")).toBeUndefined();
+    expect(await bitwarden.get("10000001")).toBeUndefined();
 
     // verify generated credentials survive creation, synchronization and retrieval
-    const credential = await bitwarden.create("23503038");
-    expect(await bitwarden.get("23503038")).toEqual(credential);
+    const credential = await bitwarden.create("10000001");
+    expect(await bitwarden.get("10000001")).toEqual(credential);
     expect(Number(credential.pin).toString().padStart(8, "0")).toBe(credential.pin);
     expect(credential.puk).toHaveLength(8);
     expect(Buffer.from(credential.management, "hex").toString("hex")).toBe(credential.management);
@@ -65,11 +65,11 @@ test("persist hardware credentials", async () => {
     expect(commands).toEqual([
         ["status"],
         ["sync"],
-        ["list", "items", "--search", "Destack release root / YubiKey 23503038"],
+        ["list", "items", "--search", "Destack release root / YubiKey 10000001"],
         ["create", "item"],
         ["sync"],
         ["get", "item", "fixture-item"],
-        ["list", "items", "--search", "Destack release root / YubiKey 23503038"],
+        ["list", "items", "--search", "Destack release root / YubiKey 10000001"],
     ]);
     const stored = StoredItem.parse(JSON.parse(await files.readTextFile(join(directory, "item"))));
     expect(stored.fields).toEqual([
@@ -98,7 +98,7 @@ test("persist hardware credentials", async () => {
         join(directory, "records.json"),
         JSON.stringify({
             [recoveryName]: "fixture-item",
-            "Destack release root / YubiKey 23503038": "fixture-item",
+            "Destack release root / YubiKey 10000001": "fixture-item",
         }),
     );
     await files.writeTextFile(
@@ -114,5 +114,5 @@ test("persist hardware credentials", async () => {
         join(directory, "item"),
         JSON.stringify({ id: "fixture-item", name: "renamed hardware", fields: stored.fields }),
     );
-    expect(await bitwarden.get("23503038")).toEqual(credential);
+    expect(await bitwarden.get("10000001")).toEqual(credential);
 });
