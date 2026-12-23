@@ -1,5 +1,5 @@
 import type { Package } from "@destack/object";
-import { PackageMount, role as roleObject, SpaceMount, TITLE_LINE } from "@destack/object";
+import { PackageMount, role, SpaceMount, TITLE_LINE } from "@destack/object";
 import { principal, Caller, Contact, accessGrant, accessRelationship, Role } from "@destack/access";
 import { user } from "@destack/account/object";
 import { present, Identifier, schema } from "@destack/schema";
@@ -45,18 +45,18 @@ test("open an app of a space with a role on the space alone", async () => {
     const [placed] = await accountObject.Placement.find(machine.directory.snapshot, [source.space]);
     const { scope: accountId } = present(placed, "the space's placement");
     const object = accountObject.space.reference(accountId, source.space);
-    const { relationship, role } = world.owner.client(objectPackage);
-    const helper = await role.create({ scope: accountId, name: "Helper" });
+    const client = world.owner.client(objectPackage);
+    const helper = await client.role.create({ scope: accountId, name: "Helper" });
     const roles = {
         viewer: Role.VIEWER,
         commenter: Role.COMMENTER,
         editor: Role.EDITOR,
-        custom: roleObject.reference(accountId, helper.id),
+        custom: role.reference(accountId, helper.id),
     };
     const names = ["viewer", "commenter", "editor", "custom"] as const;
     for (const name of names) {
         const subject = principal.user.reference(Scope.universe.id, people[name].id);
-        await relationship.create({ object, role: roles[name], subject });
+        await client.relationship.create({ object, role: roles[name], subject });
     }
 
     // wait for the space to know them
