@@ -2403,15 +2403,14 @@ export class MethodCall<
         return await this.#createAs(type, input, id);
     }
 
-    /** Read who made a copied object, whom a copy the package makes by itself belongs to. */
+    /** Read who made a copied object, whom a copy no person makes belongs to. */
     #creators(this: MethodCall, type: ObjectType, source: JsonObject): JsonObject {
         // leave a person's copy to the person
         const { subject } = this.caller;
-        if (
-            this.isPredicted ||
-            subject === undefined ||
-            Subject.key(subject) !== Subject.key(present(this.self.subject, "the package itself"))
-        ) {
+        const isPlatform =
+            subject !== undefined &&
+            (principal.installation.is(subject) || principal.space.is(subject));
+        if (this.isPredicted || !isPlatform) {
             return {};
         }
 
