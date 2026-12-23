@@ -1,6 +1,6 @@
 import { type Direction, type Localization, t } from "@destack/locale";
 import type { Action } from "@destack/object";
-import { type Accessor, handle, placeAt, untrack } from "@destack/view";
+import { type Accessor, handle, placeAt, untrack, type WindowSize } from "@destack/view";
 import { Place } from "@destack/object";
 import {
     closePane,
@@ -45,7 +45,11 @@ const FLOAT_COUNT = 6;
 export function handlePanes(
     group: PaneGroupState,
     locale: Accessor<Localization>,
+    windowSize: Accessor<WindowSize>,
 ): ((element: Element) => void)[] {
+    // disable pane actions on phones
+    const isFixed = (): boolean => group.isLocked() || windowSize() === "compact";
+
     // handle an action on the pane a person is in
     const direction = (): Direction => locale().direction;
     const onPane = (
@@ -58,7 +62,7 @@ export function handlePanes(
             isEnabled: (element) => {
                 const pane = group.paneAt(element);
 
-                return pane !== undefined && !group.isLocked() && isEnabled(pane);
+                return pane !== undefined && !isFixed() && isEnabled(pane);
             },
             run: ({ element }) => {
                 // run it as one transition of the panes
@@ -153,7 +157,7 @@ export function handlePanes(
         onPane(splitDown, hasItem, split("bottom")),
         handle(moveTabTo, {
             isEnabled: (element) =>
-                !group.isLocked() && itemAt(element) !== undefined && places(element).length > 0,
+                !isFixed() && itemAt(element) !== undefined && places(element).length > 0,
             choices: (_input, element) => untrack(() => places(element)),
             run: ({ element, values }) => {
                 // move the tab to the pane, or to one of its own

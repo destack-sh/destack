@@ -1,9 +1,10 @@
 import { defineConsts, defineVars } from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 
 /** The bar atop a pane or a region. */
 export const bar = defineConsts({
-    /** Its height: a control with a little air. */
-    height: "calc(var(--destack-size-2) + var(--destack-space-1))",
+    /** The height of a bar. */
+    height: "max(var(--destack-size-2) + var(--destack-space-1), var(--destack-bar-least))",
     /** The room from a pane's edge to the first glyph of its bar, its lists and its pages. */
     inset: "calc(var(--destack-space-2) + var(--destack-space-row-inset))",
     /** The room from a pane's edge to a small icon button whose glyph stands at the inset. */
@@ -24,16 +25,24 @@ export const titlebar = defineConsts({
 
 /** The column of a shell's rail. */
 export const column = defineConsts({
-    /** Its width up to its line, which a sheet beside it reaches under. */
-    rail: "calc(var(--destack-size-3) + 2 * var(--destack-space-3))",
+    /** The width of the rail, at least that of the window's buttons. */
+    rail: "max(var(--destack-size-3) + 2 * var(--destack-space-3), env(titlebar-area-x, var(--titlebar-area-x, 0px)))",
 });
 
 /** The sizes of the bands along a shell's edges. */
 export const bands = defineVars({
-    /** The height of the tab row, zero without tabs. */
-    tabs: "0px",
+    /** The least height of a bar on touch screens, from Apple's guidelines. */
+    "--destack-bar-least": { default: "0px", [media.pointerCoarse]: "44px" },
     /** The room the first bar leaves the window's buttons at its start. */
     room: "0px",
+    /** The gap around and between panes, zero on phones. */
+    gap: "0px",
+    /** The gap before the first pane, zero beside a rail or a sidebar. */
+    lead: "0px",
+    /** The width of a pane's border, zero on phones. */
+    edge: "0px",
+    /** The radius of a pane's corners, zero on phones. */
+    corner: "0px",
     /** The width of the rail beside a start region over the content, zero without a rail. */
     rail: "0px",
     /** The width a side region asks for. */

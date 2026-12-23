@@ -30,8 +30,7 @@ import { createKeyboardInset, OverlaySheetGrip, touch } from "../position/index.
 import { Move, Swipe } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
-import { bands, bar, column, titlebar } from "./bands.stylex.ts";
-import { outline } from "./outline.stylex.ts";
+import { bands, column, titlebar } from "./bands.stylex.ts";
 import { isEscapeTaken } from "@destack/view/primitives/escape";
 import { Timeout } from "@destack/view/primitives/timer";
 import { toggleEnd, toggleStart } from "./actions.ts";
@@ -39,7 +38,6 @@ import { ViewStateRoot } from "../view-state/index.ts";
 import { surface } from "@destack/theme/surface";
 import { transition } from "@destack/theme/motion";
 import { fade, transitionProperty } from "@destack/theme/motion.stylex";
-import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The height of a shell: its host's size container. */
 const VIEWPORT_HEIGHT = "100cqh";
@@ -104,17 +102,35 @@ const styles = style.create({
         blockSize: VIEWPORT_HEIGHT,
         // cut a region off as it slides past the edge
         overflow: "clip",
-        // set the tab row's height while it shows
-        [bands.tabs]: { default: "0px", ":has([data-slot=pane-header])": bar.height },
         // set the width of a rail among its parts
         [bands.rail]: { default: "0px", ":has(> [data-slot=rail])": column.rail },
         // leave the window's buttons their room in the first bar, or above the rail
-        [bands.room]: { default: titlebar.start, ":has(> [data-slot=rail])": "0px" },
+        [bands.room]: {
+            default: `calc(${titlebar.start} + min(${titlebar.start}, ${space[3]}))`,
+            ":has(> [data-slot=rail])": "0px",
+        },
+    },
+    // draw the panes as cards
+    cards: {
+        [bands.gap]: space[2],
+        [bands.edge]: stroke.border,
+        [bands.corner]: radius[4],
+        // add a gap at the window's edge
+        [bands.lead]: {
+            default: space[2],
+            ":has(> [data-slot=rail])": "0px",
+            ":has(> [data-slot=shell-start]:not([inert]):not([data-sheet]))": "0px",
+        },
     },
     // reach the bottom of the screen under a dialog or sheet of the app
     covered: { gridTemplateRows: "minmax(0, 1fr) 0" },
-    // stand on the page's own ground without a line above it
-    compact: { [outline.top]: "0px" },
+    // remove the gaps on phones
+    compact: {
+        [bands.gap]: "0px",
+        [bands.lead]: "0px",
+        [bands.edge]: "0px",
+        [bands.corner]: "0px",
+    },
     // leave the content its least width between two regions
     shared: { [bands.share]: { default: "50cqw", [BOTH]: SHARED } },
     // stand as the size container a panel in it measures, its handle on the edge by the content
@@ -126,42 +142,17 @@ const styles = style.create({
         minBlockSize: 0,
         containerType: "size",
     },
-    // stand apart from the content by a line
     start: {
-        borderInlineEndWidth: stroke.border,
-        borderInlineEndStyle: "solid",
-        borderInlineEndColor: color.border,
         gridArea: "start",
         [bands.region]: width.sidebar,
         inlineSize: BESIDE,
     },
-    // stand apart from the content by a line
     end: {
-        borderInlineStartWidth: stroke.border,
-        borderInlineStartStyle: "solid",
-        borderInlineStartColor: color.border,
         gridArea: "end",
         [bands.region]: width.inspector,
         [bands.room]: "0px",
         [bands.rail]: "0px",
         inlineSize: BESIDE,
-    },
-    // draw a ground under the element below the tab row
-    card: {
-        isolation: "isolate",
-        // set the page as the ground of the content
-        "--destack-surface-ground": color.background,
-        "::before": {
-            content: "''",
-            position: "absolute",
-            zIndex: -1,
-            insetBlockStart: bands.tabs,
-            insetBlockEnd: 0,
-            insetInline: 0,
-            backgroundColor: surfaces.ground,
-            // edge it atop, under the tabs
-            boxShadow: `0 calc(-1 * ${outline.top}) ${color.border}`,
-        },
     },
     // lay a side region over the content as a sheet in a narrow shell, its column taking no room
     sheet: {
@@ -175,7 +166,6 @@ const styles = style.create({
         zIndex: 2,
         inlineSize: `min(${bands.region}, calc(${String(SHEET_SHARE * 100)}cqw - ${bands.rail}))`,
         boxShadow: shadow.overlay,
-        "::before": { display: "none" },
     },
     // lay the end region over a compact shell's content from its bottom edge
     bottom: {
@@ -186,7 +176,6 @@ const styles = style.create({
         paddingBlockStart: 0,
         paddingBlockEnd: "env(safe-area-inset-bottom)",
         inlineSize: "auto",
-        borderInlineStartWidth: 0,
         borderStartStartRadius: radius[5],
         borderStartEndRadius: radius[5],
         overflow: "clip",
@@ -253,6 +242,11 @@ const styles = style.create({
     // fill the room beside the rail, as the size container its frames measure
     content: {
         gridArea: "content",
+        // add gaps around the panes
+        paddingBlockStart: { default: bands.gap, ":has([data-slot=pane-header])": 0 },
+        paddingBlockEnd: bands.gap,
+        paddingInlineStart: bands.lead,
+        paddingInlineEnd: bands.gap,
         [bands.room]: {
             default: null,
             ":is(:has(> [data-slot=shell-start]:not([inert], [data-sheet])) > *)": "0px",
@@ -483,8 +477,14 @@ export function useShell(): ShellState {
 export function Shell(properties: ShellProperties): JSX.Element {
     // fold the side regions by their actions
     const [element, setElement] = createSignal<HTMLElement>();
-    const shell = new ShellState(properties, usePageWindow().size);
+    const pageWindow = usePageWindow();
+    const shell = new ShellState(properties, pageWindow.size);
     const rest = new Timeout();
+
+    // report an open inspector
+    pageWindow.followInspector(
+        () => shell.arrangement("end") === "beside" && !shell.isFolded("end"),
+    );
 
     // close the sheet once its region goes back beside the content
     createEffect(
@@ -578,7 +578,7 @@ export function Shell(properties: ShellProperties): JSX.Element {
                                   styles.compact,
                                   shell.isCovered() && styles.covered,
                               ]
-                            : [surface.sidebar, styles.shell],
+                            : [surface.sidebar, styles.shell, styles.cards],
                         REGIONS.every(
                             (region) =>
                                 shell.arrangement(region) === "beside" && !shell.isFolded(region),
@@ -651,7 +651,7 @@ export function ShellEnd(properties: ShellElementProperties<HTMLElement>): JSX.E
 
 /** Render a shell's content, between its regions. */
 export function ShellContent(properties: ShellElementProperties<HTMLElement>): JSX.Element {
-    return renderElement("main", "shell-content", properties, [styles.card, styles.content]);
+    return renderElement("main", "shell-content", properties, styles.content);
 }
 
 /** Render the button that folds a region away and unfolds it, pressed while shown. */
@@ -735,14 +735,13 @@ function ShellRegion(
 
             return [
                 styles.region,
-                properties.region === "start" && surface.sidebar,
-                properties.region === "end" && styles.card,
+                surface.sidebar,
                 styles[properties.region],
                 transition.fold,
                 sized,
                 shell.arrangement(properties.region) === "over" && [
                     touch,
-                    [properties.region === "end" && surface.page, styles.sheet],
+                    styles.sheet,
                     sheets[properties.region],
                     isBottom() && bottom(),
                 ],

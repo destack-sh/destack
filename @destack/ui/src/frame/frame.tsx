@@ -61,6 +61,7 @@ import { Header, type HeaderElementProperties } from "../header/index.ts";
 import { Icon } from "../icon/index.ts";
 import { InspectorList, InspectorPanel } from "../inspector/index.ts";
 import { FramePane } from "./pane.tsx";
+import { PageTitleContext, PageTitleState } from "../page/index.ts";
 import { touch } from "../position/index.ts";
 import { ObjectNavigationContext, type ObjectNavigation } from "../object-chip/index.ts";
 import {
@@ -100,17 +101,13 @@ const styles = style.create({
     fill: {
         blockSize: "100cqh",
     },
-    // draw a panel on the regions' surface
+    // fill the panel
     panel: {
         display: "flex",
         flexDirection: "column",
         flexGrow: 1,
         overflow: "hidden",
         color: color.foreground,
-    },
-    // let the shell's card show through a panel off the start region
-    card: {
-        backgroundColor: "transparent",
     },
     // fill the frame or the shell's content with the route, as the container its parts measure
     routes: {
@@ -151,12 +148,6 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
     // show what the shell opens, the same on the server and in the browser
     const host = useHost();
     const panel = host?.panel ?? null;
-
-    // read the region of the shell's panel, the inspector's at the end
-    const regionOf = (name: string | null) =>
-        name === INSPECTOR.name
-            ? INSPECTOR.region
-            : properties.view.panels.find((each) => each.name === name)?.region;
 
     // draw the view's own inspector, else the frame's
     const Inspector = properties.view.inspector;
@@ -208,84 +199,88 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
 
     return (
         <ViewStateRoot>
-            <FrameContext value={properties.view}>
-                <ObjectNavigationContext value={navigation}>
-                    <Toaster>
-                        <Switch>
-                            {/* The panel the shell opens: a declared one, else the inspector */}
-                            <Match when={panel !== null}>
-                                <div
-                                    {...style.attrs(
-                                        text.sm,
-                                        styles.fill,
-                                        [surface.sidebar, touch, styles.panel],
-                                        regionOf(panel) !== "start" && styles.card,
-                                    )}
-                                >
-                                    <ViewStateInline>
-                                        <Show
-                                            when={panel === INSPECTOR.name}
-                                            fallback={
-                                                <PanelOutlet
-                                                    view={properties.view}
-                                                    name={present(panel, "the shell's panel")}
-                                                />
-                                            }
-                                        >
-                                            <ViewBoundary>
-                                                <Show
-                                                    when={list()}
-                                                    fallback={
-                                                        Inspector === null ? (
-                                                            <InspectorPanel />
-                                                        ) : (
-                                                            <Inspector />
-                                                        )
-                                                    }
-                                                >
-                                                    <InspectorList />
-                                                </Show>
-                                            </ViewBoundary>
-                                        </Show>
-                                    </ViewStateInline>
-                                </div>
-                            </Match>
+            <PageTitleContext value={new PageTitleState()}>
+                <FrameContext value={properties.view}>
+                    <ObjectNavigationContext value={navigation}>
+                        <Toaster>
+                            <Switch>
+                                {/* The open panel, or the inspector */}
+                                <Match when={panel !== null}>
+                                    <div
+                                        {...style.attrs(text.sm, styles.fill, [
+                                            surface.sidebar,
+                                            touch,
+                                            styles.panel,
+                                        ])}
+                                    >
+                                        <ViewStateInline>
+                                            <Show
+                                                when={panel === INSPECTOR.name}
+                                                fallback={
+                                                    <PanelOutlet
+                                                        view={properties.view}
+                                                        name={present(panel, "the shell's panel")}
+                                                    />
+                                                }
+                                            >
+                                                <ViewBoundary>
+                                                    <Show
+                                                        when={list()}
+                                                        fallback={
+                                                            Inspector === null ? (
+                                                                <InspectorPanel />
+                                                            ) : (
+                                                                <Inspector />
+                                                            )
+                                                        }
+                                                    >
+                                                        <InspectorList />
+                                                    </Show>
+                                                </ViewBoundary>
+                                            </Show>
+                                        </ViewStateInline>
+                                    </div>
+                                </Match>
 
-                            {/* The routes of the shell's tab */}
-                            <Match when={host !== null}>
-                                <div
-                                    {...style.attrs(text.sm, styles.fill, [
-                                        surface.page,
-                                        styles.routes,
-                                    ])}
-                                >
-                                    <Outlet view={properties.view} />
-                                </div>
-                            </Match>
+                                {/* The app's routes */}
+                                <Match when={host !== null}>
+                                    <div
+                                        {...style.attrs(text.sm, styles.fill, [
+                                            surface.page,
+                                            styles.routes,
+                                        ])}
+                                    >
+                                        <Outlet view={properties.view} />
+                                    </div>
+                                </Match>
 
-                            {/* The page as the shell of its own tab */}
-                            <Match when={host === null}>
-                                <FrameWindow view={properties.view} />
-                            </Match>
-                        </Switch>
+                                {/* The app outside a shell */}
+                                <Match when={host === null}>
+                                    <FrameWindow view={properties.view} />
+                                </Match>
+                            </Switch>
 
-                        {/* The app's dialogs and those of actions, a panel's beside its controls alone */}
-                        <Show when={panel === null} fallback={<ActionDialog questions="beside" />}>
-                            {properties.children}
-                            <ActionDialog />
-                        </Show>
+                            {/* The dialogs of the app and its actions */}
+                            <Show
+                                when={panel === null}
+                                fallback={<ActionDialog questions="beside" />}
+                            >
+                                {properties.children}
+                                <ActionDialog />
+                            </Show>
 
-                        {/* The palette of the page as its own shell, else the shell's */}
-                        <Show when={host === null}>
-                            <PaletteDialog />
-                        </Show>
-                        <ActionMenu />
-                        <ShortcutDialog />
-                        <ShortcutHint />
-                        <TruncationTooltip />
-                    </Toaster>
-                </ObjectNavigationContext>
-            </FrameContext>
+                            {/* The palette outside a shell */}
+                            <Show when={host === null}>
+                                <PaletteDialog />
+                            </Show>
+                            <ActionMenu />
+                            <ShortcutDialog />
+                            <ShortcutHint />
+                            <TruncationTooltip />
+                        </Toaster>
+                    </ObjectNavigationContext>
+                </FrameContext>
+            </PageTitleContext>
         </ViewStateRoot>
     );
 }
@@ -384,7 +379,7 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
             path: FrameNavigation.path(url, root()),
             key: change.entry.key,
             index: change.entry.index,
-            state: LocationState.nullable().parse(change.entry.state ?? null),
+            state: LocationState.read(change.entry),
             type: change.type,
         };
     };

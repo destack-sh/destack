@@ -1,5 +1,12 @@
 import { expect, onTestFinished, test } from "@destack/test";
-import { ActionRegistry, createSignal, Errored, flush, type JSX } from "@destack/view";
+import {
+    ActionRegistry,
+    createSignal,
+    Errored,
+    flush,
+    type JSX,
+    usePageWindow,
+} from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import {
     Pane,
@@ -191,10 +198,10 @@ test("leave Tab to an action of the content", () => {
     expect([ran, document.activeElement]).toEqual([1, input]);
 });
 
-test("activate the pane a person focuses", () => {
+test("activate the pane a person focuses", async () => {
     const { container, layout } = renderGroup(PaneLayout.of(["a"], ["b"]));
     container.querySelector<HTMLElement>("input[aria-label=b]")?.focus();
-    flush();
+    await settled();
 
     expect(PaneLayout.active(layout())?.items.map(({ id }) => id)).toEqual(["b"]);
 });
@@ -356,6 +363,41 @@ test("pop a tab into a window", () => {
     });
 });
 
+test("hand a tab for another window to the owner", async () => {
+    // drop the second tab outside
+    const detached: unknown[] = [];
+    let state: PaneGroupState | undefined;
+    const [layout, setLayout] = createSignal(PaneLayout.of(["a", "b"]));
+    const Probe = (): JSX.Element => {
+        state = usePaneGroup();
+
+        return null;
+    };
+    render(() => (
+        <PaneGroup
+            layout={layout()}
+            onLayoutChange={(change) => setLayout((all) => PaneLayout.apply(all, change))}
+            onDetach={(...given) => detached.push(given)}
+        >
+            {() => (
+                <Pane>
+                    <Probe />
+                </Pane>
+            )}
+        </PaneGroup>
+    ));
+    const place = { kind: "window", left: 40, top: 60 } as const;
+    await state?.move({ id: "b", type: "tab", isCopied: false, items: [], place });
+    flush();
+
+    // expect the call and an unchanged layout
+    expect({ detached, canOpen: state?.canOpen("b"), open: openIn(layout()) }).toEqual({
+        detached: [[{ id: "b", value: "b" }, place]],
+        canOpen: true,
+        open: ["a b"],
+    });
+});
+
 /** Lay every element out as wide as a phone, or as a desktop, until the test ends. */
 function layOut(width: number): void {
     // replace ResizeObserver with one that delivers the test box on observe
@@ -463,6 +505,27 @@ test("offer tab and pane menus", () => {
         ],
         bar: ["pane.maximize", "pane.close", "pane.keepEmpty", "pane.even"],
         content: [],
+    });
+});
+
+test("leave panes as they are on a phone", () => {
+    // draw a tab on a phone
+    stubPopovers();
+    const actions = new ActionRegistry();
+    const layout = PaneLayout.of(["a", "b"], ["c"]);
+    const Phone = (): JSX.Element => {
+        usePageWindow().follow("compact", 0, false);
+
+        return <PaneGroup layout={layout} onLayoutChange={() => undefined} content={() => null} />;
+    };
+    const { container } = render(() => <Phone />, { actions });
+    flush();
+    const names = (selector: string) =>
+        actions.actionsOn(container.querySelector(selector)).map(({ name }) => name);
+
+    expect({ tab: names("[role=tab]"), bar: names("[data-slot=pane-header]") }).toEqual({
+        tab: ["tab.close", "tab.closeOthers", "tab.closeAfter", "tab.closeAll", "item.move"],
+        bar: [],
     });
 });
 

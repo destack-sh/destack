@@ -1,6 +1,7 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
+import { surface } from "@destack/theme/surface";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, motion, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { bands, bar } from "../shell/bands.stylex.ts";
@@ -18,6 +19,7 @@ import {
     useActions,
     useEnvironment,
     useLocale,
+    usePageWindow,
 } from "@destack/view";
 import { TransitionContext, TransitionKey } from "@destack/view/motion";
 import { DragAnnouncer, DragContext, useDragManager } from "../drag/index.ts";
@@ -30,6 +32,7 @@ import {
     mergeProperties,
     renderElement,
 } from "../render/index.ts";
+import { touchBar } from "../position/touch.ts";
 import { Sortable } from "../sortable/index.ts";
 import { Tabs, TabsHeader, TabsState } from "../tabs/index.ts";
 import {
@@ -77,27 +80,30 @@ const styles = style.create({
         flexShrink: 0,
         gap: 0,
     },
-    // stand as high as the rail's header, so its line runs on from it
+    // match the height of the other headers
     header: {
         boxSizing: "border-box",
         flexShrink: 0,
         blockSize: bar.height,
-        borderBlockEndWidth: stroke.border,
-        borderBlockEndStyle: "solid",
-        borderBlockEndColor: color.border,
         backgroundColor: color.sidebar,
     },
-    // overlay the start of a tab's header, aligned with the tab bar
+    // cover the start of the header
     controls: {
         position: "absolute",
         insetBlockStart: 0,
-        insetInlineStart: bands.room,
+        insetInlineStart: 0,
         zIndex: 1,
         display: "flex",
         alignItems: "center",
         boxSizing: "border-box",
         blockSize: bar.height,
-        paddingInlineStart: `calc(${space[2]} + ${space.rowInset} - (${size[1]} - ${icon.base}) / 2)`,
+        // reserve the room of the window's buttons
+        "::before": { content: "''", flexShrink: 0, inlineSize: bands.room },
+        // align the first icon with the pane
+        paddingInlineStart: {
+            default: `max(0px, ${space[2]} + ${space.rowInset} - (${size[1]} - ${icon.base}) / 2 - ${bands.room})`,
+            ":not(:has(> *))": 0,
+        },
     },
     group: {
         position: "relative",
@@ -126,20 +132,28 @@ const styles = style.create({
         height: length,
     }),
     layer: (layer: number) => ({ zIndex: layer }),
+    // reset the room for inner panes
+    clear: { [bands.room]: "0px" },
     round: (start: string, end: string, below: string, beyond: string) => ({
         borderStartStartRadius: start,
         borderStartEndRadius: end,
         borderEndStartRadius: below,
         borderEndEndRadius: beyond,
     }),
+    // draw the pane as a card
     body: {
         flexGrow: 1,
         minHeight: 0,
+        borderRadius: bands.corner,
+        boxShadow: `0 0 0 ${bands.edge} ${color.border}`,
     },
     content: {
         position: "absolute",
         overflow: "auto",
+        borderRadius: bands.corner,
     },
+    // add a gap after the pane
+    beside: { paddingInlineEnd: bands.gap },
     shield: {
         position: "absolute",
         inset: 0,
@@ -157,7 +171,8 @@ const styles = style.create({
             content: "''",
             position: "absolute",
             backgroundColor: {
-                default: color.border,
+                default: "transparent",
+                ":is(:hover)": color.border,
                 ":is(:focus-visible)": color.ring,
                 ":is([data-moving])": color.ring,
                 [media.forcedColors]: "CanvasText",
@@ -185,11 +200,11 @@ const handles = style.create({
     horizontal: {
         width: 0,
         cursor: "col-resize",
-        // start the line below the panes' headers, so their bars run on as one
+        // center the line in the gap
         "::before": {
             insetBlockStart: bar.height,
             insetBlockEnd: 0,
-            insetInlineStart: 0,
+            insetInlineStart: `calc(${bands.gap} / -2)`,
             width: stroke.border,
         },
         "::after": { insetBlock: 0, insetInline: REACH },
@@ -218,12 +233,14 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
     const drags = useDragManager();
     const state = new PaneGroupState(properties, drags.manager);
     const locale = useLocale();
+    const pageWindow = usePageWindow();
     const actions = useActions();
     const rest = omit(
         properties,
         "layout",
         "onLayoutChange",
         "onMove",
+        "onDetach",
         "reference",
         "content",
         "label",
@@ -239,7 +256,10 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
                 <DragContext value={drags.manager}>
                     {renderElement("div", "pane-group", rest, styles.group, {
                         role: "group",
-                        ref: [(element) => state.attach(element), ...state.handlers(locale)],
+                        ref: [
+                            (element) => state.attach(element),
+                            ...state.handlers(locale, pageWindow.size),
+                        ],
                         onKeyDown: (event) => moveFocus(event, state, actions),
                         get children() {
                             return (
@@ -400,6 +420,8 @@ export function Pane(properties: PaneProperties): JSX.Element {
                     placeOf(at.box),
                     styles.layer(at.height * LAYERS + 1),
                     cornersOf(group.layout(), at),
+                    (at.box.start > 0 || at.box.top > 0) && styles.clear,
+                    at.height === 0 && !isSame(at.box.start + at.box.width, 1) && styles.beside,
                 ],
             ];
         },
@@ -433,16 +455,8 @@ export function Pane(properties: PaneProperties): JSX.Element {
                             ? group.contentId(selected.id)
                             : undefined;
                     },
-                    onFocusIn: () => {
-                        if (!untrack(isActive)) {
-                            group.change({ verb: "activate", pane: id });
-                        }
-                    },
-                    onPointerDown: () => {
-                        if (!untrack(isActive)) {
-                            group.change({ verb: "activate", pane: id });
-                        }
-                    },
+                    onFocusIn: () => group.follow(id),
+                    onPointerDown: () => group.activate(id),
                 },
             ),
             {
@@ -499,7 +513,7 @@ export function PaneContent(
         },
     );
 
-    return renderElement("div", "pane-content", properties, styles.body, {
+    return renderElement("div", "pane-content", properties, [surface.page, styles.body], {
         ref: (created) => {
             element = created;
             setBody(created);
@@ -566,7 +580,7 @@ export function PaneHeader(properties: PaneHeaderProperties): JSX.Element {
         "div",
         "pane-header",
         properties,
-        styles.header,
+        [touchBar, styles.header],
         mergeProperties(mergeProperties(draggable.pointerAttributes(), move.attributes()), {
             get tabindex() {
                 return float() === undefined || group.isLocked() ? undefined : 0;
@@ -632,12 +646,7 @@ function PaneHost(properties: {
     const hasTabs = (): boolean => (tabs()?.items.items().length ?? 0) > 0;
     let element: HTMLElement | undefined;
     const isEmbedding = (): boolean => element?.querySelector("iframe") != null;
-    const activate = (): void => {
-        const current = untrack(pane);
-        if (current !== undefined && untrack(group.layout.bind(group)).active !== current.id) {
-            group.change({ verb: "activate", pane: current.id });
-        }
-    };
+    const shown = (): string => untrack(pane)?.id ?? "";
 
     return renderElement("div", "pane-host", {}, () => [styles.content, place()], {
         id: group.contentId(id),
@@ -661,8 +670,8 @@ function PaneHost(properties: {
         get hidden() {
             return !isShown();
         },
-        onFocusIn: activate,
-        onPointerDown: activate,
+        onFocusIn: () => group.follow(shown()),
+        onPointerDown: () => group.activate(shown()),
         get children() {
             return (
                 <>
@@ -796,21 +805,24 @@ function PaneHandle(properties: {
 function PaneAim(): JSX.Element {
     // cover the half it takes, or the whole pane
     const group = usePaneGroup();
-    const box = createMemo(() => {
-        // read where it aims
-        const aim = group.drag.aim();
-        const placement = aim?.pane === undefined ? undefined : group.placement(aim.pane);
-        if (aim === undefined) {
-            return undefined;
-        } else if (placement === undefined) {
-            const share =
-                aim.side === "middle" ? 1 : PaneLayout.shareBeside(group.layout(), aim.side);
+    const box = createMemo<PaneBox | undefined>(
+        () => {
+            // find the box to highlight
+            const aim = group.drag.aim();
+            const placement = aim?.pane === undefined ? undefined : group.placement(aim.pane);
+            if (aim === undefined) {
+                return undefined;
+            } else if (placement === undefined) {
+                const share =
+                    aim.side === "middle" ? 1 : PaneLayout.shareBeside(group.layout(), aim.side);
 
-            return partOf({ start: 0, top: 0, width: 1, height: 1 }, aim.side, share);
-        }
+                return partOf({ start: 0, top: 0, width: 1, height: 1 }, aim.side, share);
+            }
 
-        return partOf(placement.box, aim.side, 1 / 2);
-    });
+            return partOf(placement.box, aim.side, 1 / 2);
+        },
+        { equals: isSameBox },
+    );
 
     return (
         <Show when={box()}>
@@ -827,6 +839,19 @@ function PaneAim(): JSX.Element {
                 />
             )}
         </Show>
+    );
+}
+
+/** Report whether two boxes are equal. */
+function isSameBox(one: PaneBox | undefined, other: PaneBox | undefined): boolean {
+    return (
+        one === other ||
+        (one !== undefined &&
+            other !== undefined &&
+            one.start === other.start &&
+            one.top === other.top &&
+            one.width === other.width &&
+            one.height === other.height)
     );
 }
 

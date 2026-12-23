@@ -17,6 +17,7 @@ import {
     until,
     untrack,
     useContext,
+    type WindowSize,
 } from "@destack/view";
 import { startViewTransition } from "@destack/view/motion";
 import type { DragItem, DragManager } from "../drag/index.ts";
@@ -155,6 +156,8 @@ export interface PaneGroupOptions {
     readonly icon?: (item: PaneItem) => IconDrawing | IconName;
     /** Read the address an item opens at in a window of its own, none without one. */
     readonly href?: (item: PaneItem) => string;
+    /** Move an item to another window. */
+    readonly onDetach?: (item: PaneItem, place: PaneWindow) => unknown;
     /** Handle a move in place of making it, its promise settled once rendered. */
     readonly onMove?: (move: PaneMove) => unknown;
     /** Read the object an item stands for, which actions on its type take, absent for none. */
@@ -305,8 +308,11 @@ export class PaneGroupState {
     }
 
     /** List what handles the actions on its panes, for its element's `ref`. */
-    handlers(locale: Accessor<Localization>): ((element: Element) => void)[] {
-        return handlePanes(this, locale);
+    handlers(
+        locale: Accessor<Localization>,
+        windowSize: Accessor<WindowSize>,
+    ): ((element: Element) => void)[] {
+        return handlePanes(this, locale, windowSize);
     }
 
     /** Read the layout: the owner's, or the one asked of it until the owner's write settles. */
@@ -342,6 +348,19 @@ export class PaneGroupState {
         }
     }
 
+    /** Activate a pane if it is not active. */
+    activate(pane: string): void {
+        const layout = untrack(this.layout.bind(this));
+        if (layout.active !== pane && PaneLayout.pane(layout, pane) !== undefined) {
+            this.change({ verb: "activate", pane });
+        }
+    }
+
+    /** Activate the focused pane after the current effect. */
+    follow(pane: string): void {
+        queueMicrotask(() => this.activate(pane));
+    }
+
     /**
      * Run a change as a view transition, each pane, tab and content morphing to its new place.
      *
@@ -371,6 +390,18 @@ export class PaneGroupState {
         let settled: unknown;
         if (this.options.onMove !== undefined) {
             settled = this.options.onMove(move);
+        }
+        // let the owner move the item
+        else if (
+            move.place.kind === "window" &&
+            !move.isCopied &&
+            this.options.onDetach !== undefined
+        ) {
+            const item = present(
+                untrack(() => this.item(move.id)),
+                `the item '${move.id}'`,
+            );
+            settled = this.options.onDetach(item, move.place);
         }
         // make its change, a copy to a window changing nothing
         else if (move.place.kind !== "window" || this.#open(move.id, move.place)) {
@@ -402,7 +433,9 @@ export class PaneGroupState {
 
     /** Report whether an item opens in a window of its own. */
     canOpen(item: string): boolean {
-        return this.options.href !== undefined && this.item(item) !== undefined;
+        const { href, onDetach } = this.options;
+
+        return (href !== undefined || onDetach !== undefined) && this.item(item) !== undefined;
     }
 
     /** Open an item in a window of its own, and report whether the browser did. */

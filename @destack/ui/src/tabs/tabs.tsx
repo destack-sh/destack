@@ -16,7 +16,7 @@ import {
     stroke,
     weight,
 } from "@destack/theme/tokens.stylex";
-import { bar } from "../shell/bands.stylex.ts";
+import { bands, bar } from "../shell/bands.stylex.ts";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
@@ -48,7 +48,7 @@ import {
     type Render,
     renderElement,
 } from "../render/index.ts";
-import { Scroll, scrollFade, ORIENTATION } from "../position/index.ts";
+import { Scroll, scrollFade, touchBar, ORIENTATION } from "../position/index.ts";
 import {
     TabsContext,
     TabsState,
@@ -119,7 +119,7 @@ const styles = style.create({
         flexShrink: 0,
         blockSize: bar.height,
         // set its first button's glyph at the pane's inset, past the row's outdent
-        paddingInlineStart: `calc(${space[1]} + ${space[2]} + ${space.rowInset} - (${size[1]} - ${icon.base}) / 2)`,
+        paddingInlineStart: `max(${bands.room}, ${space[1]} + ${space[2]} + ${space.rowInset} - (${size[1]} - ${icon.base}) / 2)`,
         paddingInlineEnd: space[2],
     },
     // join a header's row
@@ -393,7 +393,7 @@ const variants = style.create({
         justifyContent: "flex-start",
         paddingInline: space[2],
     },
-    // stand on the ground around it, the panels' edge running along its floor
+    // center the tabs in the bar
     card: {
         alignSelf: "stretch",
         alignItems: "center",
@@ -413,12 +413,8 @@ const contents = style.create({
         alignSelf: "stretch",
         gap: space[1],
     },
-    // run as tall as the strip, so the selected tab reaches the panel below
     card: {
-        alignSelf: "stretch",
-        borderInlineStartWidth: stroke.border,
-        borderInlineStartStyle: "solid",
-        borderInlineStartColor: color.border,
+        gap: space[1],
     },
     subtle: {
         gap: space[1],
@@ -442,16 +438,14 @@ const looks = style.create({
             ":hover": { default: null, [media.hover]: color.foreground },
         },
     },
-    // fill the strip's height, a line after each
+    // mute tabs that are not selected
     card: {
-        alignSelf: "stretch",
-        marginBlockEnd: `calc(-1 * ${stroke.border})`,
-        // center the words on the strip
-        paddingBlockEnd: stroke.border,
-        borderBlockWidth: 0,
-        borderInlineStartWidth: 0,
-        borderInlineEndColor: color.border,
-        borderRadius: 0,
+        borderRadius: radius[3],
+        color: {
+            default: color.mutedForeground,
+            ":is([data-active])": color.foreground,
+            ":hover": { default: null, [media.hover]: color.foreground },
+        },
         backgroundColor: {
             default: null,
             ":hover": { default: null, [media.hover]: color.hover },
@@ -558,9 +552,10 @@ const marks = style.create({
             ":is([data-orientation=vertical]:dir(rtl))": `inset calc(-1 * ${stroke.ring}) 0 0 ${color.foreground}`,
         },
     },
-    // the ground of the panels below, covering their edge at its foot
+    // draw the selected tab as a card
     card: {
         zIndex: 1,
+        boxShadow: `0 0 0 ${stroke.border} ${color.border}`,
         backgroundColor: {
             default: surfaces.ground,
             ":hover": { default: null, [media.hover]: surfaces.ground },
@@ -614,7 +609,7 @@ const scrolls = style.create({
     vertical: { overflowY: "auto", overscrollBehavior: "contain" },
 });
 
-/** The look of a tab list: on a ground, underlined, attached to the panel, or filled lightly. */
+/** The look of a tab list. */
 export type TabsVariant = keyof typeof variants;
 
 /** How wide an item's tab is: its words, narrowing with the room, or as the others, narrowing. */
@@ -1172,7 +1167,7 @@ export function TabsHeader(properties: OverflowProperties): JSX.Element {
     return (
         <Overflow
             {...omit(properties, "children", "xstyle")}
-            xstyle={[groundOf("card"), styles.header, properties.xstyle]}
+            xstyle={[groundOf("card"), touchBar, styles.header, properties.xstyle]}
         >
             {properties.children}
             <OverflowMenu />

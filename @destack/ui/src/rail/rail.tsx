@@ -48,7 +48,7 @@ import { surfaces } from "@destack/theme/surface.stylex";
 import { surface } from "@destack/theme/surface";
 import { transition } from "@destack/theme/motion";
 import { useShellMaybe } from "../shell/shell.tsx";
-import { titlebar } from "../shell/bands.stylex.ts";
+import { column, titlebar } from "../shell/bands.stylex.ts";
 import { inset } from "../position/inset.stylex.ts";
 
 /** The width of the pill marking a place, half of it past the rail's edge, as chat apps draw it. */
@@ -129,16 +129,13 @@ const styles = style.create({
         flexDirection: "column",
         alignItems: "center",
         flexShrink: 0,
-        // stand one tile wide between its edges
+        // fit the tiles and the window's buttons
         boxSizing: "content-box",
-        inlineSize: `calc(${size[3]} + 2 * ${EDGE})`,
+        inlineSize: column.rail,
         // start below the window's own buttons
         paddingBlockStart: titlebar.height,
         // stand between a notch and a home indicator
         height: `calc(${VIEWPORT_HEIGHT} - ${titlebar.height} - env(safe-area-inset-top) - env(safe-area-inset-bottom))`,
-        borderInlineEndWidth: stroke.border,
-        borderInlineEndStyle: "solid",
-        borderInlineEndColor: color.border,
         // take the shell's rail column, its whole height
         gridArea: "rail",
     },
@@ -218,7 +215,7 @@ const styles = style.create({
         "::before": {
             content: "''",
             position: "absolute",
-            insetInlineStart: `calc(-1 * (${EDGE} + ${PILL_WIDTH} / 2))`,
+            insetInlineStart: `calc(-1 * ((${column.rail} - ${size[3]}) / 2 + ${PILL_WIDTH} / 2))`,
             top: "50%",
             inlineSize: PILL_WIDTH,
             blockSize: {
