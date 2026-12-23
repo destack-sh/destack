@@ -1248,6 +1248,21 @@ export const Installation = {
             : { scope: fenced.object.id, machine: fenced.movedTo };
     },
 
+    /** Refuse a call into a space still being created, whose installations come with its scope. */
+    async requireCreated(
+        database: DatabaseConnection,
+        spaceId: Identifier<"space">,
+    ): Promise<void> {
+        const [scope] = await Scope.read(database.snapshot(), [spaceId]);
+        if (scope === undefined) {
+            throw InstallationError.of(
+                "INSTALLATION_UNAVAILABLE",
+                `space '${spaceId}' is unavailable: still being created`,
+                { retryAfter: NOT_SERVED_RETRY_MILLISECONDS },
+            );
+        }
+    },
+
     /** Read an installation a machine serves in a call's space by its identifier or name. */
     async requireServed(
         database: DatabaseConnection,
@@ -1294,6 +1309,7 @@ export const Installation = {
         }
         // refuse an installation this machine does not have
         else {
+            await Installation.requireCreated(database, spaceId);
             throw InstallationError.of(
                 "INSTALLATION_NOT_FOUND",
                 `installation '${installed.installation}' served by this machine in this space not found`,
@@ -1327,6 +1343,7 @@ export const Installation = {
 
         // refuse a package no installation in the space serves
         if (only === undefined) {
+            await Installation.requireCreated(database, spaceId);
             throw InstallationError.of(
                 "INSTALLATION_NOT_FOUND",
                 `installation serving package '${packageId}' in this space not found`,
