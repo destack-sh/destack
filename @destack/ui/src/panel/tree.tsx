@@ -1,36 +1,43 @@
-import { type Action, type ObjectRow, type ObjectType, TITLE_LINE } from "@destack/object";
+import type { Message } from "@destack/locale";
+import { type Action, ObjectRow, type ObjectType, TITLE_LINE } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
-import { present, schema } from "@destack/schema";
+import { isSameList, present, schema } from "@destack/schema";
+import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
-import { media } from "@destack/style/media.stylex";
 import { color, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import {
+    Boundary,
     createEffect,
     createMemo,
     createSignal,
     createUniqueId,
     For,
     type JSX,
+    Loading,
     onCleanup,
     Show,
     useActions,
     useAppearance,
+    useClient,
     useEnvironment,
     useLocale,
     type Presence,
     untrack,
     useLocation,
     usePresencesOf,
+    useQuery,
     useSelection,
 } from "@destack/view";
 import { FrameBadge, useShell } from "@destack/view/frame";
-import type { View } from "@destack/view/declare";
 import { ActionButton } from "../action/action-button.tsx";
 import { indentItems, moveItems, outdentItems } from "../action/action.ts";
-import { ChoiceIcon } from "../choice-icon/index.ts";
+import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
+import { BoundaryFailure } from "../boundary/index.ts";
+import { CollapsibleContent } from "../collapsible/index.ts";
 import { INDENT } from "../disclosure/index.ts";
 import { nest } from "../disclosure/nest.stylex.ts";
 import { DragAnnouncer, Draggable, useDragManager } from "../drag/index.ts";
+import { useFrame } from "../frame/context.ts";
 import { useObjectNavigation } from "../object-chip/index.ts";
 import {
     Tree,
@@ -48,8 +55,9 @@ import {
     type TreeRow,
 } from "../tree/index.ts";
 import { PanelMenuEnd } from "./end.tsx";
-import { usePanelMenuListing } from "./listing.tsx";
-import { LineText } from "../line-text/index.ts";
+import { PanelGroupCollapsible } from "./group.tsx";
+import { usePanelMenuListing, usePanelMenuObjects } from "./listing.tsx";
+import { PanelGroupTrigger } from "./panel.tsx";
 
 /** The identifiers of the rows open in a tree, as local storage stores them. */
 const Expanded = schema.array(schema.string());
@@ -58,13 +66,6 @@ const Expanded = schema.array(schema.string());
 const styles = style.create({
     tree: {
         position: "relative",
-    },
-    // color a row as the panel's other rows, muted until pointed at
-    row: {
-        color: {
-            default: color.mutedForeground,
-            ":hover": { default: null, [media.hover]: color.foreground },
-        },
     },
     // color the shown object's row as the panel's active row
     shown: {
@@ -84,13 +85,11 @@ const styles = style.create({
 });
 
 /** Render the listing's objects as a tree under their parents, each opening its page. */
-export function PanelMenuTree(properties: {
-    /** The objects, each in its place among its siblings. */
-    readonly rows: readonly ObjectRow[];
-}): JSX.Element {
-    // read the listing and the object shown
-    const { view, type, own } = usePanelMenuListing();
-    own(() => properties.rows.map(({ id }) => id));
+export function PanelMenuTree(): JSX.Element {
+    // read the listing's objects and the one shown
+    const { type } = usePanelMenuListing();
+    const view = useFrame();
+    const rows = usePanelMenuObjects();
     const route = present(view.showing(type), `the route showing a '${type.name}'`);
     const name = present(route.parameter(type), `the parameter taking a '${type.name}'`);
     const [location] = useLocation(view);
@@ -99,9 +98,8 @@ export function PanelMenuTree(properties: {
 
     return (
         <ObjectTree
-            view={view}
             type={type}
-            rows={properties.rows}
+            rows={rows()}
             order="ascending"
             toggle="hover"
             creation={type.creation()}
@@ -111,38 +109,84 @@ export function PanelMenuTree(properties: {
     );
 }
 
-/** Render the objects inside the open one as a tree, each selected in the open one by a press. */
-export function PanelOutline(properties: {
-    /** The view whose open object it outlines. */
-    readonly view: View;
-    /** The type of the objects. */
+/** The properties of an outline of the open object. */
+export interface PanelOutlineProperties {
+    /** The type of the objects it outlines. */
     readonly type: ObjectType;
-    /** The objects, each in its place among its siblings. */
-    readonly rows: readonly ObjectRow[];
+    /** The field referencing the open object from them. */
+    readonly field: string;
+    /** The title above them, as people call them here. */
+    readonly title: Message;
     /** Whether the first object leads, or the last, as the front layer of a drawing does. */
     readonly order: ObjectTreeOrder;
-}): JSX.Element {
+}
+
+/** Render the objects inside the open one as a tree, once there are any. */
+export function PanelOutline(properties: PanelOutlineProperties): JSX.Element {
+    // find the open object of the type the field references
+    const { type, field } = untrack(() => properties);
+    const target = present(type.fields[field]?.target, `the target of '${type.name}.${field}'`)();
+    const [location] = useLocation(useFrame());
+    const open = createMemo(() =>
+        Object.values(location().objects).find((each) => target.isTypeOf(each)),
+    );
+
+    return (
+        <For each={[open()].filter((each) => each !== undefined)} keyed={(each) => each.id}>
+            {(object) => (
+                <Boundary ungranted="show" fallback={BoundaryFailure}>
+                    <Loading fallback={null}>
+                        <Outline {...properties} object={object()} />
+                    </Loading>
+                </Boundary>
+            )}
+        </For>
+    );
+}
+
+/** Render the objects inside one object, each selected in it by a press. */
+function Outline(
+    properties: PanelOutlineProperties & {
+        /** The object. */
+        readonly object: ObjectReference;
+    },
+): JSX.Element {
+    // follow the objects inside it
+    const { type, field } = untrack(() => properties);
+    const locale = useLocale();
+    const client = useClient({ objects: type });
+    const found = useQuery(() =>
+        client.objects.findMany({ where: { [field]: { id: properties.object.id } } }),
+    );
+    const rows = createMemo(() => found().map((row) => ObjectRow.of(row)));
+
     // share the selection with the open object and the inspector
     const selection = useSelection();
     const selected = () => {
         const [first, ...rest] = selection.items();
 
-        return rest.length === 0 && first !== undefined && properties.type.isTypeOf(first)
+        return rest.length === 0 && first !== undefined && type.isTypeOf(first)
             ? first.id
             : undefined;
     };
 
     return (
-        <ObjectTree
-            view={properties.view}
-            type={properties.type}
-            rows={properties.rows}
-            order={properties.order}
-            toggle="always"
-            creation={undefined}
-            current={selected()}
-            onPick={(row) => selection.select([properties.type.reference(row.scope, row.id)])}
-        />
+        <Show when={rows().length > 0}>
+            <PanelGroupCollapsible name={type.name}>
+                <PanelGroupTrigger>{locale().render(properties.title)}</PanelGroupTrigger>
+                <CollapsibleContent>
+                    <ObjectTree
+                        type={type}
+                        rows={rows()}
+                        order={properties.order}
+                        toggle="always"
+                        creation={undefined}
+                        current={selected()}
+                        onPick={(row) => selection.select([type.reference(row.scope, row.id)])}
+                    />
+                </CollapsibleContent>
+            </PanelGroupCollapsible>
+        </Show>
     );
 }
 
@@ -150,9 +194,7 @@ export function PanelOutline(properties: {
 export type ObjectTreeOrder = "ascending" | "descending";
 
 /** Render objects as a tree under their parents, moved by drag and by keys. */
-function ObjectTree(properties: {
-    /** The view that stores the open rows. */
-    readonly view: View;
+export function ObjectTree(properties: {
     /** The objects' type. */
     readonly type: ObjectType;
     /** The objects, each in its place among its siblings. */
@@ -169,7 +211,8 @@ function ObjectTree(properties: {
     readonly onPick: (row: ObjectRow) => void;
 }): JSX.Element {
     // read the marked row, and the type's move
-    const { view, type, order } = untrack(() => properties);
+    const { type, order } = untrack(() => properties);
+    const view = useFrame();
     const shown = () => properties.current;
     const listed = createMemo(() =>
         order === "ascending" ? properties.rows : properties.rows.toReversed(),
@@ -190,14 +233,40 @@ function ObjectTree(properties: {
     const byParent = createMemo(() => Map.groupBy(listed(), parentOf));
     const rowOf = (id: string) => present(byId().get(id), `the '${type.name}' '${id}'`);
 
-    // store the rows a person opens in this view
+    // list the shown row and the rows above it
+    const path = createMemo(
+        (): string[] => {
+            // walk up from the shown row
+            const found: string[] = [];
+            const id = shown();
+            let row = id === undefined ? undefined : byId().get(id);
+            while (row !== undefined) {
+                found.push(row.id);
+                const parent = parentOf(row);
+                row = parent === null ? undefined : rowOf(parent);
+            }
+
+            return found;
+        },
+        { equals: isSameList },
+    );
+
+    // store the rows a person opens in this view, and open those above each row shown
     const { storage } = useEnvironment();
     const key = `${view.name}.${type.name}.tree.expanded`;
     const stored = storage.local.getItem(key);
     const initial = stored === null ? [] : Expanded.parse(JSON.parse(stored));
-    const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(new Set(initial), {
-        ownedWrite: true,
-    });
+    const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(
+        (previous) => {
+            // open the closed rows above the shown one
+            const opened = previous ?? new Set(initial);
+            const [, ...ancestors] = path();
+            const closed = ancestors.filter((id) => !opened.has(id));
+
+            return closed.length === 0 ? opened : new Set([...opened, ...closed]);
+        },
+        { ownedWrite: true },
+    );
     const expand = (id: string, isExpanded: boolean) => {
         // add or remove the row
         setExpanded((previous) => {
@@ -215,24 +284,6 @@ function ObjectTree(properties: {
         });
     };
     createEffect(expanded, (next) => storage.local.setItem(key, JSON.stringify([...next])));
-
-    // open the rows above the shown row, so it shows in place
-    createEffect(
-        () => {
-            // walk up from the shown row
-            const above: string[] = [];
-            const id = shown();
-            const row = id === undefined ? undefined : byId().get(id);
-            let parent = row === undefined ? null : parentOf(row);
-            while (parent !== null) {
-                above.push(parent);
-                parent = parentOf(rowOf(parent));
-            }
-
-            return above;
-        },
-        (above) => above.forEach((id) => expand(id, true)),
-    );
 
     // lay the shown rows out flat
     const rows = createMemo(() => {
@@ -286,8 +337,10 @@ function ObjectTree(properties: {
         // move the row under its parent, after its sibling
         actions.start(action, element ?? null, {
             ...action.on([type.reference(row.scope, row.id)]),
-            parent: target.parent === null ? null : type.reference(row.scope, target.parent),
-            ...action.pick({ after }),
+            ...action.pick({
+                parent: target.parent === null ? null : type.reference(row.scope, target.parent),
+                after,
+            }),
         });
 
         // open the new parent, so the moved row stays in view
@@ -413,23 +466,21 @@ function ObjectTree(properties: {
                     >
                         <TreeItemRow
                             ref={(created: HTMLElement) => void elements.set(identifier, created)}
-                            xstyle={[styles.row, shown() === row().id && styles.shown]}
+                            xstyle={[state.hoverText, shown() === row().id && styles.shown]}
                         >
                             <Show
                                 when={properties.toggle === "always"}
                                 fallback={
                                     <TreeItemIcon>
-                                        <ChoiceIcon
-                                            choice={{ value: row().id, ...appearance(row()) }}
-                                        />
+                                        <ObjectRowIcon object={type} row={row()} />
                                     </TreeItemIcon>
                                 }
                             >
                                 <TreeItemToggle />
-                                <ChoiceIcon choice={{ value: row().id, ...appearance(row()) }} />
+                                <ObjectRowIcon object={type} row={row()} />
                             </Show>
                             <TreeItemTitle>
-                                <LineText text={appearance(row()).title} />
+                                <ObjectRowTitle object={type} row={row()} />
                             </TreeItemTitle>
                             <PanelMenuEnd
                                 presences={presencesOn(row().id)}

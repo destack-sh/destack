@@ -11,13 +11,13 @@ import {
 } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
-import { type JSX, useClient, useQuery } from "@destack/view";
+import type { JSX } from "@destack/view";
 import { defineRoute, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
-import { PanelContent } from "./panel.tsx";
+import { FrameContext } from "../frame/context.ts";
 import { PanelMenuListing } from "./listing.tsx";
-import { PanelMenuSortable } from "./sortable.tsx";
+import { PanelListings, PanelNavigation } from "./navigation.tsx";
 import { PanelMenuTree } from "./tree.tsx";
 
 /** A draft, nested under another draft. */
@@ -148,21 +148,28 @@ export const panelMenuEnd = defineScenario({
             press: "ArrowLeft",
             then: [{ count: { ...FACES, within: { role: "treeitem", name: "Launch" } }, is: 2 }],
         },
+
+        // list a draft created meanwhile
+        {
+            call: "draft.create",
+            as: "owner",
+            input: { title: "Weekly notes" },
+            then: [{ count: { role: "treeitem", name: "Weekly notes" }, is: 1 }],
+        },
     ],
 });
 
 /** Render the drafts' sidebar. */
 function Drafts(): JSX.Element {
-    const client = useClient({ draft });
-    const rows = useQuery(() => client.draft.findMany({ orderBy: { position: "asc" } }));
-
     return (
-        <PanelContent>
-            <PanelMenuSortable view={drafts}>
-                <PanelMenuListing view={drafts} type={draft}>
-                    <PanelMenuTree rows={rows()} />
-                </PanelMenuListing>
-            </PanelMenuSortable>
-        </PanelContent>
+        <FrameContext value={drafts}>
+            <PanelNavigation>
+                <PanelListings>
+                    <PanelMenuListing type={draft}>
+                        <PanelMenuTree />
+                    </PanelMenuListing>
+                </PanelListings>
+            </PanelNavigation>
+        </FrameContext>
     );
 }

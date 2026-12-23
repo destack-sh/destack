@@ -46,12 +46,12 @@ export function PanelMenuEnd(properties: {
         >
             <Loading fallback={null}>
                 <PresenceFaces presences={properties.presences} limit={SHOWN} size="xs" />
+                <Show when={properties.badge}>
+                    <span {...style.attrs(styles.badge)}>
+                        <CounterBadge badge={properties.badge} />
+                    </span>
+                </Show>
             </Loading>
-            <Show when={properties.badge}>
-                <span {...style.attrs(styles.badge)}>
-                    <CounterBadge badge={properties.badge} />
-                </span>
-            </Show>
         </span>
     );
 }

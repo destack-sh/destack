@@ -1,11 +1,11 @@
-import { type TextBlock, TextValue } from "@destack/object";
+import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
-import { media } from "@destack/style/media.stylex";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { t } from "@destack/locale";
 import { createMemo, For, type JSX, useContext, useEnvironment, useLocale } from "@destack/view";
 import { type TextBlockProperties, TextContext } from "./context.ts";
 import { NESTED_INDENT, TextLine, TextVoid } from "./flow.tsx";
+import { TextHeading } from "./outline.ts";
 
 /** The styles of contents blocks. */
 const styles = style.create({
@@ -33,17 +33,8 @@ const styles = style.create({
         paddingInline: space[2],
         borderWidth: 0,
         borderRadius: radius[2],
-        backgroundColor: {
-            default: "transparent",
-            ":hover": { default: null, [media.hover]: color.hover },
-        },
-        color: {
-            default: color.mutedForeground,
-            ":hover": { default: null, [media.hover]: color.foreground },
-        },
         font: "inherit",
         textAlign: "start",
-        cursor: "pointer",
     },
     // the hint without headings
     contentsEmpty: {
@@ -59,10 +50,12 @@ export function TextContentsBlock(properties: TextBlockProperties): JSX.Element 
     const { blocks, isOpen, open } = useContext(TextContext);
     const environment = useEnvironment();
     const locale = useLocale();
-    const headings = createMemo(() => headingsOf(blocks(), []));
+    const headings = createMemo(() => TextHeading.list(blocks()), {
+        equals: (left, right) => TextHeading.isSame(left, right),
+    });
 
     // open the toggles around a heading, then scroll to it
-    const show = (heading: Heading, element: HTMLElement) => {
+    const show = (heading: TextHeading, element: HTMLElement) => {
         for (const each of heading.path.filter((block) => !isOpen(block))) {
             open(each, true);
         }
@@ -70,7 +63,7 @@ export function TextContentsBlock(properties: TextBlockProperties): JSX.Element 
             .frame()
             .then(() => {
                 const root = element.closest("[data-slot=prose]");
-                const selector = `[data-heading="${CSS.escape(heading.block.key)}"]`;
+                const selector = `[data-anchor="${CSS.escape(heading.block.key)}"]`;
                 root?.querySelector(selector)?.scrollIntoView({
                     block: "start",
                     behavior: "smooth",
@@ -97,7 +90,11 @@ export function TextContentsBlock(properties: TextBlockProperties): JSX.Element 
                             <li {...style.attrs(styles.contentsItem(heading().level))}>
                                 <button
                                     type="button"
-                                    {...style.attrs(styles.contentsLink)}
+                                    {...style.attrs(
+                                        state.hover,
+                                        state.hoverText,
+                                        styles.contentsLink,
+                                    )}
                                     onClick={(event) => show(heading(), event.currentTarget)}
                                 >
                                     <TextLine block={heading().block} element={null} />
@@ -109,26 +106,4 @@ export function TextContentsBlock(properties: TextBlockProperties): JSX.Element 
             </nav>
         </TextVoid>
     );
-}
-
-/** A heading in the table of contents: its block, level and ancestors. */
-interface Heading {
-    /** The heading's block. */
-    readonly block: TextBlock;
-    /** The level, one the largest. */
-    readonly level: number;
-    /** The ancestor blocks, outermost first. */
-    readonly path: readonly TextBlock[];
-}
-
-/** List the headings in blocks, in order, with their ancestors. */
-function headingsOf(blocks: readonly TextBlock[], path: readonly TextBlock[]): Heading[] {
-    return blocks.flatMap((block) => {
-        const heading = block.type === "heading" ? TextValue.heading.parse(block.value) : undefined;
-
-        return [
-            ...(heading === undefined ? [] : [{ block, level: heading.level, path }]),
-            ...headingsOf(block.blocks, [...path, block]),
-        ];
-    });
 }

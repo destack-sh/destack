@@ -134,8 +134,8 @@ export const Chunk = {
             const previous = last?.groups.at(-1);
             const isDue =
                 hashOf(group.key) % CHUNK_GROUPS === 0 || (last?.groups.length ?? 0) >= CHUNK_LIMIT;
-            const isCut = isDue && previous?.blocks[0]?.type !== "heading";
-            if (last === undefined || isCut) {
+            const isTruncated = isDue && previous?.blocks[0]?.type !== "heading";
+            if (last === undefined || isTruncated) {
                 chunks.push({ key: group.key, groups: [group] });
             } else {
                 last.groups.push(group);
@@ -362,7 +362,7 @@ export function TextLine(properties: {
                 <Element
                     {...editing.attributes(properties.block)}
                     data-placeholder={editing.placeholder(properties.block)}
-                    data-heading={
+                    data-anchor={
                         HEADINGS.some((each) => each === element())
                             ? properties.block.key
                             : undefined

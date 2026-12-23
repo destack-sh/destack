@@ -6,6 +6,7 @@ import { createSignal, flush } from "@destack/view";
 import { markup, render, testWorld } from "@destack/view/test";
 import { Text, type TextReveal, TextLine } from "./index.ts";
 import { Chunk, type Group } from "./flow.tsx";
+import { TextHeading } from "./outline.ts";
 
 /** Render Markdown and read its markup inside the prose and page elements. */
 function drawn(text: string): string {
@@ -26,7 +27,7 @@ test("draw blocks by element", () => {
         drawn("- one\n- two\n  1. nested"),
         drawn("> quoted\n\n---"),
     ]).toEqual([
-        '<h2 data-heading="0">Plan</h2><p><strong>bold </strong><strong><em>both</em></strong> <s>gone</s> <code>code</code><br>next</p>',
+        '<h2 data-anchor="0">Plan</h2><p><strong>bold </strong><strong><em>both</em></strong> <s>gone</s> <code>code</code><br>next</p>',
         "<ul><li>one</li><li>two<ol><li>nested</li></ol></li></ul>",
         "<blockquote><p>quoted</p></blockquote><hr>",
     ]);
@@ -85,6 +86,23 @@ test("keep shown text while streaming", () => {
     });
 });
 
+test("tell a changed heading from other changed text", () => {
+    // type a paragraph under a heading, then a second heading
+    const [title, before, after, next] = Markdown.parse("# Plan\n\nShip\n\nShip it\n\n## Next");
+    const headings = [
+        [title, before],
+        [title, after],
+        [title, after, next],
+    ].map((blocks) => TextHeading.list(blocks.filter((block) => block !== undefined)));
+
+    // compare the headings before and after each change
+    const [first = [], second = [], third = []] = headings;
+    expect([TextHeading.isSame(first, second), TextHeading.isSame(second, third)]).toEqual([
+        true,
+        false,
+    ]);
+});
+
 test("redraw a retyped block", () => {
     const parser = new MarkdownParser();
     parser.append("Title");
@@ -98,7 +116,7 @@ test("redraw a retyped block", () => {
 
     expect([before, container.querySelector("p, h1")?.outerHTML]).toEqual([
         "<p>Title</p>",
-        '<h1 data-heading="0">Title</h1>',
+        '<h1 data-anchor="0">Title</h1>',
     ]);
 });
 

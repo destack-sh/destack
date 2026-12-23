@@ -1,15 +1,13 @@
 import { DeclarationReference } from "@destack/package/declare";
 import { type JSX, useSetting } from "@destack/view";
-import type { View } from "@destack/view/declare";
 import { sidebars } from "@destack/view/setting";
 import { Collapsible } from "../collapsible/index.ts";
+import { useFrame } from "../frame/context.ts";
 import { PanelGroup } from "./panel.tsx";
 import { DECLARED } from "./sortable.tsx";
 
 /** Render a group of a view's sidebar that the person collapses, kept in their sidebar. */
 export function PanelGroupCollapsible(properties: {
-    /** The view whose sidebar keeps the group collapsed or open. */
-    readonly view: View;
     /** The name the person's sidebar stores the group under. */
     readonly name: string;
     /** The group's trigger, then its content. */
@@ -17,7 +15,7 @@ export function PanelGroupCollapsible(properties: {
 }): JSX.Element {
     // follow whether the person collapses the group
     const [all, store] = useSetting(sidebars);
-    const key = DeclarationReference.key(DeclarationReference.of(properties.view));
+    const key = DeclarationReference.key(DeclarationReference.of(useFrame()));
     const sidebar = () => all()[key] ?? DECLARED;
     const isOpen = () => !sidebar().collapsed.includes(properties.name);
 

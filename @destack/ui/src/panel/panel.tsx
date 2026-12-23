@@ -7,7 +7,7 @@ import type { Hue } from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
-import { bar } from "../shell/bands.stylex.ts";
+import { bands, bar } from "../shell/bands.stylex.ts";
 import { text } from "@destack/theme/text";
 import {
     Boundary,
@@ -15,6 +15,7 @@ import {
     createSignal,
     createUniqueId,
     type JSX,
+    Loading,
     merge,
     omit,
     onSettled,
@@ -45,7 +46,7 @@ import {
     type Render,
     renderElement,
 } from "../render/index.ts";
-import { Skeleton } from "../skeleton/index.ts";
+import { Skeleton, SkeletonText } from "../skeleton/index.ts";
 import { entryMarker, subEntryMarker } from "./marker.stylex.ts";
 import { surfaces } from "@destack/theme/surface.stylex";
 
@@ -76,7 +77,13 @@ const styles = style.create({
         color: foreground,
         [icons.weight]: weights.tile,
     }),
-    header: { display: "flex", flexDirection: "column", gap: space[2], padding: space[2] },
+    header: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[2],
+        padding: space[2],
+        paddingInlineStart: `max(${space[2]}, ${bands.room})`,
+    },
     footer: { display: "flex", flexDirection: "column", gap: space[2], padding: space[2] },
     content: {
         display: "flex",
@@ -136,13 +143,8 @@ const styles = style.create({
         overflow: "hidden",
         paddingInline: space.rowInset,
         borderRadius: radius[3],
-        color: {
-            default: color.mutedForeground,
-            ":hover": { default: null, [media.hover]: color.foreground },
-        },
         textAlign: "start",
         whiteSpace: "nowrap",
-        cursor: "pointer",
     },
     // center an entry's action in its row, its icon as far from the end as the row's icon from the start
     menuAction: {
@@ -169,8 +171,13 @@ const styles = style.create({
     menuSubButton: {
         paddingInlineStart: `calc(${space.rowInset} + ${nest.inset})`,
     },
+    // keep the room of an entry until it is known whether the person may run it
+    menuUnknown: { visibility: "hidden" },
+    menuHidden: { display: "none" },
     // push an action's keys to the end of its entry
     menuKeys: {
+        // leave out what a finger cannot press
+        display: { default: null, [media.pointerCoarse]: "none" },
         marginInlineStart: "auto",
     },
     menuBadge: {
@@ -454,6 +461,7 @@ export const PanelMenuButton = defineComponent({
                 text.chrome,
                 state.focus,
                 state.hover,
+                state.hoverText,
                 styles.menuButton,
                 sizes[properties.size],
                 properties.active && state.current,
@@ -569,6 +577,10 @@ export function PanelMenuActionButton<Inputs extends ActionInputs>(
                             keys() === undefined ? undefined : actions.keyboard().aria(keys() ?? "")
                         }
                         aria-disabled={own.isEnabled() ? undefined : "true"}
+                        xstyle={[
+                            own.isPermitted() === undefined && styles.menuUnknown,
+                            own.isPermitted() === false && styles.menuHidden,
+                        ]}
                         onClick={() => own.isEnabled() && own.start()}
                     >
                         <Icon icon={properties.icon ?? properties.action.icon} />
@@ -665,6 +677,7 @@ export const PanelMenuSubButton = defineComponent({
                 text.chrome,
                 state.focus,
                 state.hover,
+                state.hoverText,
                 styles.menuButton,
                 styles.menuSubButton,
                 sizes.sm,
@@ -685,7 +698,7 @@ export const PanelMenuSubButton = defineComponent({
 /** The properties of a nested panel entry, the native link's attributes included. */
 export type PanelMenuSubButtonProperties = ComponentProperties<typeof PanelMenuSubButton>;
 
-/** Catch a failure of a part's children inside the part. */
+/** Load a part's children, and catch their failure, inside the part. */
 function bounded(
     properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>> {
@@ -693,7 +706,7 @@ function bounded(
         get children() {
             return (
                 <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                    {properties.children}
+                    <Loading fallback={<SkeletonText lines={3} />}>{properties.children}</Loading>
                 </Boundary>
             );
         },

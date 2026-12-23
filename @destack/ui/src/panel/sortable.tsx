@@ -16,7 +16,6 @@ import {
     useLocale,
     useSetting,
 } from "@destack/view";
-import type { View } from "@destack/view/declare";
 import { type Sidebar, sidebars } from "@destack/view/setting";
 import {
     ContextMenu,
@@ -26,6 +25,7 @@ import {
     ContextMenuTrigger,
 } from "../context-menu/index.ts";
 import { Sortable, SortableContainer, SortableItem, type SortableMove } from "../sortable/index.ts";
+import { useFrame } from "../frame/context.ts";
 import { useMenu } from "../menu/index.ts";
 import { PanelMenu, PanelMenuItem } from "./panel.tsx";
 
@@ -167,15 +167,13 @@ const PanelMenuOrderContext = createContext<PanelMenuOrder | null>(null);
 
 /** Render a menu whose entries the person drags into their order and hides, for every space. */
 export function PanelMenuSortable(properties: {
-    /** The view whose sidebar the person orders. */
-    readonly view: View;
     /** The entries, each a sortable item. */
     readonly children?: JSX.Element;
 }): JSX.Element {
     // follow the person's sidebar of the view
     const locale = useLocale();
     const [all, store] = useSetting(sidebars);
-    const key = DeclarationReference.key(DeclarationReference.of(properties.view));
+    const key = DeclarationReference.key(DeclarationReference.of(useFrame()));
     const order = new PanelMenuOrder(
         () => all()[key] ?? DECLARED,
         (sidebar) => void store({ ...all(), [key]: sidebar }),

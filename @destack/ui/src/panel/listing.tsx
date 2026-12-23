@@ -1,25 +1,31 @@
-import { type ObjectRow, type ObjectType, Place, type QueryPhase } from "@destack/object";
+import { ObjectRow, type ObjectType, Place, type QueryPhase } from "@destack/object";
 import { present } from "@destack/schema";
 import {
     type Accessor,
+    Boundary,
     createContext,
+    createMemo,
     createSignal,
     For,
     type JSX,
     LayoutCatalog,
+    Loading,
     place,
     Show,
     useAppearance,
+    useClient,
     useContext,
     useLink,
     useLocale,
     useLocation,
     usePresencesOf,
+    useQuery,
 } from "@destack/view";
 import { FrameBadge, useShell } from "@destack/view/frame";
-import type { View } from "@destack/view/declare";
+import { BoundaryFailure } from "../boundary/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { PanelMenuSortableHeader, PanelMenuSortableItem } from "./sortable.tsx";
+import { useFrame } from "../frame/context.ts";
 import { Icon } from "../icon/index.ts";
 import { LAYOUT_PHASES } from "../object-layout/phase.tsx";
 import {
@@ -27,6 +33,7 @@ import {
     PanelMenuButton,
     PanelMenuItem,
     PanelMenuNest,
+    PanelMenuSkeleton,
     PanelMenuSub,
     PanelMenuSubButton,
     PanelMenuSubItem,
@@ -34,35 +41,32 @@ import {
 import { PanelMenuEnd } from "./end.tsx";
 import { LineText } from "../line-text/index.ts";
 
-/** The view and type of a listing's row. */
+/** The type of a listing's row. */
 export interface PanelMenuListingState {
-    /** The view whose routes the row links to. */
-    readonly view: View;
     /** The type the row lists. */
     readonly type: ObjectType;
     /** Take the objects listed below the row, which show their own badge. */
     readonly own: (ids: Accessor<readonly string[]>) => void;
 }
 
-/** The view and type of the nearest listing's row, null outside one. */
+/** The type of the nearest listing's row, null outside one. */
 const PanelMenuListingContext = createContext<PanelMenuListingState | null>(null);
 
-/** Read the nearest listing's view and type, refusing a caller outside one. */
+/** Read the nearest listing's type, refusing a caller outside one. */
 export function usePanelMenuListing(): PanelMenuListingState {
     return present(useContext(PanelMenuListingContext), "the listing around");
 }
 
 /** Render a type's row, linked to its listing, with a button creating one and what nests below. */
 export function PanelMenuListing(properties: {
-    /** The view whose routes the row links to. */
-    readonly view: View;
     /** The type the row lists. */
     readonly type: ObjectType;
     /** What nests below the row, such as its objects. */
     readonly children?: JSX.Element;
 }): JSX.Element {
     // read the listing, active on every route listing the type
-    const { view, type } = properties;
+    const { type } = properties;
+    const view = useFrame();
     const route = present(view.listing(type), `the listing of '${type.name}'`);
     const glyph = present(type.declared.icon, `the icon of '${type.name}'`);
     const creation = type.creation();
@@ -99,47 +103,56 @@ export function PanelMenuListing(properties: {
     };
 
     return (
-        <PanelMenuListingContext value={{ view, type, own: (ids) => void setOwned({ ids }) }}>
-            <PanelMenuSortableItem name={type.name} title={title()}>
-                <PanelMenuSortableHeader>
-                    <PanelMenuButton
-                        active={isActive()}
-                        data-drag-face
-                        {...link({
-                            route,
-                            parameters: {},
-                            query: { layout: undefined, phase: undefined },
-                        })}
-                    >
-                        <Icon icon={glyph} />
-                        {title()}
-                        <PanelMenuEnd
-                            presences={[]}
-                            badge={rest()}
-                            isBesideAction={creation !== undefined}
-                        />
-                    </PanelMenuButton>
-                    <Show when={creation}>
-                        {(action) => <PanelMenuAction action={action()} icon="plus" />}
+        <PanelMenuListingContext value={{ type, own: (ids) => void setOwned({ ids }) }}>
+            {/* Fail and load apart from the other listings, the row before what nests below */}
+            <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                <PanelMenuSortableItem name={type.name} title={title()}>
+                    <PanelMenuSortableHeader>
+                        <PanelMenuButton
+                            active={isActive()}
+                            data-drag-face
+                            {...link({
+                                route,
+                                parameters: {},
+                                query: { layout: undefined, phase: undefined },
+                            })}
+                        >
+                            <Icon icon={glyph} />
+                            {title()}
+                            {/* Badge of the objects without a row, once those with one load */}
+                            <Loading fallback={null}>
+                                <PanelMenuEnd
+                                    presences={[]}
+                                    badge={rest()}
+                                    isBesideAction={creation !== undefined}
+                                />
+                            </Loading>
+                        </PanelMenuButton>
+                        <Show when={creation}>
+                            {(action) => <PanelMenuAction action={action()} icon="plus" />}
+                        </Show>
+                    </PanelMenuSortableHeader>
+                    <Show when={properties.children}>
+                        {(children) => (
+                            <PanelMenuNest>
+                                <Loading fallback={<PanelMenuSkeleton />}>{children()}</Loading>
+                            </PanelMenuNest>
+                        )}
                     </Show>
-                </PanelMenuSortableHeader>
-                <Show when={properties.children}>
-                    {(children) => <PanelMenuNest>{children()}</PanelMenuNest>}
-                </Show>
-            </PanelMenuSortableItem>
+                </PanelMenuSortableItem>
+            </Boundary>
         </PanelMenuListingContext>
     );
 }
 
 /** Render a row linking to the view's objects in a lifecycle phase, such as its trash. */
 export function PanelMenuPhase(properties: {
-    /** The view whose phase route the row links to. */
-    readonly view: View;
     /** The phase the row lists. */
     readonly phase: QueryPhase;
 }): JSX.Element {
     // read the view's phase route, active while it shows the phase
-    const { view, phase } = properties;
+    const { phase } = properties;
+    const view = useFrame();
     const route = present(view.phases(), `the phase route of view '${view.name}'`);
     const { title, icon } = LAYOUT_PHASES[phase];
     const locale = useLocale();
@@ -160,16 +173,31 @@ export function PanelMenuPhase(properties: {
     );
 }
 
+/** Read the listing's objects: in their places, else as the type's first layout orders them. */
+export function usePanelMenuObjects(): Accessor<readonly ObjectRow[]> {
+    // read them in the listing's order
+    const { type, own } = usePanelMenuListing();
+    const client = useClient({ objects: type });
+    const { ordering, order = {} } = type;
+    const orderBy = ordering === undefined ? (type.layouts[0]?.orderBy ?? order) : order;
+    const found = useQuery(() => client.objects.findMany({ orderBy }));
+    const rows = createMemo(() => found().map((row) => ObjectRow.of(row)));
+
+    // leave their badges to their own rows
+    own(() => rows().map(({ id }) => id));
+
+    return rows;
+}
+
 /** Render the objects of the listing's type below its row, each linked to its own route. */
-export function PanelMenuObjects<Row extends ObjectRow>(properties: {
-    /** The objects, in the order the app lists them. */
-    readonly rows: readonly Row[];
+export function PanelMenuObjects(properties: {
     /** Render the action at the end of an object's row, none by default. */
-    readonly children?: (row: Accessor<Row>) => JSX.Element;
+    readonly children?: (row: Accessor<ObjectRow>) => JSX.Element;
 }): JSX.Element {
-    // read the route showing one object, and the parameter taking it
-    const { view, type, own } = usePanelMenuListing();
-    own(() => properties.rows.map(({ id }) => id));
+    // read the objects, the route showing one, and the parameter taking it
+    const { type } = usePanelMenuListing();
+    const view = useFrame();
+    const rows = usePanelMenuObjects();
     const route = present(view.showing(type), `the route showing a '${type.name}'`);
     const name = present(route.parameter(type), `the parameter taking a '${type.name}'`);
     const appearance = useAppearance(type);
@@ -182,7 +210,7 @@ export function PanelMenuObjects<Row extends ObjectRow>(properties: {
 
     return (
         <PanelMenuSub>
-            <For each={properties.rows} keyed={(row) => row.id}>
+            <For each={rows()} keyed={(row) => row.id}>
                 {(row) => (
                     <PanelMenuSubItem
                         ref={place(() => Place.current(type.reference(row().scope, row().id)))}
@@ -213,7 +241,8 @@ export function PanelMenuObjects<Row extends ObjectRow>(properties: {
 /** Render the layouts the space saved of the listing's type below its row. */
 export function PanelMenuLayouts(): JSX.Element {
     // read the listing's route and the layout it shows
-    const { view, type } = usePanelMenuListing();
+    const { type } = usePanelMenuListing();
+    const view = useFrame();
     const route = present(view.listing(type), `the listing of '${type.name}'`);
     const catalog = new LayoutCatalog(type);
     const locale = useLocale();

@@ -13,6 +13,8 @@ import {
     type TextEditing,
 } from "./context.ts";
 import { Chunk, createGroups, TextChunk } from "./flow.tsx";
+import { TextHeading } from "./outline.ts";
+import { useAnchorReveal } from "../scroll-area/anchor.ts";
 import { TextPictures, TextPictureViewer } from "./picture.tsx";
 
 /** The properties of rich text, with the native element's attributes. */
@@ -88,6 +90,16 @@ export function Text(properties: TextProperties): JSX.Element {
         properties.onOpenChange === undefined
             ? toggles.open(block, isShown)
             : properties.onOpenChange(block, isShown);
+
+    // open the closed toggles around a heading the page scrolls to
+    useAnchorReveal((key) => {
+        const heading = TextHeading.list(properties.blocks).find(({ block }) => block.key === key);
+        for (const block of heading?.path.filter((each) => !isOpen(each)) ?? []) {
+            open(block, true);
+        }
+    });
+
+    // draw the blocks by this state
     const pictures = new TextPictures(() => properties.blocks);
     const state: TextState = {
         components: () => ({

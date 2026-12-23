@@ -26,7 +26,7 @@ const PLACES = [
 function Places() {
     return (
         <PanelContent>
-            <PanelMenuSortable view={notes}>
+            <PanelMenuSortable>
                 {PLACES.map((place) => (
                     <PanelMenuSortableItem name={place.name} title={place.title}>
                         <PanelMenuSortableHeader>
