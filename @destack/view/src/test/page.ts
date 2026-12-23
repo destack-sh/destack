@@ -560,12 +560,6 @@ class ScenarioTab {
             (isReused ? ScenarioTab.#idle.get(device.pointer)?.pop() : undefined) ??
             (await ScenarioTab.#open(scenario.name, device, time, host, isReused, recordings));
         tab.name = scenario.name;
-        tab.errors.length = 0;
-
-        // take down the last scenario before the resize, which its frames would answer
-        if (tab.load !== undefined) {
-            await tab.#ask("clear", []);
-        }
         await tab.#resize(device);
 
         // trace where the page is once its test fails, from before it loads, as its load may hang
@@ -858,6 +852,25 @@ class ScenarioTab {
         );
     }
 
+    /** Close the scenario and fail on its page's errors. */
+    async #clear(): Promise<void> {
+        // close it within the step limit
+        await Deadline.after(STEP_LIMIT, testHost().clock).race(
+            this.#ask("clear", []),
+            `the scenario page did not close '${this.name}' within ${String(STEP_LIMIT)} ms`,
+        );
+
+        // close a failed tab
+        if (this.errors.length > 0) {
+            await this.page
+                .context()
+                .close()
+                .catch(() => undefined);
+
+            throw new TypeError(`the page threw '${this.errors.join("', '")}' as it closed`);
+        }
+    }
+
     /** Call a method of the page's ScenarioPage, which answers once it is done. */
     async #ask(method: "clear" | "show", values: readonly ScenarioAddress[]): Promise<void> {
         await this.page.evaluate(
@@ -1006,7 +1019,7 @@ class ScenarioTab {
         await Promise.all(closing);
     }
 
-    /** Give the tab back for the next scenario, closing one its scenario left with errors. */
+    /** Close the scenario and release its tab. */
     async release(scenario: Scenario, frames: readonly StepFrame[] = []): Promise<void> {
         // save any active recordings, always closing the browser afterward
         if (this.recordings.length > 0) {
@@ -1019,9 +1032,10 @@ class ScenarioTab {
                     .catch(() => undefined);
             }
         }
-        // keep a clean tab for the next scenario
+        // reuse a clean tab
         else if (this.isReused && this.errors.length === 0 && !this.page.isClosed()) {
             await this.pointer.move(OFF_PAGE);
+            await this.#clear();
 
             // queue it as idle
             const idle = ScenarioTab.#idle.get(this.kind) ?? [];
