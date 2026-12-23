@@ -1,10 +1,10 @@
 import type { Login } from "@destack/account/native";
 import { t } from "@destack/locale";
-import { Account, machine, placement, space } from "@destack/account/object";
+import { Account, HOME_INSTALLATION, machine, placement, space } from "@destack/account/object";
 import type { ComputerDevice } from "@destack/machine/device";
 import type { Session, UserIdentity } from "@destack/account/client";
 import type { SpaceAddress } from "@destack/account/address";
-import type { ViewCategory } from "@destack/package/manifest";
+import { type ViewCategory, ViewPath } from "@destack/package/manifest";
 import { ViewAddress } from "@destack/view/declare";
 import type { DeviceClient } from "@destack/object/device";
 import { deviceSetting, setting } from "@destack/setting/object";
@@ -184,13 +184,27 @@ export class Workbench {
         return await this.session.spaceAddress(spaceId, (each) => device.locate(each));
     }
 
-    /** Find the view of a category in the person's home, at a path. */
-    async view(category: ViewCategory, path = "/"): Promise<Address> {
-        // locate the person's home, then find its view of the category
-        const device = this.#desktop.device;
-        const home = Account.home((await this.session.personal(this.session.credential.userId)).id);
+    /** Address the person's home space. */
+    async #homeAddress(): Promise<SpaceAddress> {
+        const personal = await this.session.personal(this.session.credential.userId);
 
-        return await device.view(this.session, await this.spaceAddress(home), category, path);
+        return await this.spaceAddress(Account.home(personal.id));
+    }
+
+    /** Address Home in the person's home space, at a path. */
+    async home(path = "/"): Promise<Address> {
+        return ViewAddress.of({
+            space: await this.#homeAddress(),
+            installation: HOME_INSTALLATION,
+            path: ViewPath.parse(path),
+        });
+    }
+
+    /** Find the view of a category in the person's home space, at a path. */
+    async view(category: ViewCategory, path = "/"): Promise<Address> {
+        const { device } = this.#desktop;
+
+        return await device.view(this.session, await this.#homeAddress(), category, path);
     }
 
     /** Open what a signed-in person sees on this machine of their account, and follow it. */

@@ -10,8 +10,8 @@ import { Profile } from "@destack/update/release";
 import { computer, ComputerDevice } from "@destack/machine/device";
 import { Subscription } from "@destack/object/client";
 import { type DeviceClient } from "@destack/object/device";
-import { present, schema } from "@destack/schema";
-import { FOCUS_PARAMETER, ViewAddress } from "@destack/view/declare";
+import { schema } from "@destack/schema";
+import { FOCUS_PARAMETER } from "@destack/view/declare";
 import { start } from "@destack/view/setting";
 import { DESKTOP_OBJECTS } from "../object/index.ts";
 import { Autostart, Menu, type MenuEntry, PERSON_PROFILE } from "../server/index.ts";
@@ -371,9 +371,7 @@ export class Desktop implements AsyncDisposable {
     /** Open Home's settings page in a window. */
     async openSettings(): Promise<void> {
         // open it as a window row
-        const home = await this.#requireWorkbench().view("home");
-        const page = present(ViewAddress.from(home), `the page address '${home}'`);
-        const address = ViewAddress.of({ ...page, path: SETTINGS_PATH });
+        const address = await this.#requireWorkbench().home(SETTINGS_PATH);
         await this.#windows().open({ link: this.links.format(address) });
     }
 
@@ -561,7 +559,7 @@ export class Desktop implements AsyncDisposable {
         // open the address the person set, else their home
         const address = await this.device.setting(start);
 
-        return this.links.format(address ?? (await workbench.view("home")));
+        return this.links.format(address ?? (await workbench.home()));
     }
 
     /** Read the workbench of the person signed in, refusing while nobody is. */
