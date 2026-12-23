@@ -219,6 +219,17 @@ export class PartitionObject {
             if (served !== undefined || spaceId === null) {
                 return served;
             }
+
+            // refuse a space placed elsewhere before storing anything, as anyone may ask for any space
+            const { id, directory } = await this.#machine();
+            const space = schema.identifier("space").parse(spaceId);
+            if (!(await accountObject.Placement.isAt(directory.snapshot, space, id))) {
+                throw MachineError.of(
+                    "SPACE_UNAVAILABLE",
+                    `'${space}' is unavailable: not placed on '${id}'`,
+                    { retryAfter: SPACE_RETRY_MILLISECONDS },
+                );
+            }
             await this.#storage.put(SPACE_KEY, spaceId);
 
             return this.#start(spaceId);
