@@ -20,6 +20,7 @@ const FAILURES: Readonly<Record<TupleFailure, string>> = {
     pending: "not accepted yet",
     expired: "expired",
     linkDigest: "needs the link",
+    place: "no longer in the space",
     arrow: "the path to it is not active",
 };
 
