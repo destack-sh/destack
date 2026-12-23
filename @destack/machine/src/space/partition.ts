@@ -98,7 +98,13 @@ import {
     type WorkloadContext,
     WorkloadInstance,
 } from "@destack/object/workload";
-import { BuildImage, BuildManifest, BuildReader, type ImportMap } from "@destack/package/manifest";
+import {
+    BuildImage,
+    BuildManifest,
+    BuildReader,
+    type ImportMap,
+    SERVED_MILLISECONDS,
+} from "@destack/package/manifest";
 import {
     type Connector,
     EGRESS_PROVIDER,
@@ -2862,13 +2868,21 @@ export class SpacePartition {
         );
     }
 
-    /** Retain the builds the space runs and waits for in the machine's builds. */
+    /** Retain the builds the space runs, waits for or has in open pages in the machine's builds. */
     async #root(
         installed: readonly InstallationBuild[],
         unavailable: readonly Digest[],
     ): Promise<void> {
         const images = installed.map((each) => each.image);
-        await this.machine.cache.retain(this.id, [...images, ...unavailable]);
+        const served = await this.served();
+        await this.machine.cache.retain(this.id, [...images, ...unavailable, ...served]);
+    }
+
+    /** List the images open pages of the space may run, the replaced ones for some days. */
+    served(): Promise<Digest[]> {
+        const since = this.machine.clock.now() - SERVED_MILLISECONDS;
+
+        return InstallationRevision.served(this.database, this.id, since);
     }
 
     /** Apply a primary's installed set and report it, answering the failure of any start. */

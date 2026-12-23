@@ -63,6 +63,9 @@ export class OriginView {
 
         // find it among those an open page of an earlier version still loads
         file ??= await this.#earlier(path);
+        for (const each of file === undefined ? await this.#space.served() : []) {
+            file ??= await this.#describe(each, path);
+        }
 
         // refuse a file none of them has
         if (file === undefined) {
