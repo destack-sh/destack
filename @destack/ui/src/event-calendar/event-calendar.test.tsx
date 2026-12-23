@@ -125,7 +125,7 @@ function weeksOf(container: HTMLElement): string[][] {
                 ),
             ].map((element) =>
                 element.dataset["slot"] === "event-calendar-more"
-                    ? (element.textContent ?? "")
+                    ? (element.getAttribute("aria-label") ?? "")
                     : `${plain(element.textContent)} ${element.dataset["start"] ?? ""}..${element.dataset["end"] ?? ""}`,
             ),
         )

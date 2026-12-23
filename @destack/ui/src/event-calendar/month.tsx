@@ -134,7 +134,15 @@ const styles = style.create({
         borderRadius: radius[2],
         color: color.mutedForeground,
         fontWeight: weight.medium,
+        whiteSpace: "nowrap",
         zIndex: 1,
+    },
+    // count in full where a day has room, else by the number alone
+    full: {
+        display: { default: "inline", [NARROW_QUERY]: "none" },
+    },
+    short: {
+        display: { default: "none", [NARROW_QUERY]: "inline" },
     },
 });
 
@@ -640,6 +648,11 @@ export function EventCalendarMore(
     const rest = omit(properties, "children");
     const hidden = () => Segment.hidden(segments(), day, calendar.dayMaxEvents());
 
+    // count them in full, and by the number for a narrow day
+    const full = () =>
+        locale().render(t`${plural(hidden(), { one: "+# more", other: "+# more" })}`);
+    const short = () => `+${locale().number(hidden())}`;
+
     return (
         <Show when={hidden() > 0}>
             {renderElement(
@@ -655,12 +668,16 @@ export function EventCalendarMore(
                 mergeProperties(
                     {
                         type: "button" as const,
+                        get "aria-label"() {
+                            return full();
+                        },
                         get children() {
-                            return contentOr(properties, () =>
-                                locale().render(
-                                    t`${plural(hidden(), { one: "+# more", other: "+# more" })}`,
-                                ),
-                            );
+                            return contentOr(properties, () => (
+                                <>
+                                    <span {...style.attrs(styles.full)}>{full()}</span>
+                                    <span {...style.attrs(styles.short)}>{short()}</span>
+                                </>
+                            ));
                         },
                     },
                     { onClick: () => calendar.open(day) },
