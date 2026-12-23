@@ -399,27 +399,25 @@ export class ActionHost {
         return this.clients.get(scope) ?? (await this.open(scope, signal));
     }
 
-    /** Follow whether the person has a permission, in the scope that decides on it. */
+    /** Follow whether the person has a permission, undefined for one the type has not. */
     async permits(
-        { type, scope, id, permission }: PermissionNeed,
+        { type, scope, governing, id, permission }: PermissionNeed,
         signal: AbortSignal,
-    ): Promise<Subscription<boolean>> {
-        // declare the type in the scope
-        const client = await this.client(scope, signal);
+    ): Promise<Subscription<boolean> | undefined> {
+        // declare the type in the scope that decides
+        const client = await this.client(governing, signal);
         await client.$declare([type]);
         const object = client.$type(type);
 
-        // ask a scope for its own access, and the object's scope for any other
-        const reference = id === null ? null : ObjectReference.parse({ ...type, scope, id });
-        const governing = reference === null ? scope : object.governingScope(reference);
-        if (reference === null || governing === scope) {
-            return client.$check(object, id, permission);
-        } else {
-            const itself = await this.client(governing, signal);
-            await itself.$declare([type]);
-
-            return itself.$source.check(object, reference, permission);
+        // ask about nothing the type lacks, such as a comment on a type without comments
+        if (!object.isPermission(permission)) {
+            return undefined;
         }
+
+        // ask for an object in the scope, else for the scope itself
+        return governing === scope
+            ? client.$check(object, id, permission)
+            : client.$source.check(object, { ...type, scope, id }, permission);
     }
 
     /** Take the client of the universe the page's people live in. */
@@ -822,10 +820,10 @@ export class ActionRegistry {
         const host = present(this.#host, "the page's host");
         const checking = new AbortController();
         const checked = await Promise.all(
-            needs.map(async (need) => await (await host.permits(need, checking.signal)).read()),
+            needs.map(async (need) => await (await host.permits(need, checking.signal))?.read()),
         ).finally(() => checking.abort());
 
-        return checked.every(Boolean);
+        return checked.every((isPermitted) => isPermitted === true);
     }
 
     /** List the actions on what is nearest around an element, before its rows are read. */
@@ -1786,8 +1784,10 @@ export class ActionRegistry {
             const { permission } = object.method(call.method);
 
             return this.#opened(values[call.target])
-                .filter((target) => this.#host?.clients.has(object.governingScope(target)) === true)
-                .map((target) => PermissionNeed.on(target, permission));
+                .map((target) =>
+                    PermissionNeed.on(target, permission, object.governingScope(target)),
+                )
+                .filter(({ governing }) => this.#host?.clients.has(governing) === true);
         }
         // need to add to each parent of an attachment
         else if (call.parent !== undefined) {
@@ -1802,13 +1802,18 @@ export class ActionRegistry {
 
         // need to add to the parent of a new object of a nested type, or to create it in the space
         const parents = object.parent === undefined ? [] : this.#opened(values["parent"]);
-        const isPlaceless = object.parent !== undefined && !object.parent.optional;
+        if (parents.length > 0) {
+            return parents.flatMap((parent) => this.adding(object, parent));
+        }
+        // need to add across the space while the person has not chosen the parent it takes
+        else if (object.parent !== undefined && !object.parent.optional) {
+            const { scope } = this.#host;
+            const itself = principal.space.reference(Scope.universe.id, scope);
 
-        return parents.length > 0
-            ? parents.flatMap((parent) => this.adding(object, parent))
-            : isPlaceless
-              ? []
-              : this.creating(object, call.method);
+            return [PermissionNeed.on(itself, object.parent.add, scope)];
+        } else {
+            return this.creating(object, call.method);
+        }
     }
 
     /** List the permissions adding an object of a type under a parent takes. */
@@ -1861,11 +1866,20 @@ export class ActionRegistry {
         for (const need of needs) {
             tasks.run(async (stopping) => {
                 // tell each answer once every need has one
-                const checked = await host.permits(need, stopping);
-                for await (const isPermitted of Subscription.values(checked, stopping)) {
+                const decide = (isPermitted: boolean) => {
                     decided.set(need, isPermitted);
                     if (decided.size === needs.length) {
                         tell([...decided.values()].every(Boolean));
+                    }
+                };
+
+                // refuse a permission the type lacks, and follow any other
+                const checked = await host.permits(need, stopping);
+                if (checked === undefined) {
+                    decide(false);
+                } else {
+                    for await (const isPermitted of Subscription.values(checked, stopping)) {
+                        decide(isPermitted);
                     }
                 }
             });

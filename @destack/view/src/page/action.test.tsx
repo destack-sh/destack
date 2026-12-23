@@ -5,6 +5,7 @@ import { createMemo, createRoot, createSignal, flush, Loading, onCleanup, Show }
 import { createEffect } from "../solid/effect.ts";
 import {
     type Action,
+    comment,
     Keybinding,
     defineAction,
     currentObject,
@@ -39,7 +40,7 @@ import { TestDatabase } from "@destack/db/test";
 import { TestObjectStore, testIdentity } from "@destack/object/test";
 import { type SearchResult, Subscription } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { type ObjectReference, Scope } from "@destack/sync";
+import { type ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
 import { testWorld } from "../test/browser.ts";
 import { frame } from "../test/dom.ts";
 import { render } from "../test/index.ts";
@@ -1335,11 +1336,69 @@ test("ask a board, which decides its own access, instead of the space with its r
         installation: "installation-1",
         person: PERSON,
     });
-    const need = PermissionNeed.on(board.reference(scope, client.$scope), "manage");
+    const need = PermissionNeed.on(board.reference(scope, client.$scope), "manage", client.$scope);
     const { signal } = new AbortController();
 
     // answer from the board, whose scope the space's device does not keep
-    expect(await (await host.permits(need, signal)).read()).toBe(false);
+    expect(await (await host.permits(need, signal))?.read()).toBe(false);
+});
+
+test("refuse to add to a card what its type does not take", async () => {
+    // ask to comment on a card, whose type takes no comments
+    const { actions, cards } = await openPage();
+    const apples = present(cards[0], "the first card");
+    const told: boolean[] = [];
+    const stop = actions.permit(actions.adding(comment, apples), (is) => told.push(is));
+    onTestFinished(stop);
+
+    await expect.poll(() => told).toEqual([false]);
+});
+
+test("add across the space while no parent is chosen", async () => {
+    // offer a step, which goes under a card alone
+    const step = defineObject(
+        {
+            name: "step",
+            plural: "steps",
+            title: t`${plural(argument("count"), { one: "step", other: "steps" })}`,
+            scope: board,
+            fields: {},
+            access: { permissions: { read: through("parent", "read") } },
+            traits: [nested({ in: card, add: "write" })],
+        },
+        (method) => ({ create: method.create({ title: t`New step` }) }),
+    );
+    const { actions, cards, clients } = await openPage();
+    const [client] = clients;
+    const apples = present(cards[0], "the first card");
+    const create = step.action("create");
+
+    // need it on the space, then on the card given
+    expect([
+        actions.needs(create, null),
+        actions.needs(create, null, { parent: JsonValue.object(apples) }),
+    ]).toEqual([
+        [
+            {
+                type: ObjectTypeReference.of(
+                    principal.space.reference(Scope.universe.id, "space-1"),
+                ),
+                scope: Scope.universe.id,
+                governing: client.$scope,
+                id: client.$scope,
+                permission: "write",
+            },
+        ],
+        [
+            {
+                type: card.typeReference,
+                scope: client.$scope,
+                governing: client.$scope,
+                id: apples.id,
+                permission: "write",
+            },
+        ],
+    ]);
 });
 
 test("create in the space a type whose field alone is called parent", async () => {
@@ -1384,6 +1443,7 @@ test("create in the space a type whose field alone is called parent", async () =
         {
             type: folder.typeReference,
             scope: client.$scope,
+            governing: client.$scope,
             id: null,
             permission: folder.method("create").permission,
         },
