@@ -2289,7 +2289,8 @@ export class ObjectStore {
             await this.#writeFollowers([row], now + milliseconds);
         }
 
-        // wait for the replica to follow it
+        // wait for the replica to follow it, asking a source that refused its scope again
+        await this.sink.resume(shape.scope);
         await this.waitSynced(shape, signal);
     }
 
@@ -2326,8 +2327,14 @@ export class ObjectStore {
 
     /** Follow some shapes for a follower until it unfollows them. */
     async follow(follower: string, shapes: readonly Shape[]): Promise<void> {
+        // write the follower
         const rows = shapes.map((shape) => this.#followerRow(follower, shape));
         await this.#writeFollowers(rows, null);
+
+        // ask each source that refused one of their scopes again
+        for (const scope of new Set(shapes.map((shape) => shape.scope))) {
+            await this.sink.resume(scope);
+        }
     }
 
     /** Unfollow a follower's shapes, which stay followed for a time to live. */

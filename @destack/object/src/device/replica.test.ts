@@ -37,6 +37,7 @@ import {
 } from "../index.ts";
 import {
     AccessContext,
+    AccessError,
     Caller,
     CONTAINED,
     PRESENT,
@@ -636,6 +637,84 @@ test("fail follows once the remote refuses the connection for good", async () =>
     ];
     expect([await refusal(open.ready), await refusal(later.ready)]).toEqual([refused, refused]);
     await Promise.all([open.close(), later.close()]);
+});
+
+test("follow a refused scope again for a later query", async () => {
+    // serve a notebook, and open a device whose source refuses it until the test allows it
+    const alice = schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000a01");
+    const caller = principal.user.reference(Scope.universe.id, alice);
+    const objects = await TestObjectStore.open({
+        packages: [notesPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        owners: [caller],
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+    const { environment, scope } = objects;
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, scope, { notebook, note });
+    const served = objects.store.asRemote(Caller.of(caller));
+    await ObjectRemote.mutate(served, scope, {
+        id: RequestId.create(environment),
+        calls: [notebook.call("create", { spaceId, name: "Research" })],
+    });
+    const refused = AccessError.of("SCOPE_NOT_FOUND", "space not found");
+    let isAllowed = false;
+    let streams = 0;
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope,
+        caller,
+        remote: {
+            ...served,
+            stream: (subscription, signal) => {
+                streams += 1;
+                if (!isAllowed) {
+                    throw refused;
+                }
+
+                return served.stream(subscription, signal);
+            },
+        },
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
+    tasks.run((signal) => client.$follow(signal));
+
+    // name the notebooks a new query finds, or why it fails
+    const ask = async () => {
+        const found = client.notebook.findMany().subscribe();
+        const answer = await found.ready.then(
+            async () => (await found.read()).map((row) => row.name),
+            (error: unknown) => Failure.of(error).reason,
+        );
+        await found.close();
+
+        return answer;
+    };
+
+    // ask while refused, counting the streams, then once allowed
+    const first = await ask();
+    const asked = streams;
+    const again = await ask();
+    const isAskedAgain = streams > asked;
+    isAllowed = true;
+    const allowed = await ask();
+
+    // expect each query to ask the source, both refusals reported and the last query answered
+    const reported = worldTelemetry(environment)
+        .take()
+        .map((each) => each.message);
+    expect({ first, again, isAskedAgain, allowed, reported: new Set(reported) }).toEqual({
+        first: "SCOPE_NOT_FOUND",
+        again: "SCOPE_NOT_FOUND",
+        isAskedAgain: true,
+        allowed: ["Research"],
+        reported: new Set(["space not found"]),
+    });
 });
 
 test("follow again after a revoked session", async () => {
