@@ -1,3 +1,4 @@
+import type { Failure } from "@destack/error";
 import { Follower } from "./follower.ts";
 import { FormerKey } from "../object/former.ts";
 import { Numbered } from "../trait/numbered.ts";
@@ -100,6 +101,7 @@ import {
     present,
     schema,
     zip,
+    Version,
 } from "@destack/schema";
 import type { ServerContext } from "../workload/workload.ts";
 import {
@@ -2971,11 +2973,13 @@ export class ObjectStore {
         return this.scope;
     }
 
-    /** Read the scope of a call of a type the store knows. */
+    /** Read the scope of a call the store knows, none for a type or a method it lacks. */
     #readCallScope(call: sync.Call): string | undefined {
         const object = this.typeOf(call);
 
-        return object === undefined ? undefined : this.#readScope(object, call.method, call.input);
+        return object?.methods?.[call.method] === undefined
+            ? undefined
+            : this.#readScope(object, call.method, call.input);
     }
 
     /** Answer one routed procedure as its request's caller. */
@@ -4077,9 +4081,9 @@ export class ObjectStore {
                     });
                 }
             } catch (error) {
-                // record final failures, rethrow transient ones
+                // record final failures, rethrow transient ones and those of a release not served here
                 const failure = Replay.failure(error);
-                if (failure === undefined) {
+                if (failure === undefined || !this.#decides(mutation, failure.error)) {
                     throw error;
                 }
                 outcomes.push({ id: mutation.id, outcome: { error: failure.error } });
@@ -4258,6 +4262,22 @@ export class ObjectStore {
         const object = this.typeOf(call);
 
         return object !== undefined && !this.objects.some((served) => served.same(object));
+    }
+
+    /** Report whether a refusal decides on a mutation: the store serves its calls' releases. */
+    #decides(mutation: sync.Mutation, failure: Failure): boolean {
+        return mutation.calls.every((call) => {
+            // leave a type the store lacks to the store that has it
+            const object = this.typeOf(call);
+            if (object === undefined) {
+                return false;
+            }
+
+            // leave what an earlier release does not understand to the later one
+            const isLater = Version.compare(call.release, object.package.version) > 0;
+
+            return !(isLater && failure.code === "BAD_REQUEST");
+        });
     }
 
     /** Cached replica routing results keyed by replica_request and replica commit versions. */

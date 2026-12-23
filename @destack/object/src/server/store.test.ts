@@ -32,6 +32,7 @@ import {
 import { note, notebook, notesPackage, notesDatabase } from "../test/note.ts";
 import { space, openSpace, spacePrincipal } from "../test/space.ts";
 import { users, userContext } from "../../tests/fixture/user.ts";
+import { createRouterClient } from "@destack/object/server";
 import { defineDatabase, TABLE } from "@destack/db";
 import { Failure } from "@destack/error";
 import { principal, relation } from "@destack/access";
@@ -1424,6 +1425,67 @@ test("keep a device's change of a starting package until it serves", async () =>
             `server '${labelsPackage.id}' is unavailable: the store does not serve its label until '${installation}' start`,
         ],
     });
+});
+
+test("decide on a pushed call of the releases it serves alone", async () => {
+    // serve notes, and push a note as its author
+    const simulation = testSimulation();
+    const scope = space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000407");
+    const alice = principal.user.reference(Scope.universe.id, users.alice);
+    await using objects = await TestObjectStore.open({
+        packages: [notesPackage],
+        scope,
+        simulation,
+        owners: [alice],
+    });
+    const { environment } = objects;
+    const client = createRouterClient(
+        { store: objects.store.procedures() },
+        { context: userContext(users.alice, objects.scope, { environment }) },
+    );
+    const push = async (call: Partial<Call>) => {
+        // answer the reason of the one change's outcome, or of the push it fails
+        try {
+            const { outcomes } = await client.store.push({
+                scope: objects.scope,
+                mutations: [
+                    {
+                        id: RequestId.create(objects.environment),
+                        calls: [
+                            {
+                                type: note.typeReference,
+                                method: "create",
+                                release: note.package.version,
+                                edition: 1,
+                                input: { spaceId: objects.scope },
+                                ...call,
+                            },
+                        ],
+                    },
+                ],
+            });
+            const [first] = outcomes;
+
+            return first !== undefined && "error" in first.outcome
+                ? ["decided", first.outcome.error.reason]
+                : ["stored"];
+        } catch (error) {
+            return ["undecided", Failure.of(error).reason];
+        }
+    };
+
+    // refuse a method no release has, and leave those of a later release and of another package
+    expect([
+        await push({ method: "missing" }),
+        await push({ method: "missing", release: "2099.1.0" }),
+        await push({ edition: 99, release: "2099.1.0" }),
+        await push({ type: label.typeReference }),
+    ]).toEqual([
+        ["decided", "METHOD_INVALID"],
+        ["undecided", "METHOD_INVALID"],
+        ["undecided", "RELEASE_INVALID"],
+        ["undecided", "METHOD_INVALID"],
+    ]);
 });
 
 test("establish a policy over the served types, then serve its type", async () => {
