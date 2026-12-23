@@ -1,13 +1,68 @@
-use crate::host::{Event, Input};
+#[cfg(target_os = "macos")]
+use super::titlebar;
+use crate::host::{Event, Input, lock_error};
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::error::Error;
 use std::io;
-use tauri::webview::NewWindowResponse;
+use std::sync::Mutex;
+use std::thread;
+use std::time::Duration;
+use tauri::ipc::CapabilityBuilder;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_opener::OpenerExt;
 use uuid::Uuid;
+
+/// The commands a page shows, moves and zooms its own window with, all it may ask of the desktop.
+const PERMISSIONS: [&str; 4] = [
+    "core:window:allow-show",
+    "core:window:allow-set-focus",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+];
+
+/// The step from a window to the next, in logical pixels: the height of a title bar.
+const CASCADE: f64 = 28.0;
+
+/// How long a window stays hidden for its page to draw: 3 s, three times a warm start.
+const SHOW_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Show a new window once its page has text to read.
+const SHOW_SCRIPT: &str = r#"(() => {
+    // leave a page loaded again, whose window the person may have minimized
+    const KEY = "destack:shown";
+    if (window !== top || sessionStorage.getItem(KEY) !== null) {
+        return;
+    }
+
+    // stop once the desktop showed the window itself
+    const stop = () => {
+        clearTimeout(late);
+        observer.disconnect();
+        sessionStorage.setItem(KEY, "");
+    };
+    addEventListener("destack:shown", stop, { once: true });
+
+    // show the window with the first text the page draws
+    const show = async () => {
+        stop();
+        await window.__TAURI_INTERNALS__.invoke("plugin:window|show");
+        await window.__TAURI_INTERNALS__.invoke("plugin:window|set_focus");
+    };
+    const observer = new MutationObserver(async () => {
+        if ((document.body?.innerText ?? "").trim() !== "") {
+            await show();
+        }
+    });
+    observer.observe(document, { childList: true, subtree: true, characterData: true });
+
+    // show a slow page after a second, as its document shows its ring
+    const late = setTimeout(show, 1000);
+})()"#;
 
 /// The page event a standard action the Edit menu chooses arrives as, the action's name its detail.
 const ACTION_EVENT: &str = "destack:action";
@@ -112,12 +167,17 @@ impl Window {
             .chain(&self.origins)
             .map(tauri::Url::origin)
             .collect();
+        allow(app, &self.id, &self.url)?;
         let navigation = input.clone();
         let opening = input.clone();
         let (id, kind) = (self.id.clone(), self.kind);
         let (navigated, opened) = (id.clone(), id.clone());
+        let script = identify(&self.id, &self.url)?;
         let builder = WebviewWindowBuilder::new(app, &self.id, WebviewUrl::External(self.url))
             .title(self.title)
+            .visible(false)
+            .initialization_script(SHOW_SCRIPT)
+            .initialization_script(script)
             .on_navigation(move |destination| {
                 if origins.contains(&destination.origin()) {
                     return true;
@@ -130,14 +190,32 @@ impl Window {
                 navigate(&opening, &opened, &destination);
 
                 NewWindowResponse::Deny
+            })
+            .on_page_load(|window, load| {
+                // finish what waited for the window's page
+                if let Err(error) = settle(&window, load.event()) {
+                    eprintln!("{error}");
+                }
+            })
+            // title the window as its page, which the system lists it by
+            .on_document_title_changed(|window, title| {
+                if let Err(error) = window.set_title(&title) {
+                    eprintln!("{error}");
+                }
             });
 
-        // size a view where it last sat, and float the palette in the middle of the screen
+        // size a view where it last sat, else beside another, and float the palette in the middle
         let builder = match (kind, self.bounds) {
             (WindowKind::View, Some(bounds)) => builder
                 .inner_size(bounds.width, bounds.height)
                 .position(bounds.x, bounds.y),
-            (WindowKind::View, None) => builder.inner_size(WINDOW_WIDTH, WINDOW_HEIGHT),
+            (WindowKind::View, None) => {
+                let builder = builder.inner_size(WINDOW_WIDTH, WINDOW_HEIGHT);
+                match cascade(app) {
+                    Some(place) => builder.position(place.x, place.y),
+                    None => builder,
+                }
+            }
             (WindowKind::Palette, _) => builder
                 .inner_size(PALETTE_WIDTH, PALETTE_HEIGHT)
                 .center()
@@ -145,6 +223,18 @@ impl Window {
                 .decorations(false)
                 .resizable(false)
                 .skip_taskbar(true),
+        };
+
+        // let a view draw to the window's top edge, around the native buttons
+        #[cfg(target_os = "macos")]
+        let builder = if kind == WindowKind::View {
+            builder
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true)
+                .traffic_light_position(titlebar::BUTTON_POSITION)
+                .initialization_script(titlebar::script())
+        } else {
+            builder
         };
 
         // separate each origin's storage across native webviews
@@ -159,6 +249,15 @@ impl Window {
         );
         let window = builder.build()?;
 
+        // show a window whose page takes long, so the person sees that it opens
+        let late = window.clone();
+        thread::spawn(move || {
+            thread::sleep(SHOW_TIMEOUT);
+            if let Err(error) = show(&late) {
+                eprintln!("{error}");
+            }
+        });
+
         // report what the person does to the window
         let handle = app.clone();
         let observed = window.clone();
@@ -168,6 +267,146 @@ impl Window {
 
         Ok(())
     }
+}
+
+/// Write the script that tells the pages of a window's origin which window they are in.
+fn identify(id: &str, url: &tauri::Url) -> serde_json::Result<String> {
+    let id = serde_json::to_string(id)?;
+    let origin = serde_json::to_string(&url.origin().ascii_serialization())?;
+
+    Ok(format!(
+        r#"if (window === top && location.origin === {origin}) {{
+    sessionStorage.setItem("destack.window", {id});
+}}"#
+    ))
+}
+
+/// Find the place of a new window: a step beside the one in focus, else beside the lowest.
+fn cascade(app: &AppHandle) -> Option<LogicalPosition<f64>> {
+    // read each view's corner, that of the one in focus last, leaving out one that goes meanwhile
+    let mut places: Vec<_> = app
+        .webview_windows()
+        .into_values()
+        .filter_map(|window| corner(&window).ok().flatten())
+        .collect();
+    places.sort_by(|(left, one, _), (right, other, _)| {
+        left.cmp(right).then(one.y.total_cmp(&other.y))
+    });
+
+    // step from the last past the others, starting anew where the window would leave the screen
+    let (_, mut place, bottom) = places.pop()?;
+    place.x += CASCADE;
+    place.y += CASCADE;
+    while places.iter().any(|(_, taken, _)| *taken == place) {
+        place.x += CASCADE;
+        place.y += CASCADE;
+    }
+
+    (place.y + WINDOW_HEIGHT <= bottom).then_some(place)
+}
+
+/// Read whether a view is in focus, its corner and its screen's bottom, none for another window.
+fn corner(window: &WebviewWindow) -> tauri::Result<Option<(bool, LogicalPosition<f64>, f64)>> {
+    // leave out a palette, which has no frame, and a window put away
+    if !window.is_decorated()? || window.is_minimized()? {
+        return Ok(None);
+    }
+
+    // read the screen it is on
+    let Some(screen) = window.current_monitor()? else {
+        return Ok(None);
+    };
+    let scale = window.scale_factor()?;
+    let top: LogicalPosition<f64> = screen.position().to_logical(screen.scale_factor());
+    let size: LogicalSize<f64> = screen.size().to_logical(screen.scale_factor());
+
+    Ok(Some((
+        window.is_focused()?,
+        window.outer_position()?.to_logical(scale),
+        top.y + size.height,
+    )))
+}
+
+/// The windows whose page loaded, and the locations to show once one does, as after a sign-in.
+#[derive(Default)]
+pub struct PageLoads {
+    /// The windows showing a loaded page.
+    pages: Mutex<HashSet<String>>,
+    /// The location each window shows once its own page loaded.
+    locations: Mutex<HashMap<String, tauri::Url>>,
+}
+
+/// Tell a loaded page the room of the window's buttons, and show it the location that waited.
+fn settle(window: &WebviewWindow, event: PageLoadEvent) -> Result<(), Box<dyn Error>> {
+    // record whether the window has a page
+    let state = window.state::<PageLoads>();
+    let mut pages = state.pages.lock().map_err(|_| lock_error())?;
+    if matches!(event, PageLoadEvent::Started) {
+        pages.remove(window.label());
+
+        return Ok(());
+    }
+    pages.insert(window.label().to_owned());
+    drop(pages);
+
+    #[cfg(target_os = "macos")]
+    titlebar::tell(window)?;
+
+    // take the location once the window is on its origin
+    let origin = window.url()?.origin();
+    let mut locations = state.locations.lock().map_err(|_| lock_error())?;
+    let location = locations
+        .extract_if(|id, url| id == window.label() && url.origin() == origin)
+        .next();
+    drop(locations);
+
+    location.map_or(Ok(()), |(_, url)| enter(window, &url))
+}
+
+/// Add a location to the history of a window's page, which follows it as a step back or forward.
+pub fn enter(window: &WebviewWindow, url: &tauri::Url) -> Result<(), Box<dyn Error>> {
+    // wait for the window's own page while it loads or shows another origin's
+    let state = window.state::<PageLoads>();
+    let is_loaded = state
+        .pages
+        .lock()
+        .map_err(|_| lock_error())?
+        .contains(window.label());
+    if !is_loaded || window.url()?.origin() != url.origin() {
+        let mut locations = state.locations.lock().map_err(|_| lock_error())?;
+        locations.insert(window.label().to_owned(), url.clone());
+
+        return Ok(());
+    }
+
+    // add it, and tell the page
+    let url = serde_json::to_string(url.as_str())?;
+    let script = format!(
+        r#"history.pushState(null, "", {url});
+dispatchEvent(new PopStateEvent("popstate"));"#
+    );
+
+    Ok(window.eval(script)?)
+}
+
+/// Show a window its page has not shown yet, and tell the page, which then leaves it.
+fn show(window: &WebviewWindow) -> tauri::Result<()> {
+    if window.is_visible()? || window.is_minimized()? {
+        return Ok(());
+    }
+    window.eval("window.dispatchEvent(new Event('destack:shown'))")?;
+
+    window.show()
+}
+
+/// Allow the pages of a window's own origin to show, move and zoom it.
+fn allow(app: &AppHandle, id: &str, url: &tauri::Url) -> tauri::Result<()> {
+    let capability = CapabilityBuilder::new(format!("window-{id}"))
+        .local(false)
+        .remote(url.origin().ascii_serialization())
+        .window(id);
+
+    app.add_capability(PERMISSIONS.into_iter().fold(capability, CapabilityBuilder::permission))
 }
 
 /// Report a native window event to the host, closing the palette once it loses focus.
@@ -185,10 +424,17 @@ fn observe(
         (WindowKind::View, WindowEvent::CloseRequested { .. }) => {
             Event::WindowClosed { id }.report(app, input);
         }
-        // report where the person placed a view
+        // report where the person placed a view, and tell its page the room a resize leaves the buttons
         (WindowKind::View, WindowEvent::Moved(_) | WindowEvent::Resized(_)) => {
+            #[cfg(target_os = "macos")]
+            if matches!(event, WindowEvent::Resized(_))
+                && let Err(error) = titlebar::tell(window)
+            {
+                Event::failed("window.titlebar", error).report(app, input);
+            }
             match bounds(window) {
-                Ok(bounds) => Event::WindowMoved { id, bounds }.report(app, input),
+                Ok(Some(bounds)) => Event::WindowMoved { id, bounds }.report(app, input),
+                Ok(None) => {}
                 Err(error) => Event::failed("window.moved", error).report(app, input),
             }
         }
@@ -204,18 +450,24 @@ fn observe(
     }
 }
 
-/// Read where a window sits, in logical pixels.
-fn bounds(window: &WebviewWindow) -> tauri::Result<Bounds> {
+/// Read where a window sits, in logical pixels, none in full screen.
+fn bounds(window: &WebviewWindow) -> tauri::Result<Option<Bounds>> {
+    // leave the place from before full screen as it is
+    if window.is_fullscreen()? {
+        return Ok(None);
+    }
+
+    // read the window's position and size
     let scale = window.scale_factor()?;
     let position: LogicalPosition<f64> = window.outer_position()?.to_logical(scale);
     let size: LogicalSize<f64> = window.inner_size()?.to_logical(scale);
 
-    Ok(Bounds {
+    Ok(Some(Bounds {
         x: position.x,
         y: position.y,
         width: size.width,
         height: size.height,
-    })
+    }))
 }
 
 /// Ask the host to open a location a window navigated to off its origin.

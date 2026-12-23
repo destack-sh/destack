@@ -336,11 +336,17 @@ export class Desktop implements AsyncDisposable {
         }
     }
 
-    /** Open a link in a window of this computer, or the person's start link for null. */
+    /** Show a link in the person's windows, or a new window at their start link for null. */
     async openLink(url: string | null): Promise<void> {
-        // open it as a window row, which the person's windows show
-        const link = url ?? (await this.#startLink(this.#requireWorkbench()));
-        await this.#windows().open({ link });
+        // open a window at the start link
+        const workbench = this.#requireWorkbench();
+        if (url === null) {
+            await this.#windows().open({ link: await this.#startLink(workbench) });
+        }
+        // show the link in the window the person returns to
+        else {
+            await workbench.openLink(url);
+        }
     }
 
     /** Bring the window the person returns to into focus, or open the start link without one. */
@@ -368,11 +374,11 @@ export class Desktop implements AsyncDisposable {
         });
     }
 
-    /** Open Home's settings page in a window. */
+    /** Show Home's settings page. */
     async openSettings(): Promise<void> {
-        // open it as a window row
-        const address = await this.#requireWorkbench().home(SETTINGS_PATH);
-        await this.#windows().open({ link: this.links.format(address) });
+        const workbench = this.#requireWorkbench();
+        const address = await workbench.home(SETTINGS_PATH);
+        await workbench.openLink(this.links.format(address));
     }
 
     /** Float the command palette over a space, the focused window's by default, as a window row. */

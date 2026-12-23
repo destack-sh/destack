@@ -32,14 +32,6 @@ export type WindowStep =
           readonly row: WindowRow;
       }
     | {
-          /** Close a row opening a link another window shows, and focus that window. */
-          readonly kind: "merge";
-          /** The duplicate row's identity. */
-          readonly id: string;
-          /** The identity of the row showing the link. */
-          readonly into: string;
-      }
-    | {
           /** Close a window whose row is closing or gone, and remove a closing row. */
           readonly kind: "remove";
           /** The row's identity. */
@@ -123,24 +115,15 @@ export class Window {
             }
         }
 
-        // plan each row, merging a row into the earlier one of its kind opening its link
-        const opening = new Map<string, string>();
+        // plan each row in the order they opened
         for (const row of rows.toSorted((left, right) => left.createdAt - right.createdAt)) {
-            const state = states.get(row.id);
-            const opened = `${row.kind} ${row.link}`;
-            const earlier = opening.get(opened);
             // close a closing row's window and remove the row
             if (row.deletedAt !== null) {
                 steps.push({ kind: "remove", id: row.id, isClosing: true });
             }
-            // merge a row into the earlier one opening its link
-            else if (earlier !== undefined) {
-                steps.push({ kind: "merge", id: row.id, into: earlier });
-            }
             // plan the row this window shows, or shows once it launched or the person answered
             else {
-                opening.set(opened, row.id);
-                steps.push(...Window.#step(state, row));
+                steps.push(...Window.#step(states.get(row.id), row));
             }
         }
 
@@ -216,6 +199,11 @@ export class Window {
         this.#focuses = row.focuses;
         await this.#context.shell.send({ action: "window.focus", id: this.id });
         await this.observe(row);
+    }
+
+    /** Show a location of the window's origin in it, and bring it into focus. */
+    async navigate(url: string): Promise<void> {
+        await this.#context.shell.send({ action: "window.navigate", id: this.id, url });
     }
 
     /** Stop writing a place waiting out a drag, as the window or its person goes. */

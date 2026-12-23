@@ -113,6 +113,7 @@ async function signedIn(
                 id: Identifier.create("device", environment),
                 local: async () => local,
                 url: async (_session, address) => launched.url(address),
+                page: async (_session, address) => (await launched.url(address)).url,
                 locate: refuse,
                 view: refuse,
                 open: refuse,
@@ -249,6 +250,31 @@ test("open views signed in", async () => {
             { id: notes.id, isClosed: false },
             { id: nothing.id, isClosed: true },
         ],
+    });
+});
+
+test("show a link in the front window of its space, else in a new one", async () => {
+    // show notes as a person launching each view below its space
+    const simulation = testSimulation();
+    const { person, objects, sent } = await signedIn(simulation, {
+        url: async (address) => ({
+            url:
+                name(address) === "tasks" ? "http://b.localhost/tasks" : "http://a.localhost/notes",
+            space: SPACE,
+        }),
+    });
+    const notes = await objects.window.open({ link: NOTES }).predicted;
+    await person.showWindows(await objects.window.findMany());
+    sent.length = 0;
+
+    // show a link to the same space, then one to another
+    await person.openLink(NOTES);
+    await person.openLink(TASKS);
+    const rows = await objects.window.findMany();
+
+    expect({ sent, links: rows.map(({ link }) => link).toSorted() }).toEqual({
+        sent: [{ action: "window.navigate", id: notes.id, url: "http://a.localhost/notes" }],
+        links: [NOTES, TASKS].toSorted(),
     });
 });
 

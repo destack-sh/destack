@@ -66,7 +66,7 @@ export type WorkbenchDesktop = Pick<
     | "notify"
 > & {
     /** This computer's device: its issuer, views it launches and visits of objects it opens. */
-    readonly device: Pick<ComputerDevice, "id" | "url" | "locate" | "view" | "open"> & {
+    readonly device: Pick<ComputerDevice, "id" | "url" | "page" | "locate" | "view" | "open"> & {
         /** This computer's settings. */
         readonly local: () => Promise<
             DeviceClient<{ readonly deviceSetting: typeof deviceSetting }>
@@ -384,6 +384,37 @@ export class Workbench {
         return this.inFocus() ?? shown[0];
     }
 
+    /** Show a link in a window of its space, the one in focus first, else in one of its own. */
+    async openLink(link: string): Promise<void> {
+        // address its page, leaving a link that fails to its row
+        const address = this.#desktop.links.parse(link);
+        const page =
+            address === undefined
+                ? undefined
+                : await this.#desktop.device.page(this.session, address).catch(() => undefined);
+
+        // show it in a view of its space, else open a window
+        const near =
+            page === undefined
+                ? undefined
+                : this.#views().find((view) => new URL(view.url).origin === new URL(page).origin);
+        await (page === undefined || near === undefined
+            ? this.#rows().open({ link })
+            : near.navigate(page));
+    }
+
+    /** List the shown views, the one last in focus first. */
+    #views(): Window[] {
+        const shown = [...this.#windows.values()].flatMap((state) =>
+            state.kind === "shown" && state.window.kind === "view" ? [state.window] : [],
+        );
+        const focused = this.inFocus();
+
+        return shown.toSorted(
+            (left, right) => Number(right === focused) - Number(left === focused),
+        );
+    }
+
     /** Show the new banners of this client's unread messages, and record them received. */
     async showBanners(
         messages: Parameters<typeof Banner.select>[0],
@@ -539,11 +570,6 @@ export class Workbench {
         // observe a change the shell already shows
         else if (step.kind === "settle") {
             await this.#requireShown(step.row.id).observe(step.row);
-        }
-        // close a duplicate row and focus the window showing its link
-        else if (step.kind === "merge") {
-            await this.#rows().close({ id: step.id });
-            await this.#rows().focus({ id: step.into });
         }
         // close a removed row's window, and remove a closing row
         else {

@@ -83,6 +83,14 @@ export type Command =
           readonly id: string;
       }
     | {
+          /** Show a location in a window's page, and bring the window into focus. */
+          readonly action: "window.navigate";
+          /** The window's identity. */
+          readonly id: string;
+          /** The location, on the window's own origin. */
+          readonly url: string;
+      }
+    | {
           /** Close a window without reporting it closed. */
           readonly action: "window.close";
           /** The window's identity. */

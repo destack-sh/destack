@@ -53,7 +53,7 @@ export class Desktop {
     async signOut(): Promise<void>;
     /** Sign the person out and another person in. */
     async switch(): Promise<void>;
-    /** Open a link in a window of this computer, or the person's start link for null. */
+    /** Show a link in the person's windows, or a new window at their start link for null. */
     async openLink(url: string | null): Promise<void>;
     /** Handle one event of the shell. */
     async dispatch(event: Event): Promise<void>;
@@ -118,18 +118,19 @@ export class Shell {
 
 Each command is one JSON line with its `action`, such as `"badge.set"`.
 
-| Command                                       | What it does                                |
-| --------------------------------------------- | ------------------------------------------- |
-| `window.open`, `window.focus`, `window.close` | opens, focuses or closes a window           |
-| `banner.show`, `banner.withdraw`              | shows or withdraws a banner                 |
-| `badge.set`                                   | shows or clears the icon's count            |
-| `menu.set`, `menu.title`                      | fills a menu, and titles its built-in items |
-| `tray.set`                                    | sets the tray's status text                 |
-| `shortcut.register`, `shortcut.unregister`    | registers or releases a global shortcut     |
-| `browser.open`                                | opens a location in the default browser     |
-| `profile.remove`                              | removes a browser profile and its storage   |
-| `autostart.set`                               | opens the desktop at login, or stops        |
-| `application.quit`                            | closes every window and exits               |
+| Command                                       | What it does                                 |
+| --------------------------------------------- | -------------------------------------------- |
+| `window.open`, `window.focus`, `window.close` | opens, focuses or closes a window            |
+| `window.navigate`                             | shows a location in a window, and focuses it |
+| `banner.show`, `banner.withdraw`              | shows or withdraws a banner                  |
+| `badge.set`                                   | shows or clears the icon's count             |
+| `menu.set`, `menu.title`                      | fills a menu, and titles its built-in items  |
+| `tray.set`                                    | sets the tray's status text                  |
+| `shortcut.register`, `shortcut.unregister`    | registers or releases a global shortcut      |
+| `browser.open`                                | opens a location in the default browser      |
+| `profile.remove`                              | removes a browser profile and its storage    |
+| `autostart.set`                               | opens the desktop at login, or stops         |
+| `application.quit`                            | closes every window and exits                |
 
 Each event is one JSON line with its `action` too, such as `"window.closed"`.
 
