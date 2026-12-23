@@ -125,6 +125,12 @@ export const DAY_MILLISECONDS = DAY_MINUTES * MINUTE;
 /** The milliseconds of an hour. */
 const HOUR = Duration.milliseconds({ hours: 1 });
 
+/** The least width of a day's column in root text sizes, four beside the hours on a phone. */
+const COLUMN_WIDTH = 5;
+
+/** The least width of a whole week's columns, which fit beside two panels at 1280 pixels. */
+const WEEK_COLUMN_WIDTH = 4;
+
 /** The group of the time grid's day columns, which a keyboard drag crosses between. */
 export const COLUMNS = "event-calendar-columns";
 
@@ -328,12 +334,12 @@ export class EventCalendarState {
     readonly setHiddenSources: (keys: readonly string[]) => void;
     /** The views the calendar's parts offer, in the order of the calendar's views. */
     readonly views: Accessor<readonly EventCalendarView[]>;
-    /** The columns the day views have room for, without bound until they are measured. */
+    /** The width of the day views' columns in root text sizes, without bound until measured. */
     readonly #room: Accessor<number>;
     /** The reader's locale. */
     readonly #locale: ReturnType<typeof useLocale>;
-    /** Set the columns the day views have room for. */
-    readonly setRoom: (columns: number) => void;
+    /** Set the width of the day views' columns in root text sizes. */
+    readonly setRoom: (width: number) => void;
     /** The views each mounted view part offers. */
     readonly #offered: CollectionBuilder<readonly EventCalendarView[]>;
     /** The drags of the events. */
@@ -398,7 +404,7 @@ export class EventCalendarState {
         this.setHovered = setHovered;
         const [room, setRoom] = createSignal(Infinity, { ownedWrite: true });
         this.#room = room;
-        this.setRoom = (columns) => void setRoom(columns);
+        this.setRoom = (width) => void setRoom(width);
         this.availability = new CalendarAvailability(options, locale, this.timeZone);
         [this.hiddenSources, this.setHiddenSources] = createControllableSignal<readonly string[]>({
             isControlled: () => options.hiddenSources !== undefined,
@@ -513,14 +519,17 @@ export class EventCalendarState {
 
     /** Read the days the days view shows, as many as it has room for. */
     dayCount(): number {
-        return Math.min(this.options.dayCount ?? DAY_COUNT, this.#roomForDays());
+        return Math.min(
+            this.options.dayCount ?? DAY_COUNT,
+            Math.max(1, this.#daysOf(COLUMN_WIDTH)),
+        );
     }
 
-    /** Read the days there is room for, each with a column for every resource. */
-    #roomForDays(): number {
+    /** Count the days there is room for at a column width, with a column for every resource. */
+    #daysOf(width: number): number {
         const resources = Math.max(1, this.options.resources?.length ?? 0);
 
-        return Math.max(1, Math.floor(this.#room() / resources));
+        return Math.floor(this.#room() / (width * resources));
     }
 
     /** Read the days a view shows from the date on: some days, or a week without room for it. */
@@ -531,10 +540,10 @@ export class EventCalendarState {
             return this.dayCount();
         }
 
-        // count those of a week that has no room for them all
-        const room = this.#roomForDays();
+        // count those of a week that has no room for them all, even in narrow columns
+        const isCut = view === "week" && this.#daysOf(WEEK_COLUMN_WIDTH) < this.#weekDays().length;
 
-        return view === "week" && room < this.#weekDays().length ? room : undefined;
+        return isCut ? Math.max(1, this.#daysOf(COLUMN_WIDTH)) : undefined;
     }
 
     /** Read the weeks of the reader's locale. */

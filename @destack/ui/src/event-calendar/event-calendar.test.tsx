@@ -1088,13 +1088,17 @@ function daysIn(view: EventCalendarView, room: number, resources: readonly strin
 
 test("fit days and resources", () => {
     expect([
-        daysIn("week", 7, []),
-        daysIn("week", 3, []),
-        daysIn("days", 3, []),
-        daysIn("week", 3, ["ada", "grace"]),
-        daysIn("month", 3, []).slice(0, 2),
+        daysIn("week", 35, []),
+        daysIn("week", 28, []),
+        daysIn("week", 27, []),
+        daysIn("week", 15, []),
+        daysIn("days", 15, []),
+        daysIn("week", 15, ["ada", "grace"]),
+        daysIn("month", 15, []).slice(0, 2),
     ]).toEqual([
         [7, "2026-11-15", "2026-11-22"],
+        [7, "2026-11-15", "2026-11-22"],
+        [5, "2026-11-18", "2026-11-23"],
         [3, "2026-11-18", "2026-11-21"],
         [3, "2026-11-18", "2026-11-21"],
         [1, "2026-11-18", "2026-11-19"],

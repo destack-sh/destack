@@ -225,6 +225,7 @@ const styles = style.create({
     lead: {
         flexShrink: 0,
         maxWidth: "100%",
+        whiteSpace: { default: null, [SHORT_QUERY]: "nowrap" },
     },
     background: {
         display: "flex",

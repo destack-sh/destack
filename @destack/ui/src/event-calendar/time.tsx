@@ -67,9 +67,6 @@ const HOUR_HEIGHT = `calc(12 * ${space[1]})`;
 /** The property with the width of the hour labels beside the day columns, in root text sizes. */
 const GUTTER = "--destack-event-calendar-gutter";
 
-/** The least width of a day's column in root text sizes, three beside the hours on a phone. */
-const COLUMN_WIDTH = 5;
-
 /** The least height of an event a finger is sure to hit, as WCAG's target size asks for. */
 const TOUCH_HEIGHT = size[1];
 
@@ -333,6 +330,14 @@ const styles = style.create({
         fontVariantNumeric: "tabular-nums",
         pointerEvents: "none",
     },
+    // grow past a narrow column to the whole of its times
+    sweepTimes: {
+        insetInlineEnd: "auto",
+        width: "max-content",
+        minWidth: `calc(100% - 2 * ${space[1]})`,
+        paddingInline: space[1],
+        zIndex: 3,
+    },
 });
 
 /** The places of the time grid's parts. */
@@ -461,9 +466,9 @@ function TimeView(properties: EventCalendarPartProperties): JSX.Element {
                 return;
             }
             const hours = Number.parseFloat(getComputedStyle(element).getPropertyValue(GUTTER));
-            const columns = Math.floor((gridWidth / pixels - hours * zones) / COLUMN_WIDTH);
-            if (gridWidth > 0 && Number.isFinite(columns)) {
-                calendar.setRoom(columns);
+            const room = gridWidth / pixels - hours * zones;
+            if (gridWidth > 0 && Number.isFinite(room)) {
+                calendar.setRoom(room);
             }
         },
     );
@@ -1369,6 +1374,7 @@ export function EventCalendarSweep(properties: EventCalendarPartProperties): JSX
                         text.xs,
                         styles.sweep,
                         places.box(column.box(swept()).top, column.box(swept()).height, 0, 1),
+                        styles.sweepTimes,
                     ],
                     {
                         get children() {
