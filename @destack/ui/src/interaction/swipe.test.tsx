@@ -28,7 +28,7 @@ function drawSwipe(side: Side, canStart: () => boolean = () => true): Swiped {
         onTestFinished(dispose);
 
         return new Swipe(
-            { side: () => side, onSwipeEnd: (event) => ends.push(event), canStart },
+            { sides: () => [side], onSwipeEnd: (event) => ends.push(event), canStart },
             clock,
         );
     });
@@ -55,14 +55,14 @@ function pointer(target: HTMLElement, type: string, x: number, y: number, time =
     flush();
 }
 
-/** Swipe an element toward the right by a distance over a time, and read whether it dismisses. */
-function isDismissal(distance: number, time: number): boolean | undefined {
+/** Swipe an element toward the right by a distance over a time, and read where it leaves to. */
+function leave(distance: number, time: number): Side | undefined {
     const { element, ends } = drawSwipe("right");
     pointer(element, "pointerdown", 0, 0, 0);
     pointer(element, "pointermove", distance, 0, time);
     pointer(element, "pointerup", distance, 0, time);
 
-    return ends[0]?.isDismissal;
+    return ends[0]?.side;
 }
 
 test("report swipe travel and speed", () => {
@@ -78,11 +78,11 @@ test("report swipe travel and speed", () => {
     expect({
         following,
         released: [swipe.offset(), swipe.isSwiping(), swipe.style()],
-        ends: ends.map((end) => [end.travel, end.speed, end.isDismissal]),
+        ends: ends.map((end) => [end.travel, end.speed, end.side]),
     }).toEqual({
         following: [60, true, ""],
         released: [undefined, false, null],
-        ends: [[60, 3, true]],
+        ends: [[60, 3, "right"]],
     });
 });
 
@@ -105,8 +105,8 @@ test("spring back on browser takeover", () => {
 
     expect({
         offset: swipe.offset(),
-        ends: ends.map((end) => [end.isCancelled, end.isDismissal]),
-    }).toEqual({ offset: undefined, ends: [[true, false]] });
+        ends: ends.map((end) => [end.isCancelled, end.side]),
+    }).toEqual({ offset: undefined, ends: [[true, undefined]] });
 });
 
 test("skip swipes on controls", () => {
@@ -121,13 +121,13 @@ test("skip swipes on controls", () => {
     expect([onControl.swipe.offset(), refused.swipe.offset()]).toEqual([undefined, undefined]);
 });
 
-test("dismiss past a threshold", () => {
+test("leave past a threshold", () => {
     // swipe far slowly, short slowly, and short fast, on an element 200 pixels wide
     expect([
-        isDismissal(60, 1000),
-        isDismissal(50, 1000),
-        isDismissal(20, 10),
-        isDismissal(10, 10),
-        isDismissal(-80, 10),
-    ]).toEqual([true, false, true, false, false]);
+        leave(60, 1000),
+        leave(50, 1000),
+        leave(20, 10),
+        leave(10, 10),
+        leave(-80, 10),
+    ]).toEqual(["right", undefined, "right", undefined, undefined]);
 });

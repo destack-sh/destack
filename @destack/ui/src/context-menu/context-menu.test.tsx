@@ -1,3 +1,5 @@
+import { testSimulation } from "@destack/test/world";
+import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 import { expect, test } from "@destack/test";
@@ -108,4 +110,43 @@ test("open only the innermost menu", () => {
         menu.matches(":popover-open"),
     );
     expect(menus.map((menu) => menu.getAttribute("aria-label"))).toEqual(["Row"]);
+});
+
+/** Report whether a menu is open. */
+function isOpen(): boolean {
+    flush();
+
+    return document.querySelector("[role=menu]")?.matches(":popover-open") ?? false;
+}
+
+test("click nothing as the finger that opened the menu lifts", async () => {
+    // leave a finger on the area until its menu opens, then lift it
+    stubPopovers();
+    await using simulation = testSimulation();
+    const { container } = render(
+        () => (
+            <ContextMenu>
+                <ContextMenuTrigger>Groceries</ContextMenuTrigger>
+                <ContextMenuContent>
+                    <MenuAction action={open} />
+                </ContextMenuContent>
+            </ContextMenu>
+        ),
+        { environment: new BrowserSimulation(simulation).environment("tab") },
+    );
+    flush();
+    const trigger = container.querySelector("[data-slot=context-menu-trigger]");
+    trigger?.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }),
+    );
+    await simulation.jump(simulation.clock.now() + 500);
+
+    // refuse the click of that lift alone
+    const lifts = [1, 2].map(() => {
+        const lift = new Event("touchend", { bubbles: true, cancelable: true });
+        trigger?.dispatchEvent(lift);
+
+        return lift.defaultPrevented;
+    });
+    expect([lifts, isOpen()]).toEqual([[true, false], true]);
 });

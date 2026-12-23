@@ -1,9 +1,9 @@
 import * as style from "@destack/style";
 import type { LabelProperties } from "../label/index.ts";
-import { type JSX, omit, onCleanup, untrack } from "@destack/view";
-import { Timeout } from "@destack/view/primitives/timer";
+import { type JSX, omit, onCleanup, untrack, useEnvironment } from "@destack/view";
 import { MenuActionList } from "../action/action-menu.tsx";
 import { focusableAround } from "../focus/index.ts";
+import { LongPress } from "../interaction/index.ts";
 import { stateOf, OpenChange, type TriggerProperties } from "../layer/index.ts";
 import {
     Menu,
@@ -35,15 +35,12 @@ import {
     type MenuCheckboxItemAttributes,
     type MenuRadioItemAttributes,
 } from "../menu/index.ts";
-import { contentOr, renderElement } from "../render/index.ts";
+import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-
-/** The time a finger stays before it opens the menu, in milliseconds, as iOS and Android wait. */
-const LONG_PRESS = 500;
 
 /** The styles of the area a context menu opens over. */
 const styles = style.create({
@@ -66,70 +63,61 @@ export function ContextMenu<Payload = unknown>(
 /** Render the area whose context menu event opens the menu at the pointer. */
 export function ContextMenuTrigger<Payload = unknown>(
     properties: TriggerProperties<Payload, MenuState<Payload>> &
-        Omit<
-            MenuElementProperties<HTMLDivElement>,
-            | "ref"
-            | "onContextMenu"
-            | "onPointerDown"
-            | "onPointerMove"
-            | "onPointerUp"
-            | "onPointerCancel"
-        >,
+        Omit<MenuElementProperties<HTMLDivElement>, "ref" | "onContextMenu" | "onPointerDown">,
 ): JSX.Element {
     // open its root's menu, or the one it is given from elsewhere
     const given = untrack(() => properties.state);
     const state = given ?? useMenu();
     const rest = omit(properties, "state", "payload");
-    const timer = new Timeout();
     let element: HTMLElement | undefined;
     onCleanup(() => given?.drop(element));
-    const change = (event: Event & { readonly currentTarget: HTMLElement }) =>
+    const change = (event: Event, area: HTMLElement) =>
         new OpenChange("trigger-press", event, {
-            element: focusableAround(event.target, event.currentTarget),
+            element: focusableAround(event.target, area),
             payload: properties.payload,
         });
 
-    return renderElement("div", "context-menu-trigger", rest, styles.trigger, {
-        ref: (target) => {
-            element = target;
-            if (given === undefined) {
-                state.setTrigger(target);
-            }
+    // open under a finger that stays, and choose the item it slides to
+    const press = new LongPress(
+        {
+            pointerType: "touch",
+            onLongPress: ({ pressed, target }) => {
+                const point = { x: pressed.clientX, y: pressed.clientY };
+                state.open("first", change(pressed, target), point);
+                state.release.await(pressed);
+            },
         },
-        onContextMenu: (event) => {
-            // leave a press an inner trigger opened its menu for
-            if (event.defaultPrevented) {
-                return;
-            }
+        useEnvironment().clock,
+    );
 
-            // open at the pointer, wait for one still down, and focus the first item
-            event.preventDefault();
-            const point = { x: event.clientX, y: event.clientY };
-            state.open("first", change(event), point);
-            if (event.buttons !== 0) {
-                state.release.await(event);
-            }
-        },
-        onPointerDown: (event) => {
-            // open under a finger that stays
-            if (event.pointerType === "touch") {
+    return renderElement(
+        "div",
+        "context-menu-trigger",
+        rest,
+        styles.trigger,
+        mergeProperties(press.attributes(), {
+            ref: (target: HTMLDivElement) => {
+                element = target;
+                if (given === undefined) {
+                    state.setTrigger(target);
+                }
+            },
+            onContextMenu: (event: MouseEvent & { readonly currentTarget: HTMLElement }) => {
+                // leave a press an inner trigger opened its menu for
+                if (event.defaultPrevented) {
+                    return;
+                }
+
+                // open at the pointer, wait for one still down, and focus the first item
+                event.preventDefault();
                 const point = { x: event.clientX, y: event.clientY };
-                const pressed = change(event);
-                timer.set(() => {
-                    state.open("first", pressed, point);
+                state.open("first", change(event, event.currentTarget), point);
+                if (event.buttons !== 0) {
                     state.release.await(event);
-                }, LONG_PRESS);
-            }
-        },
-        onPointerMove: (event) => {
-            // leave a finger that scrolls alone
-            if (event.pointerType === "touch") {
-                timer.clear();
-            }
-        },
-        onPointerUp: () => timer.clear(),
-        onPointerCancel: () => timer.clear(),
-    });
+                }
+            },
+        }),
+    );
 }
 
 /** Render the menu at the point it opened at, the actions on what it is on by default. */

@@ -10,6 +10,9 @@ import {
     interactionOf,
     type PointerType,
     pointerTypeOf,
+    REST_DISTANCE,
+    stopClick,
+    takePointer,
 } from "./interaction.ts";
 
 /** The step each arrow key moves by, one unit along its axis. */
@@ -22,9 +25,6 @@ const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
 
 /** The pixels a pointer travels before it moves an element, so a click stays a click. */
 export const MOVE_DISTANCE = 4;
-
-/** The pixels a finger may drift while it waits for the delay, as UIKit's long press allows. */
-const STILL_TOLERANCE = 10;
 
 /** One step of a move. */
 export interface MoveEvent extends InteractionEvent<"movestart" | "move" | "moveend"> {
@@ -253,7 +253,14 @@ export class Move {
 
         // let go of a finger that drifts before its delay passed
         if (run.timer !== undefined) {
-            if (travel > STILL_TOLERANCE) {
+            if (travel > REST_DISTANCE) {
+                this.#release(run);
+            }
+        }
+        // leave a finger that travels across the axis to scrolling
+        else if (run.pointerType === "touch" && this.#isAcross(run)) {
+            const across = Math.hypot(run.last.x - run.start.x, run.last.y - run.start.y);
+            if (across > REST_DISTANCE) {
                 this.#release(run);
             }
         }
@@ -331,13 +338,8 @@ export class Move {
         }
 
         // take the pointer from the element's other gestures
-        const taken = {
-            bubbles: true,
-            pointerId: run.pointerId,
-            pointerType: run.event.pointerType,
-        };
         this.#isTaking = true;
-        run.element.dispatchEvent(new PointerEvent("pointercancel", taken));
+        takePointer(run.element, run.event);
         this.#isTaking = false;
 
         // start from where the pointer pressed
@@ -348,19 +350,18 @@ export class Move {
 
     /** Report whether a finger moves the element. */
     #claims(run: MoveRun): boolean {
-        // take a move under way
-        if (run.isMoving) {
-            return true;
-        } else if (this.#options.delay !== undefined) {
-            return false;
-        }
+        // take a move under way, or one along a followed axis that waits for no delay
+        return run.isMoving || (this.#options.delay === undefined && !this.#isAcross(run));
+    }
 
-        // take a finger that travels mostly along a followed axis
+    /** Report whether a pointer travels as far across the followed axis as along it, or farther. */
+    #isAcross(run: MoveRun): boolean {
+        // compare the travel on both axes
         const x = Math.abs(run.last.x - run.start.x);
         const y = Math.abs(run.last.y - run.start.y);
         const followed = access(this.#options.orientation) ?? "both";
 
-        return followed === "both" || (followed === "horizontal" ? x >= y : y >= x);
+        return followed !== "both" && (followed === "horizontal" ? y >= x : x >= y);
     }
 
     /** Let go of the pressed pointer, its timer and its finger's gesture. */
@@ -400,10 +401,4 @@ export class Move {
 
         return followed === "both" || followed === axis ? distance : 0;
     }
-}
-
-/** Stop a click from reaching the element under it, and the default the browser runs for it. */
-function stopClick(click: MouseEvent): void {
-    click.preventDefault();
-    click.stopPropagation();
 }

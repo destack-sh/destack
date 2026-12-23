@@ -1,9 +1,9 @@
 import { field } from "@destack/object";
 import { state } from "@destack/theme/state";
-import { Icon } from "@destack/ui/icon";
+import { ChoiceCheck } from "../icon/index.ts";
 import { type Direction, t } from "@destack/locale";
 import * as style from "@destack/style";
-import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
@@ -60,19 +60,21 @@ const styles = style.create({
         gap: space[1],
     }),
     option: {
+        position: "relative",
         display: "flex",
         alignItems: "center",
         gap: space.rowGap,
         minHeight: size.row,
         paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,
+        // reserve the last column for a check, chosen or not, so choosing moves nothing
+        paddingInlineEnd: {
+            default: space.rowInset,
+            ":has(> [data-choice-check])": `calc(${space.rowInset} + ${icon.base} + ${space[3]})`,
+        },
         borderRadius: radius[2],
         cursor: "default",
         userSelect: "none",
-    },
-    check: {
-        marginInlineStart: "auto",
-        color: color.mutedForeground,
     },
     note: {
         paddingBlock: space[5],
@@ -611,6 +613,7 @@ export const ListBoxItem = defineComponent({
         const isChosen = (): boolean =>
             list.selection !== undefined && !isVirtual && list.isSelected(option);
         const isFilled = list.isGrid || list.isFollowing;
+        const isChecking = list.selection !== undefined && !isVirtual && !isFilled;
 
         return renderElement(
             "div",
@@ -671,8 +674,8 @@ export const ListBoxItem = defineComponent({
                     return (
                         <ListBoxItemContext value={(id) => void descriptions.add(id)}>
                             {properties.children}
-                            <Show when={isChosen() && !isFilled}>
-                                <Icon icon="check" xstyle={styles.check} />
+                            <Show when={isChecking}>
+                                <ChoiceCheck checked={isChosen()} />
                             </Show>
                         </ListBoxItemContext>
                     );

@@ -1,5 +1,6 @@
 import { t } from "@destack/locale";
 import { field } from "@destack/object";
+import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
 import { color, motion, radius, shadow, size, space } from "@destack/theme/tokens.stylex";
@@ -8,10 +9,8 @@ import {
     type Accessor,
     createContext,
     createControllableSignal,
-    createSignal,
     type JSX,
     omit,
-    onSettled,
     Show,
     useContext,
     useEnvironment,
@@ -38,7 +37,7 @@ import {
     SheetTrigger,
 } from "../sheet/index.ts";
 import { Swipe, type SwipeEvent } from "../interaction/index.ts";
-import type { Side } from "../position/index.ts";
+import { createKeyboardInset, type Side } from "../position/index.ts";
 import { mergeProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
@@ -183,6 +182,19 @@ export class DrawerState {
         return point === undefined ? undefined : this.snapPoints().indexOf(point);
     }
 
+    /** Rest at a snap point and tell the change handler. */
+    snap(point: DrawerSnapPoint): void {
+        this.#setActive(point);
+    }
+
+    /** Read the extent of a dragged drawer in pixels, between none and its largest snap point. */
+    dragged(offset: number, viewport: number): number {
+        const point = present(this.activeSnapPoint(), "the snap point of a dragged drawer");
+        const largest = Math.max(...this.snapPoints().map((entry) => extentOf(entry, viewport)));
+
+        return Math.min(Math.max(extentOf(point, viewport) - offset, 0), largest);
+    }
+
     /** Settle a released drag at the snap point nearest its projected extent. */
     settle(release: SwipeEvent, viewport: number, close: () => void): void {
         // spring back from a swipe the browser took over
@@ -192,7 +204,7 @@ export class DrawerState {
         }
         // close on a far swipe or a flick without snap points
         else if (point === undefined) {
-            if (release.isDismissal) {
+            if (release.side !== undefined) {
                 close();
             }
 
@@ -212,8 +224,8 @@ export class DrawerState {
         } else {
             const distances = extents.map((extent) => Math.abs(extent - projected));
             const nearest = points[distances.indexOf(Math.min(...distances))];
-            if (nearest !== point) {
-                this.#setActive(nearest);
+            if (nearest !== undefined && nearest !== point) {
+                this.snap(nearest);
             }
         }
     }
@@ -286,7 +298,7 @@ export const DrawerContent = defineComponent({
         const rest = omit(properties, "side", "showHandle", "xstyle", "style", "children");
         const swipe = new Swipe(
             {
-                side: () => properties.side,
+                sides: () => [properties.side],
                 onSwipeEnd: (event) =>
                     drawer.settle(event, viewportOf(properties.side), () =>
                         dialog.close(new OpenChange("swipe")),
@@ -383,10 +395,8 @@ function extentStyle(
         return [styles.snapping, extent(lengthOf(point, side))];
     }
 
-    // follow the drag between none and the largest snap point
-    const viewport = viewportOf(side);
-    const largest = Math.max(...drawer.snapPoints().map((entry) => extentOf(entry, viewport)));
-    const dragged = Math.min(Math.max(extentOf(point, viewport) - offset, 0), largest);
+    // follow the drag
+    const dragged = drawer.dragged(offset, viewportOf(side));
 
     return [styles.snapping, styles.dragging, extent(`${String(dragged)}px`)];
 }
@@ -413,32 +423,6 @@ function dragStyle(swipe: Swipe, content: HTMLElement | undefined, side: Side): 
         seams[side],
         isVertical(side) ? styles.fill("0px", length) : styles.fill(length, "0px"),
     ];
-}
-
-/** Follow the height of a phone's keyboard over the page, in pixels, zero without one. */
-function createKeyboardInset(): Accessor<number> {
-    const [inset, setInset] = createSignal(0, { ownedWrite: true });
-    onSettled(() => {
-        // measure what the keyboard covers, leaving a zoomed page alone
-        const viewport = window.visualViewport ?? undefined;
-        if (viewport === undefined) {
-            return;
-        }
-        const measure = () => {
-            const covered = window.innerHeight - viewport.height - viewport.offsetTop;
-            setInset(viewport.scale === 1 ? Math.max(0, Math.round(covered)) : 0);
-        };
-        measure();
-        viewport.addEventListener("resize", measure);
-        viewport.addEventListener("scroll", measure);
-
-        return () => {
-            viewport.removeEventListener("resize", measure);
-            viewport.removeEventListener("scroll", measure);
-        };
-    });
-
-    return inset;
 }
 
 /** Report whether a press may swipe a drawer. */

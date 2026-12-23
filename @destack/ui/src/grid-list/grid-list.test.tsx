@@ -69,11 +69,11 @@ test("render rows without a viewport", () => {
         markup:
             '<div data-slot="grid-list" id="id-1" role="grid" aria-rowcount="3" aria-colcount="3">' +
             '<div role="row" aria-rowindex="1" data-index="0">Digits</div>' +
-            '<div data-slot="grid-list-row" role="row" aria-rowindex="2" data-index="1">' +
+            '<div data-slot="grid-list-row" role="row" aria-rowindex="2" data-index="1" data-anchor="1">' +
             '<div style="touch-action: pan-x pan-y pinch-zoom;" id="id-2-1" role="gridcell" data-item="1" aria-colindex="1" aria-label="digit 1" tabindex="0">1</div>' +
             '<div style="touch-action: pan-x pan-y pinch-zoom;" id="id-2-2" role="gridcell" data-item="2" aria-colindex="2" aria-label="digit 2" tabindex="-1">2</div>' +
             '<div style="touch-action: pan-x pan-y pinch-zoom;" id="id-2-3" role="gridcell" data-item="3" aria-colindex="3" aria-label="digit 3" tabindex="-1">3</div></div>' +
-            '<div data-slot="grid-list-row" role="row" aria-rowindex="3" data-index="2">' +
+            '<div data-slot="grid-list-row" role="row" aria-rowindex="3" data-index="2" data-anchor="4">' +
             '<div style="touch-action: pan-x pan-y pinch-zoom;" id="id-2-4" role="gridcell" data-item="4" aria-colindex="1" aria-label="digit 4" tabindex="-1">4</div></div></div>',
         picked: ["2"],
     });
@@ -105,7 +105,7 @@ test("wait in a loading boundary, then tell it is empty", async () => {
 
     // hold the place with the spinner, then tell the list is empty
     expect([waiting, markup(container)]).toEqual([
-        '<span data-slot="loading" aria-busy="true" style="display: contents;"><div data-slot="grid-list-loading"><div data-slot="loader"><span data-slot="spinner" role="status" aria-label="Loading"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></span></div></div></span>',
+        '<span data-slot="loading" aria-busy="true" style="display: contents;"><div data-slot="grid-list-loading"><div data-slot="loader" aria-busy="true"><span data-slot="spinner" role="status" aria-label="Loading"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></span></div></div></span>',
         '<div data-slot="grid-list-empty">No digits</div>',
     ]);
 });
@@ -343,6 +343,7 @@ test("select with modifiers", () => {
     ] as const) {
         point(card, "pointerdown", options);
         point(card, "pointerup", options);
+        point(card, "click", options);
     }
     flush();
 

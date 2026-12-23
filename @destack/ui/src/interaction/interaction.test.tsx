@@ -153,11 +153,12 @@ test("press with a pointer", () => {
     pointer(element, "pointerdown", 10, 10);
     const pressed = [press.isPressed(), element.dataset["pressed"]];
     pointer(element, "pointerup", 10, 10);
-    element.click();
+    const released = [press.isPressed(), ...calls];
+    pointer(element, "click", 10, 10);
 
-    expect({ pressed, released: press.isPressed(), calls }).toEqual({
+    expect({ pressed, released, calls }).toEqual({
         pressed: [true, ""],
-        released: false,
+        released: [false, "start mouse", "end mouse"],
         calls: ["start mouse", "end mouse", "press mouse"],
     });
 });
@@ -183,6 +184,7 @@ test("leave a press on an inner button to the button", () => {
     button.click();
     pointer(row, "pointerdown", 10, 10);
     pointer(row, "pointerup", 10, 10);
+    pointer(row, "click", 10, 10);
 
     expect(calls).toEqual(["button", "row"]);
 });
@@ -273,6 +275,7 @@ test("report pen presses", () => {
     const pen = { pointerType: "pen", shiftKey: true };
     pointer(element, "pointerdown", 12, 34, pen);
     pointer(element, "pointerup", 12, 34, pen);
+    pointer(element, "click", 12, 34, pen);
 
     expect(presses).toEqual([["pen", 12, 34, true, false]]);
 });
@@ -285,6 +288,7 @@ test("ignore a second pointer", () => {
     pointer(element, "pointerdown", 20, 20, { ...finger, pointerId: 2 });
     pointer(element, "pointerup", 20, 20, { ...finger, pointerId: 2 });
     pointer(element, "pointerup", 10, 10, { ...finger, pointerId: 1 });
+    pointer(element, "click", 10, 10, { ...finger, pointerId: 1 });
 
     expect(calls).toEqual(["start touch", "end touch", "press touch"]);
 });
@@ -647,6 +651,7 @@ test("report releases over the element", () => {
     pointer(element, "pointerup", 10, 10);
     pointer(element, "pointerdown", 10, 10);
     pointer(element, "pointerup", 10, 10);
+    pointer(element, "click", 10, 10);
 
     expect(calls).toEqual(["up mouse", "start mouse", "up mouse", "end mouse", "press mouse"]);
 });
@@ -683,6 +688,7 @@ test("stop or continue a press", () => {
         stopping: new Press({}),
         continuing: new Press({
             onPressStart: (event) => event.continuePropagation(),
+            onPressEnd: (event) => event.continuePropagation(),
             onPress: (event) => event.continuePropagation(),
         }),
     }));
@@ -690,6 +696,7 @@ test("stop or continue a press", () => {
         <div
             onPointerDown={(event) => reached.push(`down ${event.target.id}`)}
             onPointerUp={(event) => reached.push(`up ${event.target.id}`)}
+            onClick={(event) => reached.push(`click ${event.target.id}`)}
         >
             <span id="stopping" {...presses.stopping.attributes()} />
             <span id="continuing" {...presses.continuing.attributes()} />
@@ -699,9 +706,10 @@ test("stop or continue a press", () => {
         element.getBoundingClientRect = () => DOMRect.fromRect({ width: EXTENT, height: EXTENT });
         pointer(element, "pointerdown", 10, 10);
         pointer(element, "pointerup", 10, 10);
+        pointer(element, "click", 10, 10);
     }
 
-    expect(reached).toEqual(["down continuing", "up continuing"]);
+    expect(reached).toEqual(["down continuing", "up continuing", "click continuing"]);
 });
 
 test("report pressed state", () => {
@@ -866,6 +874,7 @@ test("long-press past a threshold", () => {
     pointer(element, "pointerdown", 10, 10, finger);
     clock.pass(LONG_PRESS_THRESHOLD - 1);
     pointer(element, "pointerup", 10, 10, finger);
+    pointer(element, "click", 10, 10, finger);
     clock.pass(LONG_PRESS_THRESHOLD);
 
     expect(calls).toEqual([
@@ -873,8 +882,8 @@ test("long-press past a threshold", () => {
         "longpressend touch",
         "longpress touch",
         "longpressstart touch",
-        "press",
         "longpressend touch",
+        "press",
     ]);
 });
 
@@ -911,7 +920,7 @@ test("limit long-press to pointers", () => {
     pointer(element, "pointerdown", 10, 10);
     clock.pass(LONG_PRESS_THRESHOLD);
     pointer(element, "pointerup", 10, 10);
-    flush();
+    pointer(element, "click", 10, 10);
     const description = document.getElementById(element.getAttribute("aria-describedby") ?? "");
 
     expect({ calls, description: [description?.hidden, description?.textContent] }).toEqual({
@@ -978,7 +987,7 @@ test("place a press", () => {
         DOMRect.fromRect({ x: 200, y: 300, width: EXTENT, height: EXTENT });
     pointer(element, "pointerdown", 210, 320);
     pointer(element, "pointerup", 210, 320);
-    element.click();
+    pointer(element, "click", 210, 320);
     pointer(element, "pointerdown", 0, 0, { width: 0, height: 0 });
     pointer(element, "pointerup", 0, 0, { width: 0, height: 0 });
     element.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));

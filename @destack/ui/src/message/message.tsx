@@ -22,12 +22,12 @@ import {
     type JSX,
     omit,
     onCleanup,
-    untrack,
     useContext,
     useEnvironment,
     useLocale,
 } from "@destack/view";
 import { CollectionBuilder } from "../collection/index.ts";
+import { LongPress, Swipe } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { Toolbar, type ToolbarAttributes } from "../toolbar/index.ts";
 import { messageMarker } from "./marker.stylex.ts";
@@ -38,17 +38,11 @@ import {
 } from "@destack/view/declare";
 import { surface } from "@destack/theme/surface";
 
-/** The milliseconds a finger rests before a message shows its actions. */
-const HOLD_DELAY = 500;
-
-/** The pixels a finger may drift while it rests. */
-const HOLD_TOLERANCE = 10;
-
 /** The pixels a finger pulls a message before it lets go to answer it, a thumb's easy reach. */
 const SWIPE_DISTANCE = 56;
 
-/** The pixels from an edge of the screen the browser's own swipe starts in, as on iOS. */
-const SCREEN_EDGE = 24;
+/** The pixels a finger travels before a message follows it, past a wavering tap or scroll. */
+const SWIPE_START = 10;
 
 /** The room of an avatar beside a message, as tall as two lines. */
 const AVATAR = size[2];
@@ -245,26 +239,14 @@ class MessageState {
     readonly align: () => MessageAlign;
     /** Whether a finger's long press shows its actions. */
     readonly isActive: Accessor<boolean>;
-    /** How far a finger pulls it to the side, in pixels. */
-    readonly pull: Accessor<number>;
     /** The actions it has. */
     readonly #actions: CollectionBuilder<string>;
-    /** Read the direction the text runs in. */
-    readonly #direction: () => "ltr" | "rtl";
-    /** Read what a pull to the side does, undefined where it does nothing. */
-    readonly #onSwipe: () => (() => void) | undefined;
+    /** The long press that shows its actions. */
+    readonly #press: LongPress;
+    /** The swipe that answers it. */
+    readonly #swipe: Swipe;
     /** Set whether a long press shows its actions. */
     readonly #setActive: (isActive: boolean) => void;
-    /** Set how far a finger pulls it. */
-    readonly #setPull: (pull: number) => void;
-    /** The clock a long press waits on. */
-    readonly #clock: Pick<Clock, "setTimeout" | "clearTimeout">;
-    /** The timer of a finger that rests. */
-    #timer: number | undefined;
-    /** Where the finger pressed. */
-    #start: { readonly x: number; readonly y: number } | undefined;
-    /** Whether the finger rested long enough, whose release presses nothing. */
-    #isHeld = false;
     /** Stop listening for a press elsewhere. */
     #unwatch: () => void;
 
@@ -275,24 +257,47 @@ class MessageState {
         direction: () => "ltr" | "rtl",
         clock: Pick<Clock, "setTimeout" | "clearTimeout">,
     ) {
-        // start without a long press or a pull
+        // start without a long press
         const [isActive, setActive] = createSignal(false, { ownedWrite: true });
-        const [pull, setPull] = createSignal(0, { ownedWrite: true });
         this.align = align;
         this.isActive = isActive;
-        this.pull = pull;
         this.#actions = new CollectionBuilder();
-        this.#direction = direction;
-        this.#onSwipe = onSwipe;
         this.#setActive = (next) => void setActive(next);
-        this.#setPull = (next) => void setPull(next);
-        this.#clock = clock;
         this.#unwatch = () => undefined;
-        onCleanup(() => {
-            // stop waiting and listening, the signals gone with it
-            this.#clock.clearTimeout(this.#timer);
-            this.#unwatch();
-        });
+        onCleanup(() => this.#unwatch());
+
+        // show its actions under a finger that rests, until a press elsewhere
+        this.#press = new LongPress(
+            {
+                pointerType: "touch",
+                isDisabled: () => !this.hasActions(),
+                onLongPress: ({ target }) => {
+                    this.#setActive(true);
+                    this.#leaveBy(target);
+                },
+            },
+            clock,
+        );
+
+        // answer it by a finger that pulls it forward, in the direction the text runs in
+        this.#swipe = new Swipe(
+            {
+                sides: () => [direction() === "rtl" ? "left" : "right"],
+                distance: SWIPE_START,
+                canStart: (event) => event.pointerType === "touch" && onSwipe() !== undefined,
+                onSwipeEnd: ({ travel, isCancelled }) => {
+                    if (!isCancelled && travel >= SWIPE_DISTANCE) {
+                        onSwipe()?.();
+                    }
+                },
+            },
+            clock,
+        );
+    }
+
+    /** Read how far a finger pulls it forward, in pixels. */
+    pull(): number {
+        return Math.min(Math.max(0, this.#swipe.offset() ?? 0), SWIPE_DISTANCE);
     }
 
     /** Report whether it has actions a long press shows. */
@@ -307,90 +312,15 @@ class MessageState {
 
     /** Read the handlers of a finger on the message, which leave its presses to what is inside. */
     attributes() {
-        return {
-            onTouchStart: (event: TouchEvent & { readonly currentTarget: HTMLElement }) =>
-                this.#press(event),
-            onTouchMove: (event: TouchEvent & { readonly currentTarget: HTMLElement }) =>
-                this.#drift(event),
-            onTouchEnd: (event: TouchEvent) => this.#drop(event),
-            onTouchCancel: () => this.#lift(),
-        };
+        return mergeProperties(this.#press.attributes(), {
+            onPointerDown: this.#swipe.attributes().onPointerDown,
+        });
     }
 
     /** Hide its actions. */
     leave(): void {
-        this.#lift();
         this.#unwatch();
         this.#setActive(false);
-    }
-
-    /** Wait for a finger alone to rest, or to pull to the side. */
-    #press(event: TouchEvent & { readonly currentTarget: HTMLElement }): void {
-        // leave several fingers to the page
-        const [touch, ...others] = event.touches;
-        this.#isHeld = false;
-        this.#lift();
-        if (touch === undefined || others.length > 0) {
-            return;
-        }
-        const message = event.currentTarget;
-        this.#start = { x: touch.clientX, y: touch.clientY };
-        if (this.hasActions()) {
-            this.#timer = this.#clock.setTimeout(() => {
-                // show its actions, until a press elsewhere
-                this.#lift();
-                this.#isHeld = true;
-                this.#setActive(true);
-                this.#leaveBy(message);
-            }, HOLD_DELAY);
-        }
-    }
-
-    /** Follow a finger that drifts: to the side it pulls, else it scrolls. */
-    #drift(event: TouchEvent & { readonly currentTarget: HTMLElement }): void {
-        // measure how far it is, forward in the direction the text runs in
-        const [touch] = event.touches;
-        const start = this.#start;
-        if (touch === undefined || start === undefined) {
-            return;
-        }
-        const x = touch.clientX - start.x;
-        const y = touch.clientY - start.y;
-        const forward = this.#direction() === "rtl" ? -x : x;
-        const width = event.currentTarget.ownerDocument.documentElement.clientWidth;
-        const isEdge = start.x < SCREEN_EDGE || start.x > width - SCREEN_EDGE;
-        const isAside = forward > HOLD_TOLERANCE && forward > 2 * Math.abs(y);
-
-        // pull it, let go of one that scrolls, or wait on
-        if (this.#onSwipe() !== undefined && !isEdge && (isAside || untrack(this.pull) > 0)) {
-            this.#clock.clearTimeout(this.#timer);
-            this.#setPull(Math.min(Math.max(0, forward), SWIPE_DISTANCE));
-        } else if (Math.hypot(x, y) > HOLD_TOLERANCE) {
-            this.#lift();
-        }
-    }
-
-    /** Answer a message pulled far enough, and press nothing after a long press or a pull. */
-    #drop(event: TouchEvent): void {
-        // read how far it was pulled before letting go
-        const pull = untrack(this.pull);
-        const isFar = pull >= SWIPE_DISTANCE;
-        if (this.#isHeld || pull > 0) {
-            event.preventDefault();
-        }
-        this.#lift();
-        if (isFar) {
-            this.#onSwipe()?.();
-        }
-    }
-
-    /** Let go of the finger. */
-    #lift(): void {
-        // forget where it pressed
-        this.#clock.clearTimeout(this.#timer);
-        this.#timer = undefined;
-        this.#start = undefined;
-        this.#setPull(0);
     }
 
     /** Hide its actions by a press elsewhere. */

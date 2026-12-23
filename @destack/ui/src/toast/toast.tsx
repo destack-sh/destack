@@ -2,7 +2,7 @@ import { Icon } from "@destack/ui/icon";
 import type { IconName } from "@destack/icon";
 import { Role } from "@destack/access";
 import { t } from "@destack/locale";
-import { JsonValue } from "@destack/schema";
+import { isSameList, JsonValue } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import {
@@ -42,15 +42,17 @@ import {
     useLocale,
     useOutdated,
 } from "@destack/view";
+import { createMediaQuery } from "@destack/view/primitives/media";
 import { ViewState } from "@destack/view/declare";
 import { type FrameToast, type Shell, useShell } from "@destack/view/frame";
 import { usePageVisibility } from "@destack/view/primitives/page-visibility";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import { Timeout } from "@destack/view/primitives/timer";
+import { bar } from "../shell/bands.stylex.ts";
 import { Button } from "../button/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { Spinner } from "../spinner/index.ts";
-import { Hover, Swipe } from "../interaction/index.ts";
+import { Hover, Swipe, TOUCH } from "../interaction/index.ts";
 import { TopLayer } from "../layer/index.ts";
 import type { Side } from "../position/index.ts";
 import { type Toast, ToastManager, type ToastType } from "./manager.ts";
@@ -59,7 +61,7 @@ import {
     type RenderProperties,
     defineComponent,
 } from "@destack/view/declare";
-import { field, relationship } from "@destack/object";
+import { type Action, field, relationship } from "@destack/object";
 import { surface } from "@destack/theme/surface";
 
 /** The corners and edges a toaster stacks its toasts at. */
@@ -95,6 +97,9 @@ const SHRINK = 0.05;
 
 /** The toasts that stay, which the focus goes to. */
 const STAYING = "[data-slot=toast]:not([data-leaving], [data-limited])";
+
+/** A screen as narrow as a phone's, whose bottom has the comment box and the keyboard. */
+const NARROW = "(width < 48rem)";
 
 /** The limits of a toaster that sets none. */
 const DEFAULTS: Required<Pick<ToasterAttributes, "duration" | "visibleToasts">> = {
@@ -328,8 +333,13 @@ function swipeOf(position: ToasterPosition): Side {
     return position.startsWith("top") ? "top" : "bottom";
 }
 
-/** The corner of the viewport each position stacks toasts in. */
+/** The corner of the viewport each position stacks toasts in, and below the header if narrow. */
 const positions = style.create({
+    narrow: {
+        top: `calc(${bar.height} + ${space[2]} + env(safe-area-inset-top))`,
+        left: "50%",
+        transform: "translateX(-50%)",
+    },
     "top-left": { top: space[4], left: space[4] },
     "top-center": { top: space[4], left: "50%", transform: "translateX(-50%)" },
     "top-right": { top: space[4], right: space[4] },
@@ -467,6 +477,11 @@ const TOASTER_PROPERTIES = {
 /** The id of the reload toast. */
 const OUTDATED_TOAST = "outdated";
 
+/** Report whether a toast offers to undo an action, while other changes show themselves. */
+function isOffered({ call, origin }: Action, isTouch: boolean): boolean {
+    return call !== undefined && (call.isRemoval || (isTouch && origin === "app"));
+}
+
 /** Give a page toasts, drawn in a live region over it that F6 moves the focus to and back. */
 export const Toaster = defineComponent({
     name: "toaster",
@@ -483,6 +498,7 @@ export const Toaster = defineComponent({
         const actions = useActions();
         const shell = useShell();
         const navigation = useContext(ObjectNavigationContext);
+        const isTouch = createMediaQuery(TOUCH);
         const [offered, setOffered] = createSignal<
             { readonly key: string; readonly run: ActionRun } | undefined
         >(undefined, { ownedWrite: true });
@@ -514,8 +530,8 @@ export const Toaster = defineComponent({
                 const title = locale().render(result.message("success"));
                 show({ id: result.key, type: "default", title, description: null, button: null });
             }
-            // tell a removal, offering to undo it, and leave every other change to show itself
-            else if (result.run.action.call?.isRemoval === true) {
+            // tell a removal, and a finger's run of an app's action, offering to undo it
+            else if (isOffered(result.run.action, untrack(isTouch))) {
                 const title = locale().render(result.message("success"));
                 const button = { label: locale().render(undo.title), action: undo.reference };
                 show({ id: result.key, type: "default", title, description: null, button });
@@ -582,10 +598,10 @@ export const Toaster = defineComponent({
         // stand the newest toasts, the ones sliding out beside them
         const staying = createMemo(
             () => manager.toasts().filter((entry) => !manager.leaving().has(entry.id)),
-            { equals: isSameEntries },
+            { equals: isSameList },
         );
         const inView = createMemo(() => staying().slice(0, toaster.visibleToasts), {
-            equals: isSameEntries,
+            equals: isSameList,
         });
 
         // render as many past them, which fade out and come back as newer ones leave
@@ -597,7 +613,7 @@ export const Toaster = defineComponent({
                     .toasts()
                     .filter((entry) => rendered.has(entry) || manager.leaving().has(entry.id));
             },
-            { equals: isSameEntries },
+            { equals: isSameList },
         );
         const standing = new ToastStack(
             () => inView().map((entry) => entry.id),
@@ -674,8 +690,10 @@ export const Toaster = defineComponent({
             () => raise(region === undefined ? undefined : TopLayer.of(region).top()),
         );
 
-        // stand the newest toast at the edge of the page
-        const edge = () => (toaster.position.startsWith("top") ? "top" : "bottom");
+        // stand the newest toast at the edge of the page, the top one on a narrow screen
+        const isNarrow = createMediaQuery(NARROW);
+        const position = (): ToasterPosition => (isNarrow() ? "top-center" : toaster.position);
+        const edge = () => (position().startsWith("top") ? "top" : "bottom");
 
         return (
             <ToastContext value={manager}>
@@ -688,7 +706,7 @@ export const Toaster = defineComponent({
                     aria-atomic="false"
                     tabindex={-1}
                     data-slot="toaster"
-                    data-position={toaster.position}
+                    data-position={position()}
                     {...style.attrs(styles.region)}
                     onFocusIn={(event) =>
                         standing.setFocused(
@@ -706,7 +724,7 @@ export const Toaster = defineComponent({
                         {...hover.attributes()}
                         {...style.attrs(
                             styles.toaster,
-                            positions[toaster.position],
+                            positions[isNarrow() ? "narrow" : position()],
                             styles.height(`${String(standing.total())}px`),
                         )}
                     >
@@ -719,7 +737,7 @@ export const Toaster = defineComponent({
                                     focus={focus}
                                     duration={toaster.duration}
                                     edge={edge()}
-                                    swipe={swipeOf(toaster.position)}
+                                    swipe={swipeOf(position())}
                                 />
                             )}
                         </For>
@@ -866,9 +884,9 @@ function ToastItem(properties: {
     // dismiss on a far swipe or a flick
     const swipe = new Swipe(
         {
-            side: () => properties.swipe,
+            sides: () => [properties.swipe],
             onSwipeEnd: (event) => {
-                if (event.isDismissal) {
+                if (event.side !== undefined) {
                     dismiss();
                 }
             },
@@ -1048,8 +1066,3 @@ function ToastButtons(properties: {
 
 /** The properties of a toaster, its native attributes included. */
 export type ToasterProperties = ComponentProperties<typeof Toaster>;
-
-/** Compare two lists of toasts by their entries, so a list equal to the one before stays. */
-function isSameEntries<Entry>(one: readonly Entry[], other: readonly Entry[]): boolean {
-    return one.length === other.length && one.every((entry, index) => entry === other[index]);
-}

@@ -85,12 +85,12 @@ export class Zoom {
         };
     }
 
-    /** Zoom one whole step on a wheel with control held. */
+    /** Zoom one whole step on a wheel with control or command held. */
     #wheel(event: WheelEvent): void {
         // leave plain wheels to scrolling
         const element = event.currentTarget;
         if (
-            !event.ctrlKey ||
+            !(event.ctrlKey || event.metaKey) ||
             this.#options.isDisabled?.() === true ||
             !(element instanceof HTMLElement)
         ) {
@@ -129,8 +129,11 @@ export class Zoom {
         }
         this.#fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
-        // start around the middle of two fingers
+        // start around the middle of two fingers, kept on the element whatever they pressed
         if (this.#fingers.size === 2) {
+            for (const finger of this.#fingers.keys()) {
+                element.setPointerCapture(finger);
+            }
             const point = middleOf([...this.#fingers.values()]);
             this.#setZooming(true);
             this.#options.onZoomStart?.(
@@ -141,17 +144,18 @@ export class Zoom {
 
     /** Scale by the change in distance between two fingers. */
     #pinch(event: PointerEvent): void {
-        // follow only a held finger while exactly two are held
+        // follow each finger that is down
         const element = event.currentTarget;
         const before = [...this.#fingers.values()];
-        if (
-            !this.#fingers.has(event.pointerId) ||
-            before.length !== 2 ||
-            !(element instanceof HTMLElement)
-        ) {
+        if (!this.#fingers.has(event.pointerId) || !(element instanceof HTMLElement)) {
             return;
         }
         this.#fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+        // zoom by two of them
+        if (before.length !== 2) {
+            return;
+        }
         const after = [...this.#fingers.values()];
 
         // scale around the fingers' middle and pan by its travel

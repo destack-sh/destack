@@ -14,17 +14,18 @@ import {
 } from "./index.ts";
 
 /** Send a finger's event to an element at a place. */
-function touch(
-    element: Element,
-    type: string,
-    points: readonly (readonly [number, number])[],
-): boolean {
-    const event = new Event(type, { bubbles: true, cancelable: true });
-    const touches = points.map(([clientX, clientY]) => ({ clientX, clientY }));
-    element.dispatchEvent(Object.assign(event, { touches }));
+function touch(element: Element, type: string, x: number, y: number, pointerId = 1): void {
+    const finger = { bubbles: true, pointerId, pointerType: "touch", clientX: x, clientY: y };
+    element.dispatchEvent(new PointerEvent(type, finger));
     flush();
+}
 
-    return event.defaultPrevented;
+/** Report whether the browser's click after a finger's lift is refused. */
+function isLiftRefused(element: Element): boolean {
+    const lift = new Event("touchend", { bubbles: true, cancelable: true });
+    element.dispatchEvent(lift);
+
+    return lift.defaultPrevented;
 }
 
 /** Find the message of a container. */
@@ -92,20 +93,23 @@ test("show actions on rest", async () => {
     };
 
     // rest too short, drift too far, use two fingers, then rest
-    touch(message, "touchstart", [[100, 100]]);
+    touch(message, "pointerdown", 100, 100);
     const early = await rest(400);
-    const short = touch(message, "touchend", []);
-    touch(message, "touchstart", [[100, 100]]);
-    touch(message, "touchmove", [[100, 120]]);
+    const short = isLiftRefused(message);
+    touch(message, "pointerup", 100, 100);
+    touch(message, "pointerdown", 100, 100);
+    touch(message, "pointermove", 100, 120);
     const drifted = await rest(600);
-    touch(message, "touchstart", [
-        [100, 100],
-        [120, 100],
-    ]);
+    touch(message, "pointerup", 100, 120);
+    touch(message, "pointerdown", 100, 100);
+    touch(message, "pointerdown", 120, 100, 2);
     const double = await rest(600);
-    touch(message, "touchstart", [[100, 100]]);
+    touch(message, "pointerup", 100, 100);
+    touch(message, "pointerup", 120, 100, 2);
+    touch(message, "pointerdown", 100, 100);
     const rested = await rest(600);
-    const long = touch(message, "touchend", []);
+    const long = isLiftRefused(message);
+    touch(message, "pointerup", 100, 100);
 
     // press inside, then elsewhere
     message.dispatchEvent(new Event("pointerdown", { bubbles: true }));
@@ -130,10 +134,6 @@ test.for([
     ["en", 1],
     ["ar", -1],
 ] as const)("answer a message pulled aside far enough in %s", ([tag, sign]) => {
-    Object.defineProperty(document.documentElement, "clientWidth", {
-        value: 400,
-        configurable: true,
-    });
     let answers = 0;
     const { container } = render(() => (
         <LocaleContext value={() => Localization.of(tag, [], { timeZone: "UTC" })}>
@@ -142,10 +142,10 @@ test.for([
     ));
     const message = messageOf(container);
     const pull = (from: number, by: number, down = 0): [boolean, number] => {
-        touch(message, "touchstart", [[from, 100]]);
-        touch(message, "touchmove", [[from + sign * by, 100 + down]]);
+        touch(message, "pointerdown", from, 100);
+        touch(message, "pointermove", from + sign * by, 100 + down);
         const isSwiping = message.hasAttribute("data-swiping");
-        touch(message, "touchend", []);
+        touch(message, "pointerup", from + sign * by, 100 + down);
 
         return [isSwiping, answers];
     };

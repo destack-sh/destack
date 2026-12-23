@@ -1,5 +1,11 @@
+/** The media query of a device whose main pointer is a finger. */
+export const TOUCH = "(pointer: coarse)";
+
 /** The elements that handle their own presses, which an element around them leaves to them. */
 export const INTERACTIVE = "a, button, input, select, textarea, [contenteditable], [role=slider]";
+
+/** The pixels a finger may drift while it rests, as UIKit's long press allows. */
+export const REST_DISTANCE = 10;
 
 /** What interacts with an element. */
 export type PointerType = "mouse" | "pen" | "touch" | "keyboard" | "virtual";
@@ -65,6 +71,20 @@ export function interactionOf<Type extends string>(
         altKey: isKeyed && event.altKey,
         isCancelled,
     };
+}
+
+/** Take a pointer from every other gesture on an element and around it. */
+export function takePointer(element: HTMLElement, event: PointerEvent): void {
+    const { pointerId, pointerType } = event;
+    element.dispatchEvent(
+        new PointerEvent("pointercancel", { bubbles: true, pointerId, pointerType }),
+    );
+}
+
+/** Stop a click from reaching the element under it, and the default the browser runs for it. */
+export function stopClick(click: MouseEvent): void {
+    click.preventDefault();
+    click.stopPropagation();
 }
 
 /** Read the center of an element in the viewport. */
