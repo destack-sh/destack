@@ -2,19 +2,6 @@
 
 Ship Destack: build, sign and publish the desktop, the CLI and the machine as one distribution, with the first-party releases it bundles.
 
-## Recipes
-
-The `just` recipes check, test, build and pack a distribution, and `release` releases main now.
-
-```sh
-just check-package @platform/distribution
-just test @platform/distribution
-just build
-just pack
-bun run --cwd @platform/distribution installer
-bun run --cwd @platform/distribution release
-```
-
 ## Commands
 
 `src/main.ts` runs every distribution command as `<noun> <verb> [arguments]`, which the recipes and the release workflow call.
@@ -31,32 +18,16 @@ bun run src/main.ts github credential            # github: credential
 
 ## Publication
 
-`release.yml` releases main once a day when it moved and its checks pass, or now on `release`, as the month's next `vYYYY.M.N`; it tags the release, records it as a GitHub Release listing the commits since the previous tag, and deploys production with `@platform/universe`.
+`release.yml` releases main once a day when it moved, or now on `bun run release`, as the month's next `vYYYY.M.N`.
+Each step starts once the steps it needs passed.
 
-```yaml
-jobs:
-    prepare:
-    check:
-        needs: [prepare]
-    build:
-        needs: [prepare, check]
-    sign:
-        needs: [prepare, build]
-    build-installers:
-        needs: [prepare, build, sign]
-    publish:
-        needs: [prepare, sign, build-installers]
-    record:
-        needs: [prepare, publish]
-    deploy:
-        needs: [prepare, publish]
-    renew:
-        needs: [prepare]
-    check-expiry:
-        needs: [prepare, publish, renew]
-    verify:
-        needs: [prepare, publish]
-```
+1. **Releases**: build the first-party releases.
+2. **Build**: build each platform's distribution from them.
+3. **Sign**: sign the archives, and build the installers.
+4. **Deploy**: deploy production with `@platform/universe`.
+5. **Publish**: publish the archives, installers and feed, once signed and deployed.
+6. **Record**: tag the release, and list the commits since the previous tag in a GitHub Release.
+7. **Verify**: verify the published release and the expiry of its keys.
 
 ## Renewal
 
@@ -193,41 +164,35 @@ Each key operation and each lost or compromised key has one requirement.
 - Sign: verify fingerprints, roles, threshold and expiry before touching each key.
 - Enroll: verify the physical serial, and keep the Bitwarden credentials after an interruption.
 - Rotate or renew root: pass the previous verified root to prepare, sign and verify, and meet both thresholds.
-- Back up release signing: retain every numbered root and two encrypted archive copies on E and F; `key backup` stores the archive's recovery identity in Bitwarden.
+- Back up release signing: retain every numbered root and two encrypted archive copies on separate media; `key backup` stores the archive's recovery identity in Bitwarden.
 - Lose one root key: the two remaining keys authorize its replacement.
 - Lose two root keys: a separately authenticated reinstall.
 - Compromised CI: stop publication, revoke credentials, rotate online keys in a root ceremony, and review releases.
 
 ### Backup media
 
-E and F are physical sticks, both possibly labelled `NO NAME` and stored apart, each archive kept under its basename with its macOS `._*` companion and verified before and after a move.
-
-```sh
-ls /Volumes/E/destack/backup/release /Volumes/E/destack/backup/apple
-# destack-signing-2026-09-24.tar.gz.age   destack-apple-2026-10-01.tar.gz.age
-ls /Volumes/F/destack/backup/release /Volumes/F/destack/backup/apple
-# destack-signing-2026-09-24.tar.gz.age   destack-apple-2026-10-01.tar.gz.age
-```
+Two physical media, stored apart, each contain every archive.
+Keep an archive's name and its macOS `._*` companion, and verify it before and after a move.
 
 ### Recovery
 
 Each backup recovers through its own record; the Workers' root keys recover through `@platform/universe`'s custody record.
 
-| Backup           | Recovers through                                    |
-| ---------------- | --------------------------------------------------- |
-| Release archive  | Bitwarden `Destack / Release / Backup / 2026-09-24` |
-| Apple archive    | Bitwarden `Destack / Release / Apple / 2026-10-01`  |
-| TUF root signing | the YubiKey threshold                               |
+| Backup           | Recovers through                     |
+| ---------------- | ------------------------------------ |
+| Release archive  | the release backup item in Bitwarden |
+| Apple archive    | the Apple backup item in Bitwarden   |
+| TUF root signing | the YubiKey threshold                |
 
 ### Records
 
-Release tooling resolves enrolled records through the stable item IDs in `~/.destack-signing/bitwarden.json`, so a rename of their display names keeps that mapping.
+Release tooling resolves enrolled records through the item ids in `~/.destack-signing/bitwarden.json`, so a rename of their display names keeps that mapping.
 
-| Record                 | Bitwarden item                                                      |
-| ---------------------- | ------------------------------------------------------------------- |
-| GitHub App credentials | `Destack / GitHub / App`                                            |
-| YubiKeys A, B and C    | `Destack / Release / Signing / YubiKey A (23503030)`, B and C alike |
-| YubiKey D              | `Destack / Release / Rehearsal / YubiKey D (23503038)`              |
+| Record                 | Bitwarden item                     |
+| ---------------------- | ---------------------------------- |
+| GitHub App credentials | the GitHub App                     |
+| YubiKeys A, B and C    | one signing item each, A is `…030` |
+| YubiKey D              | the rehearsal item, D is `…038`    |
 
 ## Provenance
 
@@ -247,12 +212,4 @@ A [Developer ID Application certificate](https://developer.apple.com/help/accoun
 ```sh
 xcrun notarytool submit Destack.dmg --wait \
     --key "$APPLE_NOTARY_KEY" --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER"
-```
-
-## Tests
-
-The tests sign, publish, renew and serve repositories with disposable keys and local buckets, and build and install the executables in a sandbox.
-
-```sh
-just test @platform/distribution
 ```
