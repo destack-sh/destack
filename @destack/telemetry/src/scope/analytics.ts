@@ -10,8 +10,6 @@ export const ANALYTICS_ATTRIBUTES = {
     route: "url.template",
     /** The path opened. */
     path: "url.path",
-    /** The page's title. */
-    title: "destack.title",
     /** The host the visitor came from. */
     referrer: "destack.referrer",
     /** The visitor's locale. */
@@ -24,8 +22,6 @@ export const ANALYTICS_ATTRIBUTES = {
 export interface VisitDetail {
     /** The path opened. */
     readonly path?: string;
-    /** The page's title. */
-    readonly title?: string;
     /** The host the visitor came from. */
     readonly referrer?: string;
     /** The visitor's locale. */

@@ -8,8 +8,9 @@ Instrument Destack packages with traces, metrics, logs, exceptions and analytics
 You record traces, metrics and logs, and record exceptions and analytics on the same signals.
 
 1. **Scopes**: record the spans, metrics, logs, failures and analytics of a package through its `TelemetryScope`.
-2. **Meters**: declare a measure of what a space uses with `defineMeter`.
-3. **Exporters**: start a program's OpenTelemetry SDK with `startTelemetry`, and export through an `OtlpExporter`.
+2. **Attributes**: describe work by identifiers, types and counts, without what people write.
+3. **Meters**: declare a measure of what a space uses with `defineMeter`.
+4. **Exporters**: start a program's OpenTelemetry SDK with `startTelemetry`, and export through an `OtlpExporter`.
 
 For example, this is how you scope a package, and record a span with its duration and a log.
 
@@ -130,10 +131,22 @@ export interface CaptureContext {
 /** Record a person opening a note and sharing it with the space. */
 export function shareNote(environment: Environment) {
     const { track, visit } = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
-    visit("/notes/:id", { path: "/notes/1", title: "Groceries" });
+    visit("/notes/:id", { path: "/notes/1" });
     track("page.shared", { audience: "space" });
 }
 ```
+
+### Attributes
+
+Attributes describe work by identifiers, types, field names, operators, sizes and counts.
+People who may not read an object can read a space's telemetry, so what people write stays out of names, attributes and error messages: titles, text, comments, searched words and the values of filters.
+
+| Record                 | As                                               |
+| ---------------------- | ------------------------------------------------ |
+| an object              | its type and identifier                          |
+| a text or a search     | its length                                       |
+| a filter               | `Condition.mask`, such as `{"title":{"eq":"?"}}` |
+| a view a person opened | its route pattern and path                       |
 
 ### Meters
 

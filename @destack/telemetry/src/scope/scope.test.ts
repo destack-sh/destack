@@ -319,7 +319,7 @@ test("record visits and actions", async () => {
     let refused: unknown;
     try {
         const scope = TelemetryScope.of(source, telemetry);
-        scope.visit("/notes/:id", { path: "/notes/1", title: "Groceries" });
+        scope.visit("/notes/:id", { path: "/notes/1" });
         scope.track("note.shared", { audience: "space" });
         try {
             scope.log.info("destack.view.visited");
@@ -331,7 +331,7 @@ test("record visits and actions", async () => {
         await telemetry.shutdown();
     }
 
-    // keep the route, path and title of the visit, the action's name beside its properties, and refuse the log record
+    // keep the route and path of the visit, the action's name beside its properties, and refuse the log record
     expect({ records, refused }).toEqual({
         records: [
             [
@@ -339,7 +339,6 @@ test("record visits and actions", async () => {
                 {
                     "url.template": "/notes/:id",
                     "url.path": "/notes/1",
-                    "destack.title": "Groceries",
                 },
             ],
             ["destack.action.taken", { audience: "space", "destack.action.name": "note.shared" }],

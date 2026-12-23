@@ -257,7 +257,7 @@ function instrument(
                 attributes: {
                     [ANALYTICS_ATTRIBUTES.route]: route,
                     ...Object.fromEntries(
-                        (["path", "title", "referrer", "locale"] as const).flatMap((field) => {
+                        (["path", "referrer", "locale"] as const).flatMap((field) => {
                             const value = detail[field];
 
                             return value === undefined
