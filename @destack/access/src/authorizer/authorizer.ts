@@ -174,7 +174,9 @@ export class Authorizer {
         database: DatabaseConnection,
         chain: readonly string[],
     ): Promise<readonly ReplicaRecord[]> {
-        const including = await new ReplicaSet(database).including(chain);
+        // record its tables apart, as an access depends on the replicas and never on their positions
+        const live = database.recording(new Set());
+        const including = await new ReplicaSet(live).including(chain);
 
         return including.filter((each) => each.subscription?.publication === CHAIN_PUBLICATION);
     }
