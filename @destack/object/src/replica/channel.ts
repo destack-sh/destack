@@ -442,7 +442,7 @@ export class ObjectChannel implements ObjectRemote {
     readonly #open = new Map<number, OpenSend>();
     /** The undo listeners of each scope, told of each mutation as this side names it. */
     readonly #listeners = new Map<string, Set<(mutation: string) => void>>();
-    /** The node serving the channel, absent while none does. */
+    /** The node serving the channel, absent while none does, as the base keeps it. */
     #node: string | undefined;
     /** Settles once a node serves the channel, renewed each time it stops, as the base keeps it. */
     #serving = Promise.withResolvers<void>();
@@ -1516,14 +1516,19 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
-    /** Hand a frame to its party: whether the node serves to every party, an answer to its own. */
+    /** Take the node's presence for every party, or hand an answer to the party it answers. */
     #route(frame: ChannelFrame): void {
-        // tell every party whether the node serves
-        if (frame.kind === "serving" || frame.kind === "stopped") {
-            this.#receive(frame);
-            for (const party of this.#parties.values()) {
-                party.#receive(frame);
+        // take a serving node, ending the sends of the one it replaces
+        if (frame.kind === "serving") {
+            const isNew = this.#node !== frame.node;
+            if (isNew && this.#node !== undefined) {
+                this.#stop("replaced");
             }
+            this.#serve(frame, isNew);
+        }
+        // end a stopped node's sends
+        else if (frame.kind === "stopped") {
+            this.#stop("stopped");
         }
         // hand an answer to the party it answers
         else if ("to" in frame) {
@@ -1550,41 +1555,32 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
-    /** Take the node's presence, or an answer frame of this party's open sends. */
-    #receive(frame: ChannelFrame): void {
-        // end a replaced node's sends
-        const isReplaced =
-            frame.kind === "serving" && this.#node !== undefined && this.#node !== frame.node;
-        if (isReplaced) {
-            this.#stop("replaced");
-        }
+    /** Send once a node serves, sending every party's open reads and mutations to a new one. */
+    #serve(frame: Extract<ChannelFrame, { readonly kind: "serving" }>, isNew: boolean): void {
+        // let the waiting sends go
+        this.#node = frame.node;
+        this.#serving.resolve();
 
-        // send once a node serves
-        if (frame.kind === "serving") {
-            const isNew = this.#node !== frame.node;
-            this.#node = frame.node;
-            this.#serving.resolve();
-
-            // send the open reads and mutations again
-            if (isNew) {
-                for (const [id, open] of this.#open) {
-                    this.#channel.notify({ kind: "send", from: this.party, id, send: open.send });
+        // send the open ones again
+        if (isNew) {
+            for (const party of [this, ...this.#parties.values()]) {
+                for (const [id, open] of party.#open) {
+                    this.#channel.notify({ kind: "send", from: party.party, id, send: open.send });
                 }
             }
+        }
 
-            // take the connection once changed, and the sync
-            if (!ObjectConnectionState.equals(this.connection.value, frame.sync.connection)) {
-                this.connection.set(frame.sync.connection);
-            }
-            this.sync.set(frame.sync);
+        // take the connection once changed, and the sync
+        if (!ObjectConnectionState.equals(this.connection.value, frame.sync.connection)) {
+            this.connection.set(frame.sync.connection);
         }
-        // end a stopped node's sends
-        else if (frame.kind === "stopped") {
-            this.#node = undefined;
-            this.#stop("stopped");
-        }
+        this.sync.set(frame.sync);
+    }
+
+    /** Take an answer frame of this party's open sends. */
+    #receive(frame: ChannelFrame): void {
         // take a page, a value, an advance, an answer or a failure of this party's open send
-        else if (
+        if (
             (frame.kind === "page" ||
                 frame.kind === "value" ||
                 frame.kind === "advance" ||
@@ -1605,23 +1601,28 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
-    /** Keep an ended node's reads and mutations for the next, and fail its other sends. */
+    /** Leave an ended node, keeping every party's reads and mutations for the next one. */
     #stop(reason: "stopped" | "replaced"): void {
         // wait for the next node
+        this.#node = undefined;
         this.#serving = Promise.withResolvers<void>();
         this.#ready.clear();
         this.connection.setIfChanged(ObjectConnectionState.connecting);
         this.sync.set({ ...this.sync.value, connection: ObjectConnectionState.connecting });
 
         // keep what the next node takes again, and fail the rest
-        for (const [id, open] of this.#open) {
-            if (REPEATED.has(open.send.verb)) {
-                this.#open.set(id, { ...open, send: open.repeat() });
-            } else {
-                this.#open.delete(id);
-                open.fail(
-                    ObjectChannel.#unavailable(`the channel's replica is unavailable: ${reason}`),
-                );
+        for (const party of [this, ...this.#parties.values()]) {
+            for (const [id, open] of party.#open) {
+                if (REPEATED.has(open.send.verb)) {
+                    party.#open.set(id, { ...open, send: open.repeat() });
+                } else {
+                    party.#open.delete(id);
+                    open.fail(
+                        ObjectChannel.#unavailable(
+                            `the channel's replica is unavailable: ${reason}`,
+                        ),
+                    );
+                }
             }
         }
     }

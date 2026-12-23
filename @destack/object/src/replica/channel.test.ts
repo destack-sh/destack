@@ -163,6 +163,59 @@ test("resend reads and fail writes after a node change", async () => {
     await described;
 });
 
+test("send a later party's mutation to a serving node once", async () => {
+    // join a tab's party to the device channel
+    const environment = new BrowserSimulation(testSimulation()).environment("browser");
+    const base = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        "tab",
+        environment,
+    );
+    const other = broadcastChannel("destack:notes", environment);
+    onTestFinished(() => other.close());
+    const serve = () =>
+        other.notify({
+            format: CHANNEL_FORMAT.tag,
+            to: "parties",
+            trace: {},
+            isTraced: false,
+            frame: { kind: "serving", node: "node-1", sync: ObjectSync.connecting },
+        });
+
+    // record the verbs the node hears
+    const heard: string[] = [];
+    other.listen({
+        receive: (message) => {
+            const sent = SentFrame.safeParse(message);
+            if (sent.success) {
+                heard.push(sent.data.frame.send.verb);
+            }
+        },
+    });
+
+    // read once the node serves, then change a note as a later party
+    const hear = async (count: number) => {
+        for (let tick = 0; tick < 20 && heard.length < count; tick += 1) {
+            await environment.clock.sleep(0);
+        }
+    };
+    serve();
+    const described = base.describe("inbox").catch(() => undefined);
+    await hear(1);
+    const party = base.at();
+    party.mutate("inbox", note, "update", {}, "request-note");
+    await hear(2);
+
+    // tell the node's sync again, then read as the later party
+    serve();
+    const read = party.describe("inbox").catch(() => undefined);
+    await hear(3);
+    expect(heard).toEqual(["describe", "mutate", "describe"]);
+    await party.close();
+    await base.close();
+    await Promise.all([described, read]);
+});
+
 test("fail a send the node refuses", async () => {
     // serve a node to a tab's party, never reaching its replicas
     const environment = new BrowserSimulation(testSimulation()).environment("browser");
