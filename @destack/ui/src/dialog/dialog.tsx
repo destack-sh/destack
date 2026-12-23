@@ -63,9 +63,10 @@ const NESTED_SCRIM = "0.5";
 
 /** The styles of a dialog and its elements. */
 const styles = style.create({
-    // start icons at the text's size again, as a layer of its own whatever it opens from
+    // start icons at the text's size and wrap words again, as a layer of its own wherever it opens from
     content: {
         [icons.size]: "1em",
+        whiteSpace: "normal",
         // stack its parts in a column, so a part with no minimum height shrinks to fit
         display: { default: "none", ":is([open])": "flex" },
         flexDirection: "column",

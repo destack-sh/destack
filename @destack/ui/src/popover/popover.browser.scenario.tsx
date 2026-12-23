@@ -24,6 +24,9 @@ const styles = style.create({
         display: "flex",
         gap: 320,
     },
+    toolbar: {
+        whiteSpace: "nowrap",
+    },
 });
 
 /** A popover the browser opens from its trigger, beside the trigger from its first frame. */
@@ -34,6 +37,25 @@ export const popoverOpenFirstFrame = defineScenario({
     render: () => <FirstFrame />,
     when: [{ click: { role: "button", name: "Share" } }],
     then: [{ count: { text: "Anchored on its first frame" }, is: 1 }],
+});
+
+/** A popover opened from a toolbar that keeps its words on one line, wrapping its own. */
+export const popoverWrap = defineScenario({
+    of: Popover,
+    interaction: viewInteraction,
+    name: "wrap",
+    render: () => (
+        <div {...style.attrs(styles.toolbar)}>
+            <Popover>
+                <PopoverTrigger>Share</PopoverTrigger>
+                <PopoverContent>
+                    Send the link to people who are not on Destack yet. Destack does not email them.
+                </PopoverContent>
+            </Popover>
+        </div>
+    ),
+    when: [{ click: { role: "button", name: "Share" } }],
+    then: [{ style: "white-space", of: { css: "[data-slot=popover-content]" }, is: "normal" }],
 });
 
 /** Render a popover, telling where its first frame after the browser opens it places it. */

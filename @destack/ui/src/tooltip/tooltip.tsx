@@ -189,9 +189,10 @@ export function TooltipProvider(properties: TooltipProviderProperties): JSX.Elem
 
 /** The styles of a tooltip. */
 const styles = style.create({
-    // start icons at the text's size again, as a layer of its own whatever it opens from
+    // start icons at the text's size and wrap words again, as a layer of its own wherever it opens from
     content: {
         [icons.size]: "1em",
+        whiteSpace: "normal",
         outlineStyle: { default: "none", [media.forcedColors]: "solid" },
         outlineWidth: stroke.border,
         // set its text and the keys that run it in a row, while it shows

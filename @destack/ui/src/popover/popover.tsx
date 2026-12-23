@@ -107,6 +107,7 @@ const styles = style.create({
         outlineStyle: "none",
         // set its own text and icons, as its element inherits from wherever it sits in the page
         textAlign: "start",
+        whiteSpace: "normal",
         [icons.size]: "1em",
         width: width.popover,
         maxWidth: `calc(100vw - 2 * ${space[1]})`,
