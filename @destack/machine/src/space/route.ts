@@ -234,7 +234,7 @@ export const SpaceRequest = {
         }
         // take the space of an S3 request at its host name
         else if (s3 !== undefined) {
-            return addressed(request, s3);
+            return addressed(Forwarded.restore(request), s3);
         }
         // take the space of an installation's mount, leaving the mount
         else if (installed !== undefined) {
@@ -287,7 +287,7 @@ export const SpaceRequest = {
         if (found !== undefined) {
             return located(request, found, names.domain);
         } else if (s3 !== undefined && (await names.serves(s3))) {
-            return addressed(request, s3);
+            return addressed(Forwarded.restore(request), s3);
         }
 
         // read the space below an explicit prefix, and where it is placed when not here
@@ -387,10 +387,11 @@ function addressed(request: Request, space: Identifier<"space">): SpaceRequest {
 }
 
 /** Address a request at a space's origin, moving one at a former name to the current. */
-function located(request: Request, found: SpaceMatch, domain: string): SpaceRequest {
+function located(given: Request, found: SpaceMatch, domain: string): SpaceRequest {
     // read the asked origin, an installation's or the space's
+    const request = Forwarded.restore(given);
     const addressedHere = addressed(request, found.space);
-    const asked = Forwarded.hostname(request);
+    const asked = new URL(request.url).hostname;
     const installation = InstallationOrigin.parse(asked, domain);
     const space = present(SpaceOrigin.parse(asked, domain) ?? installation, "the space's origin");
 
