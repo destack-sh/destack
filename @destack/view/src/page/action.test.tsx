@@ -1626,6 +1626,27 @@ test("change an object before its title is read", async () => {
     expect(await state()).toEqual([["Apricots open", "Bread open"], ["Cheese open"]]);
 });
 
+test("tell a refusal before the title is read", async () => {
+    // refuse a predicted change, leaving each read of an object without an answer
+    const { actions, cards, clients } = await openPage();
+    const denied = ObjectError.of("CALL_BLOCKED", "cannot update card 'Apples': closed");
+    const refused = Promise.reject(denied);
+    refused.catch(() => undefined);
+    vi.spyOn(clients[0].$source, "get").mockImplementation(() => new Promise(() => {}));
+    vi.spyOn(clients[0], "$perform").mockImplementation(
+        () => new Submission(Promise.resolve([]), refused),
+    );
+    const told: string[] = [];
+    actions.report(({ kind }) => void told.push(kind));
+
+    // give a card another title
+    const id = present(cards[0], "the first card");
+    await actions.run(card.setter("title"), null, { id, title: "Apricots" });
+    await testWorld().simulation.sleep(100);
+
+    expect(told).toEqual(["failed"]);
+});
+
 test("call across spaces", async () => {
     // select a card of each board in a part of the page
     const { actions, cards, clients, state } = await openPage();
