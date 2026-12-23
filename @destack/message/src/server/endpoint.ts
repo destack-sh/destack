@@ -4,11 +4,12 @@ import { Caller } from "@destack/access";
 import { and, desc, eq, inArray, ne } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import {
-    CallEvent,
     call,
+    CallEvent,
+    type Decision,
     type MethodCall,
     type ObjectReconciliation,
-    type Decision,
+    type ObjectServer,
     Report,
     SYNCED,
 } from "@destack/object";
@@ -40,9 +41,11 @@ const PAGE_CALLS = 100;
 /** The record type of a batch of calls. */
 const RECORD_TYPE = "call";
 
-/** Implement endpoints: a controller delivers each enabled endpoint's calls as webhook messages. */
-export function implementEndpoint(keys: Pick<Deriver, "derivePrivateKey">) {
-    return endpoint.implement({
+/** Serve endpoints: a controller delivers each enabled endpoint's calls as webhook messages. */
+export function endpointServer(
+    keys: Pick<Deriver, "derivePrivateKey">,
+): ObjectServer<typeof endpoint> {
+    return {
         methods: {
             create: async (mutation, next) => {
                 // let the installation consume the secret, as its creator may let software use it
@@ -118,7 +121,7 @@ export function implementEndpoint(keys: Pick<Deriver, "derivePrivateKey">) {
                 },
             },
         ],
-    });
+    };
 }
 
 /** Deliver an endpoint's next page of calls as messages, reporting whether it was full. */

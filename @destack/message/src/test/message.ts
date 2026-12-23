@@ -18,7 +18,7 @@ import {
     type TestSpaceOptions,
 } from "@destack/machine/test";
 import { testHost } from "@destack/test/host";
-import { HOOK_WORKLOAD } from "@destack/installation/workload";
+import { HANDLER_WORKLOAD } from "@destack/installation/workload";
 import { ObjectReference } from "@destack/sync";
 import { defineVault } from "@destack/vault/declare";
 import { secret } from "@destack/vault/object";
@@ -425,13 +425,13 @@ export class TestMessage {
     }
 }
 
-/** Write message's build: its package, its outbound mail and the workload serving its hooks. */
+/** Write message's build: its package, its outbound mail and the workload running its handlers. */
 function messageBuild(crypto: Crypto) {
     const outputs = fixtureOutputs({
         server: {
             runtime: "bun",
             emit: true,
-            workloads: { [HOOK_WORKLOAD]: { ...workload, kind: "hook" } },
+            workloads: { [HANDLER_WORKLOAD]: { ...workload, kind: "handler" } },
             views: {},
         },
     });

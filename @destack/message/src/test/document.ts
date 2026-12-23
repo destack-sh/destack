@@ -1,7 +1,7 @@
 import { testIdentity } from "@destack/object/test";
 import { space } from "@destack/account/object";
 import { defineObject, definePackage, field } from "@destack/object";
-import { implementPackage } from "@destack/object/server";
+import { defineServer } from "@destack/object/server";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
@@ -43,4 +43,4 @@ export const documentsPackage = definePackage(
 );
 
 /** The documents package's server. */
-export const documentsServer = implementPackage(documentsPackage, { objects: [document] });
+export const documentsServer = defineServer(documentsPackage, {});

@@ -6,7 +6,7 @@ import { schema } from "@destack/schema";
 import { EmailContent, EmailDestination } from "../email/message.ts";
 import { PushContent, PushDestination } from "../push/message.ts";
 import { WebhookContent, WebhookDestination } from "../webhook/message.ts";
-import { MessageError, RefusalReason } from "../error/error.ts";
+import { RefusalReason } from "../error/error.ts";
 import { controlled, expiring } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
@@ -224,32 +224,6 @@ export const message = defineObject(
         /** Record a desktop client showing a sent message, as its receipt. */
         receive: method.mutation({ title: t.context("action")`Receive`, permission: "read" }),
     }),
-).implement({
-    methods: {
-        receive: async (call) => {
-            // answer a message already delivered as it is
-            const { target } = call;
-            if (target.status === "delivered") {
-                return target;
-            }
-            // refuse a message no desktop shows
-            else if (target.to.channel !== "desktop" || target.status !== "sent") {
-                throw MessageError.of(
-                    "MESSAGE_BLOCKED",
-                    `cannot receive message '${target.id}': not a sent desktop message`,
-                );
-            }
-            // refuse any caller but the client it shows on
-            else if (call.caller.credential?.client !== target.to.client) {
-                throw MessageError.of(
-                    "CLIENT_DENIED",
-                    `message '${target.id}' is forbidden: shows on another client`,
-                );
-            }
-
-            return call.updateStatus({ status: "delivered" });
-        },
-    },
-});
+);
 /** A message as its table stores it. */
 export type Message = SelectRecord<typeof message.table>;

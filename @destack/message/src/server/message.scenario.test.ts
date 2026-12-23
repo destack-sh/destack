@@ -1,7 +1,7 @@
 import { principal } from "@destack/access";
 import { client } from "@destack/account/object";
 import { eq, Table } from "@destack/db";
-import { implementPackage } from "@destack/object/server";
+import { defineServer } from "@destack/object/server";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
@@ -38,7 +38,7 @@ const REJECTED = MailError.of("MESSAGE_INVALID", "sender address is invalid: unv
 });
 
 /** A server sending email alone, as a machine without push or webhook providers serves messages. */
-const EMAIL_ONLY = implementPackage(messagePackage, (context) =>
+const EMAIL_ONLY = defineServer(messagePackage, (context) =>
     serveMessages({
         providers: { email: emailProvider(context.resources.get(outboundMail)) },
         keys: context.keys,

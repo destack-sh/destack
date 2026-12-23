@@ -3,7 +3,7 @@ import { client, type Recipient, user } from "@destack/account/object";
 import { Scope } from "@destack/sync";
 import { count, eq, now, Table } from "@destack/db";
 import type { Deriver } from "@destack/identity";
-import { type ObjectReconciliation, Report, SYNCED } from "@destack/object";
+import { type ObjectReconciliation, type ObjectServer, Report, SYNCED } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { nth, present, schema } from "@destack/schema";
 import { endpoint } from "../object/endpoint.ts";
@@ -50,11 +50,11 @@ export interface MessageOptions {
     readonly retry?: RetryPolicy;
 }
 
-/** Implement messages: a controller sends each through its channel's provider. */
-export function implementMessage(options: MessageOptions) {
+/** Serve messages: a controller sends each through its channel's provider. */
+export function messageServer(options: MessageOptions): ObjectServer<typeof message> {
     const sending = { ...options, retry: options.retry ?? RETRY };
 
-    return message.implement({
+    return {
         methods: {
             create: async (call, next) => {
                 // refuse a message on a channel no provider here serves
@@ -131,7 +131,7 @@ export function implementMessage(options: MessageOptions) {
                 reconcile: (reconciliation) => reconcile(reconciliation, sending),
             },
         ],
-    });
+    };
 }
 
 /** Send a due message and record its outcome, dropping its sealed content once it settles. */
