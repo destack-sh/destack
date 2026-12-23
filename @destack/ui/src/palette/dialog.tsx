@@ -163,8 +163,11 @@ export function PaletteWindow(properties: {
             present(navigation, "the page's object navigation").show(location, placement);
         },
         run: (action, input) => {
-            const nearest = actions.nearest(focus);
-            nearest.start(nearest.require(action), focus, input);
+            const running = present(
+                actions.around(focus).find((each) => each.find(action) !== undefined),
+                `the action ${action.name}`,
+            );
+            running.start(running.require(action), focus, input);
         },
         blur: (direction) => frame.focus(direction === "forward" ? "first" : "last"),
         prompt: async (question) => await actions.ask(question),
