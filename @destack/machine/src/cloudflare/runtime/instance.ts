@@ -1,7 +1,7 @@
 import { WorkloadPath } from "@destack/package";
 import { type Environment, WebSocketClosure } from "@destack/environment";
 import type { Alarm, AlarmClock } from "@destack/db/database";
-import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
+import { WORKERD_COMPATIBILITY_DATE, WORKERD_COMPATIBILITY_FLAGS } from "@destack/package/runtime";
 import { type DurableObjectNamespace, Jurisdiction, CloudflarePath } from "@destack/db/cloudflare";
 import { Digest, present, schema } from "@destack/schema";
 import { Bearer } from "@destack/access/token";
@@ -530,7 +530,7 @@ export class InstallationFacet {
 
         return bindings.LOADER.get(instance, async () => ({
             compatibilityDate: WORKERD_COMPATIBILITY_DATE,
-            compatibilityFlags: ["nodejs_compat"],
+            compatibilityFlags: WORKERD_COMPATIBILITY_FLAGS,
             mainModule: started.main,
             modules: await InstallationFacet.#modules(space, started.workload.start.secret),
             env: {

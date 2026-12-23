@@ -20,7 +20,7 @@ import {
     PartitionName,
     type WorkerLoader,
 } from "./instance.ts";
-import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
+import { WORKERD_COMPATIBILITY_DATE, WORKERD_COMPATIBILITY_FLAGS } from "@destack/package/runtime";
 import { BuildManifest } from "@destack/package/manifest";
 import type { SpacePartition } from "../../space/partition.ts";
 import { MachineError } from "../../error/index.ts";
@@ -255,7 +255,7 @@ export class WorkerdRuntime implements Runtime {
         const main = JSON.stringify(`./${present([...modules.keys()][0], `module '${path}'`)}`);
         const isolate = this.#loader.get(this.#random.bytes(SECRET_BYTES).toHex(), async () => ({
             compatibilityDate: WORKERD_COMPATIBILITY_DATE,
-            compatibilityFlags: ["nodejs_compat"],
+            compatibilityFlags: WORKERD_COMPATIBILITY_FLAGS,
             mainModule: CALL_MODULE,
             modules: {
                 ...Object.fromEntries([...modules].map(([module, js]) => [module, { js }])),
