@@ -3,8 +3,8 @@ import type { SpaceAddress } from "@destack/account/address";
 import { DeclarationReference } from "@destack/package/declare";
 import { PALETTE_VIEW, ViewAddress } from "../declare/address.ts";
 import { ACTION_PARAMETER, FOCUS_PARAMETER } from "../declare/context.ts";
-import { present } from "@destack/schema";
-import { type Address, Keybinding } from "@destack/object";
+import { nth, present } from "@destack/schema";
+import { type Action, type Address, Keybinding } from "@destack/object";
 import type { ActionDeclaration } from "./declaration.ts";
 import {
     type ActionEntry,
@@ -92,15 +92,14 @@ export class Palette {
 
             // run the view's action for the keys, else open the palette at it
             const focus = this.#actions.target(event);
-            const actions = this.#actions.nearest(focus);
             const isField = Palette.#isField(event.target);
             const bindings = this.keybindings(focus).filter(
                 ({ focus: allowed }) => allowed === "any" || !isField,
             );
-            actions.type(event, bindings, undefined, (binding) => {
-                const bound = actions.find(binding.action);
-                if (bound !== undefined && actions.has(bound, focus)) {
-                    actions.start(bound, focus, binding.input);
+            this.#actions.nearest(focus).type(event, bindings, undefined, (binding) => {
+                const bound = this.#find(binding.action, focus);
+                if (bound?.actions.has(bound.action, focus) === true) {
+                    bound.actions.start(bound.action, focus, binding.input);
                 } else {
                     this.open(focus, binding.action);
                 }
@@ -139,8 +138,11 @@ export class Palette {
         // bind each handled action, and each declared one while offered
         const overrides = this.#actions.shortcuts();
         const isOffered = this.#actions.isOffered();
-        const nearest = this.#actions.nearest(focus);
-        const actions = nearest.actions(focus).flatMap((action) => nearest.keybindings(action));
+        const actions = distinct(
+            this.#around(focus).map((around) =>
+                around.actions(focus).map((action) => ({ action, around })),
+            ),
+        ).flatMap(({ action, around }) => around.keybindings(action));
         const declared = isOffered
             ? this.#declared.flatMap((action) => {
                   // bind them outside fields alone, since they open the palette
@@ -230,9 +232,8 @@ export class Palette {
     start(reference: DeclarationReference, focus: Element | null): void {
         // close the palette, then start the action at the focus
         this.close();
-        const actions = this.#actions.nearest(focus);
-        const action = present(actions.find(reference), `the action ${reference.name}`);
-        actions.start(action, focus);
+        const found = present(this.#find(reference, focus), `the action ${reference.name}`);
+        found.actions.start(found.action, focus);
     }
 
     /** Read the actions handled at a focus, and the objects selected there. */
@@ -335,6 +336,27 @@ export class Palette {
         document.execCommand(command);
     }
 
+    /** List whose actions run at a focus: the view mounted there, then the page around it. */
+    #around(focus: Element | null): readonly ActionRegistry[] {
+        const nearest = this.#actions.nearest(focus);
+
+        return nearest === this.#actions ? [nearest] : [nearest, this.#actions];
+    }
+
+    /** Find an action at a focus, and the nearest that has it. */
+    #find(
+        reference: DeclarationReference,
+        focus: Element | null,
+    ): { readonly action: Action; readonly actions: ActionRegistry } | undefined {
+        return this.#around(focus)
+            .flatMap((actions) => {
+                const action = actions.find(reference);
+
+                return action === undefined ? [] : [{ action, actions }];
+            })
+            .at(0);
+    }
+
     /** List the actions handled at a focus as the palette offers them, with their keys. */
     async #entries(focus: Element | null): Promise<ActionEntry[]> {
         // find the keys there
@@ -354,11 +376,15 @@ export class Palette {
         );
 
         // offer what the rows there allow, leaving out the palette itself
-        const allowed = await this.#actions.nearest(focus).at(focus);
+        const allowed = await Promise.all(
+            this.#around(focus).map(async (around) =>
+                (await around.at(focus)).map((action) => ({ action })),
+            ),
+        );
 
-        return allowed
-            .filter((action) => action !== palette)
-            .map((action) => ({
+        return distinct(allowed)
+            .filter(({ action }) => action !== palette)
+            .map(({ action }) => ({
                 kind: "action",
                 packageId: action.package.id,
                 name: action.reference.name,
@@ -375,6 +401,18 @@ export class Palette {
                         : null,
             }));
     }
+}
+
+/** List the entries of several lists, each action by its first. */
+function distinct<Entry extends { readonly action: Action }>(
+    lists: readonly (readonly Entry[])[],
+): Entry[] {
+    // take the first of each action, the lists in order
+    const byKey = Map.groupBy(lists.flat(), ({ action }) =>
+        DeclarationReference.key(action.reference),
+    );
+
+    return [...byKey.values()].map((entries) => nth(entries, 0));
 }
 
 /** The palette over the page, null for a page without one. */

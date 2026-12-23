@@ -238,6 +238,30 @@ test("run a mounted view's keys where the pointer rests", () => {
     });
 });
 
+test("offer the page's actions around a mounted view's", async () => {
+    // mount a view that handles bold and its own zoom
+    const { shown, actions, ran } = palette();
+    const mounted = document.createElement("div");
+    document.body.append(mounted);
+    onTestFinished(() => mounted.remove());
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const view = actions.adopt(mounted, { keys: {} }, stopping.signal);
+    view.handle(bold, { run: () => void ran.push("bold") });
+    view.handle(zoom, { run: () => void ran.push("view zoom") });
+
+    // list them at the view, then start one of the page's and one both handle
+    const { actions: listed } = await shown.actions(mounted);
+    shown.start(copyLink.reference, mounted);
+    shown.start(zoom.reference, mounted);
+
+    // expect the view's before the page's, each once, and the view's zoom
+    expect({ names: listed.map(({ name }) => name), ran }).toEqual({
+        names: ["bold", "zoom", "copy-link", "send"],
+        ran: ["copy", "view zoom"],
+    });
+});
+
 test("route Edit menu undo", () => {
     // handle the standard undo on the page, and focus a field for the second choice
     const ran: string[] = [];
