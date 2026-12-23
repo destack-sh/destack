@@ -1,4 +1,4 @@
-import { Numbered } from "@destack/object";
+import { Numbered, type ObjectServer } from "@destack/object";
 import { SECRET_KIND } from "@destack/installation/declare";
 import { AccessContext, Caller, principal } from "@destack/access";
 import { Duration, nth, schema } from "@destack/schema";
@@ -13,189 +13,181 @@ import { SecretGeneration } from "../secret/secret.ts";
 import { VAULT_REFERENCE } from "../provider/provider.ts";
 import { VaultError } from "../error/error.ts";
 
-/** Implement secrets, restorable from the trash within their declared recovery window. */
-export function implementSecret(): typeof secret {
-    return secret.implement({
-        methods: {
-            create: {
-                // relate the installation writing the secret as its custodian, acting itself or as a delegate
-                relate: (context) => {
-                    const writer = Caller.principal(context.caller);
-                    const isInstallation =
-                        writer !== undefined && principal.installation.is(writer);
+/** Serve secrets, restorable from the trash within their declared recovery window. */
+export const secretServer: ObjectServer<typeof secret> = {
+    methods: {
+        create: {
+            // relate the installation writing the secret as its custodian, acting itself or as a delegate
+            relate: (context) => {
+                const writer = Caller.principal(context.caller);
+                const isInstallation = writer !== undefined && principal.installation.is(writer);
 
-                    return {
-                        relationships: isInstallation
-                            ? [{ relation: "custodian", subject: writer }]
-                            : [],
-                    };
-                },
-            },
-            access: (call) => SecretVersion.access(call.target, call.input.version, call),
-            generate: async (call) => {
-                // leave a secret that has a version
-                const { target } = call;
-                if (target.currentVersion !== null) {
-                    return target;
-                }
-
-                // store the generated value as its first version, and point the current alias at it
-                const { algorithm } = call.input;
-                const value = await SecretGeneration.generate(algorithm, call.environment.crypto);
-                const [created] = await call.mutate(call.caller, [
-                    secretVersion.call("create", { parent: { id: target.id }, value }),
-                ]);
-
-                return call.update({ currentVersion: Numbered.number(created), algorithm });
-            },
-            versions: (call) => SecretVersion.versions(call.target, call.input.version, call),
-            rotate: async (call) => {
-                // choose the new value
-                const { target } = call;
-                const { value, expiresIn = ROTATION_OVERLAP } = call.input;
-                let next: SecretValue;
-                // take the given value
-                if (value !== undefined) {
-                    next = value;
-                }
-                // generate one by the secret's algorithm
-                else if (target.algorithm !== null) {
-                    next = await SecretGeneration.generate(
-                        target.algorithm,
-                        call.environment.crypto,
-                    );
-                }
-                // refuse a secret without one
-                else {
-                    throw VaultError.of(
-                        "VALUE_REQUIRED",
-                        "value is required: a secret without an algorithm rotates to a given value",
-                    );
-                }
-
-                // retire the current version after the overlap, and make the new one current
-                const expiresAt = call.now + Duration.milliseconds(expiresIn);
-                const current =
-                    target.currentVersion === null
-                        ? undefined
-                        : await SecretVersion.find(call, target.id, target.currentVersion);
-                const written = await call.mutate(call.caller, [
-                    ...(current === undefined
-                        ? []
-                        : [secretVersion.call("expire", { id: current.id, expiresAt })]),
-                    secretVersion.call("create", { parent: { id: target.id }, value: next }),
-                ]);
-
-                return call.update({ currentVersion: Numbered.number(nth(written, -1)) });
-            },
-            update: async (call, next) => {
-                // refuse unsetting the current alias, and require the version it moves to to be readable
-                const { currentVersion } = call.input;
-                if (currentVersion === null) {
-                    throw VaultError.of(
-                        "CURRENT_VERSION_REQUIRED",
-                        "current version is required: a secret's current version cannot be unset",
-                    );
-                } else if (currentVersion !== undefined) {
-                    const selected = await SecretVersion.find(call, call.target.id, currentVersion);
-                    if (selected === undefined) {
-                        throw VaultError.of("VERSION_NOT_FOUND", "secret version not found");
-                    }
-                    SecretVersion.requireReadable(selected, call.now);
-                }
-
-                return next();
-            },
-            delete: async (call, next) => {
-                // delete a secret no binding targets
-                await Binding.requireUnbound(call, call.target);
-
-                return next();
-            },
-            purge: async (call, next) => {
-                // refuse purging a secret a binding targets or a live deployment runs with
-                const { target } = call;
-                await Binding.requireUnbound(call, target);
-
-                // erase every intact value in one request, reading only which versions they are
-                const intact = await call.read(secretVersion).findMany({
-                    where: {
-                        parent: { id: target.id },
-                        state: { in: ["enabled", "disabled"] },
-                    },
-                });
-                if (intact.length > 0) {
-                    await call.mutate(
-                        call.caller,
-                        intact.map((version) =>
-                            secretVersion.call("erase", secretVersion.target(version)),
-                        ),
-                    );
-                }
-
-                return next();
+                return {
+                    relationships: isInstallation
+                        ? [{ relation: "custodian", subject: writer }]
+                        : [],
+                };
             },
         },
-    });
-}
+        access: (call) => SecretVersion.access(call.target, call.input.version, call),
+        generate: async (call) => {
+            // leave a secret that has a version
+            const { target } = call;
+            if (target.currentVersion !== null) {
+                return target;
+            }
 
-/** Implement secret versions, each keeping its value encrypted at rest by the space's database. */
-export function implementSecretVersion(): typeof secretVersion {
-    return secretVersion.implement({
-        methods: {
-            create: async (call, next) => {
-                // refuse an expiry in the past
-                const { value, expiresAt, parent } = call.input;
-                if (expiresAt !== undefined && expiresAt <= call.now) {
-                    throw VaultError.of(
-                        "EXPIRY_IN_PAST_INVALID",
-                        "secret expiry is invalid: must be in the future",
-                    );
-                }
+            // store the generated value as its first version, and point the current alias at it
+            const { algorithm } = call.input;
+            const value = await SecretGeneration.generate(algorithm, call.environment.crypto);
+            const [created] = await call.mutate(call.caller, [
+                secretVersion.call("create", { parent: { id: target.id }, value }),
+            ]);
 
-                // create the version with its value bound to it, within the size limit
-                SecretVersion.requireSize(value);
-                const id = secretVersion.identifier(
-                    call.id ?? (await call.deriveId(secretVersion.identity)),
+            return call.update({ currentVersion: Numbered.number(created), algorithm });
+        },
+        versions: (call) => SecretVersion.versions(call.target, call.input.version, call),
+        rotate: async (call) => {
+            // choose the new value
+            const { target } = call;
+            const { value, expiresIn = ROTATION_OVERLAP } = call.input;
+            let next: SecretValue;
+            // take the given value
+            if (value !== undefined) {
+                next = value;
+            }
+            // generate one by the secret's algorithm
+            else if (target.algorithm !== null) {
+                next = await SecretGeneration.generate(target.algorithm, call.environment.crypto);
+            }
+            // refuse a secret without one
+            else {
+                throw VaultError.of(
+                    "VALUE_REQUIRED",
+                    "value is required: a secret without an algorithm rotates to a given value",
                 );
-                const bound = { secret: parent.id, version: id, value };
+            }
 
-                return next(call.with({ id, input: { ...call.input, content: bound } }));
-            },
-            expire: async (call) => {
-                // refuse an expiry in the past, and a destroyed version
-                SecretVersion.requireIntact(call.target);
-                const { expiresAt } = call.input;
-                if (expiresAt <= call.now) {
-                    throw VaultError.of(
-                        "EXPIRY_IN_PAST_INVALID",
-                        "secret expiry is invalid: must be in the future",
-                    );
-                }
+            // retire the current version after the overlap, and make the new one current
+            const expiresAt = call.now + Duration.milliseconds(expiresIn);
+            const current =
+                target.currentVersion === null
+                    ? undefined
+                    : await SecretVersion.find(call, target.id, target.currentVersion);
+            const written = await call.mutate(call.caller, [
+                ...(current === undefined
+                    ? []
+                    : [secretVersion.call("expire", { id: current.id, expiresAt })]),
+                secretVersion.call("create", { parent: { id: target.id }, value: next }),
+            ]);
 
-                return call.update({ expiresAt });
-            },
-            disable: async (call) => {
-                SecretVersion.requireIntact(call.target);
-
-                return call.update({ state: "disabled" });
-            },
-            enable: async (call) => {
-                SecretVersion.requireIntact(call.target);
-
-                return call.update({ state: "enabled" });
-            },
-            destroy: async (call) => {
-                // require an intact version no live deployment runs with
-                await SecretVersion.requireReleased(call, call.target);
-
-                // erase its value and mark the version destroyed
-                return call.update(SecretVersion.erasure);
-            },
-            erase: (call) => call.update(SecretVersion.erasure),
+            return call.update({ currentVersion: Numbered.number(nth(written, -1)) });
         },
-    });
-}
+        update: async (call, next) => {
+            // refuse unsetting the current alias, and require the version it moves to to be readable
+            const { currentVersion } = call.input;
+            if (currentVersion === null) {
+                throw VaultError.of(
+                    "CURRENT_VERSION_REQUIRED",
+                    "current version is required: a secret's current version cannot be unset",
+                );
+            } else if (currentVersion !== undefined) {
+                const selected = await SecretVersion.find(call, call.target.id, currentVersion);
+                if (selected === undefined) {
+                    throw VaultError.of("VERSION_NOT_FOUND", "secret version not found");
+                }
+                SecretVersion.requireReadable(selected, call.now);
+            }
+
+            return next();
+        },
+        delete: async (call, next) => {
+            // delete a secret no binding targets
+            await Binding.requireUnbound(call, call.target);
+
+            return next();
+        },
+        purge: async (call, next) => {
+            // refuse purging a secret a binding targets or a live deployment runs with
+            const { target } = call;
+            await Binding.requireUnbound(call, target);
+
+            // erase every intact value in one request, reading only which versions they are
+            const intact = await call.read(secretVersion).findMany({
+                where: {
+                    parent: { id: target.id },
+                    state: { in: ["enabled", "disabled"] },
+                },
+            });
+            if (intact.length > 0) {
+                await call.mutate(
+                    call.caller,
+                    intact.map((version) =>
+                        secretVersion.call("erase", secretVersion.target(version)),
+                    ),
+                );
+            }
+
+            return next();
+        },
+    },
+};
+
+/** Serve secret versions, each keeping its value encrypted at rest by the space's database. */
+export const secretVersionServer: ObjectServer<typeof secretVersion> = {
+    methods: {
+        create: async (call, next) => {
+            // refuse an expiry in the past
+            const { value, expiresAt, parent } = call.input;
+            if (expiresAt !== undefined && expiresAt <= call.now) {
+                throw VaultError.of(
+                    "EXPIRY_IN_PAST_INVALID",
+                    "secret expiry is invalid: must be in the future",
+                );
+            }
+
+            // create the version with its value bound to it, within the size limit
+            SecretVersion.requireSize(value);
+            const id = secretVersion.identifier(
+                call.id ?? (await call.deriveId(secretVersion.identity)),
+            );
+            const bound = { secret: parent.id, version: id, value };
+
+            return next(call.with({ id, input: { ...call.input, content: bound } }));
+        },
+        expire: async (call) => {
+            // refuse an expiry in the past, and a destroyed version
+            SecretVersion.requireIntact(call.target);
+            const { expiresAt } = call.input;
+            if (expiresAt <= call.now) {
+                throw VaultError.of(
+                    "EXPIRY_IN_PAST_INVALID",
+                    "secret expiry is invalid: must be in the future",
+                );
+            }
+
+            return call.update({ expiresAt });
+        },
+        disable: async (call) => {
+            SecretVersion.requireIntact(call.target);
+
+            return call.update({ state: "disabled" });
+        },
+        enable: async (call) => {
+            SecretVersion.requireIntact(call.target);
+
+            return call.update({ state: "enabled" });
+        },
+        destroy: async (call) => {
+            // require an intact version no live deployment runs with
+            await SecretVersion.requireReleased(call, call.target);
+
+            // erase its value and mark the version destroyed
+            return call.update(SecretVersion.erasure);
+        },
+        erase: (call) => call.update(SecretVersion.erasure),
+    },
+};
 
 /** Secrets that deployments capture at their current version or at a binding's fixed one. */
 export const secretBindingKind: ObjectBindingKind<typeof secret, Secret> = {
