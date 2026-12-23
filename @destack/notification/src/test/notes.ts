@@ -60,10 +60,11 @@ export const document = defineObject(
             /** The latest reply to it, absent before any. */
             reply: field.string().optional(),
         },
+        access: { permissions: { create: through("scope", "manage") } },
         traits: [shareable({}), tracked({ by: "read" })],
     },
     (method) => ({
-        create: method.create({ permission: "manage", fields: ["title", "body"] }),
+        create: method.create({ fields: ["title", "body"] }),
         update: method.update({
             permission: "write",
             fields: ["title", "reviewer", "state"],
@@ -93,6 +94,7 @@ export const journal = defineObject(
         },
         access: {
             permissions: {
+                create: through("scope", "manage"),
                 read: relation("owner"),
                 manage: union(relation("owner"), through("scope", "manage")),
             },
@@ -101,7 +103,7 @@ export const journal = defineObject(
         traits: [tracked({ by: "manage", session: { minutes: 1 } })],
     },
     (method) => ({
-        create: method.create({ permission: "manage", fields: ["title"] }),
+        create: method.create({ fields: ["title"] }),
         update: method.update({ permission: "manage", fields: ["title"] }),
     }),
     { package: NOTES },
@@ -120,10 +122,11 @@ export const folder = defineObject(
             /** The title. */
             title: field.string(schema.string().min(1)),
         },
+        access: { permissions: { create: through("scope", "manage") } },
         traits: [shareable({}), tracked({ by: "read" })],
     },
     (method) => ({
-        create: method.create({ permission: "manage", fields: ["title"] }),
+        create: method.create({ fields: ["title"] }),
     }),
     { package: NOTES },
 );
@@ -159,6 +162,7 @@ export const draft = defineObject(
         attachments: [approval.attach({ by: "write" })],
         access: {
             permissions: {
+                create: through("scope", "manage"),
                 read: through("folder", "read"),
                 manage: union(relation("owner"), through("scope", "manage")),
             },
@@ -170,7 +174,7 @@ export const draft = defineObject(
         ],
     },
     (method) => ({
-        create: method.create({ permission: "manage", fields: ["title", "folder"] }),
+        create: method.create({ fields: ["title", "folder"] }),
         update: method.update({
             fields: ["title", "assignee", "status", "dueAt", "sendOn", "isWaiting"],
         }),
@@ -193,6 +197,7 @@ export const outline = defineObject(
             /** The outline's goal, absent until set. */
             goal: field.string().optional(),
         },
+        access: { permissions: { create: through("scope", "manage") } },
         traits: [
             nested({ in: "self", optional: true, add: "write" }),
             shareable({}),
@@ -200,7 +205,7 @@ export const outline = defineObject(
         ],
     },
     (method) => ({
-        create: method.create({ permission: "manage", fields: ["title"] }),
+        create: method.create({ fields: ["title"] }),
         update: method.update({ fields: ["title", "goal"] }),
     }),
     { package: NOTES },
@@ -245,6 +250,7 @@ export const meeting = defineObject(
                 },
             }),
         },
+        access: { permissions: { create: through("scope", "manage") } },
         traits: [
             shareable({}),
             tracked({ by: "read" }),
@@ -259,7 +265,7 @@ export const meeting = defineObject(
         ],
     },
     (method) => ({
-        create: method.create({ permission: "manage" }),
+        create: method.create(),
         update: method.update({ permission: "write" }),
         delete: method.delete({ permission: "manage" }),
     }),
@@ -278,9 +284,10 @@ export const agenda = defineObject(
             title: field.string(schema.string().min(1)),
         },
         attachments: [reminder.attach({ by: "read" })],
+        access: { permissions: { create: through("scope", "manage") } },
         traits: [shareable({}), tracked({ by: "read" })],
     },
-    (method) => ({ create: method.create({ permission: "manage" }) }),
+    (method) => ({ create: method.create() }),
     { package: NOTES },
 );
 

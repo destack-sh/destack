@@ -12,6 +12,7 @@ import {
     presentable,
     Glyph,
 } from "@destack/object";
+import { installation } from "@destack/installation/object";
 import { DeclarationName, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { NotificationAction } from "../notification/content.ts";
@@ -148,6 +149,7 @@ export const notice = defineObject(
             { trait: "tracked", by: "read" },
             { object: grantRequest, by: "read" },
             { object: accessRequest, by: "read" },
+            { object: installation, by: "read" },
         ],
         traits: [
             presentable({ subtitle: "body" }),

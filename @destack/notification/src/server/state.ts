@@ -22,7 +22,7 @@ import {
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { Mention } from "@destack/object/markdown";
-import { present, schema } from "@destack/schema";
+import { type Identifier, nth, present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import {
     NotificationState,
@@ -43,6 +43,9 @@ const STARTS: ReadonlySet<string> = new Set(["lt", "lte"]);
 
 /** The whole hours time zones are ahead of UTC, from UTC-12 to UTC+14 in the tz database. */
 const ZONE_HOURS = Array.from({ length: 27 }, (_, index) => index - 12);
+
+/** A space's identifier. */
+const SpaceId = schema.identifier("space");
 
 /** The identity of an object's row. */
 const ObjectRow = schema.looseObject({
@@ -106,7 +109,7 @@ export async function tell(
     const stored = await readRows(call, state, id);
     const notified = await call
         .read(notice)
-        .findMany({ where: { parent: { id }, packageId, name } });
+        .findMany({ where: { ...noticesOf(state, id), packageId, name } });
 
     // read the object while it is in the state, and whom to tell
     const found = await readObject(call, state, id, stored);
@@ -127,8 +130,8 @@ export async function tell(
     }
 
     // read what every notice of it says
-    const { type, row, source } = found;
-    const about = await readHost(call, type, row);
+    const { type, row, source, parent } = found;
+    const about = state.parent === undefined ? await readHost(call, type, row) : parent;
     const { host, title } = await readHeading(call, type, row);
     const [field] = host === undefined ? [] : type.text;
     const passage = field === undefined ? "" : await readPassage(call, type, source, field);
@@ -163,7 +166,7 @@ export async function tell(
             call,
             declared,
             {
-                parent: source,
+                parent,
                 host: about,
                 recipients: [person],
                 reason,
@@ -233,6 +236,14 @@ function readAccess(row: SelectRecord<Table>): (locale: Localization) => string 
     return (locale) => [locale.render(ACCESS[name]), ...(note === null ? [] : [note])].join(" · ");
 }
 
+/** Select the notices of an object's state, which are inside it for a scope. */
+function noticesOf(
+    state: NotificationState,
+    id: string,
+): { readonly scope: Identifier<"space"> } | { readonly parent: { readonly id: string } } {
+    return state.parent === undefined ? { parent: { id } } : { scope: SpaceId.parse(id) };
+}
+
 /** Key a notice of a state by whom it tells and of what. */
 function toldKey(person: Subject, thread: string): string {
     return `${Subject.key(person)} ${thread}`;
@@ -254,6 +265,8 @@ export function controlState(
     const verb = `tell.${packageId}.${name}`;
     const { where } = state;
     const object = state.object === "any" ? undefined : store.requireType(state.object);
+    const parent =
+        state.parent === undefined ? undefined : store.requireType(state.parent.object).table;
     const rows = state.rows === undefined ? undefined : store.requireType(state.rows.object).table;
     const by = state.rows?.by ?? "";
     const column = rows?.[TABLE].composites[by]?.keyColumn ?? by;
@@ -277,6 +290,15 @@ export function controlState(
                           on: { id: "id" },
                       },
                   ]),
+            ...(parent === undefined
+                ? []
+                : [
+                      {
+                          table: parent,
+                          fields: ObjectController.fields(parent),
+                          on: { [all.column]: "scope" },
+                      },
+                  ]),
             ...(rows === undefined
                 ? []
                 : [
@@ -288,11 +310,16 @@ export function controlState(
                   ]),
         ],
         reconcile: async ({ key, database, mutate, now: at }) => {
+            // skip an object of another type, which a row may refer to as well
+            if (object?.identifies(key) === false) {
+                return;
+            }
+
             // read a notice telling the state, and the object or a row in it now
             const view = database.snapshot();
             const told = await view
                 .read(notice.table)
-                .findFirst({ where: { parent: { id: key }, packageId, name } });
+                .findFirst({ where: { ...noticesOf(state, key), packageId, name } });
             const current =
                 object === undefined
                     ? await view.read(all.table).findFirst({ where: { [by]: { id: key } } })
@@ -306,10 +333,15 @@ export function controlState(
                           },
                       });
 
-            // tell the state again in the scope of either
+            // tell the state again in the scope of either, or in the scope it is of, where that is
+            //  homed here
             const row = told ?? current;
-            if (row !== undefined) {
-                const { scope } = ObjectRow.parse(row);
+            if (row === undefined) {
+                return;
+            }
+            const scope = state.parent === undefined ? ObjectRow.parse(row).scope : key;
+            const homed = await ObjectController.originated(store, notice, [{ scope }]);
+            if (homed.length > 0) {
                 await mutate([
                     notice.call("tell", { ...notice.in(scope), packageId, name, object: key }),
                 ]);
@@ -422,7 +454,7 @@ function creditRows(
     );
 }
 
-/** Read the object of a state, absent once it left or its rows did. */
+/** Read the object of a state and the one with its notices, absent once either or its rows left. */
 async function readObject(
     call: MethodCall,
     state: NotificationState,
@@ -433,6 +465,7 @@ async function readObject(
           readonly type: ObjectType;
           readonly row: SelectRecord<Table>;
           readonly source: ObjectReference;
+          readonly parent: ObjectReference;
       }
     | undefined
 > {
@@ -447,13 +480,39 @@ async function readObject(
             : { ...state.object, id };
     const source = ObjectReference.parse(Object.assign({ scope: call.scope }, referred));
 
-    // read it where its type takes notices
+    // read it where its type takes notices, or where the object inside it does
     const type = call.requireType(source);
-    const row = type.attaches(notice)
-        ? await call.read(type.table).findFirst({ where: { id } })
-        : undefined;
+    const isAttached = state.parent !== undefined || type.attaches(notice);
+    const row = isAttached ? await call.read(type.table).findFirst({ where: { id } }) : undefined;
+    if (row === undefined) {
+        return undefined;
+    }
+    // put its notices on the object itself
+    else if (state.parent === undefined) {
+        return { type, row, source, parent: source };
+    }
 
-    return row === undefined ? undefined : { type, row, source };
+    // put a scope's notices on the one object inside it
+    const { object, where } = state.parent;
+    const inside = call.requireType(object);
+    const condition = {
+        AND: [
+            { scope: id },
+            inside.lifecycle.where(["live"]),
+            bind({ now: call.now, timeZone: "UTC" }, where),
+        ],
+    };
+    const found = await call.read(inside.table).findFirst({ where: condition });
+    const { scope } = ObjectRow.parse(row);
+
+    return found === undefined
+        ? undefined
+        : {
+              type,
+              row,
+              source: { ...source, scope },
+              parent: inside.reference(id, ObjectRow.parse(found).id),
+          };
 }
 
 /** Read the people a state tells now who may read its object, each with the rows that count. */
@@ -537,6 +596,20 @@ async function readNamed(
         );
 
         return named.flat();
+    }
+
+    // name the person of each row once, with the rows of others that name them
+    if (audience.kind === "rowField") {
+        const named = rows
+            .map((row) => ({ row, person: Subject.parse(row.fields[audience.field]) }))
+            .filter(({ row, person }) => row.by === undefined || !Subject.same(row.by, person));
+        const people = Map.groupBy(named, ({ person }) => Subject.key(person));
+
+        return [...people.values()].map((group) => ({
+            person: nth(group, 0).person,
+            thread: source.id,
+            counted: group.map(({ row }) => row),
+        }));
     }
 
     // name the creator, the person of a field, or whoever has the permission on the object

@@ -138,6 +138,14 @@ export const StateAudience = schema.discriminatedUnion("kind", [
         /** Why they hear of it. */
         reason: schema.enum(REASONS),
     }),
+    schema.object({
+        /** The person a subject field of each row names, but for a row of their own. */
+        kind: schema.literal("rowField"),
+        /** The subject field naming the person. */
+        field: schema.string().min(1),
+        /** Why the person hears of it. */
+        reason: schema.enum(REASONS),
+    }),
 ]);
 /** The people a state tells. */
 export type StateAudience = schema.Infer<typeof StateAudience>;
@@ -146,11 +154,19 @@ export type StateAudience = schema.Infer<typeof StateAudience>;
 export interface NotificationStateDefinition<
     Object extends ObjectType = ObjectType,
     Rows extends ObjectType = ObjectType,
+    Parent extends ObjectType = ObjectType,
 > {
     /** The type of the objects it tells of, or any type. */
     readonly object: Object | "any";
     /** The condition an object meets, which may compare its times to `now`. */
     readonly where?: TableCondition<Object["table"]>;
+    /** The one object inside a scope that has its notices, the object itself when absent. */
+    readonly parent?: {
+        /** The object's type. */
+        readonly object: Parent;
+        /** The condition the one object meets. */
+        readonly where: TableCondition<Parent["table"]>;
+    };
     /** The rows that make the state while any is left, the object alone when absent. */
     readonly rows?: {
         /** The rows' type. */
@@ -179,6 +195,11 @@ export interface NotificationStateDefinition<
               readonly kind: "rows";
               readonly permission: string;
               readonly reason: Reason;
+          }
+        | {
+              readonly kind: "rowField";
+              readonly field: keyof InstanceOf<Rows> & string;
+              readonly reason: Reason;
           };
 }
 
@@ -189,6 +210,15 @@ export const NotificationState = Object.assign(
         object: schema.union([schema.literal("any"), ObjectTypeReference]),
         /** The condition an object meets. */
         where: Condition.schema.exactOptional(),
+        /** The object inside a scope that the notices of the scope are on. */
+        parent: schema
+            .object({
+                /** The object's type. */
+                object: ObjectTypeReference,
+                /** The condition the one object meets. */
+                where: Condition.schema,
+            })
+            .exactOptional(),
         /** The rows that make the state while any is left. */
         rows: schema
             .object({
@@ -220,8 +250,8 @@ export const NotificationState = Object.assign(
             followed: readonly string[],
         ): NotificationState {
             // refuse another package's types
-            const { object, where, rows, audience } = state;
-            const foreign = [object, rows?.object].find(
+            const { object, where, parent, rows, audience } = state;
+            const foreign = [object, parent?.object, rows?.object].find(
                 (each) =>
                     each !== undefined && each !== "any" && !followed.includes(each.package.id),
             );
@@ -238,6 +268,19 @@ export const NotificationState = Object.assign(
             else if (object === "any" && where !== undefined) {
                 throw new TypeError(`state of '${name}' has a condition on objects of any type`);
             }
+            // refuse a parent for the notices of an object that is no scope
+            else if (
+                parent !== undefined &&
+                (object === "any" || object.definition.isScope !== true)
+            ) {
+                throw new TypeError(
+                    `state of '${name}' has a parent for objects that are no scope`,
+                );
+            }
+            // refuse the time in a parent, whose passing changes no parent
+            else if (parent !== undefined && timesIn(Condition.json(parent.where)) > 0) {
+                throw new TypeError(`state of '${name}' compares its parent to now`);
+            }
             // refuse the time in rows, whose passing changes no row
             else if (rows?.where !== undefined && timesIn(Condition.json(rows.where)) > 0) {
                 throw new TypeError(`state of '${name}' compares its rows to now`);
@@ -247,13 +290,24 @@ export const NotificationState = Object.assign(
                 throw new TypeError(`state of '${name}' compares to now below its condition's top`);
             }
             // refuse people of rows it does not read
-            else if (audience.kind === "rows" && rows === undefined) {
+            else if (
+                (audience.kind === "rows" || audience.kind === "rowField") &&
+                rows === undefined
+            ) {
                 throw new TypeError(`state of '${name}' tells people of rows it does not read`);
             }
 
             return {
                 object: object === "any" ? "any" : object.typeReference,
                 ...(where === undefined ? {} : { where: Condition.json(where) }),
+                ...(parent === undefined
+                    ? {}
+                    : {
+                          parent: {
+                              object: parent.object.typeReference,
+                              where: Condition.json(parent.where),
+                          },
+                      }),
                 ...(rows === undefined
                     ? {}
                     : {
@@ -415,6 +469,7 @@ export const NOTIFICATION_KIND = defineKind({
 export interface NotificationDefinition<
     Object extends ObjectType = ObjectType,
     Rows extends ObjectType = ObjectType,
+    Parent extends ObjectType = ObjectType,
 > {
     /** The name, in camel case. */
     readonly name: string;
@@ -437,7 +492,7 @@ export interface NotificationDefinition<
     /** The rule sending it once something happened, instead of a state. */
     readonly on?: NotificationRuleDefinition<Object>;
     /** The state it tells of while it lasts, instead of a rule. */
-    readonly while?: NotificationStateDefinition<Object, Rows>;
+    readonly while?: NotificationStateDefinition<Object, Rows, Parent>;
 }
 
 /** A declared notification. */
