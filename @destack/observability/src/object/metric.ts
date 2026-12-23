@@ -1,5 +1,5 @@
 import { installation } from "@destack/installation/object";
-import { through, union } from "@destack/access";
+import { through } from "@destack/access";
 import { machine, space } from "@destack/account/object";
 import { Histogram } from "@destack/event";
 import { defineObject, field, presentable } from "@destack/object";
@@ -67,7 +67,7 @@ export const metric = defineObject(
         },
         access: {
             permissions: {
-                read: union(through("installation", "observe"), through("scope", "observe")),
+                read: through("scope", "observe"),
                 create: through("scope", "serve"),
             },
             reserved: ["read"],

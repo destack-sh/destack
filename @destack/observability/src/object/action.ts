@@ -1,5 +1,5 @@
 import { installation } from "@destack/installation/object";
-import { through, union } from "@destack/access";
+import { through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { defineObject, field, presentable } from "@destack/object";
 import { schema } from "@destack/schema";
@@ -65,8 +65,8 @@ export const action = defineObject(
         },
         access: {
             permissions: {
-                read: union(through("installation", "analyze"), through("scope", "analyze")),
-                reveal: union(through("installation", "reveal"), through("scope", "reveal")),
+                read: through("scope", "analyze"),
+                reveal: through("scope", "reveal"),
                 create: through("scope", "serve"),
             },
         },
