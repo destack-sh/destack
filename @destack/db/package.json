@@ -15,7 +15,7 @@
         "./sqlite": "./src/sqlite/index.ts",
         "./browser": "./src/browser/index.ts",
         "./wasm": "./src/browser/wasm.ts",
-        "./channel": "./src/browser/channel.ts",
+        "./channel": "./src/channel/broadcast.ts",
         "./cloudflare": "./src/cloudflare/index.ts",
         "./cloudflare/durable": "./src/cloudflare/durable.ts",
         "./inspect": "./src/inspect/index.ts",

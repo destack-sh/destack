@@ -76,7 +76,8 @@ import { ChannelReplica } from "../client/browser.ts";
 import { type BrowserTabWorker, DeviceElection } from "../client/election.ts";
 import { BrowserDevice } from "./browser.ts";
 import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
-import { WasmClient, broadcastChannel, connectWasmSqlite } from "@destack/db/browser";
+import { WasmClient, connectWasmSqlite } from "@destack/db/browser";
+import { broadcastChannel } from "@destack/db/channel";
 import { shapeFollower } from "../replica/follower.ts";
 import { typeDeclaration } from "./declaration.ts";
 import {

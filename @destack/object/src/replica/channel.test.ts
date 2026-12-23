@@ -3,7 +3,7 @@ import { PackageId } from "@destack/package";
 import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
-import { broadcastChannel } from "@destack/db/browser";
+import { broadcastChannel } from "@destack/db/channel";
 import { CHANNEL_FORMAT, ChannelEnvelope, ChannelFrame, ObjectChannel } from "./channel.ts";
 import { Observable } from "../client/observable.ts";
 import { ObjectSync } from "./remote.ts";

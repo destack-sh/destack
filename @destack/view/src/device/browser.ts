@@ -1,6 +1,7 @@
 import type { Environment } from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
-import { broadcastChannel, connectWasmSqlite, WasmClient } from "@destack/db/browser";
+import { connectWasmSqlite, WasmClient } from "@destack/db/browser";
+import { broadcastChannel } from "@destack/db/channel";
 import { BrowserDevice, type DeviceWorkerScope } from "@destack/object/device/browser";
 import { ObjectConnection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
