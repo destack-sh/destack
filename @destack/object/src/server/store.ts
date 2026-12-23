@@ -5300,7 +5300,7 @@ export class ObjectStore {
         return this.ephemeral;
     }
 
-    /** Execute ephemeral calls of a request in one memory transaction as their writer. */
+    /** Execute ephemeral calls of a request in one transaction as their writer. */
     async #mutateEphemeral(
         calls: readonly { object: ObjectType; name: string; input: JsonObject }[],
         scope: string,
@@ -5316,7 +5316,7 @@ export class ObjectStore {
             );
         }
 
-        // allow the caller, then execute the calls in order over a transaction of the writer's rows, committed in its write
+        // allow the caller, then commit the calls in order as the writer
         const authorization = await this.authorizeHere(
             Transaction.reading(this.database),
             scope,
@@ -5325,9 +5325,7 @@ export class ObjectStore {
 
         return this.requireEphemeral().write(
             EphemeralStorage.writerKey(caller, writerId),
-            async (writing) => {
-                // run the calls over a transaction of the writer's rows
-                const transaction = await Transaction.open(writing);
+            async (transaction) => {
                 const executed: unknown[] = [];
                 for (const call of calls) {
                     executed.push(
@@ -5342,9 +5340,6 @@ export class ObjectStore {
                         ),
                     );
                 }
-
-                // commit them in the writer's write
-                await transaction.commit();
 
                 return executed;
             },
