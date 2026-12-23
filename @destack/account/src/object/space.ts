@@ -176,7 +176,7 @@ export const space = defineObject(
                 replicate: union(contained(), relation("receiver"), permission("serve")),
 
                 members: permission("list"),
-                observe: permission("read"),
+                observe: permission("manage"),
                 analyze: permission("read"),
                 reveal: permission("manage"),
                 serve: union(relation("machine"), relation("home")),
