@@ -34,6 +34,26 @@ export const LocationList = schema.object({
 /** The list an entry shows. */
 export type LocationList = schema.Infer<typeof LocationList>;
 
+/** What a person is at on a page: the last row or heading at or above the top of the area. */
+export const LocationAnchor = schema.object({
+    /** The key of a row's object, or of a heading's block. */
+    key: schema.string().min(1),
+    /** The pixels from its top to the top of the area that scrolls. */
+    offset: schema.int(),
+});
+/** What a person is at on a page: the last row or heading at or above the top of the area. */
+export type LocationAnchor = schema.Infer<typeof LocationAnchor>;
+
+/** Where an entry's page is scrolled to. */
+export const LocationScroll = schema.object({
+    /** The pixels from the page's top. */
+    top: schema.int().min(0),
+    /** What the person is at, null before the first row or heading. */
+    anchor: LocationAnchor.nullable(),
+});
+/** Where an entry's page is scrolled to. */
+export type LocationScroll = schema.Infer<typeof LocationScroll>;
+
 /** The fields of a view's history entry's state. */
 const fields = {
     /** The objects, by the name of the route parameter addressing each. */
@@ -44,10 +64,16 @@ const fields = {
     focus: ObjectReference.nullable(),
     /** The list the entry shows, none on an object's page. */
     list: LocationList.nullable(),
+    /** Where the entry's page is scrolled to, null before the person scrolls it. */
+    scroll: LocationScroll.nullable(),
 };
 
-/** The schema of a view's history entry's state, an entry of an earlier version without a list. */
-const locationState = schema.object({ ...fields, list: fields.list.default(null) });
+/** The schema of a view's history entry's state, an earlier version's without a list or scroll. */
+const locationState = schema.object({
+    ...fields,
+    list: fields.list.default(null),
+    scroll: fields.scroll.default(null),
+});
 
 /** The fields of an entry's state to replace, the others staying as they are. */
 export const LocationChange = schema.object({
@@ -55,6 +81,7 @@ export const LocationChange = schema.object({
     selection: fields.selection.exactOptional(),
     focus: fields.focus.exactOptional(),
     list: fields.list.exactOptional(),
+    scroll: fields.scroll.exactOptional(),
 });
 /** The fields of an entry's state to replace. */
 export type LocationChange = schema.Infer<typeof LocationChange>;
@@ -90,7 +117,7 @@ export const LocationState = Object.assign(locationState, {
     /** Read an entry's state, empty for an entry without state. */
     read(entry: Pick<NavigationEntry, "state">): LocationState {
         return entry.state === undefined || entry.state === null
-            ? { objects: {}, selection: [], focus: null, list: null }
+            ? { objects: {}, selection: [], focus: null, list: null, scroll: null }
             : LocationState.parse(entry.state);
     },
 });
@@ -283,11 +310,12 @@ export function useLocation<State extends schema.Object>(
         const { href, objects, isSameRoute, isSameParameters } = untrack(() => locate(destination));
         const history = options.history ?? (isSameParameters ? "replace" : "push");
 
-        // move with the path's objects, the selection and focus on a replace, and the route's list
+        // move with the path's objects, what the entry keeps on a replace, and the route's list
         const current = LocationState.read(navigation.currentEntry);
         const isReplace = history === "replace";
         const selection = isReplace ? current.selection : [];
         const focus = isReplace ? current.focus : null;
+        const scroll = isReplace && isSameParameters ? current.scroll : null;
         const list = isSameRoute ? current.list : null;
 
         // log the move, then move
@@ -297,7 +325,7 @@ export function useLocation<State extends schema.Object>(
         });
         navigation.navigate(href, {
             history,
-            state: { objects, selection, focus, list } satisfies LocationState,
+            state: { objects, selection, focus, list, scroll } satisfies LocationState,
         });
     };
     const navigate = Object.assign(move, {
