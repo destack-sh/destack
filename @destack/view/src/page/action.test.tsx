@@ -40,7 +40,7 @@ import { TestDatabase } from "@destack/db/test";
 import { TestObjectStore, testIdentity } from "@destack/object/test";
 import { type SearchResult, Subscription } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { type ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
+import { type ObjectReference, Scope } from "@destack/sync";
 import { testWorld } from "../test/browser.ts";
 import { frame } from "../test/dom.ts";
 import { render } from "../test/index.ts";
@@ -1352,18 +1352,18 @@ test("ask a board, which decides its own access, instead of the space with its r
     expect(answers).toEqual([false, false]);
 });
 
-test("refuse to add to a card what its type does not take", async () => {
-    // ask to comment on a card, whose type takes no comments
+test("offer to add what the home alone attaches to a card", async () => {
+    // ask to comment on a card, whose type lists no such permission
     const { actions, cards } = await openPage();
     const apples = present(cards[0], "the first card");
     const told: boolean[] = [];
     const stop = actions.permit(actions.adding(comment, apples), (is) => told.push(is));
     onTestFinished(stop);
 
-    await expect.poll(() => told).toEqual([false]);
+    await expect.poll(() => told).toEqual([true]);
 });
 
-test("add across the space while no parent is chosen", async () => {
+test("need nothing for a nested object until its parent is chosen", async () => {
     // offer a step, which goes under a card alone
     const step = defineObject(
         {
@@ -1382,21 +1382,12 @@ test("add across the space while no parent is chosen", async () => {
     const apples = present(cards[0], "the first card");
     const create = step.action("create");
 
-    // need it on the space, then on the card given
+    // choose no card, then one
     expect([
         actions.needs(create, null),
         actions.needs(create, null, { parent: JsonValue.object(apples) }),
     ]).toEqual([
-        [
-            {
-                type: ObjectTypeReference.of(
-                    principal.space.reference(Scope.universe.id, "space-1"),
-                ),
-                scope: Scope.universe.id,
-                id: client.$scope,
-                permission: "write",
-            },
-        ],
+        [],
         [
             {
                 type: card.typeReference,
