@@ -113,6 +113,7 @@ function showBoard(options: {
     const [address, move] = createSignal(options.address ?? BOARD);
     const frame = new Frame({
         navigate: () => {},
+        update: () => {},
         traverse: () => {},
         leave: () => {},
         open: () => {},

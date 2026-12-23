@@ -247,6 +247,9 @@ export class Shell {
             {
                 navigate: (path, history, state) =>
                     this.#channel.notify("navigation.navigate", { path, history, state }),
+                update: async (key, change) => {
+                    await this.#channel.request("navigation.update", { key, change });
+                },
                 traverse: (delta) => this.#channel.notify("navigation.traverse", { delta }),
                 leave: (url, history) => this.#channel.notify("navigation.leave", { url, history }),
             },

@@ -11,7 +11,7 @@ import { render, renderHook } from "../test/dom.ts";
 import { MountRoot } from "../page/mount.ts";
 import { SettingPreview } from "../setting/preview.ts";
 import { ActionRegistry } from "../page/action.ts";
-import type { LocationState } from "../location/location.ts";
+import type { LocationChange, LocationState } from "../location/location.ts";
 import { useSync, type ViewSync } from "../scope/sync.ts";
 import { defineStatus } from "../status/status.ts";
 import {
@@ -102,6 +102,7 @@ function frameApp() {
     });
     const navigated: { path: string; history: "push" | "replace"; state: LocationState | null }[] =
         [];
+    const updated: { key: string; change: LocationChange }[] = [];
     const traversed: number[] = [];
     const opened: { object: ObjectReference; placement: FramePlacement }[] = [];
     const shown: { location: FrameLocation; placement: FramePlacement }[] = [];
@@ -109,9 +110,10 @@ function frameApp() {
     const blurred: FrameDirection[] = [];
     const prompted: FrameQuestion[] = [];
     const typed: string[] = [];
-    const shell = { navigated, traversed, opened, shown, ran, blurred, prompted, typed };
+    const shell = { navigated, updated, traversed, opened, shown, ran, blurred, prompted, typed };
     const frame = new Frame({
         navigate: (path, history, state) => void shell.navigated.push({ path, history, state }),
+        update: (key, change) => void shell.updated.push({ key, change }),
         traverse: (delta) => void shell.traversed.push(delta),
         leave: () => {},
         open: (object, placement) => void shell.opened.push({ object, placement }),
@@ -243,8 +245,9 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("navigation.navigate", {
         path: "/task-1",
         history: "push",
-        state: { objects: { task: TASK }, selection: [], focus: null },
+        state: { objects: { task: TASK }, selection: [], focus: null, list: null },
     });
+    await app.channel.request("navigation.update", { key: "list", change: { focus: TASK } });
     app.channel.notify("navigation.traverse", { delta: -1 });
     app.channel.notify("document.set", { title: "Ship v2", icon: null, object: TASK });
     app.channel.notify("actions.set", { actions: [action] });
@@ -293,9 +296,10 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                     {
                         path: "/task-1",
                         history: "push",
-                        state: { objects: { task: TASK }, selection: [], focus: null },
+                        state: { objects: { task: TASK }, selection: [], focus: null, list: null },
                     },
                 ],
+                updated: [{ key: "list", change: { focus: TASK } }],
                 traversed: [-1],
                 opened: [{ object: TASK, placement: BESIDE }],
                 shown: [{ location: TASKS, placement: BESIDE }],
@@ -352,7 +356,7 @@ test("show an app each entry once, its objects too, and the last one again to it
         key: "entry-2",
         path: "/task-1",
         index: 1,
-        state: { objects: { task: TASK }, selection: [], focus: null },
+        state: { objects: { task: TASK }, selection: [], focus: null, list: null },
         type: "push",
     });
     frame.show({
@@ -375,7 +379,7 @@ test("show an app each entry once, its objects too, and the last one again to it
         key: "entry-2",
         path: "/task-1?tab=activity",
         index: 1,
-        state: { objects: { task: TASK }, selection: [], focus: null },
+        state: { objects: { task: TASK }, selection: [], focus: null, list: null },
         type: "replace",
     });
     await expect.poll(() => first.called.entries.length).toBe(4);
@@ -391,7 +395,7 @@ test("show an app each entry once, its objects too, and the last one again to it
                 key: "entry-2",
                 path: "/task-1",
                 index: 1,
-                state: { objects: { task: TASK }, selection: [], focus: null },
+                state: { objects: { task: TASK }, selection: [], focus: null, list: null },
                 type: "push",
             },
             {
@@ -405,7 +409,7 @@ test("show an app each entry once, its objects too, and the last one again to it
                 key: "entry-2",
                 path: "/task-1?tab=activity",
                 index: 1,
-                state: { objects: { task: TASK }, selection: [], focus: null },
+                state: { objects: { task: TASK }, selection: [], focus: null, list: null },
                 type: "replace",
             },
         ],
@@ -414,7 +418,7 @@ test("show an app each entry once, its objects too, and the last one again to it
                 key: "entry-2",
                 path: "/task-1?tab=activity",
                 index: 1,
-                state: { objects: { task: TASK }, selection: [], focus: null },
+                state: { objects: { task: TASK }, selection: [], focus: null, list: null },
                 type: "replace",
             },
         ],

@@ -124,6 +124,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
         {
             "navigation.navigate": (move) => void navigated.push(move),
             "navigation.traverse": ({ delta }) => void traversed.push(delta),
+            "navigation.update": () => undefined,
             "navigation.leave": ignore,
             "document.set": ignore,
             "location.show": ignore,
@@ -305,7 +306,7 @@ test("ask the shell for each move, and show each entry it sends", async () => {
     navigation.navigate("/main/task-1?tab=activity");
     navigation.navigate("/main/task-2", {
         history: "replace",
-        state: { objects: { task: TASK }, selection: [], focus: null },
+        state: { objects: { task: TASK }, selection: [], focus: null, list: null },
     });
     navigation.back();
     channel.notify("navigation.entry", {
@@ -332,7 +333,7 @@ test("ask the shell for each move, and show each entry it sends", async () => {
             {
                 path: "/task-2",
                 history: "replace",
-                state: { objects: { task: TASK }, selection: [], focus: null },
+                state: { objects: { task: TASK }, selection: [], focus: null, list: null },
             },
         ],
         traversed: [-1],
@@ -491,6 +492,7 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
     const { port1, port2 } = new MessageChannel();
     const frame = new Frame({
         navigate: ignore,
+        update: ignore,
         traverse: ignore,
         leave: ignore,
         open: ignore,
@@ -540,13 +542,13 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
         key: "entry-2",
         path: "/task-1",
         index: 1,
-        state: { objects: { task: TASK }, selection: [], focus: null },
+        state: { objects: { task: TASK }, selection: [], focus: null, list: null },
         type: "replace",
     });
     await vi.waitFor(() => expect(changes).toHaveLength(1));
 
     expect({ changes, url: shell.navigation.currentEntry.url }).toEqual({
-        changes: [{ objects: { task: TASK }, selection: [], focus: null }],
+        changes: [{ objects: { task: TASK }, selection: [], focus: null, list: null }],
         url: "https://tasks.example.test/main/task-1?category=main&panel=inspector",
     });
 });
@@ -566,6 +568,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     const isOpened = Promise.withResolvers<void>();
     const frame = new Frame({
         navigate: ignore,
+        update: ignore,
         traverse: ignore,
         leave: ignore,
         open: (object, placement) => void [opened.push({ object, placement }), isOpened.resolve()],

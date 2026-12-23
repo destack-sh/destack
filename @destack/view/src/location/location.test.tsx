@@ -144,6 +144,7 @@ async function frameShell(path: string) {
         {
             "navigation.navigate": ignore,
             "navigation.traverse": ignore,
+            "navigation.update": ignore,
             "navigation.leave": ignore,
             "document.set": (described) => void documents.push(described),
             "object.open": ignore,
@@ -496,6 +497,7 @@ test("keep the objects a path alone opens in its entry, rendering its route once
             },
             selection: [],
             focus: null,
+            list: null,
         });
     expect({ renders, url: tab.navigation.currentEntry.url }).toEqual({
         renders: 1,
@@ -648,7 +650,12 @@ test("place the objects the location opens as current in a panel", async () => {
     );
     await expect.poll(() => element.textContent).toBe("none");
     tab.navigation.updateCurrentEntry({
-        state: { objects: { note: note.reference(scope, id) }, selection: [], focus: null },
+        state: {
+            objects: { note: note.reference(scope, id) },
+            selection: [],
+            focus: null,
+            list: null,
+        },
     });
 
     // read the note as current in the panel

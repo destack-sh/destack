@@ -20,7 +20,7 @@ import { StatusRegistry, type StatusEntry } from "../status/status.ts";
 import type { SettingPreview } from "../setting/preview.ts";
 import { type Choice, type Keybinding, ObjectSync } from "@destack/object";
 import { MenuChoice } from "../page/menu.ts";
-import type { LocationState } from "../location/location.ts";
+import type { LocationChange, LocationState } from "../location/location.ts";
 import type { Log } from "@destack/telemetry";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameMenu } from "./menu.ts";
@@ -61,6 +61,8 @@ export interface FrameShell {
         history: "push" | "replace",
         state: LocationState | null,
     ) => void;
+    /** Replace fields of the state of the entry with a key, nothing for another entry. */
+    readonly update: (key: string, change: LocationChange) => void;
     /** Step through the app's entries by a number at once, back for a negative one. */
     readonly traverse: (delta: number) => void;
     /** Leave the app for a URL, in a new or the current entry. */
@@ -222,6 +224,11 @@ export class Frame {
         return {
             "navigation.navigate": ({ path, history, state }) =>
                 this.#shell.navigate(path, history, state),
+            "navigation.update": ({ key, change }) => {
+                this.#shell.update(key, change);
+
+                return null;
+            },
             "navigation.traverse": ({ delta }) => this.#shell.traverse(delta),
             "navigation.leave": ({ url, history }) => this.#shell.leave(url, history),
             "document.set": (document: FrameDocument) => this.#set.document(document),

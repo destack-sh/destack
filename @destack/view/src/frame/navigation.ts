@@ -6,7 +6,7 @@ import type {
 } from "@destack/environment/browser";
 import { ViewPath } from "@destack/package/manifest";
 import { canonicalize } from "@destack/schema";
-import { LocationState } from "../location/location.ts";
+import { LocationChange, LocationState } from "../location/location.ts";
 import { ViewError } from "../error/error.ts";
 import { ViewHost } from "../page/context.ts";
 import type { FrameEntry } from "./method.ts";
@@ -19,6 +19,8 @@ export interface FrameNavigationShell {
         history: "push" | "replace",
         state: LocationState | null,
     ) => void;
+    /** Ask to replace fields of the state of the entry with a key, nothing for another entry. */
+    readonly update: (key: string, change: LocationChange) => Promise<void>;
     /** Ask to step through the entries by a number at once, back for a negative one. */
     readonly traverse: (delta: number) => void;
     /** Ask to leave the app for a URL, in a new or the current entry. */
@@ -37,8 +39,12 @@ export class FrameNavigation implements Navigation {
     readonly #page: Navigation;
     /** The listeners of entry changes. */
     readonly #listeners = new Set<(change: NavigationChange) => void>();
-    /** The current entry, as the shell last sent it. */
+    /** The current entry, with the changes the shell has not answered. */
     #entry: NavigationEntry;
+    /** The current entry, as the shell last sent it. */
+    #sent: NavigationEntry;
+    /** The changes of the current entry the shell has not answered, in order. */
+    readonly #changes = new Set<LocationChange>();
     /** The position of the last entry the shell sent. */
     #last = 0;
 
@@ -58,6 +64,7 @@ export class FrameNavigation implements Navigation {
 
         // start at the page's own entry until the shell sends the tab's
         this.#entry = { url: first.href, key: page.currentEntry.key, index: 0, state: undefined };
+        this.#sent = this.#entry;
     }
 
     /** The current entry. */
@@ -81,10 +88,23 @@ export class FrameNavigation implements Navigation {
         this.#shell.navigate(this.#path(url), options.history ?? "push", state);
     }
 
-    /** Ask the shell to replace the current entry's state at the same path and key. */
+    /** Replace the fields of the current entry's state that change, here and at the shell. */
     updateCurrentEntry(options: { readonly state: unknown }): void {
+        // read the fields that change
         const state = LocationState.parse(options.state);
-        this.#shell.navigate(this.#path(this.#entry.url), "replace", state);
+        const change = LocationState.changes(LocationState.read(this.#entry), state);
+        const { key } = this.#entry;
+
+        // show the change here at once, until the shell answers with it in the entry it sends
+        this.#changes.add(change);
+        this.#follow("replace");
+        this.#shell
+            .update(key, change)
+            .finally(() => {
+                this.#changes.delete(change);
+                this.#follow("replace");
+            })
+            .catch(reportError);
     }
 
     /** Ask the shell to leave the app for a URL in a new entry. */
@@ -131,8 +151,24 @@ export class FrameNavigation implements Navigation {
         // follow the last entry, which an added one becomes
         this.#last = type === "push" ? index : Math.max(this.#last, index);
 
-        // tell each listener of a new entry or new objects
-        const next = { url: url.href, key, index, state };
+        // drop the changes of an entry left
+        if (key !== this.#sent.key) {
+            this.#changes.clear();
+        }
+        this.#sent = { url: url.href, key, index, state };
+        this.#follow(type);
+    }
+
+    /** Show the entry the shell sent with the changes it has not answered. */
+    #follow(type: NavigationChange["type"]): void {
+        // replace the changed fields
+        const state = LocationState.read(this.#sent);
+        for (const change of this.#changes) {
+            Object.assign(state, change);
+        }
+        const next = this.#changes.size === 0 ? this.#sent : { ...this.#sent, state };
+
+        // tell each listener of a new entry or new state
         const isSame = canonicalize(next) === canonicalize(this.#entry);
         this.#entry = next;
         if (!isSame) {

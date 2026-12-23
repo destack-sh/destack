@@ -1,9 +1,10 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { isServer } from "@solidjs/web";
 import { ObjectType } from "@destack/object";
-import type { NavigationEntry } from "@destack/environment/browser";
-import { present, schema } from "@destack/schema";
-import { ObjectReference } from "@destack/sync";
+import type { Navigation, NavigationEntry } from "@destack/environment/browser";
+import { canonicalize, present, schema } from "@destack/schema";
+import { Condition } from "@destack/db";
+import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { ViewPath, ViewRoute } from "@destack/package/manifest";
 import {
@@ -21,35 +22,80 @@ import { useEnvironment, useMount, ViewHost } from "../page/context.ts";
 /** The most objects one entry selects: a large canvas whole, about 1 MB of references. */
 const SELECTION_LENGTH = 10_000;
 
-/** The schema of a view's history entry's state. */
-const locationState = schema.object({
+/** The list an entry shows: a type's objects within a condition, as the person filters them. */
+export const LocationList = schema.object({
+    /** The type of the objects. */
+    object: ObjectTypeReference,
+    /** The condition every object meets, such as being in a project, none for all. */
+    within: Condition.schema,
+    /** The person's filter. */
+    filter: Condition.schema,
+});
+/** The list an entry shows. */
+export type LocationList = schema.Infer<typeof LocationList>;
+
+/** The fields of a view's history entry's state. */
+const fields = {
     /** The objects, by the name of the route parameter addressing each. */
     objects: schema.record(schema.string(), ObjectReference),
     /** The objects the person selects in the entry, in the order they selected them. */
     selection: schema.array(ObjectReference).max(SELECTION_LENGTH),
     /** The object the person points at in the entry, such as the thread under the caret. */
     focus: ObjectReference.nullable(),
+    /** The list the entry shows, none on an object's page. */
+    list: LocationList.nullable(),
+};
+
+/** The schema of a view's history entry's state, an entry of an earlier version without a list. */
+const locationState = schema.object({ ...fields, list: fields.list.default(null) });
+
+/** The fields of an entry's state to replace, the others staying as they are. */
+export const LocationChange = schema.object({
+    objects: fields.objects.exactOptional(),
+    selection: fields.selection.exactOptional(),
+    focus: fields.focus.exactOptional(),
+    list: fields.list.exactOptional(),
 });
+/** The fields of an entry's state to replace. */
+export type LocationChange = schema.Infer<typeof LocationChange>;
 
 /** The state of a view's history entry: the objects its path addresses, and the selection. */
 export const LocationState = Object.assign(locationState, {
     /** Read what an entry's state inspects: its selection, else its objects. */
-    inspected(state: schema.Infer<typeof locationState> | null): readonly ObjectReference[] {
+    inspected(state: LocationState | null): readonly ObjectReference[] {
         return state === null
             ? []
             : state.selection.length > 0
               ? state.selection
               : Object.values(state.objects);
     },
+    /** Read the fields that differ between two states of an entry. */
+    changes(from: LocationState, to: LocationState): LocationChange {
+        const changed = Object.entries(to).filter(
+            ([name, value]) =>
+                !Object.hasOwn(from, name) ||
+                canonicalize(value) !== canonicalize(Reflect.get(from, name)),
+        );
+
+        return LocationChange.parse(Object.fromEntries(changed));
+    },
+    /** Replace fields of the current entry's state, nothing where another key is current. */
+    update(navigation: Navigation, key: string, change: LocationChange): void {
+        const current = navigation.currentEntry;
+        if (current.key === key) {
+            const state = { ...LocationState.read(current), ...change } satisfies LocationState;
+            navigation.updateCurrentEntry({ state });
+        }
+    },
     /** Read an entry's state, empty for an entry without state. */
-    read(entry: NavigationEntry): LocationState {
+    read(entry: Pick<NavigationEntry, "state">): LocationState {
         return entry.state === undefined || entry.state === null
-            ? { objects: {}, selection: [], focus: null }
+            ? { objects: {}, selection: [], focus: null, list: null }
             : LocationState.parse(entry.state);
     },
 });
 /** The state of a view's history entry: the objects its path addresses, and the selection. */
-export type LocationState = schema.Infer<typeof LocationState>;
+export type LocationState = schema.Infer<typeof locationState>;
 
 /** The address of a view's page: its path, route, texts, objects and state. */
 export interface ViewLocation<State extends schema.Object> {
@@ -219,6 +265,7 @@ export function useLocation<State extends schema.Object>(
                     return object === undefined ? [] : [[name, object] as const];
                 }),
             ),
+            isSameRoute,
             isSameParameters: isSameRoute && JSON.stringify(texts) === JSON.stringify(kept),
         };
     };
@@ -233,14 +280,15 @@ export function useLocation<State extends schema.Object>(
         }
 
         // read the address from the location the page has now, as an action reads it once
-        const { href, objects, isSameParameters } = untrack(() => locate(destination));
+        const { href, objects, isSameRoute, isSameParameters } = untrack(() => locate(destination));
         const history = options.history ?? (isSameParameters ? "replace" : "push");
 
-        // move with the path's objects, and with the selection and focus on a replace
+        // move with the path's objects, the selection and focus on a replace, and the route's list
         const current = LocationState.read(navigation.currentEntry);
         const isReplace = history === "replace";
         const selection = isReplace ? current.selection : [];
         const focus = isReplace ? current.focus : null;
+        const list = isSameRoute ? current.list : null;
 
         // log the move, then move
         log.info("destack.view.navigate", {
@@ -249,7 +297,7 @@ export function useLocation<State extends schema.Object>(
         });
         navigation.navigate(href, {
             history,
-            state: { objects, selection, focus } satisfies LocationState,
+            state: { objects, selection, focus, list } satisfies LocationState,
         });
     };
     const navigate = Object.assign(move, {
