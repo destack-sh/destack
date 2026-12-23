@@ -72,7 +72,7 @@ export const objectFilterFacetPickStages = defineScenario({
             then: [{ count: { text: '{"stage":{"isNull":true}}' }, is: 1 }],
         },
         {
-            click: { role: "button", name: "All 7" },
+            click: { role: "button", name: "No stage 1" },
             then: [{ count: { text: "{}" }, is: 1 }],
         },
     ],

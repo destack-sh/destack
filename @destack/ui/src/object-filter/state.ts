@@ -1,7 +1,7 @@
 import { Condition, type JsonCondition, Moment, Predicate } from "@destack/db";
 import { type Localization, t } from "@destack/locale";
 import { type ActionType, Choice, Comparison, type FilterField, TIME_SPANS } from "@destack/object";
-import type { JsonValue } from "@destack/schema";
+import { canonicalize, type JsonValue } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
@@ -410,6 +410,54 @@ export class ObjectFilterState {
     /** Read the condition the conditions write. */
     where(): JsonCondition {
         return this.#value();
+    }
+
+    /** Report whether each part of a condition is beside the filter's other conditions. */
+    has(where: JsonCondition): boolean {
+        const root = this.root();
+        const present = new Set(root.items.map((item) => this.#key(item)));
+
+        return (
+            root.match === "AND" &&
+            this.#entries(where).every((each) => present.has(this.#key(each)))
+        );
+    }
+
+    /** Add a condition beside the others, or remove its parts when the filter has them all. */
+    toggle(where: JsonCondition): void {
+        // remove its parts
+        const root = this.root();
+        if (this.has(where)) {
+            this.edit({ ...root, items: this.#beside(where) });
+            return;
+        }
+
+        // add the parts the filter lacks, a set of any conditions as one condition
+        const items: readonly ObjectFilterEntry[] = root.match === "AND" ? root.items : [root];
+        const present = new Set(items.map((item) => this.#key(item)));
+        const added = this.#entries(where).filter((each) => !present.has(this.#key(each)));
+        this.edit({ id: this.next(), kind: "set", match: "AND", items: [...items, ...added] });
+    }
+
+    /** Read the filter's condition without another's parts, as a count of the other goes by. */
+    beside(where: JsonCondition): JsonCondition {
+        const root = this.root();
+
+        return (
+            this.#write(root.match === "AND" ? { ...root, items: this.#beside(where) } : root) ?? {}
+        );
+    }
+
+    /** List the filter's entries that are not parts of a condition. */
+    #beside(where: JsonCondition): readonly ObjectFilterEntry[] {
+        const parts = new Set(this.#entries(where).map((each) => this.#key(each)));
+
+        return this.root().items.filter((item) => !parts.has(this.#key(item)));
+    }
+
+    /** Read what an entry writes as text, equal for entries that filter alike. */
+    #key(entry: ObjectFilterEntry): string {
+        return canonicalize(this.#write(entry) ?? null);
     }
 
     /** Read the condition without a field's own rule, as a facet counts its values by. */

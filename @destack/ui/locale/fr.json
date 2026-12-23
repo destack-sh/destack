@@ -866,6 +866,12 @@
             "locations": ["src/object-filter/object-filter.tsx"],
             "translation": "Respecter au moins un filtre"
         },
+        "1d4046ddwn8t7": {
+            "source": "Display",
+            "context": "title",
+            "locations": ["src/inspector/list.tsx"],
+            "translation": "Affichage"
+        },
         "1d8ljxsvngbdh": {
             "source": "Picked up {$p0}, {$p1}.",
             "locations": ["src/drag/drag.ts"],
@@ -4991,6 +4997,12 @@
             "locations": ["src/list-box/list-box.tsx"],
             "translation": "L'un après l'autre."
         },
+        "30y2mwr34l3rp": {
+            "source": "Show more",
+            "context": "action",
+            "locations": ["src/object-filter/facet.tsx"],
+            "translation": "Afficher plus"
+        },
         "311shrzquzx3q": {
             "source": "How much the button stands out among its neighbours.",
             "locations": ["src/button/button.tsx"],
@@ -5185,7 +5197,6 @@
             "context": "option",
             "locations": [
                 "src/event-calendar/repeat-dialog.tsx",
-                "src/object-filter/facet.tsx",
                 "src/object-layout-options/object-layout-options.tsx"
             ],
             "translation": "Tous"
@@ -8765,6 +8776,12 @@
             "context": "title",
             "locations": ["src/command/command.tsx", "src/palette/dialog.tsx"],
             "translation": "Palette de commandes"
+        },
+        "qhhm076xk385": {
+            "source": "Show less",
+            "context": "action",
+            "locations": ["src/object-filter/facet.tsx"],
+            "translation": "Afficher moins"
         },
         "qimmhspbdnaq": {
             "source": "At the start",

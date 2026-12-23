@@ -26,6 +26,7 @@ import {
     useTelemetry,
     useView,
     LocationState,
+    useEntryState,
     ViewBoundary,
     usePrincipals,
 } from "@destack/view";
@@ -59,7 +60,7 @@ import { FrameContext } from "./context.ts";
 import { tabbablesIn } from "../focus/index.ts";
 import { Header, type HeaderElementProperties } from "../header/index.ts";
 import { Icon } from "../icon/index.ts";
-import { InspectorPanel } from "../inspector/index.ts";
+import { InspectorList, InspectorPanel } from "../inspector/index.ts";
 import { FramePane } from "./pane.tsx";
 import { ObjectNavigationContext, type ObjectNavigation } from "../object-chip/index.ts";
 import {
@@ -150,6 +151,10 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
     // draw the view's own inspector, else the frame's
     const Inspector = properties.view.inspector;
 
+    // inspect the page's list while the entry has no object
+    const { state } = useEntryState();
+    const list = () => (LocationState.inspected(state()).length === 0 ? state().list : null);
+
     // link and open objects: on the view's own route, else Home's at the shell, none without either
     const link = useLink(properties.view);
     const navigation: ObjectNavigation = {
@@ -217,11 +222,23 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                                         }
                                     >
                                         <ViewBoundary>
-                                            {Inspector === null ? (
-                                                <InspectorPanel view={properties.view} />
-                                            ) : (
-                                                <Inspector />
-                                            )}
+                                            <Show
+                                                when={list()}
+                                                fallback={
+                                                    Inspector === null ? (
+                                                        <InspectorPanel view={properties.view} />
+                                                    ) : (
+                                                        <Inspector />
+                                                    )
+                                                }
+                                            >
+                                                {(shown) => (
+                                                    <InspectorList
+                                                        view={properties.view}
+                                                        list={shown()}
+                                                    />
+                                                )}
+                                            </Show>
                                         </ViewBoundary>
                                     </Show>
                                 </div>
@@ -370,6 +387,7 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
                     const url = new URL(ViewPath.join(root(), path), navigation.currentEntry.url);
                     navigation.navigate(url.href, { history, state });
                 },
+                update: (key, change) => LocationState.update(navigation, key, change),
                 traverse: (delta) => navigation.go(delta),
                 leave: (url, history) =>
                     history === "push" ? navigation.assign(url) : navigation.replace(url),
@@ -426,7 +444,9 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     const locale = useLocale();
     const placed = (region: PanelRegion) => panels.filter((panel) => panel.region === region);
     const isShown = (panel: ViewPanel) =>
-        panel !== INSPECTOR || LocationState.inspected(entry().state).length > 0;
+        panel !== INSPECTOR ||
+        LocationState.inspected(entry().state).length > 0 ||
+        (entry().state?.list ?? null) !== null;
     const framed = (region: PanelRegion) => (
         <For each={placed(region)}>
             {(panel) => (

@@ -343,6 +343,51 @@ test("pick a value beside conditions of which any holds", () => {
     ]);
 });
 
+test("toggle a condition beside the others", () => {
+    // start with a title and one part of the condition
+    const open = { due: { lt: 5 }, state: { notIn: ["done"] } };
+    const filter = new ObjectFilterState({
+        filters: FILTERS,
+        defaultValue: { title: { ilike: "%book%" }, due: { lt: 5 } },
+    });
+    const shown = () => {
+        flush();
+
+        return [filter.has(open), rulesOf(filter.root()), filter.beside(open)];
+    };
+    const before = shown();
+
+    // add the part it lacks, then remove both
+    filter.toggle(open);
+    const on = shown();
+    filter.toggle(open);
+
+    const title = ["title", "contains", "book"];
+    const beside = { title: { ilike: "%book%" } };
+    expect([before, on, shown()]).toEqual([
+        [false, [title, ["due", "before", 5]], beside],
+        [true, [title, ["due", "before", 5], ["state", "is-not", "done"]], beside],
+        [false, [title], beside],
+    ]);
+
+    // keep a filter of any condition as one condition beside it
+    const either = new ObjectFilterState({
+        filters: FILTERS,
+        defaultValue: { OR: [{ state: "open" }, { estimate: 2 }] },
+    });
+    either.toggle({ isPinned: true });
+    flush();
+    expect(rulesOf(either.root())).toEqual([
+        {
+            OR: [
+                ["state", "is", "open"],
+                ["estimate", "is", 2],
+            ],
+        },
+        ["isPinned", "is", true],
+    ]);
+});
+
 test("offer spans and choices", () => {
     const filter = new ObjectFilterState({ filters: FILTERS });
     const id = filter.add("state", ["done"]);
@@ -360,7 +405,7 @@ test("offer spans and choices", () => {
         filter.root().items[0]?.id === id,
     ]).toEqual([
         ["Open", "Done"],
-        10,
+        11,
         [],
         [["state", "is", "done"], { OR: [["estimate", "is", 2]] }],
         true,
