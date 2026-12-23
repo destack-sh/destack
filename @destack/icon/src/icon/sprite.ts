@@ -34,14 +34,17 @@ export class IconSprite {
         }
         this.#used.add(id);
 
-        // append it now, else once it loads
+        // append it now, else once it loads, and load it again at its next use after a failure
         if (this.library.isLoaded(icon)) {
             this.#append(id, icon);
         } else {
             this.library
                 .load(icon)
                 .then(() => this.#append(id, icon))
-                .catch(reportError);
+                .catch((error: unknown) => {
+                    this.#used.delete(id);
+                    reportError(error);
+                });
         }
 
         return id;

@@ -111,7 +111,13 @@ export class IconLibrary {
         })();
         this.#loads.set(file, loading);
 
-        return await loading;
+        // forget a failed load, so the next one asks for the file again
+        try {
+            await loading;
+        } catch (error) {
+            this.#loads.delete(file);
+            throw error;
+        }
     }
 
     /** Read a named icon's symbol from its loaded file. */

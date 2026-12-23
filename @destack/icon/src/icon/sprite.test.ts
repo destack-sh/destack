@@ -1,4 +1,4 @@
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { IconLibrary } from "../library/library.ts";
 import { IconSprite } from "./sprite.ts";
 
@@ -49,4 +49,30 @@ test("append a symbol once it loads", async () => {
     await library.load("bell");
 
     expect({ before, after: ids(appended).symbols }).toEqual({ before: 0, after: ["icon-bell"] });
+});
+
+test("load an icon again after its load failed", async () => {
+    // fail the first load, as a server does while it restarts
+    const library = new IconLibrary([]);
+    const load = vi.spyOn(library, "load").mockRejectedValueOnce(new Error("the server restarts"));
+    const reported = vi.spyOn(globalThis, "reportError").mockImplementation(() => undefined);
+    onTestFinished(() => {
+        reported.mockRestore();
+    });
+    const appended: string[] = [];
+    const sprite = new IconSprite(library, {
+        has: () => false,
+        append: (symbol) => appended.push(symbol),
+    });
+
+    // draw it twice
+    sprite.use("bell");
+    await expect.poll(() => reported.mock.calls.length).toBe(1);
+    sprite.use("bell");
+    await expect.poll(() => appended.length).toBe(1);
+
+    expect({ loads: load.mock.calls.length, after: ids(appended).symbols }).toEqual({
+        loads: 2,
+        after: ["icon-bell"],
+    });
 });
