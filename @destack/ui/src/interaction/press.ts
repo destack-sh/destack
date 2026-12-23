@@ -97,7 +97,9 @@ export class Press {
     #run: PressRun | undefined = undefined;
     /** Whether the element is pressed, ahead of the signal's next flush. */
     #isDown = false;
-    /** Whether the next click is the one a completed press leaves behind. */
+    /** The press released over the element, completed by the click the browser sends next. */
+    #released: PressRun | undefined = undefined;
+    /** Whether the next click is the one a completed key press leaves behind. */
     #isClickSwallowed = false;
     /** Whether a screen reader pressed, whose click completes the press. */
     #isVirtual = false;
@@ -161,6 +163,7 @@ export class Press {
         }
 
         // leave a screen reader's pointer, which lies about where it is, to its click
+        this.#released = undefined;
         this.#isClickSwallowed = false;
         this.#isVirtual = isVirtualPointer(event);
         if (this.#isVirtual) {
@@ -224,17 +227,21 @@ export class Press {
         }
     }
 
-    /** Complete a pointer press released over the element. */
+    /**
+     * End a pointer press, completed by its click.
+     *
+     * The browser closes open popovers after the release, so a press that opens one waits.
+     */
     #pointerUp(event: PointerEvent): void {
         // stop the event at the element unless a handler continues it
         const run = this.#run;
         const element = event.currentTarget;
         this.#isContinued = false;
 
-        // complete the press of this pointer and swallow the click the browser sends after it
+        // end the press of this pointer and wait for its click
         if (run !== undefined && run.pointerId === event.pointerId) {
-            this.#end(run, event, run.isOver, false);
-            this.#isClickSwallowed = run.isOver;
+            this.#release(run, event, run.isOver, false);
+            this.#released = run.isOver ? run : undefined;
             this.#stop(event);
         }
         // report a release of a press that started elsewhere
@@ -305,13 +312,21 @@ export class Press {
         }
     }
 
-    /** Take a click without a pointer as a whole press. */
+    /** Complete a released press, or take a click without a pointer as a whole press. */
     #click(event: MouseEvent): void {
         // stop a disabled element from activating
+        const released = this.#released;
+        this.#released = undefined;
         if (this.#options.isDisabled?.() === true) {
             event.preventDefault();
         }
-        // swallow the click a completed press leaves behind
+        // complete the press released over the element
+        else if (released !== undefined) {
+            this.#isContinued = false;
+            this.#options.onPress?.(this.#eventOf("press", released, event, false));
+            this.#stop(event);
+        }
+        // swallow the click a completed key press leaves behind
         else if (this.#isClickSwallowed) {
             this.#isClickSwallowed = false;
             event.stopPropagation();
@@ -383,22 +398,26 @@ export class Press {
         return run;
     }
 
-    /** End a press. */
+    /** End a press, completed where it was released over the element. */
     #end(run: PressRun, event: Event, isCompleted: boolean, isCancelled: boolean): void {
+        this.#release(run, event, isCompleted, isCancelled);
+        if (isCompleted && run.isOver) {
+            this.#options.onPress?.(this.#eventOf("press", run, event, isCancelled));
+        }
+    }
+
+    /** Let go of a press and report its release and end. */
+    #release(run: PressRun, event: Event, isCompleted: boolean, isCancelled: boolean): void {
         // let go of the press
         run.release();
         this.#press(false);
 
-        // report the release, the end and the completed press
-        const isPress = isCompleted && run.isOver;
-        if (isPress) {
+        // report the release and the end
+        if (isCompleted && run.isOver) {
             this.#options.onPressUp?.(this.#eventOf("pressup", run, event, isCancelled));
         }
         if (run.isOver) {
             this.#options.onPressEnd?.(this.#eventOf("pressend", run, event, isCancelled));
-        }
-        if (isPress) {
-            this.#options.onPress?.(this.#eventOf("press", run, event, isCancelled));
         }
     }
 

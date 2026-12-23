@@ -343,6 +343,7 @@ test("select with modifiers", () => {
     ] as const) {
         point(card, "pointerdown", options);
         point(card, "pointerup", options);
+        point(card, "click", options);
     }
     flush();
 
