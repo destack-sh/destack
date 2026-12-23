@@ -1,5 +1,5 @@
 import * as access from "@destack/access";
-import { accessRelationship, LinkSecret, Relationship } from "@destack/access";
+import { accessRelationship, LinkSecret, principal, Relationship } from "@destack/access";
 import { GrantFields, RelationshipPlace, ShareFields, ShareLink } from "./input.ts";
 import type { MethodCall } from "../method/call.ts";
 import { Shareable } from "../trait/shareable.ts";
@@ -52,6 +52,9 @@ const RelationshipUpdate = schema.object({
     role: StackTarget.on(ObjectReference, () => role),
     ...ShareFields,
 });
+
+/** The person whose email address a relationship is with. */
+const ClaimInput = schema.object({ subject: StackTarget.on(Subject, () => "subject") });
 
 /** The relationships of a scope, created and deleted under the grant rules. */
 export const relationship = defineObject(
@@ -380,6 +383,50 @@ export const relationship = defineObject(
                     { ...request, ...link },
                     context.authorization,
                 );
+            },
+        }),
+        claim: defineMethod<{
+            kind: "custom";
+            permission: "read";
+            input: typeof ClaimInput;
+            output: typeof access.Relationship.schema;
+            mutates: true;
+            target: "object";
+            visibility: "installation";
+            table: typeof accessRelationship;
+        }>({
+            kind: "custom",
+            permission: "read",
+            input: ClaimInput,
+            output: access.Relationship.schema,
+            mutates: true,
+            target: "object",
+            visibility: "installation",
+            result: "value",
+            isPredicted: false,
+            procedure: (_name, schemas) => ({
+                route: { method: "POST", path: "/{id}/claim" },
+                input: schemas.target.extend({ ...schemas.replay, ...ClaimInput.shape }),
+                output: access.Relationship.schema,
+            }),
+            handler: async (context) => {
+                // move it from an address to a person in place, keeping who created it and when
+                const current = Relationship.decode(context.target);
+                const { subject } = ClaimInput.parse(context.input);
+                if (!principal.contact.is(current.subject) || !principal.user.is(subject)) {
+                    throw ObjectError.of(
+                        "CALL_INVALID",
+                        "relationship is invalid: only a person claims one with an address",
+                    );
+                }
+                const request = {
+                    object: current.object,
+                    subject,
+                    ...Relationship.via(current),
+                    ...(current.expiresAt === null ? {} : { expiresAt: current.expiresAt }),
+                };
+
+                return Relationship.change(current.id, request, context.authorization);
             },
         }),
         link: defineMethod<{
