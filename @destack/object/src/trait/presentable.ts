@@ -78,7 +78,7 @@ export interface PresentableOptions {
     /** The field shown under the title. */
     readonly subtitle?: string;
     /** Each object's icon: chosen, with images within limits, a set's icon, or a choice's. */
-    readonly icon?: true | string | ObjectFileLimits | PresentableChoice;
+    readonly icon?: true | string | ObjectFileLimits | PresentableChoice | PresentableImage;
     /** Each object's color: stored, by conditions, the first met winning, or a choice's. */
     readonly color?:
         | true
@@ -118,19 +118,30 @@ export interface PresentableChoice {
     readonly choice: string;
 }
 
+/** The field whose current choice gives an icon to each object without its own. */
+export interface PresentableImage extends PresentableChoice {
+    /** The images an object takes as its own icon. */
+    readonly limits: ObjectFileLimits;
+}
+
 /** The presentation a type declares: a glyph and a stored color, or each piece set. */
 export type PresentableDefinition = true | PresentableOptions;
 
 /** The fields presentation adds: the icon, the color and the cover. */
 export type PresentationFieldsOf<Presenting> = Presenting extends PresentableDefinition
-    ? (Presenting extends { readonly icon: PresentableChoice }
-          ? {}
-          : Presenting extends true | { readonly icon: true | ObjectFileLimits }
-            ? {
-                  /** The object's icon. */
-                  readonly icon: ReturnType<typeof Presentable.iconField>;
-              }
-            : {}) &
+    ? (Presenting extends { readonly icon: PresentableImage }
+          ? {
+                /** The object's icon. */
+                readonly icon: ReturnType<typeof Presentable.iconField>;
+            }
+          : Presenting extends { readonly icon: PresentableChoice }
+            ? {}
+            : Presenting extends true | { readonly icon: true | ObjectFileLimits }
+              ? {
+                    /** The object's icon. */
+                    readonly icon: ReturnType<typeof Presentable.iconField>;
+                }
+              : {}) &
           (Presenting extends true | { readonly color: true }
               ? {
                     /** The object's color. */
@@ -153,12 +164,13 @@ const PresentationSchema = schema.object({
     titledBy: schema.string().min(1).exactOptional(),
     /** The field shown under the title. */
     subtitle: schema.string().min(1).exactOptional(),
-    /** The icon field and the limits of its images, or the icon of every object. */
+    /** The icon's field, its images' limits and the choice standing in, or every object's icon. */
     icon: schema
         .union([
             schema.object({
                 field: schema.string().min(1),
                 limits: ObjectFileLimits.exactOptional(),
+                choice: schema.string().min(1).exactOptional(),
             }),
             schema.object({ fixed: IconName }),
             schema.object({ choice: schema.string().min(1) }),
@@ -277,11 +289,8 @@ export const Presentation = Object.assign(PresentationSchema, {
         const fields = [
             title,
             subtitle,
-            icon === undefined || "fixed" in icon
-                ? undefined
-                : "field" in icon
-                  ? icon.field
-                  : icon.choice,
+            icon !== undefined && "field" in icon ? icon.field : undefined,
+            icon !== undefined && "choice" in icon ? icon.choice : undefined,
             color === undefined || "conditions" in color
                 ? undefined
                 : "field" in color
@@ -308,12 +317,13 @@ export const Presentable = {
 
         // add each stored piece's field: a glyph, or an icon with images
         const { icon } = options;
+        const limits = Presentable.iconLimits(icon);
         const stored =
             icon === true
                 ? Presentable.glyphField()
-                : typeof icon === "object" && !("choice" in icon)
-                  ? Presentable.iconField(icon)
-                  : undefined;
+                : limits === undefined
+                  ? undefined
+                  : Presentable.iconField(limits);
         const added: Record<string, Field> = {
             ...(stored === undefined ? {} : { icon: stored }),
             ...(options.color === true ? { color: Presentable.colorField() } : {}),
@@ -466,6 +476,12 @@ export const Presentable = {
         else if (typeof icon === "string") {
             return { fixed: IconName.parse(icon) };
         }
+        // store an icon per object, a field's choice standing in
+        else if ("limits" in icon) {
+            const { choice, limits } = icon;
+
+            return { field: PresentableField.icon, limits, choice };
+        }
         // show the icon of a field's choice
         else if ("choice" in icon) {
             return { choice: icon.choice };
@@ -514,6 +530,22 @@ export const Presentable = {
                     swatch: each.swatch,
                 })),
             };
+        }
+    },
+
+    /** Read the limits of the images objects take as their icon, none for icons without images. */
+    iconLimits(icon: PresentableOptions["icon"]): ObjectFileLimits | undefined {
+        // take none for a glyph or a set's icon
+        if (typeof icon !== "object") {
+            return undefined;
+        }
+        // take those beside a choice
+        else if ("limits" in icon) {
+            return icon.limits;
+        }
+        // take the icon as the limits, unless it is a choice's
+        else {
+            return "choice" in icon ? undefined : icon;
         }
     },
 

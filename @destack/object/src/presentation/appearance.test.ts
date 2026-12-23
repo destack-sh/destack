@@ -1,5 +1,5 @@
 import { numbered } from "../trait/numbered.ts";
-import { presentable } from "../trait/presentable.ts";
+import { presentable, Presentation } from "../trait/presentable.ts";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { expect, test } from "@destack/test";
 import { through } from "@destack/access";
@@ -124,6 +124,38 @@ test("read the type's icon without a presented one", () => {
     const row = { id: "note-1", scope: "space-1", title: "Groceries" };
 
     expect(ObjectAppearance.icon(note, row, SOURCE)).toEqual({ icon: "square" });
+});
+
+test("read the icon of an object, else of its choice", () => {
+    // present people and organizations by their picture, else by their kind
+    const party = defineObject({
+        name: "party",
+        plural: "parties",
+        title: t`${plural(argument("count"), { one: "party", other: "parties" })}`,
+        icon: "square",
+        scope: space,
+        fields: {
+            name: field.string(),
+            kind: field.enum({
+                person: { title: t`Person`, icon: "circle-user" },
+                organization: { title: t`Organization`, icon: "building" },
+            }),
+        },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
+        traits: [presentable({ icon: { choice: "kind", limits: { accept: ["image/*"] } } })],
+    });
+    const row = { id: "party-1", scope: "space-1", name: "Studio Nord", kind: "organization" };
+    const icons = [row, { ...row, icon: null }, { ...row, icon: { icon: "folder" } }].map((each) =>
+        ObjectAppearance.icon(party, each, SOURCE),
+    );
+
+    // expect the choice's icon without one of its own, and both columns read
+    expect({ icons, columns: Presentation.columns(party.presentation) }).toEqual({
+        icons: [{ icon: "building" }, { icon: "building" }, { icon: "folder" }],
+        columns: ["name", "icon", "kind"],
+    });
 });
 
 test("read appearance and card", () => {
