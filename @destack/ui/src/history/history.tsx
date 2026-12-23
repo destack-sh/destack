@@ -1,6 +1,6 @@
 import type { LogPosition } from "@destack/db";
 import { AsyncBoundary } from "../boundary/index.ts";
-import { t } from "@destack/locale";
+import { type Localization, t } from "@destack/locale";
 import { checkpoint, type ObjectType, Place, revision } from "@destack/object";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -21,11 +21,14 @@ import {
     useClient,
     useContext,
     useLocale,
+    usePageWindow,
     useQuery,
 } from "@destack/view";
 import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
 import { EntryScrollContext } from "../scroll-area/anchor.ts";
+import { Icon } from "../icon/index.ts";
 import { Loader } from "../loader/index.ts";
+import { touch } from "../position/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { Button } from "../button/index.ts";
 import { Dialog, DialogContent, DialogTitle } from "../dialog/index.ts";
@@ -57,11 +60,61 @@ const styles = style.create({
         padding: 0,
         overflow: "hidden",
     },
+    // fill the window
+    whole: {
+        gridTemplateColumns: "minmax(0, 1fr)",
+        width: "100%",
+        maxWidth: "100%",
+        height: "100dvh",
+        marginInline: 0,
+        borderWidth: 0,
+        borderRadius: 0,
+    },
+    // add rows for the bar and the footer
+    barred: {
+        gridTemplateRows: "auto minmax(0, 1fr) auto",
+    },
+    // start below the status bar
+    bar: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[2],
+        paddingBlockStart: `calc(env(safe-area-inset-top) + ${space[2]})`,
+        paddingBlockEnd: space[2],
+        paddingInline: space[2],
+    },
+    name: {
+        flexGrow: 1,
+        minWidth: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+        fontWeight: weight.medium,
+    },
+    // align the title with the versions
+    heading: {
+        paddingInlineStart: space[2],
+    },
+    // end above the home indicator
+    foot: {
+        display: "grid",
+        paddingBlockStart: space[3],
+        paddingBlockEnd: `calc(env(safe-area-inset-bottom) + ${space[3]})`,
+        paddingInline: space[4],
+    },
+    hidden: {
+        display: "none",
+    },
     preview: {
         overflowY: "auto",
         overscrollBehavior: "contain",
         paddingBlock: space[8],
         paddingInline: space[9],
+    },
+    // reduce the margins
+    narrow: {
+        paddingBlock: space[5],
+        paddingInline: space[5],
     },
     sidebar: {
         display: "flex",
@@ -70,6 +123,10 @@ const styles = style.create({
         borderInlineStartWidth: stroke.border,
         borderInlineStartStyle: "solid",
         borderInlineStartColor: color.border,
+    },
+    // remove the border
+    alone: {
+        borderInlineStartWidth: 0,
     },
     title: {
         paddingBlock: space[4],
@@ -131,6 +188,22 @@ export const HistoryVersion = {
         return { key: HistoryVersion.CURRENT, at: undefined, time, author, title: undefined };
     },
 
+    /** Write a version's name, or its time. */
+    title(version: HistoryVersion, locale: Localization, dateStyle?: "medium"): string {
+        // use the version's name
+        if (version.at === undefined) {
+            return locale.render(t.context("title")`Current version`);
+        }
+
+        return (
+            version.title ??
+            locale.date(version.time, {
+                timeStyle: "short",
+                ...(dateStyle === undefined ? {} : { dateStyle }),
+            })
+        );
+    },
+
     /** List the versions newest first: each session's end, and each named checkpoint. */
     list(
         revisions: readonly {
@@ -178,7 +251,7 @@ export const HistoryVersion = {
     },
 };
 
-/** The state of an object's history: whether it shows, and the version selected. */
+/** The state of an object's history dialog. */
 export class HistoryState {
     /** The object's type, which records its history. */
     readonly object: ObjectType;
@@ -188,6 +261,12 @@ export class HistoryState {
     readonly isOpen: Accessor<boolean>;
     /** The selected version. */
     readonly version: Accessor<HistoryVersion>;
+    /** Whether the window is compact. */
+    readonly isCompact: Accessor<boolean>;
+    /** Whether a compact window shows the preview. */
+    readonly isPreviewing: Accessor<boolean>;
+    /** Set whether a compact window shows the preview. */
+    readonly #setPreviewing: (isPreviewing: boolean) => void;
     /** Show or hide the history. */
     readonly #setOpen: (isOpen: boolean) => void;
     /** Select a version. */
@@ -204,6 +283,13 @@ export class HistoryState {
         });
         this.isOpen = isOpen;
         this.version = version;
+
+        // start at the list of versions
+        const pageWindow = usePageWindow();
+        const [isPreviewing, setPreviewing] = createSignal(false, { ownedWrite: true });
+        this.isCompact = () => pageWindow.size() === "compact";
+        this.isPreviewing = () => this.isCompact() && isPreviewing();
+        this.#setPreviewing = (next) => void setPreviewing(next);
         this.#setOpen = (next) => void setOpen(next);
         this.#setVersion = (next) => void setVersion(next);
     }
@@ -211,7 +297,13 @@ export class HistoryState {
     /** Show the history at the object as it stands, or hide it. */
     open(isOpen: boolean): void {
         this.#setVersion(HistoryVersion.current(0, undefined));
+        this.#setPreviewing(false);
         this.#setOpen(isOpen);
+    }
+
+    /** Show the preview or the versions in a compact window. */
+    preview(isPreviewing: boolean): void {
+        this.#setPreviewing(isPreviewing);
     }
 
     /** Select a version. */
@@ -279,8 +371,14 @@ export function HistoryContent(properties: HistoryElementProperties): JSX.Elemen
         <Dialog open={history.isOpen()} onOpenChange={(isOpen) => history.open(isOpen)}>
             <DialogContent
                 placement="custom"
+                showCloseButton={!history.isCompact()}
                 ref={current}
-                xstyle={[styles.content, properties.xstyle]}
+                xstyle={[
+                    styles.content,
+                    history.isCompact() && [touch, styles.whole],
+                    history.isPreviewing() && styles.barred,
+                    properties.xstyle,
+                ]}
             >
                 {properties.children}
             </DialogContent>
@@ -298,39 +396,116 @@ export type HistoryPreviewProperties = Omit<HistoryElementProperties, "children"
 export function HistoryPreview(properties: HistoryPreviewProperties): JSX.Element {
     const history = useHistory();
 
-    return renderElement("div", "history-preview", omit(properties, "children"), styles.preview, {
-        get children() {
-            return (
-                <Show when={history.version()} keyed>
-                    {(version) => (
-                        <AsyncBoundary fallback={<Loader />}>
-                            <EntryScrollContext value={false}>
-                                {properties.children(version.at)}
-                            </EntryScrollContext>
-                        </AsyncBoundary>
-                    )}
-                </Show>
-            );
-        },
-    });
+    return (
+        <>
+            <Show when={history.isPreviewing()}>
+                <HistoryBar />
+            </Show>
+            {renderElement(
+                "div",
+                "history-preview",
+                omit(properties, "children"),
+                () => [
+                    styles.preview,
+                    history.isCompact() && styles.narrow,
+                    history.isCompact() && !history.isPreviewing() && styles.hidden,
+                ],
+                {
+                    get children() {
+                        return (
+                            <Show when={history.version()} keyed>
+                                {(version) => (
+                                    <AsyncBoundary fallback={<Loader />}>
+                                        <EntryScrollContext value={false}>
+                                            {properties.children(version.at)}
+                                        </EntryScrollContext>
+                                    </AsyncBoundary>
+                                )}
+                            </Show>
+                        );
+                    },
+                },
+            )}
+            <Show when={history.isPreviewing()}>
+                <div data-slot="history-foot" {...style.attrs(styles.foot)}>
+                    <HistoryRestore />
+                </div>
+            </Show>
+        </>
+    );
+}
+
+/** Render the bar above a compact preview. */
+function HistoryBar(): JSX.Element {
+    const history = useHistory();
+    const locale = useLocale();
+
+    return (
+        <div data-slot="history-bar" {...style.attrs(text.sm, styles.bar)}>
+            <Button
+                isIconOnly
+                variant="ghost"
+                aria-label={locale().render(t.context("action")`Back`)}
+                ref={(created: HTMLElement) => queueMicrotask(() => created.focus())}
+                onClick={() => history.preview(false)}
+            >
+                <Icon icon={locale().direction === "rtl" ? "chevron-right" : "chevron-left"} />
+            </Button>
+            <span {...style.attrs(styles.name)}>
+                {HistoryVersion.title(history.version(), locale(), "medium")}
+            </span>
+        </div>
+    );
 }
 
 /** Render the column beside the preview, with the title, the versions and the restore. */
 export function HistorySidebar(properties: HistoryElementProperties<HTMLElement>): JSX.Element {
-    return renderElement("aside", "history-sidebar", properties, [surface.sidebar, styles.sidebar]);
+    const history = useHistory();
+
+    return renderElement("aside", "history-sidebar", properties, () => [
+        surface.sidebar,
+        styles.sidebar,
+        history.isCompact() && styles.alone,
+        history.isPreviewing() && styles.hidden,
+    ]);
 }
 
 /** Render the history's title, Version history by default. */
 export function HistoryTitle(
     properties: HistoryElementProperties<HTMLHeadingElement>,
 ): JSX.Element {
+    // use the app's title or the default
     const history = useHistory();
     const locale = useLocale();
+    const title = () => properties.children ?? locale().render(history.object.history().title);
 
     return (
-        <DialogTitle {...properties} xstyle={[styles.title, properties.xstyle]}>
-            {properties.children ?? locale().render(history.object.history().title)}
-        </DialogTitle>
+        <Show
+            when={history.isCompact()}
+            fallback={
+                <DialogTitle {...properties} xstyle={[styles.title, properties.xstyle]}>
+                    {title()}
+                </DialogTitle>
+            }
+        >
+            {/* The title and the close button */}
+            <div data-slot="history-bar" {...style.attrs(styles.bar)}>
+                <DialogTitle
+                    {...properties}
+                    xstyle={[styles.name, styles.heading, properties.xstyle]}
+                >
+                    {title()}
+                </DialogTitle>
+                <Button
+                    isIconOnly
+                    variant="ghost"
+                    aria-label={locale().render(t.context("action")`Close`)}
+                    onClick={() => history.open(false)}
+                >
+                    <Icon icon="x" />
+                </Button>
+            </div>
+        </Show>
     );
 }
 
@@ -368,6 +543,7 @@ export function HistoryList(properties: HistoryElementProperties): JSX.Element {
                     aria-label={locale().render(t.context("title")`Versions`)}
                     selectionBehavior="replace"
                     selection={{ value: history.version().key, onValueChange: select }}
+                    onAction={() => history.preview(true)}
                 >
                     <For each={days()}>
                         {([day, each]) => (
@@ -391,16 +567,13 @@ export function HistoryItem(properties: {
     readonly version: HistoryVersion;
 }): JSX.Element {
     const locale = useLocale();
-    const when = () =>
-        properties.version.at === undefined
-            ? locale().render(t.context("title")`Current version`)
-            : (properties.version.title ??
-              locale().date(properties.version.time, { timeStyle: "short" }));
 
     return (
         <ListBoxItem value={properties.version.key} xstyle={styles.item}>
             {/* Name or time */}
-            <span {...style.attrs(styles.when)}>{when()}</span>
+            <span {...style.attrs(styles.when)}>
+                {HistoryVersion.title(properties.version, locale())}
+            </span>
 
             {/* Author */}
             <Show when={properties.version.author}>
@@ -417,9 +590,14 @@ export function HistoryItem(properties: {
     );
 }
 
-/** Render the foot of the sidebar with its buttons. */
+/** Render the sidebar's buttons, hidden in a compact window. */
 export function HistoryFooter(properties: HistoryElementProperties): JSX.Element {
-    return renderElement("div", "history-footer", properties, styles.footer);
+    const history = useHistory();
+
+    return renderElement("div", "history-footer", properties, () => [
+        styles.footer,
+        history.isCompact() && styles.hidden,
+    ]);
 }
 
 /** Render the button that restores the selected version and closes, disabled at the current one. */
