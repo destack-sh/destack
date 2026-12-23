@@ -747,7 +747,7 @@ export class LocalBuildStore
             const added = distributed
                 .filter((file) => isWhole || wanted.has(file.digest))
                 .filter((file) => !unreached.has(file.digest))
-                .filter((file) => isShipped(file.path));
+                .filter((file) => isShipped(file.path) && !BuildLayer.isNative(file.path));
             for (const file of added) {
                 needed.set(file.digest, file.size);
             }
