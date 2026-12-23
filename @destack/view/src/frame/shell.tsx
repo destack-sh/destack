@@ -217,7 +217,8 @@ export class Shell {
             "lifecycle.set": ({ state }) => void setLifecycle(state),
             "header.set": (inset) => void setHeaderInset(inset),
             "setting.preview": ({ values }) => preview.replace(values),
-            "window.set": ({ size, bottom }) => pageWindow.follow(size, bottom),
+            "window.set": ({ size, bottom, isInspecting }) =>
+                pageWindow.follow(size, bottom, isInspecting),
             "sync.dismiss": async ({ id }) => {
                 // dismiss through the app's sync, once it follows
                 const sync = await this.#sync.promise;

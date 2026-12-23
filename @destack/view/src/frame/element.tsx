@@ -244,9 +244,12 @@ function useView(
     const panel = createMemo(() => properties.panel);
     let loading = new AbortController();
     const load = (reason: FrameLoad) => {
-        // end the last load and clear the failure
+        // end the last load
         loading.abort();
-        frame.clearFailure();
+        if (untrack(frame.failure) !== null) {
+            setShown(undefined);
+        }
+        frame.reset();
         loading = new AbortController();
         const loadSignal = AbortSignal.any([signal, loading.signal]);
 
@@ -290,8 +293,11 @@ function useView(
                     current.location === at.href &&
                     current.head.context?.build === opened.head.context?.build
                 ) {
+                    frame.open("mount");
+
                     return;
                 }
+                frame.open(opened.kind);
                 setShown({ ...opened, location: at.href });
             },
             (error: unknown) => {

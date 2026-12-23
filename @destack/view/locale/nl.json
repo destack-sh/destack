@@ -369,6 +369,11 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Fout"
         },
+        "3hn7e5z24b6o1": {
+            "source": "This app could not sign you in.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Deze app kon je niet aanmelden."
+        },
         "3ikyqhdzppje6": {
             "source": "Panels open at the widths you set.",
             "locations": ["src/setting/layout.ts"],

@@ -95,6 +95,9 @@ export interface FrameShell {
     readonly type: (text: string) => void;
 }
 
+/** How a page shows an app: in an iframe or mounted. */
+export type FrameKind = "frame" | "mount";
+
 /** A framed app as its shell sees it: what it shows and runs, and its status. */
 export class Frame {
     /** What the app shows, null until it says. */
@@ -111,6 +114,8 @@ export class Frame {
     readonly size: Accessor<number | null>;
     /** Why the app failed to load, connect, attach or render, null once a channel opens. */
     readonly failure: Accessor<Failure | null>;
+    /** How the page shows the app, null before it opens. */
+    readonly kind: Accessor<FrameKind | null>;
     /** How often the person asked to load the app again. */
     readonly retries: Accessor<number>;
     /** Whether the app painted its first content since it last opened a channel. */
@@ -128,6 +133,7 @@ export class Frame {
         readonly sync: (sync: FrameSync) => void;
         readonly size: (height: number | null) => void;
         readonly failure: (failure: Failure | null) => void;
+        readonly kind: (kind: FrameKind | null) => void;
         readonly retries: (retries: number) => void;
         readonly isShown: (isShown: boolean) => void;
         readonly isCovered: (isCovered: boolean) => void;
@@ -151,6 +157,8 @@ export class Frame {
     #windowSize: WindowSize = "expanded";
     /** The room a home indicator takes at the bottom of the screen, in CSS pixels. */
     #windowBottom = 0;
+    /** Whether the inspector is open. */
+    #isInspecting = false;
     /** The entry the shell shows the app at, sent to each new channel, none before the first. */
     #entry: FrameEntry | undefined;
     /** The element framing the app, none before it attaches. */
@@ -183,6 +191,7 @@ export class Frame {
         const [sync, setSync] = createSignal<FrameSync>(ObjectSync.connecting, frameSignal("sync"));
         const [size, setSize] = createSignal<number | null>(null, frameSignal("size"));
         const [failure, setFailure] = createSignal<Failure | null>(null, frameSignal("failure"));
+        const [kind, setKind] = createSignal<FrameKind | null>(null, frameSignal("kind"));
         const [retries, setRetries] = createSignal(0, frameSignal("retries"));
         const [isShown, setShown] = createSignal(false, frameSignal("isShown"));
         const [isCovered, setCovered] = createSignal(false, frameSignal("isCovered"));
@@ -192,6 +201,7 @@ export class Frame {
         this.sync = sync;
         this.size = size;
         this.failure = failure;
+        this.kind = kind;
         this.retries = retries;
         this.isShown = isShown;
         this.isCovered = isCovered;
@@ -202,6 +212,7 @@ export class Frame {
             sync: (next) => void setSync(next),
             size: (next) => void setSize(next),
             failure: (next) => void setFailure(next),
+            kind: (next) => void setKind(next),
             retries: (next) => void setRetries(next),
             isShown: (next) => void setShown(next),
             isCovered: (next) => void setCovered(next),
@@ -382,9 +393,15 @@ export class Frame {
         }
     }
 
-    /** Forget why the app failed, before its element loads it again. */
-    clearFailure(): void {
+    /** Reset the failure and the kind before a new load. */
+    reset(): void {
         this.#set.failure(null);
+        this.#set.kind(null);
+    }
+
+    /** Set how the page shows the app. */
+    open(kind: FrameKind): void {
+        this.#set.kind(kind);
     }
 
     /** Show and log why the frame shows no app, its failure reported where it happened. */
@@ -426,7 +443,11 @@ export class Frame {
         this.#set.menu(null);
         channel.notify("keybindings.forward", { keybindings: [...this.#keybindings] });
         channel.notify("setting.preview", { values: this.#preview });
-        channel.notify("window.set", { size: this.#windowSize, bottom: this.#windowBottom });
+        channel.notify("window.set", {
+            size: this.#windowSize,
+            bottom: this.#windowBottom,
+            isInspecting: this.#isInspecting,
+        });
         channel.notify("lifecycle.set", { state: this.#lifecycle });
         channel.notify("header.set", this.#headerInset);
         if (this.#app !== null) {
@@ -591,13 +612,17 @@ export class Frame {
         }
     }
 
-    /** Set the window's size class and bottom room, telling the app once it opened a channel. */
-    setWindow(size: WindowSize, bottom: number): void {
+    /** Set the window's size, bottom inset and inspector state. */
+    setWindow(size: WindowSize, bottom: number, isInspecting: boolean): void {
+        // store the values
         this.#windowSize = size;
         this.#windowBottom = bottom;
+        this.#isInspecting = isInspecting;
+
+        // send the values
         if (this.#isOpen) {
             this.#channel.promise
-                .then((channel) => channel.notify("window.set", { size, bottom }))
+                .then((channel) => channel.notify("window.set", { size, bottom, isInspecting }))
                 .catch(reportError);
         }
     }
@@ -718,10 +743,14 @@ export class FrameRegistry {
         // forward the previewed setting values as they change
         createEffect(this.#preview.values, (values) => frame.preview(values));
 
-        // tell it the window's size class and bottom room as they change
+        // follow the window
         createEffect(
-            () => [this.#window.size(), this.#window.bottom()] as const,
-            ([size, bottom]) => frame.setWindow(size, bottom),
+            () => ({
+                size: this.#window.size(),
+                bottom: this.#window.bottom(),
+                isInspecting: this.#window.isInspecting(),
+            }),
+            ({ size, bottom, isInspecting }) => frame.setWindow(size, bottom, isInspecting),
         );
 
         // list the frame until it goes

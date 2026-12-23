@@ -249,7 +249,14 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("navigation.navigate", {
         path: "/task-1",
         history: "push",
-        state: { objects: { task: TASK }, selection: [], focus: null, list: null, scroll: null },
+        state: {
+            objects: { task: TASK },
+            selection: [],
+            focus: null,
+            list: null,
+            scroll: null,
+            details: null,
+        },
     });
     await app.channel.request("navigation.update", { key: "list", change: { focus: TASK } });
     app.channel.notify("navigation.traverse", { delta: -1 });
@@ -314,6 +321,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                             focus: null,
                             list: null,
                             scroll: null,
+                            details: null,
                         },
                     },
                 ],
@@ -375,7 +383,14 @@ test("show an app each entry once, its objects too, and the last one again to it
         key: "entry-2",
         path: "/task-1",
         index: 1,
-        state: { objects: { task: TASK }, selection: [], focus: null, list: null, scroll: null },
+        state: {
+            objects: { task: TASK },
+            selection: [],
+            focus: null,
+            list: null,
+            scroll: null,
+            details: null,
+        },
         type: "push",
     });
     frame.show({
@@ -398,7 +413,14 @@ test("show an app each entry once, its objects too, and the last one again to it
         key: "entry-2",
         path: "/task-1?tab=activity",
         index: 1,
-        state: { objects: { task: TASK }, selection: [], focus: null, list: null, scroll: null },
+        state: {
+            objects: { task: TASK },
+            selection: [],
+            focus: null,
+            list: null,
+            scroll: null,
+            details: null,
+        },
         type: "replace",
     });
     await expect.poll(() => first.called.entries.length).toBe(4);
@@ -420,6 +442,7 @@ test("show an app each entry once, its objects too, and the last one again to it
                     focus: null,
                     list: null,
                     scroll: null,
+                    details: null,
                 },
                 type: "push",
             },
@@ -440,6 +463,7 @@ test("show an app each entry once, its objects too, and the last one again to it
                     focus: null,
                     list: null,
                     scroll: null,
+                    details: null,
                 },
                 type: "replace",
             },
@@ -455,6 +479,7 @@ test("show an app each entry once, its objects too, and the last one again to it
                     focus: null,
                     list: null,
                     scroll: null,
+                    details: null,
                 },
                 type: "replace",
             },
@@ -680,7 +705,7 @@ test("tell each framed app the window's size, and each change", async () => {
     renderHook(() => registry.adopt(frame, closing.signal));
     flush();
     await expect.poll(() => app.called.sizes.at(-1)).toBe("medium");
-    pageWindow.follow("compact", 34);
+    pageWindow.follow("compact", 34, false);
     flush();
     await expect.poll(() => app.called.sizes.at(-1)).toBe("compact");
 });

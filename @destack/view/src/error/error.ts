@@ -1,4 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
+import { t } from "@destack/locale";
 
 /** The view package's failures, each reason with the call error code it answers. */
 export const ViewError = defineErrorFamily({
@@ -59,6 +60,7 @@ export const ViewError = defineErrorFamily({
         GEOLOCATION_UNAVAILABLE: {},
         QUERY_UNAVAILABLE: {},
         RENDER_UNAVAILABLE: {},
+        SIGN_IN_UNAVAILABLE: { description: t`This app could not sign you in.` },
         VIEW_UNAVAILABLE: {},
 
         // conflict

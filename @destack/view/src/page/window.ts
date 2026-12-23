@@ -1,7 +1,7 @@
 import { present, schema } from "@destack/schema";
 import { createMediaQuery } from "../primitives/media.ts";
 import { createContext, useContext } from "../solid/context.ts";
-import { type Accessor, createSignal, onSettled } from "../solid/reactive.ts";
+import { type Accessor, createSignal, onCleanup, onSettled } from "../solid/reactive.ts";
 
 /** The widths of a compact window: below the theme's medium breakpoint. */
 const COMPACT_QUERY = "(width < 48rem)";
@@ -23,10 +23,16 @@ export class PageWindow {
     readonly size: Accessor<WindowSize>;
     /** The room a home indicator takes at the bottom, in CSS pixels. */
     readonly bottom: Accessor<number>;
+    /** Whether the inspector is open beside the page. */
+    readonly isInspecting: Accessor<boolean>;
+    /** Follow the inspector of the page's own shell. */
+    readonly followInspector: (isInspecting: Accessor<boolean>) => void;
     /** Take the size class the shell tells. */
     readonly #setSize: (size: WindowSize) => void;
     /** Take the room at the bottom the shell tells. */
     readonly #setBottom: (bottom: number) => void;
+    /** Set whether the inspector is open. */
+    readonly #setInspecting: (isInspecting: boolean) => void;
 
     /** Start at the page's own size class and room. */
     constructor(own: Accessor<WindowSize>, ownBottom: Accessor<number>) {
@@ -40,17 +46,38 @@ export class PageWindow {
             name: "page window bottom",
         });
 
+        // create the inspector's state
+        const [isInspecting, setInspecting] = createSignal<boolean | undefined>(undefined, {
+            ownedWrite: true,
+            name: "page window inspector",
+        });
+        const [shell, setShell] = createSignal<Accessor<boolean> | undefined>(undefined, {
+            ownedWrite: true,
+            name: "page window shell",
+        });
+
         // read what the shell told, else the page's own
         this.size = () => size() ?? own();
         this.bottom = () => bottom() ?? ownBottom();
+
+        // read the outer shell first
+        this.isInspecting = () => isInspecting() ?? shell()?.() ?? false;
+        this.followInspector = (next) => {
+            setShell(() => next);
+            onCleanup(() => setShell((current) => (current === next ? undefined : current)));
+        };
+
+        // connect the setters
         this.#setSize = (next) => void setSize(next);
         this.#setBottom = (next) => void setBottom(next);
+        this.#setInspecting = (next) => void setInspecting(next);
     }
 
-    /** Take the window's size class and bottom room from the shell around the page. */
-    follow(size: WindowSize, bottom: number): void {
+    /** Set the values the outer shell sends. */
+    follow(size: WindowSize, bottom: number, isInspecting: boolean): void {
         this.#setSize(size);
         this.#setBottom(bottom);
+        this.#setInspecting(isInspecting);
     }
 }
 

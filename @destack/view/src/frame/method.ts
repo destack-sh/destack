@@ -17,7 +17,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 42, oldest: 42 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 43, oldest: 43 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -259,10 +259,14 @@ export const FRAME_METHODS = {
         from: "shell",
         parameters: schema.object({ values: schema.record(schema.string(), schema.json()) }),
     }),
-    /** Set the size class of the window around the shell, and the room its screen takes below. */
+    /** Set the window's size, bottom inset and inspector state. */
     "window.set": FrameMethod.define({
         from: "shell",
-        parameters: schema.object({ size: WindowSize, bottom: schema.number().min(0) }),
+        parameters: schema.object({
+            size: WindowSize,
+            bottom: schema.number().min(0),
+            isInspecting: schema.boolean(),
+        }),
     }),
     /** Set the app as the person's space presents it. */
     "app.set": FrameMethod.define({ from: "shell", parameters: FrameApp }),
