@@ -218,6 +218,7 @@ function InspectorListContent(properties: InspectorListContentProperties): JSX.E
                                     <InspectorListQuickFilter
                                         {...properties}
                                         filter={quick}
+                                        count={total()}
                                         layout={layout()}
                                         phase={location().query.phase}
                                     />
@@ -276,40 +277,43 @@ function InspectorListQuickFilter(
     properties: InspectorListContentProperties & {
         /** The quick filter. */
         readonly filter: QuickFilter;
+        /** How many objects the list shows. */
+        readonly count: number;
         /** The layout. */
         readonly layout: Layout;
         /** The lifecycle phase the list shows, none for the live objects. */
         readonly phase: QueryPhase | undefined;
     },
 ): JSX.Element {
-    // count the objects under the filter's other conditions, with it and without it
+    // count the objects with it where the list's filter lacks it, else without it
     const client = useClient({ object: untrack(() => properties.object) });
     const state = useObjectFilter();
-    const count = (where: () => JsonCondition) =>
-        useQuery(() =>
-            client.object.aggregate({
-                layout: properties.layout,
-                where: { AND: [where(), properties.list.within] },
-                values: { count: { function: "count" } },
-                ...(properties.phase === undefined ? {} : { phase: properties.phase }),
-            }),
-        );
+    const isPicked = () => state.has(properties.filter.where);
     const others = () => state.beside(properties.filter.where);
-    const found = count(() => ({ AND: [others(), properties.filter.where] }));
-    const all = count(others);
-    const read = (groups: ReturnType<typeof found>) => groups[0]?.values["count"] ?? 0;
+    const other = useQuery(() =>
+        client.object.aggregate({
+            layout: properties.layout,
+            where: {
+                AND: [
+                    others(),
+                    ...(isPicked() ? [] : [properties.filter.where]),
+                    properties.list.within,
+                ],
+            },
+            values: { count: { function: "count" } },
+            ...(properties.phase === undefined ? {} : { phase: properties.phase }),
+        }),
+    );
+    const beside = () => other()[0]?.values["count"] ?? 0;
+    const found = () => (isPicked() ? properties.count : beside());
+    const all = () => (isPicked() ? beside() : properties.count);
 
     // leave out one that finds nothing or everything, unless the filter has it
-    const isTelling = () =>
-        state.has(properties.filter.where) || (read(found()) > 0 && read(found()) < read(all()));
+    const isTelling = () => isPicked() || (found() > 0 && found() < all());
 
     return (
         <Show when={isTelling()}>
-            <ObjectQuickFilter
-                filter={properties.filter}
-                count={read(found())}
-                total={read(all())}
-            />
+            <ObjectQuickFilter filter={properties.filter} count={found()} total={all()} />
         </Show>
     );
 }
