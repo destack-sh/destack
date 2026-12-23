@@ -24,7 +24,7 @@ import { principal, type StepUp } from "@destack/access";
 import { eq, Table } from "@destack/db";
 import { PackageVersion } from "@destack/package";
 import type { Login } from "@destack/account/native";
-import { freshHandle } from "@destack/account/test";
+import { freshHandle, requestCode } from "@destack/account/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { MemoryKeychain } from "@destack/identity";
@@ -554,13 +554,17 @@ export class TestComputer implements AsyncDisposable {
     /** Sign a person in on the computer's device with the code the universe mails them. */
     async signIn(email: string): Promise<Login["row"]> {
         // mail the code, signing a new person up in the region
-        const started = await this.device.credential.startEmail(email, {
+        const signUp = {
             name: email,
             handle: freshHandle(this.environment),
             regionId: REGION,
             timeZone: "UTC",
             locale: "en",
-        });
+        };
+        const started = await requestCode(
+            () => this.device.credential.startEmail(email, signUp),
+            this.world.simulation,
+        );
 
         // redeem the last code mailed to them
         const codes = await this.world.universe.mail.codes();

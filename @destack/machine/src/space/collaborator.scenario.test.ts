@@ -1,10 +1,10 @@
 import type { Package } from "@destack/object";
-import { PackageMount, SpaceMount, TITLE_LINE } from "@destack/object";
-import { principal, Caller, accessGrant, accessRelationship, Role } from "@destack/access";
+import { PackageMount, role, SpaceMount, TITLE_LINE } from "@destack/object";
+import { principal, Caller, Contact, accessGrant, accessRelationship, Role } from "@destack/access";
 import { user } from "@destack/account/object";
 import { present, Identifier, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { installation } from "@destack/installation/object";
 import {
     OWNER_EMAIL,
@@ -13,18 +13,89 @@ import {
     type TestComputerOptions,
 } from "@destack/machine/computer/test";
 import objectPackage from "@destack/object/package";
-import { and, eq } from "@destack/db";
+import { and, eq, inArray } from "@destack/db";
 import * as accountObject from "@destack/account/object";
 import type { Login } from "@destack/account/native";
 import type { TestPerson } from "@destack/account/test";
 import notificationPackage from "@destack/notification/package";
 import { notice } from "@destack/notification/object";
 import * as stackObject from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
 import { ObjectCollection } from "@destack/object/client";
 import boardPackage from "@example/mention/package";
 import { card } from "@example/mention/object";
 import { HOME, TestWorld } from "../test/world.ts";
 import * as scenarios from "../scenario/home.ts";
+
+test("open an app of a space with a role on the space alone", async () => {
+    // serve the board, and sign in a person for each role, and one without any
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const source = await openBoard(home, world.publisher);
+    const people = {
+        viewer: await world.universe.signIn("viewer@example.test"),
+        commenter: await world.universe.signIn("commenter@example.test"),
+        editor: await world.universe.signIn("editor@example.test"),
+        custom: await world.universe.signIn("custom@example.test"),
+    };
+    const stranger = await world.universe.signIn(STRANGER_EMAIL);
+
+    // give each their role on the space, one of them a role of its own that reads nothing
+    const { machine } = source.computer;
+    const [placed] = await accountObject.Placement.find(machine.directory.snapshot, [source.space]);
+    const { scope: accountId } = present(placed, "the space's placement");
+    const object = accountObject.space.reference(accountId, source.space);
+    const client = world.owner.client(objectPackage);
+    const helper = await client.role.create({ scope: accountId, name: "Helper" });
+    const roles = {
+        viewer: Role.VIEWER,
+        commenter: Role.COMMENTER,
+        editor: Role.EDITOR,
+        custom: role.reference(accountId, helper.id),
+    };
+    const names = ["viewer", "commenter", "editor", "custom"] as const;
+    for (const name of names) {
+        const subject = principal.user.reference(Scope.universe.id, people[name].id);
+        await client.relationship.create({ object, role: roles[name], subject });
+    }
+
+    // wait for the space to know them
+    const { database } = await machine.space(source.space);
+    const ids = names.map((name) => people[name].id);
+    await source.computer.waitUntil(database, async () => {
+        const known = await database
+            .select({ id: accessRelationship.id })
+            .from(accessRelationship)
+            .where(inArray(accessRelationship.subjectId, ids));
+
+        return known.length === names.length;
+    });
+
+    // open the board as each, and list the space's apps as the stranger
+    const apps = (person: TestPerson) =>
+        spaceClient(source, person, installationPackage).installation;
+    const scope = source.space;
+    const open = async (person: TestPerson) => {
+        const listed = await apps(person).findMany({ scope, where: { name: "board" } });
+        const { id } = present(listed[0], "the board");
+
+        return await refusal(apps(person).open({ scope, id, path: "/", requested: [] }));
+    };
+    const opened = {
+        viewer: await open(people.viewer),
+        commenter: await open(people.commenter),
+        editor: await open(people.editor),
+        custom: await open(people.custom),
+    };
+    const hidden = await refusal(apps(stranger).findMany({ scope }));
+
+    // expect each past the permission, at a package without a view, and the stranger refused
+    const passed = ["NOT_FOUND", "VIEW_NOT_FOUND", "view at '/' of 'board' not found"];
+    expect({ opened, hidden }).toEqual({
+        opened: { viewer: passed, commenter: passed, editor: passed, custom: passed },
+        hidden: ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${scope}' not found`],
+    });
+});
 
 /** The replicated types of a chain subscription's parameters, by scope. */
 /** The email of the person the owner shares the board's account with. */
@@ -106,6 +177,73 @@ test("project mentions across computers", async () => {
         "stranger@example.test mentioned you in Launch",
         "stranger@example.test shared Launch with you",
     ]);
+});
+
+test("tell a person of a space shared with them while they have a role on it", async () => {
+    // serve the owner's home, and a space of another person's own on their computer
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const relay = home.relay();
+    const stranger = await world.universe.signIn(STRANGER_EMAIL);
+    const computer = await TestComputer.open({
+        relay: { kind: "url", url: relay.url },
+        world: home.world,
+    });
+    const login = await computer.signIn(STRANGER_EMAIL);
+    await computer.enroll(login, stranger.account);
+    const shared = await computer.space(login.id, stranger.account, "trip");
+
+    // read the notices of a shared space in the owner's own home, and in the space itself
+    const { database } = await home.machine.space(world.owner.home);
+    const { database: source } = await computer.machine.space(shared);
+    const read = async (from = database) =>
+        (await from.select().from(notice.table))
+            .filter((row) => row.name === "spaceShare")
+            .map((row) => ({
+                id: row.id,
+                recipient: row.recipientId,
+                title: TITLE_LINE.plain(row.title),
+                host: row.hostType,
+            }));
+
+    // share the space with everyone in the owner's account, then with the owner's email address
+    const { relationship } = stranger.client(objectPackage);
+    const object = accountObject.space.reference(stranger.account, shared);
+    const everyone = accountObject.account.reference(world.owner.id, world.owner.account);
+    await relationship.create({
+        object,
+        role: Role.VIEWER,
+        subject: { ...everyone, relation: "member" },
+    });
+    const granted = await relationship.create({
+        object,
+        role: Role.VIEWER,
+        subject: Contact.subject(Contact.email(OWNER_EMAIL)),
+    });
+    await home.waitUntil(database, async () => (await read()).length === 1);
+    const told = await read();
+    const posted = await read(source);
+
+    // give them another role, then end it
+    const place = { scope: stranger.account, id: granted.id };
+    await relationship.update({ ...place, role: Role.EDITOR });
+    await computer.world.simulation.idle();
+    const changed = await read();
+    await relationship.delete(place);
+    await home.waitUntil(database, async () => (await read()).length === 0);
+
+    // expect one notice for them alone, the same one after the change
+    expect({ told: told.map(({ id: _, ...row }) => row), posted, changed }).toEqual({
+        told: [
+            {
+                recipient: world.owner.id,
+                title: "stranger@example.test shared trip with you",
+                host: "installation",
+            },
+        ],
+        posted: told,
+        changed: told,
+    });
 });
 
 test("match a space's collaborators to its shares", async () => {

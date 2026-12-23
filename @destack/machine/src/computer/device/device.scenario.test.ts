@@ -163,23 +163,24 @@ test("read the owner's home through the device", async () => {
         addressed: (await locate(world.owner.home)).address,
         unplaced: await refusal(locate(NOWHERE_SPACE)),
     }).toEqual({
-        // the installation type first, then its references and package siblings
+        // the installation type first, then its attachments, references and package siblings
         described: [
             "installation",
-            "installation-revision",
-            "build",
+            "notice",
             "space",
             "account",
             "region",
             "organization",
             "user",
+            "installation-revision",
+            "build",
             "agent",
             "group",
             "machine",
             "key",
             "client",
         ],
-        forwarded: ["installation", "installation-revision"],
+        forwarded: ["installation", "notice"],
         nowhere: [
             "BAD_REQUEST",
             "TARGET_INVALID",
