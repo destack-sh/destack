@@ -264,6 +264,21 @@ test("escape pattern wildcards", async () => {
     ]);
 });
 
+test("write a condition without its values", () => {
+    // combine text, a number, a list, a missing value and a search
+    const condition = {
+        AND: [
+            { title: { eq: "Salary of Ada" }, level: { gte: 3 } },
+            { state: { in: ["open", "done"] } },
+            { OR: [{ note: { isNull: true } }, { SEARCH: "salary" }] },
+        ],
+    };
+
+    expect(Condition.mask(condition)).toBe(
+        '{"AND":[{"title":{"eq":"?"},"level":{"gte":"?"}},{"state":{"in":["?","?"]}},{"OR":[{"note":{"isNull":"?"}},{"SEARCH":"?"}]}]}',
+    );
+});
+
 test("order text by code point", async () => {
     const texts = ["😀", "￿", "é", "z", "b", "B", "a", ""];
     const byByte = texts.toSorted((left, right) =>
