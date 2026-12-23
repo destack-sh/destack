@@ -862,18 +862,28 @@ export class ObjectChannel implements ObjectRemote {
             input: object.identified(method, input, this.#environment),
         } as const;
         let advanced: Advance | undefined;
+        let shown = Promise.resolve();
         const answered = this.#send(send, {
             advance: (advance) => {
+                // resolve the prediction once the party's follows show it
                 advanced ??= advance;
-                this.#after(advance.position, () => predicted.resolve(advance.value));
+                shown = new Promise((resolve) => {
+                    this.#after(advance.position, () => {
+                        predicted.resolve(advance.value);
+                        resolve();
+                    });
+                });
             },
             repeat: () => ({ ...send, state: advanced === undefined ? "sent" : "predicted" }),
-        }).then((answer) => {
+        }).then(async (answer) => {
             // take the prediction for an answer only an ended node had, and the answer for a prediction
             const value = answer ?? advanced?.value ?? null;
             if (advanced === undefined) {
                 predicted.resolve(value);
             }
+
+            // answer once the party's follows show the last advance, which may be a later node's
+            await shown;
 
             return value;
         });
@@ -2323,9 +2333,14 @@ export class ObjectChannel implements ObjectRemote {
             await ObjectChannel.#advance(channel, frame, host, replica, {}, signal);
         }
 
-        // answer the result of its one call, none where its home answered an ended node
+        // read the result of its one call, none where its home answered an ended node
         const [result] = (await abortable(outcome, signal)) ?? [];
         const value = send.verb === "mutate" ? schema.json().parse(result ?? null) : null;
+
+        // send a call's position before its answer, so the party's follows show it first
+        if (send.verb === "mutate") {
+            await ObjectChannel.#advance(channel, frame, host, replica, { value }, signal);
+        }
         channel.notify({ kind: "answer", to: frame.from, id: frame.id, value });
     }
 
