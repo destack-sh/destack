@@ -12,6 +12,12 @@ import { AccountError } from "../error/error.ts";
 /** The domain of Better Auth's own refusal codes, such as INVALID_OTP. */
 const BETTER_AUTH_DOMAIN = "better-auth";
 
+/** The milliseconds in a second, as the rate limiter counts seconds. */
+const MILLISECONDS_PER_SECOND = 1000;
+
+/** The header with the seconds until Better Auth's rate limiter allows a request again. */
+const RATE_LIMIT_HEADER = "x-retry-after";
+
 /** The account reason and message of each mapped Better Auth code. */
 const ACCOUNT_REFUSALS = new Map<string, readonly [ReasonOf<typeof AccountError>, string]>([
     ["INVALID_OTP", ["CODE_UNAUTHENTICATED", "authentication required: the code is wrong"]],
@@ -49,8 +55,8 @@ export const BetterAuthRefusal = {
         );
     },
 
-    /** Answer a refused response with its call error, passing on every other response. */
-    async failure(response: Response): Promise<Response> {
+    /** Answer a path's refused response with its call error, passing on every other response. */
+    async failure(response: Response, path: string): Promise<Response> {
         // pass on a success or redirect, and a refusal that is no JSON
         const type = response.headers.get("content-type");
         if (response.status < 400 || type?.startsWith("application/json") !== true) {
@@ -66,11 +72,18 @@ export const BetterAuthRefusal = {
         const message =
             (answered.success ? answered.data.message : undefined) ?? response.statusText;
         const refusal = reason === undefined ? undefined : ACCOUNT_REFUSALS.get(reason);
+        const seconds = response.headers.get(RATE_LIMIT_HEADER);
 
         // keep an account's failure
         let failure: Failure;
         if (declared.success) {
             failure = declared.data;
+        }
+        // read a limited rate with its wait
+        else if (seconds !== null) {
+            failure = AccountError.of("RATE_EXHAUSTED", `path '${path}' exceeds its rate`, {
+                retryAfter: Number(seconds) * MILLISECONDS_PER_SECOND,
+            }).toCallError();
         }
         // read a mapped code as its account reason
         else if (refusal !== undefined) {

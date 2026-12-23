@@ -120,6 +120,9 @@ export const AccountError = defineErrorFamily({
         CUSTOM_DOMAIN_EXHAUSTED: {},
         ENTITLEMENT_EXHAUSTED: {},
         FACTOR_EXHAUSTED: { description: t`Too many wrong codes. Try again in a moment.` },
+        RATE_EXHAUSTED: {
+            description: t`Too many requests from your network. Wait a minute, then try again.`,
+        },
         TENANCY_EXHAUSTED: {},
 
         // unavailable

@@ -73,6 +73,11 @@
             "locations": ["src/object/organization.ts"],
             "translation": ".input {$count :number} .match $count one {{organização}} * {{organizações}}"
         },
+        "1az2fhc6tpm1d": {
+            "source": "Too many requests from your network. Wait a minute, then try again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Demasiados pedidos a partir da sua rede. Aguarde um minuto e tente novamente."
+        },
         "1b4jn0von6t6k": {
             "source": "Spaces",
             "context": "title",

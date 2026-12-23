@@ -361,7 +361,7 @@ export class BetterAuthAuthenticator {
         }
         // answer a protocol request, its refusals as call errors
         else {
-            return await BetterAuthRefusal.failure(await this.#protocol(placed));
+            return await BetterAuthRefusal.failure(await this.#protocol(placed), below.pathname);
         }
     }
 }
