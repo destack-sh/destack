@@ -20,8 +20,8 @@ export const titlebar = defineConsts({
 
 /** The column of a shell's rail. */
 export const column = defineConsts({
-    /** Its width: a tile between its edges, and its line. */
-    rail: "calc(var(--destack-size-3) + 2 * var(--destack-space-3) + var(--destack-stroke-border))",
+    /** Its width up to its line, which a sheet beside it reaches under. */
+    rail: "calc(var(--destack-size-3) + 2 * var(--destack-space-3))",
 });
 
 /** The sizes of the bands along a shell's edges. */
