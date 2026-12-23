@@ -4,6 +4,9 @@ import { color, swatch } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     createContext,
+    onSettled,
+    submit,
+    useActions,
     flush,
     type FormControl,
     type JSX,
@@ -12,6 +15,8 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
+import { media } from "@destack/style/media.stylex";
+import { KbdShortcut } from "../kbd/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
@@ -32,6 +37,10 @@ const styles = style.create({
     status: {
         color: color.mutedForeground,
     },
+    // leave the keys out under a finger
+    keys: {
+        display: { default: null, [media.pointerCoarse]: "none" },
+    },
 });
 
 /** The properties of a form, the native element's attributes included. */
@@ -45,7 +54,7 @@ export type FormProperties = Omit<JSX.FormHTMLAttributes<HTMLFormElement>, "clas
 export function Form(properties: FormProperties): JSX.Element {
     // submit what neither the browser nor the draft refuses, once at a time
     const rest = omit(properties, "form");
-    const submit = (event: SubmitEvent & { readonly currentTarget: HTMLFormElement }): void => {
+    const send = (event: SubmitEvent & { readonly currentTarget: HTMLFormElement }): void => {
         // leave a submission under way, and what the browser refuses
         event.preventDefault();
         const { currentTarget } = event;
@@ -63,6 +72,22 @@ export function Form(properties: FormProperties): JSX.Element {
             ?.focus();
     };
 
+    // submit by the action's keys from any field inside
+    const actions = useActions();
+    let element: HTMLFormElement | undefined;
+    onSettled(() =>
+        element === undefined
+            ? undefined
+            : actions.handle(
+                  submit,
+                  {
+                      isEnabled: () => element?.querySelector("[type=submit]:disabled") === null,
+                      run: async () => element?.requestSubmit(),
+                  },
+                  element,
+              ),
+    );
+
     return (
         <FormContext value={properties.form}>
             {renderElement("form", "form", rest, [], {
@@ -70,7 +95,8 @@ export function Form(properties: FormProperties): JSX.Element {
                 get "data-status"() {
                     return properties.form.status();
                 },
-                onSubmit: submit,
+                ref: (created: HTMLFormElement) => (element = created),
+                onSubmit: send,
                 onReset: () => properties.form.reset(),
             })}
         </FormContext>
@@ -106,17 +132,30 @@ export function FormError(properties: FormErrorProperties): JSX.Element {
     );
 }
 
-/** Render the button that submits the nearest form, busy while it does or while work runs. */
+/** Render the button that submits the nearest form, with its keys, busy while work runs. */
 export function FormSubmit(properties: ButtonProperties): JSX.Element {
+    // read the form and the keys that submit it
     const form = useDraft();
+    const actions = useActions();
+    const keys = () => actions.shortcut(submit);
 
     return (
         <Button
             data-slot="form-submit"
             type="submit"
             loading={form.status() === "pending" || form.isWaiting()}
+            aria-keyshortcuts={
+                keys() === undefined ? undefined : actions.keyboard().aria(keys() ?? "")
+            }
             {...properties}
-        />
+        >
+            {properties.children}
+            <Show when={properties.isIconOnly === true ? undefined : keys()}>
+                {(shortcut) => (
+                    <KbdShortcut keys={shortcut()} aria-hidden="true" xstyle={styles.keys} />
+                )}
+            </Show>
+        </Button>
     );
 }
 

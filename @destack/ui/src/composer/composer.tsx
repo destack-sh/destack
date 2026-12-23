@@ -1,10 +1,10 @@
 import { field, type TextBuffer } from "@destack/object";
-import { type Direction, type Keyboard, t } from "@destack/locale";
+import { type Direction, t } from "@destack/locale";
+import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, motion, radius, shadow, size, space, stroke } from "@destack/theme/tokens.stylex";
 import {
-    type Accessor,
     createContext,
     type JSX,
     omit,
@@ -12,7 +12,10 @@ import {
     useActions,
     useContext,
     useLocale,
+    type ActionRegistry,
+    submit,
 } from "@destack/view";
+import { TOUCH } from "../interaction/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
@@ -192,27 +195,27 @@ export class ComposerState {
         | undefined;
     /** The composer's properties. */
     readonly #properties: RenderProperties<ComposerAttributes, typeof COMPOSER_PROPERTIES>;
-    /** The person's keyboard, which sends by the command key and Enter. */
-    readonly #keyboard: Accessor<Keyboard>;
+    /** The page's actions, whose submit sends by its keys. */
+    readonly #actions: ActionRegistry;
 
-    /** Follow a composer's properties on the person's keyboard. */
+    /** Follow a composer's properties, sent by the page's submit keys. */
     constructor(
         properties: RenderProperties<ComposerAttributes, typeof COMPOSER_PROPERTIES>,
-        keyboard: Accessor<Keyboard>,
+        actions: ActionRegistry,
     ) {
         // start without its form, its text or a mention list, which mount after it
         this.#properties = properties;
-        this.#keyboard = keyboard;
+        this.#actions = actions;
         this.form = undefined;
         this.input = undefined;
         this.#mention = undefined;
     }
 
     /** Show a mention list for the @ searches of its text until the list unmounts. */
-    mention(state: ComposerMentionState, direction: () => Direction): void {
-        this.#mention = { state, direction };
+    mention(mention: ComposerMentionState, direction: () => Direction): void {
+        this.#mention = { state: mention, direction };
         onCleanup(() => {
-            if (this.#mention?.state === state) {
+            if (this.#mention?.state === mention) {
                 this.#mention = undefined;
             }
         });
@@ -265,20 +268,26 @@ export class ComposerState {
         }
 
         // read whether Enter is pressed, and what with
-        const isTouch = event.view?.matchMedia("(pointer: coarse)").matches === true;
+        const isTouch = event.view?.matchMedia(TOUCH).matches === true;
         const isHeld = event.shiftKey || event.altKey || event.metaKey || event.ctrlKey;
         const isEnter = event.key === "Enter" && !event.isComposing && !event.defaultPrevented;
-        const isSubmit = this.#keyboard().matches("mod+enter", event);
+        const keys = this.#actions.shortcut(submit);
+        const isSubmit =
+            keys !== undefined &&
+            this.#actions.keyboard().matches(keys, event) &&
+            !event.isComposing &&
+            !event.defaultPrevented;
         const mode = this.submitMode();
-        const isSent = (mode === "enter" && !isHeld && !isTouch) || (mode !== "none" && isSubmit);
+        const isSent =
+            (mode === "enter" && isEnter && !isHeld && !isTouch) || (mode !== "none" && isSubmit);
 
-        // send by Enter, alone or with the command key, as the composer is sent
-        if (isEnter && isSent) {
+        // send by Enter alone or the submit keys, as the composer is sent
+        if (isSent) {
             event.preventDefault();
             this.submit();
         }
         // keep a text area from sending where no key does
-        else if (isEnter && isSubmit) {
+        else if (isSubmit) {
             event.preventDefault();
         }
         // stop the answer under way by Escape
@@ -329,13 +338,13 @@ export const Composer = defineComponent({
         properties: RenderProperties<ComposerAttributes, typeof COMPOSER_PROPERTIES>,
     ): JSX.Element {
         // send by the form, so its fields, drafts and errors work as any other's
-        const state = new ComposerState(properties, useActions().keyboard);
+        const composer = new ComposerState(properties, useActions());
         const rest = omit(properties, "onSubmit", "submitMode", "busy", "onStop", "disabled");
 
         return (
-            <ComposerContext value={state}>
+            <ComposerContext value={composer}>
                 {renderElement("form", "composer", rest, styles.composer, {
-                    ref: (form: HTMLFormElement) => (state.form = form),
+                    ref: (form: HTMLFormElement) => (composer.form = form),
                     get "data-busy"() {
                         return properties.busy === true ? "" : undefined;
                     },
@@ -344,7 +353,7 @@ export const Composer = defineComponent({
                     },
                     onSubmit: (event: SubmitEvent) => {
                         event.preventDefault();
-                        if (!state.isDisabled()) {
+                        if (!composer.isDisabled()) {
                             properties.onSubmit?.(event);
                         }
                     },
@@ -584,7 +593,7 @@ export function ComposerSubmit(properties: ButtonProperties): JSX.Element {
                 { onClick: () => (composer.isBusy() ? composer.stop() : undefined) },
                 properties,
             )}
-            xstyle={[styles.submit, properties.xstyle]}
+            xstyle={[state.hoverFill, styles.submit, properties.xstyle]}
         >
             {contentOr(properties, () => (
                 <Icon icon={composer.isBusy() ? "square" : "arrow-up"} />

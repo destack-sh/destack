@@ -32,6 +32,7 @@ import { choices } from "./group.tsx";
 import { TagsInput } from "./tags.tsx";
 import { TypefaceCatalog, useTypeface } from "./typeface.ts";
 import { ChoiceInput, type InputProperties } from "./input.tsx";
+import { inset } from "../position/inset.stylex.ts";
 
 /** The styles of the inputs of fonts. */
 const styles = style.create({
@@ -49,7 +50,7 @@ const styles = style.create({
     },
     menu: {
         width: `calc(8 * ${size[2]})`,
-        padding: 0,
+        [inset.size]: "0px",
     },
     face: (family: string) => ({
         fontFamily: family,

@@ -1,4 +1,5 @@
 import { type Action, type ActionInputs, type ValuesOf } from "@destack/object";
+import * as style from "@destack/style";
 import { Icon, IconFillContext } from "@destack/ui/icon";
 import type { IconName } from "@destack/icon";
 import { present } from "@destack/schema";
@@ -18,6 +19,14 @@ import { contentOr, mergeProperties, type RenderAttributes } from "../render/ind
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
+
+/** The styles of a button by whether the person may run its action. */
+const styles = style.create({
+    // keep the room of a button until it is known
+    unknown: { visibility: "hidden" },
+    // win over the display its caller gives it
+    refused: { display: "none !important" },
+});
 
 /** The properties of a button that runs an action. */
 export interface ActionButtonProperties<Inputs extends ActionInputs = ActionInputs> extends Omit<
@@ -135,6 +144,11 @@ export function ActionButton<Inputs extends ActionInputs>(
                 keys() === undefined ? undefined : actions.keyboard().aria(keys() ?? "")
             }
             aria-disabled={isDisabled() ? "true" : undefined}
+            xstyle={[
+                own.isPermitted() === undefined && styles.unknown,
+                own.isPermitted() === false && styles.refused,
+                properties.xstyle,
+            ]}
             onClick={run}
         >
             <Show when={icon()}>

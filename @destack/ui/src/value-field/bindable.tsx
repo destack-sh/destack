@@ -24,6 +24,7 @@ import { Icon } from "../icon/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { valueStyles } from "./group.tsx";
 import { TokenReader } from "./token.ts";
+import { inset } from "../position/inset.stylex.ts";
 
 /** A token's button too narrow for its name and what it draws, which keeps its name. */
 const NARROW_QUERY = "@container token (max-width: 9rem)";
@@ -64,7 +65,7 @@ const styles = style.create({
     }),
     menu: {
         width: width.popover,
-        padding: 0,
+        [inset.size]: "0px",
     },
     bind: {
         // take no room until the field is pointed at or focused, where a pointer can point

@@ -18,7 +18,11 @@ import type { ValueInputProperties } from "./value-field.tsx";
 const styles = style.create({
     // the time now before the choice
     field: { display: "flex", alignItems: "center", gap: space[2] },
-    time: { color: color.mutedForeground, fontVariantNumeric: "tabular-nums" },
+    time: {
+        color: color.mutedForeground,
+        fontVariantNumeric: "tabular-nums",
+        whiteSpace: "nowrap",
+    },
 });
 
 /** Render the choice of a time zone among those the browser knows, with the time there now. */

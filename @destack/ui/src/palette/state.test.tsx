@@ -167,6 +167,72 @@ test("limit long groups", () => {
     ]);
 });
 
+test("reserve the rows of a pending group", () => {
+    // list recent notes the owner still searches, above an action
+    const [notes, setNotes] = createSignal<readonly string[]>([]);
+    const [isPending, setPending] = createSignal(true);
+    const { result } = renderHook(() => {
+        const root: PalettePage = {
+            id: "root",
+            title: "Notes",
+            icon: "command",
+            groups: [
+                {
+                    id: "recent",
+                    title: "Recent",
+                    items: () => notes().map((note) => entryOf(note, note, [])),
+                    ranking: "owner",
+                    isPending,
+                    limit: 3,
+                },
+                {
+                    id: "actions",
+                    title: "Actions",
+                    items: () => [entryOf("new", "New note", [])],
+                },
+            ],
+        };
+        const palette = new PaletteState({
+            command: new CommandState(new AutocompleteState({})),
+            root: () => root,
+            tabs: () => [root],
+            onTabChange: () => undefined,
+            uses: () => [],
+            onUsesChange: () => undefined,
+            close: () => undefined,
+        });
+
+        return createMemo(() =>
+            palette
+                .results()
+                .groups.map(({ group, items, reserved }) => [group.id, items.length, reserved]),
+        );
+    });
+
+    // find one note, then end the search
+    const waiting = result();
+    setNotes(["Lisbon"]);
+    flush();
+    const finding = result();
+    setPending(false);
+    flush();
+
+    expect({ waiting, finding, found: result() }).toEqual({
+        waiting: [
+            ["recent", 0, 3],
+            ["actions", 1, 0],
+        ],
+        finding: [
+            ["recent", 1, 2],
+            ["actions", 1, 0],
+        ],
+        found: [
+            ["recent", 1, 0],
+            ["actions", 1, 0],
+        ],
+    });
+});
+
 test("list once per change", () => {
     // count the listings while a search is typed, and after the entries change
     let listings = 0;

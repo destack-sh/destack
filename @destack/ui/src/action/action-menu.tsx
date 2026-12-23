@@ -425,12 +425,20 @@ export function ActionMenu(): JSX.Element {
     const [isPage, setPage] = createSignal(false, { ownedWrite: true });
     const open = (target: Element, point: Point, focus: MenuFocus): boolean => {
         // offer the page's own actions where none acts on what is there, else leave the browser's menu
-        const isEmpty = actions.targetAt(target)?.element === undefined;
+        const around = actions.targetAt(target)?.element;
+        const isEmpty = around === undefined;
         const running = isEmpty ? pageActions(actions, target) : actions.actionsOn(target);
         if (isEmpty && running.length === 0) {
             return false;
         }
-        const element = focusableAround(target, target.ownerDocument.documentElement);
+
+        // open it for the part there that takes the focus, else for what the pointer is on
+        const root = target.ownerDocument.documentElement;
+        const focusable = focusableAround(target, root);
+        const isInside = isEmpty || around.contains(focusable);
+        const element = isInside
+            ? focusable
+            : (target.closest<HTMLElement>("*:not(svg, svg *)") ?? root);
 
         // ask a framing shell to draw it over the window once its rows load, else draw it here
         if (shell !== null) {
@@ -475,12 +483,13 @@ export function ActionMenu(): JSX.Element {
 
     // open it as the pointer asks, unless a menu took it or the browser's serves the person
     const ask = (event: MouseEvent): void => {
-        // leave a menu inside, a field's, and the one that copies selected text
+        // leave a menu inside, another view's, a field's, and the one that copies selected text
         const { target } = event;
         const isLeft =
             event.defaultPrevented ||
             event.shiftKey ||
             !(target instanceof Element) ||
+            (content !== undefined && actions.nearest(target) !== actions.nearest(content)) ||
             isTextField(target) ||
             isInSelection(target);
         // leave the keyboard down after a long press, as focusing the search raises it

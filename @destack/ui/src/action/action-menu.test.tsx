@@ -11,7 +11,7 @@ import {
 } from "@destack/object";
 import { expect, onTestFinished, test } from "@destack/test";
 import { DeclarationName } from "@destack/package";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import {
     ActionRegistry,
     flush,
@@ -236,6 +236,36 @@ test("offer the page's actions where nothing else acts", async () => {
         titles: ["Reload", "Command palette"],
         ran: [["reload"]],
         note: "Open",
+    });
+});
+
+test("leave a click in a mounted view to that view", () => {
+    // handle an action of the page, then ask inside a view mounted in it
+    const { container, actions } = drawNotes();
+    onTestFinished(actions.handle(reload, { run: () => undefined }));
+    flush();
+    const mounted = document.createElement("div");
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    actions.adopt(mounted, {}, closing.signal);
+    const row = document.createElement("p");
+    mounted.append(row);
+    present(container.querySelector("main"), "the page").append(mounted);
+
+    expect({ isTaken: askAt(row), titles: listed() }).toEqual({ isTaken: false, titles: [] });
+});
+
+test("list the actions of a part that takes no focus", async () => {
+    // press the second note's text, once neither it nor the note takes the focus
+    const { container } = drawNotes();
+    const note = present(container.querySelectorAll("li")[1], "the second note");
+    note.removeAttribute("tabindex");
+    const words = document.createElement("span");
+    note.append(words);
+
+    expect({ isTaken: askAt(words), titles: listed() }).toEqual({
+        isTaken: true,
+        titles: ["Open", "Move", "Paint", "Schedule", "Duplicate", "Delete"],
     });
 });
 

@@ -1,14 +1,15 @@
 import type { PaletteUse } from "@destack/view/setting";
 import { Search } from "@destack/db";
-import { Place } from "@destack/object";
+import { type Action, Place } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
-import { present } from "@destack/schema";
+import { isSameList, present } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
 import { color, radius, shadow, space, stroke, swatch, width } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
+    type ActionRegistry,
     createContext,
     createMemo,
     createSignal,
@@ -17,13 +18,17 @@ import {
     Loading,
     onSettled,
     PageMenu,
+    palette,
     place,
+    Repeat,
     Show,
+    submit,
     untrack,
     useContext,
     useActions,
     useLocale,
 } from "@destack/view";
+import { SkeletonText } from "../skeleton/index.ts";
 import {
     Command,
     CommandBody,
@@ -38,7 +43,9 @@ import {
     CommandItem,
     CommandItemDescription,
     CommandItemLabel,
+    CommandItemTitle,
     CommandItemMeta,
+    CommandItemSkeleton,
     CommandList,
     CommandShortcut,
     useCommand,
@@ -238,10 +245,10 @@ export function Palette(properties: PaletteProperties): JSX.Element {
     const results = createMemo<PaletteResults>((last) =>
         isOpen() ? state.results() : (last ?? NONE),
     );
-    const entries = createMemo(() => [
-        ...results().recent,
-        ...results().groups.flatMap((result) => result.items),
-    ]);
+    const entries = createMemo(
+        () => [...results().recent, ...results().groups.flatMap((result) => result.items)],
+        { equals: isSameList },
+    );
     const highlighted = createMemo((): PaletteItem | undefined => {
         const value = list.activeValue();
 
@@ -280,7 +287,7 @@ export function Palette(properties: PaletteProperties): JSX.Element {
         return true;
     };
 
-    // open the actions on Command or Control with K, and run the second action with Enter
+    // open the actions with the palette's own keys, and run the second action with those that submit
     const keys = (event: KeyboardEvent) => {
         // read the highlighted entry, its second action and the action whose keys were pressed
         const item = highlighted();
@@ -294,10 +301,10 @@ export function Palette(properties: PaletteProperties): JSX.Element {
             state.act(undefined);
         } else if (switchTab(event) || item === undefined) {
             return;
-        } else if (keyboard.matches("mod+k", event)) {
+        } else if (isPressed(actions, palette, event)) {
             event.preventDefault();
             state.act(state.acting() === undefined && hasPanel(item) ? item : undefined);
-        } else if (second !== undefined && keyboard.matches("mod+enter", event)) {
+        } else if (second !== undefined && isPressed(actions, submit, event)) {
             event.preventDefault();
             state.run(item, second).catch(reportError);
         } else if (shortcut !== undefined) {
@@ -411,11 +418,13 @@ export function PaletteList(): JSX.Element {
     return (
         <CommandBody>
             <CommandList xstyle={transition.arrival}>
-                <CommandEmpty>
-                    {content.state.isPending()
-                        ? locale().render(t.context("option")`Searching…`)
-                        : locale().render(t.context("title")`No results`)}
-                </CommandEmpty>
+                <Show when={content.results().groups.every(({ reserved }) => reserved === 0)}>
+                    <CommandEmpty>
+                        {content.state.isPending()
+                            ? locale().render(t.context("option")`Searching…`)
+                            : locale().render(t.context("title")`No results`)}
+                    </CommandEmpty>
+                </Show>
                 <Show when={content.results().recent.length > 0}>
                     <CommandGroup>
                         <CommandGroupLabel>
@@ -428,7 +437,10 @@ export function PaletteList(): JSX.Element {
                 </Show>
                 <For each={content.results().groups} keyed={({ group }) => group.id}>
                     {(result) => (
-                        <CommandGroup>
+                        <CommandGroup
+                            forceMount={result().reserved > 0}
+                            aria-busy={result().reserved > 0 ? "true" : undefined}
+                        >
                             <CommandGroupLabel>{result().group.title}</CommandGroupLabel>
                             <For each={result().items} keyed={(item) => item.id}>
                                 {(item) => (
@@ -439,6 +451,9 @@ export function PaletteList(): JSX.Element {
                                     />
                                 )}
                             </For>
+                            <Repeat count={result().reserved}>
+                                {() => <CommandItemSkeleton />}
+                            </Repeat>
                         </CommandGroup>
                     )}
                 </For>
@@ -500,7 +515,7 @@ export function PaletteHints(): JSX.Element {
                         </Show>
                         <Show when={item().actions[1]}>
                             {(action) => (
-                                <CommandHint keys="mod+enter">{action().title}</CommandHint>
+                                <PaletteHint action={submit}>{action().title}</PaletteHint>
                             )}
                         </Show>
                         <Show when={item().actions.length === 0 && item().page !== undefined}>
@@ -509,9 +524,9 @@ export function PaletteHints(): JSX.Element {
                             </CommandHint>
                         </Show>
                         <Show when={hasPanel(item())}>
-                            <CommandHint keys="mod+k">
+                            <PaletteHint action={palette}>
                                 {locale().render(t.context("title")`Actions`)}
-                            </CommandHint>
+                            </PaletteHint>
                         </Show>
                     </>
                 )}
@@ -519,6 +534,29 @@ export function PaletteHints(): JSX.Element {
             <CommandHint keys="escape">{locale().render(t.context("action")`Close`)}</CommandHint>
         </>
     );
+}
+
+/** Render what an action's keys do in the palette, as the person set them. */
+function PaletteHint(properties: {
+    /** The action whose keys it shows. */
+    readonly action: Action;
+    /** What the keys do. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    const actions = useActions();
+
+    return (
+        <Show when={actions.shortcut(properties.action)}>
+            {(keys) => <CommandHint keys={keys()}>{properties.children}</CommandHint>}
+        </Show>
+    );
+}
+
+/** Report whether a key press is an action's, as the person set it. */
+function isPressed(actions: ActionRegistry, action: Action, event: KeyboardEvent): boolean {
+    const keys = actions.shortcut(action);
+
+    return keys !== undefined && actions.keyboard().matches(keys, event);
 }
 
 /** Render the open entry's actions panel. */
@@ -580,7 +618,9 @@ function PaletteEntry(properties: {
         >
             <CommandItemIcon>{drawIcon(properties.item.icon)}</CommandItemIcon>
             <CommandItemLabel>
-                <Highlight text={properties.item.title} search={search()} />
+                <CommandItemTitle>
+                    <Highlight text={properties.item.title} search={search()} />
+                </CommandItemTitle>
                 <Show when={properties.item.subtitle}>
                     {(subtitle) => (
                         <CommandItemDescription>
@@ -648,8 +688,8 @@ function ActionsPanel(properties: {
                     ref={(element) => (search = element)}
                     placeholder={locale().render(t.context("label")`Search actions`)}
                     onKeyDown={(event) => {
-                        // close the panel on Escape or Command K, leaving the palette open
-                        const isClosing = actions.keyboard().matches("mod+k", event);
+                        // close the panel on Escape or the palette's keys, leaving the palette open
+                        const isClosing = isPressed(actions, palette, event);
                         if (event.key === "Escape" || isClosing) {
                             event.preventDefault();
                             properties.onClose();
@@ -682,7 +722,7 @@ function ActionsPanel(properties: {
 
                     {/* The object's own */}
                     <Show when={properties.item.object}>
-                        <Loading fallback={null}>
+                        <Loading fallback={<SkeletonText lines={2} />}>
                             <ObjectActions
                                 item={properties.item}
                                 state={properties.state}

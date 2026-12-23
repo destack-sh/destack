@@ -1,8 +1,7 @@
 import { autofocus } from "@destack/view/primitives/focus";
-import type { Keyboard } from "@destack/locale";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { type JSX, merge, omit, useActions } from "@destack/view";
+import { type JSX, merge, omit } from "@destack/view";
 import { readText, takeText, useFieldState, useFieldValue } from "../field/state.ts";
 import { Input, inputStyle } from "../input/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -51,7 +50,6 @@ export const Textarea = defineComponent({
 
         // take the id, descriptions and state of the nearest field
         const fieldState = useFieldState();
-        const actions = useActions();
         const isInvalid = (): boolean =>
             fieldState?.isInvalid() === true || properties["aria-invalid"] === "true";
 
@@ -66,9 +64,6 @@ export const Textarea = defineComponent({
             ],
             merge(fieldState?.attributes() ?? {}, {
                 ref: autofocus(),
-                onKeyDown: (
-                    event: KeyboardEvent & { readonly currentTarget: HTMLTextAreaElement },
-                ) => submit(event, actions.keyboard()),
             }),
         );
     },
@@ -76,16 +71,3 @@ export const Textarea = defineComponent({
 
 /** The properties of a textarea, its native attributes included. */
 export type TextareaProperties = ComponentProperties<typeof Textarea>;
-
-/** Submit a text area's form by the command key and Enter, which alone starts a line. */
-function submit(
-    event: KeyboardEvent & { readonly currentTarget: HTMLTextAreaElement },
-    keyboard: Keyboard,
-): void {
-    // leave Enter while a character is composed
-    const isTaken = event.isComposing || event.defaultPrevented;
-    if (keyboard.matches("mod+enter", event) && !isTaken) {
-        event.preventDefault();
-        event.currentTarget.form?.requestSubmit();
-    }
-}

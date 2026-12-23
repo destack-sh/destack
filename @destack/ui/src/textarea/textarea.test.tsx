@@ -10,36 +10,6 @@ test("render a native textarea", () => {
     );
 });
 
-test("submit by command Enter", () => {
-    let submits = 0;
-    const { container } = render(() => (
-        <form
-            onSubmit={(event) => {
-                event.preventDefault();
-                submits += 1;
-            }}
-        >
-            <Textarea />
-        </form>
-    ));
-    const press = (held: KeyboardEventInit): boolean =>
-        container.querySelector("textarea")?.dispatchEvent(
-            new KeyboardEvent("keydown", {
-                key: "Enter",
-                bubbles: true,
-                cancelable: true,
-                ...held,
-            }),
-        ) === false;
-
-    expect([
-        press({}),
-        press({ ctrlKey: true, isComposing: true }),
-        press({ ctrlKey: true }),
-        submits,
-    ]).toEqual([false, false, true, 1]);
-});
-
 test("focus when autofocused once mounted", () => {
     const { container } = render(() => <Textarea autofocus aria-label="Body" />);
     flush();

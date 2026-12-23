@@ -18,6 +18,7 @@ import { Label } from "../label/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
+import { inset } from "../position/inset.stylex.ts";
 
 /** The most choices with icons laid out side by side as segments, past which they go in a menu. */
 export const SEGMENTS = 4;
@@ -65,7 +66,6 @@ const styles = style.create({
             default: `inset 0 0 0 ${stroke.border} ${color.border}`,
             ":is([data-pressed])": `0 0 0 ${stroke.ring} ${surfaces.ground}, 0 0 0 calc(2 * ${stroke.ring}) ${color.foreground}`,
         },
-        cursor: "pointer",
     },
     // set the chosen color and its name at the start, as a select sets its value
     chosen: {
@@ -83,7 +83,7 @@ const styles = style.create({
     // give the palette six swatches with their gaps
     palette: {
         width: "auto",
-        padding: space[3],
+        [inset.size]: space[3],
     },
     fill: (fill: string) => ({
         backgroundColor: fill,

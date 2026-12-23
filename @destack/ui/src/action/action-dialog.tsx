@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, space, text, weight } from "@destack/theme/tokens.stylex";
+import { color, icon, size, space, text, weight } from "@destack/theme/tokens.stylex";
 import * as typography from "@destack/theme/text";
 import { argument, type Localization, plural, t } from "@destack/locale";
 import {
@@ -45,10 +45,12 @@ import {
     LayoutCatalog,
     type ActionQuestions,
     useEnvironment,
+    usePageWindow,
     useObjectAppearance,
     type ObjectLookup,
     ObjectLookupContext,
 } from "@destack/view";
+import { SkeletonText } from "../skeleton/index.ts";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -62,7 +64,8 @@ import {
 } from "../alert-dialog/index.ts";
 import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";
-import type { Render } from "../render/index.ts";
+import type { Render, RenderAttributes } from "../render/index.ts";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { ActionDifferenceInput } from "./action-difference.tsx";
 import { ActionInputField } from "./action-input-field.tsx";
 import { MenuChoiceCreate, MenuPick, useMenuInput } from "../menu/index.ts";
@@ -81,6 +84,7 @@ import {
     CommandInput,
     CommandItem,
     CommandItemMeta,
+    CommandItemTitle,
     CommandList,
     CommandShortcut,
     CommandItemIcon,
@@ -105,7 +109,7 @@ import {
     DialogTitle,
 } from "../dialog/index.ts";
 import { Highlight } from "../highlight/index.ts";
-import { Icon } from "../icon/index.ts";
+import { ChoiceCheck, Icon } from "../icon/index.ts";
 import { CommandLine } from "../copy-button/index.ts";
 import { FieldSizeContext, FieldGroup } from "../field/index.ts";
 import { useFieldState } from "../field/state.ts";
@@ -132,6 +136,7 @@ import {
     ValueInput,
 } from "../value-field/index.ts";
 import { Form, FormSubmit } from "../form/index.ts";
+import { inset } from "../position/inset.stylex.ts";
 
 /** The kinds of input a person picks from a list, however short. */
 const PICKED_KINDS: ReadonlySet<string> = new Set(["object", "choice", "person"]);
@@ -167,7 +172,7 @@ const LISTED_REMOVALS = 5;
 /** The layout of the dialog's form. */
 const styles = style.create({
     beside: {
-        padding: 0,
+        [inset.size]: "0px",
     },
     // fit a form beside its trigger
     anchored: {
@@ -216,6 +221,24 @@ const styles = style.create({
         display: "flex",
         flexDirection: "column",
         rowGap: space[4],
+        minHeight: 0,
+    },
+    // a creation's properties over its answers, beside them in a compact window
+    bar: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[4],
+    },
+    row: {
+        flexDirection: "row",
+        alignItems: "flex-end",
+        justifyContent: "space-between",
+        gap: space[2],
+    },
+    // a creation's answers, under a line across the dialog
+    answers: {
+        flexShrink: 0,
+        alignItems: "center",
     },
     // set a creation's text close under its title
     head: {
@@ -237,7 +260,6 @@ const styles = style.create({
         outlineStyle: "none",
         backgroundColor: "transparent",
         color: color.foreground,
-        fontWeight: weight.semibold,
         "::placeholder": {
             color: color.mutedForeground,
         },
@@ -303,6 +325,15 @@ const styles = style.create({
     picked: {
         width: "100%",
         justifyContent: "flex-start",
+    },
+    // an icon of a property without a value, quieter than a value
+    unset: {
+        color: color.mutedForeground,
+        // start the first icon on the edge the title starts on
+        marginInlineStart: {
+            default: null,
+            ":first-child": `calc((${icon.base} - ${size[1]}) / 2)`,
+        },
     },
     // an empty chip's name, quieter than a value
     empty: {
@@ -597,14 +628,12 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
     );
 }
 
-/** Read some types in a replica, every searchable type of its scope for any. */
+/** Read some types in a replica, any as it is. */
 function typesIn(
     client: ObjectReplica,
     types: readonly ObjectTypeReference[] | "any",
-): readonly ObjectType[] {
-    return types === "any"
-        ? client.$objects.value.filter((each) => each.isSearchableIn(client.$scope))
-        : types.map((each) => client.$type(each));
+): readonly ObjectType[] | "any" {
+    return types === "any" ? types : types.map((each) => client.$type(each));
 }
 
 /** Render the objects the picker around it found, numbered while short, then creating one. */
@@ -649,13 +678,16 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
             <ObjectPickerList>
                 <ObjectPickerItems>
                     {(choice, index) => (
-                        <ObjectPickerItem choice={choice} onSelect={properties.onPick}>
+                        <ObjectPickerItem
+                            choice={choice}
+                            aria-checked={isChosen(choice, properties.chosen) ? "true" : "false"}
+                            onSelect={properties.onPick}
+                        >
                             <ObjectPickerValues choice={choice} />
-                            <ActionChoiceMarks
-                                choice={choice}
-                                chosen={properties.chosen}
+                            <ActionChoiceDigit
                                 digit={digits.isNumbered() ? index() + 1 : undefined}
                             />
+                            <ActionChoiceCheck choice={choice} chosen={properties.chosen} />
                         </ObjectPickerItem>
                     )}
                 </ObjectPickerItems>
@@ -699,19 +731,23 @@ function ActionValues(properties: ActionChoicesProperties): JSX.Element {
                             <CommandItem
                                 value={JSON.stringify(choice.value)}
                                 keywords={[choice.title]}
+                                aria-checked={
+                                    isChosen(choice, properties.chosen) ? "true" : "false"
+                                }
                                 onSelect={() => properties.onPick(choice)}
                             >
                                 <CommandItemIcon>
                                     <ChoiceIcon choice={choice} />
                                 </CommandItemIcon>
-                                <Highlight text={choice.title} />
+                                <CommandItemTitle>
+                                    <Highlight text={choice.title} />
+                                </CommandItemTitle>
                                 <CommandItemMeta>
-                                    <ActionChoiceMarks
-                                        choice={choice}
-                                        chosen={properties.chosen}
+                                    <ActionChoiceDigit
                                         digit={digits.isNumbered() ? index() + 1 : undefined}
                                     />
                                 </CommandItemMeta>
+                                <ActionChoiceCheck choice={choice} chosen={properties.chosen} />
                             </CommandItem>
                         )}
                     </For>
@@ -721,27 +757,35 @@ function ActionValues(properties: ActionChoicesProperties): JSX.Element {
     );
 }
 
-/** Render whether a choice is chosen, and the digit that picks it while the list is short. */
-function ActionChoiceMarks(properties: {
+/** Render whether a choice is chosen, in a column every choice keeps while one is. */
+function ActionChoiceCheck(properties: {
     /** The choice. */
     readonly choice: Choice;
     /** The values the input has, as JSON. */
     readonly chosen: readonly string[];
+}): JSX.Element {
+    return (
+        <Show when={properties.chosen.length > 0}>
+            <ChoiceCheck checked={isChosen(properties.choice, properties.chosen)} />
+        </Show>
+    );
+}
+
+/** Render the digit that picks a choice while the list is short, none in a long one. */
+function ActionChoiceDigit(properties: {
     /** The digit that picks it, none in a long list. */
     readonly digit: number | undefined;
 }): JSX.Element {
-    const locale = useLocale();
-
     return (
-        <>
-            <Show when={properties.chosen.includes(JSON.stringify(properties.choice.value))}>
-                <Icon icon="check" label={locale().render(t.context("option")`Chosen`)} />
-            </Show>
-            <Show when={properties.digit}>
-                {(digit) => <CommandShortcut keys={String(digit())} xstyle={styles.digit} />}
-            </Show>
-        </>
+        <Show when={properties.digit}>
+            {(digit) => <CommandShortcut keys={String(digit())} xstyle={styles.digit} />}
+        </Show>
     );
+}
+
+/** Report whether a choice's value is among those chosen, as JSON. */
+function isChosen(choice: Choice, chosen: readonly string[]): boolean {
+    return chosen.includes(JSON.stringify(choice.value));
 }
 
 /** Render a confirmation before an action removes for good. */
@@ -822,7 +866,7 @@ function ActionConfirm(properties: {
                     <ul {...style.attrs(typography.text.sm, styles.removed)}>
                         <For each={objects.slice(0, LISTED_REMOVALS)}>
                             {(object) => (
-                                <Loading fallback={null}>
+                                <Loading fallback={<SkeletonText lines={1} />}>
                                     <ActionConfirmObject object={object} />
                                 </Loading>
                             )}
@@ -966,11 +1010,6 @@ function ActionForm(properties: {
 
             return value === undefined ? input.presence !== "required" : input.takes(value);
         });
-    const submit = () => {
-        if (isComplete()) {
-            form.submit();
-        }
-    };
 
     // write the command that runs the action with the values
     const command = (): Promise<string> =>
@@ -981,67 +1020,93 @@ function ActionForm(properties: {
     const files =
         type === undefined ? null : { collection: useClient({ type }).type, object: null };
 
-    // answer in a form, with the footer and close of the surface around it
-    const body = (Footer: typeof DialogFooter, Close: typeof DialogClose): JSX.Element => (
-        <Form
-            form={form}
-            xstyle={styles.form}
-            onKeyDown={(event) => {
-                // answer by the command key and Enter, from any field
-                if (actions.keyboard().matches("mod+enter", event) && !event.isComposing) {
-                    event.preventDefault();
-                    submit();
-                }
-            }}
+    // create by a round button under a thumb in a compact window, else by a named one
+    const pageWindow = usePageWindow();
+    const isRound = () => isCreation && pageWindow.size() === "compact";
+    const submission = (): JSX.Element => (
+        <Show
+            when={isRound()}
+            fallback={
+                <FormSubmit disabled={!isComplete()}>{locale().render(action.title)}</FormSubmit>
+            }
         >
-            {/* Inputs, which send files where the action keeps them */}
-            <div {...style.attrs(styles.inputs)}>
-                <FilesContext value={files}>
-                    <Show
-                        when={isCreation}
-                        fallback={
-                            <ActionFields
-                                prompt={properties.prompt}
-                                inputs={inputs}
-                                values={values}
-                                onValueChange={give}
-                            />
-                        }
-                    >
-                        <ActionCreation
-                            prompt={properties.prompt}
-                            inputs={inputs}
-                            values={values}
-                            onValueChange={give}
-                        />
-                    </Show>
-                </FilesContext>
-            </div>
+            <FormSubmit
+                isIconOnly
+                shape="round"
+                size="lg"
+                aria-label={locale().render(action.title)}
+                disabled={!isComplete()}
+            >
+                <Icon icon="arrow-up" />
+            </FormSubmit>
+        </Show>
+    );
 
-            {/* The command, while Option is held */}
+    // say the command while Option is held, and create more or cancel beside the answer
+    const footer = (Footer: typeof DialogFooter, Close: typeof DialogClose): JSX.Element => (
+        <>
+            {/* Command */}
             <Show when={action.call !== undefined && actions.isAlternate()}>
                 <CommandLine value={command} />
             </Show>
 
-            {/* Create more and answer, or cancel and answer */}
-            <Footer>
+            {/* Answers */}
+            <Footer xstyle={isCreation && styles.answers}>
+                <Show when={!isRound()}>
+                    <Show
+                        when={isRepeatable}
+                        fallback={
+                            <Close
+                                render={(attributes) => (
+                                    <Button {...attributes} variant="outline" />
+                                )}
+                            >
+                                {locale().render(t.context("action")`Cancel`)}
+                            </Close>
+                        }
+                    >
+                        <Label xstyle={styles.more}>
+                            <Switch size="sm" checked={isMore()} onCheckedChange={setMore} />
+                            {locale().render(t.context("label")`Create more`)}
+                        </Label>
+                    </Show>
+                </Show>
+                {submission()}
+            </Footer>
+        </>
+    );
+
+    // answer in a form, with the footer and close of the surface around it
+    const body = (Footer: typeof DialogFooter, Close: typeof DialogClose): JSX.Element => (
+        <Form form={form} xstyle={styles.form}>
+            {/* Inputs, which send files where the action keeps them, and the footer */}
+            <FilesContext value={files}>
                 <Show
-                    when={isRepeatable}
+                    when={isCreation}
                     fallback={
-                        <Close
-                            render={(attributes) => <Button {...attributes} variant="outline" />}
-                        >
-                            {locale().render(t.context("action")`Cancel`)}
-                        </Close>
+                        <>
+                            <div {...style.attrs(styles.inputs)}>
+                                <ActionFields
+                                    prompt={properties.prompt}
+                                    inputs={inputs}
+                                    values={values}
+                                    onValueChange={give}
+                                />
+                            </div>
+                            {footer(Footer, Close)}
+                        </>
                     }
                 >
-                    <Label xstyle={styles.more}>
-                        <Switch size="sm" checked={isMore()} onCheckedChange={setMore} />
-                        {locale().render(t.context("label")`Create more`)}
-                    </Label>
+                    <ActionCreation
+                        prompt={properties.prompt}
+                        inputs={inputs}
+                        values={values}
+                        onValueChange={give}
+                    >
+                        {footer(Footer, Close)}
+                    </ActionCreation>
                 </Show>
-                <FormSubmit disabled={!isComplete()}>{locale().render(action.title)}</FormSubmit>
-            </Footer>
+            </FilesContext>
         </Form>
     );
 
@@ -1093,23 +1158,32 @@ interface ActionInputsProperties {
     readonly onValueChange: (name: string, value: JsonValue | undefined) => void;
 }
 
+/** Render a chip's button, which shows only an icon while it has no value. */
+type ChipRender = (attributes: RenderAttributes, isIcon: Accessor<boolean>) => JSX.Element;
+
 /** Render a creation's inputs: its title as a heading, its properties as chips. */
-function ActionCreation(properties: ActionInputsProperties): JSX.Element {
+function ActionCreation(
+    properties: ActionInputsProperties & {
+        /** The answers under the chips, beside them in a compact window. */
+        readonly children: JSX.Element;
+    },
+): JSX.Element {
     // split the inputs into the title, the text under it, the chips and the other fields
     const locale = useLocale();
+    const pageWindow = usePageWindow();
     const { inputs, values, onValueChange } = properties;
     const presentation = properties.prompt.question.action.call?.object.presentation;
     const heading =
-        inputs.find(({ name }) => name === presentation?.title) ??
+        inputs.find(({ name, type }) => name === presentation?.title && type.kind === "text") ??
         inputs.find(({ presence, type }) => presence === "required" && type.kind === "text");
-    const icon = inputs.find(({ name }) => name === fieldOf(presentation?.icon));
+    const glyph = inputs.find(({ name }) => name === fieldOf(presentation?.icon));
     const tint = inputs.find(({ name }) => name === fieldOf(presentation?.color));
     const chips = inputs.filter((input) => input !== tint && CHIP_KINDS.has(input.type.kind));
     const notes = inputs.filter((input) => input !== heading && input.type.kind === "text");
     const fields = inputs.filter(
         (input) =>
             input !== heading &&
-            input !== icon &&
+            input !== glyph &&
             input !== tint &&
             !notes.includes(input) &&
             !chips.includes(input),
@@ -1152,9 +1226,17 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
     };
 
     // render each chip as a button, tinted by the color given
-    const chip: Render = isSentence
+    const chip: ChipRender = isSentence
         ? (attributes) => <Button {...attributes} variant="secondary" />
-        : (attributes) => <Button {...attributes} variant="outline" size="sm" />;
+        : (attributes, isIcon) => (
+              <Button
+                  {...attributes}
+                  variant={isIcon() ? "ghost" : "secondary"}
+                  size="sm"
+                  isIconOnly={isIcon()}
+                  xstyle={isIcon() && styles.unset}
+              />
+          );
     const hue = (): Hue | undefined => {
         const value = tint === undefined ? undefined : values()[tint.name];
 
@@ -1172,11 +1254,11 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
 
     return (
         <div data-slot="action-creation" {...style.attrs(styles.creation)}>
-            {/* Title and the text under it */}
-            <div {...style.attrs(styles.head)}>
+            {/* Title, the text under it, and other fields */}
+            <div {...style.attrs(styles.inputs, styles.head)}>
                 {/* Icon and title */}
                 <div {...style.attrs(styles.title)}>
-                    <Show when={icon}>
+                    <Show when={glyph}>
                         {(input) => (
                             <GlyphInput
                                 mixed={false}
@@ -1198,7 +1280,7 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                     <Show when={heading}>
                         {(input) => (
                             <input
-                                {...style.attrs(typography.text.xl, styles.heading)}
+                                {...style.attrs(typography.text.title, styles.heading)}
                                 type="text"
                                 autofocus
                                 aria-label={input().title(locale())}
@@ -1241,52 +1323,59 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                         </Show>
                     )}
                 </For>
+
+                {/* Other fields */}
+                <Show when={fields.some(isShown)}>
+                    <ActionFields {...properties} inputs={fields.filter(isShown)} />
+                </Show>
             </div>
 
-            {/* Other fields */}
-            <Show when={fields.some(isShown)}>
-                <ActionFields {...properties} inputs={fields.filter(isShown)} />
-            </Show>
-
-            {/* Properties, as a sentence for a relation without a title */}
-            <div
-                data-slot="action-chips"
-                {...style.attrs(
-                    isSentence ? [typography.text.base, styles.sentence] : styles.chips,
-                )}
-            >
-                <For each={ordered.filter((input) => chips.includes(input) && isShown(input))}>
-                    {(input) => (
-                        <ActionChip
-                            prompt={properties.prompt}
-                            input={input}
-                            value={values()[input.name]}
-                            values={values()}
-                            isOpen={picked().includes(input.name)}
-                            render={chip}
-                            onValueChange={(value) => onValueChange(input.name, value)}
-                        />
+            {/* Properties and answers */}
+            <div {...style.attrs(styles.bar, pageWindow.size() === "compact" && styles.row)}>
+                {/* Properties, as a sentence for a relation without a title */}
+                <div
+                    data-slot="action-chips"
+                    {...style.attrs(
+                        isSentence ? [typography.text.base, styles.sentence] : styles.chips,
                     )}
-                </For>
-                {/* Properties people add to the type, and the inputs without a chip */}
-                <Show
-                    when={customized}
-                    fallback={<ActionMore inputs={rest()} render={chip} onPick={pick} />}
                 >
-                    {(created) => (
-                        <Loading fallback={undefined}>
-                            <ActionCustomProperties
+                    <For each={ordered.filter((input) => chips.includes(input) && isShown(input))}>
+                        {(input) => (
+                            <ActionChip
                                 prompt={properties.prompt}
-                                object={created()}
-                                rest={rest()}
-                                onPick={pick}
-                                value={PropertyValues.parse(values()[PROPERTIES] ?? {})}
+                                input={input}
+                                value={values()[input.name]}
+                                values={values()}
+                                isOpen={picked().includes(input.name)}
+                                isShort={!isSentence && input.presence !== "required"}
                                 render={chip}
-                                onValueChange={(value) => onValueChange(PROPERTIES, value)}
+                                onValueChange={(value) => onValueChange(input.name, value)}
                             />
-                        </Loading>
-                    )}
-                </Show>
+                        )}
+                    </For>
+                    {/* Properties people add to the type, and the inputs without a chip */}
+                    <Show
+                        when={customized}
+                        fallback={<ActionMore inputs={rest()} render={chip} onPick={pick} />}
+                    >
+                        {(created) => (
+                            <Loading fallback={<SkeletonText lines={2} />}>
+                                <ActionCustomProperties
+                                    prompt={properties.prompt}
+                                    object={created()}
+                                    rest={rest()}
+                                    onPick={pick}
+                                    value={PropertyValues.parse(values()[PROPERTIES] ?? {})}
+                                    render={chip}
+                                    onValueChange={(value) => onValueChange(PROPERTIES, value)}
+                                />
+                            </Loading>
+                        )}
+                    </Show>
+                </div>
+
+                {/* Answers */}
+                {properties.children}
             </div>
         </div>
     );
@@ -1303,7 +1392,7 @@ function ActionCustomProperties(properties: {
     /** The values given, by property key. */
     readonly value: PropertyValues;
     /** Render a chip's button. */
-    readonly render: Render;
+    readonly render: ChipRender;
     /** Show one of the type's own inputs as a chip. */
     readonly onPick: (input: ActionInput) => void;
     /** Take the values with one changed, undefined for none. */
@@ -1365,31 +1454,57 @@ function ActionCustomProperties(properties: {
     );
 }
 
+/** Render a button with its name as a hint, none where the button shows the name itself. */
+function ActionHint(properties: {
+    /** The name, undefined where the button shows it. */
+    readonly title: string | undefined;
+    /** Render the button. */
+    readonly render: Render;
+}): JSX.Element {
+    return (
+        <Tooltip>
+            <TooltipTrigger render={properties.render} />
+            <Show when={properties.title}>
+                {(title) => <TooltipContent>{title()}</TooltipContent>}
+            </Show>
+        </Tooltip>
+    );
+}
+
 /** Render the menu of a creation's inputs without a chip, nothing for none. */
 function ActionMore(properties: {
     /** The inputs without a chip. */
     readonly inputs: readonly ActionInput[];
     /** Render the menu's button. */
-    readonly render: Render;
+    readonly render: ChipRender;
     /** Show an input as a chip. */
     readonly onPick: (input: ActionInput) => void;
 }): JSX.Element {
     const locale = useLocale();
+    const title = () => locale().render(t.context("action")`More`);
 
     return (
         <Show when={properties.inputs.length > 0}>
             <DropdownMenu>
-                <DropdownMenuTrigger render={(attributes) => properties.render(attributes)}>
-                    <span {...style.attrs(styles.empty)}>
-                        <Icon icon="ellipsis" />
-                        {locale().render(t.context("action")`More`)}
-                    </span>
-                </DropdownMenuTrigger>
+                <ActionHint
+                    title={title()}
+                    render={(hint) => (
+                        <DropdownMenuTrigger
+                            {...hint}
+                            render={(attributes) => properties.render(attributes, () => true)}
+                            aria-label={title()}
+                        >
+                            <Icon icon="ellipsis" />
+                        </DropdownMenuTrigger>
+                    )}
+                />
                 <DropdownMenuContent align="start">
                     <For each={properties.inputs} keyed={(input) => input.name}>
                         {(input) => (
                             <DropdownMenuItem onSelect={() => properties.onPick(input())}>
-                                <Show when={input().icon}>{(icon) => <Icon icon={icon()} />}</Show>
+                                <Show when={input().icon}>
+                                    {(drawn) => <Icon icon={drawn()} />}
+                                </Show>
                                 {input().title(locale())}
                             </DropdownMenuItem>
                         )}
@@ -1497,7 +1612,7 @@ function ActionObjectInput(properties: {
     // name the button by the field's label, then by the objects it shows once it has some
     const state = present(useFieldState(), "the field of an object input");
     const linked = state.attributes();
-    const button: Render = (attributes) => (
+    const button: ChipRender = (attributes) => (
         <Button
             {...attributes}
             aria-labelledby={
@@ -1539,8 +1654,10 @@ function ActionChip(properties: {
     readonly isNamed?: boolean;
     /** Whether it opens at once, closed by default. */
     readonly isOpen?: boolean;
+    /** Whether it shows only its icon while it has no value, its name by default. */
+    readonly isShort?: boolean;
     /** Render its button. */
-    readonly render: Render;
+    readonly render: ChipRender;
     /** Take a value the person sets, undefined to clear it. */
     readonly onValueChange: (value: JsonValue | undefined) => void;
 }): JSX.Element {
@@ -1581,19 +1698,29 @@ function ActionChip(properties: {
         return { ...choice, title: time() ?? choice.title };
     };
 
-    // name the chip by its input
+    // name the chip by its input, or show only its icon with the name as a hint
+    const isIcon = () =>
+        properties.isShort === true && input.icon !== undefined && shown() === undefined;
     const name = () => (
         <span {...style.attrs(styles.empty)}>
-            <Show when={input.icon}>{(icon) => <Icon icon={icon()} />}</Show>
-            {input.title(locale())}
+            <Show when={input.icon}>{(drawn) => <Icon icon={drawn()} />}</Show>
+            <Show when={!isIcon()}>{input.title(locale())}</Show>
         </span>
     );
+    const button = (attributes: RenderAttributes) => properties.render(attributes, isIcon);
+    const label = () => (isIcon() ? input.title(locale()) : undefined);
     const isListed = () => PICKED_KINDS.has(input.type.kind) || listed().length > 0;
 
     // list the values it has, and put a picked one in or take it out
     const isSeveral = input.type.kind === "object" && input.type.isSeveral;
     const given = (): readonly JsonValue[] =>
         properties.value === undefined ? [] : [properties.value].flat();
+    const marked = (): readonly JsonValue[] => {
+        // mark the default too, where the input takes one value
+        const value = shown();
+
+        return isSeveral || value === undefined ? given() : [value];
+    };
     const toggled = (value: JsonValue): JsonValue | undefined => {
         // compare the values as JSON
         const key = JSON.stringify(value);
@@ -1641,10 +1768,19 @@ function ActionChip(properties: {
             fallback={
                 // type the value in a popover
                 <Popover open={isOpen()} onOpenChange={setOpen}>
-                    <PopoverTrigger render={(attributes) => properties.render(attributes)}>
-                        {content()}
-                    </PopoverTrigger>
-                    <PopoverContent align="start" xstyle={styles.beside}>
+                    <ActionHint
+                        title={label()}
+                        render={(hint) => (
+                            <PopoverTrigger {...hint} render={button} aria-label={label()}>
+                                {content()}
+                            </PopoverTrigger>
+                        )}
+                    />
+                    <PopoverContent
+                        align="start"
+                        aria-label={input.title(locale())}
+                        xstyle={styles.beside}
+                    >
                         <Show
                             when={isCalendarType(input.type) ? input.type : undefined}
                             fallback={
@@ -1691,15 +1827,20 @@ function ActionChip(properties: {
             {/* Pick the value in a menu */}
             <Autocomplete filter={null}>
                 <DropdownMenu open={isOpen()} onOpenChange={setOpen}>
-                    <DropdownMenuTrigger render={(attributes) => properties.render(attributes)}>
-                        {content()}
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
+                    <ActionHint
+                        title={label()}
+                        render={(hint) => (
+                            <DropdownMenuTrigger {...hint} render={button} aria-label={label()}>
+                                {content()}
+                            </DropdownMenuTrigger>
+                        )}
+                    />
+                    <DropdownMenuContent align="start" aria-label={input.title(locale())}>
                         <ActionMenuPick
                             prompt={properties.prompt}
                             input={input}
                             given={properties.values}
-                            values={given()}
+                            values={marked()}
                             isRepeated={isSeveral}
                             onPick={(value) =>
                                 properties.onValueChange(isSeveral ? toggled(value) : value)
@@ -1866,16 +2007,16 @@ function inputsOf(question: ActionQuestion): readonly ActionInput[] {
 
     // ask a creation for its own inputs and the fields it shows
     const { presentation, properties, fields } = call.object;
-    const icon = fieldOf(presentation.icon);
+    const glyph = fieldOf(presentation.icon);
     const declared = call.object.method(call.method).fields;
     const shown = new Set(
-        declared ?? [presentation.title, presentation.subtitle, icon, ...properties],
+        declared ?? [presentation.title, presentation.subtitle, glyph, ...properties],
     );
     const isShown = (input: ActionInput) =>
         !(input.name in fields) || input.presence === "required" || shown.has(input.name);
 
     return question.action.inputs.filter(
-        (each) => each.name === icon || (each.isAsked && isShown(each)),
+        (each) => each.name === glyph || (each.isAsked && isShown(each)),
     );
 }
 

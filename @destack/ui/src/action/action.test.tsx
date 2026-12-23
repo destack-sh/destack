@@ -1,6 +1,9 @@
 import { argument, plural, t } from "@destack/locale";
 import { none, principal } from "@destack/access";
+import { TestDatabase } from "@destack/db/test";
 import { defineAction, defineObject, field, presentable } from "@destack/object";
+import { ObjectRemote } from "@destack/object/client";
+import { DeviceReplica } from "@destack/object/device";
 import { Scope } from "@destack/sync";
 import { JsonValue, schema } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
@@ -16,7 +19,7 @@ import {
     Show,
     useActions,
 } from "@destack/view";
-import { MountRoot, render, stubPopovers, testMount, wait } from "@destack/view/test";
+import { MountRoot, render, stubPopovers, testMount, testWorld, wait } from "@destack/view/test";
 import { Toaster } from "../toast/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { ActionButton, ActionDialog, ActionSelect, MenuAction } from "./index.ts";
@@ -255,7 +258,7 @@ test("create from a title and chips", async () => {
 
     expect({
         placeholder: heading.placeholder,
-        chips: chips.map((chip) => chip.textContent),
+        chips: chips.map((chip) => chip.getAttribute("aria-label") ?? chip.textContent),
         items: items.map((item) => item.textContent),
         hidden,
         shown,
@@ -529,7 +532,7 @@ const sketch = defineObject(
         scope: Scope.universe.id,
         fields: { title: field.string(schema.string()).labeled(t`title`) },
     },
-    (method) => ({ delete: method.delete() }),
+    (method) => ({ create: method.create(), delete: method.delete() }),
 );
 
 /** A board, whose deletion leaves its sketches. */
@@ -541,46 +544,89 @@ const board = defineObject(
         scope: Scope.universe.id,
         fields: { title: field.string(schema.string()).labeled(t`title`) },
     },
-    (method) => ({ delete: method.delete({ description: t`Its sketches stay.` }) }),
+    (method) => ({
+        create: method.create(),
+        delete: method.delete({ description: t`Its sketches stay.` }),
+    }),
 );
 
 test("describe a removal before it runs", async () => {
-    // confirm each type's deletion while its object loads, cancelling it
+    // keep both types on a device whose server never answers
     stubPopovers();
-    const actions = new ActionRegistry();
-    render(
-        () => {
-            onCleanup(actions.handle(board.action("delete"), { run: () => undefined }));
-            onCleanup(actions.handle(sketch.action("delete"), { run: () => undefined }));
+    const environment = testWorld().simulation.environment("view");
+    const objects = { sketch, board };
+    const storage = await TestDatabase.create(DeviceReplica.tables(objects), { environment });
+    await DeviceReplica.migrate(storage.database, Scope.universe.id, objects);
+    const person = principal.user.reference(
+        Scope.universe.id,
+        "user-01996ab0-0000-7000-8000-000000000001",
+    );
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects,
+        scope: Scope.universe.id,
+        caller: person,
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(async () => {
+        await client.$close();
+        await storage.close();
+    });
 
-            return (
-                <MountRoot mount={{ ...testMount(null), open: () => new Promise(() => {}) }}>
-                    <ActionDialog />
-                </MountRoot>
-            );
+    const plan = await client.sketch.create({ title: "Plan" }).predicted;
+    const wall = await client.board.create({ title: "Wall" }).predicted;
+
+    // confirm each type's deletion while its object loads, cancelling it
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[Scope.universe.id, client]]),
+            scope: Scope.universe.id,
+            person,
+            installation: "installation-1",
         },
+        attaching.signal,
+    );
+    render(
+        () => (
+            <MountRoot mount={{ ...testMount(null), open: () => new Promise(() => {}) }}>
+                <ActionDialog />
+            </MountRoot>
+        ),
         { actions },
     );
     flush();
-    const describe = async (type: typeof sketch | typeof board) => {
+    const describe = async (type: typeof sketch | typeof board, id: string) => {
+        // start the deletion
         const remove = type.action("delete");
-        actions.start(
+        const run = actions.run(
             remove,
             null,
-            JsonValue.object(remove.on([type.policy.reference(Scope.universe.id, "one")])),
+            JsonValue.object(remove.on([type.reference(Scope.universe.id, id)])),
         );
-        await wait(0);
-        flush();
-        const text = document.querySelector("[data-slot=alert-dialog-description]")?.textContent;
+
+        // read the question once it opens, then cancel it
+        const text = await vi.waitFor(() => {
+            flush();
+
+            return present(
+                document.querySelector("[data-slot=alert-dialog-description]"),
+                "the question",
+            ).textContent;
+        });
         document.querySelector<HTMLButtonElement>("[data-slot=alert-dialog-cancel]")?.click();
-        await wait(0);
+        await run;
         flush();
 
         return text;
     };
 
     // expect the board's own description, and the default for the sketch
-    expect([await describe(board), await describe(sketch)]).toEqual([
+    expect([await describe(board, wall.id), await describe(sketch, plan.id)]).toEqual([
         "Its sketches stay.",
         "You cannot undo this.",
     ]);

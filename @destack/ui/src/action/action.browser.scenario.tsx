@@ -1,6 +1,6 @@
 import { Place, template } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
-import { For, type JSX, placeAt, Show, useClient, useQuery } from "@destack/view";
+import { createMemo, For, type JSX, placeAt, Show, useClient, useQuery } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { note, WIKI_CALLS, wiki } from "../test/wiki.ts";
 import { Cluster } from "../cluster/index.ts";
@@ -51,7 +51,7 @@ export const actionCreateOpen = defineScenario({
             click: { role: "button", name: "New note" },
             then: [
                 { focused: {}, is: "Title" },
-                { texts: { css: "[data-slot=action-chips] button" }, is: ["Template"] },
+                { names: { css: "[data-slot=action-chips] button" }, is: ["Template"] },
                 { count: { role: "button", name: "Cancel" }, is: 0 },
             ],
         },
@@ -218,5 +218,75 @@ function Notes(): JSX.Element {
             </Show>
             <ActionDialog />
         </Stack>
+    );
+}
+
+/** Two notes a person deletes, known before they exist. */
+const NOTES = [
+    note.identifier("note-01996ab0-0000-7000-8000-0000000000a1"),
+    note.identifier("note-01996ab0-0000-7000-8000-0000000000a2"),
+] as const;
+
+/** Buttons that show once their note exists and until it is deleted. */
+export const actionButtonPermitted = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "permitted",
+    parameters: {},
+    render: () => <Deletions />,
+    when: [
+        {
+            call: "note.create",
+            as: "owner",
+            input: { id: NOTES[0], title: "Incidents" },
+        },
+        {
+            wait: 500,
+            then: [
+                { count: { role: "button", name: "New note" }, is: 1 },
+                { count: { role: "button", name: "Delete" }, is: 1 },
+            ],
+        },
+        {
+            call: "note.create",
+            as: "owner",
+            input: { id: NOTES[1], title: "Deploys" },
+        },
+        { wait: 500, then: [{ count: { role: "button", name: "Delete" }, is: 2 }] },
+        { call: "note.delete", as: "owner", input: { id: NOTES[1] } },
+        {
+            wait: 500,
+            then: [
+                { count: { role: "button", name: "New note" }, is: 1 },
+                { count: { role: "button", name: "Delete" }, is: 1 },
+            ],
+        },
+    ],
+});
+
+/** Render a button creating a note, and one deleting each of the two notes. */
+function Deletions(): JSX.Element {
+    // read the notes, so the page's scope is known and its rows stay followed
+    const client = useClient({ note });
+    const notes = useQuery(() => client.note.findMany());
+    const scope = createMemo(() => notes()[0]?.scope);
+    const remove = note.action("delete");
+
+    return (
+        <Cluster>
+            <ActionButton action={note.action("create")} />
+            <Show when={scope()}>
+                {(space) => (
+                    <For each={NOTES}>
+                        {(id) => (
+                            <ActionButton
+                                action={remove}
+                                given={remove.on([note.reference(space(), id)])}
+                            />
+                        )}
+                    </For>
+                )}
+            </Show>
+        </Cluster>
     );
 }

@@ -35,6 +35,9 @@ import {
     untrack,
     useLocale,
 } from "@destack/view";
+import { createMediaQuery } from "@destack/view/primitives/media";
+import { TOUCH } from "../interaction/index.ts";
+import { Skeleton, SkeletonText } from "../skeleton/index.ts";
 import {
     AutocompleteContext,
     AutocompleteState,
@@ -166,7 +169,9 @@ const styles = style.create({
     separator: {
         marginBlock: space[1],
     },
+    // leave the keys out under a finger
     shortcut: {
+        display: { default: null, [media.pointerCoarse]: "none" },
         marginInlineStart: "auto",
         color: color.mutedForeground,
     },
@@ -183,12 +188,39 @@ const styles = style.create({
         // keep each option on one line
         whiteSpace: "nowrap",
     },
+    idle: {
+        backgroundColor: "transparent",
+    },
+    // size a loading option's row as an option
+    placeholder: {
+        display: "flex",
+        alignItems: "center",
+        gap: space.rowGap,
+        minHeight: size.row,
+        paddingBlock: space.rowBlock,
+        paddingInline: space.rowInset,
+    },
+    placeholderIcon: {
+        width: icon.base,
+        height: icon.base,
+    },
+    placeholderTitle: {
+        width: "40%",
+        height: space[3],
+    },
     // set the title and its description on one baseline, shrinking before the row's end
     itemLabel: {
         display: "flex",
         alignItems: "baseline",
         gap: space[2],
         minWidth: 0,
+    },
+    // shorten the title at the row's end
+    itemTitle: {
+        minWidth: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        unicodeBidi: "plaintext",
     },
     meta: {
         display: "flex",
@@ -210,8 +242,9 @@ const styles = style.create({
         borderTopColor: color.border,
         color: color.mutedForeground,
     },
+    // leave the hint out under a finger, which has no keys
     hint: {
-        display: "flex",
+        display: { default: "flex", [media.pointerCoarse]: "none" },
         alignItems: "center",
         gap: space[2],
     },
@@ -390,18 +423,26 @@ export class CommandState {
     readonly search: AutocompleteState;
     /** The pages opened over the root, the shown one last. */
     readonly pages: Accessor<readonly CommandPageEntry[]>;
+    /** Whether a finger points at the options, which highlights none. */
+    readonly #isTouch: Accessor<boolean>;
     /** Replace the pages. */
     readonly #setPages: Setter<readonly CommandPageEntry[]>;
 
     /** Create the pages of a command over its search. */
-    constructor(search: AutocompleteState) {
+    constructor(search: AutocompleteState, isTouch: Accessor<boolean> = () => false) {
         // start on the root
         const [pages, setPages] = createSignal<readonly CommandPageEntry[]>([], {
             ownedWrite: true,
         });
         this.search = search;
+        this.#isTouch = isTouch;
         this.pages = pages;
         this.#setPages = setPages;
+    }
+
+    /** Report whether no option is highlighted yet: under a finger, until a search has words. */
+    isIdle(): boolean {
+        return this.#isTouch() && this.search.value() === "";
     }
 
     /** Read the name of the page shown, none on the root. */
@@ -530,7 +571,7 @@ export function Command(properties: CommandProperties): JSX.Element {
             return properties.shouldFilter === false ? null : properties.filter;
         },
     });
-    const command = new CommandState(autocomplete);
+    const command = new CommandState(autocomplete, createMediaQuery(TOUCH));
     const isOpen = useContext(OpenContext);
     createEffect(isOpen, (isShown, wasShown) => {
         // start over each time the overlay around opens again
@@ -731,13 +772,21 @@ export const CommandItem = defineComponent({
     render(
         properties: RenderProperties<ListBoxItemAttributes, typeof ListBoxItem.properties>,
     ): JSX.Element {
+        // read the command around the option
         const isDialog = useContext(CommandPlacementContext) !== "inline";
+        const command = useCommand();
 
         return (
             <ListBoxItem
                 data-slot="command-item"
                 {...properties}
-                xstyle={[itemMarker, styles.item, isDialog && dialogStyles.item, properties.xstyle]}
+                xstyle={[
+                    itemMarker,
+                    styles.item,
+                    isDialog && dialogStyles.item,
+                    command.isIdle() && styles.idle,
+                    properties.xstyle,
+                ]}
             />
         );
     },
@@ -748,6 +797,31 @@ export function CommandItemLabel(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
     return renderElement("span", "command-item-label", properties, styles.itemLabel);
+}
+
+/** Render a row in place of an option the owner still loads, which no key reaches. */
+export function CommandItemSkeleton(): JSX.Element {
+    const isDialog = useContext(CommandPlacementContext) !== "inline";
+
+    return (
+        <div
+            data-slot="command-item-skeleton"
+            aria-hidden="true"
+            {...style.attrs(styles.placeholder, isDialog && dialogStyles.item)}
+        >
+            <CommandItemIcon>
+                <Skeleton xstyle={styles.placeholderIcon} />
+            </CommandItemIcon>
+            <Skeleton xstyle={styles.placeholderTitle} />
+        </div>
+    );
+}
+
+/** Render an option's title on one line, shortened where its row ends. */
+export function CommandItemTitle(
+    properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
+): JSX.Element {
+    return renderElement("span", "command-item-title", properties, styles.itemTitle);
 }
 
 /** Render an option's icon, below the search's in a dialog. */
@@ -870,6 +944,7 @@ export function CommandDialogContent(properties: {
 
     return (
         <DialogContent
+            placement="custom"
             data-slot="command-dialog"
             showCloseButton={false}
             xstyle={[
@@ -1033,7 +1108,11 @@ export function CommandDetail(properties: CommandDetailProperties): JSX.Element 
         >
             {/* Load each value's detail in a boundary of its own, so the highlight moves at once */}
             <Show when={{ value: list.activeValue() }} keyed>
-                {({ value }) => <Loading fallback={null}>{properties.children(value)}</Loading>}
+                {({ value }) => (
+                    <Loading fallback={<SkeletonText lines={3} />}>
+                        {properties.children(value)}
+                    </Loading>
+                )}
             </Show>
         </div>
     );

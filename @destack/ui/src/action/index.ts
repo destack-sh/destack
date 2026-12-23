@@ -6,6 +6,7 @@ export * from "./action-input-field.tsx";
 export * from "./action-menu.tsx";
 export * from "./action-palette.tsx";
 export * from "./action-select.tsx";
+export * from "./action-swipe.tsx";
 export * from "./place.ts";
 export * from "./shortcut-dialog.tsx";
 export * from "./shortcut-hint.tsx";

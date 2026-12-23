@@ -21,7 +21,7 @@ import {
     CommandDialog,
     CommandFooter,
 } from "../command/index.ts";
-import type { PaletteItem, PalettePage } from "./state.ts";
+import type { PaletteGroup, PaletteItem, PalettePage } from "./state.ts";
 import {
     CommandPalette,
     Palette,
@@ -218,6 +218,35 @@ export const commandPaletteLaunch = defineScenario({
                     onOpenChange={setOpen}
                 />
             </>
+        );
+    },
+});
+
+/** A palette whose recent tasks still load above its commands. */
+export const commandPaletteLoading = defineScenario({
+    of: CommandPalette,
+    name: "loading",
+    render: () => {
+        // reserve the recent tasks' rows above the launch's other groups
+        const [isOpen, setOpen] = createSignal(true);
+        const root = rootOf(() => undefined);
+        const recent: PaletteGroup = {
+            id: "recent",
+            title: "Recently edited",
+            items: () => [],
+            ranking: "owner",
+            isPending: () => true,
+            limit: 5,
+        };
+
+        return (
+            <CommandPalette
+                uses={[]}
+                onUsesChange={() => undefined}
+                root={{ ...root, groups: [recent, ...root.groups.slice(1)] }}
+                open={isOpen()}
+                onOpenChange={setOpen}
+            />
         );
     },
 });
