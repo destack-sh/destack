@@ -17,31 +17,32 @@ import {
 import { space } from "@destack/account/object";
 import type { Simulation } from "@destack/environment/simulation";
 import {
-    EVERY_SCOPE,
     approval,
-    grantRequest,
     defineObject,
+    EVERY_SCOPE,
     field,
     grant,
+    grantRequest,
+    type ObjectServer,
+    type ObjectType,
     Package,
     role,
-    type ObjectType,
 } from "@destack/object";
 import type { ObjectConnection } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
-import { implementPackage } from "@destack/object/server";
+import { defineServer, serveObject } from "@destack/object/server";
 import { Identifier, schema } from "@destack/schema";
 import { type Call, RequestId, Scope, Subject } from "@destack/sync";
 import { Table } from "@destack/db";
 import { onTestFinished } from "@destack/test";
-import { implementJob, implementWorkflow, type Step } from "../../src/server/index.ts";
+import { jobServer, workflowServer, type Step } from "../../src/server/index.ts";
 import workflowPackage from "../../src/package.ts";
 import type {
     RunContext,
     WaitOf,
     Workflow,
     WorkflowDeclaration,
-    WorkflowImplementation,
+    WorkflowServer,
     WorkflowCode,
 } from "../../src/index.ts";
 import { NOTES } from "./package.ts";
@@ -109,12 +110,12 @@ export const note = defineObject(
 );
 
 /** Notes as the fixture serves them, publishing under the given title. */
-const servedNote = note.implement({
+const noteServer: ObjectServer<typeof note> = {
     methods: {
         publish: (call) => call.update({ title: call.input.title }),
         archive: (call) => call.update({ title: "Archived" }),
     },
-});
+};
 
 /** The notes application's package, called by clients for notes. */
 export const notesPackage = Package.of(note.package, { objects: [note] });
@@ -166,7 +167,7 @@ export async function openWorkflow<Input, Output, Waits extends ObjectType>(
 
     return openServed(
         workflow,
-        implementWorkflow(workflow, { run: code, ...served }),
+        workflowServer(workflow, { run: code, ...served }),
         [],
         objects,
         simulation,
@@ -176,8 +177,8 @@ export async function openWorkflow<Input, Output, Waits extends ObjectType>(
 /** Serve notes and served workflows in a space alice owns, advancing runs on a simulated clock. */
 export async function openServed<Input, Output>(
     workflow: WorkflowDeclaration<Input, Output>,
-    implementation: WorkflowImplementation,
-    children: readonly WorkflowImplementation[] = [],
+    implementation: WorkflowServer,
+    children: readonly WorkflowServer[] = [],
     objects: readonly ObjectType[] = [],
     simulation: Simulation = testSimulation(),
 ): Promise<TestWorkflow> {
@@ -229,15 +230,15 @@ export async function openServed<Input, Output>(
         scope,
         publisher: () => publisher,
         packages: [
-            implementPackage(objectPackage, { shapes: [grants] }),
-            implementPackage(workflowPackage, { objects: [implementJob()] }),
+            serveObject({ shapes: [grants] }),
+            defineServer(workflowPackage, { objects: { job: jobServer } }),
             {
                 kind: "installation",
-                implementation: implementPackage(handle, {
-                    // serve the implementations' types over the further ones they implement
-                    objects: [
-                        servedNote,
-                        ...implementations.flatMap((each) => each.objects),
+                implementation: defineServer(handle, {
+                    // serve each workflow's types and notes, over the further types they need
+                    types: [
+                        note.implement(noteServer),
+                        ...implementations.flatMap((each) => each.types),
                         ...objects,
                         installation,
                     ],

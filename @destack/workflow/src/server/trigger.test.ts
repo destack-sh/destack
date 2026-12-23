@@ -1,4 +1,4 @@
-import { implementWorkflow } from "./index.ts";
+import { workflowServer } from "./index.ts";
 import { ResourceHandle, Secret } from "@destack/resource";
 import { ResourceContext } from "@destack/resource/context";
 import { schema } from "@destack/schema";
@@ -332,8 +332,8 @@ test("run as the agent in a row", async () => {
 
 test("start every matching trigger", async () => {
     // serve urgent and alarm, both with a trigger named urgent
-    const fixture = await openServed(urgent, implementWorkflow(urgent, { run: async () => {} }), [
-        implementWorkflow(alarm, { run: async () => {} }),
+    const fixture = await openServed(urgent, workflowServer(urgent, { run: async () => {} }), [
+        workflowServer(alarm, { run: async () => {} }),
     ]);
     await fixture.waitUntil(() => true);
 

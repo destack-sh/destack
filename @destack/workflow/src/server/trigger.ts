@@ -19,6 +19,7 @@ import {
 import type { DatabaseConnection, Cursor } from "@destack/db/database";
 import {
     ObjectController,
+    type ObjectServer,
     ObjectType,
     type ObjectReconciliation,
     refuseInput,
@@ -83,11 +84,11 @@ export class TriggerServer<Input> {
         this.#declared = declared;
     }
 
-    /** Implement the trigger type: check created schedules and fire active ones. */
-    implement(): ObjectType {
+    /** The trigger type's code: check created schedules and fire active ones. */
+    get server(): ObjectServer<Workflow["trigger"]> {
         const { trigger } = this.#workflow;
 
-        return trigger.implement({
+        return {
             // record the declared triggers at each start
             cursors: [this.cursor()],
             methods: {
@@ -153,7 +154,7 @@ export class TriggerServer<Input> {
                     },
                 },
             ],
-        });
+        };
     }
 
     /** Build the cursor recording the declared triggers' rows at each start. */

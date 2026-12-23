@@ -7,7 +7,7 @@ import { Scope } from "@destack/sync";
 import { Failure } from "@destack/error";
 import { expect, refusal, test } from "@destack/test";
 import { defineWorkflow, NO_OUTPUT } from "../index.ts";
-import { Run, implementWorkflow } from "./index.ts";
+import { Run, workflowServer } from "./index.ts";
 import {
     actor,
     alice,
@@ -521,7 +521,7 @@ const sum = defineWorkflow(
 function openSum(doubled: (value: number) => number = (value) => 2 * value) {
     return openServed(
         sum,
-        implementWorkflow(sum, {
+        workflowServer(sum, {
             run: async (step, input) => {
                 const left = await step.invoke("left", double, { value: input.left });
                 const right = await step.invoke("right", double, { value: input.right });
@@ -530,7 +530,7 @@ function openSum(doubled: (value: number) => number = (value) => 2 * value) {
             },
         }),
         [
-            implementWorkflow(double, {
+            workflowServer(double, {
                 run: async (_step, input) => {
                     if (input.value < 0) {
                         throw CallError.http("BAD_REQUEST", { message: "a negative number" });
@@ -622,14 +622,14 @@ test("cancel children with parents", async () => {
     // start a watch that cancels its nap with it, and one that abandons it
     const fixture = await openServed(
         watch,
-        implementWorkflow(watch, {
+        workflowServer(watch, {
             run: async (step, input) => {
                 const onParentClose = input.isAbandoned ? "abandon" : "cancel";
                 await step.invoke("nap", nap, {}, { onParentClose });
             },
         }),
         [
-            implementWorkflow(nap, {
+            workflowServer(nap, {
                 run: async (step) => {
                     await step.sleep("nap", { hours: 1 });
                 },

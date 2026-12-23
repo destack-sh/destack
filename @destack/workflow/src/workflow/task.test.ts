@@ -1,4 +1,4 @@
-import { implementWorkflow } from "../server/index.ts";
+import { workflowServer } from "../server/index.ts";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Task, TaskInput, TaskOutput, defineWorkflow } from "../index.ts";
@@ -17,7 +17,7 @@ test("call a task once on time", async () => {
     // start a note's creation as alice to run in a minute
     const fixture = await openServed(
         task,
-        implementWorkflow(task, { run: (step, input) => new Task(step, input).run() }),
+        workflowServer(task, { run: (step, input) => new Task(step, input).run() }),
     );
     await fixture.start((spaceId) =>
         task.start(
