@@ -410,6 +410,8 @@ interface ChannelHost {
     readonly positions: Map<string, LogPosition>;
     /** The parties' open mutations, by identifier. */
     readonly mutations: Map<string, ChannelMutation>;
+    /** The predictions running now, which the node tells their parties before it stops. */
+    readonly predictions: Set<Promise<void>>;
     /** How to delete each party's ephemeral objects once it ends, by their type and identifier. */
     readonly ephemerals: Map<string, Map<string, () => PromiseLike<unknown>>>;
     /** Wait until a party ends. */
@@ -560,6 +562,7 @@ export class ObjectChannel implements ObjectRemote {
         const follows = new Map<string, Set<Beat>>();
         const positions = new Map<string, LogPosition>();
         const mutations = new Map<string, ChannelMutation>();
+        const predictions: ChannelHost["predictions"] = new Set();
         const ephemerals: ChannelHost["ephemerals"] = new Map();
         const stop = typed.listen({
             receive: (frame) => {
@@ -585,6 +588,7 @@ export class ObjectChannel implements ObjectRemote {
                                             follows,
                                             positions,
                                             mutations,
+                                            predictions,
                                             ephemerals,
                                             ended,
                                             tasks,
@@ -615,16 +619,34 @@ export class ObjectChannel implements ObjectRemote {
             }
         });
 
-        // tell the parties the node stopped before aborting its answers
+        // stop after telling the parties each prediction the node made
         return async () => {
-            // stop telling the node's state, and tell it stopped
+            // stop telling the node's state, take no more sends and abort the open answers
             watching.abort();
-            typed.notify({ kind: "stopped" });
             stop();
+            const closed = tasks.close();
+            closed.catch(() => undefined);
 
-            // abort the open answers
-            await tasks.close();
+            // tell it stopped once its predictions are told, so the next node repeats none of them
+            await Promise.allSettled(predictions);
+            typed.notify({ kind: "stopped" });
+            await closed;
         };
+    }
+
+    /** Wait until a node answers on a channel. */
+    static async probe(
+        channel: Channel<unknown>,
+        environment: Environment,
+        signal: AbortSignal,
+    ): Promise<void> {
+        // join the channel, which asks for its node, until one answers
+        const party = new ObjectChannel(channel, sync.RequestId.create(environment), environment);
+        try {
+            await abortable(party.#serving.promise, signal);
+        } finally {
+            await party.close();
+        }
     }
 
     /** Stream a replica's pages from the node. */
@@ -1773,22 +1795,20 @@ export class ObjectChannel implements ObjectRemote {
                     return;
                 }
                 const object = ObjectChannel.#object(replica, send.package, send.object);
-                const submission = replica.$call(object, send.method, send.input, send.mutation);
-                const predicted = await scope.span(
-                    "destack.channel.predict",
-                    {},
-                    () => submission.predicted,
-                );
 
-                // send the prediction at its position, then the home's answer
-                await ObjectChannel.#advance(
-                    channel,
-                    frame,
-                    host,
-                    replica,
-                    { value: predicted },
-                    signal,
-                );
+                // send the prediction at its position, unless the node stops before it
+                signal.throwIfAborted();
+                const submission = replica.$call(object, send.method, send.input, send.mutation);
+                await ObjectChannel.#predict(host, async () => {
+                    const value = await scope.span(
+                        "destack.channel.predict",
+                        {},
+                        () => submission.predicted,
+                    );
+                    await ObjectChannel.#advance(channel, frame, host, replica, { value }, signal);
+                });
+
+                // send the home's answer
                 const answered = await abortable(Promise.resolve(submission), signal);
 
                 // delete an ephemeral object once its party ends
@@ -1839,10 +1859,12 @@ export class ObjectChannel implements ObjectRemote {
                     channel.notify({ kind: "value", to, id, value: "open" });
                     await closed.promise;
                 }, send.mutation);
-                await submission.predicted.finally(() => mutations.delete(send.mutation));
 
                 // send the prediction's position, then the home's answer
-                await ObjectChannel.#advance(channel, frame, host, replica, {}, signal);
+                await ObjectChannel.#predict(host, async () => {
+                    await submission.predicted.finally(() => mutations.delete(send.mutation));
+                    await ObjectChannel.#advance(channel, frame, host, replica, {}, signal);
+                });
                 await abortable(Promise.resolve(submission), signal);
                 channel.notify({ kind: "answer", to, id, value: null });
             }
@@ -2092,6 +2114,16 @@ export class ObjectChannel implements ObjectRemote {
         // make each of the party's follows decide at the position, so the party sees it
         const beats = [...(follows.get(to) ?? [])];
         await Promise.all(beats.map((beat) => beat(position, signal)));
+    }
+
+    /** Run a prediction and tell its party, which the node waits for before it stops. */
+    static async #predict(
+        { predictions }: Pick<ChannelHost, "predictions">,
+        run: () => Promise<void>,
+    ): Promise<void> {
+        const predicting = run();
+        predictions.add(predicting);
+        await predicting.finally(() => predictions.delete(predicting));
     }
 
     /** Record a position a party was sent, keeping its latest. */

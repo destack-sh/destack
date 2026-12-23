@@ -163,12 +163,20 @@ export class BrowserDevice<
             return;
         }
 
-        // serve until the worker ends or the device fails
-        scope.postMessage({ kind: "serving" });
-        await opened.device.run(new AbortController().signal).catch((error: unknown) => {
-            // tell the tab the device failed
-            scope.postMessage(BrowserDevice.failed(error));
+        // close the device once the tab asks, its next message, then tell the tab
+        const { device } = opened;
+        const closing = Promise.withResolvers<void>();
+        scope.addEventListener("message", () => closing.resolve(), { once: true });
+        const closed = closing.promise.then(async () => {
+            await device.close();
+            scope.postMessage({ kind: "closed" });
         });
+
+        // serve until the worker ends or the device fails, telling the tab why
+        scope.postMessage({ kind: "serving" });
+        await Promise.race([closed, device.run(new AbortController().signal)]).catch(
+            (error: unknown) => scope.postMessage(BrowserDevice.failed(error)),
+        );
     }
 
     /** Write why a starting tab's device fails. */
@@ -261,12 +269,12 @@ export class BrowserDevice<
 
 /** The global scope of a device worker: the messages of the tab that started it. */
 export interface DeviceWorkerScope {
-    /** Listen to the starting tab's message asking for the device. */
+    /** Listen to the starting tab's next message: asking for the device, then for its end. */
     readonly addEventListener: (
         type: "message",
         listener: (event: MessageEvent<unknown>) => void,
         options: { readonly once: true },
     ) => void;
-    /** Tell the starting tab the device serves, or why it cannot. */
+    /** Tell the starting tab the device serves, why it cannot, or that it closed. */
     readonly postMessage: (message: unknown) => void;
 }

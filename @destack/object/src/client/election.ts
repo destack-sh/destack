@@ -1,13 +1,21 @@
 import { type JsonObject, schema } from "@destack/schema";
 import { type Environment, waitAborted } from "@destack/environment";
 import type {} from "@destack/environment/browser";
+import { broadcastChannel } from "@destack/db/channel";
 import { TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/index.ts";
 import { ObjectChannel, type PartyEnd } from "../replica/channel.ts";
 
-/** What the device worker tells the tab that started it: it serves, or it failed. */
+/** The longest wait that leaves a train of thought whole, in milliseconds (Nielsen, 1993). */
+const THOUGHT_LIMIT = 1000;
+
+/** The longest wait that keeps a person's attention, in milliseconds (Nielsen, 1993). */
+const ATTENTION_LIMIT = 10_000;
+
+/** What the device worker tells the tab that started it: it serves, it closed, or it failed. */
 const WorkerAnswer = schema.discriminatedUnion("kind", [
     schema.object({ kind: schema.literal("serving") }),
+    schema.object({ kind: schema.literal("closed") }),
     schema.object({
         kind: schema.literal("failed"),
         message: schema.string(),
@@ -55,7 +63,7 @@ export class DeviceElection {
         name: string,
         build: string,
         worker: BrowserTabWorker,
-        environment: Environment<"locks" | "broadcast">,
+        environment: Environment<"locks" | "broadcast" | "display">,
     ): DeviceElection {
         // stop the election once it closes or fails
         const stopping = new AbortController();
@@ -90,28 +98,143 @@ export class DeviceElection {
             port.close();
         });
 
-        // lead while holding the device's lock, until the worker fails
-        const lead = async () => {
-            if (!signal.aborted) {
-                const working = Promise.withResolvers<never>();
-                working.promise.catch(() => undefined);
-                const stop = await worker(working.reject, signal);
-                try {
-                    await Promise.race([waitAborted(signal), working.promise]);
-                } finally {
-                    await stop();
-                }
+        // stand until the page leaves, again each time it gives the device to a visible page
+        const { locks } = environment;
+        const lead = () => DeviceElection.#lead(name, worker, environment, signal);
+        const stand = async () => {
+            while (!signal.aborted) {
+                await locks.request(`destack:${name}:device`, { signal }, lead);
             }
         };
-        const leading = environment.locks
-            .request(`destack:${name}:device`, { signal }, lead)
+        const showing = new AbortController();
+        const leading = stand()
             .catch((error: unknown) => {
                 if (!signal.aborted) {
                     failed.reject(error);
                 }
-            });
+            })
+            .finally(() => showing.abort());
+
+        // tell the other pages while the page is visible
+        const shown = AbortSignal.any([signal, showing.signal]);
+        DeviceElection.#show(name, environment, shown).catch((error: unknown) => {
+            if (!shown.aborted) {
+                failed.reject(error);
+            }
+        });
 
         return new DeviceElection(stopping, leading, failed.promise);
+    }
+
+    /** Run the device's worker until the page leaves or, hidden, gives it to a visible page. */
+    static async #lead(
+        name: string,
+        worker: BrowserTabWorker,
+        environment: Environment<"locks" | "broadcast" | "display">,
+        signal: AbortSignal,
+    ): Promise<void> {
+        // give the device to a visible page while hidden, which stands behind this one
+        const { display, locks } = environment;
+        const isHidden = () => display.visibility() === "hidden";
+        const isOtherShown = async () =>
+            await locks.request(
+                `destack:${name}:visible`,
+                { ifAvailable: true },
+                async (lock) => lock === null,
+            );
+        if (signal.aborted || (isHidden() && (await isOtherShown()))) {
+            return;
+        }
+
+        // step down once a visible page asks while this one is hidden
+        const stepping = new AbortController();
+        const port = environment.broadcast.open(`destack:${name}:handover`);
+        const asked = port.on(() => {
+            if (isHidden()) {
+                stepping.abort();
+            }
+        });
+
+        // run the worker until then, or until it fails
+        const leaving = AbortSignal.any([signal, stepping.signal]);
+        const working = Promise.withResolvers<never>();
+        working.promise.catch(() => undefined);
+        try {
+            const stop = await worker(working.reject, leaving);
+            try {
+                await Promise.race([waitAborted(leaving), working.promise]);
+            } finally {
+                await stop();
+            }
+        } catch (error) {
+            // stand again after a worker that stepped down while it started
+            if (!stepping.signal.aborted) {
+                throw error;
+            }
+        } finally {
+            asked[Symbol.dispose]();
+            port.close();
+        }
+    }
+
+    /** Tell the pages while this one is visible, asking a slow hidden leader to step down. */
+    static async #show(
+        name: string,
+        environment: Environment<"locks" | "broadcast" | "display">,
+        signal: AbortSignal,
+    ): Promise<void> {
+        const { display, locks } = environment;
+        while (!signal.aborted) {
+            // share the lock until the page is hidden
+            await display.until("visible", signal);
+            const hiding = new AbortController();
+            const shown = AbortSignal.any([signal, hiding.signal]);
+            const showing = locks.request(
+                `destack:${name}:visible`,
+                { mode: "shared", signal },
+                async () => await display.until("hidden", signal).finally(() => hiding.abort()),
+            );
+            showing.catch(() => undefined);
+
+            // ask once where no worker answers in time
+            const isAnswered = await DeviceElection.#isAnswered(name, environment, shown);
+            if (!isAnswered && !shown.aborted) {
+                const port = environment.broadcast.open(`destack:${name}:handover`);
+                port.send(null);
+                port.close();
+            }
+            await showing;
+        }
+    }
+
+    /** Report whether the device's worker answers in time, unless the signal aborts first. */
+    static async #isAnswered(
+        name: string,
+        environment: Environment<"broadcast">,
+        signal: AbortSignal,
+    ): Promise<boolean> {
+        // ask the channel's node until it answers or the time is up
+        const answered = new AbortController();
+        const waiting = AbortSignal.any([signal, answered.signal]);
+        try {
+            return await Promise.race([
+                ObjectChannel.probe(
+                    broadcastChannel(`destack:${name}`, environment),
+                    environment,
+                    waiting,
+                ).then(() => true),
+                environment.clock.sleep(THOUGHT_LIMIT, waiting).then(() => false),
+            ]);
+        } catch (error) {
+            // rethrow any failure but the signal's
+            if (!signal.aborted) {
+                throw error;
+            }
+
+            return false;
+        } finally {
+            answered.abort();
+        }
     }
 
     /** Start a module's device worker at once, asking it for the device once the page can. */
@@ -141,6 +264,7 @@ export class DeviceElection {
 
             // follow the worker's answers from its start, telling of a failure at any time
             const serving = Promise.withResolvers<void>();
+            const closed = Promise.withResolvers<void>();
             serving.promise.catch(() => undefined);
             const refuse = (message: string, stack?: string) => {
                 // keep the worker's failure and stack as the cause
@@ -154,12 +278,15 @@ export class DeviceElection {
                     { cause },
                 );
                 serving.reject(error);
+                closed.resolve();
                 fail(error);
             };
             worker.addEventListener("message", (event) => {
                 const answer = WorkerAnswer.parse(event.data);
                 if (answer.kind === "failed") {
                     refuse(answer.message, answer.stack);
+                } else if (answer.kind === "closed") {
+                    closed.resolve();
                 } else {
                     serving.resolve();
                 }
@@ -191,7 +318,15 @@ export class DeviceElection {
                     throw error;
                 });
 
-            return async () => worker.terminate();
+            return async () => {
+                // let it tell its changes and close, ending one that does not answer in time
+                const waiting = new AbortController();
+                const late = environment.clock.sleep(ATTENTION_LIMIT, waiting.signal);
+                worker.postMessage({ kind: "close" });
+                await Promise.race([closed.promise, late]);
+                waiting.abort();
+                worker.terminate();
+            };
         };
     }
 

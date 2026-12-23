@@ -3,19 +3,23 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { testSimulation } from "../test/index.ts";
 import { ObjectError } from "../error/index.ts";
+import { ObjectChannel } from "../replica/channel.ts";
+import { ObjectSync } from "../replica/remote.ts";
+import { broadcastChannel } from "@destack/db/channel";
+import { Observable } from "./observable.ts";
 import { type BrowserTabWorker, DeviceElection } from "./election.ts";
 
 /** The module the world defines the device worker's body for. */
 const DEVICE = new URL("https://app.test/device.worker.js");
 
 test("start the worker before persistence", async () => {
-    // define a device worker serving at a tab's first request
+    // define a device worker serving at a tab's first request, then closing at its next
     await using simulation = testSimulation();
     const requests: unknown[] = [];
     simulation.workers.define(DEVICE, (scope) => {
         scope.addEventListener("message", (event) => {
             requests.push(event.data);
-            scope.postMessage({ kind: "serving" });
+            scope.postMessage({ kind: requests.length === 1 ? "serving" : "closed" });
         });
     });
 
@@ -31,9 +35,9 @@ test("start the worker before persistence", async () => {
     )(() => undefined, new AbortController().signal);
     await stop();
 
-    // expect the device served the tab's request, the storage not persisted yet
+    // expect the device served the tab's requests, the storage not persisted yet
     expect({ requests, isPersisted: tab.storage.isPersisted }).toEqual({
-        requests: [{ kind: "open" }],
+        requests: [{ kind: "open" }, { kind: "close" }],
         isPersisted: false,
     });
 });
@@ -135,14 +139,16 @@ test("leave a device whose worker never starts for a later page", async () => {
     await using simulation = testSimulation();
     const served: string[] = [];
     simulation.workers.define(DEVICE, (scope, _environment, signal) => {
-        scope.addEventListener("message", (event) => {
+        const ask = (event: MessageEvent) => {
             const { page } = schema.object({ page: schema.string() }).parse(event.data);
             served.push(`${page} asked`);
             signal.addEventListener("abort", () => served.push(`${page} stopped`));
             if (page === "later") {
+                scope.addEventListener("message", () => scope.postMessage({ kind: "closed" }));
                 scope.postMessage({ kind: "serving" });
             }
-        });
+        };
+        scope.addEventListener("message", ask, { once: true });
     });
     const environment = new BrowserSimulation(simulation).environment("browser");
     const stand = (page: string, build: string) =>
@@ -196,4 +202,113 @@ test("leave a device for the greater build of pages that start at once", async (
         ),
     );
     expect(isGreaterFailed).toBe(false);
+});
+
+/** Open a browser whose tabs lead a device with noted workers, which answer only when quick. */
+function openTabs() {
+    const simulation = testSimulation();
+    const browsers = new BrowserSimulation(simulation);
+    const served: string[] = [];
+    const stand = (tab: string, isQuick: boolean) => {
+        // note the worker's start and stop, a quick one answering the device's channel
+        const environment = browsers.environment(tab);
+        const worker: BrowserTabWorker = async () => {
+            served.push(`${tab} started`);
+            const stop = isQuick
+                ? ObjectChannel.serve(
+                      broadcastChannel("destack:notes", environment),
+                      { $sync: new Observable(ObjectSync.connecting), $export: async () => {} },
+                      new ObjectChannel(
+                          broadcastChannel("destack:remote", environment),
+                          tab,
+                          environment,
+                      ),
+                      environment,
+                      async () => await Promise.reject(new Error("the node reads no replica")),
+                      async () => await Promise.withResolvers<void>().promise,
+                  )
+                : async () => {};
+
+            return async () => {
+                await stop();
+                served.push(`${tab} stopped`);
+            };
+        };
+        const election = DeviceElection.start("notes", "build", worker, environment);
+        onTestFinished(() => election.close());
+
+        return { display: environment.display, election };
+    };
+
+    return { simulation, served, stand };
+}
+
+test("give a device to a visible page whose hidden leader is slow", async () => {
+    // hide a leading page whose worker never answers
+    const { simulation, served, stand } = openTabs();
+    const first = stand("first", false);
+    await simulation.sleep(1);
+    first.display.turn("hidden");
+
+    // open a visible page, then show and hide the first page again
+    stand("second", false);
+    await simulation.sleep(999);
+    expect(served).toEqual(["first started"]);
+    await simulation.sleep(10);
+    first.display.turn("visible");
+    await simulation.sleep(5000);
+    first.display.turn("hidden");
+    await simulation.sleep(5000);
+
+    // expect the second page to lead from the end of its patience on
+    expect(served).toEqual(["first started", "first stopped", "second started"]);
+});
+
+test("leave a device with a hidden leader that answers", async () => {
+    // hide a leading page whose worker answers
+    const { simulation, served, stand } = openTabs();
+    const first = stand("first", true);
+    await simulation.sleep(1);
+    first.display.turn("hidden");
+
+    // open a visible page, and switch between the two
+    const second = stand("second", true);
+    for (let turn = 0; turn < 3; turn += 1) {
+        await simulation.sleep(5000);
+        second.display.turn("hidden");
+        first.display.turn("visible");
+        await simulation.sleep(5000);
+        first.display.turn("hidden");
+        second.display.turn("visible");
+    }
+    await simulation.sleep(5000);
+    expect(served).toEqual(["first started"]);
+});
+
+test("leave a device with a visible leader", async () => {
+    // open two visible pages side by side, whose workers never answer
+    const { simulation, served, stand } = openTabs();
+    stand("first", false);
+    await simulation.sleep(1);
+    stand("second", false);
+    await simulation.sleep(5000);
+    expect(served).toEqual(["first started"]);
+});
+
+test("give a free device to a visible page before a hidden one", async () => {
+    // wait behind a leading page as a hidden page, then as a visible one
+    const { simulation, served, stand } = openTabs();
+    const { election } = stand("first", true);
+    await simulation.sleep(1);
+    stand("hidden", true).display.turn("hidden");
+    const visible = stand("visible", true);
+    await simulation.sleep(5000);
+
+    // close the leader, then the page after it
+    await election.close();
+    await simulation.sleep(1);
+    expect(served).toEqual(["first started", "first stopped", "visible started"]);
+    await visible.election.close();
+    await simulation.sleep(1);
+    expect(served.slice(3)).toEqual(["visible stopped", "hidden started"]);
 });

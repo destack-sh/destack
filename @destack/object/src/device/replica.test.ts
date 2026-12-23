@@ -74,7 +74,7 @@ import {
 import { testCallKey } from "@destack/object/test";
 import { ChannelReplica } from "../client/browser.ts";
 import { type BrowserTabWorker, DeviceElection } from "../client/election.ts";
-import { type BrowserDevice } from "./browser.ts";
+import { BrowserDevice } from "./browser.ts";
 import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
 import { WasmClient, broadcastChannel, connectWasmSqlite } from "@destack/db/browser";
 import { shapeFollower } from "../replica/follower.ts";
@@ -2127,6 +2127,108 @@ test("write and read a text field through a tab", async () => {
     });
 });
 
+test("write a text once while a hidden tab gives the device away", async () => {
+    // serve a space alice reads
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const alice = Identifier.create("user", world);
+    const caller = principal.user.reference("universe", alice);
+    const objects = await TestObjectStore.open({
+        packages: [sheetsPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        simulation,
+        node: "machine",
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+
+    // define the device's worker, which serves for the tab that started it
+    const browsers = new BrowserSimulation(simulation);
+    const types = { sheet };
+    const browser = principal.device.reference("universe", Identifier.create("device", world));
+    const database = await deviceDatabase(types, browsers.environment("first"));
+    const led: string[] = [];
+    const open = async (message: unknown) => {
+        const { tab } = schema.object({ tab: schema.string() }).parse(message);
+        led.push(tab);
+        const environment = browsers.environment(tab);
+        await DeviceReplica.migrate(database, alice, types);
+        const remote = (home: string) => objects.as(alice).connect(sheetsPackage, { scope: home });
+
+        return await BrowserDevice.open({
+            database,
+            channel: broadcastChannel("destack:notes", environment),
+            objects: types,
+            scope: spaceId,
+            caller,
+            device: browser,
+            remote: remote(spaceId),
+            publisher: remote,
+            deliver: async () => {},
+            environment,
+        });
+    };
+    simulation.workers.define(DEVICE_WORKER, (scope) => {
+        scope.addEventListener(
+            "message",
+            (event) => void BrowserDevice.start(scope, open, event.data),
+            { once: true },
+        );
+    });
+
+    // open a tab that leads the device, then a second one
+    const openTab = async (tab: string) => {
+        const environment = browsers.environment(tab);
+        const worker = DeviceElection.worker(
+            DEVICE_WORKER,
+            "notes",
+            Promise.resolve({ tab }),
+            environment,
+        );
+        const opened = ChannelReplica.open({
+            environment,
+            name: "notes",
+            objects: types,
+            scope: spaceId,
+            caller,
+            election: openElection(worker, environment),
+        });
+        onTestFinished(() => opened.$close());
+        await opened.$ready;
+
+        return { environment, client: opened };
+    };
+    const first = await openTab("first");
+    const second = await openTab("second");
+
+    // open a sheet's body in the second tab
+    const { id } = await second.client.sheet.create({ spaceId });
+    const body = second.client.$text(sheet, id, "body");
+    onTestFinished(() => body.close());
+    const type = async (key: string, index: number) =>
+        await body.edit((transaction) =>
+            transaction.change({ from: index, to: index, insert: key }),
+        );
+
+    // type while the hidden first tab is asked for the device
+    first.environment.display.turn("hidden");
+    const typed = "Ship it on Friday".split("").map(async (key, index) => {
+        const written = type(key, index);
+        if (index === 8) {
+            second.environment.broadcast.open("destack:notes:handover").send(null);
+        }
+        await written;
+    });
+    await Promise.all(typed);
+
+    // expect the second tab to lead, and every key once in the tab and at the home
+    const sheets = await second.client.sheet.findMany();
+    expect({ led, text: body.rope.read().text(), sheets: sheets.length }).toEqual({
+        led: ["first", "second"],
+        text: "Ship it on Friday",
+        sheets: 1,
+    });
+});
+
 /** The package version serving crates. */
 const CRATES = PackageVersion.parse({
     id: "package-01996ab0-0000-7000-8000-0000000000c5",
@@ -2492,7 +2594,7 @@ async function openParty(extra: Readonly<Record<string, ObjectType>> = {}) {
 /** Stand for the notes device's election with a worker for the rest of the test. */
 function openElection(
     worker: BrowserTabWorker,
-    environment: Environment<"locks" | "broadcast">,
+    environment: Environment<"locks" | "broadcast" | "display">,
 ): DeviceElection {
     const election = DeviceElection.start("notes", "build", worker, environment);
     onTestFinished(() => election.close());
