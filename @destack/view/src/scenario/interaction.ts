@@ -2,10 +2,11 @@ import { defineInteraction, Interaction } from "@destack/scenario";
 import { simulationInteraction } from "@destack/environment/simulation/step";
 import { objectInteraction } from "@destack/object";
 import { schema } from "@destack/schema";
+import { Device, Orientation, Pointer } from "./device.ts";
 import { Observation } from "./observation.ts";
 import { Step } from "./step.ts";
 
-/** How a host shows UI scenarios: their theme, locale, direction, width and pointer. */
+/** How a host shows UI scenarios: their theme, locale, direction and device. */
 const DisplayGlobals = schema.object({
     /**
      * The theme settings by name, such as `appearance: "dark"`.
@@ -15,10 +16,14 @@ const DisplayGlobals = schema.object({
     locale: schema.string().min(1).exactOptional(),
     /** The text direction, the locale's own when absent. */
     direction: schema.enum(["ltr", "rtl"]).exactOptional(),
-    /** The width of the window and the container in CSS pixels, the host's own when absent. */
+    /** The device around it: its window's size, what points at it and its screen's edges. */
+    device: Device.exactOptional(),
+    /** The way the person holds the device, upright for phones and tablets when absent. */
+    orientation: Orientation.exactOptional(),
+    /** The width of the window and the container in CSS pixels, the device's when absent. */
     width: schema.number().int().positive().exactOptional(),
-    /** What points at the scenario, a mouse when absent. */
-    pointer: schema.enum(["mouse", "pen", "touch"]).exactOptional(),
+    /** What points at the scenario, as at its device when absent. */
+    pointer: Pointer.exactOptional(),
     /** How run steps run actions, by their control when absent. */
     action: schema.enum(["key", "control", "palette", "call"]).exactOptional(),
 });

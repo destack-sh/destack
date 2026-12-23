@@ -22,6 +22,7 @@ import { CONTEXT_ELEMENT, ViewContext } from "../../declare/context.ts";
 import type { JSX } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
 import { type ActionStep, Globals, Step } from "../index.ts";
+import { DeviceScreen } from "../device.ts";
 import { viewInteraction } from "../interaction.ts";
 import { palette } from "../../declare/action.ts";
 import { KeyboardDriver } from "./keyboard.ts";
@@ -237,7 +238,7 @@ export class SyntheticScreen {
             frame,
             globals.action ?? "control",
             new PointerDriver(
-                globals.pointer ?? "mouse",
+                DeviceScreen.of(globals).pointer,
                 new KeyboardDriver(container.ownerDocument),
             ),
             tasks,
@@ -335,6 +336,10 @@ export class SyntheticScreen {
         // join the device's link again
         else if ("rejoin" in step) {
             this.#frame.memory().rejoin(step.rejoin);
+        }
+        // go back with the browser
+        else if ("goBack" in step) {
+            this.#frame.memory().goBack();
         }
         // end the device person's sign-in
         else if ("signOut" in step) {
@@ -662,6 +667,13 @@ export class ScenarioPage {
         this.#showing = showing.catch(() => undefined);
 
         await showing;
+    }
+
+    /** Take down the shown scenario, once a showing in progress ends. */
+    async clear(): Promise<void> {
+        await this.#showing;
+        this.#current?.[Symbol.dispose]();
+        this.#current = undefined;
     }
 
     /** Load and describe all scenarios in this page's library for the driver. */

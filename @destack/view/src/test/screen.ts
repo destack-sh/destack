@@ -84,8 +84,8 @@ console.error = (...values) => {
 };
 `;
 
-/** The viewport of a scenario's page: a common laptop's, at 1x. */
-export const VIEWPORT = { width: 1280, height: 800 };
+/** Chromium's notice of an autofocus attribute it leaves to the frame's own code. */
+const AUTOFOCUS_NOTICE = /^Blocked autofocusing on a <\w+> element in a cross-origin subframe\.$/u;
 
 /** The milliseconds a wheel or key that scrolls nothing is waited for, in real time. */
 const SCROLL_TIME = 500;
@@ -165,8 +165,10 @@ export class BrowserScreen {
         // record each logged error and warning with its source, such as a failed resource
         page.on("console", (message) => {
             // record warnings and errors, leaving Solid's diagnostics to Screen.faults
-            const isDiagnostic = SOLID_DIAGNOSTIC.test(message.text());
-            if ((message.type() === "error" || message.type() === "warning") && !isDiagnostic) {
+            const isRecorded = message.type() === "error" || message.type() === "warning";
+            const isLeft =
+                SOLID_DIAGNOSTIC.test(message.text()) || AUTOFOCUS_NOTICE.test(message.text());
+            if (isRecorded && !isLeft) {
                 const { url } = message.location();
                 errors.push(
                     url === undefined || url === ""
@@ -690,7 +692,7 @@ export class BrowserScreen {
         });
 
         // refuse a point outside the viewport, where a pointer reaches no element
-        const window = this.page.viewportSize() ?? VIEWPORT;
+        const window = present(this.page.viewportSize(), "the page's window");
         const isShown = to.x >= 0 && to.y >= 0 && to.x < window.width && to.y < window.height;
         if (!isShown) {
             throw new TypeError(

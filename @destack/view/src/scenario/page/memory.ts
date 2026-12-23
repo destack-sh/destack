@@ -26,7 +26,7 @@ import type { Display, Theme } from "@destack/theme";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { LocalKeyring } from "@destack/identity";
 import objectPackage from "@destack/object/package";
-import {
+import objectServer, {
     EphemeralStorage,
     type ServerDefinition,
     defineServer,
@@ -241,6 +241,12 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     });
 }
 
+/** A page's environment whose session history stays in memory. */
+interface MemoryEnvironment extends BrowserEnvironment {
+    /** The session history. */
+    readonly navigation: MemoryNavigation;
+}
+
 /** A serialized home database with the keyring text that derives its keys. */
 interface HomeSnapshot {
     /** The serialized SQLite database bytes. */
@@ -381,7 +387,7 @@ export class MemorySpace {
     /** The homes of the scopes the view opens, by scope, empty on a framed page. */
     readonly homes = new Map<string, ObjectStore>();
     /** The environment the replicas run in. */
-    readonly #environment: BrowserEnvironment;
+    readonly #environment: MemoryEnvironment;
     /** The channel the person's device serves its pages on, which its framed pages share. */
     readonly channel: string;
     /** The person's replicas, by scope: the device's own, or a framed page's on the device. */
@@ -408,7 +414,7 @@ export class MemorySpace {
         fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>,
         dependencies: () => Promise<readonly BuildReader[]>,
         universe: ObjectStore | MemoryPort,
-        environment: BrowserEnvironment,
+        environment: MemoryEnvironment,
         lifetime: MemoryLifetime,
     ) {
         // set the person, the types, the builds and the universe
@@ -455,7 +461,7 @@ export class MemorySpace {
         objects: readonly ObjectType[],
         fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>,
         dependencies: () => Promise<readonly BuildReader[]>,
-        environment: BrowserEnvironment,
+        environment: MemoryEnvironment,
         signal: AbortSignal,
         restored?: HomeSnapshot,
     ): Promise<MemorySpace> {
@@ -519,7 +525,7 @@ export class MemorySpace {
         person: ViewContext["user"],
         objects: readonly ObjectType[],
         port: MemoryPort,
-        environment: BrowserEnvironment,
+        environment: MemoryEnvironment,
         signal: AbortSignal,
     ): Promise<MemorySpace> {
         // open the person's scope as a second page
@@ -610,7 +616,7 @@ export class MemorySpace {
     /** Open a memory space for a view, or join the framing page's, after its scenario's calls. */
     static async start(
         properties: MemoryViewProperties,
-        environment: BrowserEnvironment,
+        environment: MemoryEnvironment,
         signal: AbortSignal,
     ): Promise<MemorySpace> {
         // check for a captured post-setup snapshot when homing a space without fixture installs
@@ -990,6 +996,11 @@ export class MemorySpace {
     rejoin(node: string): void {
         MemorySpace.#require(node);
         this.machine.rejoin();
+    }
+
+    /** Go back as the person does with their browser. */
+    goBack(): void {
+        this.#environment.navigation.goBack();
     }
 
     /** End the sign-in of the device's person. */
@@ -1559,7 +1570,10 @@ export class MemorySpace {
             packages.map(async (each, index): Promise<PackageSource> => ({
                 kind: "builtin",
                 implementation: defineServer(each, {
-                    types: MemorySpace.#accounts().filter((implemented) =>
+                    types: [
+                        ...MemorySpace.#accounts(),
+                        ...(objectServer.definition(undefined).objects ?? []),
+                    ].filter((implemented) =>
                         Object.values(each.objects).some((type) => type.same(implemented)),
                     ),
                     ...(index === 0 ? follow : {}),

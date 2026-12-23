@@ -39,14 +39,16 @@ import { SCENARIO_ADDRESS } from "../declare/context.ts";
 import { ViewAddress } from "../declare/address.ts";
 import { View } from "../declare/view.ts";
 import {
+    DeviceScreen,
     type Globals,
     Observation,
+    type Pointer,
     type ScenarioSpace,
     Step,
     viewInteraction,
 } from "../scenario/index.ts";
 import { type BrowserPointer, openPointer } from "./pointer.ts";
-import { BrowserScreen, VIEWPORT } from "./screen.ts";
+import { BrowserScreen } from "./screen.ts";
 
 /** The milliseconds a page may take to load. */
 const LOAD_TIME = 60_000;
@@ -373,7 +375,11 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         this.#hasActed ||= !("set" in step) && !("call" in step);
         if (
             this.#kind === "memory" &&
-            ("call" in step || "isolate" in step || "rejoin" in step || "signOut" in step)
+            ("call" in step ||
+                "goBack" in step ||
+                "isolate" in step ||
+                "rejoin" in step ||
+                "signOut" in step)
         ) {
             await this.#screen.call("synthetic", "act", step);
             await this.#screen.settle();
@@ -472,7 +478,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 class ScenarioTab {
     // NOTE #Performance: a worker keeps its tabs open until it exits, so each tab loads the page once
     /** The tabs on the scenario page no scenario shows, by the pointer they open with. */
-    static readonly #idle = new Map<PointerKind, ScenarioTab[]>();
+    static readonly #idle = new Map<Pointer, ScenarioTab[]>();
     // NOTE #Performance: reuse one Playwright WebSocket connection per Chromium server endpoint
     /** Shared browser connections by WebSocket endpoint. */
     static readonly #browsers = new Map<string, Promise<Browser>>();
@@ -490,7 +496,7 @@ class ScenarioTab {
     /** The page's debugger. */
     readonly debugger: PageDebugger;
     /** What the pointer is. */
-    readonly kind: PointerKind;
+    readonly kind: Pointer;
     /** The errors the page threw or logged since its scenario was shown. */
     readonly errors: string[];
     /** The server's answer to the page's load. */
@@ -547,15 +553,20 @@ class ScenarioTab {
         explicitTier?: "unit" | "scenario" | "bench",
     ): Promise<ScenarioTab> {
         // take an idle tab, else open one, rendering at the world's time unless a bench plays in real time
-        const kind = scenario.globals?.pointer ?? "mouse";
+        const device = DeviceScreen.of(scenario.globals ?? {});
         const time: ScreenTime = (explicitTier ?? inject("tier")) === "bench" ? "real" : "paused";
         const isReused = recordings.length === 0;
         const tab =
-            (isReused ? ScenarioTab.#idle.get(kind)?.pop() : undefined) ??
-            (await ScenarioTab.#open(scenario.name, kind, time, host, isReused, recordings));
+            (isReused ? ScenarioTab.#idle.get(device.pointer)?.pop() : undefined) ??
+            (await ScenarioTab.#open(scenario.name, device, time, host, isReused, recordings));
         tab.name = scenario.name;
         tab.errors.length = 0;
-        await tab.#resize(scenario.globals ?? {});
+
+        // take down the last scenario before the resize, which its frames would answer
+        if (tab.load !== undefined) {
+            await tab.#ask("clear", []);
+        }
+        await tab.#resize(device);
 
         // trace where the page is once its test fails, from before it loads, as its load may hang
         BrowserScreen.trace(tab.page, tab.debugger, scenario.name, testContext);
@@ -645,9 +656,9 @@ class ScenarioTab {
         }
 
         // open the view at the universe, which sends the page on to its installation's origin
-        const kind = scenario.globals?.pointer ?? "mouse";
-        const tab = await ScenarioTab.#open(scenario.name, kind, "real", host, false, recordings);
-        await tab.#resize(scenario.globals ?? {});
+        const device = DeviceScreen.of(scenario.globals ?? {});
+        const tab = await ScenarioTab.#open(scenario.name, device, "real", host, false, recordings);
+        await tab.#resize(device);
         BrowserScreen.trace(tab.page, tab.debugger, scenario.name, testContext);
         const path = ViewPath.join(ViewDescription.root(scenario.of.name, scenario.of), "/");
         const address = ViewAddress.of({
@@ -665,7 +676,7 @@ class ScenarioTab {
     /** Open a tab with clipboard access, signed in for a space. */
     static async #open(
         name: string,
-        kind: PointerKind,
+        device: DeviceScreen,
         time: ScreenTime,
         host: ScenarioHost,
         isReused: boolean,
@@ -676,7 +687,7 @@ class ScenarioTab {
         const videoDirectory = hasVideo
             ? await testHost().files.makeTemporaryDirectory("destack-video-")
             : undefined;
-        const context = await ScenarioTab.#context(kind, host, videoDirectory);
+        const context = await ScenarioTab.#context(device, host, videoDirectory);
         if (recordings.includes("trace.zip")) {
             await context.tracing.start({ screenshots: true, snapshots: true });
         }
@@ -694,7 +705,7 @@ class ScenarioTab {
         // collect its errors under the scenario it shows, and point at it
         let tab: ScenarioTab | undefined;
         const errors = await BrowserScreen.collect(page, () => tab?.name ?? name);
-        const pointer = await openPointer(kind, context, page);
+        const pointer = await openPointer(device.pointer, context, page);
 
         // debug the page, and profile it when the run profiles
         const session = await context.newCDPSession(page);
@@ -709,7 +720,7 @@ class ScenarioTab {
             pointer,
             profiler,
             debugger: pageDebugger,
-            kind,
+            kind: device.pointer,
             errors,
             name,
             isReused,
@@ -786,21 +797,21 @@ class ScenarioTab {
 
     /** Open a context with clipboard access, signed in for a space. */
     static async #context(
-        kind: PointerKind,
+        { width, height, pointer }: DeviceScreen,
         host: ScenarioHost,
         videoDirectory: string | undefined,
     ): Promise<BrowserContext> {
         // connect, then open the context with the pointer and the person's storage
         const browser = await ScenarioTab.#connect(host.endpoint);
         const context = await browser.newContext({
-            viewport: VIEWPORT,
+            viewport: { width, height },
             locale: MemorySpace.locale,
             timezoneId: MemorySpace.timeZone,
-            hasTouch: kind === "touch",
+            hasTouch: pointer === "touch",
             permissions: ["clipboard-read", "clipboard-write"],
             ...(videoDirectory === undefined
                 ? {}
-                : { recordVideo: { dir: videoDirectory, size: VIEWPORT } }),
+                : { recordVideo: { dir: videoDirectory, size: { width, height } } }),
             ...(host.kind === "space" ? { storageState: host.storage } : {}),
         });
         if (host.kind === "space") {
@@ -810,10 +821,10 @@ class ScenarioTab {
         return context;
     }
 
-    /** Make the window as wide as a scenario's globals ask, else as a laptop's. */
-    async #resize(globals: Globals): Promise<void> {
-        const width = globals.width ?? VIEWPORT.width;
-        await this.page.setViewportSize({ ...VIEWPORT, width });
+    /** Show the page at a device's size, with the edges its screen takes. */
+    async #resize({ width, height, insets }: DeviceScreen): Promise<void> {
+        await this.page.setViewportSize({ width, height });
+        await this.debugger.session.send("Emulation.setSafeAreaInsetsOverride", { insets });
     }
 
     /** Load the scenario page showing a scenario, once its screen is exposed. */
@@ -840,33 +851,34 @@ class ScenarioTab {
 
     /** Show a scenario in place of the last one, once it draws. */
     async #replace(address: ScenarioAddress): Promise<void> {
-        // ask the page's ScenarioPage to show it, which answers once it draws
-        const drawn = this.page.evaluate(
-            async ({ global, shown }) => {
-                // find the exposed page's show, refusing a page without one
+        // show it, failing a page that does not draw within a step's limit
+        await Deadline.after(STEP_LIMIT, testHost().clock).race(
+            this.#ask("show", [address]),
+            `the scenario page did not show '${address.name}' within ${String(STEP_LIMIT)} ms`,
+        );
+    }
+
+    /** Call a method of the page's ScenarioPage, which answers once it is done. */
+    async #ask(method: "clear" | "show", values: readonly ScenarioAddress[]): Promise<void> {
+        await this.page.evaluate(
+            async ({ global, name, given }) => {
+                // find the exposed page's method, refusing a page without one
                 const parts: unknown = Reflect.get(globalThis, global);
                 const page: unknown =
                     typeof parts === "object" && parts !== null
                         ? Reflect.get(parts, "page")
                         : undefined;
-                const show: unknown =
-                    typeof page === "object" && page !== null
-                        ? Reflect.get(page, "show")
-                        : undefined;
-                if (typeof show !== "function") {
-                    throw new TypeError("the scenario page exposes no page to show a scenario on");
+                const asked: unknown =
+                    typeof page === "object" && page !== null ? Reflect.get(page, name) : undefined;
+                if (typeof asked !== "function") {
+                    throw new TypeError(`the scenario page exposes no '${name}'`);
                 }
 
-                // show the address on it
-                await Reflect.apply(show, page, [JSON.parse(shown)]);
+                // call it
+                const read: unknown = JSON.parse(given);
+                await Reflect.apply(asked, page, Array.isArray(read) ? read : []);
             },
-            { global: TEST_GLOBAL, shown: JSON.stringify(address) },
-        );
-
-        // fail a page that does not draw within a step's limit
-        await Deadline.after(STEP_LIMIT, testHost().clock).race(
-            drawn,
-            `the scenario page did not show '${address.name}' within ${String(STEP_LIMIT)} ms`,
+            { global: TEST_GLOBAL, name: method, given: JSON.stringify(values) },
         );
     }
 
@@ -913,12 +925,13 @@ class ScenarioTab {
 
     /** Open or reuse a pooled tab on the scenario origin and read its compiled scenario plans. */
     static async plans(host: Extract<ScenarioHost, { readonly kind: "memory" }>): Promise<unknown> {
-        // reuse an idle mouse tab if already loaded on this origin, else open and load one
-        const existing = ScenarioTab.#idle.get("mouse")?.pop();
+        // reuse an idle laptop's tab if already loaded on this origin, else open and load one
+        const device = DeviceScreen.of({});
+        const existing = ScenarioTab.#idle.get(device.pointer)?.pop();
         const tab =
             existing !== undefined && existing.page.url().startsWith(host.origin)
                 ? existing
-                : await ScenarioTab.#open("scenarios", "mouse", "paused", host, true, []);
+                : await ScenarioTab.#open("scenarios", device, "paused", host, true, []);
         try {
             if (tab.load === undefined) {
                 const url = new URL(OriginPath.scenario, host.origin);
@@ -1276,6 +1289,3 @@ async function transcodeVideo(
         );
     }
 }
-
-/** What points at a scenario. */
-type PointerKind = NonNullable<Globals["pointer"]>;

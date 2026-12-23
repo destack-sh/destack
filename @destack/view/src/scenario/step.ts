@@ -150,6 +150,10 @@ export const Step = schema.union([
         as: Actor.exactOptional(),
     }),
     schema.object({
+        /** Go back with the browser's button or the edge of the screen. */
+        goBack: schema.object({}),
+    }),
+    schema.object({
         /** End the sign-in of a node's person, `device` for the page's. */
         signOut: schema.string().min(1),
     }),
