@@ -3250,6 +3250,58 @@ test("tell of a change whose pushes keep failing, until it passes or is dropped"
     );
 });
 
+/** What stands before a home may answer a push while it starts, updates or moves. */
+const UNDECIDED = [
+    "BAD_REQUEST",
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+    "PRECONDITION_FAILED",
+    "MISDIRECTED_REQUEST",
+    "UNPROCESSABLE_CONTENT",
+    "TOO_MANY_REQUESTS",
+    "INTERNAL_SERVER_ERROR",
+    "BAD_GATEWAY",
+    "SERVICE_UNAVAILABLE",
+    "GATEWAY_TIMEOUT",
+] as const;
+
+test.for(UNDECIDED)(
+    "keep a change whose push fails with %s until its home answers",
+    async (code) => {
+        // write a note while every push fails before its home
+        let isBefore = true;
+        const { client, database, environment, simulation, pass } = await openPushing(async () => {
+            if (isBefore) {
+                throw Failure.error(Failure.http(code, "the home is away"));
+            }
+        });
+        const created = client.note.create({ title: "First" });
+        await created.predicted;
+        await pass(10_000);
+        const { waiting, refusals } = client.$sync.value.push;
+
+        // let the home answer
+        isBefore = false;
+        await client.$retry();
+        await simulation.wait(created);
+        worldTelemetry(environment).take();
+
+        expect({
+            waiting: waiting.length,
+            refusals,
+            stored: await titles(database),
+            after: client.$sync.value.push,
+        }).toEqual({
+            waiting: 1,
+            refusals: [],
+            stored: ["First"],
+            after: { waiting: [], refusals: [], failing: null },
+        });
+    },
+);
+
 test("fail a drop the device closes before", async () => {
     // hold the push after three failures, and drop its change meanwhile
     let count = 0;

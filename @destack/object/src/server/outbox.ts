@@ -572,9 +572,7 @@ export class Outbox {
                 const isConflict = failure?.code === "CONFLICT";
                 const refusal = failure === undefined ? undefined : Failure.of(failure);
                 const isRefused =
-                    isRouted &&
-                    (Replay.failure(error) !== undefined ||
-                        (refusal !== undefined && PERSON_REFUSALS.has(refusal.reason)));
+                    isRouted && refusal !== undefined && PERSON_REFUSALS.has(refusal.reason);
                 // stop on abort
                 if (signal.aborted) {
                     throw signal.reason;
@@ -584,7 +582,8 @@ export class Outbox {
                     this.prediction.release(mutations.map((each) => each.id));
                     throw error;
                 }
-                // reject the push's mutations on a refusal no retry passes
+                // reject them where only the person lifts the refusal, and keep them on any other,
+                //  as the home answers each change it decides on by itself
                 else if (refusal !== undefined && isRefused) {
                     await this.#refuse(
                         mutations.map((each) => each.id),
