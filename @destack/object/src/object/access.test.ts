@@ -14,6 +14,7 @@ import {
     accessRelationship,
     accessRole,
     Authorization,
+    relation,
     Relationship,
     through,
     union,
@@ -762,6 +763,54 @@ test("map cross-scope references", () => {
     expect(item.mapping.relations).toEqual({
         team: { column: "teamId", scope: "*" },
         tag: { column: "tagId" },
+    });
+});
+
+test("relate members of structs and variants", () => {
+    // let the lead in a visit's team and the person invited to it read the visit
+    const visit = defineObject({
+        name: "visit",
+        plural: "visits",
+        title: t`${plural(argument("count"), { one: "visit", other: "visits" })}`,
+        scope: space,
+        fields: {
+            team: field.struct({ lead: field.subject(), size: field.integer() }),
+            guest: field.variant({
+                person: { title: t`Person`, members: { subject: field.subject() } },
+                room: { title: t`Room`, members: { floor: field.integer() } },
+            }),
+        },
+        access: {
+            permissions: {
+                read: union(relation("team-lead"), relation("guest-person-subject")),
+            },
+        },
+    });
+
+    // declare a relation per member the policy reads, mapped to the member's own columns
+    expect({
+        declared: Object.keys(visit.policy.definition.relations),
+        mapped: visit.mapping.relations,
+    }).toEqual({
+        declared: ["team-lead", "guest-person-subject"],
+        mapped: {
+            "team-lead": {
+                column: "teamLeadId",
+                subject: {
+                    packageId: "teamLeadPackageId",
+                    type: "teamLeadType",
+                    scope: "teamLeadScope",
+                },
+            },
+            "guest-person-subject": {
+                column: "guestPersonSubjectId",
+                subject: {
+                    packageId: "guestPersonSubjectPackageId",
+                    type: "guestPersonSubjectType",
+                    scope: "guestPersonSubjectScope",
+                },
+            },
+        },
     });
 });
 
