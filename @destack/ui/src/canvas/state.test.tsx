@@ -570,10 +570,17 @@ test("follow another view whole, until the person moves the camera", () => {
     // pan, which stops following
     canvas.pan({ x: 10, y: 0 });
     flush();
+    const panned = canvas.following();
 
-    expect({ whole, following: canvas.following() }).toEqual({
+    // show a box, as a found text does, which stops it too
+    canvas.follow("ada");
+    canvas.show({ x: 0, y: 0, width: 40, height: 40 });
+    flush();
+
+    expect({ whole, panned, shown: canvas.following() }).toEqual({
         whole: { following: "ada", seen: { x: 100, y: 0, width: 1000, height: 800 } },
-        following: null,
+        panned: null,
+        shown: null,
     });
 });
 

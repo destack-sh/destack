@@ -1160,40 +1160,41 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
     // glide to where they look, as their view arrives a few times a second
     const { display } = useEnvironment();
     let holder: HTMLElement | undefined;
-    createEffect(
+    const target = createMemo(
         () => {
             const box = viewOf(canvas.following());
 
             return box === undefined ? undefined : canvas.cameraOf(box);
         },
-        (camera) => {
-            // jump for a person who prefers less motion
-            if (camera === undefined) {
-                return undefined;
-            } else if (holder !== undefined && isMotionReduced(holder)) {
-                canvas.approach(camera, 1);
-                return undefined;
-            }
-
-            // move an even share of the rest each frame
-            let started: number | undefined;
-            let last = 0;
-            const cancel = loopFrames((time) => {
-                // count the time since the first frame
-                started ??= time;
-                const elapsed = Math.min(1, (time - started) / FOLLOW_DURATION);
-
-                // stop once there
-                canvas.approach(camera, elapsed === 1 ? 1 : (elapsed - last) / (1 - last));
-                last = elapsed;
-                if (elapsed === 1) {
-                    cancel();
-                }
-            }, display);
-
-            return cancel;
-        },
+        { equals: (one, other) => JSON.stringify(one) === JSON.stringify(other) },
     );
+    createEffect(target, (camera) => {
+        // jump for a person who prefers less motion
+        if (camera === undefined) {
+            return undefined;
+        } else if (holder !== undefined && isMotionReduced(holder)) {
+            canvas.approach(camera, 1);
+            return undefined;
+        }
+
+        // move an even share of the rest each frame
+        let started: number | undefined;
+        let last = 0;
+        const cancel = loopFrames((time) => {
+            // count the time since the first frame
+            started ??= time;
+            const elapsed = Math.min(1, (time - started) / FOLLOW_DURATION);
+
+            // stop once there
+            canvas.approach(camera, elapsed === 1 ? 1 : (elapsed - last) / (1 - last));
+            last = elapsed;
+            if (elapsed === 1) {
+                cancel();
+            }
+        }, display);
+
+        return cancel;
+    });
 
     // stop once they leave
     createEffect(

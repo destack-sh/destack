@@ -1386,6 +1386,9 @@ export class CanvasState {
 
     /** Fit every shape in a view, the viewport's by default, at most at their own size. */
     fit(view: CanvasBox = untrack(this.view)): void {
+        // leave the view of another person
+        this.#setFollowing(null);
+
         // center the camera when there is nothing to fit
         const top = untrack(this.children).get(null) ?? [];
         if (top.length === 0 || view.width === 0) {
@@ -1397,6 +1400,9 @@ export class CanvasState {
 
     /** Move the camera to show a box in the middle of the view, no closer than its own size. */
     show(box: CanvasBox, view: CanvasBox = untrack(this.view)): void {
+        // leave the view of another person
+        this.#setFollowing(null);
+
         // fit sizes from now on, unless a person moved the camera
         if (this.#fitting === "shapes") {
             this.#fitting = "sizes";
@@ -1708,12 +1714,7 @@ export class CanvasState {
             // zoom in, out, to fit, or to the selection
             handle(zoomIn, { run: () => this.step(1) }),
             handle(zoomOut, { run: () => this.step(-1) }),
-            handle(zoomToFit, {
-                run: () => {
-                    this.stopFitting();
-                    this.fit();
-                },
-            }),
+            handle(zoomToFit, { run: () => this.fit() }),
             handle(resetZoom, { run: () => this.zoomBy(1 / untrack(this.camera).zoom) }),
             handle(zoomToSelection, {
                 isEnabled: isSelected,
