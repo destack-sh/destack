@@ -21,8 +21,8 @@ import {
 } from "../overflow/index.ts";
 import { contentOr, type Render, renderElement } from "../render/index.ts";
 
-/** The shrink weight of a trail: far above a header's actions' 10, so its steps fold first. */
-const TRAIL_SHRINK = 10_000;
+/** The shrink weight of a trail, a thousand times that of a header's actions. */
+const TRAIL_SHRINK = 10_000_000;
 
 /** The longest a trail's page grows, about six words. */
 const PAGE_WIDTH = "40ch";
