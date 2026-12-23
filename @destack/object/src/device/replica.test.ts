@@ -1033,6 +1033,64 @@ test("keep changes through a device restart, each once", async () => {
     });
 });
 
+test("keep a follow whole through a device restart", async () => {
+    // serve a device over one database, its home answering once told
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const database = await deviceDatabase({ draft }, environment);
+    const serve = async (answering: Promise<void>) =>
+        await deviceWorker({
+            database,
+            objects: { draft },
+            caller: principal.user.reference("universe", alice),
+            device: principal.device.reference("universe", Identifier.create("device", world)),
+            remote: (scope: string) =>
+                holdRemote(connection(alice).at(scope), answering, new Set(["stream"])),
+            environment,
+        })(() => undefined, new AbortController().signal);
+    const stop = await serve(Promise.resolve());
+    const party = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        RequestId.create(environment),
+        environment,
+    );
+    onTestFinished(() => party.close());
+    await party.declare(spaceId, [notebook.typeReference]);
+
+    // follow a notebook whole, recording each value
+    await party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    const followed = party.reads(spaceId).rows(notebook, {});
+    onTestFinished(() => followed.close());
+    await followed.ready;
+    const seen: (readonly unknown[])[] = [];
+    followed.listen({
+        next: ({ value }) => void seen.push(value.map((row) => row["name"])),
+        error: () => undefined,
+        complete: () => undefined,
+    });
+
+    // start the next device with its home silent, then answering
+    await stop();
+    const answering = Promise.withResolvers<void>();
+    const stopNext = await serve(answering.promise);
+    onTestFinished(() => stopNext());
+    for (let turn = 0; turn < 50; turn += 1) {
+        await environment.clock.sleep(0);
+    }
+    const silent = [...seen];
+    answering.resolve();
+    await party.mutate(spaceId, notebook, "create", { name: "Work" }).predicted;
+    await expect.poll(() => seen.at(-1)?.length).toBe(2);
+
+    expect({ silent, last: seen.at(-1) }).toEqual({
+        silent: [["Travel"]],
+        last: ["Travel", "Work"],
+    });
+});
+
 test("keep what people write out of telemetry", async () => {
     // serve a device to a tab, its home in the same world
     const simulation = testSimulation();
