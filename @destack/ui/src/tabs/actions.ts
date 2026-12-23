@@ -3,6 +3,15 @@ import { defineAction } from "@destack/object";
 import { schema } from "@destack/schema";
 import { items } from "../action/action.ts";
 
+/** Open a new tab. */
+export const newTab = defineAction({
+    name: "tab.new",
+    title: t.context("action")`New tab`,
+    icon: "plus",
+    category: t.context("title")`Tabs`,
+    keybinding: "mod+t",
+});
+
 /** Close a tab. */
 export const closeTab = defineAction({
     name: "tab.close",

@@ -2090,6 +2090,12 @@
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Tono de piel claro"
         },
+        "1u1m0gpeugflu": {
+            "source": "New tab",
+            "context": "action",
+            "locations": ["src/tabs/actions.ts"],
+            "translation": "Nueva pestaña"
+        },
         "1u7w0d1jcuoq3": {
             "source": "hour cycle",
             "context": "label",
