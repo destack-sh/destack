@@ -1,6 +1,7 @@
 import { abortable, TaskGroup } from "@destack/environment";
 import type { DatabaseConnection } from "@destack/db/database";
-import { broadcastChannel, connectWasmSqlite, WasmClient } from "@destack/db/browser";
+import { connectWasmSqlite, WasmClient } from "@destack/db/browser";
+import { broadcastChannel } from "@destack/db/channel";
 import type { SimulatedBrowserEnvironment } from "@destack/environment/browser/simulation";
 import type { Subject } from "@destack/sync";
 import type { OtlpSend } from "@destack/telemetry/otlp";
