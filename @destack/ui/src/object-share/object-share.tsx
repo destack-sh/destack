@@ -75,11 +75,16 @@ import {
 } from "../dropdown-menu/index.ts";
 import type { IconName } from "@destack/icon";
 import { Icon } from "../icon/index.ts";
+import { Skeleton, SkeletonText } from "../skeleton/index.ts";
 import { Stack } from "../stack/index.ts";
 import { useToast } from "../toast/index.ts";
 
 /** The styles of a share menu. */
 const styles = style.create({
+    // stand for the search field while it loads
+    waiting: {
+        blockSize: space[8],
+    },
     // title a group of rows as quietly as the inspector does
     heading: {
         margin: 0,
@@ -181,6 +186,9 @@ const PERMISSION_ROLES = [
     ["read", Role.VIEWER.id],
 ] as const;
 
+/** The lines shown while the people load, as few people have access to most objects. */
+const WAITING_LINES = 3;
+
 /** The principal type of an app. */
 const APP_TYPE = "installation";
 
@@ -239,7 +247,17 @@ export function ObjectShareButton(properties: ObjectShareProperties): JSX.Elemen
                     <PopoverHeader>
                         <PopoverTitle>{locale().render(t.context("title")`Share`)}</PopoverTitle>
                     </PopoverHeader>
-                    <ObjectAccess object={properties.object} row={properties.row} />
+                    {/* Open at once, before the roles and people are read */}
+                    <Loading
+                        fallback={
+                            <Stack space="4">
+                                <Skeleton xstyle={styles.waiting} />
+                                <SkeletonText lines={WAITING_LINES} />
+                            </Stack>
+                        }
+                    >
+                        <ObjectAccess object={properties.object} row={properties.row} />
+                    </Loading>
                 </PopoverContent>
             </Popover>
         </Show>
