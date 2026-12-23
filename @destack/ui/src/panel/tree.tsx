@@ -219,6 +219,7 @@ function ObjectTree(properties: {
     const initial = stored === null ? [] : Expanded.parse(JSON.parse(stored));
     const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(
         (previous) => {
+            // open the closed rows above the shown one
             const opened = previous ?? new Set(initial);
             const [, ...ancestors] = path();
             const closed = ancestors.filter((id) => !opened.has(id));
