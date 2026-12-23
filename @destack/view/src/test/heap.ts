@@ -4,96 +4,152 @@ import type { CDPSession, Page } from "playwright";
 /** The kinds of worker a page runs its device in. */
 const WORKER_TYPES: ReadonlySet<string> = new Set(["shared_worker", "worker"]);
 
-/** A message a worker sends its debugger: a piece of its snapshot, or the answer to a command. */
+/** The bytes between two sampled allocations on average, as DevTools samples. */
+const SAMPLE_BYTES = 32_768;
+
+/** A message a worker sends its debugger: an event, or the answer to a command. */
 const WorkerMessage = schema.looseObject({
     method: schema.string().exactOptional(),
     params: schema.looseObject({ chunk: schema.string().exactOptional() }).exactOptional(),
     id: schema.number().exactOptional(),
+    result: schema.unknown(),
     error: schema.looseObject({ message: schema.string() }).exactOptional(),
 });
 
-/** The heap of a page or a worker, as DevTools' memory panel opens it. */
-export class HeapSnapshot {
+/** The answer to a stopped sampling. */
+const Sampled = schema.looseObject({ profile: schema.unknown() });
+
+/** The commands a heap takes from its profiler. */
+type HeapCommand =
+    | { readonly method: "HeapProfiler.takeHeapSnapshot" }
+    | { readonly method: "HeapProfiler.stopSampling" }
+    | {
+          readonly method: "HeapProfiler.startSampling";
+          readonly parameters: {
+              readonly samplingInterval: number;
+              readonly includeObjectsCollectedByMajorGC: boolean;
+              readonly includeObjectsCollectedByMinorGC: boolean;
+          };
+      };
+
+/** The heap of a page or of one of its workers, which a profiled scenario records. */
+export class Heap {
     /** What it is of, such as `page` or `worker-1`. */
     readonly name: string;
-    /** The JSON text of its `.heapsnapshot` file. */
-    readonly text: string;
+    /** Send it a command, passing each piece of a snapshot on, and answer its result. */
+    readonly #send: (command: HeapCommand, take: (chunk: string) => void) => Promise<unknown>;
 
-    /** Describe the heap of a page or a worker. */
-    private constructor(name: string, text: string) {
+    /** Reach the heap of a page or a worker. */
+    private constructor(
+        name: string,
+        send: (command: HeapCommand, take: (chunk: string) => void) => Promise<unknown>,
+    ) {
         this.name = name;
-        this.text = text;
+        this.#send = send;
     }
 
-    /** Take the heaps of a page and of its browser context's workers, one at a time. */
-    static async *take(page: Page, session: CDPSession): AsyncGenerator<HeapSnapshot> {
-        // take the page's own
-        const chunks: string[] = [];
-        const take = ({ chunk }: { readonly chunk: string }) => chunks.push(chunk);
-        session.on("HeapProfiler.addHeapSnapshotChunk", take);
-        await session.send("HeapProfiler.takeHeapSnapshot", { reportProgress: false });
-        session.off("HeapProfiler.addHeapSnapshotChunk", take);
-        yield new HeapSnapshot("page", chunks.join(""));
+    /** Open the heaps of a page and of the workers in its browser context. */
+    static async open(page: Page, session: CDPSession): Promise<Heap[]> {
+        // reach the page through its own session
+        const own = new Heap("page", async ({ method, ...rest }, take) => {
+            const read = ({ chunk }: { readonly chunk: string }) => take(chunk);
+            session.on("HeapProfiler.addHeapSnapshotChunk", read);
+            try {
+                return await session.send(
+                    method,
+                    "parameters" in rest ? rest.parameters : undefined,
+                );
+            } finally {
+                session.off("HeapProfiler.addHeapSnapshotChunk", read);
+            }
+        });
 
-        // take each worker's of the page's context
-        const { targetInfo } = await session.send("Target.getTargetInfo");
+        // find the workers of its context
         const browser = page.context().browser();
         if (browser === null) {
-            throw new TypeError("a page outside a browser has no workers to take");
+            throw new TypeError("a page without a browser has no workers to profile");
         }
         const root = await browser.newBrowserCDPSession();
+        const { targetInfo } = await session.send("Target.getTargetInfo");
         const { targetInfos } = await root.send("Target.getTargets");
         const workers = targetInfos.filter(
             ({ type, browserContextId }) =>
                 WORKER_TYPES.has(type) && browserContextId === targetInfo.browserContextId,
         );
-        for (const [index, { targetId }] of workers.entries()) {
-            yield new HeapSnapshot(
-                `worker-${String(index + 1)}`,
-                await HeapSnapshot.#worker(root, targetId),
-            );
-        }
-        await root.detach();
+
+        return [
+            own,
+            ...(await Promise.all(
+                workers.map(({ targetId }, index) =>
+                    Heap.#worker(`worker-${String(index + 1)}`, root, targetId),
+                ),
+            )),
+        ];
     }
 
-    /** Take a worker's heap through the browser's session, which relays its messages. */
-    static async #worker(root: CDPSession, targetId: string): Promise<string> {
-        // attach to the worker and collect its pieces until it answers
-        const { sessionId } = await root.send("Target.attachToTarget", {
-            targetId,
-            flatten: false,
-        });
-        const chunks: string[] = [];
-        const taken = Promise.withResolvers<void>();
-        const read = (event: { readonly sessionId: string; readonly message: string }) => {
-            if (event.sessionId !== sessionId) {
-                return;
-            }
-            const { params, id, error } = WorkerMessage.parse(JSON.parse(event.message));
-            if (params?.chunk !== undefined) {
-                chunks.push(params.chunk);
-            } else if (error !== undefined) {
-                taken.reject(new Error(`the worker gives no heap snapshot: ${error.message}`));
-            } else if (id !== undefined) {
-                taken.resolve();
-            }
+    /** Start sampling what allocates, the collected garbage included. */
+    async start(): Promise<void> {
+        const parameters = {
+            samplingInterval: SAMPLE_BYTES,
+            includeObjectsCollectedByMajorGC: true,
+            includeObjectsCollectedByMinorGC: true,
         };
-        root.on("Target.receivedMessageFromTarget", read);
+        await this.#send({ method: "HeapProfiler.startSampling", parameters }, () => {});
+    }
 
-        // ask for the snapshot, then let the worker go
-        const command = {
-            id: 1,
-            method: "HeapProfiler.takeHeapSnapshot",
-            params: { reportProgress: false },
-        };
-        await root.send("Target.sendMessageToTarget", {
-            sessionId,
-            message: JSON.stringify(command),
-        });
-        await taken.promise;
-        root.off("Target.receivedMessageFromTarget", read);
-        await root.send("Target.detachFromTarget", { sessionId });
+    /** Stop sampling, answering the JSON text of a `.heapprofile` file. */
+    async stop(): Promise<string> {
+        const answer = await this.#send({ method: "HeapProfiler.stopSampling" }, () => {});
+
+        return JSON.stringify(Sampled.parse(answer).profile);
+    }
+
+    /** Take what it retains, answering the JSON text of a `.heapsnapshot` file. */
+    async snapshot(): Promise<string> {
+        const chunks: string[] = [];
+        await this.#send({ method: "HeapProfiler.takeHeapSnapshot" }, (chunk) =>
+            chunks.push(chunk),
+        );
 
         return chunks.join("");
+    }
+
+    /** Reach a worker through the browser's session, which relays its messages. */
+    static async #worker(name: string, root: CDPSession, targetId: string): Promise<Heap> {
+        // attach to the worker
+        const attached = await root.send("Target.attachToTarget", { targetId, flatten: false });
+        const { sessionId } = attached;
+        let commands = 0;
+
+        return new Heap(name, async ({ method, ...rest }, take) => {
+            // read the pieces and the answer of this command
+            const id = (commands += 1);
+            const answered = Promise.withResolvers<unknown>();
+            const read = (event: { readonly sessionId: string; readonly message: string }) => {
+                if (event.sessionId !== sessionId) {
+                    return;
+                }
+                const message = WorkerMessage.parse(JSON.parse(event.message));
+                if (message.params?.chunk !== undefined) {
+                    take(message.params.chunk);
+                } else if (message.id === id && message.error !== undefined) {
+                    answered.reject(new Error(`heap '${name}' refuses: ${message.error.message}`));
+                } else if (message.id === id) {
+                    answered.resolve(message.result);
+                }
+            };
+            root.on("Target.receivedMessageFromTarget", read);
+
+            // send it, then stop reading once answered
+            try {
+                const sent = "parameters" in rest ? { params: rest.parameters } : {};
+                const message = JSON.stringify({ id, method, ...sent });
+                await root.send("Target.sendMessageToTarget", { sessionId, message });
+
+                return await answered.promise;
+            } finally {
+                root.off("Target.receivedMessageFromTarget", read);
+            }
+        });
     }
 }

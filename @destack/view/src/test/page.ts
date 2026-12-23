@@ -11,7 +11,7 @@ import { Deadline } from "@destack/environment";
 import { testHost } from "@destack/test/host";
 import { Failure } from "@destack/error";
 import { PageDebugger } from "./debugger.ts";
-import { HeapSnapshot } from "./heap.ts";
+import { Heap } from "./heap.ts";
 import type { JSX } from "@solidjs/web";
 import {
     type Browser,
@@ -304,8 +304,9 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     async [Symbol.asyncDispose](): Promise<void> {
         // save the heap of the page and of each worker
         if (this.#profiler !== undefined) {
-            for await (const { name, text } of HeapSnapshot.take(this.#tab.page, this.#profiler)) {
-                await Driver.save(this.#scenario, `${name}.heapsnapshot`, text);
+            for (const heap of await Heap.open(this.#tab.page, this.#profiler)) {
+                const text = await heap.snapshot();
+                await Driver.save(this.#scenario, `${heap.name}.heapsnapshot`, text);
             }
         }
 
@@ -331,7 +332,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         return `the page ran:\n${stacks}\nthe page waited on tasks started at:\n${JSON.stringify(pending, null, 1)}`;
     }
 
-    /** Take one step with real input, saving its trace when the run profiles. */
+    /** Take one step with real input, saving its trace and allocations when the run profiles. */
     async act(step: SetStep | Step | SimulationStep): Promise<void> {
         // take the step without a trace outside a profiling run
         const startedAt = testHost().clock.now();
@@ -342,9 +343,17 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         // else trace the step, then save its trace by its place among the steps
         else {
             this.#steps += 1;
+            const heaps = await Heap.open(this.#tab.page, this.#profiler);
+            await Promise.all(heaps.map((heap) => heap.start()));
             await this.#tab.browser.startTracing(this.#tab.page, { categories: STEP_TRACING });
             await this.#act(step);
             await this.#trace();
+
+            // save what each heap allocated in the step
+            for (const heap of heaps) {
+                const name = `step-${String(this.#steps)}.${heap.name}.heapprofile`;
+                await Driver.save(this.#scenario, name, await heap.stop());
+            }
         }
 
         // capture the settled frame when building a strip or HTML report
