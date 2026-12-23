@@ -1295,6 +1295,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return partition === true || represents?.definition.partition === true;
     }
 
+    /** Name the scope that decides access to an object: a partition itself, else its scope. */
+    accessScope(row: { readonly id: string; readonly scope: string }): string {
+        return this.isPartition ? row.id : row.scope;
+    }
+
     /** The principal kind each object stands for, absent for objects standing for none. */
     get represents(): Policy | undefined {
         return this.declared.represents;
