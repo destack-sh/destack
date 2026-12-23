@@ -1,8 +1,9 @@
-import { SOURCE_LOCALE, SOURCE_LOCALIZATION } from "@destack/locale";
+import { SOURCE_LOCALE, SOURCE_LOCALIZATION, t } from "@destack/locale";
+import { OriginPath } from "@destack/package";
 import { schema } from "@destack/schema";
 import { CONTEXT_ELEMENT, HOST_PARAMETER, ViewContext } from "./context.ts";
 import { ViewError } from "../error/error.ts";
-import { ViewState } from "./state.ts";
+import { LOWEST_ASSURANCE, ViewState } from "./state.ts";
 import { Failure } from "@destack/error";
 
 /** The message a framed page sends its shell when it shows no app. */
@@ -95,7 +96,17 @@ const FAILURE_STYLE = `body {
     background: var(--destack-color-background, Canvas);
 }
 h1 { margin: 0; font-size: 16px; font-weight: 600; }
-p { margin: 4px 0 0; opacity: 0.7; }`;
+p { margin: 4px 0 0; opacity: 0.7; }
+a {
+    display: inline-block;
+    margin-top: 16px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-weight: 500;
+    text-decoration: none;
+    color: var(--destack-color-background, Canvas);
+    background: var(--destack-color-foreground, CanvasText);
+}`;
 
 /**
  * The style of a page until its view renders: the theme's background, and a turning ring at 1 s.
@@ -131,8 +142,8 @@ const REFUSED_RETRY_MILLISECONDS = 2000;
 
 /** The page a document shows in place of a view its server refused, which loads no module. */
 export const FailurePage = {
-    /** Write the state a failure leaves the page in, loading it again while the failure passes. */
-    document(failure: Failure): string {
+    /** Write the state a failure leaves the page of a URL in, and the way out of it. */
+    document(failure: Failure, url: URL): string {
         // load the page again after a second at least, the shortest wait a refresh counts in
         const isPassing = Failure.isTransient(failure);
         const wait = failure.retryAfter ?? REFUSED_RETRY_MILLISECONDS;
@@ -145,6 +156,15 @@ export const FailurePage = {
         const described = ViewState.describe(state);
         const title = SOURCE_LOCALIZATION.render(described.title);
         const description = SOURCE_LOCALIZATION.render(described.description);
+
+        // link to what lifts the refusal, returning here
+        const asked = FailurePage.request(failure, url);
+        const action =
+            state === "unauthorized" ? t.context("action")`Sign in` : t.context("action")`Continue`;
+        const link =
+            asked === undefined
+                ? ""
+                : `\n<a href="${escape(asked)}">${SOURCE_LOCALIZATION.render(action)}</a>`;
 
         return `<!doctype html>
 <html lang="${SOURCE_LOCALE}">
@@ -160,11 +180,30 @@ export const FailurePage = {
 <body>
 <main role="${state === "starting" ? "status" : "alert"}">
 <h1>${title}</h1>
-<p>${description}</p>
+<p>${description}</p>${link}
 </main>
 </body>
 </html>
 `;
+    },
+
+    /** Write the path that asks the person of a URL to lift a refusal, if they can. */
+    request(failure: Failure, url: URL): string | undefined {
+        // ask what the refusal asks for, else a signed-out person to sign in
+        const isSignedOut = ViewState.of(failure) === "unauthorized";
+        const asked =
+            ViewState.request(failure) ??
+            (isSignedOut ? { assurance: String(LOWEST_ASSURANCE) } : undefined);
+        if (asked === undefined) {
+            return undefined;
+        }
+
+        // return to the page, or to the start from a path of the origin itself
+        const isReserved = url.pathname.startsWith(`${OriginPath.root}/`);
+        const back = isReserved ? "/" : `${url.pathname}${url.search}`;
+        const query = new URLSearchParams({ return: back, ...asked });
+
+        return `${OriginPath.request}?${query.toString()}`;
     },
 };
 

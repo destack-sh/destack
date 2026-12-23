@@ -66,6 +66,7 @@ test("show a failure's state, loading the page again while it passes", () => {
         role: "status",
         title: ["Starting", "Starting"],
         description: "The app opens in a moment.",
+        link: [undefined, undefined],
     };
     expect([pageOf({ ...starting, retryAfter: 2500 }), pageOf(starting), pageOf(missing)]).toEqual([
         { refresh: "3", ...page },
@@ -75,7 +76,18 @@ test("show a failure's state, loading the page again while it passes", () => {
             role: "alert",
             title: ["Not found", "Not found"],
             description: "No page has this address.",
+            link: [undefined, undefined],
         },
+    ]);
+});
+
+test("link a signed-out person to sign in", () => {
+    // refuse a page, and the callback of a sign-in, which starts again from the start
+    const refused = Failure.http("UNAUTHORIZED", "authentication required: missing session");
+    const pages = ["/notes?tag=a&sort=b", "/.destack/callback?state=1"];
+    expect(pages.map((path) => pageOf(refused, path).link)).toEqual([
+        ["/.destack/request?return=%2Fnotes%3Ftag%3Da%26sort%3Db&amp;assurance=1", "Sign in"],
+        ["/.destack/request?return=%2F&amp;assurance=1", "Sign in"],
     ]);
 });
 
@@ -125,8 +137,8 @@ test("style a page in the theme last seen, before its stylesheets and modules", 
 });
 
 /** Read the refresh, role and words of a failure's page. */
-function pageOf(failure: Failure) {
-    const html = FailurePage.document(failure);
+function pageOf(failure: Failure, path = "/") {
+    const html = FailurePage.document(failure, new URL(path, "http://notes.localhost"));
     const first = (pattern: RegExp) => pattern.exec(html)?.[1];
 
     return {
@@ -134,5 +146,6 @@ function pageOf(failure: Failure) {
         role: first(/<main role="(.*?)">/u),
         title: [first(/<title>(.*?)<\/title>/u), first(/<h1>(.*?)<\/h1>/u)],
         description: first(/<p>(.*?)<\/p>/u),
+        link: [first(/<a href="(.*?)">/u), first(/<a .*?>(.*?)<\/a>/u)],
     };
 }

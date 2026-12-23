@@ -239,7 +239,10 @@ export class OriginView {
         // answer a document with the failure's page
         headers.set("content-type", "text/html; charset=utf-8");
         if (navigation === "document") {
-            return new Response(FailurePage.document(failure), { status: refusal.status, headers });
+            return new Response(FailurePage.document(failure, url), {
+                status: refusal.status,
+                headers,
+            });
         }
         // answer a frame with a page that posts the failure to its host
         else if (host !== undefined) {
