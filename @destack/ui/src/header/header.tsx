@@ -195,14 +195,17 @@ function HeaderOverflow(properties: {
             return undefined;
         }
 
-        // fit the actions again as the header's room or what stands in it changes
-        const fit = () => {
-            fitActions(header, untrack(properties.actions), overflow);
+        // measure the header again as what stands in it changes, and fit it as its room does
+        let whole = 0;
+        const fit = () => shortenActions(untrack(properties.actions), overflow, header, whole);
+        const measure = () => {
+            whole = measureWhole(header, untrack(properties.actions), overflow);
+            fit();
             changes.takeRecords();
         };
         const changes = new MutationObserver((records) => {
-            if (records.some(({ target }) => !isInPopover(target))) {
-                fit();
+            if (records.some((record, index) => isChanging(record, records.slice(0, index)))) {
+                measure();
             }
         });
         changes.observe(header, {
@@ -210,9 +213,11 @@ function HeaderOverflow(properties: {
             childList: true,
             characterData: true,
             attributeFilter: ["style"],
+            attributeOldValue: true,
         });
         const resizes = new ResizeObserver(fit);
         resizes.observe(header);
+        measure();
 
         return () => {
             changes.disconnect();
@@ -223,38 +228,73 @@ function HeaderOverflow(properties: {
     return null;
 }
 
-/** Show a header's actions as icons where the whole header with their words does not fit. */
-function fitActions(
+/** List the actions with an icon and words, which show the icon alone where room is short. */
+function labeledOf(actions: readonly HTMLElement[]): readonly HTMLElement[] {
+    return actions.filter(
+        (action) => action.querySelector(ICON) !== null && action.textContent.trim() !== "",
+    );
+}
+
+/** Measure how wide a header is with all its layouts, its whole title and its actions' words. */
+function measureWhole(
     header: HTMLElement,
     actions: readonly HTMLElement[],
     overflow: OverflowState,
-): void {
-    // measure the header with every word
-    const labeled = actions.filter(
-        (action) => action.querySelector(ICON) !== null && action.textContent.trim() !== "",
-    );
-    const draw = (isCompact: boolean) => {
-        labeled.forEach((action) => action.toggleAttribute("data-compact", isCompact));
-        overflow.measure();
-    };
-    draw(false);
-    const room = header.offsetWidth;
+): number {
+    // show every word
+    labeledOf(actions).forEach((action) => action.removeAttribute("data-compact"));
+    overflow.measure();
+
+    // let the header take the width it asks for
     const { inlineSize } = header.style;
     header.style.inlineSize = "max-content";
     const whole = header.offsetWidth;
     header.style.inlineSize = inlineSize;
 
-    // shorten the actions before a layout or the title gives up room
-    if (whole > room + ROUNDING) {
-        draw(true);
-    }
+    return whole;
 }
 
-/** Report whether a node stands in a popover, which takes no room in a header. */
-function isInPopover(node: Node): boolean {
-    const element = node instanceof Element ? node : node.parentElement;
+/** Show a header's actions as icons where its whole width does not fit. */
+function shortenActions(
+    actions: readonly HTMLElement[],
+    overflow: OverflowState,
+    header: HTMLElement,
+    whole: number,
+): void {
+    // leave actions that already show as they should
+    const isCompact = whole > header.offsetWidth + ROUNDING;
+    const changed = labeledOf(actions).filter(
+        (action) => action.hasAttribute("data-compact") !== isCompact,
+    );
+    if (changed.length === 0) {
+        return;
+    }
 
-    return element?.closest("[popover]") !== null;
+    // change the others before the browser draws them
+    changed.forEach((action) => action.toggleAttribute("data-compact", isCompact));
+    overflow.measure();
+}
+
+/** Report whether a mutation changes a header's width, given those before it. */
+function isChanging(record: MutationRecord, earlier: readonly MutationRecord[]): boolean {
+    // leave out popovers, which take no room in a header
+    const { target } = record;
+    const element = target instanceof Element ? target : target.parentElement;
+    if (element === null || element.closest("[popover]") !== null) {
+        return false;
+    }
+    // compare a style with the one before the first change, as measuring sets and restores it
+    else if (record.type === "attributes") {
+        const isFirst = !earlier.some(
+            (each) => each.type === "attributes" && each.target === target,
+        );
+
+        return isFirst && (record.oldValue ?? "") !== (element.getAttribute("style") ?? "");
+    }
+    // take any other change
+    else {
+        return true;
+    }
 }
 
 /** Render one of a header's actions, which hides in the menu where it does not fit. */
