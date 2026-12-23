@@ -22,6 +22,9 @@ export type SchemaRegistry = Readonly<Record<string, z.ZodType<JsonValue>>>;
 /** The descriptions of the schemas described so far, each derived once from its schema. */
 const DESCRIPTIONS = new WeakMap<z.ZodType, JsonSchema>();
 
+/** The name zod gives a schema without one that refers to itself, such as `__schema0`. */
+const AUTOMATIC_NAME = /^__schema\d+$/u;
+
 /** The prefix of a reference to one of the document's own definitions. */
 const DEFINITION = "#/$defs/";
 
@@ -514,10 +517,34 @@ function sortRequiredInPlace(node: unknown): void {
     }
 }
 
+/** The named schemas of several documents, one validator for each name. */
+export class SchemaDefinitions {
+    /** The validator of each name, the first document's. */
+    readonly #schemas = new Map<string, z.ZodType<JsonValue>>();
+
+    /** Take the validator of a name, refusing a name that has another schema already. */
+    take(name: string, built: z.ZodType<JsonValue>): z.ZodType<JsonValue> {
+        // add a new name
+        const known = this.#schemas.get(name);
+        if (known === undefined) {
+            this.#schemas.set(name, built);
+
+            return built;
+        }
+        // refuse another schema of the name
+        else if (canonicalize(toJsonSchema(known)) !== canonicalize(toJsonSchema(built))) {
+            throw new TypeError(`schema '${name}' is invalid: defined twice, each time different`);
+        }
+
+        return known;
+    }
+}
+
 /** Build a validator from JSON Schema as `toJsonSchema` describes declarable schemas. */
 export function fromJsonSchema(
     description: JsonSchema,
     registry: SchemaRegistry = {},
+    definitions: SchemaDefinitions = new SchemaDefinitions(),
 ): z.ZodType<JsonValue> {
     // resolve the document's own reference to the validator built for it
     let root: z.ZodType<JsonValue> | undefined;
@@ -530,6 +557,14 @@ export function fromJsonSchema(
         "#",
         z.lazy(() => present(root, "the document's validator")),
     );
+
+    // take each named schema from the documents before, once this one has all of its own
+    const own = Object.keys(description.$defs ?? {})
+        .filter((name) => !AUTOMATIC_NAME.test(name))
+        .map((name) => [name, referenced(`${DEFINITION}${name}`, context)] as const);
+    for (const [name, named] of own) {
+        context.references.set(`${DEFINITION}${name}`, definitions.take(name, named));
+    }
 
     // build the document
     root = build(description, context);
@@ -1052,12 +1087,13 @@ function referenced(reference: string, context: ImportContext): z.ZodType<JsonVa
         return known;
     }
 
-    // resolve the target now, build it when first parsing, and record a definition's name
+    // resolve the target now, build it when first parsing, and record the name its author gave
     const target = targetOf(context.root, reference);
     const name = SchemaReference.definition(reference);
     let built: z.ZodType<JsonValue> | undefined;
     const lazy = z.lazy(() => (built ??= build(target, context)));
-    const named = name === null ? lazy : lazy.meta({ id: name });
+    const isNamed = name !== null && !AUTOMATIC_NAME.test(name);
+    const named = isNamed ? lazy.meta({ id: name }) : lazy;
     context.references.set(reference, named);
 
     return named;
