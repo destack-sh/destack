@@ -166,6 +166,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         }
     }
 
+    /** Whether the driver profiles its own steps, which run in the browser. */
+    readonly isProfiling = true;
     /** Where the page plays. */
     readonly #kind: ScenarioHost["kind"];
     /** The simulation the run's world runs on. */
