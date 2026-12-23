@@ -528,6 +528,26 @@ test("route across regions", async () => {
     expect(await computer.request(relay, name, "/")).toBe(`us host=${name};proto=http manual`);
 });
 
+test("leave a socket across regions open past its request", async () => {
+    // place a space on the us managed machine, reached from the eu relay
+    await using computer = await TestTunnelMachine.open("us");
+    const relay = await computer.relay();
+    computer.managed("us", "us");
+    await computer.place("site");
+    await computer.waitCaughtUp(relay);
+
+    // ask for a page and for a socket, then end both requests
+    const url = "https://notes--site--example.destack.space/";
+    const requests = new AbortController();
+    const { signal } = requests;
+    await relay.fetch(new Request(url, { signal }));
+    await relay.fetch(new Request(WebSocketUpgrade.to(url, []).request, { signal }));
+    requests.abort();
+
+    // expect the page's request alone to end at the machine
+    expect(computer.signals.map(({ aborted }) => aborted)).toEqual([true, false]);
+});
+
 test("route eu to us personal machines", async () => {
     // tunnel a us account's machine to the us relay, and start the eu relay
     await using computer = await TestTunnelMachine.open("us");

@@ -160,6 +160,11 @@ export class TestRelay implements AsyncDisposable {
         return this.#relay.partitions;
     }
 
+    /** Forward a request for a name as the front door hands it on. */
+    fetch(request: Request): Promise<Response> {
+        return this.#relay.fetch(request);
+    }
+
     /** Call the relay's tunnels as its hosting machine, in a partition or at the root. */
     itself(path: string, request: RequestInit, partition?: string): Promise<Response> {
         // address the partition, else the root

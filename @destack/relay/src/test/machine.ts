@@ -69,6 +69,8 @@ export class TestTunnelMachine implements AsyncDisposable {
     readonly received: string[] = [];
     /** The headers of each request the computer answered, in order. */
     readonly heads: (readonly [string, string])[][] = [];
+    /** The signals of the requests the managed machines answered, in order. */
+    readonly signals: AbortSignal[] = [];
     /** The names the relays told the computer they route to it, in order. */
     readonly names: string[] = [];
     /** The telemetry recording the exceptions the relays, tunnels and computer captured. */
@@ -335,6 +337,7 @@ export class TestTunnelMachine implements AsyncDisposable {
             port: Number(origin.port || "443"),
             fetch: (request) => {
                 // answer as text, else gzip-encoded
+                this.signals.push(request.signal);
                 const text = `${label} ${request.headers.get("forwarded")} ${request.redirect}`;
                 if (new URL(request.url).pathname !== "/gzip") {
                     return new Response(text);

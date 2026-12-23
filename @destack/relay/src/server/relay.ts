@@ -382,8 +382,8 @@ export class Relay {
     async #send(destination: Destination, request: Request): Promise<Response> {
         // call a machine through its tunnel, handing on the client's head and its upgrade,
         //  ending with the request unless it opens a socket, which outlives it
+        const isUpgrade = WebSocketUpgrade.of(request) !== undefined;
         if (destination.kind === "tunnel") {
-            const isUpgrade = WebSocketUpgrade.of(request) !== undefined;
             const headers = new Headers({
                 ...(isUpgrade ? UPGRADE_HEADERS : {}),
                 [CLIENT_HEAD_HEADER]: ClientHead.write(request),
@@ -398,11 +398,18 @@ export class Relay {
             });
         }
 
-        // send it to the endpoint's origin, leaving redirects to the client
+        // send it to the endpoint's origin, leaving redirects to the client, and a socket it opens
+        //  open past the request
         const url = new URL(request.url);
         const target = new URL(`${url.pathname}${url.search}`, destination.url);
         const forwarded = Forwarded.replace(
-            new Request(target.href, new Request(request, { redirect: "manual" })),
+            new Request(
+                target.href,
+                new Request(request, {
+                    redirect: "manual",
+                    ...(isUpgrade ? { signal: null } : {}),
+                }),
+            ),
             {
                 ...Forwarded.first(request),
                 host: url.host,
