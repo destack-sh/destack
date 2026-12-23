@@ -35,6 +35,7 @@ import {
     runWithOwner,
     type Setter,
     untrack,
+    NotReadyError,
 } from "../solid/reactive.ts";
 import { MenuChoice, type MenuEntry, type MenuSource } from "../page/menu.ts";
 import { type StatusEntry, useStatuses } from "../status/status.ts";
@@ -373,33 +374,23 @@ export class Shell {
         return await this.#channel.request("actions.read", {});
     }
 
-    /** Follow how an object appears through the shell while the caller lives, until it is set. */
-    appearance(object: ObjectReference): Accessor<ObjectAppearance | null | undefined> {
+    /** Follow how an object appears through the shell while the caller lives, null when missing. */
+    appearance(object: ObjectReference): Accessor<ObjectAppearance | null> {
         // count the reader, asking the shell to follow the object for the first
         const key = ObjectReference.key(object);
-        const readers = (this.#readers.get(key) ?? 0) + 1;
-        this.#readers.set(key, readers);
-        if (readers === 1) {
+        const readers = this.#readers.get(key);
+        this.#readers.set(key, (readers ?? 0) + 1);
+        if (readers === undefined) {
             this.#channel.notify("appearance.follow", { object });
         }
 
-        // stop following it after its last reader
+        // stop following it after its last reader, once a reader made anew has joined
         onCleanup(() => {
-            const left = (this.#readers.get(key) ?? 0) - 1;
-            this.#readers.set(key, left);
-            if (left === 0) {
-                this.#readers.delete(key);
-                this.#setAppearances((appearances) => {
-                    const next = new Map(appearances);
-                    next.delete(key);
-
-                    return next;
-                });
-                this.#channel.notify("appearance.unfollow", { object });
-            }
+            this.#readers.set(key, (this.#readers.get(key) ?? 0) - 1);
+            queueMicrotask(() => this.#unfollow(object));
         });
 
-        // read it as the shell last set it, undefined until it does
+        // read it as the shell last set it
         return createMemo(() => {
             // read the shell's last answer
             const known = this.#appearances();
@@ -410,8 +401,32 @@ export class Shell {
                 throw appearance;
             }
 
-            return known.has(key) ? (appearance ?? null) : undefined;
+            // wait for the shell's first answer
+            if (appearance === undefined) {
+                throw new NotReadyError(null);
+            }
+
+            return appearance;
         });
+    }
+
+    /** Stop following an object without readers, forgetting the shell's answer. */
+    #unfollow(object: ObjectReference): void {
+        // leave an object read again, or one another reader dropped
+        const key = ObjectReference.key(object);
+        if (this.#readers.get(key) !== 0) {
+            return;
+        }
+
+        // forget the answer
+        this.#readers.delete(key);
+        this.#setAppearances((appearances) => {
+            const next = new Map(appearances);
+            next.delete(key);
+
+            return next;
+        });
+        this.#channel.notify("appearance.unfollow", { object });
     }
 
     /** Read the principals the person may mention from the shell. */

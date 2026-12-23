@@ -21,7 +21,7 @@ import { ViewErroredContext } from "../page/context.ts";
 import { Errored } from "../solid/flow.ts";
 import { render } from "../test/index.ts";
 import { SettingPreview } from "../setting/preview.ts";
-import { createMemo, createRoot } from "../solid/reactive.ts";
+import { createMemo, createRoot, NotReadyError } from "../solid/reactive.ts";
 
 /** Where the test opens an object: in the pane beside, taking focus. */
 const BESIDE: FramePlacement = "beside";
@@ -192,6 +192,9 @@ test("follow an appearance once", async () => {
 
     // follow and read the task's appearance in one memo, as a card made in a list does
     const read = createRoot(() => createMemo(() => shell.appearance(TASK)()));
+
+    // wait until the shell answers that the person cannot see it
+    expect(read).toThrow(NotReadyError);
     await vi.waitFor(() => expect(read()).toBe(null));
 
     // expect one follow after two round trips through the channel
