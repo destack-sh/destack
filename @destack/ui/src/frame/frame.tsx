@@ -73,6 +73,7 @@ import {
     toggleStart,
     useShell,
 } from "../shell/index.ts";
+import { PaletteDialog } from "../palette/dialog.tsx";
 import { Toaster, useToast } from "../toast/index.ts";
 import { CutTooltip } from "../tooltip/index.ts";
 import { ViewStateRoot } from "../view-state/index.ts";
@@ -270,6 +271,11 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                         <Show when={panel === null} fallback={<ActionDialog questions="beside" />}>
                             {properties.children}
                             <ActionDialog />
+                        </Show>
+
+                        {/* The palette of the page as its own shell, else the shell's */}
+                        <Show when={host === null}>
+                            <PaletteDialog />
                         </Show>
                         <ActionMenu />
                         <ShortcutDialog />

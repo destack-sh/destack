@@ -20,7 +20,7 @@ import {
 } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
 import { Frame, useFramePreload, useFrames } from "@destack/view/frame";
-import { FramePane } from "../frame/index.ts";
+import { FramePane } from "../frame/pane.tsx";
 import { Palette, type PaletteOpening, usePalette } from "@destack/view/palette";
 import { Timeout } from "@destack/view/primitives/timer";
 import { CommandDialogContent, commandFrame } from "../command/index.ts";
