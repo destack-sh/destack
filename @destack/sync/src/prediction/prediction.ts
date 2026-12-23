@@ -1513,7 +1513,7 @@ export class Prediction {
         options: {
             /** The most mutations to send, every pending one when absent. */
             readonly limit?: number;
-            /** Whether to send a mutation now, passing over it until `wake`, every one when absent. */
+            /** Whether to send a mutation now, else once woken, every one when absent. */
             readonly isReady?: (pending: Mutation) => boolean;
         } = {},
     ): Promise<
