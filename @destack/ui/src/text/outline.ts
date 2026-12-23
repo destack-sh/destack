@@ -24,4 +24,22 @@ export const TextHeading = {
             ];
         });
     },
+
+    /** Report whether two lists have the same headings, their blocks unchanged. */
+    isSame(left: readonly TextHeading[], right: readonly TextHeading[]): boolean {
+        return (
+            left.length === right.length &&
+            left.every((heading, index) => {
+                // compare the ancestors, then the heading itself
+                const before = [...heading.path, heading.block];
+                const other = right[index];
+                const after = other === undefined ? [] : [...other.path, other.block];
+
+                return (
+                    before.length === after.length &&
+                    before.every((block, depth) => block === after[depth])
+                );
+            })
+        );
+    },
 };

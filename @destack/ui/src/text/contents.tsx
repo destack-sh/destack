@@ -59,7 +59,9 @@ export function TextContentsBlock(properties: TextBlockProperties): JSX.Element 
     const { blocks, isOpen, open } = useContext(TextContext);
     const environment = useEnvironment();
     const locale = useLocale();
-    const headings = createMemo(() => TextHeading.list(blocks()));
+    const headings = createMemo(() => TextHeading.list(blocks()), {
+        equals: (left, right) => TextHeading.isSame(left, right),
+    });
 
     // open the toggles around a heading, then scroll to it
     const show = (heading: TextHeading, element: HTMLElement) => {

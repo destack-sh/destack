@@ -6,6 +6,7 @@ import { createSignal, flush } from "@destack/view";
 import { markup, render, testWorld } from "@destack/view/test";
 import { Text, type TextReveal, TextLine } from "./index.ts";
 import { Chunk, type Group } from "./flow.tsx";
+import { TextHeading } from "./outline.ts";
 
 /** Render Markdown and read its markup inside the prose and page elements. */
 function drawn(text: string): string {
@@ -83,6 +84,23 @@ test("keep shown text while streaming", () => {
         after: ["Title", "one", "two", "A long ", "sen", "tence", " goes on.", "Next"],
         selected: "long",
     });
+});
+
+test("tell a changed heading from other changed text", () => {
+    // type a paragraph under a heading, then a second heading
+    const [title, before, after, next] = Markdown.parse("# Plan\n\nShip\n\nShip it\n\n## Next");
+    const headings = [
+        [title, before],
+        [title, after],
+        [title, after, next],
+    ].map((blocks) => TextHeading.list(blocks.filter((block) => block !== undefined)));
+
+    // compare the headings before and after each change
+    const [first = [], second = [], third = []] = headings;
+    expect([TextHeading.isSame(first, second), TextHeading.isSame(second, third)]).toEqual([
+        true,
+        false,
+    ]);
 });
 
 test("redraw a retyped block", () => {

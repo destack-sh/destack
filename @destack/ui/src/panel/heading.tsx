@@ -78,8 +78,12 @@ function HeadingList(
         object: properties.object,
     }));
     const blocks = useTextBlocks(type, object.id, field, { scope: () => object.scope });
-    const headings = createMemo(() =>
-        TextHeading.list(blocks()).filter(({ block }) => TextSpan.plain(block.spans).trim() !== ""),
+    const headings = createMemo(
+        () =>
+            TextHeading.list(blocks()).filter(
+                ({ block }) => TextSpan.plain(block.spans).trim() !== "",
+            ),
+        { equals: (left, right) => TextHeading.isSame(left, right) },
     );
     const top = () => Math.min(...headings().map(({ level }) => level));
 
