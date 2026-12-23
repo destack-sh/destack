@@ -1816,6 +1816,22 @@ export class ActionRegistry {
         return this.#opened(parent).map((each) => PermissionNeed.under(each, object));
     }
 
+    /** List the permissions changing a field of an object takes, none where no method does. */
+    changing(
+        object: ObjectType,
+        field: string,
+        reference: ObjectReference,
+    ): readonly PermissionNeed[] {
+        // take the edit of a text field, else the update taking the field
+        const method = object.text.includes(field) ? "edit" : object.updater([field])?.call?.method;
+
+        return method === undefined
+            ? []
+            : this.#opened(reference).map((each) =>
+                  PermissionNeed.on(each, object.method(method).permission),
+              );
+    }
+
     /** List the permissions creating an object of a type in the page's space takes. */
     creating(object: ObjectType, method = "create"): readonly PermissionNeed[] {
         this.#revision();
