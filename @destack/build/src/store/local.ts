@@ -30,6 +30,7 @@ import {
     BuildLayerIndex,
     type BuildLayerMachine,
     LayerServed,
+    SERVED_MILLISECONDS,
 } from "@destack/package/manifest";
 import { BuildTree, BuildTreePackage, TREE_CACHE_KEY } from "../dependency/tree.ts";
 import { Digest, found, Identifier, JsonValue, present, schema, Uuid } from "@destack/schema";
@@ -38,9 +39,6 @@ import { Runtime } from "@destack/package/runtime";
 
 /** The URL prefix a layer names its builds' modules below. */
 const LAYER_BASE = "/";
-
-/** How long an open page still loads the files of a replaced layer: over a weekend. */
-const SERVED_MILLISECONDS = 3 * 24 * 60 * 60_000;
 
 /** The most bytes of a Worker's static asset, as Cloudflare's Workers limits state: 25 MiB. */
 const MAXIMUM_ASSET_BYTES = 25 * 1024 * 1024;
