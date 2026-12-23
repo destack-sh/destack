@@ -1,7 +1,10 @@
+import { SimulatedClock } from "@destack/environment/simulation";
+import { Locale, Localization } from "@destack/locale";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import { press, render } from "@destack/view/test";
 import {
+    DateFormat,
     DateSegmentGroup,
     type DateSegmentLayout,
     type DateSegmentKind,
@@ -20,6 +23,7 @@ const CLOCK: DateSegmentLayout = {
     valueText: (kind, value) => `${String(value)} ${kind}`,
     name: (kind) => kind,
     now: (kind) => (kind === "hour" ? 9 : 30),
+    dayOf: () => undefined,
 };
 
 /** A step of a walk through the segments: the key, the values after it and the focused segment. */
@@ -119,4 +123,38 @@ test("expose a segment as a spinbutton", () => {
         ["07", "7", "7 hour", "23"],
         ["––", null, "Empty", "59"],
     ]);
+});
+
+test("read a day from a word", () => {
+    // read day words in several languages
+    const environment = {
+        clock: new SimulatedClock(Date.UTC(2026, 9, 7, 12)),
+        timeZone: "UTC",
+    };
+    const read = (tag: string, words: readonly string[]) => {
+        const locale = Localization.of(Locale.parse(tag), [], { timeZone: "UTC" });
+        const format = new DateFormat(locale);
+
+        return words.map((word) => format.valueOf(format.dayOf(word, environment) ?? {}));
+    };
+
+    expect({
+        english: read("en-US", ["t", "tod", "TOM", "friday", "wed", "yes", "never"]),
+        german: read("de-DE", ["heute", "morgen", "mi", "gestern"]),
+        french: read("fr-FR", ["aujourd'hui", "demain", "vendredi"]),
+        portuguese: read("pt-PT", ["amanha", "terça-feira"]),
+    }).toEqual({
+        english: [
+            undefined,
+            "2026-10-07",
+            "2026-10-08",
+            "2026-10-09",
+            "2026-10-07",
+            "2026-10-06",
+            undefined,
+        ],
+        german: ["2026-10-07", "2026-10-08", "2026-10-07", "2026-10-06"],
+        french: ["2026-10-07", "2026-10-08", "2026-10-09"],
+        portuguese: ["2026-10-08", "2026-10-13"],
+    });
 });

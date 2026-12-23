@@ -25,6 +25,12 @@ const SHORT_MONTHS: ReadonlySet<number> = new Set([4, 6, 9, 11]);
 /** A date whose parts differ, which lays out a locale's date fields. */
 const SAMPLE_DATE = Date.UTC(2026, 10, 22);
 
+/** The day offsets a word can match. */
+const WORD_DAYS = [-1, 0, 1, 2, 3, 4, 5, 6] as const;
+
+/** The day offsets with words such as "tomorrow". */
+const RELATIVE_DAYS: ReadonlySet<number> = new Set([-1, 0, 1]);
+
 /** The hours of half a day. */
 const HALF_DAY = 12;
 
@@ -130,6 +136,42 @@ export class DateFormat implements DateSegmentFormat<PlainDate> {
         }
 
         return PlainDate.day(today);
+    }
+
+    /** Read the day a word starts, absent if several match. */
+    dayOf(
+        word: string,
+        environment: Pick<Environment, "clock" | "timeZone">,
+    ): DateSegmentValues | undefined {
+        // find the matching days
+        const today = TimeZone.date(environment.timeZone, environment.clock.now());
+        const start = this.#fold(word);
+        const days = WORD_DAYS.filter((offset) => {
+            // list the day's words
+            const day = PlainDate.add(today, { days: offset });
+            const relative = RELATIVE_DAYS.has(offset)
+                ? [this.#locale.relativeDay(day, today)]
+                : [];
+            const weekday = offset < 0 ? [] : [this.#locale.plainDate(day, { weekday: "long" })];
+
+            // compare without case and accents
+            return [...relative, ...weekday].some((name) => this.#fold(name).startsWith(start));
+        });
+
+        // require a single match
+        const [offset, ...others] = days;
+
+        return offset === undefined || others.length > 0
+            ? undefined
+            : this.valuesOf(PlainDate.add(today, { days: offset }));
+    }
+
+    /** Write a word in lower case without accents and apostrophes. */
+    #fold(word: string): string {
+        return word
+            .normalize("NFD")
+            .replace(/[\p{M}'’]/gu, "")
+            .toLocaleLowerCase(this.#locale.tag);
     }
 
     /** Read the date of the segments, undefined while one is empty or the date does not exist. */
@@ -285,6 +327,11 @@ export class TimeFormat implements DateSegmentFormat<PlainTime> {
         return hours < HALF_DAY ? 0 : 1;
     }
 
+    /** Read no day. */
+    dayOf(): undefined {
+        return undefined;
+    }
+
     /** Read the time of the segments, undefined while one is empty. */
     valueOf(values: DateSegmentValues): PlainTime | undefined {
         // wait for every segment the locale shows
@@ -394,6 +441,16 @@ export class DateTimeFormat implements DateSegmentFormat<number> {
         const { clock } = environment;
 
         return this.#of(kind).now(kind, { clock, timeZone: this.#timeZone() });
+    }
+
+    /** Read the day a word starts, in the time zone. */
+    dayOf(
+        word: string,
+        environment: Pick<Environment, "clock" | "timeZone">,
+    ): DateSegmentValues | undefined {
+        const { clock } = environment;
+
+        return this.#date.dayOf(word, { clock, timeZone: this.#timeZone() });
     }
 
     /** Read the instant of the segments, undefined while one is empty. */

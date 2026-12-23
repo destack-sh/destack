@@ -19,6 +19,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { type FieldSize, useFieldSize } from "../field/index.ts";
+import { verbatim } from "../input/index.ts";
 import { type FieldState, useFieldState, useFieldValue } from "../field/state.ts";
 import { ListState } from "../focus/index.ts";
 import { mergeProperties } from "../render/index.ts";
@@ -50,6 +51,9 @@ const CHANGES: ReadonlySet<string> = new Set([
     "Backspace",
     "Delete",
 ]);
+
+/** A letter, hyphen or apostrophe. */
+const LETTER = /^[\p{L}\p{M}'’-]$/u;
 
 /** The properties people change in a date, time or instant field's controls and inspector. */
 export const SEGMENT_FIELD_PROPERTIES = {
@@ -185,6 +189,11 @@ export interface DateSegmentLayout {
         kind: DateSegmentKind,
         environment: Pick<Environment, "clock" | "timeZone">,
     ) => number;
+    /** Read the day a word starts, absent if several match. */
+    readonly dayOf: (
+        word: string,
+        environment: Pick<Environment, "clock" | "timeZone">,
+    ) => DateSegmentValues | undefined;
 }
 
 /** How a segmented field reads a value of its segments, beside how it lays them out. */
@@ -247,7 +256,7 @@ export interface DateSegmentGroupProperties extends Omit<
     readonly xstyle?: style.Styles;
 }
 
-/** The digits typed into a segmented field's focused segment. */
+/** The digits and letters typed into the focused segment. */
 export class DateSegmentState {
     /** The group's properties, read for its format, values and change handler. */
     readonly properties: DateSegmentGroupProperties;
@@ -259,6 +268,8 @@ export class DateSegmentState {
     readonly list: ListState;
     /** The digits typed into the focused segment so far, empty once it takes no more. */
     #typed = "";
+    /** The letters of a day word so far, such as "tomor". */
+    #word = "";
     /** The page's clock, which an empty segment starts from. */
     readonly #clock: Clock;
 
@@ -291,6 +302,13 @@ export class DateSegmentState {
         const forward = this.#locale().direction === "rtl" ? "ArrowLeft" : "ArrowRight";
         const backward = this.#locale().direction === "rtl" ? "ArrowRight" : "ArrowLeft";
         const digit = key.length === 1 ? this.#locale().parseNumber(key) : undefined;
+        const isDate = kind === "year" || kind === "month" || kind === "day";
+        const isLetter = LETTER.test(key);
+
+        // reset the word
+        if (!isLetter) {
+            this.#word = "";
+        }
 
         // move between segments along the writing direction
         if (key === forward || key === backward) {
@@ -321,6 +339,10 @@ export class DateSegmentState {
         else if (kind === "dayPeriod" && key.length === 1) {
             this.#choosePeriod(key);
         }
+        // type a day word
+        else if (isDate && isLetter) {
+            this.#typeDay(key);
+        }
         // leave every other key, such as Tab, to the platform
         else {
             return false;
@@ -331,6 +353,7 @@ export class DateSegmentState {
 
     /** Finish typing a segment the focus leaves. */
     finish(): void {
+        this.#word = "";
         if (this.#typed !== "") {
             this.#typed = "";
             this.properties.onValuesChange(this.properties.values, false);
@@ -378,6 +401,22 @@ export class DateSegmentState {
         this.#change(kind, Number(digits));
         if (isFull) {
             this.#move(kind, 1);
+        }
+    }
+
+    /** Type one letter of a day word. */
+    #typeDay(letter: string): void {
+        // match the word to a day
+        this.#typed = "";
+        this.#word += letter;
+        const day = this.properties.format.dayOf(this.#word, {
+            clock: this.#clock,
+            timeZone: this.#locale().timeZone,
+        });
+
+        // set the date only
+        if (day !== undefined) {
+            this.properties.onValuesChange({ ...this.properties.values, ...day }, false);
         }
     }
 
@@ -675,7 +714,7 @@ function DateSegment(properties: {
             contenteditable={properties.isDisabled || properties.isReadOnly ? undefined : "true"}
             inputmode={properties.kind === "dayPeriod" ? "text" : "numeric"}
             enterkeyhint="next"
-            spellcheck={false}
+            {...verbatim}
             aria-label={properties.format.name(properties.kind)}
             aria-valuenow={value()}
             aria-valuemin={limits()[0]}
