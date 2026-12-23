@@ -123,6 +123,8 @@ export interface PresentableChoice {
 export interface PresentableIcon extends PresentableChoice {
     /** The images an object stores as its icon. */
     readonly limits: ObjectFileLimits;
+    /** The choices that show a picture or initials. */
+    readonly portraits?: readonly string[];
 }
 
 /** The presentation a type declares: a glyph and a stored color, or each piece set. */
@@ -172,6 +174,7 @@ const PresentationSchema = schema.object({
                 field: schema.string().min(1),
                 limits: ObjectFileLimits.exactOptional(),
                 choice: schema.string().min(1).exactOptional(),
+                portraits: schema.array(schema.string().min(1)).exactOptional(),
             }),
             schema.object({ fixed: IconName }),
             schema.object({ choice: schema.string().min(1) }),
@@ -397,6 +400,16 @@ export const Presentable = {
             }
         }
 
+        // refuse unknown choices
+        const portraits = typeof icon === "object" && "portraits" in icon ? icon.portraits : [];
+        const choices = fields[Presentable.choiceField(icon) ?? ""]?.choices ?? [];
+        const unlisted = portraits?.find((name) => !choices.some(({ value }) => value === name));
+        if (unlisted !== undefined) {
+            throw new TypeError(
+                `object '${definition.name}' presents portraits of '${unlisted}', which is not a choice of its icon`,
+            );
+        }
+
         // show members under conditions only of a struct field that has them
         for (const property of options.properties ?? []) {
             if (typeof property === "string" || property.members === undefined) {
@@ -464,7 +477,14 @@ export const Presentable = {
         }
         // store an icon per object, images within limits, else show a choice's
         else if ("choice" in icon && "limits" in icon) {
-            return { field: PresentableField.icon, limits: icon.limits, choice: icon.choice };
+            const { choice, limits, portraits } = icon;
+
+            return {
+                field: PresentableField.icon,
+                limits,
+                choice,
+                ...(portraits === undefined ? {} : { portraits: [...portraits] }),
+            };
         }
         // show the icon of a field's choice
         else if ("choice" in icon) {

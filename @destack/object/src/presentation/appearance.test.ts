@@ -89,6 +89,24 @@ const TASK = {
     icon: null,
 };
 
+/** List the layouts of a page type. */
+function layoutsOf(layouts: readonly Layout[], isNested: boolean): readonly Layout[] {
+    return defineObject({
+        name: "page",
+        plural: "pages",
+        title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
+        scope: space,
+        fields: { title: field.string() },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
+        traits: [
+            presentable({ layouts }),
+            ...(isNested ? [nested({ in: "self", optional: true, add: "write" })] : []),
+        ],
+    }).layouts;
+}
+
 test("derive layouts and narrow queries by a declared one", () => {
     // read the task's derived layouts, and extend a query by a page's layout
     const query = task.narrow(OPEN, { where: { project: { id: "project-1" } } }, CONTEXT);
@@ -105,6 +123,23 @@ test("derive layouts and narrow queries by a declared one", () => {
             orderBy: { state: "asc" },
         },
     });
+});
+
+test("offer objects that nest as a tree beside their declared layouts", () => {
+    // declare one type without a tree and one with
+    const flat = Layout.of({ name: "all", title: "All", display: { kind: "list" } });
+    const nesting = Layout.of({
+        name: "nesting",
+        title: "Nesting",
+        children: "tree",
+        display: { kind: "table" },
+    });
+
+    expect([
+        layoutsOf([flat], true),
+        layoutsOf([flat, nesting], true),
+        layoutsOf([flat], false),
+    ]).toEqual([[flat, Layout.tree], [flat, nesting], [flat]]);
 });
 
 test("read the type's icon without a presented one", () => {
@@ -144,16 +179,26 @@ test("read the icon of an object, else of its choice", () => {
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "read") },
         },
-        traits: [presentable({ icon: { choice: "kind", limits: { accept: ["image/*"] } } })],
+        traits: [
+            presentable({
+                icon: { choice: "kind", limits: { accept: ["image/*"] }, portraits: ["person"] },
+            }),
+        ],
     });
     const row = { id: "party-1", scope: "space-1", name: "Studio Nord", kind: "organization" };
-    const icons = [row, { ...row, icon: null }, { ...row, icon: { icon: "folder" } }].map((each) =>
-        ObjectAppearance.icon(party, each, SOURCE),
-    );
+    const rows = [
+        row,
+        { ...row, icon: null },
+        { ...row, icon: { icon: "folder" } },
+        { ...row, kind: "person" },
+    ];
+    const icons = rows.map((each) => ObjectAppearance.icon(party, each, SOURCE));
+    const portraits = rows.map((each) => ObjectAppearance.isPortrait(party, each));
 
-    // expect the choice's icon without one of its own, and both columns read
-    expect({ icons, columns: Presentation.columns(party.presentation) }).toEqual({
-        icons: [{ icon: "building" }, { icon: "building" }, { icon: "folder" }],
+    // expect icons, portraits and both columns
+    expect({ icons, portraits, columns: Presentation.columns(party.presentation) }).toEqual({
+        icons: [{ icon: "building" }, { icon: "building" }, { icon: "folder" }, undefined],
+        portraits: [false, false, false, true],
         columns: ["name", "icon", "kind"],
     });
 });

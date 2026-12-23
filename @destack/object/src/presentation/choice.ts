@@ -23,6 +23,8 @@ export interface Choice {
     readonly title: string;
     /** The icon, none without one. */
     readonly icon?: Icon | undefined;
+    /** Whether the object shows a picture or initials. */
+    readonly isPortrait?: boolean | undefined;
     /** The color, none without one. */
     readonly color?: SwatchName | undefined;
     /** One sentence on when to choose it, none without one. */
@@ -58,6 +60,7 @@ export const Choice = {
             canonicalize(one.value) === canonicalize(other.value) &&
             one.title === other.title &&
             isSameIcon(one.icon, other.icon) &&
+            one.isPortrait === other.isPortrait &&
             one.color === other.color &&
             one.description === other.description &&
             canonicalize(one.excerpt ?? null) === canonicalize(other.excerpt ?? null) &&

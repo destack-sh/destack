@@ -27,6 +27,8 @@ const objectAppearance = schema.object({
     isUntitled: schema.boolean(),
     /** The object's icon, none when its type shows none. */
     icon: schema.lazy(() => Icon).exactOptional(),
+    /** Whether the object shows a picture or initials. */
+    isPortrait: schema.boolean().exactOptional(),
     /** The object's color, stored or by the first condition it meets, none without one. */
     color: SwatchName.exactOptional(),
     /** The object's subtitle as plain text, else its first extension's, none without one. */
@@ -88,6 +90,7 @@ export const ObjectAppearance = {
             title: ObjectAppearance.title(type, row, localization),
             isUntitled: titled === undefined,
             ...(icon === undefined ? {} : { icon }),
+            ...(ObjectAppearance.isPortrait(type, row) ? { isPortrait: true } : {}),
             ...(color === undefined ? {} : { color }),
             ...(description === undefined ? {} : { description }),
             card: Object.fromEntries(
@@ -150,9 +153,25 @@ export const ObjectAppearance = {
         const chosen =
             icon.choice === undefined
                 ? fallback
-                : ObjectAppearance.chosen(type, icon.choice, row, localization)?.icon;
+                : ObjectAppearance.isPortrait(type, row)
+                  ? undefined
+                  : ObjectAppearance.chosen(type, icon.choice, row, localization)?.icon;
 
         return value === null || value === undefined ? chosen : Icon.parse(value);
+    },
+
+    /** Report whether an object shows a picture or initials. */
+    isPortrait(type: ObjectType, row: JsonObject): boolean {
+        // skip types without portraits
+        const { icon } = type.presentation;
+        if (icon === undefined || !("portraits" in icon) || icon.choice === undefined) {
+            return false;
+        }
+
+        // compare the object's choice
+        const value = row[icon.choice];
+
+        return icon.portraits.some((each) => each === value);
     },
 
     /** Read an object's color: stored, its choice's, or by the first condition met. */
