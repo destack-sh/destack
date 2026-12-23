@@ -65,6 +65,30 @@ test("report a control under another box", () => {
     expect(faults).toEqual(["'Archive' sits under toolbar"]);
 });
 
+test("allow a control under the icon of a sticky box", () => {
+    // draw a button and a heading that stays in view
+    const container = document.createElement("div");
+    container.innerHTML = `<button type="button">Archive</button><div style="position: sticky"><svg></svg></div>`;
+    document.body.append(container);
+    using screen = new Screen(container, async () => {}, { sleep: async () => {} });
+
+    // lay the heading's icon over the button
+    const icon = container.querySelector("svg");
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+        DOMRect.fromRect({ x: 0, y: 0, width: 80, height: 24 }),
+    );
+    vi.spyOn(document, "elementFromPoint").mockReturnValue(icon);
+    onTestFinished(() => {
+        vi.restoreAllMocks();
+    });
+
+    // report nothing
+    const faults = screen.faults();
+    container.remove();
+
+    expect(faults).toEqual([]);
+});
+
 test("report text past its box without an ellipsis", () => {
     // draw a title, one that ends in an ellipsis, and one that fades out
     const container = document.createElement("div");
