@@ -61,8 +61,7 @@ const BASELINE_MODULE = /(?:^|\/)browser\/(?:baseline|context)\//u;
 const OBJECT_DEVICE_MODULE = /(?:^|\/)(?:device|replica)\//u;
 
 /** Paths in `@destack/view` shared between the main page and the device worker (headless). */
-const VIEW_SHARED_MODULE =
-    /(?:^|\/)(?:browser\/(?:request|authorization)\.js$|declare\/state\.js$)/u;
+const VIEW_SHARED_MODULE = /(?:^|\/)browser\/(?:request|session)\.js$/u;
 
 /** Paths in `@destack/view` that run only inside the device worker. */
 const VIEW_DEVICE_MODULE = /(?:^|\/)device\//u;
