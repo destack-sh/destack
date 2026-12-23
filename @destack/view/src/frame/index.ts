@@ -6,3 +6,4 @@ export * from "./navigation.ts";
 export * from "./badge.ts";
 export * from "./shell.tsx";
 export * from "./menu.ts";
+export * from "./window.ts";
