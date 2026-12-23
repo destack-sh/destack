@@ -86,22 +86,22 @@ function linkSecretOf(linkDigest: Digest | null) {
     return linkDigest === null ? {} : { linkDigest };
 }
 
-test("decide like permission queries", async () => {
+test.each(["rows", "a tree"] as const)("decide like permission queries over %s", async (over) => {
     const fixture = await openFixture();
     onTestFinished(() => fixture.close());
     const { database, environment } = fixture;
     const snapshot = database.snapshot();
 
-    // cover roles on ancestors through the tree, as well as without it
-    const authorizers = [
-        fixture.authorizer,
-        new Authorizer(
-            policies,
-            mappings.map((mapping) =>
-                mapping.policy === node ? { ...mapping, parent: "parent" } : mapping,
-            ),
-        ),
-    ];
+    // read roles on ancestors from the rows, or through the tree
+    const authorizer =
+        over === "rows"
+            ? fixture.authorizer
+            : new Authorizer(
+                  policies,
+                  mappings.map((mapping) =>
+                      mapping.policy === node ? { ...mapping, parent: "parent" } : mapping,
+                  ),
+              );
 
     // define a role that reads and edits nodes and reads cells across types
     const roleId = schema.identifier("role").parse("role-01996ab0-0000-7000-8000-000000000101");
@@ -285,6 +285,8 @@ test("decide like permission queries", async () => {
         cell.permission("read"),
         cell.permission("write"),
         entity.permission("write"),
+        entity.permission("enter"),
+        entity.permission("keep"),
     ];
 
     // compare each random model's grants with the permission queries, counting the allowed rows
@@ -335,7 +337,7 @@ test("decide like permission queries", async () => {
             const isBinding = draw() < 0.25;
             const isMembership = !isBinding && draw() < 0.2;
 
-            return Relationship.encode({
+            const encoded = Relationship.encode({
                 id: `relationship-01996ab0-0000-7000-8000-0000000003${String(position).padStart(2, "0")}`,
                 object: isMembership
                     ? group.reference("personal", "g1")
@@ -353,6 +355,13 @@ test("decide like permission queries", async () => {
                 ...lifetime(pick([1, 1, 1, NOW + 1]), pick([null, null, NOW, NOW + 1000])),
                 ...(isMembership ? {} : linkSecretOf(pick(linkSecrets))),
             });
+
+            // let half the roles people have on nodes count only while they are members
+            const isShared =
+                encoded.roleId !== null && encoded.object.type === node.definition.name;
+            const isPerson = principal.user.is(encoded.subject) && encoded.subject.id !== "*";
+
+            return { ...encoded, isMemberOnly: isShared && isPerson && draw() < 0.5 };
         });
         await database.transaction(
             async (transaction) =>
@@ -369,203 +378,194 @@ test("decide like permission queries", async () => {
                     .onConflictDoNothing(),
         );
 
-        // allow through grants what the queries allow, for each caller at once, permission and authorizer
+        // allow through grants what the queries allow, for each caller at once and permission
         const items = await database.select().from(item).orderBy(asc(item.id));
         const local = items.filter((row) => row.scope === "personal");
         const stored = await database
             .select()
             .from(accessRelationship)
             .orderBy(asc(accessRelationship.id));
-        for (const authorizer of authorizers) {
-            // share one reader per scope chain among the callers, as the authorizer shares it
-            const readers = new Map<string, Reader>();
-            const counts = await Promise.all(
-                contexts.map(async (context) => {
-                    let count = 0;
-                    const access = await authorizer.resolve(snapshot, "personal", context);
-                    const chainKey = access.scopes.map((scope) => scope.id).join(" ");
-                    const reader =
-                        readers.get(chainKey) ?? authorizer.reader(snapshot, access.scopes);
-                    readers.set(chainKey, reader);
 
-                    // read each permission's candidates and exact match over the rows in one query
-                    const linked = new Set(access.scopes.map((scope) => scope.id));
-                    const chained = items.filter((row) => linked.has(row.scope));
-                    const visibilities = await Promise.all(
-                        permissions.map((permission) =>
-                            authorizer.visibility(snapshot, permission, access, item),
-                        ),
-                    );
-                    const exacts = permissions.map((permission) =>
-                        authorizer.exact(snapshot, permission, access, item),
-                    );
-                    const flagged = await database
-                        .select({
-                            id: item.id,
-                            scope: item.scope,
-                            candidates: sql<string>`${sql.join(
-                                visibilities.map(
-                                    ({ candidates }) =>
-                                        sql`CASE WHEN ${candidates ?? sql`1 = 1`} THEN '1' ELSE '0' END`,
-                                ),
-                                sql` || `,
-                            )}`,
-                            exact: sql<string>`${sql.join(
-                                exacts.map(
-                                    (exact) =>
-                                        sql`CASE WHEN ${exact ?? sql`1 = 0`} THEN '1' ELSE '0' END`,
-                                ),
-                                sql` || `,
-                            )}`,
-                        })
-                        .from(item)
-                        .orderBy(asc(item.id));
+        // share one reader per scope chain among the callers, as the authorizer shares it
+        const readers = new Map<string, Reader>();
+        const counts = await Promise.all(
+            contexts.map(async (context) => {
+                let count = 0;
+                const access = await authorizer.resolve(snapshot, "personal", context);
+                const chainKey = access.scopes.map((scope) => scope.id).join(" ");
+                const reader = readers.get(chainKey) ?? authorizer.reader(snapshot, access.scopes);
+                readers.set(chainKey, reader);
 
-                    // list the rows every permission allows: its candidates, each decided
-                    for (const [index, permission] of permissions.entries()) {
-                        const candidates = items.filter(
-                            (_row, position) => nth(flagged, position).candidates[index] === "1",
-                        );
-                        const { permitted: visible } = await authorizer.checkRows(
+                // read each permission's candidates and exact match over the rows in one query
+                const linked = new Set(access.scopes.map((scope) => scope.id));
+                const chained = items.filter((row) => linked.has(row.scope));
+                const visibilities = await Promise.all(
+                    permissions.map((permission) =>
+                        authorizer.visibility(snapshot, permission, access, item),
+                    ),
+                );
+                const exacts = permissions.map((permission) =>
+                    authorizer.exact(snapshot, permission, access, item),
+                );
+                const flagged = await database
+                    .select({
+                        id: item.id,
+                        scope: item.scope,
+                        candidates: sql<string>`${sql.join(
+                            visibilities.map(
+                                ({ candidates }) =>
+                                    sql`CASE WHEN ${candidates ?? sql`1 = 1`} THEN '1' ELSE '0' END`,
+                            ),
+                            sql` || `,
+                        )}`,
+                        exact: sql<string>`${sql.join(
+                            exacts.map(
+                                (exact) =>
+                                    sql`CASE WHEN ${exact ?? sql`1 = 0`} THEN '1' ELSE '0' END`,
+                            ),
+                            sql` || `,
+                        )}`,
+                    })
+                    .from(item)
+                    .orderBy(asc(item.id));
+
+                // list the rows every permission allows: its candidates, each decided
+                for (const [index, permission] of permissions.entries()) {
+                    const candidates = items.filter(
+                        (_row, position) => nth(flagged, position).candidates[index] === "1",
+                    );
+                    const { permitted: visible } = await authorizer.checkRows(
+                        snapshot,
+                        permission,
+                        access,
+                        candidates,
+                        reader,
+                    );
+                    const queried = candidates
+                        .filter(
+                            (row, position) => visible.has(position) && row.scope === "personal",
+                        )
+                        .map((row) => row.id);
+                    const { permitted } = await authorizer.checkRows(
+                        snapshot,
+                        permission,
+                        access,
+                        local,
+                        reader,
+                    );
+                    const allowed = local
+                        .filter((_row, position) => permitted.has(position))
+                        .map((row) => row.id);
+
+                    // match exactly what the checks allow
+                    if (exacts[index] !== undefined) {
+                        const matched = flagged
+                            .filter((row) => row.exact[index] === "1")
+                            .map((row) => row.id);
+                        const checked = await authorizer.checkRows(
                             snapshot,
                             permission,
                             access,
-                            candidates,
+                            chained,
                             reader,
                         );
-                        const queried = candidates
-                            .filter(
-                                (row, position) =>
-                                    visible.has(position) && row.scope === "personal",
-                            )
-                            .map((row) => row.id);
-                        const { permitted } = await authorizer.checkRows(
-                            snapshot,
-                            permission,
-                            access,
-                            local,
-                            reader,
-                        );
-                        const allowed = local
-                            .filter((_row, position) => permitted.has(position))
-                            .map((row) => row.id);
-
-                        // match exactly what the checks allow
-                        if (exacts[index] !== undefined) {
-                            const matched = flagged
-                                .filter((row) => row.exact[index] === "1")
-                                .map((row) => row.id);
-                            const checked = await authorizer.checkRows(
-                                snapshot,
-                                permission,
-                                access,
-                                chained,
-                                reader,
-                            );
-                            exactly.push(permission.name);
-                            expect({ model, context, permission, exact: matched }).toEqual({
-                                model,
-                                context,
-                                permission,
-                                exact: chained
-                                    .filter((_row, position) => checked.permitted.has(position))
-                                    .map((row) => row.id),
-                            });
-                        }
-
-                        count += allowed.length;
-                        expect({ model, context, permission, allowed }).toEqual({
+                        exactly.push(permission.name);
+                        expect({ model, context, permission, exact: matched }).toEqual({
                             model,
                             context,
                             permission,
-                            allowed: queried,
+                            exact: chained
+                                .filter((_row, position) => checked.permitted.has(position))
+                                .map((row) => row.id),
                         });
-
-                        // decide each object by key in memory as the listing query allows it, one node permission per model
-                        if (
-                            TestDatabase.target() === "sqlite" &&
-                            permission === permissions[model % 4]
-                        ) {
-                            const decided = [];
-                            for (const row of local) {
-                                const target = node.reference("personal", row.id);
-                                const decision = await authorizer.check(
-                                    snapshot,
-                                    permission,
-                                    target,
-                                    access,
-                                    reader,
-                                );
-                                if (decision.isAllowed) {
-                                    decided.push(row.id);
-                                }
-
-                                // check each decision just before its expiry
-                                if (decision.until !== undefined) {
-                                    const before = { ...context, now: decision.until - 1 };
-                                    const later = await authorizer.resolve(
-                                        snapshot,
-                                        "personal",
-                                        before,
-                                    );
-                                    const isEarlier = await isListed(
-                                        authorizer,
-                                        snapshot,
-                                        permission,
-                                        later,
-                                        item,
-                                        row.id,
-                                    );
-                                    expect({
-                                        model,
-                                        context,
-                                        permission,
-                                        row: row.id,
-                                        until: isEarlier,
-                                    }).toEqual({
-                                        model,
-                                        context,
-                                        permission,
-                                        row: row.id,
-                                        until: decision.isAllowed,
-                                    });
-                                }
-                            }
-                            expect({ model, context, permission, decided }).toEqual({
-                                model,
-                                context,
-                                permission,
-                                decided: queried,
-                            });
-                        }
                     }
 
-                    // decide reading the relationships in memory as their query does, through what each shares
-                    const read = relationship.permission("read");
-                    const queriedRelationships = (
-                        await listRows(authorizer, snapshot, read, access, accessRelationship)
-                    ).map((row) => row["id"]);
-                    const readable = await authorizer.checkRows(
-                        snapshot,
-                        read,
-                        access,
-                        stored,
-                        reader,
-                    );
-                    expect({
+                    count += allowed.length;
+                    expect({ model, context, permission, allowed }).toEqual({
                         model,
                         context,
-                        relationships: stored
-                            .filter((_row, position) => readable.permitted.has(position))
-                            .map((row) => row.id),
-                    }).toEqual({ model, context, relationships: queriedRelationships });
+                        permission,
+                        allowed: queried,
+                    });
 
-                    return { count, shared: readable.permitted.size };
-                }),
-            );
-            allowedRows += counts.reduce((total, counted) => total + counted.count, 0);
-            shared += counts.reduce((total, counted) => total + counted.shared, 0);
-        }
+                    // decide each object by key in memory as the listing query allows it, one node permission per model
+                    if (
+                        TestDatabase.target() === "sqlite" &&
+                        permission === permissions[model % 4]
+                    ) {
+                        const decided = [];
+                        for (const row of local) {
+                            const target = node.reference("personal", row.id);
+                            const decision = await authorizer.check(
+                                snapshot,
+                                permission,
+                                target,
+                                access,
+                                reader,
+                            );
+                            if (decision.isAllowed) {
+                                decided.push(row.id);
+                            }
+
+                            // check each decision just before its expiry
+                            if (decision.until !== undefined) {
+                                const before = { ...context, now: decision.until - 1 };
+                                const later = await authorizer.resolve(
+                                    snapshot,
+                                    "personal",
+                                    before,
+                                );
+                                const isEarlier = await isListed(
+                                    authorizer,
+                                    snapshot,
+                                    permission,
+                                    later,
+                                    item,
+                                    row.id,
+                                );
+                                expect({
+                                    model,
+                                    context,
+                                    permission,
+                                    row: row.id,
+                                    until: isEarlier,
+                                }).toEqual({
+                                    model,
+                                    context,
+                                    permission,
+                                    row: row.id,
+                                    until: decision.isAllowed,
+                                });
+                            }
+                        }
+                        expect({ model, context, permission, decided }).toEqual({
+                            model,
+                            context,
+                            permission,
+                            decided: queried,
+                        });
+                    }
+                }
+
+                // decide reading the relationships in memory as their query does, through what each shares
+                const read = relationship.permission("read");
+                const queriedRelationships = (
+                    await listRows(authorizer, snapshot, read, access, accessRelationship)
+                ).map((row) => row["id"]);
+                const readable = await authorizer.checkRows(snapshot, read, access, stored, reader);
+                expect({
+                    model,
+                    context,
+                    relationships: stored
+                        .filter((_row, position) => readable.permitted.has(position))
+                        .map((row) => row.id),
+                }).toEqual({ model, context, relationships: queriedRelationships });
+
+                return { count, shared: readable.permitted.size };
+            }),
+        );
+        allowedRows += counts.reduce((total, counted) => total + counted.count, 0);
+        shared += counts.reduce((total, counted) => total + counted.shared, 0);
     }
 
     // exercise grants and exact matches

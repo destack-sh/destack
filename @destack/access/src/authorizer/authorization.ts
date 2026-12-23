@@ -1,3 +1,4 @@
+import { principal } from "../declare/principal.ts";
 import type { Identifier } from "@destack/schema";
 import {
     type Row,
@@ -55,6 +56,7 @@ export type AccessVerb =
     | "relationship.grant"
     | "relationship.touch"
     | "relationship.revoke"
+    | "relationship.leave"
     | "relationship.link"
     | "relationship.change"
     | "relationship.replace"
@@ -533,6 +535,30 @@ export class Authorization {
         return placed;
     }
 
+    /** Report whether a role goes to a person who has one on the object's scope already. */
+    async isMemberOnly(request: RelationshipFields): Promise<boolean> {
+        // leave out relations, sets, wildcards, principals of a scope, and roles on a scope itself
+        const { object, subject } = request;
+        const isScope = this.authorizer.schema.policy(object).definition.scope === true;
+        if (
+            !("role" in request) ||
+            subject === undefined ||
+            subject.relation !== undefined ||
+            Subject.isWildcard(subject) ||
+            !principal.user.is(subject) ||
+            isScope
+        ) {
+            return false;
+        }
+
+        // resolve the person in the object's scope
+        const scope = this.authorizer.chain.governingScope(object);
+        const { now } = this.context();
+        const access = await this.authorizer.resolveAssured(this.snapshot, scope, subject, now);
+
+        return access.isMember();
+    }
+
     /** Require a local object and the grant permission of a relationship. */
     async authorizeRevoke(
         request: RelationshipFields,
@@ -546,6 +572,23 @@ export class Authorization {
 
         // require the relation's grant permission
         await this.requireGrant(request.object, Authorization.#relation(request));
+    }
+
+    /** Require a local relationship naming the caller, and a grant that may change sharing. */
+    async authorizeLeave(
+        request: RelationshipFields,
+        record: RecordImage<typeof accessRelationship>,
+    ): Promise<void> {
+        // write only a relationship stored here, and refuse a managed one outside its declaration
+        await this.authorizer.requireRelationship(this.transaction, request);
+        Manager.requireChangeable(record, this.manager, "relationship");
+
+        // refuse a delegated caller whose grant leaves out sharing the object, whose row is unread
+        const permission = this.#grantPermission(request.object, Authorization.#relation(request));
+        const access = await this.resolve(this.authorizer.chain.governingScope(request.object));
+        if (!access.allows(permission, { ...request.object, matches: () => false })) {
+            await this.authorizer.require(this.snapshot, [permission], request.object, access);
+        }
     }
 
     /** Require the permission granting a relation, or binding roles, on an object. */

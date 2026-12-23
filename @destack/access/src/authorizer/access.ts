@@ -15,7 +15,7 @@ import { PRESENT, PermissionReference } from "../declare/permission.ts";
 import type { SubjectType } from "../declare/subject.ts";
 import { CONTAINED } from "../declare/expression.ts";
 import { WILDCARD } from "../declare/grant.ts";
-import { ACCESS_PACKAGE_ID } from "../declare/principal.ts";
+import { ACCESS_PACKAGE_ID, anyone } from "../declare/principal.ts";
 import * as principal from "../declare/principal.ts";
 import { AccessContext, Caller, Contact } from "../context/context.ts";
 import { Elevation } from "../context/elevation.ts";
@@ -78,6 +78,8 @@ export class Access {
     readonly #owning: readonly string[];
     /** The roles bound outside the scope chain, each with the only bindings it grants through. */
     readonly #confined: ReadonlyMap<string, ReadonlySet<string>>;
+    /** Whether the caller is a member of the scope, once asked. */
+    #isMember: boolean | undefined;
     /** The permissions the scope's roles give only on approval, by key. */
     readonly #waiting: ReadonlySet<string>;
     /** Whether the decision assumes an approval, as a probe of what one would lift. */
@@ -731,11 +733,7 @@ export class Access {
         }
 
         // allow a derived permission when a source is allowed, on the same object or the related one in its scope
-        return this.#authorizer.schema.sources(permission).some((source) => {
-            // refuse a source on rows the object is not among
-            if (source.where !== undefined && !object.matches(source.where)) {
-                return false;
-            }
+        return this.#authorizer.schema.sources(permission, object).some((source) => {
             const target =
                 source.relation === undefined
                     ? undefined
@@ -906,7 +904,7 @@ export class Access {
             this.scopes.some((scope) => {
                 const owner = this.#authorizer.schema.owner(scope, permission);
 
-                return owner !== undefined && this.authority.isMember(owner);
+                return owner !== undefined && this.authority.matches(owner);
             })
         );
     }
@@ -915,12 +913,42 @@ export class Access {
     #chained(permission: PermissionReference | null): boolean {
         return this.bindings.some(
             (binding) =>
-                this.scopes.some(
-                    (scope) =>
-                        scope.id === binding.object.id &&
-                        scope.type === binding.object.type &&
-                        scope.packageId === binding.object.packageId,
-                ) && this.binds({ id: binding.roleId, binding: binding.id, permission }),
+                Access.#isOn(binding, this.scopes) &&
+                this.binds({ id: binding.roleId, binding: binding.id, permission }),
+        );
+    }
+
+    /** Report whether the caller is a member of the scope: inside it, its owner, or by a role. */
+    isMember(): boolean {
+        // decide it once, as every row of the scope asks
+        if (this.#isMember !== undefined) {
+            return this.#isMember;
+        }
+
+        // take a principal inside the scope, its owners, and whoever has a role on the scope or on
+        //  one above it below the root, but not the public, which anyone stands for
+        const [scope] = this.scopes;
+        const scopes = this.scopes.filter(
+            (each, position) => position === 0 || each.scope !== each.id,
+        );
+        this.#isMember =
+            scope !== undefined &&
+            (this.authority.matches({ ...scope, relation: CONTAINED }) ||
+                this.owns({ packageId: scope.packageId, type: scope.type, name: "read" }) ||
+                this.bindings.some(
+                    (binding) => !anyone.is(binding.subject) && Access.#isOn(binding, scopes),
+                ));
+
+        return this.#isMember;
+    }
+
+    /** Report whether a binding is on one of some scopes. */
+    static #isOn(binding: RoleBinding, scopes: readonly ObjectReference[]): boolean {
+        return scopes.some(
+            (scope) =>
+                scope.id === binding.object.id &&
+                scope.type === binding.object.type &&
+                scope.packageId === binding.object.packageId,
         );
     }
 

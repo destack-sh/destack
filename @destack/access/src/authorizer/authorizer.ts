@@ -289,6 +289,7 @@ export class Authorizer {
             return [
                 {
                     ...Relationship.encode(relationship),
+                    createdBy: null,
                     revision: 1,
                     ...Manager.values(null),
                 },
@@ -989,13 +990,13 @@ export class Authorizer {
                     return (
                         value !== null &&
                         value !== undefined &&
-                        access.authority.isMember(
+                        access.authority.matches(
                             Reader.fieldSubject(this.schema, expression.name, mapping, field, row),
                         )
                     );
                 }
 
-                return access.authority.isMember({
+                return access.authority.matches({
                     ...Reader.object(mapping, row),
                     relation: expression.name,
                 });
@@ -1008,7 +1009,7 @@ export class Authorizer {
                         ? { ...object, scope: Scope.universe.id }
                         : object;
 
-                return access.authority.isMember(subject);
+                return access.authority.matches(subject);
             }
             case "permission":
                 return this.#permitsRow(
@@ -1026,6 +1027,9 @@ export class Authorizer {
                 return expression.expressions.every((each) =>
                     this.#permitsExpression(each, mapping, row, access, seen),
                 );
+            case "member":
+                // allow the members of the scope, decided once for its rows
+                return TableMapping.scope(mapping, row) === access.scope && access.isMember();
             case "contained":
             case "context":
             case "exclusion":
@@ -1064,7 +1068,7 @@ export class Authorizer {
         // hold a relation the authority states on the object, any or every branch of a set
         switch (expression.kind) {
             case "relation":
-                return authority.isMember({ ...target, relation: expression.name });
+                return authority.matches({ ...target, relation: expression.name });
             case "union":
                 return expression.expressions.some((each) =>
                     Authorizer.#states(each, target, authority),
@@ -1079,6 +1083,7 @@ export class Authorizer {
             case "granters":
             case "none":
             case "permission":
+            case "member":
             case "readers":
             case "resource":
             case "self":
@@ -1343,9 +1348,10 @@ export class Authorizer {
                     (row.objectId === scoped.id &&
                         row.objectPackageId === scoped.packageId &&
                         row.objectType === scoped.type)) &&
-                access.authority.isMember(
+                access.authority.matches(
                     Relationship.decode(Table.record(accessRelationship, row)).subject,
                 ) &&
+                (!row.isMemberOnly || access.isMember()) &&
                 new TupleCondition(row).failure(access.context) === undefined,
         );
     }
@@ -1604,16 +1610,22 @@ export class Authorizer {
         mapping: TableMapping,
         row: Row,
     ): Promise<Related> {
-        // walk the permission's sources across objects, each permission on each object once
+        // walk the permission's sources on each object, each permission on each object once
         const related = new Map<string, Map<string, ObjectReference>>();
         const visited = new Set<string>();
         const pending = [{ permission, mapping, row }];
         for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
             const id = TableMapping.text(next.row, next.mapping.id);
             const visit = `${id} ${next.permission.name}`;
-            if (!visited.has(visit)) {
+
+            // stop at a scope asked about its objects, as it has none of their fields
+            const { packageId, name } = next.mapping.policy.definition;
+            const isOwn = packageId === next.permission.packageId && name === next.permission.type;
+            if (isOwn && !visited.has(visit)) {
                 visited.add(visit);
-                for (const source of this.schema.sources(next.permission)) {
+                const scope = TableMapping.scope(next.mapping, next.row);
+                const object = Access.object(scope, next.mapping, next.row);
+                for (const source of this.schema.sources(next.permission, object)) {
                     pending.push(...(await this.#followed(snapshot, next, source, related)));
                 }
             }
@@ -1636,12 +1648,6 @@ export class Authorizer {
         // follow a source on the same row
         if (source.relation === undefined) {
             return [{ ...from, permission: { ...from.permission, name: source.permission } }];
-        }
-
-        // stop at a scope asked about its objects, as it has none of their fields
-        const { packageId, name } = from.mapping.policy.definition;
-        if (packageId !== from.permission.packageId || name !== from.permission.type) {
-            return [];
         }
 
         // record the object the relation refers to, none for an empty field
@@ -1715,8 +1721,23 @@ export class Authorizer {
         );
     }
 
-    /** Cascade a removed subject through the field relations that accept it. */
+    /** Cascade a removed subject through the field relations and relationships naming it. */
     async #cascade(transaction: Transaction, subject: Subject): Promise<void> {
+        // end its relationships and those of its sets, but one an object must keep
+        const named = await transaction
+            .view()
+            .select(
+                accessRelationship,
+                ["subjectPackageId", "subjectType", "subjectScope", "subjectId"],
+                [[subject.packageId, subject.type, subject.scope, subject.id]],
+            );
+        const ended = named
+            .map((row) => Table.record(accessRelationship, row))
+            .filter((row) => !this.isRequired(Relationship.decode(row)));
+        await transaction.write(
+            ...ended.map((row) => ({ table: accessRelationship, before: row, after: null })),
+        );
+
         // find the field relations that cascade and accept the subject
         const cascading = [...this.schema.tableMappings.values()].flatMap((mapping) =>
             Object.entries(mapping.policy.definition.relations ?? {})

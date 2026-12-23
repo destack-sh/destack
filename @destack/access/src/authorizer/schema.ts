@@ -29,6 +29,7 @@ import { installedPackage, INTRINSIC_POLICIES, principal, universe } from "../de
 import { ACCESS_MAPPINGS, accessTables, decisionTables } from "../replica/replica.ts";
 import { type Elevation } from "../context/elevation.ts";
 import { accessGrant } from "../grant/table.ts";
+import type { GrantObject } from "../grant/permission.ts";
 import { RolePermission } from "../role/role.ts";
 import type { RoleGrant } from "../role/grant.ts";
 import { TableMapping, type FieldRelation } from "./mapping.ts";
@@ -524,50 +525,48 @@ export class AccessSchema {
 
     /** List the mapped types whose access rows live in this database. */
     #localTypes(replicated: ReadonlySet<Table>): ObjectTypeReference[] {
-        return [...this.tableMappings.values()]
-            .filter(
-                (mapping) =>
-                    !accessTables.includes(mapping.table) && !replicated.has(mapping.table),
-            )
-            .map((mapping) => ({
-                packageId: mapping.policy.definition.packageId,
-                type: mapping.policy.definition.name,
-            }));
+        return this.#types(
+            (mapping) => !accessTables.includes(mapping.table) && !replicated.has(mapping.table),
+        );
     }
 
     /** List the mapped types whose tables this database replicates: propagated and scope types. */
     #replicatedTypes(replicated: ReadonlySet<Table>): ObjectTypeReference[] {
-        return [...this.tableMappings.values()]
-            .filter(
-                (mapping) =>
-                    !accessTables.includes(mapping.table) &&
-                    this.hasTable(mapping) &&
-                    (mapping.propagated !== undefined ||
-                        (replicated.has(mapping.table) &&
-                            mapping.policy.definition.scope === true &&
-                            mapping.table !== Scope.table)),
-            )
-            .map((mapping) => ({
-                packageId: mapping.policy.definition.packageId,
-                type: mapping.policy.definition.name,
-            }));
+        return this.#types(
+            (mapping) =>
+                !accessTables.includes(mapping.table) &&
+                this.hasTable(mapping) &&
+                (mapping.propagated !== undefined ||
+                    (replicated.has(mapping.table) &&
+                        mapping.policy.definition.scope === true &&
+                        mapping.table !== Scope.table)),
+        );
     }
 
     /** List the replicated types whose rows live in a scope, beside propagated and scope types. */
     #scopedTypes(replicated: ReadonlySet<Table>): ObjectTypeReference[] {
-        return [...this.tableMappings.values()]
-            .filter(
-                (mapping) =>
-                    !accessTables.includes(mapping.table) &&
-                    replicated.has(mapping.table) &&
-                    mapping.propagated === undefined &&
-                    mapping.policy.definition.scope !== true &&
-                    mapping.scope !== undefined,
-            )
-            .map((mapping) => ({
-                packageId: mapping.policy.definition.packageId,
-                type: mapping.policy.definition.name,
-            }));
+        return this.#types(
+            (mapping) =>
+                !accessTables.includes(mapping.table) &&
+                replicated.has(mapping.table) &&
+                mapping.propagated === undefined &&
+                mapping.policy.definition.scope !== true &&
+                mapping.scope !== undefined,
+        );
+    }
+
+    /** List the mapped types that match in key order, the same for any order of declaration. */
+    #types(matches: (mapping: TableMapping) => boolean): ObjectTypeReference[] {
+        const references = [...this.tableMappings.values()].filter(matches).map((mapping) => {
+            const { packageId, name } = mapping.policy.definition;
+            const reference = { packageId, type: name };
+
+            return [ObjectTypeReference.key(reference), reference] as const;
+        });
+
+        return references
+            .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+            .map(([, reference]) => reference);
     }
 
     /** Collect the subject sets the declared relations accept and the permissions grant, by key. */
@@ -1274,13 +1273,17 @@ export class AccessSchema {
         );
     }
 
-    /** Read the permissions another derives from, on its object or by a field relation. */
-    sources(permission: PermissionReference): readonly Source[] {
+    /** Read the permissions another derives from, only those that apply to an object when given. */
+    sources(permission: PermissionReference, object?: GrantObject): readonly Source[] {
         // take each branch of the nested unions deriving from a permission
         const branches = AccessSchema.#branches(this.expression(permission));
         const relations = this.mapping(permission)?.relations ?? {};
 
-        return branches.flatMap((branch) => AccessSchema.#source(branch, relations));
+        return branches
+            .flatMap((branch) => AccessSchema.#source(branch, relations))
+            .filter(
+                ({ where }) => where === undefined || object === undefined || object.matches(where),
+            );
     }
 
     /** Read where a branch derives from: the object, a field relation, or some rows. */
@@ -1847,6 +1850,7 @@ export class AccessSchema {
                 case "granters":
                 case "readers":
                 case "contained":
+                case "member":
                     break;
                 case "subjectSet":
                     this.relation(this.policy(expression.object), expression.relation);

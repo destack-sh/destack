@@ -67,6 +67,10 @@ export type Tree =
           readonly exclude: Tree;
       }
     | {
+          /** Allow the members of the scope the row lives in. */
+          readonly kind: "member";
+      }
+    | {
           /** Allow every caller whose request meets a condition over the row's attributes. */
           readonly kind: "resource";
           /** The condition over the row's columns. */
@@ -567,6 +571,8 @@ export class Reader {
                 return await this.#subjectSet(expression, mapping, row, trail);
             case "self":
                 return Reader.#self(mapping, row, trail);
+            case "member":
+                return { kind: "member" };
         }
     }
 
@@ -1675,6 +1681,7 @@ export const Tree = {
                 return [...Tree.flatten(tree.include), ...Tree.flatten(tree.exclude)];
             case "resource":
             case "context":
+            case "member":
                 return [];
         }
     },
@@ -1728,10 +1735,13 @@ export const Tree = {
 
             return Tree.union(nodes);
         }
-        // keep every branch of an intersection
+        // keep every branch of an intersection that gives the caller more than conditions
         else if (tree.kind === "all") {
             const nodes = tree.trees.map((branch) => Tree.explain(branch, access, roles));
-            if (nodes.every((node) => Tree.isEmpty(node))) {
+            if (
+                nodes.some((node) => Tree.isEmpty(node)) &&
+                nodes.every((node) => Tree.isEmpty(node) || node.kind === "condition")
+            ) {
                 return EMPTY;
             }
 
@@ -1819,6 +1829,9 @@ function permitsTree(tree: Tree, access: Access, memo: Map<Tree, boolean> | unde
         case "except":
             result =
                 permitsTree(tree.include, access, memo) && !permitsTree(tree.exclude, access, memo);
+            break;
+        case "member":
+            result = access.isMember();
             break;
         case "resource":
         case "context": {

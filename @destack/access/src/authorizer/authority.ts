@@ -51,7 +51,7 @@ export class Authority {
     }
 
     /** Decide whether a subject matches the authority by subject set, wildcard or anyone. */
-    isMember(subject: Subject): boolean {
+    matches(subject: Subject): boolean {
         // match a subject set exactly
         if (subject.relation !== undefined) {
             return this.subjects.some(
@@ -78,7 +78,7 @@ export class Authority {
         );
     }
 
-    /** Match a subject's columns against the authority, as `isMember` decides in memory. */
+    /** Match a subject's columns against the authority, as `matches` decides in memory. */
     match(subject: SubjectColumns): SQL {
         // match a subject set exactly
         const entry = sql.identifier(SUBJECT);
@@ -108,7 +108,7 @@ export class Authority {
     }
 
     /** Match a relationship's subject, a plain subject or a subject set, against the authority. */
-    member(relationship: RelationshipColumnMap): SQL {
+    matchRelationship(relationship: RelationshipColumnMap): SQL {
         const subject = {
             packageId: relationship.subjectPackageId,
             type: relationship.subjectType,
@@ -126,7 +126,7 @@ export class Authority {
     failure(tuple: Tuple, access: Access): TupleFailure | undefined {
         // require the subject to match
         const context = access.context;
-        if (!this.isMember(tuple.subject)) {
+        if (!this.matches(tuple.subject)) {
             return "subject";
         }
         // require each followed arrow to pass
@@ -136,6 +136,11 @@ export class Authority {
         // require a bound role to grant the permission, or everything for ownership
         else if (tuple.role && !access.binds(tuple.role)) {
             return "role";
+        }
+
+        // require the person of a member's share to be a member still
+        else if (tuple.condition?.isMemberOnly === true && !access.isMember()) {
+            return "member";
         }
 
         // require the relationship to pass

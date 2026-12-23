@@ -85,7 +85,9 @@ export const AccessError = defineErrorFamily({
         DECLARATION_BLOCKED: {},
         INVITATION_BLOCKED: {},
         KEYS_BLOCKED: {},
-        RELATIONSHIP_BLOCKED: {},
+        RELATIONSHIP_BLOCKED: {
+            description: t`This is the last owner. Make someone else an owner first.`,
+        },
         ROLE_BLOCKED: {},
 
         // unavailable

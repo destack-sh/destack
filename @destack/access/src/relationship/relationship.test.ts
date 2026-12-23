@@ -249,11 +249,13 @@ test("touch relationships once", async () => {
     const lapsing = await touch(fixture.alice, { ...viewer("carol"), expiresAt: 5000 });
     const refused = await refusal(touch(fixture.bob, viewer("dave")));
 
-    // keep one row per relationship, answering the same one each time and setting a new expiry on it
+    // keep one row per relationship under its creator, answering the same one each time and
+    //  setting a new expiry on it
     const rows = await fixture.database
         .select({
             id: accessRelationship.id,
             subjectId: accessRelationship.subjectId,
+            createdById: accessRelationship.createdById,
             expiresAt: accessRelationship.expiresAt,
         })
         .from(accessRelationship)
@@ -268,8 +270,8 @@ test("touch relationships once", async () => {
         again: first.id,
         lapsing: first.id,
         rows: [
-            { id: editing.id, subjectId: "bob", expiresAt: null },
-            { id: first.id, subjectId: "carol", expiresAt: 5000 },
+            { id: editing.id, subjectId: "bob", createdById: "alice", expiresAt: null },
+            { id: first.id, subjectId: "carol", createdById: "alice", expiresAt: 5000 },
         ],
     });
 });

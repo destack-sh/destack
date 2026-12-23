@@ -9,6 +9,7 @@ import {
     permission,
     through,
     intersection,
+    member,
     exclusion,
     resource,
     context,
@@ -185,6 +186,8 @@ export const entity = new Policy(module3.package, {
     relations: { owner: { subjects: [principal.user] } },
     permissions: {
         read: relation("owner"),
+        enter: member(),
+        keep: intersection(relation("owner"), member()),
         write: exclusion(
             intersection(
                 resource({ team: { eq: sql.placeholder("team") } }),
@@ -194,7 +197,7 @@ export const entity = new Policy(module3.package, {
         ),
     },
     elevated: { write: RECENT },
-    reserved: ["read"],
+    reserved: ["read", "keep"],
 });
 
 /** Real application records shared by the three compact integration examples. */

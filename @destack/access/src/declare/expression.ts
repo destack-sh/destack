@@ -72,7 +72,8 @@ export type AccessExpression =
           readonly relation: string;
           readonly scope: SubjectSetScope;
       }
-    | { readonly kind: "self" };
+    | { readonly kind: "self" }
+    | { readonly kind: "member" };
 
 /** Where a subject set counts: in the row's scope alone, or in any scope of the row's chain. */
 export type SubjectSetScope = "row" | "chain";
@@ -143,6 +144,7 @@ export function referencesOf(expression: AccessExpression): string[] {
         case "context":
         case "none":
         case "permission":
+        case "member":
         case "relation":
         case "resource":
         case "self":
@@ -164,6 +166,11 @@ export function through(
         permission: AccessName.parse(permissionName),
         transitive,
     };
+}
+
+/** Permit the members of the scope an object lives in: who has a role on it or is inside it. */
+export function member(): AccessExpression {
+    return { kind: "member" };
 }
 
 /** Permit who may grant on a row's referenced object, by that object type's grant permission. */

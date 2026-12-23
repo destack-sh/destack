@@ -18,10 +18,11 @@ import { LinkSecret } from "./link.ts";
 import { Manager } from "../manager/manager.ts";
 import { accessRelationship, type RelationshipColumnMap, type RoleBinding } from "./table.ts";
 
-/** A relationship as its row encodes it, before a manager and revision apply. */
+/** A relationship as its row encodes it, before a creator, manager and revision apply. */
 type EncodedRelationship = Omit<
     SelectRecord<typeof accessRelationship>,
     | "revision"
+    | "createdBy"
     | "managerInstallationId"
     | "managerPackageId"
     | "managerName"
@@ -91,6 +92,7 @@ export const Relationship = {
             ...Relationship.viaColumns(relationship),
             subject: relationship.subject,
             expiresAt: relationship.expiresAt,
+            isMemberOnly: false,
             linkDigest: relationship.linkDigest ?? null,
             linkSecret: link?.secret ?? null,
             objectKey: ObjectReference.key(relationship.object),
@@ -363,6 +365,7 @@ export const Relationship = {
 
                 // read the same relationship, whatever its expiry
                 const expiresAt = request.expiresAt ?? null;
+                const isMemberOnly = await authorization.isMemberOnly(request);
                 const probe = Relationship.encode(
                     Relationship.of(request, now, authorization.environment),
                     scope,
@@ -375,16 +378,20 @@ export const Relationship = {
                 if (existing === undefined) {
                     return Relationship.create(request, scope, authorization);
                 }
-                // keep it when its expiry matches
-                else if (existing.expiresAt === expiresAt) {
+                // keep it when its expiry and its person's membership match
+                else if (
+                    existing.expiresAt === expiresAt &&
+                    existing.isMemberOnly === isMemberOnly
+                ) {
                     return Relationship.decode(existing);
                 }
-                // set its expiry otherwise, as its manager allows, advancing its revision
+                // set them otherwise, as its manager allows, advancing its revision
                 else {
                     Manager.requireChangeable(existing, authorization.manager, "relationship");
                     const after = {
                         ...existing,
                         expiresAt,
+                        isMemberOnly,
                         updatedAt: now,
                         revision: existing.revision + 1,
                     };
@@ -431,6 +438,48 @@ export const Relationship = {
                 });
 
                 return relationship;
+            });
+        });
+    },
+
+    /** End the caller's own relationships with an object, through one role when given. */
+    leave(
+        object: ObjectReference,
+        role: string | undefined,
+        authorization: Authorization,
+    ): Promise<readonly Relationship[]> {
+        return authorization.trace("relationship.leave", async () => {
+            return authorization.transaction.savepoint(async () => {
+                // read the relationships naming the caller, leaving out those of its groups
+                const { subject } = authorization.context();
+                const rows = await Relationship.read(authorization.transaction.view(), object, {
+                    subject,
+                    ...(role === undefined ? {} : { role }),
+                });
+                if (rows.length === 0) {
+                    throw AccessError.of("RELATIONSHIP_NOT_FOUND", "relationship not found");
+                }
+
+                // keep the last required one, such as the last owner's
+                for (const row of rows) {
+                    await authorization.authorizeLeave(Relationship.decode(row), row);
+                }
+                await requireReplaced(
+                    authorization,
+                    rows.map((row) => ({ row })),
+                    [],
+                );
+
+                // end them
+                for (const row of rows) {
+                    await authorization.transaction.write({
+                        table: accessRelationship,
+                        before: row,
+                        after: null,
+                    });
+                }
+
+                return rows.map((row) => Relationship.decode(row));
             });
         });
     },
@@ -504,7 +553,11 @@ export const Relationship = {
                 await authorization.transaction.write({
                     table: accessRelationship,
                     before: row,
-                    after: { ...row, ...Relationship.encode(relationship, scope, changed.link) },
+                    after: {
+                        ...row,
+                        ...Relationship.encode(relationship, scope, changed.link),
+                        isMemberOnly: await authorization.isMemberOnly(changed),
+                    },
                 });
 
                 return relationship;
@@ -578,9 +631,11 @@ export const Relationship = {
         authorization.authorizer.validate(request, context.now);
         const relationship = Relationship.of(request, context.now, authorization.environment);
 
-        // insert it unless the same relationship exists
+        // insert it for the caller unless the same relationship exists
         const row = {
             ...Relationship.encode(relationship, scope, request.link),
+            createdBy: Subject.object(context.subject),
+            isMemberOnly: await authorization.isMemberOnly(request),
             ...Manager.values(authorization.manager),
         };
         const same = await authorization.transaction

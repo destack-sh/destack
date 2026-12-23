@@ -181,9 +181,10 @@ export class Lookup {
                 return this.#hasSet(expression.relation) ? "all" : sql`false`;
             case "self":
                 return this.#self(mapping, row);
-            // reach every row by conditions on the request and by references to other objects
+            // reach every row by conditions on the caller, and by references to other objects
             case "context":
             case "granters":
+            case "member":
             case "readers":
                 return "all";
         }
@@ -249,7 +250,7 @@ export class Lookup {
                 AND ${relationship.objectType} = ${definition.name}
                 AND ${relationship.objectId} = ${TableMapping.column(row, mapping.id)}
                 AND ${relationship.relation} = ${name}
-                AND ${authority.member(relationship)}
+                AND ${authority.matchRelationship(relationship)}
         ) OR ${held})`;
     }
 
@@ -499,13 +500,16 @@ export class Lookup {
         scope: SQLWrapper,
         id: SQLWrapper,
     ): SQL {
-        // list the objects of the type the resolved bindings give the permission on
+        // list the objects of the type the resolved bindings give the permission on, leaving out a
+        //  member's shares once they have no role on the scope
         const definition = mapping.policy.definition;
+        const isMember = this.#access.isMember();
         const resolved = this.#access.bindings
             .filter(
                 (binding) =>
                     binding.object.packageId === definition.packageId &&
                     binding.object.type === definition.name &&
+                    (!binding.isMemberOnly || isMember) &&
                     this.#access.binds({ id: binding.roleId, binding: binding.id, permission }),
             )
             .map((binding) => binding.object.id);
@@ -519,7 +523,8 @@ export class Lookup {
             WHERE ${relationship.objectPackageId} = ${definition.packageId}
                 AND ${relationship.objectType} = ${definition.name}
                 AND ${listed(relationship.roleId, sql`${roles}`)}
-                AND ${this.#access.authority.member(relationship)}
+                AND ${this.#access.authority.matchRelationship(relationship)}
+                ${isMember ? sql`` : sql`AND NOT ${relationship.isMemberOnly}`}
         )`;
 
         return resolved.length === 0
