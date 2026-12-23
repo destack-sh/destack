@@ -19,6 +19,7 @@ import {
     template,
     templated,
     tracked,
+    trashable,
 } from "../index.ts";
 import { ActionCall } from "../declare/call.ts";
 import { RelationGraph } from "../query/query.ts";
@@ -243,6 +244,54 @@ test("save a task as a template and create from it", async () => {
             waitsOn: principal.user.reference(Scope.universe.id, users.alice),
         },
     });
+});
+
+test("list a trashed template in the trash alone", async () => {
+    // serve notes with a trash and templates
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: [principal.space],
+            fields: { title: field.string() },
+            traits: [
+                shareable({}),
+                templated({ by: "write" }),
+                trashable({ within: { days: 30 }, by: "write" }),
+            ],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const notesPackage = definePackage({
+        ...testIdentity,
+        objects: [...Object.values(objectPackage.objects), note],
+    });
+    await using objects = await TestObjectStore.open({
+        packages: [notesPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const notes = objects.as(users.alice).client(notesPackage);
+    const { scope } = objects;
+
+    // trash one of two templates
+    await notes.note.createTemplate({ scope, title: "Agenda" });
+    await notes.note.createTemplate({ scope, title: "Minutes" });
+    const roots = await notes.note.findMany({ scope, templates: "only" });
+    const minutes = present(
+        roots.find(({ title }) => title === "Minutes"),
+        "the template's note",
+    );
+    await notes.note.delete({ scope, id: minutes.id });
+
+    // expect it among the templates only where the trash is included
+    const titles = async (query: Parameters<typeof notes.note.findMany>[0]) =>
+        (await notes.note.findMany(query)).map(({ title }) => title).toSorted();
+    expect({
+        templates: await titles({ scope, templates: "only" }),
+        trash: await titles({ scope, deleted: "only" }),
+        both: await titles({ scope, templates: "only", deleted: "include" }),
+    }).toEqual({ templates: ["Agenda"], trash: ["Minutes"], both: ["Agenda", "Minutes"] });
 });
 
 test("find a task but not its template", async () => {
