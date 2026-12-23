@@ -1570,6 +1570,73 @@ test("declare a type with its package's types", async () => {
     ]);
 });
 
+test("decide a permission that a declared type adds to a held one", async () => {
+    // serve reports, and bulletins that go on archivable objects
+    const report = defineObject(
+        {
+            name: "report",
+            plural: "reports",
+            title: t`${plural(argument("count"), { one: "report", other: "reports" })}`,
+            scope: space,
+            fields: { owner: field.subject().caller().hidden() },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            traits: [archivable({ by: "write" })],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const bulletin = defineObject(
+        {
+            name: "bulletin",
+            plural: "bulletins",
+            title: t`${plural(argument("count"), { one: "bulletin", other: "bulletins" })}`,
+            scope: space,
+            fields: {},
+            access: { permissions: { read: through("parent", "read") } },
+            on: [{ trait: "archivable", by: "read" }],
+            traits: [nested({ in: "any", add: "announce" })],
+        },
+        (method) => ({ list: method.list() }),
+    );
+    const bulletins = definePackage({ ...testIdentity, objects: [report, bulletin] });
+    const simulation = testSimulation();
+    const alice = Identifier.create("user", simulation.environment("test"));
+    const caller = principal.user.reference(Scope.universe.id, alice);
+    await using home = await TestObjectStore.open({
+        packages: [bulletins],
+        scope: space.reference(Scope.universe.id, spaceId),
+        owners: [caller],
+        simulation,
+    });
+
+    // open a device of plain reports, and create one
+    const { environment, scope } = home;
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, scope, { report });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { report },
+        scope,
+        caller,
+        remote: home.as(alice).connect(bulletins, { scope }),
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    tasks.run((signal) => client.$run(signal));
+    onTestFinished(() => tasks.close());
+    const reports = client.report.findMany().subscribe();
+    onTestFinished(() => reports.close());
+    await reports.ready;
+    const { id } = await client.report.create({});
+
+    // declare bulletins, then ask to add one to the report
+    await client.$declare([bulletin.typeReference]);
+    const check = bulletin.creationCheck(scope, report.reference(scope, id));
+
+    expect(await client.$permits(check).read()).toBe(true);
+});
+
 test("declare the types a rollup reads", async () => {
     // open a device
     const simulation = testSimulation();
