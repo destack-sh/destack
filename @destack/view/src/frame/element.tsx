@@ -30,6 +30,9 @@ import {
 } from "../solid/reactive.ts";
 import { type Frame, type FrameRegistry, useFrames } from "./frame.ts";
 
+/** The slot of an element a view is mounted in. */
+const MOUNT_SLOT = "frame-mount";
+
 /** The styles of a framed view: it fills its box, without the frame's own border. */
 const styles = style.create({
     // size a mounted view by its box, as an iframe sizes its page by its viewport
@@ -90,6 +93,11 @@ export interface FrameInstallation {
     readonly trust: "trusted" | "untrusted";
     /** The revision it serves; a change opens the view again. */
     readonly revision: string | undefined;
+}
+
+/** Find the element whose mounted view an element is in, null for the page's own view. */
+export function mountAround(element: Element): Element | null {
+    return element.closest(`[data-slot=${MOUNT_SLOT}]`);
 }
 
 /** Show an installation's view: mounted in the page when the space trusts it, else framed. */
@@ -176,6 +184,7 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
                             <div
                                 ref={setElement}
                                 role="region"
+                                data-slot={MOUNT_SLOT}
                                 aria-label={properties.title}
                                 {...style.attrs([styles.frame, properties.xstyle])}
                             />
