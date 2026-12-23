@@ -74,7 +74,7 @@ const styles = style.create({
         paddingBlock: 0,
         paddingInline: 0,
         borderRadius: radius.full,
-        cursor: "pointer",
+        cursor: "default",
         boxShadow: {
             default: null,
             // ring a chosen swatch in its own color

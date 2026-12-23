@@ -40,7 +40,7 @@ const styles = style.create({
         padding: 0,
         borderWidth: 0,
         backgroundColor: "transparent",
-        cursor: "pointer",
+        cursor: "default",
     },
     preview: {
         display: "flex",

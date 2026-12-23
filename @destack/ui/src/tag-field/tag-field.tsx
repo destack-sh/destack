@@ -140,8 +140,7 @@ const styles = style.create({
         marginInlineStart: { default: 0, [media.pointerCoarse]: `calc(-1 * ${space[1]})` },
         borderWidth: 0,
         backgroundColor: "transparent",
-        color: "inherit",
-        cursor: { default: "pointer", ":disabled": "not-allowed" },
+        cursor: { default: null, ":disabled": "not-allowed" },
     },
     clear: {
         marginInlineStart: "auto",
@@ -737,23 +736,29 @@ export function TagFieldRemove(
 
     return (
         <Show when={!tags.properties.readOnly}>
-            {renderElement("button", "tag-field-remove", properties, [state.touch, styles.remove], {
-                type: "button" as const,
-                tabindex: -1,
-                get disabled() {
-                    return tags.isDisabled();
+            {renderElement(
+                "button",
+                "tag-field-remove",
+                properties,
+                [state.touch, state.hoverText, styles.remove],
+                {
+                    type: "button" as const,
+                    tabindex: -1,
+                    get disabled() {
+                        return tags.isDisabled();
+                    },
+                    get "aria-label"() {
+                        return locale().render(t`Remove ${tags.values()[place()] ?? ""}`);
+                    },
+                    onClick: () => {
+                        tags.remove(place());
+                        tags.focus(tags.values().length);
+                    },
+                    get children() {
+                        return contentOr(properties, () => <Icon icon="x" size="0.75em" />);
+                    },
                 },
-                get "aria-label"() {
-                    return locale().render(t`Remove ${tags.values()[place()] ?? ""}`);
-                },
-                onClick: () => {
-                    tags.remove(place());
-                    tags.focus(tags.values().length);
-                },
-                get children() {
-                    return contentOr(properties, () => <Icon icon="x" size="0.75em" />);
-                },
-            })}
+            )}
         </Show>
     );
 }

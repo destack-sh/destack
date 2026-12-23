@@ -49,7 +49,7 @@ const styles = style.create({
     },
     linkTarget: {
         pointerEvents: "stroke",
-        cursor: "pointer",
+        cursor: "default",
         outlineStyle: "none",
     },
     linkDrawing: {

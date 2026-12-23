@@ -292,7 +292,6 @@ const styles = style.create({
         backgroundColor: color.muted,
         color: color.foreground,
         opacity: { default: 0.6, ":hover": { default: null, [media.hover]: 0.9 } },
-        cursor: "pointer",
         transitionProperty: "opacity",
         transitionDuration: motion.durationMedium,
         transitionTimingFunction: motion.easingStandard,

@@ -92,7 +92,7 @@ const styles = style.create({
         borderRadius: radius.full,
         backgroundColor: { default: color.input, [media.forcedColors]: "ButtonFace" },
         cursor: {
-            default: "pointer",
+            default: null,
             ":disabled": "not-allowed",
             ":is([data-readonly])": "default",
         },
@@ -220,6 +220,7 @@ export const Switch = defineComponent({
                         state.focus,
                         state.touch,
                         state.disabled,
+                        state.hoverFill,
                         styles.switch,
                         properties.size === "sm" && styles.small,
                         toggle.isChecked() && styles.checked,

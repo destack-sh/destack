@@ -32,7 +32,6 @@ const styles = style.create({
         borderRadius: radius[1],
         background: "none",
         color: color.mutedForeground,
-        cursor: "pointer",
         userSelect: "none",
     },
 });

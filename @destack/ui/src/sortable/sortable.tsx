@@ -3,7 +3,7 @@ import { type Axis, ORIENTATION } from "../position/index.ts";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { color, icon, motion, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { icon, motion, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { icons } from "../icon/icons.stylex.ts";
 import {
     type Accessor,
@@ -142,7 +142,6 @@ const styles = style.create({
         justifyContent: "center",
         padding: space[1],
         borderRadius: radius[1],
-        color: color.mutedForeground,
         cursor: { default: "grab", ":is(:disabled, [aria-disabled=true])": "not-allowed" },
     },
     grabbing: {
@@ -1251,6 +1250,7 @@ export function SortableHandle(properties: SortableHandleProperties): JSX.Elemen
                     state.focus,
                     state.touch,
                     state.disabled,
+                    state.hoverText,
                     styles.handle,
                     isDragging() && styles.grabbing,
                     properties.xstyle,

@@ -241,7 +241,7 @@ const styles = style.create({
         borderRadius: radius.full,
         backgroundColor: color.muted,
         color: color.mutedForeground,
-        cursor: "pointer",
+        cursor: "default",
     },
     outsideStart: {
         insetInlineStart: space[1],
@@ -333,6 +333,7 @@ export function TimelineBar(properties: TimelineBarProperties): JSX.Element {
                             () => [
                                 text.xs,
                                 state.focus,
+                                state.hoverFill,
                                 styles.bar,
                                 isMilestone()
                                     ? [styles.milestone, places.at(from())]

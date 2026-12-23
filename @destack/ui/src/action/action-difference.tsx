@@ -76,7 +76,6 @@ const styles = style.create({
         borderWidth: stroke.border,
         borderColor: color.border,
         borderRadius: radius[3],
-        cursor: "pointer",
         backgroundColor: {
             default: "transparent",
             ":hover": { default: null, [media.hover]: color.hover },

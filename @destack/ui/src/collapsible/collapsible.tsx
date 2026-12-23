@@ -51,7 +51,7 @@ export interface CollapsibleState {
 const styles = style.create({
     trigger: {
         listStyle: "none",
-        cursor: { default: "pointer", ":is([aria-disabled=true])": "not-allowed" },
+        cursor: { default: null, ":is([aria-disabled=true])": "not-allowed" },
         "::-webkit-details-marker": { display: "none" },
     },
     // run a line down the start of it, below the middle of the trigger's icon

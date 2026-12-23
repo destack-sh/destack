@@ -96,7 +96,7 @@ const styles = style.create({
         textAlign: "end",
         userSelect: "none",
     },
-    pickable: { cursor: "pointer" },
+    pickable: { cursor: "default" },
     marked: {
         outlineStyle: { default: null, [media.forcedColors]: "solid" },
         outlineWidth: { default: null, [media.forcedColors]: stroke.ring },

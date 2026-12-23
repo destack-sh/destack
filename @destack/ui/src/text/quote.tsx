@@ -43,7 +43,6 @@ const styles = style.create({
             ":hover": { default: null, [media.hover]: color.hover },
         },
         font: "inherit",
-        cursor: "pointer",
     },
     calloutText: {
         flexGrow: 1,

@@ -115,7 +115,7 @@ export function Reaction(properties: ReactionProperties): JSX.Element {
                 t`${properties.emoji}, ${plural(properties.count, { one: "# person", other: "# people" })}`,
             )}
             {...rest}
-            xstyle={[text.xs, state.touch, styles.reaction, properties.xstyle]}
+            xstyle={[text.xs, state.touch, state.hoverFill, styles.reaction, properties.xstyle]}
         >
             {contentOr(properties, () => (
                 <>

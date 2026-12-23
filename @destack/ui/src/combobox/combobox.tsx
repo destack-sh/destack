@@ -78,11 +78,10 @@ const styles = style.create({
         padding: { default: 0, [media.pointerCoarse]: space[2] },
         margin: { default: 0, [media.pointerCoarse]: `calc(-1 * ${space[2]})` },
         marginInlineStart: { default: 0, [media.pointerCoarse]: `calc(-1 * ${space[1]})` },
-        cursor: "pointer",
     },
     trigger: {
         display: "inline-flex",
-        cursor: { default: "pointer", ":disabled": "not-allowed" },
+        cursor: { default: null, ":disabled": "not-allowed" },
     },
     // start icons at the text's size again, as a layer of its own whatever it opens from
     content: {
@@ -804,17 +803,23 @@ export function ComboboxChipRemove(
     }
     const rest = omit(properties, "children");
 
-    return renderElement("button", "combobox-chip-remove", rest, [state.touch, styles.remove], {
-        type: "button" as const,
-        tabindex: -1,
-        get "aria-label"() {
-            return locale().render(t`Remove ${combobox.labelOf(value)}`);
+    return renderElement(
+        "button",
+        "combobox-chip-remove",
+        rest,
+        [state.touch, state.hoverText, styles.remove],
+        {
+            type: "button" as const,
+            tabindex: -1,
+            get "aria-label"() {
+                return locale().render(t`Remove ${combobox.labelOf(value)}`);
+            },
+            onClick: () => combobox.selection.toggle(value),
+            get children() {
+                return contentOr(properties, () => <Icon icon="x" size="0.75em" />);
+            },
         },
-        onClick: () => combobox.selection.toggle(value),
-        get children() {
-            return contentOr(properties, () => <Icon icon="x" size="0.75em" />);
-        },
-    });
+    );
 }
 
 /** Render an option that creates one from the typed text while no item has that text. */

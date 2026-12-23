@@ -37,6 +37,7 @@ const project = defineObject(
 export const objectPickerProjects = defineScenario({
     of: ObjectPicker,
     name: "projects",
+    layout: "padded",
     render: () => {
         // show the project picked under the picker
         const [picked, setPicked] = createSignal<Choice | undefined>(undefined);

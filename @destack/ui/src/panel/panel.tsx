@@ -143,13 +143,8 @@ const styles = style.create({
         overflow: "hidden",
         paddingInline: space.rowInset,
         borderRadius: radius[3],
-        color: {
-            default: color.mutedForeground,
-            ":hover": { default: null, [media.hover]: color.foreground },
-        },
         textAlign: "start",
         whiteSpace: "nowrap",
-        cursor: "pointer",
     },
     // center an entry's action in its row, its icon as far from the end as the row's icon from the start
     menuAction: {
@@ -461,6 +456,7 @@ export const PanelMenuButton = defineComponent({
                 text.chrome,
                 state.focus,
                 state.hover,
+                state.hoverText,
                 styles.menuButton,
                 sizes[properties.size],
                 properties.active && state.current,
@@ -672,6 +668,7 @@ export const PanelMenuSubButton = defineComponent({
                 text.chrome,
                 state.focus,
                 state.hover,
+                state.hoverText,
                 styles.menuButton,
                 styles.menuSubButton,
                 sizes.sm,

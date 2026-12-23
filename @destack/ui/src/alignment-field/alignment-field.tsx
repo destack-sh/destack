@@ -76,7 +76,6 @@ const styles = style.create({
             ":hover": { default: null, [media.hover]: surfaces.ground },
         },
         color: color.mutedForeground,
-        cursor: "pointer",
         outlineOffset: `calc(-1 * ${stroke.ring})`,
     },
     dot: {

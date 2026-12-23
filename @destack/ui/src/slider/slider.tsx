@@ -113,7 +113,7 @@ const styles = style.create({
         height: THUMB_SIZE,
         opacity: { default: 1, ":is([data-disabled])": 0.5 },
         cursor: {
-            default: "pointer",
+            default: "default",
             ":is([data-dragging])": "grabbing",
             ":is([data-disabled])": "not-allowed",
             ":is([data-readonly])": "default",

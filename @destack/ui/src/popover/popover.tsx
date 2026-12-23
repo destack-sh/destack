@@ -153,7 +153,6 @@ const styles = style.create({
             ":hover": { default: null, [media.hover]: color.muted },
         },
         color: color.mutedForeground,
-        cursor: "pointer",
     },
     description: {
         color: color.mutedForeground,

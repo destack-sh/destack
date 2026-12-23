@@ -1,8 +1,8 @@
 import { type Action, type ObjectRow, type ObjectType, TITLE_LINE } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { present, schema } from "@destack/schema";
+import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
-import { media } from "@destack/style/media.stylex";
 import { color, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import {
     createEffect,
@@ -57,13 +57,6 @@ const Expanded = schema.array(schema.string());
 const styles = style.create({
     tree: {
         position: "relative",
-    },
-    // color a row as the panel's other rows, muted until pointed at
-    row: {
-        color: {
-            default: color.mutedForeground,
-            ":hover": { default: null, [media.hover]: color.foreground },
-        },
     },
     // color the shown object's row as the panel's active row
     shown: {
@@ -426,7 +419,7 @@ function ObjectTree(properties: {
                     >
                         <TreeItemRow
                             ref={(created: HTMLElement) => void elements.set(identifier, created)}
-                            xstyle={[styles.row, shown() === row().id && styles.shown]}
+                            xstyle={[state.hoverText, shown() === row().id && styles.shown]}
                         >
                             <Show
                                 when={properties.toggle === "always"}

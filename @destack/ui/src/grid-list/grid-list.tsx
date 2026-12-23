@@ -146,7 +146,7 @@ const styles = style.create({
         justifyContent: "center",
         borderRadius: radius[2],
         backgroundColor: { default: null, ":is([data-menu-open])": color.hover },
-        cursor: "pointer",
+        cursor: "default",
     },
     square: {
         width: size[2],
@@ -186,7 +186,6 @@ const styles = style.create({
         borderWidth: 0,
         borderRadius: radius[2],
         color: color.mutedForeground,
-        cursor: "pointer",
     },
     // keep a heading over the rows of its section as they scroll under it
     sticky: {

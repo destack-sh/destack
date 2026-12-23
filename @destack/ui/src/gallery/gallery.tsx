@@ -140,7 +140,6 @@ const styles = style.create({
         inset: 0,
         borderRadius: "inherit",
         outlineOffset: `calc(-1 * (${stroke.ring} + ${stroke.border}))`,
-        cursor: "pointer",
     },
     more: {
         position: "absolute",
@@ -314,7 +313,7 @@ export function GalleryItem(properties: GalleryItemProperties): JSX.Element {
             handle(openItem, { run: () => control?.click() }),
         ],
         onFocus: () => item.list.focus.enter(key),
-        ...style.attrs(state.focus, styles.open),
+        ...style.attrs(state.focus, state.hoverFill, styles.open),
     });
 
     return renderElement("div", "gallery-item", rest, () => [styles.item, item.place()], {

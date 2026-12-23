@@ -648,7 +648,7 @@ const styles = style.create({
         backgroundColor: fill,
         backgroundClip: "content-box",
         padding: 2,
-        cursor: "pointer",
+        cursor: "default",
     }),
     // draw a fill's preview as a small rounded square
     preview: {

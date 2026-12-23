@@ -1,5 +1,5 @@
+import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
-import { media } from "@destack/style/media.stylex";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { t } from "@destack/locale";
 import { createMemo, For, type JSX, useContext, useEnvironment, useLocale } from "@destack/view";
@@ -33,17 +33,8 @@ const styles = style.create({
         paddingInline: space[2],
         borderWidth: 0,
         borderRadius: radius[2],
-        backgroundColor: {
-            default: "transparent",
-            ":hover": { default: null, [media.hover]: color.hover },
-        },
-        color: {
-            default: color.mutedForeground,
-            ":hover": { default: null, [media.hover]: color.foreground },
-        },
         font: "inherit",
         textAlign: "start",
-        cursor: "pointer",
     },
     // the hint without headings
     contentsEmpty: {
@@ -99,7 +90,11 @@ export function TextContentsBlock(properties: TextBlockProperties): JSX.Element 
                             <li {...style.attrs(styles.contentsItem(heading().level))}>
                                 <button
                                     type="button"
-                                    {...style.attrs(styles.contentsLink)}
+                                    {...style.attrs(
+                                        state.hover,
+                                        state.hoverText,
+                                        styles.contentsLink,
+                                    )}
                                     onClick={(event) => show(heading(), event.currentTarget)}
                                 >
                                     <TextLine block={heading().block} element={null} />

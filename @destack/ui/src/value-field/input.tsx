@@ -65,7 +65,6 @@ const styles = style.create({
             default: `inset 0 0 0 ${stroke.border} ${color.border}`,
             ":is([data-pressed])": `0 0 0 ${stroke.ring} ${surfaces.ground}, 0 0 0 calc(2 * ${stroke.ring}) ${color.foreground}`,
         },
-        cursor: "pointer",
     },
     // set the chosen color and its name at the start, as a select sets its value
     chosen: {

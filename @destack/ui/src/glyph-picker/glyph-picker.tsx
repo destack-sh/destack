@@ -77,7 +77,6 @@ const styles = style.create({
                 [media.hover]: color.hover,
             },
         },
-        cursor: "pointer",
     },
     // fit the grids, which set their own width
     content: {

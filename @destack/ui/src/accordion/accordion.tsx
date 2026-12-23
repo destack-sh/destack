@@ -68,7 +68,7 @@ const styles = style.create({
         borderRadius: radius[3],
         fontWeight: weight.medium,
         listStyle: "none",
-        cursor: { default: "pointer", ":is([aria-disabled=true])": "not-allowed" },
+        cursor: { default: null, ":is([aria-disabled=true])": "not-allowed" },
         opacity: { default: 1, ":is([aria-disabled=true])": 0.5 },
         textDecoration: {
             default: "none",

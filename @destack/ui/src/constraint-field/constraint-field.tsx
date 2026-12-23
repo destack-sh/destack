@@ -1,8 +1,8 @@
 import { type Message, t } from "@destack/locale";
 import { field } from "@destack/object";
 import type { ConstraintKind } from "@destack/style";
+import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
-import { media } from "@destack/style/media.stylex";
 import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { createControllableSignal, type JSX, omit, untrack, useLocale } from "@destack/view";
 import {
@@ -89,11 +89,6 @@ const styles = style.create({
         padding: 0,
         borderWidth: 0,
         backgroundColor: "transparent",
-        color: {
-            default: color.mutedForeground,
-            ":hover": { default: null, [media.hover]: color.foreground },
-        },
-        cursor: "pointer",
         outlineOffset: `calc(-1 * ${stroke.ring})`,
     },
     top: { gridArea: "1 / 2" },
@@ -121,8 +116,6 @@ const styles = style.create({
         padding: 0,
         borderWidth: 0,
         backgroundColor: "transparent",
-        color: color.mutedForeground,
-        cursor: "pointer",
     },
     cross: {
         position: "relative",
@@ -199,7 +192,12 @@ export const ConstraintField = defineComponent({
                 aria-label={locale().render(EDGES[side].title[locale().direction])}
                 disabled={properties.disabled}
                 onClick={() => toggle(side)}
-                {...style.attrs(styles.edge, styles[side], isPinned(side) && styles.pinned)}
+                {...style.attrs(
+                    state.hoverText,
+                    styles.edge,
+                    styles[side],
+                    isPinned(side) && styles.pinned,
+                )}
             >
                 <span {...style.attrs(mark)} />
             </button>
@@ -236,7 +234,11 @@ export const ConstraintField = defineComponent({
                                     aria-label={locale().render(t.context("action")`Center`)}
                                     disabled={properties.disabled}
                                     onClick={() => setValue({ x: "center", y: "center" })}
-                                    {...style.attrs(styles.center, isCentered() && styles.pinned)}
+                                    {...style.attrs(
+                                        state.hoverText,
+                                        styles.center,
+                                        isCentered() && styles.pinned,
+                                    )}
                                 >
                                     <span {...style.attrs(styles.cross)} />
                                 </button>

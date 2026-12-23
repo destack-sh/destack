@@ -168,10 +168,8 @@ const styles = style.create({
         padding: 0,
         borderWidth: 0,
         borderRadius: radius[2],
-        backgroundColor: "transparent",
         color: color.mutedForeground,
         font: "inherit",
-        cursor: "pointer",
     },
     end: {
         marginInlineStart: "auto",
@@ -317,11 +315,9 @@ const styles = style.create({
         paddingInline: space[3],
         borderWidth: 0,
         borderRadius: radius[3],
-        backgroundColor: "transparent",
         color: color.mutedForeground,
         font: "inherit",
         textAlign: "start",
-        cursor: "pointer",
     },
     composer: {
         display: "block",
@@ -2451,7 +2447,7 @@ export function BoardItem(properties: BoardItemProperties): JSX.Element {
             xstyle={[
                 text.sm,
                 state.focusInset,
-                [surface.card, styles.item],
+                [surface.card, state.hoverFill, styles.item],
                 (properties.activator ?? "item") === "item" && styles.lifting,
                 isSelected() && state.selected,
                 isSelected() && styles.selected,

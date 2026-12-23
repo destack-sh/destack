@@ -93,7 +93,6 @@ const styles = style.create({
         font: "inherit",
         fontWeight: weight.medium,
         color: "inherit",
-        cursor: "pointer",
     },
     // name a principal's kind beside its title, quietly
     kind: {

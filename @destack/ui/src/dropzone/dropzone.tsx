@@ -129,7 +129,7 @@ const styles = style.create({
         zIndex: 1,
         inset: 0,
         borderRadius: "inherit",
-        cursor: { default: "pointer", ":disabled": "default" },
+        cursor: { default: null },
     },
     overlay: {
         position: "absolute",

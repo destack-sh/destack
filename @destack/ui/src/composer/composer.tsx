@@ -1,5 +1,6 @@
 import { field, type TextBuffer } from "@destack/object";
 import { type Direction, type Keyboard, t } from "@destack/locale";
+import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, motion, radius, shadow, size, space, stroke } from "@destack/theme/tokens.stylex";
@@ -209,10 +210,10 @@ export class ComposerState {
     }
 
     /** Show a mention list for the @ searches of its text until the list unmounts. */
-    mention(state: ComposerMentionState, direction: () => Direction): void {
-        this.#mention = { state, direction };
+    mention(mention: ComposerMentionState, direction: () => Direction): void {
+        this.#mention = { state: mention, direction };
         onCleanup(() => {
-            if (this.#mention?.state === state) {
+            if (this.#mention?.state === mention) {
                 this.#mention = undefined;
             }
         });
@@ -329,13 +330,13 @@ export const Composer = defineComponent({
         properties: RenderProperties<ComposerAttributes, typeof COMPOSER_PROPERTIES>,
     ): JSX.Element {
         // send by the form, so its fields, drafts and errors work as any other's
-        const state = new ComposerState(properties, useActions().keyboard);
+        const composer = new ComposerState(properties, useActions().keyboard);
         const rest = omit(properties, "onSubmit", "submitMode", "busy", "onStop", "disabled");
 
         return (
-            <ComposerContext value={state}>
+            <ComposerContext value={composer}>
                 {renderElement("form", "composer", rest, styles.composer, {
-                    ref: (form: HTMLFormElement) => (state.form = form),
+                    ref: (form: HTMLFormElement) => (composer.form = form),
                     get "data-busy"() {
                         return properties.busy === true ? "" : undefined;
                     },
@@ -344,7 +345,7 @@ export const Composer = defineComponent({
                     },
                     onSubmit: (event: SubmitEvent) => {
                         event.preventDefault();
-                        if (!state.isDisabled()) {
+                        if (!composer.isDisabled()) {
                             properties.onSubmit?.(event);
                         }
                     },
@@ -584,7 +585,7 @@ export function ComposerSubmit(properties: ButtonProperties): JSX.Element {
                 { onClick: () => (composer.isBusy() ? composer.stop() : undefined) },
                 properties,
             )}
-            xstyle={[styles.submit, properties.xstyle]}
+            xstyle={[state.hoverFill, styles.submit, properties.xstyle]}
         >
             {contentOr(properties, () => (
                 <Icon icon={composer.isBusy() ? "square" : "arrow-up"} />
