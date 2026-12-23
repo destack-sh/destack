@@ -510,6 +510,16 @@ export class Timed {
             : this.text(row, TimeZone.date(zone, period.start), locale, moment);
     }
 
+    /** Write a field's period as text, absent for other fields. */
+    title(
+        name: string,
+        value: JsonValue,
+        locale: Localization,
+        moment: Moment,
+    ): string | undefined {
+        return name === this.field ? this.first({ [name]: value }, locale, moment) : undefined;
+    }
+
     /** Read when an object repeats, absent for one that happens once. */
     repeats(row: JsonObject): Repeat | undefined {
         const repeat = this.repeat === undefined ? undefined : row[this.repeat];

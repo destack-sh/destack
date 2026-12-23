@@ -20,6 +20,7 @@ import { DeviceReplica } from "../device/index.ts";
 import { testSimulation } from "../test/world.ts";
 import { field } from "../field/index.ts";
 import { defineObject, device } from "../object/index.ts";
+import { timed } from "../trait/index.ts";
 import type { ShortcutText } from "@destack/locale";
 import { Action, defineAction } from "./action.ts";
 import { ActionCall } from "./call.ts";
@@ -1304,6 +1305,30 @@ test("offer field setters", () => {
     });
 });
 
+test("offer no setter for a hidden field", () => {
+    // declare a guest with a hidden field
+    const guest = defineObject(
+        {
+            name: "guest",
+            plural: "guests",
+            title: t`${plural(argument("count"), { one: "guest", other: "guests" })}`,
+            scope: device,
+            fields: {
+                name: field.string(schema.string()).labeled(t`name`),
+                isAbsent: field
+                    .boolean()
+                    .default(false)
+                    .labeled(t`absent`)
+                    .hidden(),
+            },
+            access: { permissions: { write: none(), create: none() } },
+        },
+        (method) => ({ edit: method.update({ fields: ["name", "isAbsent"] }) }),
+    );
+
+    expect(guest.setters().map((action) => action.name)).toEqual(["guest.setName"]);
+});
+
 test("read where actions come from", () => {
     // set a field to a picked value, and to a value of its own
     const pick = defineAction({
@@ -2013,5 +2038,78 @@ test("pick the values a move takes from those its place gives", () => {
     expect([card, plain].map((type) => present(type.movement(), "the move").pick(given))).toEqual([
         { parent: null, after: "card-1" },
         { parent: null },
+    ]);
+});
+
+/** Visits with a time or whole days. */
+const visit = defineObject(
+    {
+        name: "visit",
+        plural: "visits",
+        title: t`${plural(argument("count"), { one: "visit", other: "visits" })}`,
+        scope: [principal.space],
+        fields: {
+            when: field
+                .variant({
+                    timed: {
+                        title: t`At a time`,
+                        members: { startsAt: field.time(), endsAt: field.time() },
+                    },
+                    days: {
+                        title: t`All day`,
+                        members: { startsOn: field.date(), endsOn: field.date() },
+                    },
+                })
+                .labeled(t.context("label")`when`),
+            place: field
+                .struct({ city: field.string(), floor: field.integer() })
+                .labeled(t.context("label")`place`),
+            links: field.json(schema.array(schema.string())).labeled(t.context("label")`links`),
+            isOpen: field.boolean().labeled(t.context("label")`open`),
+        },
+        traits: [
+            timed({
+                in: "when",
+                kinds: {
+                    timed: { start: "startsAt", end: "endsAt" },
+                    days: { start: "startsOn", end: "endsOn" },
+                },
+            }),
+        ],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+);
+
+test("title structures in words", () => {
+    // read the title of each value
+    const locale = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC", bidiIsolation: "none" });
+    const startsAt = Date.UTC(2026, 11, 23, 20, 29);
+    const values: readonly (readonly [string, JsonValue])[] = [
+        ["when", { kind: "timed", startsAt, endsAt: startsAt + 30 * 60_000 }],
+        ["when", { kind: "days", startsOn: "2026-12-23", endsOn: "2026-12-24" }],
+        ["when", { kind: "timed" }],
+        ["place", { city: "Zurich", floor: 2 }],
+        ["links", ["one", "two"]],
+        ["isOpen", true],
+    ];
+    const titles = values.map(([name, value]) => {
+        const action = visit.setter(name);
+        const input = present(
+            action.inputs.find((each) => each.name === name),
+            `the input '${name}'`,
+        );
+        const { title } = action.choice(input, value, locale, { now: 0, timeZone: "UTC" });
+
+        // replace narrow spaces
+        return title.replaceAll(/\s/gu, " ");
+    });
+
+    expect(titles).toEqual([
+        "Wed, Dec 23, 8:29 – 8:59 PM",
+        "Wed, Dec 23 – Thu, Dec 24",
+        "At a time",
+        "city: Zurich, floor: 2",
+        "one, two",
+        "yes",
     ]);
 });

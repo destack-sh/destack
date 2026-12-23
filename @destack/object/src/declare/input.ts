@@ -337,13 +337,9 @@ export class ActionInput {
 
             return localization.duration(duration);
         }
-        // title text as it is
-        else if (typeof value === "string") {
-            return value;
-        }
-        // title anything else as its JSON
+        // write any other value as plain text
         else {
-            return JSON.stringify(value);
+            return ValueType.plain(taken, value, localization);
         }
     }
 

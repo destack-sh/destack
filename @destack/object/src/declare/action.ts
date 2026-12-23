@@ -1,5 +1,6 @@
 import type { IconName } from "@destack/icon/name";
-import type { Message, Shortcut } from "@destack/locale";
+import type { Moment } from "@destack/db";
+import type { Localization, Message, Shortcut } from "@destack/locale";
 import {
     DeclarationName,
     ModuleMetadata,
@@ -7,11 +8,12 @@ import {
     PackageError,
 } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { type JsonObject, mapValues, present } from "@destack/schema";
+import { type JsonObject, type JsonValue, mapValues, present } from "@destack/schema";
 import type { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { Casing } from "../object/name.ts";
 import { type MethodMessage, TITLE_MESSAGES } from "../method/message.ts";
 import type { ObjectType } from "../object/object.ts";
+import type { Choice } from "../presentation/choice.ts";
 import { ActionCall } from "./call.ts";
 import type { ActionContext } from "./template.ts";
 import type { ActionDescription } from "./description.ts";
@@ -247,6 +249,21 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         const names = new Set(this.inputs.map((input) => input.name));
 
         return Object.fromEntries(Object.entries(values).filter(([name]) => names.has(name)));
+    }
+
+    /** Read an input's value as a choice. */
+    choice(
+        input: ActionInput,
+        value: JsonValue,
+        localization: Localization,
+        moment: Moment,
+    ): Choice {
+        // write a complete period as its time
+        const choice = input.choice(value, localization);
+        const timed = input.takes(value) ? this.call?.object.timed : undefined;
+        const period = timed?.title(input.name, value, localization, moment);
+
+        return { ...choice, title: period ?? choice.title };
     }
 
     /** Read a message of the action over the objects some values give it, or their one title. */
