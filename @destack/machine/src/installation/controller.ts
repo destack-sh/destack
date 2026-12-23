@@ -350,11 +350,7 @@ export class InstallationController {
                 where: { space: { id: served.id } },
             },
             { table: setting.table, fields: ["value"], ...sameSpace },
-            ...Entitlement.watches.map(({ table, fields }) => ({
-                table,
-                fields,
-                isListing: true,
-            })),
+            ...Entitlement.watches.map(({ on: _on, ...watch }) => ({ ...watch, isListing: true })),
         ].map((watch) => ({ ...watch, isObserving: true }));
     }
 
