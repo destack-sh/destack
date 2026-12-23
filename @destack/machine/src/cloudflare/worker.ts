@@ -45,6 +45,7 @@ import {
 import { Machine } from "../machine/index.ts";
 import machinePackage from "../package.ts";
 import {
+    SpaceLookup,
     SpacePartition,
     SPACE_HEADER,
     SPACE_RETRY_MILLISECONDS,
@@ -61,7 +62,7 @@ export { GraphIndexObject } from "./graph.ts";
 /** The key of the space an object serves, which it resumes after an eviction. */
 const SPACE_KEY = "space";
 
-/** The party of the object's alarm that runs the machine's directory controllers. */
+/** The party of the object's alarm that runs the machine's directory without a pause. */
 const DIRECTORY_PARTY = "directory";
 
 /** The party of the object's alarm that runs the space's controllers. */
@@ -98,12 +99,12 @@ const TUNNEL_SOCKET_TAG = "tunnel";
 /** The host relay instances call each other at, which stays inside the machine's objects. */
 const TUNNELS_HOST = "tunnels";
 
-/** The space a partition's object serves, with its storage and its instances' runtime. */
-interface ServedSpace {
-    /** The space. */
-    readonly space: SpacePartition;
+/** The space in a partition's object, with its storage and its instances' runtime. */
+interface PartitionSpace {
+    /** The space's partition. */
+    readonly partition: SpacePartition;
     /** The space's storage in the object. */
-    readonly host: DurableObjectSpaceStorage;
+    readonly storage: DurableObjectSpaceStorage;
     /** The runtime running the space's instances in the object's facets. */
     readonly runtime: WorkerdRuntime;
 }
@@ -132,8 +133,8 @@ export class PartitionObject {
     readonly #cloud = new Once<CloudflareMachine>();
     /** The machine's directory replica, in the machine partition's object alone. */
     readonly #directory: Promise<DurableObjectWorkloadInstance> | undefined;
-    /** The space the object serves, once its partition started. */
-    #served: Promise<ServedSpace | undefined>;
+    /** The space in the object, once its partition started. */
+    #space: Promise<PartitionSpace | undefined>;
     /** The facets of the installations the object hosts. */
     readonly #facets: FacetHost;
     /** The space store's WebSockets, kept for its machine's host across hibernation. */
@@ -145,7 +146,7 @@ export class PartitionObject {
     /** A relay tunnel's WebSockets, kept for its sockets' host across hibernation. */
     readonly #tunnelHibernation: DurableObjectHibernation;
 
-    /** Resume the space the object served before any event. */
+    /** Resume the space the object had before any event. */
     constructor(state: PartitionObjectState, bindings: MachineBindings) {
         // set the state, the storage, the bindings and the alarm clock
         this.#state = state;
@@ -165,18 +166,20 @@ export class PartitionObject {
         const machine = objects.idFromName(bindings.DESTACK_MACHINE_ID);
         this.#directory =
             state.id.toString() === String(machine)
-                ? state.blockConcurrencyWhile(async () =>
-                      (await this.#machine()).startDirectory(
-                          state.storage,
-                          this.#alarms.alarm(DIRECTORY_PARTY),
-                          (space) => this.#startSpace(space),
-                      ),
-                  )
+                ? state.blockConcurrencyWhile(async () => {
+                      // ring at once, as only an alarm runs the object between requests
+                      const { clock } = WorkerdEnvironment.system;
+                      await this.#alarms.alarm(DIRECTORY_PARTY).setAlarm(clock.now());
+
+                      return (await this.#machine()).startDirectory(state.storage, (space) =>
+                          this.#startSpace(space),
+                      );
+                  })
                 : undefined;
 
-        // read the space served before under the input gate, then resume it as a request starts it
+        // read the space the object had before under the input gate, then resume it as a request starts it
         const stored = state.blockConcurrencyWhile(() => state.storage.get(SPACE_KEY));
-        this.#served = stored.then((value) =>
+        this.#space = stored.then((value) =>
             value === undefined ? undefined : this.#start(schema.string().parse(value)),
         );
     }
@@ -213,31 +216,42 @@ export class PartitionObject {
 
         // start the space of the header once, forgetting a failed start so the next request tries again
         const spaceId = request.headers.get(SPACE_HEADER);
-        const starting = this.#served.then(async (served) => {
-            if (served !== undefined || spaceId === null) {
-                return served;
+        const starting = this.#space.then(async (known) => {
+            if (known !== undefined || spaceId === null) {
+                return known;
+            }
+
+            // refuse a space placed elsewhere before storing anything, as anyone may ask for any space
+            const { id, directory } = await this.#machine();
+            const asked = schema.identifier("space").parse(spaceId);
+            if (!(await accountObject.Placement.isOn(directory.snapshot, asked, id))) {
+                throw MachineError.of(
+                    "SPACE_UNAVAILABLE",
+                    `'${asked}' is unavailable: not placed on '${id}'`,
+                    { retryAfter: SPACE_RETRY_MILLISECONDS },
+                );
             }
             await this.#storage.put(SPACE_KEY, spaceId);
 
             return this.#start(spaceId);
         });
-        this.#served = starting.catch(() => undefined);
+        this.#space = starting.catch(() => undefined);
         try {
             // hand a workload's call to its own facet, and serve a partition's facet in an object serving no space
-            const served = await starting;
+            const space = await starting;
             if (url.pathname === CloudflarePath.start) {
                 return new Response(null, { status: 204 });
             }
             const routed = this.#facets.route(request);
             if (routed !== undefined) {
                 return await routed;
-            } else if (served === undefined) {
+            } else if (space === undefined) {
                 return await this.#partition().fetch(request);
             }
-            Attribution.publish({ scope: served.space.id });
+            Attribution.publish({ scope: space.partition.id });
 
             // serve while the machine's account enables it, as its directory copy says, else refuse with why
-            const { machine } = served.space;
+            const { machine } = space.partition;
             await machine.updateHealth();
             const refused = machine.health.refusal();
             if (refused !== undefined) {
@@ -246,21 +260,21 @@ export class PartitionObject {
 
             // read every module of an instance's build and its dependencies, their imports resolved
             if (url.pathname === WorkloadPath.build) {
-                return Response.json(await served.runtime.modules(Bearer.require(request.headers)));
+                return Response.json(await space.runtime.modules(Bearer.require(request.headers)));
             }
             // serve a page of a database replica an installation's facet copies
             else if (url.pathname.startsWith(`${CloudflarePath.content}/`)) {
-                return await served.host.content(request);
+                return await space.storage.content(request);
             }
             // serve the space, keeping the socket of an upgrade its store accepts
             else {
-                const answer = await served.space.fetch(request);
+                const answer = await space.partition.fetch(request);
                 const isAccepted =
                     WebSocketUpgrade.of(request) !== undefined && answer.headers.has(SOCKET_HEADER);
 
                 return isAccepted
                     ? this.#storeHibernation.accept(
-                          present(served.space.machine.hibernation, "the machine's sockets"),
+                          present(space.partition.machine.hibernation, "the machine's sockets"),
                           answer,
                       )
                     : answer;
@@ -358,11 +372,11 @@ export class PartitionObject {
         return { host, instance, sockets };
     }
 
-    /** Read the host of the served space's machine, which keeps the store's sockets. */
+    /** Read the host of the space's machine, which keeps the store's sockets. */
     async #storeHost(): Promise<HibernationHost> {
-        const served = present(await this.#served, "the space whose store accepted the socket");
+        const space = present(await this.#space, "the space whose store accepted the socket");
 
-        return present(served.space.machine.hibernation, "the machine's sockets");
+        return present(space.partition.machine.hibernation, "the machine's sockets");
     }
 
     /** Wake the directory, the space or each facet whose alarm is due, for at most ten minutes. */
@@ -386,12 +400,12 @@ export class PartitionObject {
         }
         // run the space's controllers while the machine's account enables it
         else if (party === SPACE_PARTY) {
-            const served = present(await this.#served, "the object's space");
-            Attribution.publish({ scope: served.space.id });
-            const { machine } = served.space;
+            const space = present(await this.#space, "the object's space");
+            Attribution.publish({ scope: space.partition.id });
+            const { machine } = space.partition;
             await machine.updateHealth();
             if (machine.health.status === "up") {
-                await served.space.instance.alarm(clock.now() + ALARM_MILLISECONDS);
+                await space.partition.instance.alarm(clock.now() + ALARM_MILLISECONDS);
             }
         }
         // run an installation's workload
@@ -418,9 +432,9 @@ export class PartitionObject {
 
     /** Add the work a space's traces measured, as the machine's tail posts it, to its traffic. */
     async #count(request: Request): Promise<Response> {
-        // refuse an object serving no space
-        const served = await this.#served;
-        if (served === undefined) {
+        // refuse an object without a space
+        const space = await this.#space;
+        if (space === undefined) {
             return CallError.response(
                 MachineError.of(
                     "SPACE_UNAVAILABLE",
@@ -431,9 +445,9 @@ export class PartitionObject {
         }
 
         // count the posted work
-        const { space } = served;
+        const { partition } = space;
         for (const counted of schema.array(TraceCount).parse(await request.json())) {
-            space.machine.traffic.countTrace(space.id, counted);
+            partition.machine.traffic.countTrace(partition.id, counted);
         }
 
         return new Response(null, { status: 204 });
@@ -461,7 +475,7 @@ export class PartitionObject {
     }
 
     /** Start the space on the managed machine over the object's storage. */
-    async #start(spaceId: string): Promise<ServedSpace> {
+    async #start(spaceId: string): Promise<PartitionSpace> {
         // open the space's storage in the object as the managed machine
         const space = schema.identifier("space").parse(spaceId);
         const bindings = this.#bindings;
@@ -483,16 +497,16 @@ export class PartitionObject {
         });
 
         // run the space's instances in the object's facets, rooted in the space's identity
-        let served: SpacePartition | undefined;
-        const serving = (): SpacePartition => {
+        let root: SpacePartition | undefined;
+        const requirePartition = (): SpacePartition => {
             // refuse a space still starting, asking the caller to retry
-            if (served === undefined) {
+            if (root === undefined) {
                 throw MachineError.of("SPACE_UNAVAILABLE", `'${space}' is unavailable: starting`, {
                     retryAfter: SPACE_RETRY_MILLISECONDS,
                 });
             }
 
-            return served;
+            return root;
         };
         const { directory, verifier } = cloud;
         const runtime = new WorkerdRuntime({
@@ -508,10 +522,10 @@ export class PartitionObject {
 
                 return InstallationMount.url(url, scope, installation);
             },
-            identity: async () => serving().identity(),
-            universe: async () => (await serving().machine.universe()).origin,
+            identity: async () => requirePartition().identity(),
+            universe: async () => (await requirePartition().machine.universe()).origin,
             random: cloud.environment.random,
-            served: () => serving(),
+            host: () => requirePartition(),
             telemetry: cloud.environment.telemetry,
         });
 
@@ -566,7 +580,7 @@ export class PartitionObject {
 
                 // require a call into the space bound to it, or to the account the space is the home of
                 if (partition === space) {
-                    serving().requirePartition(verified);
+                    requirePartition().requirePartition(verified);
                 }
                 // refuse a token bound to another partition
                 else if (partition !== undefined) {
@@ -588,15 +602,14 @@ export class PartitionObject {
                 }
             },
         });
-        // read the machine's health from its directory copy, then start the partition directly
+        // read the machine's health from its directory copy
         await machine.updateHealth();
-        const refused = machine.health.refusal();
-        if (refused !== undefined) {
-            throw refused;
-        }
-        served = await SpacePartition.start(machine, space);
 
-        return { space: served, host, runtime };
+        // start its one space, refused while the machine is down
+        const partition = await machine.space(space);
+        root = partition;
+
+        return { partition, storage: host, runtime };
     }
 }
 
@@ -652,17 +665,17 @@ export class MachineWorker {
             return present(Health.probe(request, state), "the probe's answer");
         }
 
-        // find the spaces served here alone, by a request to the machine's own host or a name
-        const served = async () => {
+        // look up the machine's own spaces, by a request to its own host or a name
+        const lookup = async () => {
             const { replica, id, environment } = await this.#machine(bindings);
 
-            return SpaceRequest.served(new Directory(replica.snapshot()), id, environment.clock);
+            return SpaceLookup.of(new Directory(replica.snapshot()), id, environment.clock);
         };
         const origins = {
             domain: bindings.DESTACK_SPACE_DOMAIN,
-            find: async (address: SpaceAddress) => (await served()).find(address),
-            serves: async (space: Identifier<"space">) => (await served()).serves(space),
-            locate: async (space: Identifier<"space">) => (await served()).locate(space),
+            find: async (address: SpaceAddress) => (await lookup()).find(address),
+            isLocal: async (space: Identifier<"space">) => (await lookup()).isLocal(space),
+            locate: async (space: Identifier<"space">) => (await lookup()).locate(space),
         };
 
         // find the space of a name, refusing one not placed yet
@@ -670,12 +683,12 @@ export class MachineWorker {
             ? await SpaceRequest.of(request, origins)
             : await SpaceRequest.host(request, {
                   ...origins,
-                  route: async (host, path, serves) => {
+                  route: async (host, path, isLocal) => {
                       // match the route's hostname claims in the directory replica
                       const { replica } = await this.#machine(bindings);
                       const claims = ClaimLookup.of(replica.snapshot().read(claimTable));
 
-                      return Route.locate(claims, host, path, serves);
+                      return Route.locate(claims, host, path, isLocal);
                   },
               });
         if (routed instanceof Response) {

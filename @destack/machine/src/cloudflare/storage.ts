@@ -170,10 +170,15 @@ export class DurableObjectSpaceStorage implements SpaceStorage {
         return [this.#options.space];
     }
 
+    /** Report whether a space is the object's, as another object stores any other. */
+    isLocal(space: Identifier<"space">): boolean {
+        return space === this.#options.space;
+    }
+
     /** Delete the closed space's storage in its object. */
     async delete(space: Identifier<"space">): Promise<void> {
         // refuse another space
-        if (space !== this.#options.space) {
+        if (!this.isLocal(space)) {
             throw MachineError.of(
                 "SPACE_NOT_FOUND",
                 `space '${space}' in the object of '${this.#options.space}' not found`,
@@ -205,7 +210,7 @@ export class DurableObjectSpaceStorage implements SpaceStorage {
             { "destack.space.id": space, "destack.volume.provider": "durable_object" },
             async () => {
                 // refuse a space other than the object's
-                if (space !== this.#options.space) {
+                if (!this.isLocal(space)) {
                     throw MachineError.of(
                         "SPACE_NOT_FOUND",
                         `space '${space}' in the object of '${this.#options.space}' not found`,

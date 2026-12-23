@@ -25,11 +25,15 @@ function open(home: ScopePrimary["home"]) {
                 url: sent.url,
                 length: (await sent.arrayBuffer()).byteLength,
                 cookie: sent.headers.get("cookie"),
+                forwarded: sent.headers.get("forwarded"),
             }),
     );
     const send = async (path: string, method: string, length: number) => {
         const url = new URL(`${ORIGIN}${ScopePath.of(SPACE)}${path}`);
-        const headers = { cookie: "session" };
+        const headers = {
+            cookie: "session",
+            forwarded: 'for=192.0.2.43;host="tasks.test";proto=https',
+        };
         const request =
             method === "GET"
                 ? new Request(url.href, { headers })
@@ -52,8 +56,18 @@ test("forward file parts whole", async () => {
         longer: await refusal(send(`${below}/store/file/digest`, "PUT", PART_BYTES + 1)),
         call: await refusal(send(`${below}/installations`, "POST", PART_BYTES)),
     }).toEqual({
-        part: { url: `${MACHINE}${mount}/store/file/digest`, length: PART_BYTES, cookie: null },
-        read: { url: `${MACHINE}${mount}/store/file/a/b/c/d/0`, length: 0, cookie: null },
+        part: {
+            url: `${MACHINE}${mount}/store/file/digest`,
+            length: PART_BYTES,
+            cookie: null,
+            forwarded: "for=192.0.2.43",
+        },
+        read: {
+            url: `${MACHINE}${mount}/store/file/a/b/c/d/0`,
+            length: 0,
+            cookie: null,
+            forwarded: "for=192.0.2.43",
+        },
         longer: [
             "BAD_REQUEST",
             "BODY_INVALID",
@@ -77,7 +91,12 @@ test("forward universe files only", async () => {
         beside: await refusal(send(`${below}/store/files`, "GET", 0)),
         call: await refusal(send(`${below}/installations`, "GET", 0)),
     }).toEqual({
-        part: { url: `${MACHINE}${mount}/store/file/digest`, length: PART_BYTES, cookie: null },
+        part: {
+            url: `${MACHINE}${mount}/store/file/digest`,
+            length: PART_BYTES,
+            cookie: null,
+            forwarded: "for=192.0.2.43",
+        },
         beside: denied,
         call: denied,
     });

@@ -7,7 +7,7 @@ import * as accountObject from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import { UniverseOrigin } from "@destack/account/address";
 import type { ArtifactsNamespace } from "@destack/git/cloudflare";
-import type { DatabaseConnection, Snapshot, Alarm } from "@destack/db/database";
+import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import {
     DurableObjectReader,
     Jurisdiction,
@@ -16,6 +16,7 @@ import {
 } from "@destack/db/cloudflare";
 import {
     HttpTransport,
+    UpgradeSocket,
     copyRequest,
     type Environment,
     type FetchOptions,
@@ -42,6 +43,7 @@ import { ObjectConnection } from "@destack/object/client";
 import { WorkloadInstance } from "@destack/object/workload";
 import { ResourceContext } from "@destack/resource/context";
 import { MachineError } from "../error/index.ts";
+import { OriginView } from "../gateway/view.ts";
 import type { MachineEnrollment } from "../machine/enrollment.ts";
 import { BuildCache, DRAIN_TIMEOUT_MILLISECONDS, Machine } from "../machine/index.ts";
 
@@ -213,23 +215,21 @@ export class CloudflareMachine {
         const universe = CloudflareMachine.universe(bindings);
         const peers = peersOf(bindings);
         const source = HttpTransport.sourceOf(system.network);
+        const send = (request: Request, options?: FetchOptions) => {
+            // call the universe, and a peer machine or its relay, through their bindings
+            const peer = peers.get(new URL(request.url).host);
+            if (universe.serves(request.url) !== undefined) {
+                return bindings.UNIVERSE.fetch(request);
+            } else if (peer !== undefined) {
+                return peer.fetch(internal(request));
+            }
+
+            return source.fetch(request, options);
+        };
         const environment: Environment = {
             ...system,
             network: new HttpTransport(
-                {
-                    ...source,
-                    fetch: (request: Request, options?: FetchOptions) => {
-                        // call the universe, and a peer machine or its relay, through their bindings
-                        const peer = peers.get(new URL(request.url).host);
-                        if (universe.serves(request.url) !== undefined) {
-                            return bindings.UNIVERSE.fetch(request);
-                        } else if (peer !== undefined) {
-                            return peer.fetch(internal(request));
-                        }
-
-                        return source.fetch(request, options);
-                    },
-                },
+                { ...source, fetch: send, ...UpgradeSocket.network(send) },
                 system.telemetry,
             ),
         };
@@ -355,7 +355,6 @@ export class CloudflareMachine {
     /** Store the machine's replicas in its object's storage, starting each space placed here. */
     async startDirectory(
         storage: DurableObjectStorage,
-        alarm: Alarm,
         start: (space: Identifier<"space">) => Promise<void>,
     ): Promise<DurableObjectWorkloadInstance> {
         // store the replicas in the object's own storage, in the isolate's environment
@@ -380,7 +379,6 @@ export class CloudflareMachine {
                 start,
             }),
             callKey: () => this.callKey(),
-            alarm,
             serverOptions: () => ({
                 environment: this.environment,
                 authenticate: () => Promise.reject(CloudflareMachine.#refusal()),
@@ -446,6 +444,8 @@ export class CloudflareMachine {
             publisher: () => publisher,
             tunnels: (request) => this.relayObject(RelayHost.partition(request)).fetch(request),
             send: (request, options) => this.environment.network.fetch(request, options),
+            refuse: (request, error) =>
+                OriginView.refuse(request, error, this.environment.telemetry),
             environment: this.environment,
         });
     }

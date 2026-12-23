@@ -1,13 +1,14 @@
 import { TEST_UNIVERSE } from "@destack/universe/test";
 import { eq } from "@destack/db";
 import * as accountObject from "@destack/account/object";
-import { PackageMount } from "@destack/object";
+import { PackageMount, SpaceMount } from "@destack/object";
 import { MachineOrigin } from "@destack/account/address";
 import accountPackage from "@destack/account/package";
 import { ObjectCollection } from "@destack/object/client";
-import { schema } from "@destack/schema";
-import { expect, test } from "@destack/test";
+import { present, schema } from "@destack/schema";
+import { expect, test, vi } from "@destack/test";
 import { TestComputer } from "../computer/test/index.ts";
+import { DOCUMENT } from "../gateway/test/origin.ts";
 import { TestWorld } from "../test/world.ts";
 
 test("keep the origin on rename", async () => {
@@ -103,4 +104,68 @@ test("refuse a space not placed yet", async () => {
         "1",
         `space '${unplaced}' is unavailable: cannot start: '${unplaced}' is unavailable: not placed yet`,
     ]);
+});
+
+test("show a page load the space's start, and let a call wait for it", async () => {
+    // serve a space, then have it start again until let through
+    const world = await TestWorld.open();
+    const { computer, space } = await TestComputer.serve(world, world.owner.account, "work");
+    await computer.ready(space);
+    const { machine } = computer;
+    const started = await machine.space(space);
+    const starting = Promise.withResolvers<typeof started>();
+    vi.spyOn(machine, "space")
+        .mockReturnValueOnce(starting.promise)
+        .mockReturnValueOnce(starting.promise);
+
+    // load a page of it and call it meanwhile
+    const url = `${computer.endpoint}${SpaceMount.path(space)}/livez`;
+    const calling = machine.serve(new Request(url));
+    const page = await world.simulation.wait(
+        machine.serve(new Request(url, { headers: DOCUMENT })),
+    );
+    const title = /<title>(.*?)<\/title>/u.exec(await page.text())?.[1];
+
+    // refuse the page after a second, and answer the call once the space started
+    starting.resolve(started);
+    const called = await world.simulation.wait(calling);
+    expect({
+        page: [page.status, page.headers.get("retry-after"), title],
+        called: called.status,
+    }).toEqual({ page: [503, "1", "Starting"], called: 200 });
+});
+
+test("follow a space another object of the machine serves without waiting for its start", async () => {
+    // serve a space, then evict it
+    const world = await TestWorld.open();
+    const { computer, space } = await TestComputer.serve(world, world.owner.account, "work");
+    const { machine } = computer;
+    await computer.ready(space);
+    await machine.partitions.evict(space);
+    const position = { log: "work", epoch: "first", sequence: 1 };
+    const resumed = {
+        name: "stack",
+        publication: "stack",
+        scope: space,
+        target: world.owner.home,
+        parameters: {},
+        revision: position,
+        after: position,
+    };
+    const wait = async () => {
+        // resume a follow, reporting whether it is ready within a second
+        const { signal } = new AbortController();
+        const publisher = machine.publisher(space);
+        const ready = present(publisher.wait, "the publisher's wait")(resumed, signal);
+
+        return await Promise.race([
+            ready.then(() => "ready"),
+            world.simulation.clock.sleep(1000).then(() => "asleep"),
+        ]);
+    };
+
+    // expect it asleep while the machine's process serves it, and ready once another does, as on Workers
+    const own = await world.simulation.wait(wait());
+    vi.spyOn(machine.storage, "isLocal").mockReturnValue(false);
+    expect([own, await world.simulation.wait(wait())]).toEqual(["asleep", "ready"]);
 });

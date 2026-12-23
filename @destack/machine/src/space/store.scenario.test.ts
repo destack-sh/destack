@@ -28,8 +28,12 @@ import accountPackage from "@destack/account/package";
 import objectPackage from "@destack/object/package";
 import { TABLE, eq } from "@destack/db";
 import * as accountObject from "@destack/account/object";
+import { UNIVERSE_NODE } from "@destack/universe/test";
 import { HOME, TestWorld } from "../test/world.ts";
 import * as scenarios from "../scenario/home.ts";
+
+/** The milliseconds a restarted store may wait for its own rows, in simulated time. */
+const READY_MILLISECONDS = 5_000;
 
 /** The replicated types of a chain subscription's parameters, by scope. */
 const REPLICATED = schema
@@ -126,6 +130,31 @@ test("serve tracked types", async () => {
         serving: [null, ""],
         health: "up",
     });
+});
+
+test("open with an installed release's types without the universe", async () => {
+    // install a published journal in a team space on the home computer
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const login = await home.signIn(OWNER_EMAIL);
+    const space = await home.space(login.id, world.owner.account, "team");
+    const build = await TestDistribution.fixture("journal");
+    await home.publish(TestDistribution.imageOf("journal"));
+    await home.install(login.id, space, build, "journal");
+    await home.ready(space);
+
+    // restart the computer while the universe is unreachable
+    const { simulation } = world;
+    simulation.network.isolate(UNIVERSE_NODE);
+    const restarted = await home.restart();
+    const deadline = restarted.clock.timeout(READY_MILLISECONDS);
+    await simulation.wait(restarted.machine.health.waitUp(deadline));
+    const served = await simulation.wait(restarted.machine.space(space));
+    const store = await simulation.wait(served.store());
+    await simulation.wait(store.ready(deadline));
+
+    // serve the journal's entries from the rows the space stores
+    expect(store.objects.some((type) => type.same(entry))).toBe(true);
 });
 
 test("refuse untracked reads", async () => {

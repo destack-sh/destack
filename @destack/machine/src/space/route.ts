@@ -122,43 +122,6 @@ export const PartitionRequest = {
 
 /** Find the space a request is for, as a machine routes it to the space's object. */
 export const SpaceRequest = {
-    /** Find the spaces a machine serves by address or identifier in its directory replica. */
-    served(
-        directory: Directory,
-        machine: Identifier<"machine">,
-        clock: Pick<Clock, "now">,
-    ): SpaceLookup {
-        // require a space's placement on the machine
-        const serves = async (space: Identifier<"space">) => {
-            const [placed] = await accountObject.Placement.find(directory.snapshot, [space]);
-
-            return placed?.machine === machine;
-        };
-
-        return {
-            serves,
-            find: async (address) => {
-                // resolve the address's space, then require its placement
-                const found = await SpaceRequest.resolve(directory, address);
-
-                return found !== undefined && (await serves(found.space)) ? found : undefined;
-            },
-            locate: async (space) => {
-                // read where the space's machine answers, unavailable until the space is placed
-                const placed = await accountObject.Placement.find(directory.snapshot, [space]);
-                if (placed.length === 0) {
-                    throw MachineError.of(
-                        "SPACE_UNAVAILABLE",
-                        `'${space}' is unavailable: not placed yet`,
-                        { retryAfter: SPACE_RETRY_MILLISECONDS },
-                    );
-                }
-
-                return (await directory.locate(space, clock.now())).url;
-            },
-        };
-    },
-
     /** Redirect a request to where it moves: a former name's for good, a placed space's for now. */
     move(moved: SpaceMove): Response {
         return Response.redirect(
@@ -234,7 +197,7 @@ export const SpaceRequest = {
         }
         // take the space of an S3 request at its host name
         else if (s3 !== undefined) {
-            return addressed(request, s3);
+            return addressed(Forwarded.restore(request), s3);
         }
         // take the space of an installation's mount, leaving the mount
         else if (installed !== undefined) {
@@ -275,7 +238,7 @@ export const SpaceRequest = {
             readonly route: (
                 host: string,
                 path: string,
-                serves: (scope: string) => Promise<boolean>,
+                isLocal: (scope: string) => Promise<boolean>,
             ) => Promise<{ readonly scope: string; readonly id: Identifier<"route"> } | undefined>;
         },
     ): Promise<SpaceRequest | undefined> {
@@ -286,8 +249,8 @@ export const SpaceRequest = {
         const found = origin === undefined ? undefined : await names.find(SpaceAddress.of(origin));
         if (found !== undefined) {
             return located(request, found, names.domain);
-        } else if (s3 !== undefined && (await names.serves(s3))) {
-            return addressed(request, s3);
+        } else if (s3 !== undefined && (await names.isLocal(s3))) {
+            return addressed(Forwarded.restore(request), s3);
         }
 
         // read the space below an explicit prefix, and where it is placed when not here
@@ -295,14 +258,14 @@ export const SpaceRequest = {
         const explicit = SpaceMount.parse(url.pathname);
         const space =
             explicit !== undefined && isSpace(explicit.spaceId) ? explicit.spaceId : undefined;
-        const isServed = space !== undefined && (await names.serves(space));
+        const isHere = space !== undefined && (await names.isLocal(space));
         const placed =
-            space === undefined || isServed
+            space === undefined || isHere
                 ? undefined
                 : new URL(`${url.pathname}${url.search}`, await names.locate(space));
 
         // serve a space placed here below its prefix
-        if (explicit !== undefined && space !== undefined && isServed) {
+        if (explicit !== undefined && space !== undefined && isHere) {
             url.pathname = explicit.path;
 
             return addressed(copyRequest(request, {}, url.href), space);
@@ -313,9 +276,9 @@ export const SpaceRequest = {
         }
 
         // take the route a space served here has for the host and path, such as a relay's for other names
-        const serves = (scope: string) =>
-            isSpace(scope) ? names.serves(scope) : Promise.resolve(false);
-        const route = await names.route(url.hostname, url.pathname, serves);
+        const isLocal = (scope: string) =>
+            isSpace(scope) ? names.isLocal(scope) : Promise.resolve(false);
+        const route = await names.route(url.hostname, url.pathname, isLocal);
 
         return route === undefined ? undefined : routed(request, route);
     },
@@ -329,15 +292,55 @@ export interface SpaceMatch {
     readonly current?: SpaceOrigin;
 }
 
-/** The spaces a machine serves, found by their origins' addresses. */
+/** The spaces on a machine, found by their origins' addresses. */
 export interface SpaceLookup {
-    /** Find the space of an origin's address, absent for none served here. */
+    /** Find the space of an origin's address, absent for one elsewhere. */
     readonly find: (address: SpaceAddress) => Promise<SpaceMatch | undefined>;
-    /** Report whether the machine serves a space. */
-    readonly serves: (space: Identifier<"space">) => Promise<boolean>;
+    /** Report whether a space is on the machine. */
+    readonly isLocal: (space: Identifier<"space">) => Promise<boolean>;
     /** Read the URL of the machine serving a space, refusing a space not placed yet. */
     readonly locate: (space: Identifier<"space">) => Promise<string>;
 }
+
+/** The verbs of a lookup of spaces. */
+export const SpaceLookup = {
+    /** Look up the spaces on a machine by address or identifier in its directory replica. */
+    of(
+        directory: Directory,
+        machine: Identifier<"machine">,
+        clock: Pick<Clock, "now">,
+    ): SpaceLookup {
+        // require a space's placement on the machine
+        const isLocal = async (space: Identifier<"space">) => {
+            const [placed] = await accountObject.Placement.find(directory.snapshot, [space]);
+
+            return placed?.machine === machine;
+        };
+
+        return {
+            isLocal,
+            find: async (address) => {
+                // resolve the address's space, then require its placement
+                const found = await SpaceRequest.resolve(directory, address);
+
+                return found !== undefined && (await isLocal(found.space)) ? found : undefined;
+            },
+            locate: async (space) => {
+                // read where the space's machine answers, unavailable until the space is placed
+                const placed = await accountObject.Placement.find(directory.snapshot, [space]);
+                if (placed.length === 0) {
+                    throw MachineError.of(
+                        "SPACE_UNAVAILABLE",
+                        `'${space}' is unavailable: not placed yet`,
+                        { retryAfter: SPACE_RETRY_MILLISECONDS },
+                    );
+                }
+
+                return (await directory.locate(space, clock.now())).url;
+            },
+        };
+    },
+};
 
 /** Address a request to its route's space, with the route and the client's head. */
 function routed(
@@ -387,10 +390,11 @@ function addressed(request: Request, space: Identifier<"space">): SpaceRequest {
 }
 
 /** Address a request at a space's origin, moving one at a former name to the current. */
-function located(request: Request, found: SpaceMatch, domain: string): SpaceRequest {
+function located(given: Request, found: SpaceMatch, domain: string): SpaceRequest {
     // read the asked origin, an installation's or the space's
+    const request = Forwarded.restore(given);
     const addressedHere = addressed(request, found.space);
-    const asked = Forwarded.hostname(request);
+    const asked = new URL(request.url).hostname;
     const installation = InstallationOrigin.parse(asked, domain);
     const space = present(SpaceOrigin.parse(asked, domain) ?? installation, "the space's origin");
 

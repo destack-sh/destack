@@ -29,7 +29,7 @@ const ORIGINS = {
               address === "@ada/jobs" || address === "@lovelace/work"
               ? { space: SPACE, current: { space: "work", handle: "ada" } }
               : undefined,
-    serves: async (space: string) => space === SPACE,
+    isLocal: async (space: string) => space === SPACE,
 };
 
 /** Post a JSON body to a path of the machine, with some headers. */
@@ -109,20 +109,39 @@ test("route by S3 target", async () => {
 });
 
 test("route by installation origin", async () => {
-    // address work--ada's notes through the relay and at their own host
+    // address work--ada's notes through the relay, by a former name too, and at their own host
     const requests = [
         new Request("https://eu.destack.cloud/.destack/package/notes", {
             headers: { forwarded: 'host="notes--work--ada.destack.space";proto=https' },
+        }),
+        new Request("http://127.0.0.1:4332/board?view=week", {
+            headers: { forwarded: 'host="notes--jobs--ada.destack.space:8443";proto=https' },
         }),
         new Request("https://notes--work--ada.destack.space/.destack/package/notes"),
         new Request("https://notes--home--grace.destack.space/.destack/package/notes"),
     ];
     const routed = await Promise.all(
-        requests.map(async (request) => (await SpaceRequest.of(request, ORIGINS))?.space),
+        requests.map(async (request) => {
+            const found = await SpaceRequest.of(request, ORIGINS);
+
+            return found === undefined
+                ? undefined
+                : [found.space, found.request.url, found.moved?.url ?? null];
+        }),
     );
 
-    // find work--ada's space and none for a space nowhere
-    expect(routed).toEqual([SPACE, SPACE, undefined]);
+    // find work--ada's space at the address its client asked for, and none for a space nowhere
+    const notes = "https://notes--work--ada.destack.space/.destack/package/notes";
+    expect(routed).toEqual([
+        [SPACE, notes, null],
+        [
+            SPACE,
+            "https://notes--jobs--ada.destack.space:8443/board?view=week",
+            "https://notes--work--ada.destack.space:8443/board?view=week",
+        ],
+        [SPACE, notes, null],
+        undefined,
+    ]);
 });
 
 test("route nested requests", async () => {

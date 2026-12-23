@@ -290,6 +290,15 @@ export class FailingRuntime extends TestRuntime {
     }
 }
 
+/** A runtime whose starts never end. */
+export class StalledRuntime extends TestRuntime {
+    /** Record a run started, never ending its start. */
+    override async start(run: InstanceSpec): Promise<void> {
+        await super.start(run);
+        await Promise.withResolvers<void>().promise;
+    }
+}
+
 /** A runtime whose first start fails, and whose running instances exit when told. */
 export class ExitingRuntime extends TestRuntime {
     /** The starts attempted. */

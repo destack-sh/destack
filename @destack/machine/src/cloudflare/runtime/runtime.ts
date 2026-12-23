@@ -20,7 +20,7 @@ import {
     PartitionName,
     type WorkerLoader,
 } from "./instance.ts";
-import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
+import { WORKERD_COMPATIBILITY_DATE, WORKERD_COMPATIBILITY_FLAGS } from "@destack/package/runtime";
 import { BuildManifest } from "@destack/package/manifest";
 import type { SpacePartition } from "../../space/partition.ts";
 import { MachineError } from "../../error/index.ts";
@@ -81,7 +81,7 @@ export class WorkerdRuntime implements Runtime {
     /** The randomness the instances' secrets draw from. */
     readonly #random: Random;
     /** Read the space's builds, which map a build's imports and open its dependencies. */
-    readonly #served: () => Pick<SpacePartition, "machine" | "builds">;
+    readonly #host: () => Pick<SpacePartition, "machine" | "builds">;
     /** The instances starting and running. */
     readonly #registry: InstanceRegistry<Runner>;
     /** The runtime's spans, such as reading an instance's modules. */
@@ -117,7 +117,7 @@ export class WorkerdRuntime implements Runtime {
         /** The telemetry the runtime's instances are counted on. */
         readonly telemetry: Telemetry;
         /** Read the space's builds, which map a build's imports and open its dependencies. */
-        readonly served: () => Pick<SpacePartition, "machine" | "builds">;
+        readonly host: () => Pick<SpacePartition, "machine" | "builds">;
     }) {
         // set the objects and facets, the space, its egress, the workload telemetry and the spaces' identities
         this.#instances = options.instances;
@@ -130,7 +130,7 @@ export class WorkerdRuntime implements Runtime {
         this.#universe = options.universe;
         this.#identity = options.identity;
         this.#random = options.random;
-        this.#served = options.served;
+        this.#host = options.host;
         this.#registry = new InstanceRegistry(WORKERD_RUNTIME, options.telemetry);
         this.#scope = TelemetryScope.of(import.meta.destack.package, options.telemetry);
     }
@@ -226,7 +226,7 @@ export class WorkerdRuntime implements Runtime {
 
     /** Read an image's worker bundle. */
     async #bundle(image: Digest): Promise<BuildBundle> {
-        return await this.#served().machine.cache.store.bundle(image, WORKERD_RUNTIME);
+        return await this.#host().machine.cache.store.bundle(image, WORKERD_RUNTIME);
     }
 
     /** Read the specifier of a root's export. */
@@ -242,7 +242,7 @@ export class WorkerdRuntime implements Runtime {
         input: readonly JsonValue[],
     ): Promise<JsonValue> {
         // find the module's export
-        const root = await this.#served().builds.root(image);
+        const root = await this.#host().builds.root(image);
         const exports = Object.entries(await root.exports(WORKERD_RUNTIME));
         const [subpath] = present(
             exports.find(([, exported]) => exported.path === path),
@@ -255,7 +255,7 @@ export class WorkerdRuntime implements Runtime {
         const main = JSON.stringify(`./${present([...modules.keys()][0], `module '${path}'`)}`);
         const isolate = this.#loader.get(this.#random.bytes(SECRET_BYTES).toHex(), async () => ({
             compatibilityDate: WORKERD_COMPATIBILITY_DATE,
-            compatibilityFlags: ["nodejs_compat"],
+            compatibilityFlags: WORKERD_COMPATIBILITY_FLAGS,
             mainModule: CALL_MODULE,
             modules: {
                 ...Object.fromEntries([...modules].map(([module, js]) => [module, { js }])),

@@ -31,6 +31,7 @@ import {
     type Environment,
     type FetchOptions,
     copyRequest,
+    Deadline,
     HostAddress,
     Once,
     abortable,
@@ -51,7 +52,7 @@ import {
     SpaceMount,
     ObjectStorePath,
 } from "@destack/object";
-import { VIEW_EXPORT } from "@destack/view/declare";
+import { VIEW_EXPORT, ViewState } from "@destack/view/declare";
 import {
     type ProcedureContext,
     type RequestContext,
@@ -59,6 +60,7 @@ import {
     Health,
     type HealthState,
     type ObjectStore,
+    STARTING_RETRY_MILLISECONDS,
     type Voucher,
 } from "@destack/object/server";
 import { Distribution, PackageId } from "@destack/package";
@@ -93,9 +95,10 @@ import {
     DEFAULT_IDLE_MILLISECONDS,
     SpacePartitionHost,
 } from "../space/host.ts";
-import { SpacePartition, type SpaceStorage, SpaceRequest } from "../space/index.ts";
+import { SpaceLookup, SpacePartition, type SpaceStorage, SpaceRequest } from "../space/index.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../error/index.ts";
+import { OriginView } from "../gateway/view.ts";
 
 /** How long the machine's and its spaces' services drain accepted requests at a stop. */
 export const DRAIN_TIMEOUT_MILLISECONDS = 10000;
@@ -822,7 +825,8 @@ export class Machine {
                 tables: [accountObject.placement.table],
             });
         const isServing = () => this.health.status === "up";
-        const { health, partitions, id: machineId } = this;
+        const { health, partitions } = this;
+        const isOwn = (machine: Identifier<"machine">) => this.isLocal({ machine, space: spaceId });
         const connectStack = () => this.connection(installationPackage, spaceId);
         const waitActiveOrMoved = async (from: string, signal: AbortSignal) => {
             // wait until the asleep local space activates or moves away, cancelling the other wait
@@ -848,7 +852,8 @@ export class Machine {
                     const row = await readPlacement();
                     if (
                         partitions.policy.kind !== "on-demand" ||
-                        row?.machine.id !== machineId ||
+                        row === undefined ||
+                        !isOwn(row.machine.id) ||
                         partitions.get(spaceId) !== undefined
                     ) {
                         return;
@@ -1057,6 +1062,11 @@ export class Machine {
               };
     }
 
+    /** Report whether a placed space runs in this process, not in another object of the machine. */
+    isLocal(placed: Pick<accountObject.Placement, "machine" | "space">): boolean {
+        return placed.machine === this.id && this.storage.isLocal(placed.space);
+    }
+
     /** Connect to a package of the machine serving a space, calling it as this machine. */
     async connect<Handle extends Package>(
         handle: Handle,
@@ -1072,7 +1082,7 @@ export class Machine {
     ): Promise<ObjectConnection> {
         // reuse the connection to where the space is now, closing one to where it was
         const located = await this.locate(spaceId);
-        const isOwn = located.placement.machine === this.id;
+        const isOwn = this.isLocal(located.placement);
         const mounted = `${SpaceMount.url(isOwn ? OWN_MACHINE : located.url, spaceId)}${PackageMount.path(handle.id)}`;
         const url = ObjectConnection.url(mounted);
         const key = `${handle.id} ${spaceId}`;
@@ -1082,7 +1092,7 @@ export class Machine {
         }
         known?.close("the space moved");
 
-        // connect to another machine with this machine's token bound to the space, else to this one through itself, vouched for at each call
+        // connect elsewhere with this machine's token bound to the space, else through itself, vouched for at each call
         const host = this.hibernation;
         const connection = ObjectConnection.open({
             scope: spaceId,
@@ -1140,16 +1150,16 @@ export class Machine {
         handle: Pick<Package, "id">,
         spaceId: Identifier<"space">,
     ): Promise<{ readonly url: string; readonly fetch: (request: Request) => Promise<Response> }> {
-        // call the space at another machine's endpoint with this machine's token bound to the space
+        // call a space served elsewhere at its endpoint with this machine's token bound to the space
         const located = await this.locate(spaceId);
-        if (located.placement.machine !== this.id) {
+        if (!this.isLocal(located.placement)) {
             return {
                 url: `${SpaceMount.url(located.url, spaceId)}${PackageMount.path(handle.id)}`,
                 fetch: this.fetch(handle.id, { partition: spaceId }),
             };
         }
 
-        // call this machine's own space as itself, through itself, verified anew at each call
+        // call a space served here as itself, through itself, verified anew at each call
         return {
             url: `${SpaceMount.url(OWN_MACHINE, spaceId)}${PackageMount.path(handle.id)}`,
             fetch: (request) => this.serve(request, async () => this.#self()),
@@ -1205,9 +1215,9 @@ export class Machine {
         const { domains } = await this.universe();
         const routed = await SpaceRequest.host(request, {
             domain: domains.space,
-            ...SpaceRequest.served(this.directory, this.id, this.clock),
-            route: (host, path, serves) => stackObject.Route.locate(claims, host, path, serves),
-        }).catch((error: unknown) => CallError.response(error, this.environment.telemetry));
+            ...SpaceLookup.of(this.directory, this.id, this.clock),
+            route: (host, path, isLocal) => stackObject.Route.locate(claims, host, path, isLocal),
+        }).catch((error: unknown) => OriginView.refuse(request, error, this.environment.telemetry));
         if (routed instanceof Response) {
             return routed;
         }
@@ -1251,6 +1261,8 @@ export class Machine {
             memory,
             hibernation,
             send: (request, options) => this.send(request, options),
+            refuse: (request, error) =>
+                OriginView.refuse(request, error, this.environment.telemetry),
             environment: this.environment,
         });
     }
@@ -1380,7 +1392,7 @@ export class Machine {
     async #route(request: Request): Promise<SpaceRequest | undefined> {
         return SpaceRequest.of(request, {
             domain: this.domain,
-            find: SpaceRequest.served(this.directory, this.id, this.clock).find,
+            find: SpaceLookup.of(this.directory, this.id, this.clock).find,
         });
     }
 
@@ -1393,7 +1405,7 @@ export class Machine {
             return undefined;
         }
 
-        return CallError.response(refused, this.environment.telemetry);
+        return OriginView.refuse(request, refused, this.environment.telemetry);
     }
 
     /** Report whether a request carries the secret of an instance this machine runs. */
@@ -1416,13 +1428,39 @@ export class Machine {
         }
 
         // start the space and hand it the request, refusing a space that fails to start
+        const { request } = routed;
         try {
-            const space = await this.space(routed.space);
+            const starting = this.space(routed.space);
+            const space = await (ViewState.navigation(request) === undefined
+                ? starting
+                : this.#awaitStart(routed.space, starting));
 
-            return await space.fetch(routed.request, voucher);
+            return await space.fetch(request, voucher);
         } catch (error) {
-            return CallError.response(error, this.environment.telemetry);
+            return OriginView.refuse(request, error, this.environment.telemetry);
         }
+    }
+
+    /** Wait a moment for a space a page loads from, then refuse it as starting. */
+    async #awaitStart(
+        id: Identifier<"space">,
+        starting: Promise<SpacePartition>,
+    ): Promise<SpacePartition> {
+        const deadline = Deadline.after(STARTING_RETRY_MILLISECONDS, this.clock);
+
+        return await deadline
+            .race(starting, `space '${id}' starts longer than a page load waits`)
+            .catch((error: unknown) => {
+                // refuse a space still starting, and pass on why another did not start
+                if (!Deadline.isPassed(deadline.signal)) {
+                    throw error;
+                }
+                throw MachineError.of(
+                    "SPACE_UNAVAILABLE",
+                    `space '${id}' is unavailable: starting`,
+                    { retryAfter: STARTING_RETRY_MILLISECONDS },
+                );
+            });
     }
 
     /** Address a call below a space's path and a package's mount, as it arrives. */

@@ -1,11 +1,14 @@
+import { HOME_INSTALLATION } from "@destack/account/object";
 import { OWNER_EMAIL } from "../computer/test/index.ts";
 import { TEST_UNIVERSE } from "@destack/universe/test";
 import { WebSocketUpgrade } from "@destack/environment";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
-import { ScopePath } from "@destack/object";
+import * as installationObject from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
+import { ObjectStorePath, PackageMount, ScopePath, SpaceMount } from "@destack/object";
 import { ObjectConnection } from "@destack/object/client";
-import { nth, present } from "@destack/schema";
-import { expect, refusal, test } from "@destack/test";
+import { nth, present, schema } from "@destack/schema";
+import { expect, refusal, test, vi } from "@destack/test";
 import { ViewAddress } from "@destack/view/declare";
 import {
     note,
@@ -16,6 +19,7 @@ import {
     notesBuild,
     tasksBuild,
     openHome,
+    openSecond,
     openWork,
     install,
     installTasks,
@@ -131,6 +135,64 @@ test("read another installation's objects with every permission", async () => {
             `'list' on note in '${own.opened.spaceId}' is forbidden: outside grant '${own.tasks.page.grant.id}'`,
         ],
         every: ["Groceries"],
+    });
+});
+
+/** List the names of the installations a connection reaches. */
+async function installationsOf(connection: ObjectConnection) {
+    const rows = await connection.list(installationObject.installation);
+
+    return rows
+        .map((row) => schema.string().parse(row["name"]))
+        .toSorted((left, right) => (left < right ? -1 : 1));
+}
+
+test("call a space another object of the machine serves", async () => {
+    // list a second space's installations from Home's page and as the machine, served in process
+    const home = await openHome();
+    const second = await openSecond(home);
+    const { machine } = home.computer.computer;
+    const address = ViewAddress.of({
+        space: home.address,
+        installation: HOME_INSTALLATION,
+        path: "/",
+    });
+    const page = await openPage(home, address);
+    const read = async () => ({
+        page: await installationsOf(page.connect(second.spaceId)),
+        machine: await installationsOf(
+            await machine.connection(installationPackage, second.spaceId),
+        ),
+    });
+    const forward = vi.spyOn(present(machine.bridge, "the machine's bridge"), "forward");
+    const own = await read();
+
+    // read them again once another object serves the second space, as on Workers
+    vi.spyOn(machine.storage, "isLocal").mockImplementation((space) => space === home.spaceId);
+    const other = await read();
+
+    // expect the same rows, the page's socket forwarded to the machine's origin the second time alone
+    const target = new URL(
+        `${SpaceMount.path(second.spaceId)}${PackageMount.path(installationPackage.id)}${ObjectStorePath.connect}`,
+        machine.origin,
+    );
+    target.searchParams.set("scope", second.spaceId);
+    expect({ own, other, forwarded: forward.mock.calls.map(([sent]) => sent.url) }).toEqual({
+        own: {
+            // list none for the person, whose grant to Home is for the first space alone
+            page: [],
+            machine: [
+                "connection",
+                "forge",
+                HOME_INSTALLATION,
+                "message",
+                "notification",
+                "observability",
+                "vault",
+            ],
+        },
+        other: own,
+        forwarded: [target.href],
     });
 });
 

@@ -350,22 +350,22 @@ export class Gateway {
 
     /** Refuse a request with a failure's call error, a page load through its origin's page. */
     refuse(request: Request, error: unknown): Response {
-        // record the failure on the active span, then answer a call with its error
+        // record the failure on the active span, then refuse the request with it
         const failure = Failure.of(error);
         this.#space.machine.scope.span.current()?.setAttributes(Failure.attributes(failure));
-        const refusal = CallError.response(error, this.#space.machine.environment.telemetry);
-        if (ViewState.navigation(request) === undefined) {
-            return refusal;
+        const { telemetry } = this.#space.machine.environment;
+        const refusal = OriginView.refuse(request, error, telemetry);
+
+        // log a page load's refusal, whose page leaves the failure's message out
+        if (ViewState.navigation(request) !== undefined) {
+            this.#space.machine.scope.log.info("destack.gateway.refused", {
+                "http.response.status_code": refusal.status,
+                "url.path": new URL(request.url).pathname,
+                ...Failure.attributes(failure),
+            });
         }
 
-        // log a page load's refusal, whose body leaves the failure out
-        this.#space.machine.scope.log.info("destack.gateway.refused", {
-            "http.response.status_code": refusal.status,
-            "url.path": new URL(request.url).pathname,
-            ...Failure.attributes(failure),
-        });
-
-        return OriginView.refuse(request, failure, refusal);
+        return refusal;
     }
 
     /** Serve a routed request by its rule: a response, its views, its mount or another site. */
@@ -1492,7 +1492,7 @@ export class Gateway {
         // call a space's stack at the machine serving it, else the account package at the universe
         const spaceId = schema.identifier("space").safeParse(scope);
         const { machine, universe } = this.#space;
-        const located = spaceId.success ? (await machine.locate(spaceId.data)).url : undefined;
+        const located = spaceId.success ? await machine.locate(spaceId.data) : undefined;
         const reached =
             located === undefined
                 ? {
@@ -1504,21 +1504,20 @@ export class Gateway {
                       package: PackageVersion.of(installationPackage),
                       url: new URL(
                           `${SpaceMount.path(scope)}${PackageMount.path(installationPackage.id)}`,
-                          located,
+                          located.url,
                       ).href,
-                      home: { kind: "space" as const, origin: new URL(located).origin },
+                      home: { kind: "space" as const, origin: new URL(located.url).origin },
                   };
 
         // send each call as its subject, exchanging a person's token per package called
         return new ScopePrimary({ scope, ...reached }, async (sent, audience) => {
-            // serve this machine's own hosts in process, vouching for each call's subject
+            // serve a space of this process through the machine, vouching for each call's subject
             const target = {
                 audience,
                 ...(spaceId.success ? { scope: spaceId.data } : {}),
                 ...confinement,
             };
-            const isOwn = new URL(sent.url).origin === new URL(machine.origin).origin;
-            if (isOwn) {
+            if (located !== undefined && machine.isLocal(located.placement)) {
                 return machine.serve(sent, async (call) => {
                     return await this.vouch(acting, Gateway.#subject(scope, subject(call)), target);
                 });
