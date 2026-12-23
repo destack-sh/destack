@@ -1,5 +1,5 @@
 import { anyone, InstallationId, principal, type Creation } from "@destack/access";
-import type { MethodCallOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, ObjectServer, ResultOf } from "@destack/object";
 import { present } from "@destack/schema";
 import { ConnectionError } from "../error/error.ts";
 import { integration, type Registration } from "../object/integration.ts";
@@ -7,9 +7,9 @@ import { AuthorizationGrant } from "../oauth/grant.ts";
 import { AuthorizationServer } from "../oauth/server.ts";
 import { Runner, ConnectionCredential } from "./token.ts";
 
-/** Implement integrations. */
-export function implementIntegration(tokens: ConnectionCredential): typeof integration {
-    return integration.implement({
+/** Serve integrations. */
+export function integrationServer(tokens: ConnectionCredential): ObjectServer<typeof integration> {
+    return {
         methods: {
             create: {
                 // relate anyone to a public integration, and the installation issuing its tokens
@@ -63,7 +63,7 @@ export function implementIntegration(tokens: ConnectionCredential): typeof integ
             },
             delete: (call, next) => destroy(call, next, tokens),
         },
-    });
+    };
 }
 
 /** Relate anyone to a public integration, and the installation issuing its tokens. */

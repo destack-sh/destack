@@ -18,7 +18,7 @@ For example, this is how you declare GitHub's API, then call it from your packag
 import { t } from "@destack/locale";
 import { defineConnection } from "@destack/connection/declare";
 import { defineMount, definePackage } from "@destack/object";
-import { implementPackage } from "@destack/object/server";
+import { defineServer } from "@destack/object/server";
 
 // declare the API and the scopes the calls need
 const github = defineConnection({
@@ -35,7 +35,7 @@ const site = definePackage({
     mounts: [repositories],
 });
 
-export default implementPackage(site, (context) => {
+export default defineServer(site, (context) => {
     // read the bound connection
     const api = context.resources.get(github);
 

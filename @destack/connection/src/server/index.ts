@@ -1,4 +1,4 @@
 export * from "./token.ts";
 export * from "./proxy.ts";
-export { implementIntegration } from "./integration.ts";
-export { implementConnection } from "./connection.ts";
+export { integrationServer } from "./integration.ts";
+export { connectionServer } from "./connection.ts";

@@ -19,7 +19,7 @@ import {
 import {
     ObjectConnectionHost,
     Health,
-    implementPackage,
+    defineServer,
     ObjectStore,
     Server,
     RequestContext,
@@ -36,7 +36,7 @@ import { Identifier, present, schema, Uuid } from "@destack/schema";
 import { defineConnection } from "../declare/connection.ts";
 import { deployment, installationRevision, installation } from "@destack/installation/object";
 import { secret, vault } from "@destack/vault/object";
-import { implementSecret, implementSecretVersion, implementVault } from "@destack/vault/server";
+import { secretServer, secretVersionServer, vaultServer } from "@destack/vault/server";
 import { vaultTables } from "@destack/vault/stack";
 import vaultPackage from "@destack/vault/package";
 import { ResourceContext } from "@destack/resource/context";
@@ -48,17 +48,11 @@ import {
     ObjectConnection,
     ObjectCollection,
 } from "@destack/object/client";
-import {
-    Connection,
-    authorizationRequest,
-    integration,
-    connection,
-    type IntegrationIssuer,
-} from "../object/index.ts";
+import { Connection, integration, connection, type IntegrationIssuer } from "../object/index.ts";
 import { ISSUING, testIssuer } from "./issuer.ts";
 import {
-    implementIntegration,
-    implementConnection,
+    integrationServer,
+    connectionServer,
     Runner,
     ConnectionCredential,
 } from "../server/index.ts";
@@ -687,12 +681,13 @@ export class TestConnection {
             servers: [
                 {
                     kind: "installation",
-                    implementation: implementPackage(connectionPackage, {
-                        objects: [
-                            implementConnection(tokens),
-                            authorizationRequest,
-                            ...(primary === undefined ? [implementIntegration(tokens)] : []),
-                        ],
+                    implementation: defineServer(connectionPackage, {
+                        objects: {
+                            connection: connectionServer(tokens),
+                            ...(primary === undefined
+                                ? { integration: integrationServer(tokens) }
+                                : {}),
+                        },
                         ...(primary === undefined
                             ? {}
                             : { follows: [integration], shapes: [Connection.shape()] }),
@@ -700,8 +695,12 @@ export class TestConnection {
                     server: installed,
                 },
                 testLocal(
-                    implementPackage(vaultPackage, {
-                        objects: [implementVault(), implementSecret(), implementSecretVersion()],
+                    defineServer(vaultPackage, {
+                        objects: {
+                            vault: vaultServer,
+                            secret: secretServer,
+                            version: secretVersionServer,
+                        },
                     }),
                 ),
             ],
@@ -742,9 +741,7 @@ export class TestConnection {
             servers: [
                 {
                     kind: "installation",
-                    implementation: implementPackage(TestConnection.#issuing(issuer), {
-                        objects: [issuer],
-                    }),
+                    implementation: defineServer(TestConnection.#issuing(issuer), {}),
                     server: issuing,
                 },
             ],

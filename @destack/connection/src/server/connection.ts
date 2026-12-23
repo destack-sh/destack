@@ -3,6 +3,7 @@ import {
     type Condition,
     type MethodCallOf,
     type ObjectReconciliation,
+    type ObjectServer,
     PROVISION_CONTROLLER,
     Report,
     type ResultOf,
@@ -40,11 +41,11 @@ const RETRY = RetryPolicy.of({
     jitter: "full",
 });
 
-/** Implement connections. */
-export function implementConnection(tokens: ConnectionCredential): typeof connection {
+/** Serve connections. */
+export function connectionServer(tokens: ConnectionCredential): ObjectServer<typeof connection> {
     const authorization = new ConnectionAuthorization(tokens);
 
-    return connection.implement({
+    return {
         methods: {
             create: {
                 authorize: async (context) => {
@@ -122,7 +123,7 @@ export function implementConnection(tokens: ConnectionCredential): typeof connec
                 reconcile: (reconciliation) => reconcile(reconciliation, tokens, authorization),
             },
         ],
-    });
+    };
 }
 
 /** Refuse material for a kind that authorizes instead, or material of another kind. */
