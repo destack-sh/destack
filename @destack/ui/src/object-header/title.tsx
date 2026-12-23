@@ -155,13 +155,22 @@ function TitleEditor(properties: {
     const appearance = useAppearance(object);
     const { clock } = useEnvironment();
 
+    // keep the row last shown for the last write
+    let last = untrack(() => properties.row);
+    createEffect(
+        () => properties.row,
+        (row) => {
+            last = row;
+        },
+    );
+
     // write the field of its own object through its action, and report a failed write
     const actions = useActions();
     let element: HTMLElement | undefined;
     const write = (name: string, value: JsonValue): void => {
         const setter = object.setter(name);
         const values = {
-            ...setter.on([object.reference(properties.row.scope, properties.row.id)]),
+            ...setter.on([object.reference(last.scope, last.id)]),
             [name]: value,
         };
         actions
@@ -178,7 +187,8 @@ function TitleEditor(properties: {
     // edit the title as one line of the page's editor group
     const { name } = titled;
     const { label, required, isDefault } = titled.field;
-    const stored = () => schema.string().nullish().parse(properties.row[name]) ?? "";
+    const storedIn = (row: ObjectRow) => schema.string().nullish().parse(row[name]) ?? "";
+    const stored = () => storedIn(properties.row);
     const text = new LocalTextBuffer(TextSchema.of());
     const draft = () => text.read().read().text();
     untrack(() => text.replace(stored()));
@@ -200,7 +210,7 @@ function TitleEditor(properties: {
     const isEmptied = () => draft().trim() === "" && required && !isDefault;
     const save = () => {
         const value = draft().trim();
-        if (value !== stored() && !isEmptied()) {
+        if (value !== storedIn(last) && !isEmptied()) {
             write(name, !required && value === "" ? null : value);
         }
     };
