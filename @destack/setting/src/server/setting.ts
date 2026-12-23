@@ -1,4 +1,4 @@
-import type { MethodCall, ObjectType } from "@destack/object";
+import type { MethodCall, ObjectServer, ObjectType } from "@destack/object";
 import type { DeclarationReference } from "@destack/package/declare";
 import { schema } from "@destack/schema";
 import { setting, SettingValue } from "../object/index.ts";
@@ -10,11 +10,11 @@ export interface SettingOptions {
     readonly after: readonly ObjectType[];
 }
 
-/** Implement setting values, checked in their transaction against their declarations. */
-export function implementSetting(options: SettingOptions) {
+/** Serve setting values, checked in their transaction against their declarations. */
+export function settingServer(options: SettingOptions): ObjectServer<typeof setting> {
     const { after } = options;
 
-    return setting.implement({
+    return {
         methods: {
             create: {
                 handle: async (context, next) => {
@@ -75,7 +75,7 @@ export function implementSetting(options: SettingOptions) {
                 return { ...desired, edition: found.edition };
             },
         },
-    });
+    };
 }
 
 /** Require a value to match its setting's declaration in the release the scope runs. */

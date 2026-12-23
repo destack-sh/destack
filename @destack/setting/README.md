@@ -18,7 +18,7 @@ For example, this is how you declare a setting, then read the value an installat
 ```ts
 import { t } from "@destack/locale";
 import { defineMount, definePackage } from "@destack/object";
-import { implementPackage } from "@destack/object/server";
+import { defineServer } from "@destack/object/server";
 import { schema } from "@destack/schema";
 import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 
@@ -48,7 +48,7 @@ const notesPackage = definePackage({
     mounts: [notes],
 });
 
-export default implementPackage(notesPackage, (context) => {
+export default defineServer(notesPackage, (context) => {
     // read the resolved value
     const size = pageSize.read(context.settings);
 

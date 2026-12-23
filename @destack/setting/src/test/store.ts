@@ -3,7 +3,7 @@ import { TestObjectStore } from "@destack/object/test";
 import type { PackageId } from "@destack/package";
 import type { ObjectReference, Subject } from "@destack/sync";
 import { deviceSetting, setting } from "../object/index.ts";
-import { settingServer } from "../server/index.ts";
+import { serveSetting } from "../server/index.ts";
 import type { Setting } from "../setting/index.ts";
 import { settingRelease } from "./release.ts";
 
@@ -26,7 +26,7 @@ export async function openSettingStore(options: {
     const { scope, settings, owners = [], opened, simulation, mount } = options;
 
     return await TestObjectStore.open({
-        packages: [settingServer({ after: [] })],
+        packages: [serveSetting({ after: [] })],
         // open the release for each package and version, recording the open
         release: async (_view, _scope, packageId, version) => {
             opened?.push({ packageId, ...(version === undefined ? {} : { version }) });
@@ -42,6 +42,6 @@ export async function openSettingStore(options: {
 
 /** The setting package and its types, which a person's offline replica syncs. */
 export const settingReplica = {
-    packages: [settingServer({ after: [] })],
+    packages: [serveSetting({ after: [] })],
     served: { setting, deviceSetting },
 };
