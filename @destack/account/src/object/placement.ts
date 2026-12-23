@@ -98,6 +98,20 @@ export const Placement = Object.assign(PlacementSchema, {
         }));
     },
 
+    /** Report whether a space is on a machine: it runs there, or moves there now. */
+    async isOn(
+        reader: Pick<Snapshot, "read">,
+        spaceId: Identifier<"space">,
+        machineId: Identifier<"machine">,
+    ): Promise<boolean> {
+        const here = { id: machineId };
+        const row = await reader.read(placement.table).findFirst({
+            where: { space: { id: spaceId }, OR: [{ machine: here }, { target: here }] },
+        });
+
+        return row !== undefined;
+    },
+
     /** List the machines that host an account as a tenant, directly or as every account. */
     async hosts(
         reader: Pick<Snapshot, "read">,
