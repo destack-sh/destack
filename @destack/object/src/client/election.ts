@@ -263,6 +263,7 @@ export class DeviceElection {
                 );
 
             // follow the worker's answers from its start, telling of a failure at any time
+            let isServing = false;
             const serving = Promise.withResolvers<void>();
             const closed = Promise.withResolvers<void>();
             serving.promise.catch(() => undefined);
@@ -288,10 +289,17 @@ export class DeviceElection {
                 } else if (answer.kind === "closed") {
                     closed.resolve();
                 } else {
+                    isServing = true;
                     serving.resolve();
                 }
             });
-            worker.addEventListener("error", (event) => refuse(event.message));
+
+            // take an uncaught error as its failure until it serves, which then tells of its own
+            worker.addEventListener("error", (event) => {
+                if (!isServing) {
+                    refuse(event.message);
+                }
+            });
 
             // stop waiting for it once the page leaves the election
             const leaving = waitAborted(signal).then(() => signal.throwIfAborted());

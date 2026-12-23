@@ -102,6 +102,39 @@ test("leave a device whose worker fails while it serves", async () => {
     await environment.locks.request("destack:notes:device", {}, async () => undefined);
 });
 
+test("lead on past an uncaught error of a serving worker", async () => {
+    // define a device worker that throws once told to, and closes once asked after
+    await using simulation = testSimulation();
+    const failing = Promise.withResolvers<void>();
+    simulation.workers.define(DEVICE, async (scope) => {
+        const answers = ["serving", "closed"];
+        scope.addEventListener("message", () => scope.postMessage({ kind: answers.shift() }));
+        await failing.promise;
+        throw new Error("the connection broke");
+    });
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const page = DeviceElection.start(
+        "notes",
+        "build-1",
+        DeviceElection.worker(DEVICE, "notes", Promise.resolve({}), environment),
+        environment,
+    );
+    onTestFinished(() => page.close());
+
+    // let a page lead, then let its worker throw
+    await simulation.idle();
+    failing.resolve();
+    await simulation.idle();
+
+    // expect the page to hold the device's lock on
+    const lock = await environment.locks.request(
+        "destack:notes:device",
+        { ifAvailable: true },
+        async (held) => held,
+    );
+    expect(lock).toBeNull();
+});
+
 test("leave a device for a later page of another build", async () => {
     const simulation = testSimulation();
     const environment = new BrowserSimulation(simulation).environment("browser");
