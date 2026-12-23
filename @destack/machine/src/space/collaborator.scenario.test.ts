@@ -1,6 +1,6 @@
 import type { Package } from "@destack/object";
 import { PackageMount, SpaceMount, TITLE_LINE } from "@destack/object";
-import { principal, Caller, accessGrant, accessRelationship, Role } from "@destack/access";
+import { principal, Caller, Contact, accessGrant, accessRelationship, Role } from "@destack/access";
 import { user } from "@destack/account/object";
 import { present, Identifier, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
@@ -181,16 +181,23 @@ test("tell a person of a space shared with them while they have a role on it", a
                 host: row.hostType,
             }));
 
-    // share the space with the owner
+    // share the space with everyone in the owner's account, then with the owner's email address
     const { relationship } = stranger.client(objectPackage);
-    const granted = await relationship.create({
-        object: accountObject.space.reference(stranger.account, shared),
+    const object = accountObject.space.reference(stranger.account, shared);
+    const everyone = accountObject.account.reference(world.owner.id, world.owner.account);
+    await relationship.create({
+        object,
         role: Role.VIEWER,
-        subject: principal.user.reference(Scope.universe.id, world.owner.id),
+        subject: { ...everyone, relation: "member" },
+    });
+    const granted = await relationship.create({
+        object,
+        role: Role.VIEWER,
+        subject: Contact.subject(Contact.email(OWNER_EMAIL)),
     });
     await home.waitUntil(database, async () => (await read()).length === 1);
     const told = await read();
-    const everyone = await read(source);
+    const posted = await read(source);
 
     // give them another role, then end it
     const place = { scope: stranger.account, id: granted.id };
@@ -201,7 +208,7 @@ test("tell a person of a space shared with them while they have a role on it", a
     await home.waitUntil(database, async () => (await read()).length === 0);
 
     // expect one notice for them alone, the same one after the change
-    expect({ told: told.map(({ id: _, ...row }) => row), everyone, changed }).toEqual({
+    expect({ told: told.map(({ id: _, ...row }) => row), posted, changed }).toEqual({
         told: [
             {
                 recipient: world.owner.id,
@@ -209,7 +216,7 @@ test("tell a person of a space shared with them while they have a role on it", a
                 host: "installation",
             },
         ],
-        everyone: told,
+        posted: told,
         changed: told,
     });
 });
