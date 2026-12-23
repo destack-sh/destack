@@ -111,8 +111,8 @@ function followText(
             schema,
             read: () => document.rope,
             watch: (signal) => document.watch(signal),
-            edit: (build, selection) =>
-                actions.undo().select(selection, () => document.edit(build)),
+            edit: (build, selection, calls) =>
+                actions.undo().select(selection, () => document.edit(build, calls)),
             replace: (value) => {
                 // replace the document's text as one change
                 const change = TextChange.between(document.rope.read().text(), value);
