@@ -2,6 +2,7 @@ import { Submission } from "@destack/object/client";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { ObjectReference } from "@destack/sync";
+import { ObjectPath } from "@destack/view/declare";
 import { createRoot, createSignal, flush } from "@destack/view";
 import { Outline } from "./outline.ts";
 import {
@@ -641,6 +642,30 @@ test("copy shapes to a clipboard and paste them a step on, or text in the middle
         ],
         written: [{ x: -120, y: -11, label: "Ship it", form: { kind: "text", width: 240 } }],
     });
+});
+
+test("paste links to objects as cards, and a link in a sentence as text", () => {
+    // copy the links of two tasks, one per line, then one inside a sentence
+    const tasks = ["1", "2"].map((id) =>
+        ObjectReference.parse({
+            packageId: "package-01996ab0-0000-7000-8000-000000000009",
+            type: "task",
+            scope: "space-01996ab0-0000-7000-8000-000000000001",
+            id: `task-01996ab0-0000-7000-8000-00000000000${id}`,
+        }),
+    );
+    const links = tasks.map((task) => `https://ada.space.test${ObjectPath.of(task)}`);
+    const { canvas, drafts } = canvasOf([]);
+    const paste = (text: string) =>
+        canvas.paste({ getData: (type) => (type === "text/plain" ? text : "") });
+    paste(links.join("\n"));
+    paste(`See ${String(links[0])}`);
+
+    expect(drafts.map(({ x, label, form }) => ({ x, label, form }))).toEqual([
+        { x: -252, label: "", form: { kind: "embed", object: tasks[0], width: 240, height: 56 } },
+        { x: 12, label: "", form: { kind: "embed", object: tasks[1], width: 240, height: 56 } },
+        { x: -120, label: `See ${String(links[0])}`, form: { kind: "text", width: 240 } },
+    ]);
 });
 
 test("paste past the copies already there", () => {

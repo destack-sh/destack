@@ -2,6 +2,7 @@ import { Opacity, SwatchName } from "@destack/style";
 import { JsonValue, present, schema } from "@destack/schema";
 import type { Submission } from "@destack/object/client";
 import { ObjectReference } from "@destack/sync";
+import { ObjectPath } from "@destack/view/declare";
 import { placeItems } from "../action/place.ts";
 import { Scroll } from "../position/index.ts";
 import { Outline } from "./outline.ts";
@@ -50,6 +51,12 @@ import {
     untrack,
     useContext,
 } from "@destack/view";
+
+/** The canvas pixels of an embedded object's card, as wide as a note and one chip high. */
+export const EMBED_CARD = { width: 240, height: 56 };
+
+/** The breaks between lines of text. */
+const LINES = /\s*\n\s*/u;
 
 /** The least zoom, a tenth, where a wall of diagrams fits one screen. */
 const LEAST_ZOOM = 0.1;
@@ -2322,7 +2329,14 @@ export class CanvasState {
         }
     }
 
-    /** Draw copied shapes a step on, or text in the middle, answering whether it drew any. */
+    /** Read the canvas point in the middle of the view. */
+    middle(): CanvasPoint {
+        const view = untrack(this.view);
+
+        return this.toCanvas({ x: view.width / 2, y: view.height / 2 });
+    }
+
+    /** Draw copied shapes, linked objects or text, answering whether it drew any. */
     paste(transfer: Pick<DataTransfer, "getData">): boolean {
         // place copied shapes or pasted JSON
         const text = transfer.getData("text/plain").trim();
@@ -2334,10 +2348,20 @@ export class CanvasState {
 
             return true;
         }
+        // embed the objects of copied links as cards
+        const lines = text === "" ? [] : text.split(LINES);
+        const linked = lines.flatMap((line) => ObjectPath.from(line) ?? []);
+        if (lines.length > 0 && linked.length === lines.length) {
+            this.embed(
+                linked.map((object) => ({ object, ...EMBED_CARD })),
+                this.middle(),
+            );
+
+            return true;
+        }
         // write text in a text shape in the middle of the view
         else if (text !== "") {
-            const view = untrack(this.view);
-            const middle = this.toCanvas({ x: view.width / 2, y: view.height / 2 });
+            const middle = this.middle();
             const draft = untrack(() => this.draft("text", middle));
             const id = this.options.newId();
             const added = [{ ...CanvasState.#settle(draft), id, label: text }];

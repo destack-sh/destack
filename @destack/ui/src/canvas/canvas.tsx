@@ -127,6 +127,7 @@ import {
     type CanvasTool,
     useCanvas,
     isSameList,
+    EMBED_CARD,
 } from "./state.ts";
 import { FILES_TYPE } from "../drag/item.ts";
 import { surface } from "@destack/theme/surface";
@@ -155,9 +156,6 @@ const HALF_PRESSURE = 0.5;
 
 /** The milliseconds the laser pointer's line stays, long enough to circle a thing. */
 const LASER_TIME = 1000;
-
-/** The canvas pixels of an embedded object's card, as wide as a note and one chip high. */
-export const EMBED_CARD = { width: 240, height: 56 };
 
 /** The screen pixels a press moves before it drags, a hand's tremor. */
 const DRAG_DISTANCE = 3;
@@ -772,9 +770,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         const unembed = actions.handle(embedObject, {
             isEnabled: () => canvas.isEditable(),
             run: ({ values }) => {
-                const { width, height } = canvas.view();
-                const at = canvas.toCanvas({ x: width / 2, y: height / 2 });
-                canvas.embed([{ object: values.object, ...EMBED_CARD }], at);
+                canvas.embed([{ object: values.object, ...EMBED_CARD }], canvas.middle());
             },
         });
 
