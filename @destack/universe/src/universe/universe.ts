@@ -43,7 +43,7 @@ import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
 import type { BuildLayer, BuildReader } from "@destack/package/manifest";
 import accountPackage from "@destack/account/package";
 import { ACCESS_TOKEN_TYPE } from "@destack/account/oauth";
-import { accountServer, DnsOverHttps, Platform } from "@destack/account/server";
+import { serveAccount, DnsOverHttps, Platform } from "@destack/account/server";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import type { Keyring } from "@destack/identity";
 import {
@@ -59,7 +59,7 @@ import {
 } from "@destack/object";
 import { ObjectConnectionHost, Health, Server } from "@destack/object/server";
 import objectServer, {
-    implementPackage,
+    defineServer,
     ObjectStore,
     type PackageSource,
 } from "@destack/object/server";
@@ -67,7 +67,7 @@ import { PackageVersion, PackageId, PackageRelease } from "@destack/package";
 import { ResourceContext } from "@destack/resource/context";
 import { Digest, Identifier, present, schema } from "@destack/schema";
 import { type ObjectReference, type Publisher, Scope } from "@destack/sync";
-import { settingServer } from "@destack/setting/server";
+import { serveSetting } from "@destack/setting/server";
 import settingPackage from "@destack/setting/package";
 import objectPackage from "@destack/object/package";
 import universePackage from "../package.ts";
@@ -344,7 +344,7 @@ export class Universe implements AsyncDisposable {
         // serve the object, account, setting and universe packages over one store, acting as the universe
         const implementations = [
             objectServer,
-            accountServer({
+            serveAccount({
                 universe: options.origin,
                 resolver: new DnsOverHttps((request) => network.fetch(request)),
                 installations: definition.platform.installations,
@@ -352,8 +352,8 @@ export class Universe implements AsyncDisposable {
                 entitlement,
                 entitlementWatches: Entitlement.watches,
             }),
-            settingServer({ after: [] }),
-            implementPackage(universePackage, {
+            serveSetting({ after: [] }),
+            defineServer(universePackage, {
                 follows: UNIVERSE_FOLLOWS,
                 shapes,
             }),

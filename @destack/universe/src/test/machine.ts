@@ -14,7 +14,7 @@ import type { Clock, Environment } from "@destack/environment";
 import { LocalKeyring, MemoryKeychain } from "@destack/identity";
 import { type Fetch, Package, PackageMount, type Shape, tablesOf } from "@destack/object";
 import objectPackage from "@destack/object/package";
-import { implementPackage, ObjectStore } from "@destack/object/server";
+import { defineServer, ObjectStore } from "@destack/object/server";
 import { TestObjectStore } from "@destack/object/test";
 import { PackageVersion, type PackageId } from "@destack/package";
 import { Identifier, schema } from "@destack/schema";
@@ -171,7 +171,7 @@ export class TestMachine implements AsyncDisposable {
             servers: [
                 {
                     kind: "local",
-                    implementation: implementPackage(handle, { follows: MACHINE_FOLLOWS, shapes }),
+                    implementation: defineServer(handle, { follows: MACHINE_FOLLOWS, shapes }),
                 },
             ],
             chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
