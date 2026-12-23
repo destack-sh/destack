@@ -3421,6 +3421,7 @@ test("send a refused change again with the text it wrote", async () => {
     const refused = refusal(client.note.create({ title: "First" }));
     await pass(2_000);
     const [change] = client.$sync.value.push.refusals;
+    const left = (await client.note.findMany()).map(({ title }) => title);
 
     // send it again once the home takes it
     isRefusing = false;
@@ -3432,12 +3433,14 @@ test("send a refused change again with the text it wrote", async () => {
     expect({
         refused: await refused,
         text: change?.text,
+        left,
         again,
         stored: await titles(database),
         after: client.$sync.value.push,
     }).toEqual({
         refused: ["FORBIDDEN", "FORBIDDEN", "the note is forbidden"],
         text: "First",
+        left: [],
         again: ["First"],
         stored: ["First"],
         after: { waiting: [], refusals: [], failing: null },

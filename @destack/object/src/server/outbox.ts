@@ -143,14 +143,15 @@ export class Outbox {
         });
 
         // predict over the followed durable types' tables, with the branch checked out over them
-        const tables = store.replicated
-            .filter((object) => object.storage === "durable")
-            .map((object) => object.table);
+        const tables = () =>
+            store.replicated
+                .filter((object) => object.storage === "durable")
+                .map((object) => object.table);
         const { branch } = options;
         this.prediction = new dataflow.Prediction({
             tables,
             predict: (transaction, pending) => this.#predict(transaction, pending),
-            reads: (call) => this.#reads(call, tables),
+            reads: (call) => this.#reads(call, tables()),
             onEvent: (event) => this.#onPrediction(event),
             ...(branch === undefined ? {} : { branches: this.#branches(branch) }),
         });

@@ -1348,6 +1348,62 @@ test("reopen a device with waiting and refused changes of another scope's type",
     });
 });
 
+test("take back a refused creation of a type declared after the device opened", async () => {
+    // serve a device of drafts whose home refuses every change
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const error = Failure.http("FORBIDDEN", "the notebook is forbidden");
+    const seen = Promise.withResolvers<void>();
+    const served: BrowserDevice[] = [];
+    const stop = await deviceWorker({
+        database: await deviceDatabase({ draft }, environment),
+        objects: { draft },
+        caller: principal.user.reference("universe", alice),
+        device: principal.device.reference("universe", Identifier.create("device", world)),
+        scope: alice,
+        remote: (scope: string) => {
+            const home = connection(alice).at(scope);
+
+            return {
+                ...holdRemote(home, Promise.resolve(), new Set()),
+                push: async (_scope, { mutations }) => {
+                    await seen.promise;
+
+                    return {
+                        outcomes: mutations.map(({ id }) => ({ id, outcome: { error } })),
+                        queued: [],
+                        watermark: await home.store.watermark({ scope, homes: [] }),
+                    };
+                },
+            };
+        },
+        served: (opened) => served.push(opened),
+        environment,
+    })(() => undefined, new AbortController().signal);
+    onTestFinished(() => stop());
+
+    // declare notebooks once it is open, and create one
+    const client = await nth(served, 0).client.$at(spaceId);
+    await client.$declare([notebook.typeReference]);
+    const notebooks = client.$collection(notebook);
+    const created = notebooks.create({ name: "Travel" });
+    const names = async () => (await notebooks.findMany()).map(({ name }) => name);
+    const refused = refusal(created);
+    await created.predicted;
+    const predicted = await names();
+    seen.resolve();
+
+    // expect it until its home refuses it
+    expect({ predicted, refused: await refused, after: await names() }).toEqual({
+        predicted: ["Travel"],
+        refused: ["FORBIDDEN", "FORBIDDEN", "the notebook is forbidden"],
+        after: [],
+    });
+});
+
 test("open a device with a refused change of a type nothing describes", async () => {
     // serve a device of drafts in alice's own scope
     const simulation = testSimulation();
