@@ -28,6 +28,7 @@ import {
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { linkRowMarker } from "./marker.stylex.ts";
 import { LineText } from "../line-text/index.ts";
+import { SkeletonText } from "../skeleton/index.ts";
 
 /** The styles of a list of links: its rows and kinds. */
 const styles = style.create({
@@ -85,7 +86,13 @@ export interface ObjectLinkItemProperties {
 /** Render the link to an object as its face, opened where the frame opens it, nothing unread. */
 export function ObjectLinkItem(properties: ObjectLinkItemProperties): JSX.Element {
     return (
-        <Loading fallback={null}>
+        <Loading
+            fallback={
+                <Item size="xs" xstyle={styles.row}>
+                    <SkeletonText lines={1} />
+                </Item>
+            }
+        >
             <FoundLinkItem {...properties} />
         </Loading>
     );
