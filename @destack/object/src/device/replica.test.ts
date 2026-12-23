@@ -45,6 +45,7 @@ import {
     through,
     accessTables,
     relation,
+    Role,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import {
@@ -3948,4 +3949,36 @@ test("take a transition input a later release adds", async () => {
         release: client.$type(renamingLane.typeReference).package.version,
         title: stored?.title,
     }).toEqual({ status: "closed", release: LANES_NEXT.version, title: "Done" });
+});
+
+test("follow a live check as the caller leaves a group", async () => {
+    // share alice's notebook with a group of bob
+    const writers = { ...principal.group.reference("universe", "writers"), relation: "member" };
+    const { access, connect, openDevice } = await serveNotes({
+        groups: new Map([[users.bob, [writers]]]),
+    });
+    const plans = await connect(users.alice).notebook.create({ spaceId, name: "Plans" });
+    await access(users.alice).relationship.create({
+        object: notebook.reference(spaceId, plans.id),
+        role: Role.EDITOR,
+        subject: writers,
+    });
+
+    // follow whether bob may write on a device
+    const phone = await openDevice(users.bob);
+    phone.online();
+    const check = () => phone.client.$check(notebook, plans.id, "write");
+    await phone.waitFor(() => check().read(), true);
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    const values = Subscription.values(check(), closing.signal);
+    const before = await values.next();
+
+    // take bob out of the group
+    await phone.client.$database.transaction((transaction) =>
+        transaction.update(replica).set({ subjects: [] }).execute(),
+    );
+    const after = await values.next();
+
+    expect([before.value, after.value]).toEqual([true, false]);
 });

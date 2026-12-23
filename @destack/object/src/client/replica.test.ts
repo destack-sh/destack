@@ -40,6 +40,7 @@ import { QUERY_TTL } from "../replica/shape.ts";
 import { DurableParameters } from "../replica/replica.ts";
 import { definePackage } from "@destack/object";
 import { ObjectCollection, Subscription } from "@destack/object/client";
+import { Recording } from "@destack/test/scenario";
 import { Feed } from "@destack/sync/dataflow";
 import {
     defineObject,
@@ -2441,6 +2442,60 @@ async function renameArchived() {
 
     return { simulation, tab, plans, renamed };
 }
+
+test("decide live checks again only as access changes", async () => {
+    const simulation = testSimulation();
+    const { connect, openDevice } = await serveNotes({ simulation });
+    const alice = connect(users.alice);
+    const plans = await alice.notebook.create({ spaceId, name: "Plans" });
+
+    // follow every notebook and note on a device
+    const device = await openDevice(users.alice, []);
+    const followed = [
+        device.client.notebook.findMany().subscribe(),
+        device.client.note.findMany().subscribe(),
+    ];
+    device.online();
+    await Promise.all(followed.map((each) => each.ready));
+
+    // count the device's statements for one synced note, once earlier work settled
+    const counted = async (title: string) => {
+        await simulation.idle();
+        const before = await Recording.read(simulation.telemetry);
+        await alice.note.create({ spaceId, parent: parentOf(plans.id), title });
+        await simulation.idle();
+
+        return (await Recording.read(simulation.telemetry))
+            .since(before)
+            .count(TestDatabase.statements(device.client.$database));
+    };
+
+    // follow one live check, then sixty, each time syncing another note
+    const answers: boolean[] = [];
+    const following = new TaskGroup();
+    const followOne = async (signal: AbortSignal) => {
+        const check = device.client.$check(notebook, plans.id, "write");
+        for await (const isAllowed of Subscription.values(check, signal)) {
+            answers.push(isAllowed);
+        }
+    };
+    const follow = (count: number) => {
+        for (let index = 0; index < count; index += 1) {
+            following.run(followOne);
+        }
+    };
+    follow(1);
+    await counted("first");
+    const one = await counted("second");
+    follow(59);
+    await counted("third");
+    const sixty = await counted("fourth");
+    await following.close();
+    await Promise.all(followed.map((each) => each.close()));
+
+    // expect each check to decide once, and as many statements for sixty as for one
+    expect({ answers, sixty }).toEqual({ answers: Array(60).fill(true), sixty: one });
+});
 
 test("decide checks from replicated access", async () => {
     const { access, connect, openDevice } = await serveNotes();

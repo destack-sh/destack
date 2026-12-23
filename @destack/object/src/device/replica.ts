@@ -67,7 +67,13 @@ import {
 } from "../replica/remote.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
 import { Replay } from "../audit/replay.ts";
-import { accessTables, Caller, decisionTables, PermissionReference } from "@destack/access";
+import {
+    accessGrant,
+    accessTables,
+    Caller,
+    decisionTables,
+    PermissionReference,
+} from "@destack/access";
 import { replicaCaller } from "../replica/caller.ts";
 import { Observable } from "../client/observable.ts";
 import {
@@ -1699,21 +1705,30 @@ export class DeviceReplica<
             return permitted.has(0);
         };
 
-        // decide again at each change of the access rows, and of the rows an object in the scope
-        //  inherits by
+        // decide again as access, the caller's groups or the object's parents change
         const isInside = id !== null && id !== this.$scope;
         const lineage = isInside ? this.#lineage(this.$type({ packageId, type })) : [];
-        const tables = [...accessTables, ...decisionTables, ...lineage];
+        const tables = [...decisionTables, accessGrant, sync.replica, ...lineage];
         const isDeciding = (change: Change): boolean => {
-            // follow another object's row only as it comes, goes or moves
+            // compare the fields of its two images
             const [before, after] = [Change.before(change), Change.after(change)];
+            const isChanged = (field: string) =>
+                canonicalize(before?.[field] ?? null) !== canonicalize(after?.[field] ?? null);
 
-            return (
-                !lineage.includes(change.table) ||
-                Change.image(change)["id"] === id ||
-                before?.["parent"] !== after?.["parent"] ||
-                change.operation !== "update"
-            );
+            // follow the caller's groups in a replica
+            if (change.table === sync.replica) {
+                return isChanged("subjects");
+            }
+            // follow the object's row, and another as it comes, goes or moves
+            else if (lineage.includes(change.table)) {
+                return (
+                    Change.image(change)["id"] === id ||
+                    change.operation !== "update" ||
+                    isChanged("parent")
+                );
+            }
+
+            return true;
         };
         const changes = async function* (
             signal: AbortSignal,
