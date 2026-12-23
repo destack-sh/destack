@@ -32,6 +32,9 @@ const styles = style.create({
         // give every row one icon's width, so titles line up
         width: size[1],
     },
+    none: {
+        color: color.mutedForeground,
+    },
     // draw a value's count as a thin bar beside those of the others
     track: {
         flexShrink: 0,
@@ -54,8 +57,9 @@ const styles = style.create({
         marginInlineStart: `calc(-1 * ${space.controlSm})`,
         color: color.mutedForeground,
     },
+    // take the width of the list's total, so the bars line up
+    digits: (length: number) => ({ minInlineSize: `max(${size[2]}, ${String(length)}ch)` }),
     count: {
-        minInlineSize: size[2],
         textAlign: "end",
         color: color.foreground,
         fontVariantNumeric: "tabular-nums",
@@ -117,6 +121,7 @@ export function ObjectFilterFacet(properties: ObjectFilterFacetProperties): JSX.
                         <FacetItem
                             count={each().count}
                             most={most()}
+                            total={properties.facet.total}
                             isPicked={picked() === canonicalize(each().value)}
                             onPick={() => pick(each().value)}
                         >
@@ -160,6 +165,7 @@ export function ObjectQuickFilter(properties: {
         <FacetItem
             count={properties.count}
             most={properties.total}
+            total={properties.total}
             isPicked={state.has(properties.filter.where)}
             onPick={() => state.toggle(properties.filter.where)}
         >
@@ -177,6 +183,8 @@ function FacetItem(properties: {
     readonly count: number;
     /** The count that fills the bar. */
     readonly most: number;
+    /** How many objects there are, the longest number a count reaches. */
+    readonly total: number;
     /** Whether the filter picks it. */
     readonly isPicked: boolean;
     /** Pick it. */
@@ -200,7 +208,14 @@ function FacetItem(properties: {
             <span aria-hidden="true" {...style.attrs(styles.track)}>
                 <span {...style.attrs(styles.bar, styles.share(share()))} />
             </span>
-            <span {...style.attrs(styles.count)}>{locale().number(properties.count)}</span>
+            <span
+                {...style.attrs(
+                    styles.count,
+                    styles.digits(locale().number(properties.total).length),
+                )}
+            >
+                {locale().number(properties.count)}
+            </span>
         </Item>
     );
 }
@@ -235,7 +250,9 @@ function FacetLabel(properties: {
             when={reference()}
             fallback={
                 <>
-                    <ItemMedia xstyle={styles.media}>
+                    <ItemMedia
+                        xstyle={[styles.media, properties.value.value === null && styles.none]}
+                    >
                         <ChoiceIcon choice={choice()} />
                     </ItemMedia>
                     <ItemContent>{choice().title}</ItemContent>
