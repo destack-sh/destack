@@ -33,8 +33,10 @@ export const receipt = defineObject(
         },
     },
     (method) => ({
-        /** Mark the object read now, once per person, which a view does by itself. */
-        create: method.create({
+        /** Mark the object read now, once per person. */
+        create: method.create({ onConflict: { key: "owner", update: ["readAt"] } }),
+        /** Mark the object a view shows as read, which the person's undo leaves alone. */
+        see: method.create({
             isUndoable: false,
             onConflict: { key: "owner", update: ["readAt"] },
         }),

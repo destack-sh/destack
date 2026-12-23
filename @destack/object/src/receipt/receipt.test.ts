@@ -41,18 +41,40 @@ test("reserve a person's receipts from the roles of their space", () => {
     expect(reserved).toEqual([true, true, true]);
 });
 
-test("undo a person's change past the receipt written after it", async () => {
-    // retitle a page, then mark it read as leaving it does
+/** Open alice's space with a page she retitled on her device. */
+async function openRetitled() {
     const alice = principal.user.reference(Scope.universe.id, users.alice);
-    await using objects = await TestObjectStore.open({ packages: [pages], owners: [alice] });
+    const objects = await TestObjectStore.open({ packages: [pages], owners: [alice] });
     const { scope } = objects;
     const device = await objects.replicate({ page, receipt }, { scope, caller: alice });
     const { id } = await device.page.create({ scope, title: "Draft" });
     await device.page.update({ scope, id, title: "Plan" });
-    await device.receipt.create({ scope, object: page.reference(scope, id) });
+    const read = async () => ({
+        title: (await device.page.get({ scope, id })).title,
+        receipts: (await device.receipt.findMany({ scope })).length,
+    });
 
-    // undo the title
+    return { objects, scope, device, object: page.reference(scope, id), read };
+}
+
+test("undo a person's change past what a view marks read after it", async () => {
+    // see the page as leaving it does
+    const { objects, scope, device, object, read } = await openRetitled();
+    await using _objects = objects;
+    await device.receipt.see({ scope, object });
+
+    // undo the title, leaving the receipt
     await device.$undoStack.undo();
-    const shown = await device.page.get({ scope, id });
-    expect(shown.title).toBe("Draft");
+    expect(await read()).toEqual({ title: "Draft", receipts: 1 });
+});
+
+test("undo marking an object read before the change under it", async () => {
+    // mark the page read as a person does
+    const { objects, scope, device, object, read } = await openRetitled();
+    await using _objects = objects;
+    await device.receipt.create({ scope, object });
+
+    // undo the receipt, leaving the title
+    await device.$undoStack.undo();
+    expect(await read()).toEqual({ title: "Plan", receipts: 0 });
 });
