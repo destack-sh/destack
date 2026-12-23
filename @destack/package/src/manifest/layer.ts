@@ -16,6 +16,9 @@ export const LAYER_INDEX = "index.json";
 /** The file of a layer directory listing its files as one table sorted by digest. */
 export const LAYER_FILES = "files.bin";
 
+/** The file of a layer directory listing the files browsers load from it and the ones before. */
+export const LAYER_SERVED = "served.json";
+
 /** The file of a layer directory listing the files each build distributes, sorted by build. */
 export const LAYER_REFERENCES = "references.bin";
 
@@ -40,7 +43,7 @@ const MACHINE_RUNTIMES: Readonly<Record<BuildLayerMachine, readonly Runtime[]>> 
 const NATIVE_FILE = /\.(?:node|dylib|dll|so(?:\.\d+)*)$/u;
 
 /** The cache key of a layer's layout: a raise makes every written layer stale. */
-export const LAYER_CACHE_KEY = 21;
+export const LAYER_CACHE_KEY = 22;
 
 /** The bytes of a file table's header: the row count, a little-endian u32. */
 const FILES_HEADER = 4;
@@ -98,6 +101,21 @@ export const BuildLayerIndex = schema.object({
 });
 /** The index of a layer directory. */
 export type BuildLayerIndex = schema.Infer<typeof BuildLayerIndex>;
+
+/** A file browsers load from a layer, by a path that never changes its content. */
+const ServedFile = schema.object({
+    /** The digest of the file's content. */
+    digest: Digest,
+    /** The file's byte count. */
+    size: schema.int(),
+    /** When a later layer replaced it, null while its own is the last. */
+    replacedAt: schema.int().nullable(),
+});
+
+/** The files browsers load from a layer and from the ones before it, by path. */
+export const LayerServed = schema.record(schema.string(), ServedFile);
+/** The files browsers load from a layer and from the ones before it, by path. */
+export type LayerServed = schema.Infer<typeof LayerServed>;
 
 /** A layered file below the layer's blobs, named by its digest. */
 export interface BuildLayerFile {
@@ -240,6 +258,8 @@ export class BuildLayer {
     readonly #derived = new Map<Digest, WeakMap<object, Promise<unknown>>>();
     /** The host of the builtins the layer ships, read once. */
     #host: Promise<BuildHost> | undefined;
+    /** The files browsers load from the layer and from earlier ones, read once a page asks. */
+    #served: Promise<LayerServed> | undefined;
 
     /** Create a layer from where its files lie and its index. */
     private constructor(
@@ -564,6 +584,24 @@ export class BuildLayer {
             : undefined;
     }
 
+    /** Find a file browsers load from the layer or an earlier one, by its path. */
+    async served(path: string): Promise<BuildLayerFile | undefined> {
+        // read nothing for an empty layer
+        const source = this.#source;
+        if (source === undefined) {
+            return undefined;
+        }
+
+        // read the list once, forgetting a failed read
+        this.#served ??= this.#file(source, LAYER_SERVED).then((bytes) =>
+            LayerServed.parse(JSON.parse(new TextDecoder().decode(bytes))),
+        );
+        this.#served.catch(() => (this.#served = undefined));
+        const listed = await this.#served;
+
+        return Object.hasOwn(listed, path) ? listed[path] : undefined;
+    }
+
     /** Describe a layered build's manifest or a layered image, absent for one outside the layer. */
     head(digest: Digest): PackageFile | undefined {
         const size =
@@ -693,8 +731,12 @@ export class BuildLayer {
     /** Read a blob below the layer whole, by its digest. */
     async #read(digest: Digest): Promise<Uint8Array<ArrayBuffer>> {
         const source = present(this.#source, "the files of an empty layer");
-        const path = `${LAYER_BLOBS}/${digest}`;
 
+        return await this.#file(source, `${LAYER_BLOBS}/${digest}`);
+    }
+
+    /** Read a file of the layer whole, by its path below the layer. */
+    async #file(source: BuildLayerSource, path: string): Promise<Uint8Array<ArrayBuffer>> {
         return source.kind === "directory"
             ? await source.environment.files.readFile(
                   source.environment.files.join(source.directory, path),
