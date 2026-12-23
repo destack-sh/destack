@@ -102,6 +102,9 @@ export const BuildLayerIndex = schema.object({
 /** The index of a layer directory. */
 export type BuildLayerIndex = schema.Infer<typeof BuildLayerIndex>;
 
+/** How long an open page still loads the files of a replaced build: over a weekend. */
+export const SERVED_MILLISECONDS = 3 * 24 * 60 * 60_000;
+
 /** A file browsers load from a layer, by a path that never changes its content. */
 const ServedFile = schema.object({
     /** The digest of the file's content. */
