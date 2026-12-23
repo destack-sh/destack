@@ -1,4 +1,5 @@
 use super::installation;
+use super::window::Arrivals;
 use crate::badge::Badge;
 use crate::host::Host;
 use crate::host::{Command, Event, Input, lock_error};
@@ -44,6 +45,7 @@ pub fn main() -> Result<(), Box<dyn Error>> {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(Arrivals::default())
         .manage(Badge::default())
         .manage(Menu::default())
         .manage(GlobalShortcut::default())

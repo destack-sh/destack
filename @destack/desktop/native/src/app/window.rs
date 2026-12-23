@@ -1,14 +1,15 @@
 #[cfg(target_os = "macos")]
 use super::titlebar;
-use crate::host::{Event, Input};
+use crate::host::{Event, Input, lock_error};
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::error::Error;
 use std::io;
+use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 use tauri::ipc::CapabilityBuilder;
-use tauri::webview::NewWindowResponse;
-#[cfg(target_os = "macos")]
-use tauri::webview::PageLoadEvent;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
@@ -23,6 +24,9 @@ const PERMISSIONS: [&str; 4] = [
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
 ];
+
+/// The step from a window to the next, in logical pixels: the height of a title bar.
+const CASCADE: f64 = 28.0;
 
 /// How long a window stays hidden for its page to draw: 3 s, three times a warm start.
 const SHOW_TIMEOUT: Duration = Duration::from_secs(3);
@@ -180,6 +184,12 @@ impl Window {
 
                 NewWindowResponse::Deny
             })
+            .on_page_load(|window, load| {
+                // finish what waited for the window's page
+                if let Err(error) = settle(&window, load.event()) {
+                    eprintln!("{error}");
+                }
+            })
             // title the window as its page, which the system lists it by
             .on_document_title_changed(|window, title| {
                 if let Err(error) = window.set_title(&title) {
@@ -187,12 +197,18 @@ impl Window {
                 }
             });
 
-        // size a view where it last sat, and float the palette in the middle of the screen
+        // size a view where it last sat, else beside another, and float the palette in the middle
         let builder = match (kind, self.bounds) {
             (WindowKind::View, Some(bounds)) => builder
                 .inner_size(bounds.width, bounds.height)
                 .position(bounds.x, bounds.y),
-            (WindowKind::View, None) => builder.inner_size(WINDOW_WIDTH, WINDOW_HEIGHT),
+            (WindowKind::View, None) => {
+                let builder = builder.inner_size(WINDOW_WIDTH, WINDOW_HEIGHT);
+                match cascade(app) {
+                    Some(place) => builder.position(place.x, place.y),
+                    None => builder,
+                }
+            }
             (WindowKind::Palette, _) => builder
                 .inner_size(PALETTE_WIDTH, PALETTE_HEIGHT)
                 .center()
@@ -210,14 +226,6 @@ impl Window {
                 .hidden_title(true)
                 .traffic_light_position(titlebar::BUTTON_POSITION)
                 .initialization_script(titlebar::script())
-                .on_page_load(|window, load| {
-                    // tell a page loaded in full screen that the buttons are gone
-                    if load.event() == PageLoadEvent::Finished
-                        && let Err(error) = titlebar::tell(&window)
-                    {
-                        eprintln!("{error}");
-                    }
-                })
         } else {
             builder
         };
@@ -270,6 +278,114 @@ fn identify(id: &str, url: &tauri::Url) -> serde_json::Result<String> {
     }}
 }}"#
     ))
+}
+
+/// Find the place of a new window: a step beside the one in focus, else beside the lowest.
+fn cascade(app: &AppHandle) -> Option<LogicalPosition<f64>> {
+    // read each view's corner, that of the one in focus last, leaving out one that goes meanwhile
+    let mut places: Vec<_> = app
+        .webview_windows()
+        .into_values()
+        .filter_map(|window| corner(&window).ok().flatten())
+        .collect();
+    places.sort_by(|(left, one, _), (right, other, _)| {
+        left.cmp(right).then(one.y.total_cmp(&other.y))
+    });
+
+    // step from the last past the others, starting anew where the window would leave the screen
+    let (_, mut place, bottom) = places.pop()?;
+    place.x += CASCADE;
+    place.y += CASCADE;
+    while places.iter().any(|(_, taken, _)| *taken == place) {
+        place.x += CASCADE;
+        place.y += CASCADE;
+    }
+
+    (place.y + WINDOW_HEIGHT <= bottom).then_some(place)
+}
+
+/// Read whether a view is in focus, its corner and its screen's bottom, none for another window.
+fn corner(window: &WebviewWindow) -> tauri::Result<Option<(bool, LogicalPosition<f64>, f64)>> {
+    // leave out a palette, which has no frame, and a window put away
+    if !window.is_decorated()? || window.is_minimized()? {
+        return Ok(None);
+    }
+
+    // read the screen it is on
+    let Some(screen) = window.current_monitor()? else {
+        return Ok(None);
+    };
+    let scale = window.scale_factor()?;
+    let top: LogicalPosition<f64> = screen.position().to_logical(screen.scale_factor());
+    let size: LogicalSize<f64> = screen.size().to_logical(screen.scale_factor());
+
+    Ok(Some((
+        window.is_focused()?,
+        window.outer_position()?.to_logical(scale),
+        top.y + size.height,
+    )))
+}
+
+/// The windows whose page loaded, and the locations waiting for one, such as during a sign-in.
+#[derive(Default)]
+pub struct Arrivals {
+    /// The windows showing a loaded page.
+    loaded: Mutex<HashSet<String>>,
+    /// The location each window shows once its own page loaded.
+    waiting: Mutex<HashMap<String, tauri::Url>>,
+}
+
+/// Tell a loaded page the room of the window's buttons, and show it the location that waited.
+fn settle(window: &WebviewWindow, event: PageLoadEvent) -> Result<(), Box<dyn Error>> {
+    // record whether the window has a page
+    let state = window.state::<Arrivals>();
+    let mut loaded = state.loaded.lock().map_err(|_| lock_error())?;
+    if matches!(event, PageLoadEvent::Started) {
+        loaded.remove(window.label());
+
+        return Ok(());
+    }
+    loaded.insert(window.label().to_owned());
+    drop(loaded);
+
+    #[cfg(target_os = "macos")]
+    titlebar::tell(window)?;
+
+    // take the location once the window is on its origin
+    let origin = window.url()?.origin();
+    let mut waiting = state.waiting.lock().map_err(|_| lock_error())?;
+    let arrived = waiting
+        .extract_if(|id, url| id == window.label() && url.origin() == origin)
+        .next();
+    drop(waiting);
+
+    arrived.map_or(Ok(()), |(_, url)| enter(window, &url))
+}
+
+/// Add a location to the history of a window's page, which follows it as a step back or forward.
+pub fn enter(window: &WebviewWindow, url: &tauri::Url) -> Result<(), Box<dyn Error>> {
+    // wait for the window's own page while it loads or shows another origin's
+    let state = window.state::<Arrivals>();
+    let is_loaded = state
+        .loaded
+        .lock()
+        .map_err(|_| lock_error())?
+        .contains(window.label());
+    if !is_loaded || window.url()?.origin() != url.origin() {
+        let mut waiting = state.waiting.lock().map_err(|_| lock_error())?;
+        waiting.insert(window.label().to_owned(), url.clone());
+
+        return Ok(());
+    }
+
+    // add it, and tell the page
+    let url = serde_json::to_string(url.as_str())?;
+    let script = format!(
+        r#"history.pushState(null, "", {url});
+dispatchEvent(new PopStateEvent("popstate"));"#
+    );
+
+    Ok(window.eval(script)?)
 }
 
 /// Show a window its page has not shown yet, and tell the page, which then leaves it.

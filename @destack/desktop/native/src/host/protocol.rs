@@ -1,4 +1,4 @@
-use crate::app::{Bounds, Window, browse, remove_profile};
+use crate::app::{Bounds, Window, browse, enter, remove_profile};
 use crate::badge::Badge;
 use crate::banner::Banner;
 use crate::menu::GlobalShortcut;
@@ -28,6 +28,14 @@ pub enum Command {
     FocusWindow {
         /// The window's identity.
         id: String,
+    },
+    /// Show a location of a window's own origin in its page, and bring it into focus.
+    #[serde(rename = "window.navigate")]
+    NavigateWindow {
+        /// The window's identity.
+        id: String,
+        /// The location, on the window's own origin.
+        url: tauri::Url,
     },
     /// Close a window without reporting it closed.
     #[serde(rename = "window.close")]
@@ -137,6 +145,13 @@ impl Command {
                     window.set_focus()?;
                 }
             }
+            Self::NavigateWindow { id, url } => {
+                if let Some(window) = app.get_webview_window(&id) {
+                    enter(&window, &url)?;
+                    window.unminimize()?;
+                    window.set_focus()?;
+                }
+            }
             Self::CloseWindow { id } => {
                 if let Some(window) = app.get_webview_window(&id) {
                     window.destroy()?;
@@ -177,6 +192,7 @@ impl Command {
         match self {
             Self::OpenWindow(_) => "window.open",
             Self::FocusWindow { .. } => "window.focus",
+            Self::NavigateWindow { .. } => "window.navigate",
             Self::CloseWindow { .. } => "window.close",
             Self::ShowBanner(_) => "banner.show",
             Self::WithdrawBanner { .. } => "banner.withdraw",
@@ -336,6 +352,7 @@ mod tests {
             r#"{"action":"window.open","id":"window-1","kind":"view","url":"http://notes--personal--florian.localhost:7470/home","origins":["http://127.0.0.1:4100"],"profile":"00000000-0000-0000-0000-000000000002","title":"notes","bounds":{"x":10,"y":20,"width":800,"height":600}}"#,
             r#"{"action":"window.open","id":"palette","kind":"palette","url":"http://home--personal--florian.localhost:7470/command","origins":[],"profile":"00000000-0000-0000-0000-000000000003","title":"Commands"}"#,
             r#"{"action":"window.focus","id":"window-1"}"#,
+            r#"{"action":"window.navigate","id":"window-1","url":"http://notes--personal--florian.localhost:7470/note-1"}"#,
             r#"{"action":"window.close","id":"window-1"}"#,
             r#"{"action":"banner.show","id":"delivery-1","title":"Bob mentioned you","body":"can you check the intro?","interruption":"timeSensitive","actions":[{"name":"reply","title":"Reply","isDestructive":false,"text":{"placeholder":"Reply","button":"Send"}}]}"#,
             r#"{"action":"banner.withdraw","id":"delivery-1"}"#,
@@ -354,6 +371,7 @@ mod tests {
         let read = lines.map(|line| match serde_json::from_str::<Command>(line) {
             Ok(Command::OpenWindow(window)) => format!("open {} {:?}", window.id, window.bounds),
             Ok(Command::FocusWindow { id }) => format!("focus {id}"),
+            Ok(Command::NavigateWindow { id, url }) => format!("navigate {id} {url}"),
             Ok(Command::CloseWindow { id }) => format!("close {id}"),
             Ok(Command::ShowBanner(banner)) => format!(
                 "show {} {:?} {}",
@@ -380,6 +398,7 @@ mod tests {
                 "open window-1 Some(Bounds { x: 10.0, y: 20.0, width: 800.0, height: 600.0 })",
                 "open palette None",
                 "focus window-1",
+                "navigate window-1 http://notes--personal--florian.localhost:7470/note-1",
                 "close window-1",
                 "show delivery-1 TimeSensitive reply",
                 "withdraw delivery-1",
