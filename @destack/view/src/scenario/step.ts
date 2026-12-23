@@ -73,7 +73,7 @@ export const Step = schema.union([
         as: Actor.exactOptional(),
     }),
     schema.object({
-        /** Turn the wheel where the pointer is, by CSS pixels. */
+        /** Scroll at the pointer, in CSS pixels. */
         wheel: schema.object({
             deltaX: schema.number().exactOptional(),
             deltaY: schema.number().exactOptional(),

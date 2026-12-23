@@ -298,7 +298,7 @@ export class BrowserScreen {
             this.#isPressed = false;
         } else if ("wheel" in step) {
             const { deltaX = 0, deltaY = 0 } = step.wheel;
-            await this.#scroll(() => this.page.mouse.wheel(deltaX, deltaY));
+            await this.#scroll(() => this.#pointer.scroll(deltaX, deltaY));
         }
         // compose drafts through the browser's input method, then write the last
         else if ("compose" in step) {

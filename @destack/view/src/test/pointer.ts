@@ -6,6 +6,9 @@ const MOVE_STEPS = 4;
 /** The pressed buttons the protocol reports for each button, as a bit mask. */
 const BUTTONS = { none: 0, left: 1, right: 2 } as const;
 
+/** The speed of a swipe in CSS pixels per second. */
+const SWIPE_SPEED = 3000;
+
 /** A point in the page's viewport, in CSS pixels. */
 export interface ViewportPoint {
     /** The horizontal position. */
@@ -29,6 +32,8 @@ export interface BrowserPointer {
     readonly down: (button: PointerButton) => Promise<void>;
     /** Release the button it pressed, where the pointer is. */
     readonly up: () => Promise<void>;
+    /** Scroll at the pointer, in CSS pixels. */
+    readonly scroll: (deltaX: number, deltaY: number) => Promise<void>;
 }
 
 /** Open the pointer a scenario's globals ask for on a page, a mouse when they ask for none. */
@@ -91,6 +96,11 @@ class MousePointer implements BrowserPointer {
     async up(): Promise<void> {
         await this.#page.mouse.up({ button: this.#button });
     }
+
+    /** Turn the mouse wheel. */
+    async scroll(deltaX: number, deltaY: number): Promise<void> {
+        await this.#page.mouse.wheel(deltaX, deltaY);
+    }
 }
 
 /** A finger, through the protocol's touch events. */
@@ -152,6 +162,11 @@ class TouchPointer implements BrowserPointer {
     async up(): Promise<void> {
         this.#isDown = false;
         await this.#session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    }
+
+    /** Swipe to scroll. */
+    async scroll(deltaX: number, deltaY: number): Promise<void> {
+        await swipe(this.#session, this.#point, deltaX, deltaY);
     }
 }
 
@@ -224,6 +239,11 @@ class PenPointer implements BrowserPointer {
             pointerType: "pen",
         });
     }
+
+    /** Swipe to scroll. */
+    async scroll(deltaX: number, deltaY: number): Promise<void> {
+        await swipe(this.#session, this.#point, deltaX, deltaY);
+    }
 }
 
 /** Read the browser's name of a step's button. */
@@ -237,5 +257,21 @@ function stepsBetween(from: ViewportPoint, to: ViewportPoint): ViewportPoint[] {
         const share = (index + 1) / MOVE_STEPS;
 
         return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share };
+    });
+}
+
+/** Swipe from a point. */
+async function swipe(
+    session: CDPSession,
+    from: ViewportPoint,
+    deltaX: number,
+    deltaY: number,
+): Promise<void> {
+    await session.send("Input.synthesizeScrollGesture", {
+        ...from,
+        xDistance: -deltaX,
+        yDistance: -deltaY,
+        speed: SWIPE_SPEED,
+        gestureSourceType: "touch",
     });
 }
