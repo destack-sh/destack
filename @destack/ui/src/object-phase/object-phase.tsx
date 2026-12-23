@@ -27,6 +27,7 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
 import { ObjectListItemMeta } from "../object-list/index.ts";
 import { ObjectFieldValue } from "../value-field/index.ts";
+import type { ElementProperties } from "../render/index.ts";
 import {
     LAYOUT_PHASES,
     ObjectLayoutContent,
@@ -48,6 +49,10 @@ const DAY = 24 * 60 * 60 * 1000;
 
 /** The styles of a phase's sections. */
 const styles = style.create({
+    // center the message in the page
+    none: {
+        flexGrow: 999,
+    },
     // set a schedule's value after its field's icon
     schedule: {
         display: "inline-flex",
@@ -91,18 +96,20 @@ export function ObjectPhase(properties: { readonly children: JSX.Element }): JSX
 
             {/* None in any section */}
             <Show when={isEmpty() ? phase() : undefined}>
-                {(shown) => <ObjectPhaseEmpty phase={shown()} />}
+                {(shown) => <ObjectPhaseEmpty phase={shown()} xstyle={styles.none} />}
             </Show>
         </ObjectPhaseContext>
     );
 }
 
 /** Tell that a phase shows none, such as an empty trash. */
-function ObjectPhaseEmpty(properties: { readonly phase: QueryPhase }): JSX.Element {
+function ObjectPhaseEmpty(
+    properties: Pick<ElementProperties, "xstyle"> & { readonly phase: QueryPhase },
+): JSX.Element {
     const locale = useLocale();
 
     return (
-        <Empty role="status">
+        <Empty role="status" xstyle={properties.xstyle}>
             <EmptyHeader>
                 <EmptyMedia variant="icon">
                     <Icon icon={LAYOUT_PHASES[properties.phase].icon} />

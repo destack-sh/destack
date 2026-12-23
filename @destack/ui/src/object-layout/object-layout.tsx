@@ -1,4 +1,3 @@
-import * as style from "@destack/style";
 import { t } from "@destack/locale";
 import type { Layout, ObjectRow } from "@destack/object";
 import {
@@ -19,20 +18,10 @@ import {
     OverflowMenu,
     OverflowMenuContent,
     OverflowMenuTrigger,
+    useOverflow,
 } from "../overflow/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { Tabs, TabsList, TabsTrigger } from "../tabs/index.ts";
-
-/** The query of a bar without room for the button saving a layout. */
-const NARROW_QUERY = "@container (max-width: 30rem)";
-
-/** The styles of a layout choice's parts. */
-const styles = style.create({
-    // leave the room of a narrow bar to its title and layouts
-    save: {
-        display: { default: null, [NARROW_QUERY]: "none" },
-    },
-});
 
 /** The listing whose layouts the parts of a choice show, picks and saves. */
 type ObjectLayoutChoice = Pick<LayoutQuery<ObjectRow>, "catalog" | "name" | "pick">;
@@ -53,37 +42,40 @@ function useObjectLayoutChoice(): ObjectLayoutChoice {
     return present(useContext(ObjectLayoutChoiceContext), "a layout choice around the part");
 }
 
-/** Render a listing's layouts as tabs, for a route's bar, picking the one chosen. */
+/** Render the layouts as tabs, with a menu for those that do not fit. */
 export function ObjectLayoutTabs(properties: ObjectLayoutChoiceProperties): JSX.Element {
+    const locale = useLocale();
+
     return (
         <ObjectLayoutChoiceContext value={properties.query}>
             <Tabs
                 value={properties.query.name()}
                 onValueChange={(name: string) => properties.query.pick(name)}
             >
-                {properties.children}
+                <Overflow>
+                    {properties.children}
+                    <OverflowMenu>
+                        <OverflowMenuTrigger
+                            aria-label={locale().render(t.context("label")`Layouts`)}
+                        >
+                            <Icon icon="chevron-down" />
+                        </OverflowMenuTrigger>
+                        <OverflowMenuContent />
+                    </OverflowMenu>
+                </Overflow>
             </Tabs>
         </ObjectLayoutChoiceContext>
     );
 }
 
-/** Render the tabs of a layout choice, those that do not fit in a menu after them. */
+/** Render the layout tabs. */
 export function ObjectLayoutTabsList(properties: { readonly children?: JSX.Element }): JSX.Element {
     const locale = useLocale();
-    const label = () => locale().render(t.context("label")`Layouts`);
 
     return (
-        <Overflow>
-            <TabsList variant="subtle" aria-label={label()}>
-                {properties.children}
-            </TabsList>
-            <OverflowMenu>
-                <OverflowMenuTrigger aria-label={label()}>
-                    <Icon icon="chevron-down" />
-                </OverflowMenuTrigger>
-                <OverflowMenuContent />
-            </OverflowMenu>
-        </Overflow>
+        <TabsList variant="subtle" aria-label={locale().render(t.context("label")`Layouts`)}>
+            {properties.children}
+        </TabsList>
     );
 }
 
@@ -110,15 +102,21 @@ export function ObjectLayoutTabsSave(): JSX.Element {
         },
     });
 
+    // hide the button before the tabs
+    let element: HTMLElement | undefined;
+    useOverflow().add({ kind: "item", element: () => element });
+
     return (
         <ActionButton
-            ref={saving}
+            ref={(created: HTMLElement) => {
+                element = created;
+                saving(created);
+            }}
             action={saveLayout}
             icon="plus"
             variant="ghost"
             size="sm"
             isIconOnly
-            xstyle={styles.save}
         />
     );
 }

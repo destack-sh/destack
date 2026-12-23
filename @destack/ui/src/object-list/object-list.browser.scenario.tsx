@@ -154,7 +154,7 @@ export const objectListNestByDrag = defineScenario({
     then: [{ count: { role: "button", name: "Pricing page" }, is: 1 }],
 });
 
-/** A row whose tag, place and day give way to its title, from a wide list to a narrow one. */
+/** Hide a row's values as the list narrows. */
 export const objectListItemEndNarrow = defineScenario({
     of: ObjectListItemEnd,
     interaction: viewInteraction,
@@ -167,12 +167,12 @@ export const objectListItemEndNarrow = defineScenario({
             then: [
                 // show every value in a wide list
                 ...shown(0, { tag: "words", place: "words", day: "words" }),
-                // show the tag as an icon alone, hiding the day, which has none
-                ...shown(1, { tag: "icon", place: "words", day: "none" }),
-                // show icons alone
-                ...shown(2, { tag: "icon", place: "icon", day: "none" }),
-                // show the title and the last value alone
-                ...shown(3, { tag: "none", place: "none", day: "none" }),
+                // expect an icon for the last value
+                ...shown(1, { tag: "words", place: "icon", day: "words" }),
+                // expect an icon for the second value
+                ...shown(2, { tag: "icon", place: "icon", day: "words" }),
+                // expect two values below the title
+                ...shown(3, { tag: "words", place: "none", day: "words" }),
             ],
         },
     ],

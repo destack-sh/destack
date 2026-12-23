@@ -20,7 +20,7 @@ import { ActionBarClear, ActionBarCount } from "../action/index.ts";
 import { Button } from "../button/index.ts";
 import { ObjectNavigationContext, type ObjectNavigation } from "../object-chip/index.ts";
 import { ObjectGroupIcon } from "../object-group/index.ts";
-import { ObjectListItemEnd, ObjectListItemLabel } from "./end.tsx";
+import { ObjectListItemContent, ObjectListItemEnd, ObjectListItemLabel } from "./end.tsx";
 import {
     ObjectList,
     ObjectListActionBar,
@@ -366,24 +366,26 @@ function NoteEnds(properties: { readonly width: string }): JSX.Element {
                             <ObjectListItem {...omit(cell, "item", "depth", "onPick")}>
                                 <ObjectListItemCheck />
                                 <ObjectListItemMeta>NOTE-128</ObjectListItemMeta>
-                                <ObjectListItemTitle>
-                                    {`${cell.item.title} with a plan for every team`}
-                                </ObjectListItemTitle>
-                                <ObjectListItemEnd data-value="day">
-                                    <span data-label="day">Jan 14</span>
-                                </ObjectListItemEnd>
-                                <ObjectListItemEnd data-value="tag">
-                                    <Icon icon="tag" />
-                                    <ObjectListItemLabel data-label="tag">
-                                        Urgent
-                                    </ObjectListItemLabel>
-                                </ObjectListItemEnd>
-                                <ObjectListItemEnd data-value="place">
-                                    <Icon icon="box" />
-                                    <ObjectListItemLabel data-label="place">
-                                        Launch
-                                    </ObjectListItemLabel>
-                                </ObjectListItemEnd>
+                                <ObjectListItemContent>
+                                    <ObjectListItemTitle>
+                                        {`${cell.item.title} with a plan for every team`}
+                                    </ObjectListItemTitle>
+                                    <ObjectListItemEnd data-value="day">
+                                        <span data-label="day">Jan 14</span>
+                                    </ObjectListItemEnd>
+                                    <ObjectListItemEnd data-value="tag">
+                                        <Icon icon="tag" />
+                                        <ObjectListItemLabel data-label="tag">
+                                            Urgent
+                                        </ObjectListItemLabel>
+                                    </ObjectListItemEnd>
+                                    <ObjectListItemEnd data-value="place">
+                                        <Icon icon="box" />
+                                        <ObjectListItemLabel data-label="place">
+                                            Launch
+                                        </ObjectListItemLabel>
+                                    </ObjectListItemEnd>
+                                </ObjectListItemContent>
                                 <Icon icon="user" />
                             </ObjectListItem>
                         )}

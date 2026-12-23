@@ -1,4 +1,5 @@
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { type JSX } from "@destack/view";
@@ -8,58 +9,64 @@ import { endMarker } from "./marker.stylex.ts";
 /** The words of a value, which hide before the value does. */
 const LABEL = "[data-slot=object-list-item-label]";
 
-/** The second value from the row's end and those before it, as the last always shows. */
-const SECOND = ":nth-last-child(n+2)";
+/** The second value of a row and later ones. */
+const SECOND = ":nth-child(n+3)";
 
-/** The third value from the row's end and those before it. */
-const THIRD = ":nth-last-child(n+3)";
+/** The third value of a row and later ones. */
+const THIRD = ":nth-child(n+4)";
 
-/** The fourth value from the row's end and those before it. */
-const FOURTH = ":nth-last-child(n+4)";
+/** The fourth value of a row and later ones. */
+const FOURTH = ":nth-child(n+5)";
 
-/** The fifth value from the row's end and those before it. */
-const FIFTH = ":nth-last-child(n+5)";
+/** The fifth value of a row and later ones. */
+const FIFTH = ":nth-child(n+6)";
 
 /**
  * The list width under which the second value loses its words.
  *
- * A row takes 12 rem for its title, 14 rem for its insets, leading icons, key and last value,
+ * A row uses 12 rem for its title, 14 rem for its insets, icons, key and first value,
  * and 6 rem for each value with words.
  */
-const SECOND_WORDS = "@container object-list (max-width: 32rem)";
+const SECOND_WORDS = "@container object-list (28rem < width <= 32rem)";
 
 /** The list width under which the third value loses its words, 6 rem wider. */
-const THIRD_WORDS = "@container object-list (max-width: 38rem)";
+const THIRD_WORDS = "@container object-list (28rem < width <= 38rem)";
 
 /** The list width under which the fourth value loses its words, 6 rem wider. */
-const FOURTH_WORDS = "@container object-list (max-width: 44rem)";
+const FOURTH_WORDS = "@container object-list (28rem < width <= 44rem)";
 
-/** The list width under which the fifth value and those before it lose their words. */
-const FIFTH_WORDS = "@container object-list (max-width: 50rem)";
+/** The list width at which the fifth value loses its label. */
+const FIFTH_WORDS = "@container object-list (28rem < width <= 50rem)";
 
-/** The list width under which the second value hides, whose icon takes 2 rem with its gap. */
-const SECOND_ICON = "@container object-list (max-width: 26rem)";
+/** The list width at which values move below the title. */
+const STACKED = "@container object-list (width <= 28rem)";
 
-/** The list width under which the third value hides, 2 rem wider. */
-const THIRD_ICON = "@container object-list (max-width: 28rem)";
+/** The list width at which the fourth value hides. */
+const FOURTH_ICON = "@container object-list (28rem < width <= 30rem)";
 
-/** The list width under which the fourth value hides, 2 rem wider. */
-const FOURTH_ICON = "@container object-list (max-width: 30rem)";
-
-/** The list width under which the fifth value and those before it hide. */
-const FIFTH_ICON = "@container object-list (max-width: 32rem)";
+/** The list width at which the fifth value hides. */
+const FIFTH_ICON = "@container object-list (28rem < width <= 32rem)";
 
 /** The clip that leaves nothing of an element to see. */
 const HIDDEN = "inset(50%)";
 
-/** The styles of a value at a row's end. */
+/** The styles of a row's title and values. */
 const styles = style.create({
+    // wrap the values below the title
+    content: {
+        display: { default: "contents", [STACKED]: "flex" },
+        flexWrap: "wrap",
+        alignItems: "center",
+        columnGap: space[3],
+        flexGrow: 1,
+        minWidth: 0,
+        paddingBlock: space[2],
+    },
     // give way after the title has shrunk to its least width
     end: {
         display: {
             default: "inline-flex",
-            [SECOND]: { default: null, [SECOND_ICON]: "none" },
-            [THIRD]: { default: null, [THIRD_ICON]: "none" },
+            [THIRD]: { default: null, [STACKED]: "none" },
             [FOURTH]: { default: null, [FOURTH_ICON]: "none" },
             [FIFTH]: { default: null, [FIFTH_ICON]: "none" },
             // hide a value of words alone where its words would
@@ -68,12 +75,22 @@ const styles = style.create({
             [`${FOURTH}:not(:has(${LABEL}))`]: { default: null, [FOURTH_WORDS]: "none" },
             [`${FIFTH}:not(:has(${LABEL}))`]: { default: null, [FIFTH_WORDS]: "none" },
         },
+        // ignore taps on the second line
+        pointerEvents: {
+            default: null,
+            [media.pointerCoarse]: { default: null, [STACKED]: "none" },
+        },
         alignItems: "center",
         gap: space[1],
         position: "relative",
         flexShrink: 1,
         minWidth: 0,
         overflow: "hidden",
+        // align the button's label with the title
+        marginInlineStart: {
+            default: null,
+            ":has(button)": { default: null, [STACKED]: `calc(-1 * ${space.controlSm})` },
+        },
         color: color.mutedForeground,
     },
     // clip the words where they hide, which assistive technology still reads
@@ -99,7 +116,14 @@ const styles = style.create({
     },
 });
 
-/** Render a value at a row's end, which gives way to the title: first its words, then all of it. */
+/** Render a row's title and values. */
+export function ObjectListItemContent(
+    properties: ElementProperties & JSX.HTMLAttributes<HTMLSpanElement>,
+): JSX.Element {
+    return renderElement("span", "object-list-item-content", properties, styles.content);
+}
+
+/** Render one value of a row. */
 export function ObjectListItemEnd(
     properties: ElementProperties & JSX.HTMLAttributes<HTMLSpanElement>,
 ): JSX.Element {

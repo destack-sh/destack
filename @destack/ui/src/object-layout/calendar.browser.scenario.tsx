@@ -60,10 +60,10 @@ export const objectLayoutCalendarMonth = defineScenario({
     then: [{ count: { css: "[data-slot=event-calendar-event]" }, is: 12 }],
 });
 
-/** The events of the day chosen in a phone's month. */
+/** The events of the chosen day. */
 const CHOSEN = {
     css: "[data-slot=event-calendar-event]",
-    within: { css: "[data-slot=event-calendar-day-list]" },
+    within: { css: "[data-slot=event-calendar-day-list] > [aria-live]" },
 };
 
 /** The month on a phone: dots under its dates, and the events of the day a press chooses. */
@@ -75,9 +75,9 @@ export const objectLayoutCalendarPhone = defineScenario({
     from: objectLayoutCalendarMonth,
     parameters: {},
     then: [
-        { count: { css: "[data-slot=event-calendar-event]" }, is: 0 },
+        { count: CHOSEN, is: 0 },
         {
-            text: { css: "[data-slot=event-calendar-day-list]" },
+            text: { css: "[data-slot=event-calendar-day-list] > [aria-live]" },
             is: "Saturday, 10 OctoberNo events",
         },
     ],

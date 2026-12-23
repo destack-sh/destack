@@ -77,6 +77,9 @@ import type { TreeRow } from "../tree/index.ts";
 /** The height a row is estimated at before it is measured: size 3 at regular density, in pixels. */
 const ROW_HEIGHT = 40;
 
+/** The list width at which values move below the title. */
+const STACKED = "@container object-list (width <= 28rem)";
+
 /** The width a nested object indents by: an icon and the gap after it. */
 const LEVEL = `calc(${icon.base} + ${space.rowGap})`;
 
@@ -98,7 +101,8 @@ const styles = style.create({
         justifyContent: "flex-start",
         gap: space.rowGap,
         width: "100%",
-        height: size[3],
+        height: { default: size[3], [STACKED]: "auto" },
+        minHeight: size[3],
         paddingInline: space.rowInset,
         cursor: "default",
     },
@@ -122,6 +126,8 @@ const styles = style.create({
     itemTitle: {
         flexGrow: 1,
         flexShrink: 999,
+        // fill the first line
+        flexBasis: { default: "auto", [STACKED]: "100%" },
         minWidth: "min(12rem, 30%)",
         overflow: "hidden",
         textOverflow: "ellipsis",
@@ -139,7 +145,7 @@ const styles = style.create({
     column: {
         display: {
             default: "inline-grid",
-            "@container object-list (max-width: 28rem)": "none",
+            [STACKED]: "none",
         },
     },
     columnValue: {
@@ -238,6 +244,11 @@ const styles = style.create({
     inner: {
         marginInlineStart: space[6],
         backgroundColor: "transparent",
+    },
+    // draw the letter without a band
+    letter: {
+        backgroundColor: "transparent",
+        color: color.mutedForeground,
     },
     count: {
         color: color.mutedForeground,
@@ -416,8 +427,7 @@ export class ObjectListState<Row extends ObjectRow> {
                       }
                   };
 
-        // list each shown group's objects, none for a folded group or one with groups inside,
-        //  heading each group only where the layout groups
+        // list the headings and the open groups' rows
         const isHidden = (group: ObjectGroup<Row>): boolean =>
             group.outer !== undefined &&
             (this.isCollapsed(group.outer.key) || isHidden(group.outer));
@@ -428,7 +438,7 @@ export class ObjectListState<Row extends ObjectRow> {
                     .filter((group) => !isHidden(group))
                     .map((group) => ({
                         key: group.key,
-                        ...((options.layout().groupBy ?? []).length === 0
+                        ...(group.by === null
                             ? {}
                             : {
                                   label: Choice.group(
@@ -497,6 +507,18 @@ export class ObjectListState<Row extends ObjectRow> {
             this.#groups().find((group) => group.key === key),
             `the group '${key}'`,
         );
+    }
+
+    /** List the groups by first letter. */
+    letters(): readonly ObjectGroup<Row>[] {
+        return this.#groups().filter((group) => group.outer === undefined && this.isLetter(group));
+    }
+
+    /** Report whether a group is a letter. */
+    isLetter(group: ObjectGroup<Row>): boolean {
+        const { object, layout } = this;
+
+        return group.by !== null && object.grouping(layout, group.by).kind === "initial";
     }
 
     /** Find an object by its identifier. */
@@ -930,9 +952,11 @@ export type ObjectListItemValueProperties = ObjectFieldValueProperties;
 
 /** Render an object's value for a field or a property at its row's end, nothing while absent. */
 export function ObjectListItemValue(properties: ObjectListItemValueProperties): JSX.Element {
-    // show nothing for a value never set or cleared
+    // check for a value
     const isSet = () => {
-        return properties.object.value(properties.row, properties.name) !== undefined;
+        const value = properties.object.value(properties.row, properties.name);
+
+        return value !== undefined && !(Array.isArray(value) && value.length === 0);
     };
 
     return (
@@ -976,7 +1000,7 @@ interface ObjectListGroupHeaderValue {
     /** The list, as its heading reads it. */
     readonly state: Pick<
         ObjectListState<ObjectRow>,
-        "object" | "layout" | "isCollapsed" | "toggle" | "picked" | "pickGroup"
+        "object" | "layout" | "isLetter" | "isCollapsed" | "toggle" | "picked" | "pickGroup"
     >;
     /** The group. */
     readonly group: ObjectGroup;
@@ -1018,6 +1042,7 @@ export function ObjectListGroupHeader<Row extends ObjectRow>(
                         bandMarker,
                         styles.band,
                         properties.group.outer !== undefined && styles.inner,
+                        properties.state.isLetter(properties.group) && styles.letter,
                     )}
                 >
                     {properties.children}
@@ -1027,24 +1052,33 @@ export function ObjectListGroupHeader<Row extends ObjectRow>(
     );
 }
 
+/** Render part of a group's heading, hidden for letters. */
+function GroupDetail(properties: { readonly children: JSX.Element }): JSX.Element {
+    const heading = useHeading();
+
+    return <Show when={!heading.state.isLetter(heading.group)}>{properties.children}</Show>;
+}
+
 /** Render the button that hides a group's objects or shows them. */
 export function ObjectListGroupFold(): JSX.Element {
     const heading = useHeading();
     const isCollapsed = () => heading.state.isCollapsed(heading.group.key);
 
     return (
-        <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            aria-label={heading.label}
-            aria-expanded={isCollapsed() ? "false" : "true"}
-            data-slot="object-list-group-fold"
-            xstyle={styles.fold}
-            onClick={() => heading.state.toggle(heading.group.key)}
-        >
-            <Icon icon="chevron-down" xstyle={[styles.caret, isCollapsed() && styles.folded]} />
-        </Button>
+        <GroupDetail>
+            <Button
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                aria-label={heading.label}
+                aria-expanded={isCollapsed() ? "false" : "true"}
+                data-slot="object-list-group-fold"
+                xstyle={styles.fold}
+                onClick={() => heading.state.toggle(heading.group.key)}
+            >
+                <Icon icon="chevron-down" xstyle={[styles.caret, isCollapsed() && styles.folded]} />
+            </Button>
+        </GroupDetail>
     );
 }
 
@@ -1056,25 +1090,27 @@ export function ObjectListGroupCheck(): JSX.Element {
     const picked = createMemo(() => heading.state.picked(heading.group.key));
 
     return (
-        <span
-            data-slot="object-list-group-check"
-            data-picked={picked() === "none" ? undefined : ""}
-            {...style.attrs(
-                styles.groupCheck,
-                transition.reveal,
-                picked() !== "none" && styles.shown,
-            )}
-        >
-            <Checkbox
-                tabindex={-1}
-                aria-label={locale().render(t.context("action")`Select ${argument("group")}`, {
-                    group: heading.label,
-                })}
-                checked={picked() === "all"}
-                indeterminate={picked() === "some"}
-                onCheckedChange={() => heading.state.pickGroup(heading.group.key)}
-            />
-        </span>
+        <GroupDetail>
+            <span
+                data-slot="object-list-group-check"
+                data-picked={picked() === "none" ? undefined : ""}
+                {...style.attrs(
+                    styles.groupCheck,
+                    transition.reveal,
+                    picked() !== "none" && styles.shown,
+                )}
+            >
+                <Checkbox
+                    tabindex={-1}
+                    aria-label={locale().render(t.context("action")`Select ${argument("group")}`, {
+                        group: heading.label,
+                    })}
+                    checked={picked() === "all"}
+                    indeterminate={picked() === "some"}
+                    onCheckedChange={() => heading.state.pickGroup(heading.group.key)}
+                />
+            </span>
+        </GroupDetail>
     );
 }
 
@@ -1097,7 +1133,11 @@ export function ObjectListGroupTitle(): JSX.Element {
 export function ObjectListGroupCount(): JSX.Element {
     const heading = useHeading();
 
-    return <span {...style.attrs(styles.count)}>{heading.group.rows.length}</span>;
+    return (
+        <GroupDetail>
+            <span {...style.attrs(styles.count)}>{heading.group.rows.length}</span>
+        </GroupDetail>
+    );
 }
 
 /** Render a total of a group's objects by its name in the layout's totals, none without a value. */
@@ -1136,22 +1176,24 @@ export function ObjectListGroupCreate(properties: {
         heading.state.object.defaults(heading.state.layout, context(), heading.group);
 
     return (
-        <span
-            {...style.attrs(styles.create)}
-            ref={place(() => new Place().with(creating(heading.state.object), defaults()))}
-        >
-            <ActionButton
-                action={properties.action}
-                icon="plus"
-                isIconOnly
-                size="sm"
-                variant="ghost"
-                aria-label={locale().render(
-                    t.context("action")`${argument("action")} in ${argument("group")}`,
-                    { action: locale().render(properties.action.title), group: heading.label },
-                )}
-            />
-        </span>
+        <GroupDetail>
+            <span
+                {...style.attrs(styles.create)}
+                ref={place(() => new Place().with(creating(heading.state.object), defaults()))}
+            >
+                <ActionButton
+                    action={properties.action}
+                    icon="plus"
+                    isIconOnly
+                    size="sm"
+                    variant="ghost"
+                    aria-label={locale().render(
+                        t.context("action")`${argument("action")} in ${argument("group")}`,
+                        { action: locale().render(properties.action.title), group: heading.label },
+                    )}
+                />
+            </span>
+        </GroupDetail>
     );
 }
 

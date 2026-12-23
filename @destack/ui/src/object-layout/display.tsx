@@ -27,6 +27,7 @@ import {
 import { text } from "@destack/theme/text";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { bar } from "../shell/bands.stylex.ts";
+import { createContainer, createNarrow } from "../position/index.ts";
 import {
     type Accessor,
     ActionRegistry,
@@ -51,7 +52,6 @@ import {
     useContext,
     useEnvironment,
     useLocale,
-    usePageWindow,
     useObjects,
     useQuery,
     useSelection,
@@ -82,7 +82,7 @@ import {
 } from "../event-calendar/index.ts";
 import { Feed } from "../feed/index.ts";
 import type { Scroll } from "../scroll-area/index.ts";
-import { ChoiceIcon } from "../choice-icon/index.ts";
+import { ObjectRowIcon } from "../avatar/index.ts";
 import {
     Gallery,
     GalleryItem,
@@ -103,11 +103,13 @@ import {
     ObjectListGroupTotal,
     ObjectListItem,
     ObjectListItemCheck,
+    ObjectListItemContent,
     ObjectListItemFold,
     ObjectListItemIcon,
     type ObjectListItemProperties,
     ObjectListItemTitle,
     ObjectListItemValue,
+    ObjectListLetters,
     ObjectListRows,
     ObjectListState,
     ObjectListViewport,
@@ -272,6 +274,8 @@ interface ObjectLayoutDisplayState<Row extends ObjectRow> {
     readonly rows: Accessor<readonly Row[]>;
     /** What scrolls the objects: their own viewport, or the page around them. */
     readonly scroll: Scroll;
+    /** Whether the display is narrow and shows rows only. */
+    readonly isNarrow: Accessor<boolean>;
     /** Find an object shown by its id. */
     readonly rowOf: (id: string) => Row;
     /** Reference an object shown by its id, as actions on it take it. */
@@ -346,10 +350,26 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
         selection.items().flatMap((each) => (byId().has(each.id) ? [each.id] : [])),
     );
     const select = (ids: readonly string[]) => selection.select(ids.map(reference));
-    const state = { query, object, list, rows, scroll, rowOf, reference, selected, select };
+
+    // measure the display
+    const container = createContainer();
+    const isNarrow = createNarrow(container.element);
+    const state = {
+        query,
+        object,
+        list,
+        rows,
+        scroll,
+        isNarrow,
+        rowOf,
+        reference,
+        selected,
+        select,
+    };
 
     return (
         <ObjectLayoutDisplayContext value={state}>
+            <span hidden ref={container.attach} />
             <Show
                 when={properties.children}
                 fallback={
@@ -369,13 +389,6 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
             </Show>
         </ObjectLayoutDisplayContext>
     );
-}
-
-/** Report whether the window is compact, where rows stand in for columns and time. */
-function useIsCompact(): Accessor<boolean> {
-    const window = usePageWindow();
-
-    return () => window.size() === "compact";
 }
 
 /** Report whether the layout shows a display kind. */
@@ -454,6 +467,7 @@ function ObjectLayoutRows<Row extends ObjectRow>(
                     }
                 </ObjectListRows>
             </ObjectListViewport>
+            <ObjectListLetters state={display.list} />
         </ObjectList>
     );
 }
@@ -475,28 +489,28 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
             <ObjectListItemCheck />
             <ObjectListItemFold />
             <ObjectListItemIcon>
-                <ChoiceIcon
-                    choice={{ value: properties.item.id, ...appearance(properties.item) }}
-                />
+                <ObjectRowIcon object={display.object} row={properties.item} />
             </ObjectListItemIcon>
-            <ObjectListItemTitle>
-                <LineText text={appearance(properties.item).title} />
-            </ObjectListItemTitle>
+            <ObjectListItemContent>
+                <ObjectListItemTitle>
+                    <LineText text={appearance(properties.item).title} />
+                </ObjectListItemTitle>
 
-            {/* Marks the caller adds after the title */}
-            {properties.children}
+                {/* The caller's marks */}
+                {properties.children}
 
-            {/* Values the layout shows */}
-            <For each={display.query.fields()}>
-                {(name) => (
-                    <ObjectListItemValue
-                        object={display.object}
-                        row={properties.item}
-                        name={name}
-                        properties={display.query.catalog.properties()}
-                    />
-                )}
-            </For>
+                {/* The layout's values */}
+                <For each={display.query.fields()}>
+                    {(name) => (
+                        <ObjectListItemValue
+                            object={display.object}
+                            row={properties.item}
+                            name={name}
+                            properties={display.query.catalog.properties()}
+                        />
+                    )}
+                </For>
+            </ObjectListItemContent>
         </ObjectListItem>
     );
 }
@@ -561,17 +575,17 @@ export function ObjectLayoutTableColumn(properties: {
     );
 }
 
-/** Render the objects as a table while the layout shows one, and as rows in a compact window. */
+/** Render a table, or rows when narrow. */
 export function ObjectLayoutTable(properties: {
     /** The columns after those of the layout. */
     readonly children?: JSX.Element;
 }): JSX.Element {
+    const display = useDisplay();
     const shows = useShows("table");
-    const isCompact = useIsCompact();
 
     return (
         <Show when={shows()}>
-            <Show when={isCompact()} fallback={<ObjectLayoutColumns {...properties} />}>
+            <Show when={display.isNarrow()} fallback={<ObjectLayoutColumns {...properties} />}>
                 <ObjectLayoutRows />
             </Show>
         </Show>
@@ -709,9 +723,7 @@ export function ObjectLayoutGalleryItem(
                 when={properties.children}
                 fallback={
                     <GalleryItemMedia>
-                        <ChoiceIcon
-                            choice={{ value: properties.row.id, ...appearance(properties.row) }}
-                        />
+                        <ObjectRowIcon object={display.object} row={properties.row} />
                     </GalleryItemMedia>
                 }
             >
@@ -938,9 +950,7 @@ export function ObjectLayoutBoardItem(properties: ObjectLayoutBoardItemPropertie
         >
             <div {...style.attrs(styles.card)}>
                 <board.BoardItemTitle xstyle={styles.cardTitle}>
-                    <ChoiceIcon
-                        choice={{ value: properties.row.id, ...appearance(properties.row) }}
-                    />
+                    <ObjectRowIcon object={display.object} row={properties.row} />
                     <LineText text={appearance(properties.row).title} />
                 </board.BoardItemTitle>
                 <Show when={shown().length > 0}>
@@ -1687,17 +1697,16 @@ function ObjectLayoutCalendarWindow(properties: {
 // Timeline
 // ================================================================================
 
-/** Render the objects as bars over a timeline while it shows one, as rows in a compact window. */
+/** Render a timeline, or rows when narrow. */
 export function ObjectLayoutTimeline(): JSX.Element {
     // wait for the rows, whose span the timeline opens at
     const display = useDisplay();
     const shows = useShows("timeline");
-    const isCompact = useIsCompact();
     const rows = () => (shows() ? display.rows() : undefined);
 
     return (
         <Show when={rows()}>
-            <Show when={isCompact()} fallback={<ObjectLayoutTimelineBars />}>
+            <Show when={display.isNarrow()} fallback={<ObjectLayoutTimelineBars />}>
                 <ObjectLayoutRows />
             </Show>
         </Show>
@@ -1898,7 +1907,7 @@ export function ObjectLayoutFeedItem(properties: ObjectLayoutFeedItemProperties)
     return (
         <div {...style.attrs(text.sm, styles.entry)}>
             {/* Icon and title */}
-            <ChoiceIcon choice={{ value: properties.row.id, ...appearance(properties.row) }} />
+            <ObjectRowIcon object={display.object} row={properties.row} />
             <span {...style.attrs(styles.title)}>
                 <LineText text={appearance(properties.row).title} />
             </span>

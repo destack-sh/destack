@@ -41,10 +41,18 @@ const styles = style.create({
     none: {
         color: color.mutedForeground,
     },
+    // cut long titles
+    title: {
+        display: "block",
+        minInlineSize: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+    },
     // draw a value's count as a thin bar beside those of the others
     track: {
         flexShrink: 0,
-        inlineSize: `calc(3 * ${size[2]})`,
+        inlineSize: `calc(2 * ${size[2]})`,
         blockSize: space[1],
         borderRadius: radius[2],
         backgroundColor: color.muted,
@@ -178,7 +186,9 @@ export function ObjectQuickFilter(properties: {
             <ItemMedia xstyle={styles.media}>
                 <Icon icon={properties.filter.icon} />
             </ItemMedia>
-            <ItemContent>{locale().render(properties.filter.title)}</ItemContent>
+            <ItemContent xstyle={styles.title}>
+                {locale().render(properties.filter.title)}
+            </ItemContent>
         </FacetItem>
     );
 }
@@ -261,7 +271,7 @@ function FacetLabel(properties: {
                     >
                         <ChoiceIcon choice={choice()} />
                     </ItemMedia>
-                    <ItemContent>{choice().title}</ItemContent>
+                    <ItemContent xstyle={styles.title}>{choice().title}</ItemContent>
                 </>
             }
         >
@@ -270,7 +280,7 @@ function FacetLabel(properties: {
                     <ItemMedia xstyle={styles.media}>
                         <ObjectAvatar reference={object()} size="xs" />
                     </ItemMedia>
-                    <ItemContent>
+                    <ItemContent xstyle={styles.title}>
                         <ObjectTitle reference={object()} />
                     </ItemContent>
                 </>
