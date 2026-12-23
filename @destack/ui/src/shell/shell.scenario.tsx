@@ -15,7 +15,8 @@ import {
 } from "../panel/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
 import { ShellMap, ShellMapRegion } from "./map.tsx";
-import { Shell, ShellContent, ShellEnd, ShellStart } from "./shell.tsx";
+import { ShellBar, ShellBarAction, ShellBarItem } from "./bar.tsx";
+import { Shell, ShellContent, ShellEnd, ShellStart, useShell } from "./shell.tsx";
 
 /** The width of the map of the panels, as wide as a menu. */
 const MAP_WIDTH = "12rem";
@@ -126,6 +127,31 @@ export function SpaceFrame(): JSX.Element {
                     </EmptyContent>
                 </Empty>
             </ShellContent>
+
+            {/* Bar on a phone */}
+            <SpaceBar />
         </Shell>
+    );
+}
+
+/** Render the space's bar: its apps, the search, a new object and the inbox. */
+function SpaceBar(): JSX.Element {
+    const shell = useShell();
+
+    return (
+        <ShellBar aria-label="Space">
+            <ShellBarItem aria-label="Apps" onClick={() => shell.toggle("start")}>
+                <Icon icon="layout-grid" />
+            </ShellBarItem>
+            <ShellBarItem aria-label="Search">
+                <Icon icon="search" />
+            </ShellBarItem>
+            <ShellBarAction aria-label="New task">
+                <Icon icon="plus" />
+            </ShellBarAction>
+            <ShellBarItem aria-label="Inbox" href="/inbox" active>
+                <Icon icon="inbox" />
+            </ShellBarItem>
+        </ShellBar>
     );
 }

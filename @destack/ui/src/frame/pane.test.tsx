@@ -11,6 +11,7 @@ import {
     Errored,
     ViewMountContext,
     type ViewMount,
+    PageWindow,
 } from "@destack/view";
 import { ViewAddress, ViewContext, ViewState } from "@destack/view/declare";
 import { Frame, FrameContext, type FrameInstallation, FrameRegistry } from "@destack/view/frame";
@@ -68,6 +69,9 @@ const UNAVAILABLE = Failure.parse({
     message: "installation 'tasks' is unavailable: waiting for a release on channel 'latest'",
 });
 
+/** An answer that never arrives. */
+const UNANSWERED = new Promise<Response>(() => {});
+
 /** Refuse what the pane's page does not reach. */
 function unreached(what: string): never {
     throw new TypeError(`the pane's page reaches no '${what}'`);
@@ -75,7 +79,7 @@ function unreached(what: string): never {
 
 /** Show the board in a pane, answering each exchange with the next answer. */
 function showBoard(
-    answers: readonly Response[],
+    answers: readonly (Response | Promise<Response>)[],
     panel?: string,
     installation: Accessor<FrameInstallation> = () => ({ trust: "trusted", revision: undefined }),
 ) {
@@ -132,7 +136,18 @@ function showBoard(
             }}
         >
             <ViewMountContext value={() => mount}>
-                <FrameContext value={new FrameRegistry(new ActionRegistry(), new SettingPreview())}>
+                <FrameContext
+                    value={
+                        new FrameRegistry(
+                            new ActionRegistry(),
+                            new SettingPreview(),
+                            new PageWindow(
+                                () => "expanded",
+                                () => 0,
+                            ),
+                        )
+                    }
+                >
                     <FramePane
                         address={BOARD}
                         category="main"
@@ -148,6 +163,18 @@ function showBoard(
 
     return { container, calls, frame, thrown };
 }
+
+test("draw the loading indicator for an app, and lines for its panel", () => {
+    // load a board and its inspector, neither answered yet
+    const slots = [undefined, "inspector"].map((panel) =>
+        [
+            ...showBoard([UNANSWERED], panel).container.querySelectorAll(
+                "[data-slot=loader], [data-slot=skeleton-text]",
+            ),
+        ].map((element) => element.getAttribute("data-slot")),
+    );
+    expect(slots).toEqual([["loader"], ["skeleton-text"]]);
+});
 
 test("draw a refused app in its pane", async () => {
     const { container, frame } = showBoard([Response.json(FORBIDDEN, { status: 403 })]);

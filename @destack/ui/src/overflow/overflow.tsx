@@ -42,8 +42,12 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 
-/** The shrink weight of an overflow, far above its neighbours' 1, so it gives up room first. */
-const SHRINK = 1000;
+/**
+ * The shrink weight of an overflow, far above its neighbours' 1, so it gives up room first.
+ *
+ * A neighbour loses a millionth of the room, below the 1/64 px a browser lays text out by.
+ */
+const SHRINK = 1_000_000;
 
 /** The styles of an overflow. */
 const styles = style.create({
@@ -285,7 +289,7 @@ export function OverflowMenuContent(properties: OverflowMenuContentProperties): 
 export function OverflowMenuItem(properties: {
     /** The entry. */
     readonly entry: OverflowEntry;
-    /** What it shows, the entry's label by default. */
+    /** What it shows, the entry's icon and label by default. */
     readonly children?: JSX.Element;
 }): JSX.Element {
     // press it once the menu gave the focus back
@@ -300,7 +304,13 @@ export function OverflowMenuItem(properties: {
 
         return value();
     };
-    const content = (): JSX.Element => contentOr(properties, () => read(() => entry.label()));
+    const content = (): JSX.Element =>
+        contentOr(properties, () => (
+            <>
+                {read(() => entry.icon())}
+                {read(() => entry.label())}
+            </>
+        ));
     const isChecked = (): boolean | undefined => read(() => entry.isChecked());
     const isDisabled = (): boolean => read(() => entry.isDisabled());
 

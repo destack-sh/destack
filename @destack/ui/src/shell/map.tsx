@@ -40,7 +40,6 @@ const styles = style.create({
     region: {
         padding: 0,
         backgroundColor: { default: "transparent", ":is(:hover)": color.muted },
-        cursor: "pointer",
         outlineOffset: stroke.ring,
     },
     folded: {

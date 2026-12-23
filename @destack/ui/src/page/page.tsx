@@ -2,6 +2,7 @@ import * as style from "@destack/style";
 import { TextEditorGroup } from "../text-editor/group.tsx";
 import { text } from "@destack/theme/text";
 import { color, icon, radius, space, stroke, width } from "@destack/theme/tokens.stylex";
+import { bar } from "../shell/bands.stylex.ts";
 import { createSignal, type JSX, omit } from "@destack/view";
 import {
     type ComponentProperties,
@@ -11,6 +12,7 @@ import {
 import { field } from "@destack/object";
 import { t } from "@destack/locale";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { ANCHOR_SCROLLER, AnchorContext, useEntryScroll } from "../scroll-area/anchor.ts";
 import { ScrollerContext } from "../scroll-area/scroller.ts";
 import { bleed } from "./bleed.stylex.ts";
 import { icons } from "../icon/icons.stylex.ts";
@@ -36,6 +38,9 @@ const PAGE_MAIN_PROPERTIES = {
         .default("page"),
 };
 
+/** The room of a phone or a narrow pane, below which a page keeps only a bar's inset. */
+const NARROW_QUERY = "@container (max-width: 40rem)";
+
 /** The styles of a page and its parts. */
 const styles = style.create({
     page: {
@@ -50,8 +55,11 @@ const styles = style.create({
         flexGrow: 1,
         minWidth: 0,
         overflow: "auto",
-        paddingBlock: space[8],
-        paddingInline: space[8],
+        // stop short of a heading a person jumps to
+        scrollPaddingBlockStart: space[5],
+        paddingBlock: { default: space[8], [NARROW_QUERY]: space[5] },
+        [bleed.margin]: { default: space[8], [NARROW_QUERY]: bar.inset },
+        paddingInline: bleed.margin,
         containerType: "inline-size",
     },
     // centre the column beside the aside at a readable width, with gaps between its children
@@ -62,7 +70,7 @@ const styles = style.create({
         width: "100%",
         maxWidth: width.page,
         marginInline: "auto",
-        [bleed.gutter]: `calc(max(0px, (100cqw - ${width.page}) / 2) + ${space[8]})`,
+        [bleed.gutter]: `calc(max(0px, (100cqw - ${width.page}) / 2) + ${bleed.margin})`,
     },
     // widen past the column to the main content's edges, keeping the column's edges as the inset
     bleed: {
@@ -91,7 +99,7 @@ const styles = style.create({
     // narrow the column to a form's rows
     form: {
         maxWidth: width.form,
-        [bleed.gutter]: `calc(max(0px, (100cqw - ${width.form}) / 2) + ${space[8]})`,
+        [bleed.gutter]: `calc(max(0px, (100cqw - ${width.form}) / 2) + ${bleed.margin})`,
     },
     // stack the cover, icon, title and description, with the controls at the start
     header: {
@@ -159,23 +167,33 @@ export const PageMain = defineComponent({
         });
         const rest = omit(properties, "width");
 
+        // keep where the page is scrolled to in its entry
+        const reveals = useEntryScroll(scroller);
+
         return (
-            <div data-slot="page-main" ref={setScroller} {...style.attrs(styles.main)}>
+            <div
+                data-slot="page-main"
+                {...{ [ANCHOR_SCROLLER]: "" }}
+                ref={setScroller}
+                {...style.attrs(styles.main)}
+            >
                 <ScrollerContext value={scroller}>
-                    {/* Text editors: one group per page */}
-                    <TextEditorGroup>
-                        {renderElement(
-                            "div",
-                            "page-column",
-                            rest,
-                            () => [styles.column, properties.width === "form" && styles.form],
-                            {
-                                get "data-width"() {
-                                    return properties.width;
+                    <AnchorContext value={reveals}>
+                        {/* Text editors: one group per page */}
+                        <TextEditorGroup>
+                            {renderElement(
+                                "div",
+                                "page-column",
+                                rest,
+                                () => [styles.column, properties.width === "form" && styles.form],
+                                {
+                                    get "data-width"() {
+                                        return properties.width;
+                                    },
                                 },
-                            },
-                        )}
-                    </TextEditorGroup>
+                            )}
+                        </TextEditorGroup>
+                    </AnchorContext>
                 </ScrollerContext>
             </div>
         );

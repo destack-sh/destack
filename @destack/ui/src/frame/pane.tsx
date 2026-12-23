@@ -1,10 +1,14 @@
 import { Failure } from "@destack/error";
 import * as style from "@destack/style";
-import { type JSX, Show, useOutdated } from "@destack/view";
+import { space } from "@destack/theme/tokens.stylex";
+import { back, createEffect, type JSX, Show, useOutdated } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
 import { FrameElement, type FrameElementProperties } from "@destack/view/frame";
+import { createBack } from "../layer/index.ts";
 import { Loader } from "../loader/index.ts";
-import { ViewErrored } from "../view-state/index.ts";
+import { useShellMaybe } from "../shell/index.ts";
+import { SkeletonText } from "../skeleton/index.ts";
+import { PageErrored, ViewErrored } from "../view-state/index.ts";
 import { FrameActionMenu } from "./menu.tsx";
 
 /** The styles of a frame's pane: the frame and its loading indicator in one cell. */
@@ -16,12 +20,30 @@ const styles = style.create({
     layer: {
         gridArea: "1 / 1",
     },
+    skeleton: {
+        padding: space[4],
+    },
 });
 
 /** Render an app's frame, its loading indicator, its failure and its menu. */
 export function FramePane(properties: FrameElementProperties): JSX.Element {
     // show the indicator until the frame shows or fails
     const isLoading = () => !properties.frame.isShown() && properties.frame.failure() === null;
+
+    // go back in the app first while its dialog or sheet covers it
+    createBack(
+        () => properties.frame.isCovered(),
+        () => {
+            properties.frame.run(back.reference, {}).catch(reportError);
+        },
+    );
+
+    // cover the shell's bar with the app's dialogs and sheets
+    const shell = useShellMaybe();
+    createEffect(
+        () => properties.frame.isCovered(),
+        (isCovered) => (isCovered ? shell?.cover() : undefined),
+    );
 
     // follow whether the shell's page is outdated
     const isOutdated = useOutdated();
@@ -52,8 +74,15 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
             {/* Frame */}
             <FrameElement {...properties} xstyle={styles.layer} />
 
-            {/* Loading indicator */}
-            <Show when={isLoading()}>
+            {/* Lines while a panel loads, as the tab's content has the one indicator */}
+            <Show when={isLoading() && properties.panel !== undefined}>
+                <div {...style.attrs(styles.layer, styles.skeleton)}>
+                    <SkeletonText lines={3} />
+                </div>
+            </Show>
+
+            {/* Loading indicator of the content */}
+            <Show when={isLoading() && properties.panel === undefined}>
                 <Loader xstyle={styles.layer} />
             </Show>
 
@@ -61,7 +90,17 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
             <Show when={failure()} keyed>
                 {(failed) => (
                     <div {...style.attrs(styles.layer)}>
-                        <ViewErrored failure={failed} retry={() => properties.frame.retry()} />
+                        <Show
+                            when={properties.panel === undefined}
+                            fallback={
+                                <ViewErrored
+                                    failure={failed}
+                                    retry={() => properties.frame.retry()}
+                                />
+                            }
+                        >
+                            <PageErrored failure={failed} retry={() => properties.frame.retry()} />
+                        </Show>
                     </div>
                 )}
             </Show>

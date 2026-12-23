@@ -3,7 +3,7 @@ import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, motion, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
-import { bar } from "../shell/bands.stylex.ts";
+import { bands, bar } from "../shell/bands.stylex.ts";
 import { transitionProperty } from "@destack/theme/motion.stylex";
 import {
     type ActionRegistry,
@@ -91,7 +91,7 @@ const styles = style.create({
     controls: {
         position: "absolute",
         insetBlockStart: 0,
-        insetInlineStart: 0,
+        insetInlineStart: bands.room,
         zIndex: 1,
         display: "flex",
         alignItems: "center",

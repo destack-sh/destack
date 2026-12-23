@@ -47,6 +47,10 @@ import {
 } from "../render/index.ts";
 import { surfaces } from "@destack/theme/surface.stylex";
 import { surface } from "@destack/theme/surface";
+import { transition } from "@destack/theme/motion";
+import { useShellMaybe } from "../shell/shell.tsx";
+import { titlebar } from "../shell/bands.stylex.ts";
+import { inset } from "../position/inset.stylex.ts";
 
 /** The width of the pill marking a place, half of it past the rail's edge, as chat apps draw it. */
 const PILL_WIDTH = space[2];
@@ -129,12 +133,29 @@ const styles = style.create({
         // stand one tile wide between its edges
         boxSizing: "content-box",
         inlineSize: `calc(${size[3]} + 2 * ${EDGE})`,
-        height: VIEWPORT_HEIGHT,
+        // start below the window's own buttons
+        paddingBlockStart: titlebar.height,
+        // stand between a notch and a home indicator
+        height: `calc(${VIEWPORT_HEIGHT} - ${titlebar.height} - env(safe-area-inset-top) - env(safe-area-inset-bottom))`,
         borderInlineEndWidth: stroke.border,
         borderInlineEndStyle: "solid",
         borderInlineEndColor: color.border,
         // take the shell's rail column, its whole height
         gridArea: "rail",
+    },
+    // stand over the content of a narrow shell, beside its start region
+    sheet: {
+        position: "absolute",
+        insetBlockStart: "calc(-1 * env(safe-area-inset-top))",
+        insetInlineStart: 0,
+        zIndex: 3,
+        paddingBlockStart: `calc(${titlebar.height} + env(safe-area-inset-top))`,
+        paddingBlockEnd: "env(safe-area-inset-bottom)",
+    },
+    // wait past the shell's start edge
+    aside: {
+        opacity: 0,
+        translate: { default: "-100% 0", ":dir(rtl)": "100% 0" },
     },
     // stand the first place at the top, apart from the rest
     header: {
@@ -302,7 +323,7 @@ const styles = style.create({
     // fit a status's panels beside the rail
     panel: {
         inlineSize: PANEL_WIDTH,
-        padding: space[1],
+        [inset.size]: space[1],
     },
     // sit on the tile's top end corner, small enough to leave the tile readable
     counter: {
@@ -387,10 +408,18 @@ export type RailElementProperties<Element extends HTMLElement> = Omit<
 
 /** Render a narrow column of places, such as a space's apps, beside a sidebar. */
 export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Element {
+    // slide in and out with the start region of a narrow shell
+    const shell = useShellMaybe();
+    const isOver = () => shell?.arrangement("start") === "over";
+    const isFolded = () => shell?.isFolded("start") === true;
+
     return renderElement(
         "nav",
         "rail",
         merge(properties, {
+            get inert() {
+                return isOver() && isFolded();
+            },
             get children() {
                 return (
                     <Boundary ungranted="ask" fallback={BoundaryFailure}>
@@ -399,7 +428,12 @@ export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Elemen
                 );
             },
         }),
-        [surface.sidebar, styles.rail],
+        () => [
+            surface.sidebar,
+            styles.rail,
+            isOver() && [styles.sheet, transition.fold],
+            isOver() && isFolded() && [styles.aside, transition.folded],
+        ],
     );
 }
 

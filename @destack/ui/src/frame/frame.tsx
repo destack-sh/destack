@@ -16,7 +16,6 @@ import {
     Switch,
     untrack,
     useActions,
-    useContext,
     useEnvironment,
     useFavoriteToggle,
     useLink,
@@ -26,6 +25,7 @@ import {
     useTelemetry,
     useView,
     LocationState,
+    useLocationState,
     ViewBoundary,
     usePrincipals,
 } from "@destack/view";
@@ -41,7 +41,7 @@ import {
     type FrameEntry,
 } from "@destack/view/frame";
 import type { NavigationChange } from "@destack/environment/browser";
-import { color, space } from "@destack/theme/tokens.stylex";
+import { color, icon, size, space } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import { type PanelRegion, type ViewPanel, ViewPath } from "@destack/package/manifest";
 import { present } from "@destack/schema";
@@ -55,26 +55,32 @@ import {
     ShortcutHint,
 } from "../action/index.ts";
 import { Button } from "../button/index.ts";
-import { FrameContext } from "./context.ts";
+import { FrameContext, useFrame } from "./context.ts";
 import { tabbablesIn } from "../focus/index.ts";
 import { Header, type HeaderElementProperties } from "../header/index.ts";
 import { Icon } from "../icon/index.ts";
-import { InspectorPanel } from "../inspector/index.ts";
+import { InspectorList, InspectorPanel } from "../inspector/index.ts";
 import { FramePane } from "./pane.tsx";
+import { touch } from "../position/index.ts";
 import { ObjectNavigationContext, type ObjectNavigation } from "../object-chip/index.ts";
 import {
     Shell,
     ShellContent,
     ShellEnd,
     ShellStart,
+    ShellToggle,
+    toggleEnd,
     toggleStart,
     useShell,
 } from "../shell/index.ts";
+import { PaletteDialog } from "../palette/dialog.tsx";
 import { Toaster, useToast } from "../toast/index.ts";
-import { ViewStateRoot } from "../view-state/index.ts";
+import { TruncationTooltip } from "../tooltip/index.ts";
+import { ViewStateInline, ViewStateRoot } from "../view-state/index.ts";
 import { surface } from "@destack/theme/surface";
 import { ObjectReference } from "@destack/sync";
 import { ObjectPresence } from "../object-presence/index.ts";
+import { bands, bar } from "../shell/bands.stylex.ts";
 
 /** The regions a page outside a shell frames its panels in, in the order it lays them out. */
 const REGIONS = ["start", "end"] as const satisfies readonly PanelRegion[];
@@ -83,9 +89,13 @@ const REGIONS = ["start", "end"] as const satisfies readonly PanelRegion[];
 const styles = style.create({
     // keep the header's row clear of the shell's controls over its start and end
     room: (start: string, end: string) => ({
-        paddingInlineStart: `calc(max(${start}, ${space.rowInset}) + ${space[2]})`,
-        paddingInlineEnd: `max(${end}, ${space[2]})`,
+        paddingInlineStart: `calc(max(${start} + ${bands.room}, ${space.rowInset}) + ${space[2]})`,
+        paddingInlineEnd: `max(${end}, ${bar.end})`,
     }),
+    // set the toggle's glyph at the bar's inset
+    toggle: {
+        marginInlineStart: `calc((${icon.base} - ${size[2]}) / 2)`,
+    },
     // fill the shell's region it mounts in, else its own frame's viewport
     fill: {
         blockSize: "100cqh",
@@ -102,8 +112,9 @@ const styles = style.create({
     card: {
         backgroundColor: "transparent",
     },
-    // fill the frame or the shell's content with the route
+    // fill the frame or the shell's content with the route, as the container its parts measure
     routes: {
+        containerType: "inline-size",
         display: "flex",
         flexDirection: "column",
         flexGrow: 1,
@@ -149,6 +160,10 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
 
     // draw the view's own inspector, else the frame's
     const Inspector = properties.view.inspector;
+
+    // inspect the page's list while the entry has no object
+    const { state } = useLocationState();
+    const list = () => (LocationState.inspected(state()).length === 0 ? state().list : null);
 
     // link and open objects: on the view's own route, else Home's at the shell, none without either
     const link = useLink(properties.view);
@@ -203,27 +218,36 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                                     {...style.attrs(
                                         text.sm,
                                         styles.fill,
-                                        [surface.sidebar, styles.panel],
+                                        [surface.sidebar, touch, styles.panel],
                                         regionOf(panel) !== "start" && styles.card,
                                     )}
                                 >
-                                    <Show
-                                        when={panel === INSPECTOR.name}
-                                        fallback={
-                                            <PanelOutlet
-                                                view={properties.view}
-                                                name={present(panel, "the shell's panel")}
-                                            />
-                                        }
-                                    >
-                                        <ViewBoundary>
-                                            {Inspector === null ? (
-                                                <InspectorPanel view={properties.view} />
-                                            ) : (
-                                                <Inspector />
-                                            )}
-                                        </ViewBoundary>
-                                    </Show>
+                                    <ViewStateInline>
+                                        <Show
+                                            when={panel === INSPECTOR.name}
+                                            fallback={
+                                                <PanelOutlet
+                                                    view={properties.view}
+                                                    name={present(panel, "the shell's panel")}
+                                                />
+                                            }
+                                        >
+                                            <ViewBoundary>
+                                                <Show
+                                                    when={list()}
+                                                    fallback={
+                                                        Inspector === null ? (
+                                                            <InspectorPanel />
+                                                        ) : (
+                                                            <Inspector />
+                                                        )
+                                                    }
+                                                >
+                                                    <InspectorList />
+                                                </Show>
+                                            </ViewBoundary>
+                                        </Show>
+                                    </ViewStateInline>
                                 </div>
                             </Match>
 
@@ -250,9 +274,15 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                             {properties.children}
                             <ActionDialog />
                         </Show>
+
+                        {/* The palette of the page as its own shell, else the shell's */}
+                        <Show when={host === null}>
+                            <PaletteDialog />
+                        </Show>
                         <ActionMenu />
                         <ShortcutDialog />
                         <ShortcutHint />
+                        <TruncationTooltip />
                     </Toaster>
                 </ObjectNavigationContext>
             </FrameContext>
@@ -262,9 +292,10 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
 
 /** Render a route's header in a frame: the start region's toggle, then where the person is. */
 export function FrameHeader(properties: HeaderElementProperties): JSX.Element {
-    // toggle the start region outside a shell, where the page frames its panels itself
+    // toggle the regions outside a shell, where the page frames its panels itself
     const view = useFrame();
-    const isToggled = useHost() === null && view.panels.some(({ region }) => region === "start");
+    const isOwn = useHost() === null;
+    const isToggled = isOwn && view.panels.some(({ region }) => region === "start");
     const inset = useHeaderInset();
 
     // take the room the shell sets on a mounted app, else what it told a framed one
@@ -279,6 +310,9 @@ export function FrameHeader(properties: HeaderElementProperties): JSX.Element {
                 <FrameToggle />
             </Show>
             {properties.children}
+            <Show when={isOwn}>
+                <FrameInspectorToggle />
+            </Show>
         </Header>
     );
 }
@@ -309,11 +343,24 @@ function FrameToggle(): JSX.Element {
             isIconOnly
             variant="ghost"
             aria-label={locale().render(toggleStart.title)}
-            aria-pressed={shellState.layout().folded.includes("start") ? "false" : "true"}
+            aria-pressed={shellState.isFolded("start") ? "false" : "true"}
             onClick={() => shellState.toggle("start")}
+            xstyle={styles.toggle}
         >
             <Icon icon="panel-left" />
         </Button>
+    );
+}
+
+/** Render the button opening the inspector over the content of the page's own shell. */
+function FrameInspectorToggle(): JSX.Element {
+    const shellState = useShell();
+    const locale = useLocale();
+
+    return (
+        <Show when={shellState.arrangement("end") === "over"}>
+            <ShellToggle region="end" aria-label={locale().render(toggleEnd.title)} />
+        </Show>
     );
 }
 
@@ -348,7 +395,33 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     const listening = navigation.on((change) => setEntry(entryOf(change)));
     onCleanup(() => listening[Symbol.dispose]());
 
+    return (
+        <Shell layout={layout()} place={entry().path} onLayoutChange={(next) => void store(next)}>
+            {/* Routes */}
+            <ShellContent>
+                <div {...style.attrs(text.sm, [surface.page, styles.routes])}>
+                    <Outlet view={properties.view} />
+                </div>
+            </ShellContent>
+
+            {/* Regions with panels */}
+            <FramePanels view={properties.view} entry={entry()} />
+        </Shell>
+    );
+}
+
+/** Render the regions of the page's shell, each of the view's panels in its own frame. */
+function FramePanels(properties: {
+    /** The view whose panels it frames. */
+    readonly view: View;
+    /** The page's entry, which each panel follows. */
+    readonly entry: FrameEntry;
+}): JSX.Element {
     // make each panel's frame, answering it in the page
+    const shellState = useShell();
+    const { navigation } = useEnvironment();
+    const context = useView();
+    const root = () => untrack(context).root;
     const actions = useActions();
     const palette = usePalette();
     const principals = usePrincipals();
@@ -408,26 +481,28 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
                 toast: (toast, run) => void toaster.receive(toast, run),
                 dismiss: (id) => toaster.dismiss(id),
                 type: (typed) => palette.type(typed),
-                close: () => {
-                    const folded = untrack(layout).folded.filter((each) => each !== panel.region);
-                    void store({ ...untrack(layout), folded: [...folded, panel.region] });
-                },
+                close: () => shellState.fold(panel.region),
             }),
         ]),
     );
 
     // show the panels the page's entry
-    createEffect(entry, (shown) => {
-        for (const frame of frames.values()) {
-            frame.show(shown);
-        }
-    });
+    createEffect(
+        () => properties.entry,
+        (shown) => {
+            for (const frame of frames.values()) {
+                frame.show(shown);
+            }
+        },
+    );
 
     // frame the panels at the document's own address, read as each launches
     const locale = useLocale();
     const placed = (region: PanelRegion) => panels.filter((panel) => panel.region === region);
     const isShown = (panel: ViewPanel) =>
-        panel !== INSPECTOR || LocationState.inspected(entry().state).length > 0;
+        panel !== INSPECTOR ||
+        LocationState.inspected(properties.entry.state).length > 0 ||
+        (properties.entry.state?.list ?? null) !== null;
     const framed = (region: PanelRegion) => (
         <For each={placed(region)}>
             {(panel) => (
@@ -448,27 +523,17 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     } satisfies Record<PanelRegion, typeof ShellStart>;
 
     return (
-        <Shell layout={layout()} onLayoutChange={(next) => void store(next)}>
-            {/* Routes */}
-            <ShellContent>
-                <div {...style.attrs(text.sm, [surface.page, styles.routes])}>
-                    <Outlet view={properties.view} />
-                </div>
-            </ShellContent>
+        <For each={REGIONS.filter((region) => placed(region).length > 0)}>
+            {(region) => {
+                const Region = regions[region];
 
-            {/* Regions with panels */}
-            <For each={REGIONS.filter((region) => placed(region).length > 0)}>
-                {(region) => {
-                    const Region = regions[region];
-
-                    return (
-                        <Region xstyle={!placed(region).some(isShown) && styles.folded}>
-                            {framed(region)}
-                        </Region>
-                    );
-                }}
-            </For>
-        </Shell>
+                return (
+                    <Region xstyle={!placed(region).some(isShown) && styles.folded}>
+                        {framed(region)}
+                    </Region>
+                );
+            }}
+        </For>
     );
 }
 
@@ -478,14 +543,4 @@ function framedAddress(): URL {
     url.searchParams.set(HOST_PARAMETER, url.origin);
 
     return url;
-}
-
-/** Read the view of the nearest frame. */
-function useFrame(): View {
-    const view = useContext(FrameContext);
-    if (view === undefined) {
-        throw new TypeError("a frame's part needs a frame around it");
-    }
-
-    return view;
 }

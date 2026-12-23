@@ -4,7 +4,7 @@ import type { PanelRegion } from "@destack/package/manifest";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, shadow, space, stroke, width } from "@destack/theme/tokens.stylex";
+import { color, motion, radius, shadow, space, stroke, width } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
@@ -18,32 +18,37 @@ import {
     useContext,
     useEnvironment,
     useLocale,
+    untrack,
+    usePageWindow,
+    type WindowSize,
 } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
-import { Move } from "../interaction/index.ts";
+import { DrawerState } from "../drawer/index.ts";
+import { createBack } from "../layer/index.ts";
+import { createKeyboardInset, OverlaySheetGrip, touch } from "../position/index.ts";
+import { Move, Swipe } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
-import { createElementSize } from "@destack/view/primitives/resize-observer";
-import { bands, bar } from "./bands.stylex.ts";
+import { bands, bar, column, titlebar } from "./bands.stylex.ts";
+import { outline } from "./outline.stylex.ts";
+import { isEscapeTaken } from "@destack/view/primitives/escape";
 import { Timeout } from "@destack/view/primitives/timer";
 import { toggleEnd, toggleStart } from "./actions.ts";
 import { ViewStateRoot } from "../view-state/index.ts";
 import { surface } from "@destack/theme/surface";
 import { transition } from "@destack/theme/motion";
+import { fade, transitionProperty } from "@destack/theme/motion.stylex";
 import { surfaces } from "@destack/theme/surface.stylex";
 
 /** The height of a shell: its host's size container. */
 const VIEWPORT_HEIGHT = "100cqh";
 
-/** The largest share of the window a region takes, so the content has at least as much. */
-const LARGEST_SHARE = 0.5;
+/** The shares of a compact shell its bottom sheet rests at: half, or all but a strip to tap. */
+const SNAP_POINTS = [0.5, 0.92] as const;
 
 /** The largest share of a narrow shell a side sheet takes, as drawers leave content to tap. */
 const SHEET_SHARE = 0.85;
-
-/** The rems under which a shell lays its sides over its content: the theme's medium breakpoint. */
-const NARROW_REMS = 48;
 
 /** How long a pointer rests on a focused shell's start edge before its sheet opens. */
 const EDGE_DELAY = 200;
@@ -64,7 +69,20 @@ const TOGGLE_ICONS: Readonly<Record<PanelRegion, IconName>> = {
 };
 
 /** The width of a region beside the content, at most its share of the shell. */
-const BESIDE = `min(${bands.region}, ${String(LARGEST_SHARE * 100)}cqw)`;
+const BESIDE = `min(${bands.region}, ${bands.share})`;
+
+/**
+ * The most width each of two regions takes beside the content.
+ *
+ * They halve what the 24 rem of the content and the 4 rem of a rail leave, at least 12 rem each.
+ */
+const SHARED = "clamp(12rem, calc((100cqw - 28rem) / 2), 50cqw)";
+
+/** A shell with a region on each side. */
+const BOTH = ":has(> [data-slot=shell-start]):has(> [data-slot=shell-end])";
+
+/** The regions beside a shell's content. */
+const REGIONS: readonly PanelRegion[] = ["start", "end"];
 
 /** The shell around a part, null outside one. */
 const ShellContext = createContext<ShellState | null>(null);
@@ -73,9 +91,14 @@ const ShellContext = createContext<ShellState | null>(null);
 const styles = style.create({
     shell: {
         display: "grid",
-        gridTemplateAreas: '"rail start content end"',
+        gridTemplateAreas: '"rail start content end" "bar bar bar bar"',
         gridTemplateColumns: "auto auto minmax(0, 1fr) auto",
-        gridTemplateRows: "minmax(0, 1fr)",
+        // leave a home indicator its room, which a bar stands in
+        gridTemplateRows: "minmax(0, 1fr) minmax(env(safe-area-inset-bottom), auto)",
+        // start below a notch, or beside it
+        paddingBlockStart: "env(safe-area-inset-top)",
+        paddingInlineStart: "env(safe-area-inset-left)",
+        paddingInlineEnd: "env(safe-area-inset-right)",
         position: "relative",
         containerType: "inline-size",
         blockSize: VIEWPORT_HEIGHT,
@@ -83,7 +106,17 @@ const styles = style.create({
         overflow: "clip",
         // set the tab row's height while it shows
         [bands.tabs]: { default: "0px", ":has([data-slot=pane-header])": bar.height },
+        // set the width of a rail among its parts
+        [bands.rail]: { default: "0px", ":has(> [data-slot=rail])": column.rail },
+        // leave the window's buttons their room in the first bar, or above the rail
+        [bands.room]: { default: titlebar.start, ":has(> [data-slot=rail])": "0px" },
     },
+    // reach the bottom of the screen under a dialog or sheet of the app
+    covered: { gridTemplateRows: "minmax(0, 1fr) 0" },
+    // stand on the page's own ground without a line above it
+    compact: { [outline.top]: "0px" },
+    // leave the content its least width between two regions
+    shared: { [bands.share]: { default: "50cqw", [BOTH]: SHARED } },
     // stand as the size container a panel in it measures, its handle on the edge by the content
     region: {
         position: "relative",
@@ -109,6 +142,8 @@ const styles = style.create({
         borderInlineStartColor: color.border,
         gridArea: "end",
         [bands.region]: width.inspector,
+        [bands.room]: "0px",
+        [bands.rail]: "0px",
         inlineSize: BESIDE,
     },
     // draw a ground under the element below the tab row
@@ -125,17 +160,59 @@ const styles = style.create({
             insetInline: 0,
             backgroundColor: surfaces.ground,
             // edge it atop, under the tabs
-            boxShadow: `0 calc(-1 * ${stroke.border}) ${color.border}`,
+            boxShadow: `0 calc(-1 * ${outline.top}) ${color.border}`,
         },
     },
     // lay a side region over the content as a sheet in a narrow shell, its column taking no room
     sheet: {
         position: "absolute",
-        insetBlock: 0,
+        // cover the screen from edge to edge, the content between a notch and a home indicator
+        gridRowEnd: -1,
+        paddingBlockStart: "env(safe-area-inset-top)",
+        paddingBlockEnd: "env(safe-area-inset-bottom)",
+        insetBlockStart: "calc(-1 * env(safe-area-inset-top))",
+        insetBlockEnd: 0,
         zIndex: 2,
-        inlineSize: `min(${bands.region}, ${String(SHEET_SHARE * 100)}cqw)`,
+        inlineSize: `min(${bands.region}, calc(${String(SHEET_SHARE * 100)}cqw - ${bands.rail}))`,
         boxShadow: shadow.overlay,
         "::before": { display: "none" },
+    },
+    // lay the end region over a compact shell's content from its bottom edge
+    bottom: {
+        gridArea: "1 / 1 / -1 / -1",
+        insetBlockStart: "auto",
+        insetBlockEnd: 0,
+        insetInline: 0,
+        paddingBlockStart: 0,
+        paddingBlockEnd: "env(safe-area-inset-bottom)",
+        inlineSize: "auto",
+        borderInlineStartWidth: 0,
+        borderStartStartRadius: radius[5],
+        borderStartEndRadius: radius[5],
+        overflow: "clip",
+    },
+    // rest at a share of the shell
+    share: (share: string) => ({ blockSize: share }),
+    // move between the shares
+    snapping: {
+        transitionProperty: `${transitionProperty.sheet}, translate, opacity, visibility`,
+        transitionDuration: motion.durationMedium,
+        transitionTimingFunction: motion.easingEmphasised,
+    },
+    // follow the finger
+    dragging: {
+        transitionDuration: "0s",
+        userSelect: "none",
+    },
+    // stand on a phone's keyboard
+    raised: (inset: string) => ({
+        insetBlockEnd: inset,
+        maxBlockSize: `calc(100% - ${inset})`,
+    }),
+    // take a finger over the whole width above the region's parts
+    grip: {
+        order: -1,
+        cursor: "row-resize",
     },
     // catch a pointer at the start edge of a focused shell, over the content
     edge: {
@@ -145,11 +222,25 @@ const styles = style.create({
         insetInlineStart: 0,
         inlineSize: space[2],
     },
-    // dim the content under an open sheet, closing the sheet once pressed
+    // dim the shell up to its edges under an open sheet, closing the sheet once pressed
     scrim: {
-        gridArea: "1 / 1 / -1 / -1",
+        position: "absolute",
+        inset: 0,
         zIndex: 1,
         backgroundColor: color.scrim,
+    },
+    // dim the room of a notch as a dialog of the content dims the rest
+    notch: {
+        position: "absolute",
+        insetBlockStart: 0,
+        insetInline: 0,
+        blockSize: "env(safe-area-inset-top)",
+        zIndex: 1,
+        backgroundColor: color.scrim,
+        opacity: { default: 1, "@starting-style": 0 },
+        transitionProperty: "opacity",
+        transitionDuration: fade.short,
+        transitionTimingFunction: motion.easingStandard,
     },
     clear: {
         opacity: 0,
@@ -162,6 +253,10 @@ const styles = style.create({
     // fill the room beside the rail, as the size container its frames measure
     content: {
         gridArea: "content",
+        [bands.room]: {
+            default: null,
+            ":is(:has(> [data-slot=shell-start]:not([inert], [data-sheet])) > *)": "0px",
+        },
         position: "relative",
         display: "flex",
         flexDirection: "column",
@@ -192,7 +287,7 @@ const styles = style.create({
 /** The sheet each region turns into in a narrow shell, on its own edge. */
 const sheets = style.create({
     start: {
-        insetInlineStart: 0,
+        insetInlineStart: bands.rail,
     },
     end: {
         insetInlineEnd: 0,
@@ -223,6 +318,9 @@ const closed = style.create({
     end: {
         opacity: 0,
         translate: { default: "100% 0", ":dir(rtl)": "-100% 0" },
+    },
+    bottom: {
+        translate: "0 100%",
     },
 });
 
@@ -267,39 +365,75 @@ export type ShellProperties = ShellElementProperties<HTMLDivElement> & {
     readonly layout: ShellLayout;
     /** Handle the person arranging the regions: a finished resize, or a fold. */
     readonly onLayoutChange: (layout: ShellLayout) => void;
+    /** What the content shows, such as its address: an open start sheet closes as it changes. */
+    readonly place?: string | undefined;
 };
 
 /** A shell's arrangement as its parts read and change it. */
 export class ShellState {
     /** How the person arranged the regions. */
     readonly layout: Accessor<ShellLayout>;
-    /** Where the regions sit: beside the content, or over it as sheets while narrow or focused. */
-    readonly arrangement: Accessor<"beside" | "over">;
+    /** The size class of the window around the shell. */
+    readonly size: Accessor<WindowSize>;
     /** The region open over the content, null with none. */
     readonly sheet: Accessor<PanelRegion | null>;
+    /** Whether a dialog or sheet of the content covers it. */
+    readonly isCovered: Accessor<boolean>;
+    /** Change the number of dialogs and sheets covering the content. */
+    readonly #setCovers: (change: (covers: number) => number) => void;
     /** Open a region over the content, or close it with null. */
     readonly #setSheet: (region: PanelRegion | null) => void;
     /** Handle the person arranging the regions. */
     readonly #change: (layout: ShellLayout) => void;
 
-    /** Read a shell's arrangement from its properties and its width. */
-    constructor(properties: ShellProperties, isNarrow: Accessor<boolean>) {
-        // set the regions over the content while narrow or focused, every sheet closed at first
+    /** Read a shell's arrangement from its properties and its window's size class. */
+    constructor(properties: ShellProperties, size: Accessor<WindowSize>) {
+        // start with every sheet closed
         // NOTE #Incomplete: move the focus into an opened sheet and back once it closes, as drawers do
         const [sheet, setSheet] = createSignal<PanelRegion | null>(null, { ownedWrite: true });
+        const [covers, setCovers] = createSignal(0, { ownedWrite: true });
+        this.isCovered = () => covers() > 0;
+        this.#setCovers = (change) => void setCovers(change);
         this.layout = () => properties.layout;
-        this.arrangement = () =>
-            isNarrow() || properties.layout.mode === "focus" ? "over" : "beside";
+        this.size = size;
         this.sheet = sheet;
         this.#setSheet = setSheet;
         this.#change = (layout) => properties.onLayoutChange(layout);
     }
 
+    /** Read where a region sits: beside the content, or over it as a sheet. */
+    arrangement(region: PanelRegion): "beside" | "over" {
+        // lay both over a focused or compact shell's content, and the end over a medium one's
+        const isOver =
+            this.layout().mode === "focus" ||
+            this.size() === "compact" ||
+            (this.size() === "medium" && region === "end");
+
+        return isOver ? "over" : "beside";
+    }
+
+    /** Read the edge a region's sheet comes from: its side, or a compact shell's bottom. */
+    edge(region: PanelRegion): PanelRegion | "bottom" {
+        return region === "end" && this.size() === "compact" ? "bottom" : region;
+    }
+
+    /** Report whether an open sheet dims the content, as all but a focused shell's do. */
+    isModal(): boolean {
+        return this.sheet() !== null && this.layout().mode === "all";
+    }
+
     /** Report whether a region is folded away: a closed sheet over the content, else as set. */
     isFolded(region: PanelRegion): boolean {
-        return this.arrangement() === "over"
+        return this.arrangement(region) === "over"
             ? this.sheet() !== region
             : ShellLayout.isFolded(this.layout(), region);
+    }
+
+    /** Cover the content until the returned function uncovers it. */
+    cover(): () => void {
+        this.#setCovers((covers) => covers + 1);
+
+        return () => this.#setCovers((covers) => covers - 1);
     }
 
     /** Close the sheet open over the content. */
@@ -312,10 +446,17 @@ export class ShellState {
         this.#change(ShellLayout.resize(this.layout(), region, length));
     }
 
+    /** Fold a region away unless it is folded: close its sheet over the content, else fold it. */
+    fold(region: PanelRegion): void {
+        if (!this.isFolded(region)) {
+            this.toggle(region);
+        }
+    }
+
     /** Fold a region away, or unfold a folded one, one sheet at a time over the content. */
     toggle(region: PanelRegion): void {
         // open or close the sheet, else fold the region as arranged
-        if (this.arrangement() === "over") {
+        if (this.arrangement(region) === "over") {
             this.#setSheet(this.sheet() === region ? null : region);
         } else {
             this.#change(ShellLayout.toggle(this.layout(), region));
@@ -323,9 +464,14 @@ export class ShellState {
     }
 }
 
+/** Read the shell around a part that stands without one too, null outside one. */
+export function useShellMaybe(): ShellState | null {
+    return useContext(ShellContext);
+}
+
 /** Read the shell around a part, refusing a part outside one. */
 export function useShell(): ShellState {
-    const shell = useContext(ShellContext);
+    const shell = useShellMaybe();
     if (shell === null) {
         throw new TypeError("a shell's parts need a shell around them");
     }
@@ -335,40 +481,47 @@ export function useShell(): ShellState {
 
 /** Render an app's frame: a rail, and its regions around its content. */
 export function Shell(properties: ShellProperties): JSX.Element {
-    // measure whether it is narrow in rems of the page's root size
-    const [element, setElement] = createSignal<HTMLElement>();
-    const box = createElementSize(element);
-    const isNarrow = () => {
-        // measure nothing before the element has a width, as on the server or before layout
-        const { width: measured } = box;
-        if (measured === null || measured === 0) {
-            return false;
-        }
-        const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-
-        return measured < NARROW_REMS * root;
-    };
-
     // fold the side regions by their actions
-    const shell = new ShellState(properties, isNarrow);
-    const edge = new Timeout();
+    const [element, setElement] = createSignal<HTMLElement>();
+    const shell = new ShellState(properties, usePageWindow().size);
+    const rest = new Timeout();
 
-    // close the sheet once the regions go back beside the content
+    // close the sheet once its region goes back beside the content
     createEffect(
-        () => shell.arrangement(),
-        (arrangement) => {
-            if (arrangement === "beside") {
+        () =>
+            REGIONS.some(
+                (region) => shell.sheet() === region && shell.arrangement(region) === "beside",
+            ),
+        (isBeside) => {
+            if (isBeside) {
                 shell.close();
             }
         },
+    );
+
+    // close the start's sheet once the content shows something else
+    createEffect(
+        () => properties.place,
+        () => {
+            if (untrack(shell.sheet) === "start") {
+                shell.close();
+            }
+        },
+        { defer: true },
     );
     const actions = useActions();
     onCleanup(actions.handle(toggleStart, { run: () => shell.toggle("start") }));
     onCleanup(actions.handle(toggleEnd, { run: () => shell.toggle("end") }));
 
+    // close an open sheet on the way back
+    createBack(
+        () => shell.isModal(),
+        () => shell.close(),
+    );
+
     // close an open sheet on an escape nothing in it handled, wherever the focus is
     const closeOnEscape = (event: KeyboardEvent) => {
-        if (event.key === "Escape" && !event.defaultPrevented) {
+        if (event.key === "Escape" && !event.defaultPrevented && !isEscapeTaken()) {
             shell.close();
         }
     };
@@ -384,15 +537,15 @@ export function Shell(properties: ShellProperties): JSX.Element {
         },
     );
 
-    // make all but a narrow shell's open sheet inert
-    const isModal = () => shell.sheet() !== null && properties.layout.mode === "all";
+    // make all but an open sheet inert
     createEffect(
-        () => [isModal() ? shell.sheet() : null, element()] as const,
+        () => [shell.isModal() ? shell.sheet() : null, element()] as const,
         ([sheet, root]) => {
             if (sheet === null || root === undefined) {
                 return undefined;
             }
-            const front = new Set([`shell-${sheet}`, "shell-scrim"]);
+            const rail = sheet === "start" ? ["rail"] : [];
+            const front = new Set([`shell-${sheet}`, "shell-scrim", ...rail]);
             const behind = [...root.children].filter(
                 (child) =>
                     !front.has(child.getAttribute("data-slot") ?? "") &&
@@ -416,8 +569,21 @@ export function Shell(properties: ShellProperties): JSX.Element {
                 {renderElement(
                     "div",
                     "shell",
-                    omit(properties, "layout", "onLayoutChange", "children"),
-                    [surface.sidebar, styles.shell],
+                    omit(properties, "layout", "onLayoutChange", "place", "children"),
+                    () => [
+                        shell.size() === "compact"
+                            ? [
+                                  surface.page,
+                                  styles.shell,
+                                  styles.compact,
+                                  shell.isCovered() && styles.covered,
+                              ]
+                            : [surface.sidebar, styles.shell],
+                        REGIONS.every(
+                            (region) =>
+                                shell.arrangement(region) === "beside" && !shell.isFolded(region),
+                        ) && styles.shared,
+                    ],
                     {
                         ref: setElement,
                         get children() {
@@ -436,10 +602,19 @@ export function Shell(properties: ShellProperties): JSX.Element {
                                             data-slot="shell-edge"
                                             aria-hidden="true"
                                             onPointerEnter={() =>
-                                                edge.set(() => shell.toggle("start"), EDGE_DELAY)
+                                                rest.set(() => shell.toggle("start"), EDGE_DELAY)
                                             }
-                                            onPointerLeave={() => edge.clear()}
+                                            onPointerLeave={() => rest.clear()}
                                             {...style.attrs(styles.edge)}
+                                        />
+                                    </Show>
+
+                                    {/* Notch over a covered app */}
+                                    <Show when={shell.size() === "compact" && shell.isCovered()}>
+                                        <div
+                                            data-slot="shell-notch"
+                                            aria-hidden="true"
+                                            {...style.attrs(styles.notch)}
                                         />
                                     </Show>
 
@@ -451,7 +626,7 @@ export function Shell(properties: ShellProperties): JSX.Element {
                                         {...style.attrs(
                                             styles.scrim,
                                             transition.fold,
-                                            !isModal() && [styles.clear, transition.folded],
+                                            !shell.isModal() && [styles.clear, transition.folded],
                                         )}
                                     />
                                 </>
@@ -521,6 +696,35 @@ function ShellRegion(
     const length = () => moved() ?? shell.layout().sizes[properties.region];
     let element: HTMLElement | undefined;
 
+    // drag a bottom sheet between its shares, and past the smallest to close it
+    const isBottom = () => shell.edge(properties.region) === "bottom";
+    const drawer = new DrawerState({
+        snapPoints: SNAP_POINTS,
+        defaultActiveSnapPoint: SNAP_POINTS[0],
+    });
+    const height = () => present(element?.parentElement, "the region's shell").clientHeight;
+    const swipe = new Swipe(
+        {
+            sides: () => ["bottom"],
+            onSwipeEnd: (event) => drawer.settle(event, height(), () => shell.close()),
+        },
+        useEnvironment().clock,
+    );
+    const keyboard = createKeyboardInset();
+    const bottom = () => {
+        const offset = swipe.offset();
+        const share = Number(drawer.activeSnapPoint());
+
+        return [
+            styles.bottom,
+            styles.snapping,
+            offset === undefined
+                ? styles.share(`${String(share * 100)}%`)
+                : [styles.dragging, styles.share(`${String(drawer.dragged(offset, height()))}px`)],
+            keyboard() > 0 && styles.raised(`${String(keyboard())}px`),
+        ];
+    };
+
     return renderElement(
         "aside",
         `shell-${properties.region}`,
@@ -536,19 +740,26 @@ function ShellRegion(
                 styles[properties.region],
                 transition.fold,
                 sized,
-                shell.arrangement() === "over" && [
-                    [surface.page, styles.sheet],
+                shell.arrangement(properties.region) === "over" && [
+                    touch,
+                    [properties.region === "end" && surface.page, styles.sheet],
                     sheets[properties.region],
+                    isBottom() && bottom(),
                 ],
                 shell.isFolded(properties.region) && [
                     transition.folded,
-                    (shell.arrangement() === "over" ? closed : folds)[properties.region],
+                    shell.arrangement(properties.region) === "over"
+                        ? closed[shell.edge(properties.region)]
+                        : folds[properties.region],
                 ],
             ];
         },
         {
             get inert() {
                 return shell.isFolded(properties.region);
+            },
+            get "data-sheet"() {
+                return shell.arrangement(properties.region) === "over" ? "" : undefined;
             },
             onPointerEnter: () => leave.clear(),
             onPointerLeave: () => {
@@ -564,15 +775,66 @@ function ShellRegion(
                 return (
                     <>
                         {properties.children}
-                        <ShellHandle
-                            region={properties.region}
-                            element={() => element}
-                            onMove={setMoved}
-                        />
+                        <Show
+                            when={isBottom()}
+                            fallback={
+                                <ShellHandle
+                                    region={properties.region}
+                                    element={() => element}
+                                    onMove={setMoved}
+                                />
+                            }
+                        >
+                            <ShellGrip drawer={drawer} swipe={swipe} />
+                        </Show>
                     </>
                 );
             },
         },
+    );
+}
+
+/** Render the bar atop a bottom sheet, which a drag, a tap or the arrow keys resize it by. */
+function ShellGrip(properties: {
+    /** The shares the sheet rests at. */
+    readonly drawer: DrawerState;
+    /** The drag of the sheet. */
+    readonly swipe: Swipe;
+}): JSX.Element {
+    // read the shares
+    const locale = useLocale();
+    const [small, large] = SNAP_POINTS;
+
+    // rest at the larger share on an arrow up, and the smaller on an arrow down
+    const step = (event: KeyboardEvent) => {
+        const share = { ArrowUp: large, ArrowDown: small }[event.key];
+        if (share !== undefined) {
+            event.preventDefault();
+            properties.drawer.snap(share);
+        }
+    };
+
+    return (
+        <OverlaySheetGrip
+            {...mergeProperties(properties.swipe.attributes(), {
+                "data-slot": "shell-grip",
+                xstyle: styles.grip,
+                role: "separator" as const,
+                tabindex: 0,
+                "aria-orientation": "horizontal" as const,
+                get "aria-label"() {
+                    return locale().render(t.context("action")`Resize`);
+                },
+                get "aria-valuenow"() {
+                    return Math.round(Number(properties.drawer.activeSnapPoint()) * 100);
+                },
+                onKeyDown: step,
+                onClick: () =>
+                    properties.drawer.snap(
+                        properties.drawer.activeSnapPoint() === small ? large : small,
+                    ),
+            })}
+        />
     );
 }
 

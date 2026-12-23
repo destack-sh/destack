@@ -1,7 +1,7 @@
 import type { IconDrawing, IconName } from "@destack/icon";
 import type { ObjectReference } from "@destack/sync";
 import type { Localization } from "@destack/locale";
-import { present } from "@destack/schema";
+import { isSameList, present } from "@destack/schema";
 import {
     type Accessor,
     action,
@@ -670,11 +670,6 @@ export interface PaneState {
 
 /** The pane around an element, null outside one. */
 export const PaneContext = createContext<PaneState | null>(null);
-
-/** Report whether two lists have the same values in the same order. */
-function isSameList<Value>(one: readonly Value[], other: readonly Value[]): boolean {
-    return one.length === other.length && one.every((value, index) => value === other[index]);
-}
 
 /** Report whether two lists of edges lie in the same places. */
 function isSameEdges(one: readonly PaneEdge[], other: readonly PaneEdge[]): boolean {

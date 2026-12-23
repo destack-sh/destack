@@ -1,3 +1,4 @@
+import { isSameList } from "@destack/schema";
 import type { Environment } from "@destack/environment";
 import {
     type Accessor,
@@ -95,6 +96,13 @@ export class OverflowEntry {
         );
     }
 
+    /** Copy the icon it starts with, null for none. */
+    icon(): Node | null {
+        const icon = (this.target() ?? this.element())?.querySelector("[data-slot=icon]");
+
+        return icon?.cloneNode(true) ?? null;
+    }
+
     /** Report whether it takes no press. */
     isDisabled(): boolean {
         return this.target()?.matches(":disabled, [aria-disabled=true]") !== false;
@@ -180,8 +188,7 @@ export class OverflowState {
         // show everything until measured
         const [hidden, setHidden] = createSignal<readonly OverflowEntry[]>([], {
             ownedWrite: true,
-            equals: (one, other) =>
-                one.length === other.length && one.every((each, index) => each === other[index]),
+            equals: isSameList,
         });
         this.hidden = hidden;
         this.#setHidden = setHidden;

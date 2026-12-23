@@ -254,15 +254,11 @@ const styles = style.create({
         minWidth: 0,
         whiteSpace: "nowrap",
     },
-    // cut the words softly where they end in less room, in their own direction
+    // end words without room in "…"
     titleCut: {
         overflow: "hidden",
+        textOverflow: "ellipsis",
         paddingInlineEnd: space[2],
-        maskImage: {
-            default: `linear-gradient(to right, black calc(100% - ${space[2]}), transparent)`,
-            ":dir(rtl)": `linear-gradient(to left, black calc(100% - ${space[2]}), transparent)`,
-            [media.forcedColors]: "none",
-        },
     },
     item: {
         position: "relative",
@@ -305,7 +301,6 @@ const styles = style.create({
             ":hover": { default: null, [media.hover]: color.hover },
         },
         color: "inherit",
-        cursor: "pointer",
     },
     // put one in the place of the other
     closeFace: {
@@ -359,7 +354,6 @@ const styles = style.create({
         fontWeight: weight.medium,
         color: { default: "inherit", ":hover": { default: null, [media.hover]: color.foreground } },
         whiteSpace: "nowrap",
-        cursor: "pointer",
         transitionProperty: "color, background-color, box-shadow",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
@@ -510,9 +504,6 @@ const words = style.create({
 /** The variants whose close button lies over the end of its tab, taking no room of its own. */
 const OVERLAID: ReadonlySet<TabsVariant> = new Set(["card", "subtle"]);
 
-/** The mask fading the end of a tab's words under its close button. */
-const CLOSE_MASK = `black calc(100% - ${size[1]} - ${space[1]}), transparent calc(100% - ${size[1]} + ${space[1]})`;
-
 /** The styles of a tab whose close button lies over its end. */
 const overlays = style.create({
     // show the button under the pointer or the focus where a pointer hovers
@@ -548,22 +539,9 @@ const overlays = style.create({
     wordsCard: {
         paddingInlineEnd: `calc(${size[1]} + ${space[2]})`,
     },
-    // leave the button room of its own on a touch screen
+    // keep the button's room free, so the words stay in place as it shows
     words: {
-        paddingInlineEnd: { default: size[1], [media.hover]: space[2] },
-    },
-    // fade the words under the button
-    fade: {
-        maskImage: {
-            default: null,
-            [media.hover]: {
-                default: null,
-                [style.when.ancestor(":is(:hover, :has(:focus-visible))", itemMarker)]: {
-                    default: `linear-gradient(to right, ${CLOSE_MASK})`,
-                    ":dir(rtl)": `linear-gradient(to left, ${CLOSE_MASK})`,
-                },
-            },
-        },
+        paddingInlineEnd: size[1],
     },
 });
 
@@ -1105,10 +1083,10 @@ export const TabsTrigger = defineComponent({
         });
         const rest = omit(properties, "value");
         const isSelected = (): boolean => strip.value() === value;
-        const isCut = (): boolean => sizing() !== "fit";
+        const isTruncated = (): boolean => sizing() !== "fit";
 
         return (
-            <TitleContext value={isCut}>
+            <TitleContext value={isTruncated}>
                 {renderElement(
                     "button",
                     "tabs-trigger",
@@ -1123,20 +1101,20 @@ export const TabsTrigger = defineComponent({
                         words[variant()],
                         item?.isClosable() === true &&
                             (OVERLAID.has(variant())
-                                ? variant() !== "card" && [overlays.words, overlays.fade]
+                                ? variant() !== "card" && overlays.words
                                 : styles.beside),
                         item === null &&
-                            isCut() &&
+                            isTruncated() &&
                             strip.properties.orientation === "horizontal" && [
                                 styles.alone,
                                 sizing() === "fixed" && styles.fixed,
                             ],
-                        isCut() &&
+                        isTruncated() &&
                             (strip.properties.orientation === "vertical" || sizing() === "fixed"
                                 ? [styles.cut, styles.icon]
                                 : styles.cut),
                         variant() === "card" && [
-                            isCut() && styles.cutCard,
+                            isTruncated() && styles.cutCard,
                             item?.isClosable() === true && overlays.wordsCard,
                         ],
                         variant() === "subtle" && styles.middle,
@@ -1206,13 +1184,13 @@ export function TabsHeader(properties: OverflowProperties): JSX.Element {
 export function TabsTitle(
     properties: TabsElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
-    const isCut = useContext(TitleContext);
+    const isTruncated = useContext(TitleContext);
 
     return renderElement(
         "span",
         "tabs-title",
         properties,
-        () => [styles.title, isCut() && styles.titleCut],
+        () => [styles.title, isTruncated() && styles.titleCut],
         {
             dir: "auto",
         },
