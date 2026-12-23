@@ -25,8 +25,8 @@ import {
     WorkloadDescription,
 } from "@destack/package/manifest";
 import { WorkloadModule } from "@destack/object/workload";
-import { ACTION_KIND, ActionDescription, OBJECT_KIND, PACKAGE_KIND } from "@destack/object";
-import { OBJECTS_ENTRYPOINT } from "@destack/object/build";
+import { ACTION_KIND, ActionDescription, PACKAGE_KIND } from "@destack/object";
+import { OBJECTS_ENTRYPOINT, OBJECTS_MODULE } from "@destack/object/build";
 import { present } from "@destack/schema";
 import { DEFAULT_DISPLAY, ThemeDescription } from "@destack/theme";
 import { THEME_KIND, themeOf } from "@destack/theme/declare";
@@ -674,7 +674,7 @@ function workloadModule(
 function scenarioModule(
     definitions: readonly DefinitionModule[],
     views: readonly LocatedView[],
-    objects: { readonly imports: readonly string[]; readonly served: readonly string[] },
+    objects: { readonly imports: readonly string[]; readonly types: readonly string[] },
     compilation: ViewPackage,
     declared: string,
 ): string {
@@ -717,7 +717,7 @@ function scenarioModule(
         `const views = {`,
         ...viewLoaders,
         `};`,
-        `const objects = [${objects.served.join(", ")}];`,
+        `const objects = [${objects.types.join(", ")}];`,
         `const fixtures = new Map([${fixtures.join(", ")}]);`,
         `await ScenarioPage.host(document.body, library, views, objects, fixtures, ${declared}, ${JSON.stringify(compilation.package.id)}, BrowserEnvironment.system);`,
         ``,
@@ -726,7 +726,7 @@ function scenarioModule(
 
 /** Write the package's device module, serving every object type of the packages its views open. */
 function deviceModule(views: readonly LocatedView[], compilation: ViewPackage): string {
-    const { imports, served } = packageObjects(views, compilation);
+    const { imports, types } = packageObjects(views, compilation);
 
     return [
         `import "${VIEW_PACKAGE}/baseline";`,
@@ -737,7 +737,7 @@ function deviceModule(views: readonly LocatedView[], compilation: ViewPackage): 
         `const loaded = performance.timeOrigin + performance.now();`,
         ``,
         `export function serve(scope, request, loading) {`,
-        `    return serveDevice([${served.join(", ")}], scope, request, ${PackageModule.binding}, loading, BrowserEnvironment.system);`,
+        `    return serveDevice([${types.join(", ")}], scope, request, ${PackageModule.binding}, loading, BrowserEnvironment.system);`,
         `}`,
         ``,
         `if (typeof self !== "undefined" && typeof document === "undefined" && "addEventListener" in self) {`,
@@ -752,60 +752,25 @@ function deviceModule(views: readonly LocatedView[], compilation: ViewPackage): 
 function packageObjects(
     views: readonly LocatedView[],
     compilation: ViewPackage,
-): { readonly imports: readonly string[]; readonly served: readonly string[] } {
-    // take each package the views open types of once
-    const packages = [
-        ...new Set(views.flatMap((view) => view.opens).map((object) => object.packageId)),
-    ];
+): { readonly imports: readonly string[]; readonly types: readonly string[] } {
+    // take each package the views open types of once, its own from its generated module
+    const packages = new Set(views.flatMap((view) => view.opens).map((object) => object.packageId));
+    const modules = [...packages].map((packageId) =>
+        packageId === compilation.package.id
+            ? OBJECTS_MODULE
+            : `${present(
+                  compilation.packages.get(packageId),
+                  `the package declaring object types '${packageId}'`,
+              )}${OBJECTS_ENTRYPOINT.slice(1)}`,
+    );
 
-    // name each module the types come from once
-    const names = new Map<string, string>();
-    const imports: string[] = [];
-    const named = (key: string, line: (name: string) => string) => {
-        const name = names.get(key) ?? `module${String(names.size)}`;
-        if (!names.has(key)) {
-            names.set(key, name);
-            imports.push(line(name));
-        }
-
-        return name;
+    return {
+        imports: modules.map(
+            (module, index) =>
+                `import { objects as module${String(index)} } from ${JSON.stringify(module)};`,
+        ),
+        types: modules.map((_, index) => `...Object.values(module${String(index)})`),
     };
-    const served = packages.flatMap((packageId) => {
-        // read a dependency's types from its objects entrypoint
-        if (packageId !== compilation.package.id) {
-            const resolved = present(
-                compilation.packages.get(packageId),
-                `the package declaring object types '${packageId}'`,
-            );
-            const entrypoint = `${resolved}${OBJECTS_ENTRYPOINT.slice(1)}`;
-            const name = named(
-                entrypoint,
-                (local) => `import { objects as ${local} } from ${JSON.stringify(entrypoint)};`,
-            );
-
-            return [`...Object.values(${name})`];
-        }
-
-        // read the package's own types from their declaring exports
-        const declared = compilation.declarations.filter(
-            (declaration) =>
-                OBJECT_KIND.is(declaration.kind, declaration.package.id) &&
-                declaration.symbol.package.id === packageId,
-        );
-
-        return declared.map((declaration) => {
-            const located = compilation.locate(declaration);
-            const name = named(
-                `${located.file} ${located.export}`,
-                (local) =>
-                    `import { ${located.export} as ${local} } from ${JSON.stringify(located.file)};`,
-            );
-
-            return declaration.member === undefined ? name : `${name}.${declaration.member}`;
-        });
-    });
-
-    return { imports, served };
 }
 
 /** Write a client view's module. */

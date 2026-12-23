@@ -28,14 +28,14 @@ import { LocalKeyring } from "@destack/identity";
 import objectPackage from "@destack/object/package";
 import {
     EphemeralStorage,
-    type PackageImplementation,
-    implementPackage,
+    type ServerDefinition,
+    defineServer,
     ObjectPackage,
     ObjectStore,
     type PackageSource,
     RemoteStore,
 } from "@destack/object/server";
-import { type Entitlement, implementAccount, implementSpace } from "@destack/account/server";
+import { type Entitlement, accountServer, spaceServer } from "@destack/account/server";
 import { OriginPath, PackageId, PackageVersion } from "@destack/package";
 import accountPackage from "@destack/account/package";
 import settingPackage from "@destack/setting/package";
@@ -44,11 +44,11 @@ import { AesColumnCipher, BlobStore } from "@destack/db/database";
 import { MemoryBlobStorage } from "@destack/resource";
 import { SqliteDatabase } from "@destack/db/sqlite";
 import {
-    Casing,
-    EVERY_SCOPE,
     call,
     CallKey,
     CallStep,
+    Casing,
+    EVERY_SCOPE,
     grant,
     ObjectType,
     Package,
@@ -1244,7 +1244,7 @@ export class MemorySpace {
         const served = nth(MemorySpace.#packages(objects), 0);
         const server: PackageSource = {
             kind: "builtin",
-            implementation: implementPackage(served, {}),
+            implementation: defineServer(served, {}),
             build: await MemorySpace.#packageBuild(served, home.environment.crypto),
             // NOTE #Incomplete: a fixture app runs with its types' build only, since its image lives at its own origin
             dependencies: async () => [],
@@ -1386,7 +1386,7 @@ export class MemorySpace {
             const principalOf = Subject.parse(principal.space.reference(Scope.universe.id, scope));
 
             // follow the space's own row, as a machine's space store does
-            const follow: Pick<PackageImplementation, "follows" | "shapes"> = {
+            const follow: Pick<ServerDefinition, "follows" | "shapes"> = {
                 follows: [space],
                 shapes: [
                     {
@@ -1483,9 +1483,12 @@ export class MemorySpace {
         );
     }
 
-    /** Implement accounts and spaces as the platform does. */
-    static #accounts(): ObjectType[] {
-        return [implementAccount(), implementSpace([], () => MemorySpace.#unentitled)];
+    /** Serve accounts and spaces as the platform does. */
+    static #accounts(): readonly ObjectType[] {
+        return [
+            account.implement(accountServer),
+            space.implement(spaceServer([], () => MemorySpace.#unentitled)),
+        ];
     }
 
     /** Pick the types the universe serves. */
@@ -1536,7 +1539,7 @@ export class MemorySpace {
     static async #memory(
         scope: string,
         packages: readonly ObjectPackage[],
-        follow: Pick<PackageImplementation, "follows" | "shapes">,
+        follow: Pick<ServerDefinition, "follows" | "shapes">,
         dependencies: () => Promise<readonly BuildReader[]>,
         environment: Environment,
         lifetime: MemoryLifetime,
@@ -1555,8 +1558,8 @@ export class MemorySpace {
         const servers = await Promise.all(
             packages.map(async (each, index): Promise<PackageSource> => ({
                 kind: "builtin",
-                implementation: implementPackage(each, {
-                    objects: MemorySpace.#accounts().filter((implemented) =>
+                implementation: defineServer(each, {
+                    types: MemorySpace.#accounts().filter((implemented) =>
                         Object.values(each.objects).some((type) => type.same(implemented)),
                     ),
                     ...(index === 0 ? follow : {}),

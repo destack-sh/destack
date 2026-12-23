@@ -1,4 +1,5 @@
 import { expect, test } from "@destack/test";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BuildEngine, Workspace, CompilerPool } from "@destack/build";
 import { testStore, testSimulation } from "@destack/build/test";
@@ -47,4 +48,30 @@ test("split views into chunks", async () => {
         output.exports["./device"]?.path === "output/browser/device.js",
         workers,
     ]).toEqual([["notebooks"], true, true, true, true, []]);
+
+    // expect the notebook's handler in the device module alone, never in the view's
+    const modules = new Map<string, string>();
+    for (const file of await build.files()) {
+        if (file.path.endsWith(".js")) {
+            modules.set(file.path, new TextDecoder().decode(await build.load(file.path)));
+        }
+    }
+    const hasHandler = (entry: string): boolean => {
+        // follow every import from the entry, leaving out the worker's address
+        const reached = new Set([entry]);
+        for (const path of reached) {
+            const code = modules.get(path) ?? "";
+            for (const [, imported = ""] of code.matchAll(/(?:from|import)\s*\(?"(\.[^"]+)"/gu)) {
+                reached.add(join(dirname(path), imported));
+            }
+        }
+
+        return [...reached].some(
+            (path) => modules.get(path)?.includes("Untitled notebook") === true,
+        );
+    };
+    expect({
+        view: hasHandler(entrypoint),
+        device: hasHandler("output/browser/device.js"),
+    }).toEqual({ view: false, device: true });
 });

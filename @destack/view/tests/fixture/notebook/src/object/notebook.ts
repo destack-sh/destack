@@ -21,5 +21,7 @@ export const notebook = defineObject(
         create: method.create({ permission: "manage" }),
         update: method.update({ permission: "manage" }),
         delete: method.delete({ permission: "manage" }),
+        /** Give the notebook the name it starts with. */
+        reset: method.mutation({ permission: "manage", title: t.context("action")`Reset` }),
     }),
 );
