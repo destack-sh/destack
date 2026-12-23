@@ -103,7 +103,7 @@ function PaletteOpenings(properties: {
     return (
         <PaletteWindow
             address={address()}
-            focus={opening()?.focus ?? null}
+            opening={opening()}
             title={properties.title}
             onClose={() => palette.close()}
             onLoadingChange={properties.onLoadingChange}
@@ -116,8 +116,8 @@ function PaletteOpenings(properties: {
 export function PaletteWindow(properties: {
     /** The palette's address, whose query says what it opens over. */
     readonly address: Address;
-    /** The element focused before, null for none. */
-    readonly focus: Element | null;
+    /** The opening it shows, null for none. */
+    readonly opening: PaletteOpening | null;
     /** The palette's title. */
     readonly title: string;
     /** Handle the palette closing. */
@@ -135,7 +135,7 @@ export function PaletteWindow(properties: {
     const navigation = useContext(ObjectNavigationContext);
     const environment = useEnvironment();
     const address = untrack(() => properties.address);
-    const focus = () => untrack(() => properties.focus);
+    const focus = () => untrack(() => properties.opening?.focus ?? null);
 
     // keep the palette's own history in memory, showing each entry in its frame
     const history = new MemoryNavigation(new URL("/", document.baseURI).href);
@@ -211,20 +211,29 @@ export function PaletteWindow(properties: {
     );
     onCleanup(() => properties.onLoadingChange?.(true));
 
-    // show each later address, taking the focus into the search once it is over a location
-    createEffect(
-        () => present(ViewAddress.from(properties.address), "the palette's address").path,
-        (path, previous) => {
-            const { search, searchParams } = new URL(path, document.baseURI);
-            if (previous !== undefined) {
-                const href = new URL(`/${search}`, document.baseURI).href;
-                history.navigate(href, { history: "replace" });
-            }
-            if (searchParams.has(FOCUS_PARAMETER)) {
-                untrack(() => frame.focus("first"));
-            }
-        },
-    );
+    // read each opening's address, a repeated one included
+    const shown = () => {
+        const { path } = present(ViewAddress.from(properties.address), "the palette's address");
+        const { search, searchParams } = new URL(path, document.baseURI);
+
+        return { opening: properties.opening, search, isOver: searchParams.has(FOCUS_PARAMETER) };
+    };
+
+    // show it in the frame, and focus the search
+    createEffect(shown, ({ search, isOver }, previous) => {
+        // close the opening before
+        if (isOver && previous?.isOver === true) {
+            history.navigate(new URL("/", document.baseURI).href, { history: "replace" });
+        }
+
+        // show the next
+        if (previous !== undefined) {
+            history.navigate(new URL(`/${search}`, document.baseURI).href, { history: "replace" });
+        }
+        if (isOver) {
+            untrack(() => frame.focus("first"));
+        }
+    });
 
     // send early keys to the palette
     onCleanup(palette.follow((text) => frame.type(text)));
