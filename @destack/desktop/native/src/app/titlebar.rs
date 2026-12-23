@@ -1,11 +1,4 @@
-use tauri::ipc::CapabilityBuilder;
-use tauri::{AppHandle, LogicalPosition, Manager, Runtime, Url, WebviewWindow};
-
-/// The commands a page moves and zooms its own window with, all it may ask of the desktop.
-const PERMISSIONS: [&str; 2] = [
-    "core:window:allow-start-dragging",
-    "core:window:allow-internal-toggle-maximize",
-];
+use tauri::{LogicalPosition, Runtime, WebviewWindow};
 
 /// The height of the row a page draws in place of a title bar, in logical pixels.
 const HEIGHT: f64 = 36.0;
@@ -89,16 +82,6 @@ pub fn script() -> String {
     SCRIPT
         .replace("__BUTTONS__", &BUTTONS.to_string())
         .replace("__HEIGHT__", &HEIGHT.to_string())
-}
-
-/// Allow the pages of a window's own origin to move and zoom it.
-pub fn allow(app: &AppHandle, id: &str, url: &Url) -> tauri::Result<()> {
-    let capability = CapabilityBuilder::new(format!("titlebar-{id}"))
-        .local(false)
-        .remote(url.origin().ascii_serialization())
-        .window(id);
-
-    app.add_capability(PERMISSIONS.into_iter().fold(capability, CapabilityBuilder::permission))
 }
 
 /// Tell the page the room of the window's buttons, none in full screen, which hides them.

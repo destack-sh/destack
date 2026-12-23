@@ -3,6 +3,9 @@ use super::titlebar;
 use crate::host::{Event, Input};
 use serde::{Deserialize, Serialize};
 use std::io;
+use std::thread;
+use std::time::Duration;
+use tauri::ipc::CapabilityBuilder;
 use tauri::webview::NewWindowResponse;
 #[cfg(target_os = "macos")]
 use tauri::webview::PageLoadEvent;
@@ -12,6 +15,43 @@ use tauri::{
 };
 use tauri_plugin_opener::OpenerExt;
 use uuid::Uuid;
+
+/// The commands a page shows, moves and zooms its own window with, all it may ask of the desktop.
+const PERMISSIONS: [&str; 4] = [
+    "core:window:allow-show",
+    "core:window:allow-set-focus",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+];
+
+/// How long a window stays hidden for its page to draw: 3 s, three times a warm start.
+const SHOW_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Show a new window once its page has text to read.
+const SHOW_SCRIPT: &str = r#"(() => {
+    // leave a page loaded again, whose window the person may have minimized
+    const KEY = "destack:shown";
+    if (window !== top || sessionStorage.getItem(KEY) !== null) {
+        return;
+    }
+
+    // stop once the desktop showed the window itself
+    const stop = () => {
+        observer.disconnect();
+        sessionStorage.setItem(KEY, "");
+    };
+    addEventListener("destack:shown", stop, { once: true });
+
+    // show the window with the first text the page draws
+    const observer = new MutationObserver(async () => {
+        if ((document.body?.innerText ?? "").trim() !== "") {
+            stop();
+            await window.__TAURI_INTERNALS__.invoke("plugin:window|show");
+            await window.__TAURI_INTERNALS__.invoke("plugin:window|set_focus");
+        }
+    });
+    observer.observe(document, { childList: true, subtree: true, characterData: true });
+})()"#;
 
 /// The page event a standard action the Edit menu chooses arrives as, the action's name its detail.
 const ACTION_EVENT: &str = "destack:action";
@@ -116,14 +156,15 @@ impl Window {
             .chain(&self.origins)
             .map(tauri::Url::origin)
             .collect();
-        #[cfg(target_os = "macos")]
-        let own = self.url.clone();
+        allow(app, &self.id, &self.url)?;
         let navigation = input.clone();
         let opening = input.clone();
         let (id, kind) = (self.id.clone(), self.kind);
         let (navigated, opened) = (id.clone(), id.clone());
         let builder = WebviewWindowBuilder::new(app, &self.id, WebviewUrl::External(self.url))
             .title(self.title)
+            .visible(false)
+            .initialization_script(SHOW_SCRIPT)
             .on_navigation(move |destination| {
                 if origins.contains(&destination.origin()) {
                     return true;
@@ -162,7 +203,6 @@ impl Window {
         // let a view draw to the window's top edge, around the native buttons
         #[cfg(target_os = "macos")]
         let builder = if kind == WindowKind::View {
-            titlebar::allow(app, &self.id, &own)?;
             builder
                 .title_bar_style(tauri::TitleBarStyle::Overlay)
                 .hidden_title(true)
@@ -192,6 +232,15 @@ impl Window {
         );
         let window = builder.build()?;
 
+        // show a window whose page takes long, so the person sees that it opens
+        let late = window.clone();
+        thread::spawn(move || {
+            thread::sleep(SHOW_TIMEOUT);
+            if let Err(error) = show(&late) {
+                eprintln!("{error}");
+            }
+        });
+
         // report what the person does to the window
         let handle = app.clone();
         let observed = window.clone();
@@ -201,6 +250,26 @@ impl Window {
 
         Ok(())
     }
+}
+
+/// Show a window its page has not shown yet, and tell the page, which then leaves it.
+fn show(window: &WebviewWindow) -> tauri::Result<()> {
+    if window.is_visible()? || window.is_minimized()? {
+        return Ok(());
+    }
+    window.eval("window.dispatchEvent(new Event('destack:shown'))")?;
+
+    window.show()
+}
+
+/// Allow the pages of a window's own origin to show, move and zoom it.
+fn allow(app: &AppHandle, id: &str, url: &tauri::Url) -> tauri::Result<()> {
+    let capability = CapabilityBuilder::new(format!("window-{id}"))
+        .local(false)
+        .remote(url.origin().ascii_serialization())
+        .window(id);
+
+    app.add_capability(PERMISSIONS.into_iter().fold(capability, CapabilityBuilder::permission))
 }
 
 /// Report a native window event to the host, closing the palette once it loses focus.
