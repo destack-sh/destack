@@ -31,6 +31,9 @@ export const CATEGORY_PARAMETER = "category";
 /** The query parameter of a framed page with the panel of its view its shell opens. */
 export const PANEL_PARAMETER = "panel";
 
+/** The query parameter with an extra window's identifier. */
+export const WINDOW_PARAMETER = "window";
+
 /** The query parameter of a page naming the lowest level its console logs, such as `debug`. */
 export const LOG_PARAMETER = "log";
 
