@@ -1513,6 +1513,8 @@ export class Prediction {
         options: {
             /** The most mutations to send, every pending one when absent. */
             readonly limit?: number;
+            /** Whether to send a mutation now, passing over it until `wake`, every one when absent. */
+            readonly isReady?: (pending: Mutation) => boolean;
         } = {},
     ): Promise<
         (Mutation & {
@@ -1526,7 +1528,8 @@ export class Prediction {
         for (;;) {
             if (this.#readVersion !== this.#queueVersion) {
                 const version = this.#queueVersion;
-                const { pending } = await this.#readPending(database);
+                const read = await this.#readPending(database);
+                const pending = read.pending.filter((row) => options.isReady?.(row) ?? true);
                 if (pending.length > 0) {
                     const limited =
                         options.limit === undefined ? pending : pending.slice(0, options.limit);
@@ -1564,6 +1567,12 @@ export class Prediction {
                 this.#readVersion = undefined;
             }
         }
+    }
+
+    /** Read the pending mutations again, as those passed over may be ready now. */
+    wake(): void {
+        this.#queueVersion += 1;
+        this.#changed.notify();
     }
 
     /** Release claimed mutations that were not pushed so later edits may compose into them. */
