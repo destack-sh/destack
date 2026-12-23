@@ -632,11 +632,14 @@ export class Run {
     ): Promise<Omit<WindowRead, "where">> {
         // read the candidates, their related rows exactly as the audience shows them, each candidate decided
         const candidates = await this.#audience.candidates(node.table, node.permission);
-        const matching = await this.#readable(node);
+        const namespace =
+            relations === undefined
+                ? node.rowNamespace()
+                : node.namespace(await this.#readable(node));
 
         return {
             orderBy: node.orderBy,
-            namespace: node.namespace(matching),
+            namespace,
             limit: count,
             visible: {
                 candidates,

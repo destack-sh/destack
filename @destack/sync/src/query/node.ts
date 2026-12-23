@@ -73,6 +73,8 @@ export class Node {
     readonly limit: number | undefined;
     /** Whether the node's windows arrange every candidate. */
     readonly isArranged: boolean;
+    /** Whether the condition or the order reads related rows. */
+    readonly isSelectedByRelations: boolean;
     /** How the rows relate to the parent node's rows, absent for a root. */
     readonly path: Path | undefined;
     /** The parent node, absent for a root. */
@@ -161,6 +163,7 @@ export class Node {
         this.order = Order.complete(Order.of(this.orderBy), table);
         this.limit = Node.#limit(query, name);
         this.isArranged = query.limit !== undefined && this.#isOrderedByRelations();
+        this.isSelectedByRelations = this.#readsRelations();
 
         // place the node below its parent along its path, selecting rows unless measuring them
         this.parent = parent;
@@ -290,15 +293,26 @@ export class Node {
 
     /** Decide whether the node sorts by computed values that read related rows. */
     #isOrderedByRelations(): boolean {
-        return this.order.some(({ column }) => {
-            const expression = this.extras[column];
+        return this.order.some(({ column }) => this.#isRelated(column));
+    }
 
-            return (
-                expression !== undefined &&
-                (Expression.lookups(expression).length > 0 ||
-                    Expression.rollups(expression).length > 0)
-            );
-        });
+    /** Decide whether the condition or the order reads related rows. */
+    #readsRelations(): boolean {
+        return (
+            this.#isOrderedByRelations() ||
+            Predicate.relations(this.where).length > 0 ||
+            [...Predicate.fields(this.where)].some((name) => this.#isRelated(name))
+        );
+    }
+
+    /** Decide whether a name is of a computed value that reads related rows. */
+    #isRelated(name: string): boolean {
+        const expression = this.extras[name];
+
+        return (
+            expression !== undefined &&
+            (Expression.lookups(expression).length > 0 || Expression.rollups(expression).length > 0)
+        );
     }
 
     /** Include a named relation's rows, as every row or a selection of them. */
@@ -678,6 +692,15 @@ export class Node {
     /** Bind the node's condition. */
     bind(visibility?: Visibility): Binding<SQLWrapper> {
         return Predicate.bind(this.table, {}, this.namespace(visibility));
+    }
+
+    /** Name the computed values that read the row alone. */
+    rowNamespace(): Namespace {
+        return {
+            extras: Object.fromEntries(
+                Object.entries(this.extras).filter(([name]) => !this.#isRelated(name)),
+            ),
+        };
     }
 
     /** Name what the node's condition, order and computed values read beyond its columns. */
