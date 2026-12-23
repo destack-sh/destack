@@ -351,11 +351,38 @@ test("check on a device whether its person may create a page", async () => {
         }
     }
 
-    // expect the answers the home gives a creation
-    expect({ checked, before, after }).toEqual({
+    // follow the check of a page before it is created
+    const id = page.generateId(environment);
+    const arriving = Subscription.watch(
+        carol.$check(page, id, "write"),
+        objects.clock.timeout(5000),
+    );
+    const early = await arriving.next();
+    const reading = carol.page.findMany().subscribe();
+    onTestFinished(() => reading.close());
+    await reading.read();
+    await objects.as(users.carol).client(wikiPackage).page.create({ id, scope, title: "Late" });
+    let arrived: boolean | undefined;
+    for await (const { value } of arriving) {
+        arrived = value;
+        if (value) {
+            break;
+        }
+    }
+
+    // expect the answers the home gives a creation, and the page's once it arrives
+    expect({
+        checked,
+        before,
+        after,
+        missing: early.done === true ? undefined : early.value.value,
+        arrived,
+    }).toEqual({
         checked: { carol: true, dave: false, frank: false },
         before: false,
         after: true,
+        missing: false,
+        arrived: true,
     });
 });
 

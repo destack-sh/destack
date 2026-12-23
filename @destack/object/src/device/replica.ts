@@ -1672,8 +1672,20 @@ export class DeviceReplica<
             return permitted.has(0);
         };
 
-        // decide again at each change of the access rows
-        const tables = [...accessTables, ...decisionTables];
+        // decide again at each change of the access rows, and of the rows the object inherits by
+        const lineage = id === null ? [] : this.#lineage(this.$type({ packageId, type }));
+        const tables = [...accessTables, ...decisionTables, ...lineage];
+        const isDeciding = (change: Change): boolean => {
+            // follow another object's row only as it comes, goes or moves
+            const [before, after] = [Change.before(change), Change.after(change)];
+
+            return (
+                !lineage.includes(change.table) ||
+                Change.image(change)["id"] === id ||
+                before?.["parent"] !== after?.["parent"] ||
+                change.operation !== "update"
+            );
+        };
         const changes = async function* (
             signal: AbortSignal,
         ): AsyncGenerator<QuerySnapshot<boolean>> {
@@ -1689,7 +1701,7 @@ export class DeviceReplica<
                     const options = { isAdvancing: true };
                     for await (const page of database.log.follow(selection, signal, options)) {
                         // decide again after a change
-                        value = page.changes.length === 0 ? value : await decide();
+                        value = page.changes.some(isDeciding) ? await decide() : value;
                         const at = { ...position, sequence: page.sequence };
                         yield { value, position: at, isComplete: true };
                     }
@@ -1709,6 +1721,20 @@ export class DeviceReplica<
             watch: changes,
             close: async () => {},
         });
+    }
+
+    /** List the tables of a type and of the types its objects may be under, at any depth. */
+    #lineage(object: ObjectType): readonly Table[] {
+        // add the types above each type found
+        const types = new Set([object]);
+        for (const { parent } of types) {
+            const above = parent === undefined ? [] : parent.object;
+            for (const type of above === "any" ? this.$objects.value : [above].flat()) {
+                types.add(type);
+            }
+        }
+
+        return [...types].map((type) => type.table);
     }
 
     /** Push the queued mutations and follow the open queries until aborted. */
