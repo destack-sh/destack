@@ -706,6 +706,8 @@ export function Canvas(properties: CanvasProperties): JSX.Element {
 
 /** The properties of a canvas's viewport. */
 export interface CanvasViewportProperties extends CanvasElementProperties {
+    /** The object the canvas shows, which nobody embeds in itself. */
+    readonly object?: ObjectReference | undefined;
     /** Take files dropped or pasted on the canvas, embedding the objects they become. */
     readonly onFiles?: (
         files: readonly File[],
@@ -816,6 +818,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         // embed the object a person picks, as a card in the middle of the view
         const unembed = actions.handle(embedObject, {
             isEnabled: () => canvas.isEditable(),
+            excludes: () => (properties.object === undefined ? [] : [properties.object]),
             run: ({ values }) => {
                 canvas.embed([{ object: values.object, ...EMBED_CARD }], canvas.middle());
             },
@@ -1039,34 +1042,40 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
     };
 
     // render the plane the shapes lie on
-    const plane = renderElement("div", "canvas-viewport", omit(properties, "onFiles"), placed, {
-        // take the focus so tool keys work
-        ref: [(created: HTMLElement) => (element = created), autofocus()],
-        autofocus: true,
-        tabindex: 0,
-        get "aria-label"() {
-            return locale().render(t.context("label")`Canvas`);
+    const plane = renderElement(
+        "div",
+        "canvas-viewport",
+        omit(properties, "onFiles", "object"),
+        placed,
+        {
+            // take the focus so tool keys work
+            ref: [(created: HTMLElement) => (element = created), autofocus()],
+            autofocus: true,
+            tabindex: 0,
+            get "aria-label"() {
+                return locale().render(t.context("label")`Canvas`);
+            },
+            onPointerDown: press,
+            onPointerMove: pinch,
+            onPointerUp: lift,
+            onPointerCancel: lift,
+            onContextMenu: openGround,
+            onDblClick: doubleClick,
+            onCopy: copy,
+            onCut: copy,
+            onPaste: paste,
+            onDragOver: dragOver,
+            onDrop: drop,
+            onKeyDown: keyDown,
+            onKeyUp: (event: KeyboardEvent) => {
+                if (event.key === " ") {
+                    setSpaceHeld(false);
+                }
+            },
+            // reset Space on blur, as the view then misses its keyup
+            onFocusOut: () => setSpaceHeld(false),
         },
-        onPointerDown: press,
-        onPointerMove: pinch,
-        onPointerUp: lift,
-        onPointerCancel: lift,
-        onContextMenu: openGround,
-        onDblClick: doubleClick,
-        onCopy: copy,
-        onCut: copy,
-        onPaste: paste,
-        onDragOver: dragOver,
-        onDrop: drop,
-        onKeyDown: keyDown,
-        onKeyUp: (event: KeyboardEvent) => {
-            if (event.key === " ") {
-                setSpaceHeld(false);
-            }
-        },
-        // reset Space on blur, as the view then misses its keyup
-        onFocusOut: () => setSpaceHeld(false),
-    });
+    );
 
     return (
         <>
