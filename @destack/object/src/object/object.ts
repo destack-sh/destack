@@ -4799,7 +4799,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return id;
     }
 
-    /** The object types its description refers to: targets, subjects, scopes and attachments. */
+    /** The types its description refers to: targets, subjects, scopes, hosts and attachments. */
     get dependencies(): readonly ObjectType[] {
         // take the targets of reference fields and the types polymorphic fields accept
         const fields = Object.values(this.leaves).flatMap((field) => {
@@ -4829,7 +4829,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return [object, ...taken.filter((type) => type !== "self")];
         });
 
-        return [...fields, ...relations, ...this.scopes, ...attached].filter(
+        // add the types it attaches to
+        const hosts = (this.on ?? []).flatMap((host) => ("object" in host ? [host.object] : []));
+
+        return [...fields, ...relations, ...this.scopes, ...hosts, ...attached].filter(
             (type) => !type.same(this),
         );
     }
