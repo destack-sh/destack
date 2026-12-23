@@ -419,7 +419,7 @@ async function attach(
         .then(async ({ scopes, open }) => {
             const replica = async (scope: string) =>
                 scopes.get(scope) ?? (await open(scope, signal));
-            await language.follow(context, replica, signal);
+            await language.follow(replica, signal);
         })
         .catch(reportError);
     const inheritedStyle =
@@ -576,7 +576,7 @@ export async function mount(
                     const { signal } = stopping;
                     const replica = async (scope: string) =>
                         scopes.get(scope) ?? (await open(scope, signal));
-                    await language.follow(context, replica, signal);
+                    await language.follow(replica, signal);
                 })
                 .catch(reportError);
 

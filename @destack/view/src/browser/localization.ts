@@ -23,6 +23,8 @@ export class PageLocalization {
     readonly #builds: Pick<PageBuilds, "catalog">;
     /** The packages of the page's builds, whose catalogs its context lists. */
     readonly #packages: ReadonlySet<PackageId>;
+    /** The page's context, which lists its own catalogs. */
+    readonly #context: ViewContext;
     /** The person's language. */
     #language: Language;
     /** The catalogs read in the person's language. */
@@ -40,6 +42,7 @@ export class PageLocalization {
     ) {
         // keep the language and where catalogs come from, rendering in it at once
         const { locale, timeZone } = context;
+        this.#context = context;
         this.#language = { locale, timeZone };
         this.#packages = new Set([
             owner,
@@ -68,30 +71,48 @@ export class PageLocalization {
 
     /** Follow the language of the page's person until aborted, none for a visitor. */
     async follow(
-        context: ViewContext,
         open: (scope: string) => Promise<ObjectReplica>,
         signal: AbortSignal,
     ): Promise<void> {
         // leave a visitor's page in the language it rendered in
-        if (!principal.user.is(context.user)) {
+        const { user: person } = this.#context;
+        if (!principal.user.is(person)) {
             return;
         }
 
-        // load the catalogs of the page and of the apps shown so far in each new language
-        const person = user.identifier(context.user.id);
-        const own = await open(person);
-        for await (const language of Language.follow(own, person, context, signal)) {
-            const { locale } = language;
-            const apps = [...this.#loaded];
-            const read = await Promise.all([
-                PageLocalization.#own(context, locale, this.#root, this.#owner, this.#builds),
-                ...apps.map((app) => this.#read(app, locale)),
-            ]);
-            this.#catalogs = read.flat();
-            this.#language = language;
-            this.#loaded = new Set(apps);
-            this.#set(this.#localized());
+        // localize the page in each language they change to
+        const id = user.identifier(person.id);
+        const replica = await open(id);
+        for await (const language of Language.follow(replica, id, this.#context, signal)) {
+            await this.change(language);
         }
+    }
+
+    /** Localize the page and the apps shown so far in another language, all at once. */
+    async change(language: Language): Promise<void> {
+        // read their catalogs in it
+        const { locale } = language;
+        const loaded = new Set(this.#loaded);
+        const [own, ...apps] = await Promise.all([
+            PageLocalization.#own(this.#context, locale, this.#root, this.#owner, this.#builds),
+            ...[...loaded].map(async (app) => {
+                try {
+                    return await this.#read(app, locale);
+                } catch (error) {
+                    // report a failed app, which its next message loads again
+                    loaded.delete(app);
+                    globalThis.reportError(error);
+
+                    return [];
+                }
+            }),
+        ]);
+
+        // render in it once
+        this.#catalogs = [...own, ...apps.flat()];
+        this.#language = language;
+        this.#loaded = loaded;
+        this.#set(this.#localized());
     }
 
     /** Localize in the person's language with the catalogs read so far. */
