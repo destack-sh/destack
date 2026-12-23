@@ -1,5 +1,11 @@
 import { Caller, principal, Relationship } from "@destack/access";
-import type { MethodCall, MethodCallOf, ObjectReconciliation, ResultOf } from "@destack/object";
+import type {
+    MethodCall,
+    MethodCallOf,
+    ObjectReconciliation,
+    ObjectServer,
+    ResultOf,
+} from "@destack/object";
 import type { SelectRecord } from "@destack/db";
 import type { Snapshot, Watch } from "@destack/db/database";
 import { canonicalize, type DigestCrypto, type Identifier, present, schema } from "@destack/schema";
@@ -13,12 +19,12 @@ import { space, type Tenancy } from "../object/space.ts";
 import { AccountError } from "../error/error.ts";
 import { StoreRelationship } from "./relationship.ts";
 
-/** Implement placements, deciding tenancies by the accounts' plans. */
-export function implementPlacement(
+/** Serve placements, deciding tenancies by the accounts' plans. */
+export function placementServer(
     entitlement: (accountId: Identifier<"account">) => Entitlement,
     watches: readonly Watch[],
-): typeof placement {
-    return placement.implement({
+): ObjectServer<typeof placement> {
+    return {
         methods: {
             create: {
                 // let the machine it is placed on serve the space and its account
@@ -76,7 +82,7 @@ export function implementPlacement(
                 reconcile: suspendRevoked,
             },
         ],
-    });
+    };
 }
 
 /** Serve a space at an epoch as the calling machine, ending any move. */

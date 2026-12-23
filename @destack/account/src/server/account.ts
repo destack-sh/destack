@@ -1,18 +1,16 @@
-import { type MethodCallOf, type NextOf, type ResultOf } from "@destack/object";
+import { type MethodCallOf, type NextOf, type ObjectServer, type ResultOf } from "@destack/object";
 import { Account, HOME_SPACE, account } from "../object/account.ts";
 import { space } from "../object/space.ts";
 
-/** Implement accounts. */
-export function implementAccount(): typeof account {
-    return account.implement({
-        methods: {
-            create: {
-                relate: (context, object) => Account.creation(context, object),
-                handle: create,
-            },
+/** Serve accounts. */
+export const accountServer: ObjectServer<typeof account> = {
+    methods: {
+        create: {
+            relate: (context, object) => Account.creation(context, object),
+            handle: create,
         },
-    });
-}
+    },
+};
 
 /** Create an account with its home space. */
 async function create(

@@ -1,24 +1,22 @@
-import type { MethodCallOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, NextOf, ObjectServer, ResultOf } from "@destack/object";
 import { application } from "../object/application.ts";
 import { OAuthConsent } from "../object/oauth-consent.ts";
 
 /** The random bytes of a client identifier, 192 bits in 32 base64url characters. */
 const CLIENT_ID_BYTES = 24;
 
-/** Implement applications. */
-export function implementApplication(): typeof application {
-    return application.implement({
-        methods: {
-            create,
-            // end the consents and tokens the provider granted it with the client
-            delete: async (call, next) => {
-                await OAuthConsent.withdraw(call, call.target.clientId);
+/** Serve applications. */
+export const applicationServer: ObjectServer<typeof application> = {
+    methods: {
+        create,
+        // end the consents and tokens the provider granted it with the client
+        delete: async (call, next) => {
+            await OAuthConsent.withdraw(call, call.target.clientId);
 
-                return next();
-            },
+            return next();
         },
-    });
-}
+    },
+};
 
 /** Register a client under a new random public identifier. */
 async function create(

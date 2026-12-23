@@ -2,9 +2,9 @@ import { TestEntitlement } from "./entitlement.ts";
 import { accessRelationship, Caller, principal, Relationship, universe } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { IdentityRegistry } from "../identity/registry.ts";
-import { identity } from "../object/identity.ts";
-import { implementIdentity } from "../server/identity.ts";
-import { implementOperation } from "../server/operation.ts";
+import { identity, operation } from "../object/identity.ts";
+import { identityServer } from "../server/identity.ts";
+import { operationServer } from "../server/operation.ts";
 import { and, eq, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { relationship } from "@destack/object";
@@ -19,8 +19,8 @@ import { organization } from "../object/organization.ts";
 import { space } from "../object/space.ts";
 import { claim } from "../object/claim.ts";
 import { machine } from "../object/machine.ts";
-import { implementPlacement } from "../server/placement.ts";
-import { implementSpace } from "../server/space.ts";
+import { placementServer } from "../server/placement.ts";
+import { spaceServer } from "../server/space.ts";
 import { assignment, placement, Placement } from "../object/placement.ts";
 import { PackageVersion } from "@destack/package";
 import { endpoint } from "../object/endpoint.ts";
@@ -71,9 +71,11 @@ export const TestDirectory = {
             environment,
             principal: universe.reference(Scope.universe.id, Scope.universe.id),
             servers: serversOf([
-                implementPlacement((accountId) => entitlement.of(accountId), []),
+                placement.implement(placementServer((accountId) => entitlement.of(accountId), [])),
                 assignment,
-                implementSpace(INSTALLATIONS, (accountId) => entitlement.of(accountId)),
+                space.implement(
+                    spaceServer(INSTALLATIONS, (accountId) => entitlement.of(accountId)),
+                ),
                 relationship,
             ]),
             policies: [account, organization],
@@ -324,7 +326,10 @@ export const TestDirectory = {
             chain: async () => undefined,
             environment,
             principal: serving,
-            servers: serversOf([implementIdentity(), implementOperation()]),
+            servers: serversOf([
+                identity.implement(identityServer),
+                operation.implement(operationServer),
+            ]),
             policies: [placement, machine],
             callKey: testCallKey,
             events: await testEvents(database, environment),

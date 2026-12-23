@@ -1,5 +1,12 @@
 import { nth, present, TimeZone, zip } from "@destack/schema";
-import { type MethodCallOf, type NextOf, type ResultOf, Claim, claimTable } from "@destack/object";
+import {
+    Claim,
+    claimTable,
+    type MethodCallOf,
+    type NextOf,
+    type ObjectServer,
+    type ResultOf,
+} from "@destack/object";
 import { Account, account } from "../object/account.ts";
 import { AccountHandle, type HandleAvailability } from "../address/handle.ts";
 import { user } from "../object/user.ts";
@@ -12,27 +19,25 @@ import { AccountError } from "../error/error.ts";
 /** The candidate handles one suggestion reads at once. */
 const SUGGESTION_BATCH = 100;
 
-/** Implement users. */
-export function implementUser(): typeof user {
-    return user.implement({
-        controllers: contactControllers,
-        methods: {
-            update,
-            suggestHandle,
-            checkHandle,
-            invitations,
-            accept,
-            recipient: async (call) => {
-                // read the person's guarded profile and unrevoked clients, which only account reveals
-                const { id } = call.target;
-                const person = await call.reveal(user).findFirst({ where: { id } });
-                const clients = await call.reveal(client).findMany({ where: { scope: id } });
+/** Serve users. */
+export const userServer: ObjectServer<typeof user> = {
+    controllers: contactControllers,
+    methods: {
+        update,
+        suggestHandle,
+        checkHandle,
+        invitations,
+        accept,
+        recipient: async (call) => {
+            // read the person's guarded profile and unrevoked clients, which only account reveals
+            const { id } = call.target;
+            const person = await call.reveal(user).findFirst({ where: { id } });
+            const clients = await call.reveal(client).findMany({ where: { scope: id } });
 
-                return Recipient.of(present(person, `the profile of ${id}`), clients);
-            },
+            return Recipient.of(present(person, `the profile of ${id}`), clients);
         },
-    });
-}
+    },
+};
 
 /** Change a user. */
 async function update(

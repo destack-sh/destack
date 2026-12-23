@@ -32,7 +32,7 @@ import { TestEntitlement } from "./entitlement.ts";
 import type { BuildReader } from "@destack/package/manifest";
 import { found, Identifier, type JsonValue, present, schema } from "@destack/schema";
 import { CallError, type Fetch, PackageMount, type InstanceOf, tablesOf } from "@destack/object";
-import { settingServer } from "@destack/setting/server";
+import { serveSetting } from "@destack/setting/server";
 import settingPackage from "@destack/setting/package";
 import {
     AccountAuthentication,
@@ -58,7 +58,7 @@ import {
 } from "../object/index.ts";
 import accountPackage from "../package.ts";
 import { UniverseOrigin } from "../address/address.ts";
-import { accountServer, Platform, PlatformDefinition } from "../server/index.ts";
+import { serveAccount, Platform, PlatformDefinition } from "../server/index.ts";
 import { TestBrowser } from "./browser.ts";
 import { TestDns } from "./dns.ts";
 import type { DnsResolver } from "../server/dns-resolver.ts";
@@ -1147,7 +1147,7 @@ export class TestAccount implements AsyncDisposable {
         const store = new ObjectStore({
             servers: [
                 objectServer,
-                accountServer({
+                serveAccount({
                     universe: UNIVERSE,
                     resolver: options.resolver ?? new TestDns(),
                     installations: options.installations,
@@ -1155,7 +1155,7 @@ export class TestAccount implements AsyncDisposable {
                     entitlement: (accountId) => entitlement.of(accountId),
                     entitlementWatches: [],
                 }),
-                settingServer({ after: [] }),
+                serveSetting({ after: [] }),
             ].map((implementation) => testLocal(implementation)),
             // open the version a value names, as the universe installs no release
             release: async (_view, _scope, packageId, version) =>

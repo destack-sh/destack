@@ -1,4 +1,4 @@
-import type { MethodCallOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, NextOf, ObjectServer, ResultOf } from "@destack/object";
 import { type Identifier, schema } from "@destack/schema";
 import type { DnsResolver } from "./dns-resolver.ts";
 import { account } from "../object/account.ts";
@@ -16,9 +16,9 @@ export interface DomainOptions {
     readonly entitlement: (accountId: Identifier<"account">) => Entitlement;
 }
 
-/** Implement domains. */
-export function implementDomain(options: DomainOptions): typeof domain {
-    return domain.implement({
+/** Serve domains. */
+export function domainServer(options: DomainOptions): ObjectServer<typeof domain> {
+    return {
         methods: {
             create: async (call, next) => {
                 // refuse a payer whose plan allows no domains
@@ -44,7 +44,7 @@ export function implementDomain(options: DomainOptions): typeof domain {
             declare: (context, next) =>
                 next(context.with({ input: { ...context.input, verifiedAt: context.now } })),
         },
-    });
+    };
 }
 
 /** Require an unverified claim, its domain free of other verified claims. */

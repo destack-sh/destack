@@ -4,6 +4,7 @@ import {
     type MethodCall,
     type MethodCallOf,
     type NextOf,
+    type ObjectServer,
     type ResultOf,
     SCOPE_READ,
 } from "@destack/object";
@@ -24,12 +25,10 @@ import { AccountError } from "../error/error.ts";
 /** The longest token lifetime, 366 days in milliseconds so a leap year fits. */
 const LIFETIME_MILLISECONDS = 366 * 24 * 60 * 60 * 1000;
 
-/** Implement clients. */
-export function implementClient(): typeof client {
-    return client.implement({
-        methods: { create, trust, declare: trust, issue, prove, link, subscribe, revoke },
-    });
-}
+/** Serve clients. */
+export const clientServer: ObjectServer<typeof client> = {
+    methods: { create, trust, declare: trust, issue, prove, link, subscribe, revoke },
+};
 
 /** Register a client as active now, linking a calling session that runs on no client yet. */
 async function create(

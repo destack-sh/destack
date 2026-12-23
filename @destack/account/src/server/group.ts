@@ -1,42 +1,40 @@
 import { anyone } from "@destack/access";
-import type { MethodCall } from "@destack/object";
+import type { MethodCall, ObjectServer } from "@destack/object";
 import { type Group, group } from "../object/group.ts";
 import { type RelatedFields, StoreRelationship } from "./relationship.ts";
 
-/** Implement groups. */
-export function implementGroup(): typeof group {
-    return group.implement({
-        methods: {
-            create: {
-                // show its presentation to anyone
-                relate: () => ({
-                    relationships: [{ relation: "public", subject: anyone.reference("*", "*") }],
-                }),
-                handle: async (call, next) => {
-                    // relate the new group's members to its parent
-                    const created = await next();
-                    await Nesting.relate(call, created);
+/** Serve groups. */
+export const groupServer: ObjectServer<typeof group> = {
+    methods: {
+        create: {
+            // show its presentation to anyone
+            relate: () => ({
+                relationships: [{ relation: "public", subject: anyone.reference("*", "*") }],
+            }),
+            handle: async (call, next) => {
+                // relate the new group's members to its parent
+                const created = await next();
+                await Nesting.relate(call, created);
 
-                    return created;
-                },
-            },
-            move: async (call, next) => {
-                // relate the moved group's members to its new parent alone
-                await Nesting.release(call, call.target);
-                const moved = await next();
-                await Nesting.relate(call, moved);
-
-                return moved;
-            },
-            delete: async (call, next) => {
-                // release the parent's relationship to the removed group's members
-                await Nesting.release(call, call.target);
-
-                return next();
+                return created;
             },
         },
-    });
-}
+        move: async (call, next) => {
+            // relate the moved group's members to its new parent alone
+            await Nesting.release(call, call.target);
+            const moved = await next();
+            await Nesting.relate(call, moved);
+
+            return moved;
+        },
+        delete: async (call, next) => {
+            // release the parent's relationship to the removed group's members
+            await Nesting.release(call, call.target);
+
+            return next();
+        },
+    },
+};
 
 /** The relationship of a parent group to the members of a group nested in it. */
 const Nesting = {

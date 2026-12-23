@@ -1,11 +1,10 @@
 import { AccessContext, accessGrant, type AuthenticationAssurance, Caller } from "@destack/access";
 import { and, eq, gt, isNotNull, isNull, or, type SelectRecord, Table } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
-import { type MethodCall, defineAuditAction, defineObject, field, grant } from "@destack/object";
+import { defineAuditAction, defineObject, field, grant } from "@destack/object";
 import { schema } from "@destack/schema";
 import { type Call, type ObjectReference, RequestId } from "@destack/sync";
 import type { ObjectStore } from "@destack/object/server";
-import { Revocation } from "../credential/revocation.ts";
 import { client } from "./client.ts";
 import { User, user } from "./user.ts";
 import { factor } from "./factor.ts";
@@ -94,36 +93,7 @@ export const session = defineObject(
         }),
         link: method.update({ visibility: "package", fields: ["client"] }),
     }),
-).implement({
-    methods: {
-        revoke: async (call) => {
-            // withdraw the target now, refusing one withdrawn before
-            Revocation.requireUnrevoked(call.target, call.object.name);
-            const revoked = await call.update({ revokedAt: call.now });
-
-            // revoke the grants its person gave for this sign-in alone, as the person
-            const reader = { read: <Read extends Table>(table: Read) => call.read(table) };
-            const calls = await Session.grantRevocations(reader, call.target.id);
-            if (calls.length > 0) {
-                const person = call.target.user;
-                await call.mutate(AccessContext.of(Caller.of(person), call.now), calls);
-            }
-
-            return revoked;
-        },
-        revokeOthers: async (call) => {
-            await revokeOthers(call, call.target.id);
-
-            return call.target;
-        },
-        link: async (call, next) => {
-            // refuse linking a revoked session
-            Revocation.requireUnrevoked(call.target, call.object.name);
-
-            return next();
-        },
-    },
-});
+);
 /** A persisted session record. */
 export type Session = SelectRecord<typeof session.table>;
 
@@ -274,24 +244,6 @@ export const Session = {
         return bound.map((row) => grant.call("revoke", grant.target(row)));
     },
 };
-
-/** End every active session of the target's user but the target. */
-async function revokeOthers(context: MethodCall, current: Session["id"]): Promise<void> {
-    // read the other active sessions
-    const others = await context.read(session).findMany({
-        where: {
-            scope: schema.identifier("user").parse(context.scope),
-            id: { ne: current },
-            revokedAt: { isNull: true },
-        },
-    });
-
-    // revoke them in one mutation
-    await context.mutate(
-        context.caller,
-        others.map((other) => session.call("revoke", session.target(other))),
-    );
-}
 
 /** A session issued after all required authentication ceremonies complete. */
 export const sessionCreate = defineAuditAction({

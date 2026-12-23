@@ -1,35 +1,33 @@
 import { Caller, principal } from "@destack/access";
 import { Region } from "../object/region.ts";
-import type { MethodCallOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, NextOf, ObjectServer, ResultOf } from "@destack/object";
 import { Subject } from "@destack/sync";
 import { account } from "../object/account.ts";
 import { organization } from "../object/organization.ts";
 import { AccountError } from "../error/error.ts";
 
-/** Implement organizations. */
-export function implementOrganization(): typeof organization {
-    return organization.implement({
-        methods: {
-            create: {
-                relate: (context, object) => {
-                    // relate its creating user as an owner
-                    const creator = context.caller.subject;
-                    const owners =
-                        creator === undefined || !principal.user.is(creator)
-                            ? []
-                            : [{ relation: "owner", subject: creator }];
+/** Serve organizations. */
+export const organizationServer: ObjectServer<typeof organization> = {
+    methods: {
+        create: {
+            relate: (context, object) => {
+                // relate its creating user as an owner
+                const creator = context.caller.subject;
+                const owners =
+                    creator === undefined || !principal.user.is(creator)
+                        ? []
+                        : [{ relation: "owner", subject: creator }];
 
-                    return {
-                        relationships: owners,
-                        owner: { ...object, relation: "owner" },
-                    };
-                },
-                handle: create,
+                return {
+                    relationships: owners,
+                    owner: { ...object, relation: "owner" },
+                };
             },
-            update,
+            handle: create,
         },
-    });
-}
+        update,
+    },
+};
 
 /** Create an organization with its account, which pays for it and stores its home. */
 async function create(

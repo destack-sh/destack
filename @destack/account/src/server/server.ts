@@ -1,32 +1,38 @@
 import type { UniverseOrigin } from "../address/address.ts";
-import { implementPackage, type PackageServer } from "@destack/object/server";
+import { defineServer, type PackageServer } from "@destack/object/server";
 import type { BetterAuthAuthenticator } from "../better-auth/authenticator.ts";
 import type { Watch } from "@destack/db/database";
 import type { Identifier } from "@destack/schema";
 import type { Entitlement } from "./entitlement.ts";
 import type { DnsResolver } from "./dns-resolver.ts";
 import type { Installations } from "../object/installations.ts";
-import { stage } from "../object/stage.ts";
+import authorizationCodeHandler from "../object/authorization-code.handler.ts";
+import clientHandler from "../object/client.handler.ts";
+import keyHandler from "../object/key.handler.ts";
+import machineHandler from "../object/machine.handler.ts";
+import refreshTokenHandler from "../object/refresh-token.handler.ts";
+import sessionHandler from "../object/session.handler.ts";
+import spaceHandler from "../object/space.handler.ts";
 import accountPackage from "../package.ts";
-import { implementAccount } from "./account.ts";
-import { implementClient } from "./client.ts";
-import { implementDomain } from "./domain.ts";
-import { implementHostname } from "./hostname.ts";
-import { implementAgent } from "./agent.ts";
-import { implementGroup } from "./group.ts";
-import { implementIdentity } from "./identity.ts";
-import { implementOperation } from "./operation.ts";
-import { implementKey } from "./key.ts";
-import { implementMachine } from "./machine.ts";
-import { implementApplication } from "./application.ts";
-import { implementOrganization } from "./organization.ts";
-import { implementNotarization } from "./notarization.ts";
-import { implementAccreditation } from "./accreditation.ts";
-import { implementPlacement } from "./placement.ts";
-import { implementClaim } from "./claim.ts";
-import { implementRegion } from "./region.ts";
-import { implementSpace } from "./space.ts";
-import { implementUser } from "./user.ts";
+import { accountServer } from "./account.ts";
+import { clientServer } from "./client.ts";
+import { domainServer } from "./domain.ts";
+import { hostnameServer } from "./hostname.ts";
+import { agentServer } from "./agent.ts";
+import { groupServer } from "./group.ts";
+import { identityServer } from "./identity.ts";
+import { operationServer } from "./operation.ts";
+import { keyServer } from "./key.ts";
+import { machineServer } from "./machine.ts";
+import { applicationServer } from "./application.ts";
+import { organizationServer } from "./organization.ts";
+import { notarizationServer } from "./notarization.ts";
+import { accreditationServer } from "./accreditation.ts";
+import { placementServer } from "./placement.ts";
+import { claimServer } from "./claim.ts";
+import { regionServer } from "./region.ts";
+import { spaceServer } from "./space.ts";
+import { userServer } from "./user.ts";
 
 /** What the universe serves the account package with. */
 export interface AccountOptions {
@@ -45,31 +51,40 @@ export interface AccountOptions {
 }
 
 /** Serve the account package in the universe's store, its oauth mount answering sign-in. */
-export function accountServer(options: AccountOptions): PackageServer {
-    return implementPackage(accountPackage, {
-        objects: [
-            implementUser(),
-            implementAccount(),
-            implementOrganization(),
-            implementAgent(),
-            implementGroup(),
-            implementClient(),
-            implementKey(),
-            implementApplication(),
-            implementSpace(options.installations, options.entitlement),
-            implementDomain({ resolver: options.resolver, entitlement: options.entitlement }),
-            implementHostname(),
-            implementMachine(options.universe),
-            implementIdentity(),
-            implementOperation(),
-            implementRegion(),
-            implementPlacement(options.entitlement, options.entitlementWatches),
-            implementNotarization(),
-            implementAccreditation(),
-            // apply the stages an account's stack declares
-            stage.implement({ declaration: {} }),
-            implementClaim(),
+export function serveAccount(options: AccountOptions): PackageServer {
+    return defineServer(accountPackage, {
+        handlers: [
+            authorizationCodeHandler,
+            clientHandler,
+            keyHandler,
+            machineHandler,
+            refreshTokenHandler,
+            sessionHandler,
+            spaceHandler,
         ],
+        objects: {
+            user: userServer,
+            account: accountServer,
+            organization: organizationServer,
+            agent: agentServer,
+            group: groupServer,
+            client: clientServer,
+            key: keyServer,
+            application: applicationServer,
+            space: spaceServer(options.installations, options.entitlement),
+            domain: domainServer({ resolver: options.resolver, entitlement: options.entitlement }),
+            hostname: hostnameServer,
+            machine: machineServer(options.universe),
+            identity: identityServer,
+            operation: operationServer,
+            region: regionServer,
+            placement: placementServer(options.entitlement, options.entitlementWatches),
+            notarization: notarizationServer,
+            accreditation: accreditationServer,
+            // apply the stages an account's stack declares
+            stage: { declaration: {} },
+            claim: claimServer,
+        },
         mounts: { oauth: async (request) => (await options.signIn).handler(request) },
         responseHeaders: { "Cache-Control": "no-store" },
     });

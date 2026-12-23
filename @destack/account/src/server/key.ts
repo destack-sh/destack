@@ -1,4 +1,4 @@
-import type { MethodCall, MethodCallOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCall, MethodCallOf, NextOf, ObjectServer, ResultOf } from "@destack/object";
 import { schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { Revocation } from "../credential/revocation.ts";
@@ -8,10 +8,8 @@ import { key, Key } from "../object/key.ts";
 import { machine } from "../object/machine.ts";
 import { AccountError } from "../error/error.ts";
 
-/** Implement keys. */
-export function implementKey(): typeof key {
-    return key.implement({ methods: { create } });
-}
+/** Serve keys. */
+export const keyServer: ObjectServer<typeof key> = { methods: { create } };
 
 /** Rotate a standing client or machine key. */
 async function create(

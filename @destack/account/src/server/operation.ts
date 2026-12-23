@@ -1,5 +1,5 @@
 import type { Crypto } from "@destack/environment";
-import type { MethodCallOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, NextOf, ObjectServer, ResultOf } from "@destack/object";
 import { IdentityOperation, type PublicKey } from "@destack/identity";
 import { Identity, identity, operation, type Operation } from "../object/identity.ts";
 import { present } from "@destack/schema";
@@ -8,12 +8,10 @@ import { AccountError } from "../error/error.ts";
 /** How long a higher-priority rotation key may nullify operations a lower one signed. */
 export const RECOVERY_MILLISECONDS = 72 * 60 * 60 * 1000;
 
-/** Implement identity operations. */
-export function implementOperation(): typeof operation {
-    return operation.implement({
-        methods: { create },
-    });
-}
+/** Serve identity operations. */
+export const operationServer: ObjectServer<typeof operation> = {
+    methods: { create },
+};
 
 /** Append a signed operation after one of the identity's current operations. */
 async function create(

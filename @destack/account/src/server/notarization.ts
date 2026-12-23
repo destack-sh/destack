@@ -1,16 +1,15 @@
+import type { ObjectServer } from "@destack/object";
 import { anyone } from "@destack/access";
 import { notarization } from "../object/notarization.ts";
 
-/** Implement notarizations. */
-export function implementNotarization(): typeof notarization {
-    return notarization.implement({
-        methods: {
-            // let anyone read it
-            create: {
-                relate: () => ({
-                    relationships: [{ relation: "public", subject: anyone.reference("*", "*") }],
-                }),
-            },
+/** Serve notarizations. */
+export const notarizationServer: ObjectServer<typeof notarization> = {
+    methods: {
+        // let anyone read it
+        create: {
+            relate: () => ({
+                relationships: [{ relation: "public", subject: anyone.reference("*", "*") }],
+            }),
         },
-    });
-}
+    },
+};

@@ -18,7 +18,6 @@ import {
 } from "@destack/object";
 import { Digest, schema } from "@destack/schema";
 import { CompactProof, IdentityError, type Proof, PublicKey } from "@destack/identity";
-import { Revocation } from "../credential/revocation.ts";
 import { AccountError } from "../error/error.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -93,16 +92,7 @@ export const key = defineObject(
         enroll: method.create({ visibility: "package" }),
         revoke: method.mutation({ title: t.context("action")`Revoke`, permission: "revoke" }),
     }),
-).implement({
-    methods: {
-        revoke: (call) => {
-            // withdraw the target now, refusing one withdrawn before
-            Revocation.requireUnrevoked(call.target, call.object.name);
-
-            return call.update({ revokedAt: call.now });
-        },
-    },
-});
+);
 /** A persisted key record. */
 export type Key = SelectRecord<typeof key.table>;
 

@@ -218,12 +218,7 @@ export const client = defineObject(
             visibility: "package",
         }),
     }),
-).implement({
-    methods: {
-        unsubscribe: (call) => call.update({ push: null }),
-        report: (call) => call.update({ lastActiveAt: call.now }),
-    },
-});
+);
 /** A persisted client record. */
 export type Client = SelectRecord<typeof client.table>;
 

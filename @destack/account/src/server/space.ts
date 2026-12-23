@@ -4,6 +4,7 @@ import {
     type MethodCallOf,
     type NextOf,
     type ObjectReconciliation,
+    type ObjectServer,
     Report,
     type ResultOf,
     SYNCED,
@@ -38,12 +39,12 @@ const STARTING: Decision = {
     reason: "Starting",
     message: "its machine starts it",
 };
-/** Implement spaces, each installing the platform's installations. */
-export function implementSpace(
+/** Serve spaces, each installing the platform's installations. */
+export function spaceServer(
     installations: Installations,
     entitlement: (accountId: Identifier<"account">) => Entitlement,
-): typeof space {
-    return space.implement({
+): ObjectServer<typeof space> {
+    return {
         methods: {
             create: {
                 // make the space the owner of itself
@@ -107,7 +108,7 @@ export function implementSpace(
                 reconcile: ready,
             },
         ],
-    });
+    };
 }
 
 /** Locate the space's placement and its machine's URL. */

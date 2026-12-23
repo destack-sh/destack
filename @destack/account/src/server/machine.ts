@@ -1,5 +1,5 @@
 import { principal } from "@destack/access";
-import type { MethodCall, MethodCallOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCall, MethodCallOf, NextOf, ObjectServer, ResultOf } from "@destack/object";
 import { Proof, type PublicKey } from "@destack/identity";
 import type { SelectRecord } from "@destack/db";
 import { Endpoint, endpoint } from "../object/endpoint.ts";
@@ -16,9 +16,9 @@ const PEERS = {
     relationships: [{ relation: "peers", subject: principal.machine.reference("*", "*") }],
 };
 
-/** Implement machines. */
-export function implementMachine(universe: UniverseOrigin): typeof machine {
-    return machine.implement({
+/** Serve machines. */
+export function machineServer(universe: UniverseOrigin): ObjectServer<typeof machine> {
+    return {
         methods: {
             // let every machine verify a new machine's keys, as its peers in moves
             enroll: { handle: enroll, relate: () => PEERS },
@@ -33,7 +33,7 @@ export function implementMachine(universe: UniverseOrigin): typeof machine {
             rename,
             host,
         },
-    });
+    };
 }
 
 /** Enroll a machine under the first free variant of its name, with the key in its proof. */

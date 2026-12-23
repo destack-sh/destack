@@ -1,11 +1,15 @@
-import { Claim, claimTable, type MethodCallOf, type ResultOf } from "@destack/object";
+import {
+    Claim,
+    claimTable,
+    type MethodCallOf,
+    type ObjectServer,
+    type ResultOf,
+} from "@destack/object";
 import { Account, account } from "../object/account.ts";
 import { claim } from "../object/claim.ts";
 
-/** Implement claims. */
-export function implementClaim(): typeof claim {
-    return claim.implement({ methods: { holder } });
-}
+/** Serve claims. */
+export const claimServer: ObjectServer<typeof claim> = { methods: { holder } };
 
 /** Read the account holding a handle or a lookalike, and the account paying for it. */
 async function holder(

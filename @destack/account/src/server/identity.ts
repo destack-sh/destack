@@ -1,5 +1,5 @@
 import { Caller, principal } from "@destack/access";
-import type { MethodCallOf, NextOf, ResultOf } from "@destack/object";
+import type { MethodCallOf, NextOf, ObjectServer, ResultOf } from "@destack/object";
 import { IdentityOperation } from "@destack/identity";
 import { schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
@@ -7,15 +7,13 @@ import { identity, Identity, operation } from "../object/identity.ts";
 import { placement } from "../object/placement.ts";
 import { AccountError } from "../error/error.ts";
 
-/** Implement identities. */
-export function implementIdentity(): typeof identity {
-    return identity.implement({
-        methods: {
-            create,
-            keys: (call) => Identity.keys(call, call.target.subject, call.environment.crypto),
-        },
-    });
-}
+/** Serve identities. */
+export const identityServer: ObjectServer<typeof identity> = {
+    methods: {
+        create,
+        keys: (call) => Identity.keys(call, call.target.subject, call.environment.crypto),
+    },
+};
 
 /** Start an identity as the machine serving its space, or as the store for the universe. */
 async function create(

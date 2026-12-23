@@ -6,7 +6,6 @@ import { defineObject, field, expiring } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { Digest, present, schema } from "@destack/schema";
 import { RequestId } from "@destack/sync";
-import { AccountError } from "../error/error.ts";
 import { Credential } from "../credential/credential.ts";
 import { type OAuthConsent, oauthConsent } from "./oauth-consent.ts";
 import { user } from "./user.ts";
@@ -78,21 +77,7 @@ export const refreshToken = defineObject(
         /** Remove a token, as its family ends. */
         delete: method.delete({ visibility: "package" }),
     }),
-).implement({
-    methods: {
-        rotate: (call) => {
-            // refuse a token spent before
-            if (call.target.status === "rotated") {
-                throw AccountError.of(
-                    "TOKEN_UNAUTHENTICATED",
-                    "authentication required: the refresh token was rotated before",
-                );
-            }
-
-            return call.update({ status: "rotated" });
-        },
-    },
-});
+);
 /** A stored refresh token. */
 export type RefreshToken = SelectRecord<typeof refreshToken.table>;
 

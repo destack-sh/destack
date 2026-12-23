@@ -247,7 +247,7 @@ export const space = defineObject(
             output: schema.lazy(() => PlacementEndpoint),
         }),
     }),
-).implement({ methods: { rename: (call) => call.update({ name: call.input.name }) } });
+);
 /** A space row in the space's database. */
 export type Space = SelectRecord<typeof space.table>;
 

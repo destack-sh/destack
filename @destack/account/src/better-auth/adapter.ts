@@ -139,7 +139,7 @@ export function betterAuthAdapter(
         })(options);
 }
 
-/** Implement atomic authentication reads and writes over portable SQL. */
+/** Serve atomic authentication reads and writes over portable SQL. */
 function adapter(
     database: DatabaseConnection,
     objects: Pick<ObjectStore, "mutate" | "directory" | "authorizer" | "environment">,

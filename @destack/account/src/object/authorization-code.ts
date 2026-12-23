@@ -80,21 +80,7 @@ export const authorizationCode = defineObject(
             visibility: "package",
         }),
     }),
-).implement({
-    methods: {
-        redeem: (call) => {
-            // refuse a code spent before
-            if (call.target.status === "redeemed") {
-                throw AccountError.of(
-                    "CODE_UNAUTHENTICATED",
-                    "authentication required: the authorization code was redeemed before",
-                );
-            }
-
-            return call.update({ status: "redeemed" });
-        },
-    },
-});
+);
 /** A stored authorization code. */
 export type AuthorizationCode = SelectRecord<typeof authorizationCode.table>;
 
