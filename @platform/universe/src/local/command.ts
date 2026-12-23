@@ -1,4 +1,4 @@
-import type { Environment, HostCapability } from "@destack/environment";
+import { type Environment, type HostCapability, waitAborted } from "@destack/environment";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LocalUniverse, SUPERVISOR_PID_FILE } from "./local.ts";
@@ -29,7 +29,7 @@ export async function universeLocal(
     }
 
     // supervise a Bun worker process so `local publish` and `local restart` reload fresh engine code
-    let isNextRestored = arguments_.includes("--restored");
+    let isRestored = arguments_.includes("--restored");
     const flags = arguments_.filter((argument) => argument !== "--restored");
     const local = await LocalUniverse.of(flags, environment);
     const pidPath = join(local.directory, SUPERVISOR_PID_FILE);
@@ -38,10 +38,10 @@ export async function universeLocal(
     using listening = new DisposableStack();
     const stopping = interruption(environment, listening);
     let activeChild: ReturnType<typeof environment.process.spawn> | undefined;
-    let isRestarting = false;
+    let restarting = new AbortController();
     listening.use(
         environment.process.on("SIGUSR1", () => {
-            isRestarting = true;
+            restarting.abort();
             activeChild?.kill("SIGTERM");
         }),
     );
@@ -53,9 +53,8 @@ export async function universeLocal(
     try {
         while (!stopping.aborted) {
             // spawn a fresh Bun child importing the latest workspace engine source
-            isRestarting = false;
-            const workerFlags = isNextRestored ? ["--restored", ...flags] : flags;
-            isNextRestored = false;
+            restarting = new AbortController();
+            const workerFlags = isRestored ? ["--restored", ...flags] : flags;
             const child = environment.process.spawn(
                 [
                     environment.process.executable,
@@ -70,16 +69,17 @@ export async function universeLocal(
             activeChild = child;
             const code = await child.exited;
             activeChild = undefined;
-            if (stopping.aborted) {
-                break;
-            }
-            if (!isRestarting && code !== 0) {
-                throw new Error(`local universe worker exited with code '${String(code)}'`);
-            }
 
-            // skip re-publishing when the previous worker exited cleanly after setup or publish
-            if (!isRestarting && code === 0) {
-                isNextRestored = true;
+            // serve what was published last from here on, as `local publish` ships the checkout
+            isRestored = true;
+
+            // stay up after a failed worker until the next restart
+            const resumed = AbortSignal.any([stopping, restarting.signal]);
+            if (code !== 0 && !resumed.aborted) {
+                const message = `its worker exited with code '${String(code)}'`;
+                await using _start = await local.recordStart({ message });
+                local.print("failed", `${message}: fix it, then run 'local restart'`);
+                await waitAborted(resumed);
             }
         }
     } finally {
@@ -87,7 +87,7 @@ export async function universeLocal(
     }
 }
 
-/** Signal a running local universe to restart on fresh engine code: `local restart [<flags>]`. */
+/** Restart a local universe on fresh code without publishing: `local restart [<flags>]`. */
 export async function restartLocal(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],

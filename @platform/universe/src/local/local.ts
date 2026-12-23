@@ -187,15 +187,21 @@ const SERVE_MILLISECONDS = 300_000;
 /** The file a serving universe records its start in, within its directory. */
 const START_FILE = "start.json";
 
-/** A serving universe's start: the manifest it runs and when it started. */
-const Start = schema.object({
-    /** The distribution manifest the universe runs. */
-    manifest: schema.string(),
-    /** When the start began serving, in milliseconds since the epoch. */
-    startedAt: schema.number(),
-});
+/** The last start of a universe: what it serves, or why it is down until the next restart. */
+const Start = schema.union([
+    schema.object({
+        /** The distribution manifest the universe runs. */
+        manifest: schema.string(),
+        /** When the start began serving, in milliseconds since the epoch. */
+        startedAt: schema.number(),
+    }),
+    schema.object({
+        /** Why the start failed. */
+        message: schema.string(),
+    }),
+]);
 
-/** A serving universe's start. */
+/** The last start of a universe: what it serves, or why it is down until the next restart. */
 type Start = schema.Infer<typeof Start>;
 
 /** How long a started managed machine may take to replicate its enabled status, in milliseconds. */
@@ -353,6 +359,7 @@ export class LocalUniverse {
             DESTACK_PROFILE: this.home.profile.name,
             DESTACK_UNIVERSE_ORIGIN: this.home.universe,
             ...(this.home.isCustom ? { DESTACK_DIRECTORY: this.home.directory } : {}),
+            DESTACK_PORT: String(this.ports.machine),
             DESTACK_DISTRIBUTION: this.distribution,
         };
     }
@@ -552,7 +559,10 @@ export class LocalUniverse {
                     }
 
                     // record the start while it serves, as publish and restart wait on it
-                    await using _start = await this.#record(shipped);
+                    await using _start = await this.recordStart({
+                        manifest: shipped,
+                        startedAt: this.environment.clock.now(),
+                    });
                     yield;
 
                     // wait for a manifest that ships other releases
@@ -952,13 +962,12 @@ export class LocalUniverse {
         return LocalPublisher.open(`http://${LOOPBACK}:${this.ports.publisher}`, this.environment);
     }
 
-    /** Record the start the universe serves, removing the record once the start stops. */
-    async #record(manifest: string): Promise<AsyncDisposableStack> {
+    /** Record a start, removing the record once it stops or the next begins. */
+    async recordStart(start: Start): Promise<AsyncDisposableStack> {
         // replace the file through a temporary one
-        const { files, clock, process } = this.environment;
+        const { files, process } = this.environment;
         const path = join(this.directory, START_FILE);
         const temporary = `${path}.${process.id}`;
-        const start: Start = { manifest, startedAt: clock.now() };
         await files.writeTextFile(temporary, JSON.stringify(start));
         await files.rename(temporary, path);
 
@@ -969,7 +978,7 @@ export class LocalUniverse {
         return stack;
     }
 
-    /** Read the start the universe serves, none while it starts or stops. */
+    /** Read the last start, none while one begins or stops. */
     async startMaybe(): Promise<Start | undefined> {
         // read the file once, as a restart may remove it at any moment
         const path = join(this.directory, START_FILE);
@@ -978,8 +987,10 @@ export class LocalUniverse {
         return text === undefined ? undefined : Start.parse(JSON.parse(text));
     }
 
-    /** Wait until a running universe serves a matching start, refusing past the deadline. */
-    async awaitStart(matches: (start: Start) => boolean): Promise<void> {
+    /** Wait until a universe serves a matching start, refusing a failure or a passed deadline. */
+    async awaitStart(
+        matches: (start: Extract<Start, { readonly manifest: string }>) => boolean,
+    ): Promise<void> {
         // skip a universe nobody serves
         const { environment } = this;
         if (!(await environment.files.exists(join(this.directory, SUPERVISOR_PID_FILE)))) {
@@ -992,7 +1003,11 @@ export class LocalUniverse {
         const deadline = environment.clock.now() + SERVE_MILLISECONDS;
         while (environment.clock.now() < deadline) {
             const start = await this.startMaybe();
-            if (start !== undefined && matches(start)) {
+            if (start !== undefined && "message" in start) {
+                throw new Error(
+                    `cannot wait for local universe '${this.deployment.name}': ${start.message}, its terminal says why`,
+                );
+            } else if (start !== undefined && matches(start)) {
                 this.print("served", `started at ${new Date(start.startedAt).toISOString()}`);
 
                 return;
@@ -1016,6 +1031,9 @@ export class LocalUniverse {
             );
         }
         const pid = (await environment.files.readTextFile(pidPath)).trim();
+
+        // remove the last start before the signal, for a wait to read the next alone
+        await environment.files.remove(join(this.directory, START_FILE), { force: true });
         await Command.run(environment, ["kill", "-USR1", pid], {});
         this.print("restart", `signaled supervisor ${pid}`);
     }
@@ -1709,7 +1727,6 @@ export class LocalUniverse {
                             ...Object.fromEntries(inherited),
                             ...this.variables,
                             DESTACK_DIRECTORY: home.directory,
-                            DESTACK_PORT: String(this.ports.machine),
                         },
                         print: (name, line) => this.print(name, line),
                     },
