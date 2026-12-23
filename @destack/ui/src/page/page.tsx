@@ -11,6 +11,7 @@ import {
 import { field } from "@destack/object";
 import { t } from "@destack/locale";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { AnchorContext, useEntryScroll } from "../scroll-area/anchor.ts";
 import { ScrollerContext } from "../scroll-area/scroller.ts";
 import { bleed } from "./bleed.stylex.ts";
 import { icons } from "../icon/icons.stylex.ts";
@@ -50,6 +51,8 @@ const styles = style.create({
         flexGrow: 1,
         minWidth: 0,
         overflow: "auto",
+        // stop short of a heading a person jumps to
+        scrollPaddingBlockStart: space[5],
         paddingBlock: space[8],
         paddingInline: space[8],
         containerType: "inline-size",
@@ -159,23 +162,28 @@ export const PageMain = defineComponent({
         });
         const rest = omit(properties, "width");
 
+        // keep where the page is scrolled to in its entry
+        const reveals = useEntryScroll(scroller);
+
         return (
             <div data-slot="page-main" ref={setScroller} {...style.attrs(styles.main)}>
                 <ScrollerContext value={scroller}>
-                    {/* Text editors: one group per page */}
-                    <TextEditorGroup>
-                        {renderElement(
-                            "div",
-                            "page-column",
-                            rest,
-                            () => [styles.column, properties.width === "form" && styles.form],
-                            {
-                                get "data-width"() {
-                                    return properties.width;
+                    <AnchorContext value={reveals}>
+                        {/* Text editors: one group per page */}
+                        <TextEditorGroup>
+                            {renderElement(
+                                "div",
+                                "page-column",
+                                rest,
+                                () => [styles.column, properties.width === "form" && styles.form],
+                                {
+                                    get "data-width"() {
+                                        return properties.width;
+                                    },
                                 },
-                            },
-                        )}
-                    </TextEditorGroup>
+                            )}
+                        </TextEditorGroup>
+                    </AnchorContext>
                 </ScrollerContext>
             </div>
         );

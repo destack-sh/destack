@@ -26,7 +26,7 @@ test("draw blocks by element", () => {
         drawn("- one\n- two\n  1. nested"),
         drawn("> quoted\n\n---"),
     ]).toEqual([
-        '<h2 data-heading="0">Plan</h2><p><strong>bold </strong><strong><em>both</em></strong> <s>gone</s> <code>code</code><br>next</p>',
+        '<h2 data-anchor="0">Plan</h2><p><strong>bold </strong><strong><em>both</em></strong> <s>gone</s> <code>code</code><br>next</p>',
         "<ul><li>one</li><li>two<ol><li>nested</li></ol></li></ul>",
         "<blockquote><p>quoted</p></blockquote><hr>",
     ]);
@@ -98,7 +98,7 @@ test("redraw a retyped block", () => {
 
     expect([before, container.querySelector("p, h1")?.outerHTML]).toEqual([
         "<p>Title</p>",
-        '<h1 data-heading="0">Title</h1>',
+        '<h1 data-anchor="0">Title</h1>',
     ]);
 });
 

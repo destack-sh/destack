@@ -362,7 +362,7 @@ export function TextLine(properties: {
                 <Element
                     {...editing.attributes(properties.block)}
                     data-placeholder={editing.placeholder(properties.block)}
-                    data-heading={
+                    data-anchor={
                         HEADINGS.some((each) => each === element())
                             ? properties.block.key
                             : undefined

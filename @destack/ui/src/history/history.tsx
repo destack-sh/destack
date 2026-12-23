@@ -26,6 +26,7 @@ import {
 } from "@destack/view";
 import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
 import { BoundaryFailure } from "../boundary/index.ts";
+import { EntryScrollContext } from "../scroll-area/anchor.ts";
 import { Loader } from "../loader/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { Button } from "../button/index.ts";
@@ -302,7 +303,9 @@ export function HistoryPreview(properties: HistoryPreviewProperties): JSX.Elemen
                     {(version) => (
                         <Boundary ungranted="ask" fallback={BoundaryFailure}>
                             <Loading fallback={<Loader />}>
-                                {properties.children(version.at)}
+                                <EntryScrollContext value={false}>
+                                    {properties.children(version.at)}
+                                </EntryScrollContext>
                             </Loading>
                         </Boundary>
                     )}

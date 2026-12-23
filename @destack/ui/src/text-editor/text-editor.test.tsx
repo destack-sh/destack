@@ -105,7 +105,7 @@ test("write a heading by its shortcut", () => {
     expect([afterHash, caret(), content.innerHTML]).toEqual([
         { text: "#", offset: 1 },
         { text: "Notes", offset: 5 },
-        '<div data-chunk=""><h1 data-line="local:1" data-type="heading" data-heading="local:1">Notes</h1></div>',
+        '<div data-chunk=""><h1 data-line="local:1" data-type="heading" data-anchor="local:1">Notes</h1></div>',
     ]);
 });
 
@@ -151,7 +151,7 @@ test("turn a line from the slash menu by keys", () => {
 
     expect([options, content.innerHTML]).toEqual([
         ["Heading 2", "Toggle heading 2"],
-        '<div data-chunk=""><h2 data-line="local:3" data-type="heading" data-heading="local:3">G</h2></div>',
+        '<div data-chunk=""><h2 data-line="local:3" data-type="heading" data-anchor="local:3">G</h2></div>',
     ]);
 });
 
@@ -178,7 +178,7 @@ test("turn a line by the keys of its kind", () => {
     flush();
 
     expect(content.innerHTML).toEqual(
-        '<div data-chunk=""><h2 data-line="local:1" data-type="heading" data-heading="local:1">G</h2></div>',
+        '<div data-chunk=""><h2 data-line="local:1" data-type="heading" data-anchor="local:1">G</h2></div>',
     );
 });
 
