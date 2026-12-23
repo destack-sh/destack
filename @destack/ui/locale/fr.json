@@ -1835,6 +1835,12 @@
             "locations": ["src/action/action-dialog.tsx"],
             "translation": "cet espace"
         },
+        "1quqh1q8mk6j1": {
+            "source": "On this page",
+            "context": "title",
+            "locations": ["src/panel/heading.tsx"],
+            "translation": "Sur cette page"
+        },
         "1qvb9pyhvdx6y": {
             "source": "No emoji found",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
