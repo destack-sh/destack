@@ -30,6 +30,11 @@ const shape = defineObject(
             isClosed: field.boolean().labeled(t`closed`),
             depth: field.number().labeled(t`depth`),
             fill: field.string().labeled(t`fill`),
+            source: field
+                .string()
+                .optional()
+                .immutable()
+                .labeled(t`source`),
         },
         access: { permissions: { read: none(), write: none() } },
     },
@@ -99,4 +104,23 @@ test("set the fields on the rows it shows", async () => {
     expect(actions.targets(shape.setter("fill"), pill)).toEqual([
         shape.reference(Scope.universe.id, "shape-1"),
     ]);
+});
+
+test("leave out a field that nobody sets while no row has a value", () => {
+    const labels = [null, "import"].map((source) => {
+        const { container } = render(
+            () => (
+                <ObjectProperty
+                    object={shape}
+                    rows={[{ id: "shape-1", scope: Scope.universe.id, source }]}
+                    name="source"
+                />
+            ),
+            { actions: attach() },
+        );
+
+        return container.textContent;
+    });
+
+    expect(labels).toEqual(["", "Sourceimport"]);
 });

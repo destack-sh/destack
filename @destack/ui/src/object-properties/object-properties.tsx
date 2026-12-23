@@ -372,8 +372,21 @@ export interface ObjectPropertyProperties {
     readonly name: string;
 }
 
-/** Render a field's label and value: its input, its pill, or the plain value. */
+/** Render a field's label and value, unless nobody sets it and no object has one. */
 export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Element {
+    const isShown = () =>
+        properties.object.isSettable(properties.name) ||
+        properties.rows.some((row) => (row[properties.name] ?? null) !== null);
+
+    return (
+        <Show when={isShown()}>
+            <ObjectPropertyField {...properties} />
+        </Show>
+    );
+}
+
+/** Render a field's label and value: its input, its pill, or the plain value. */
+function ObjectPropertyField(properties: ObjectPropertyProperties): JSX.Element {
     // read the field's input, and how it lies to its label
     const label = () => <ObjectFieldLabel object={properties.object} name={properties.name} />;
     const input = () => ObjectProperty.input(properties.object, properties.name);
