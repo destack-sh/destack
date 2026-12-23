@@ -7,6 +7,9 @@ const MILLISECONDS = 1000;
 /** The largest contiguous run passed in one `xWrite` below, keeping single writes within 64 KB. */
 const MAX_RUN_BYTES = 65_536;
 
+/** The control SQLite sends a database's file once a transaction committed (sqlite3.h). */
+const COMMITTED_CONTROL = 22;
+
 /** The members of a VFS the buffered VFS passes to the VFS below as they are. */
 const VFS_MEMBERS = [
     "xDelete",
@@ -24,7 +27,6 @@ const FILE_MEMBERS = [
     "xLock",
     "xUnlock",
     "xCheckReservedLock",
-    "xFileControl",
     "xSectorSize",
     "xDeviceCharacteristics",
 ] as const;
@@ -44,6 +46,8 @@ interface Below {
     readonly xFileSize: Method;
     /** Cut the file to a size. */
     readonly xTruncate: Method;
+    /** Take a control of the file, such as a committed transaction. */
+    readonly xFileControl: Method;
     /** Close the file. */
     readonly xClose: Method;
 }
@@ -64,7 +68,7 @@ interface WriteBuffer {
     bytes: number;
 }
 
-/** A VFS over another that buffers writes up to 64 KB and flushes contiguous runs. */
+/** A VFS over another that joins the writes of a transaction into runs of up to 64 KB. */
 export class BufferedVfs {
     /** The name SQLite opens databases under. */
     readonly name: string;
@@ -151,6 +155,7 @@ export class BufferedVfs {
             xSync: this.#measured("sync", BufferedVfs.#function(sqlite, base, "xSync")),
             xFileSize: BufferedVfs.#function(sqlite, base, "xFileSize"),
             xTruncate: BufferedVfs.#function(sqlite, base, "xTruncate"),
+            xFileControl: BufferedVfs.#function(sqlite, base, "xFileControl"),
             xClose: BufferedVfs.#function(sqlite, base, "xClose"),
         };
 
@@ -161,7 +166,8 @@ export class BufferedVfs {
             methods.installMethod(member, BufferedVfs.#pointer(base, member));
         }
 
-        // hold each write back up to MAX_RUN_BYTES, flushing before a sync, overlapping read, size, cut or close
+        // hold each write back up to MAX_RUN_BYTES, flushing before a sync, overlapping read, size,
+        //  cut or close, and every file once a transaction commits, as its worker can end any time
         methods.installMethods({
             xWrite: (file: WasmPointer, source: WasmPointer, length: number, offset: bigint) => {
                 // buffer the write and flush once the file reaches MAX_RUN_BYTES
@@ -184,6 +190,9 @@ export class BufferedVfs {
                 this.#flush(file) || below.xFileSize(file, size),
             xTruncate: (file: WasmPointer, size: bigint) =>
                 this.#flush(file) || below.xTruncate(file, size),
+            xFileControl: (file: WasmPointer, control: number, argument: WasmPointer) =>
+                (control === COMMITTED_CONTROL ? this.#flushAll() : 0) ||
+                below.xFileControl(file, control, argument),
             xClose: (file: WasmPointer) => {
                 const flushed = this.#flush(file);
                 this.#buffers.delete(file);
@@ -213,6 +222,18 @@ export class BufferedVfs {
 
             return code;
         };
+    }
+
+    /** Pass the held writes of every file down, answering the first failure's code. */
+    #flushAll(): number {
+        for (const file of this.#buffers.keys()) {
+            const flushed = this.#flush(file);
+            if (flushed !== 0) {
+                return flushed;
+            }
+        }
+
+        return 0;
     }
 
     /** Pass a file's held writes down in order, one per run, answering the code below. */

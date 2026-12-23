@@ -41,6 +41,27 @@ onSqlite("keep every commit through coalesced writes", async () => {
     expect(read).toEqual([120, "note 119", "ok"]);
 });
 
+onSqlite("keep a commit whose worker ends without closing", async () => {
+    // open a database with a device's pragmas, whose commits do not sync
+    const sqlite = await init();
+    const { telemetry } = testSimulation().environment("test");
+    const vfs = new BufferedVfs(sqlite, "unix-none", telemetry);
+    const database = new sqlite.oo1.DB({ filename: "/ended.db", vfs: vfs.name });
+    database.exec(
+        "PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;",
+    );
+    database.exec("CREATE TABLE note (id INTEGER PRIMARY KEY, title TEXT)");
+    database.exec("INSERT INTO note (title) VALUES ('kept')");
+
+    // leave it open, as an ended worker does, and open the file as the next one finds it
+    const next = new sqlite.oo1.DB({ filename: "/ended.db", vfs: "unix-none" });
+    next.exec("PRAGMA locking_mode = EXCLUSIVE;");
+    const titles = next.selectValues("SELECT title FROM note");
+    next.close();
+
+    expect(titles).toEqual(["kept"]);
+});
+
 onSqlite(
     "read back held writes within a transaction, reading other pages without passing them down",
     async () => {
