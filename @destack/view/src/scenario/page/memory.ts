@@ -50,6 +50,7 @@ import {
     Casing,
     EVERY_SCOPE,
     grant,
+    Method,
     ObjectType,
     Package,
     Published,
@@ -67,7 +68,9 @@ import { DeviceElection } from "@destack/object/client/election";
 import { broadcastChannel } from "@destack/db/channel";
 import {
     Digest,
+    Edition,
     Identifier,
+    type JsonObject,
     type JsonValue,
     nth,
     present,
@@ -1023,7 +1026,7 @@ export class MemorySpace {
             if (first === undefined) {
                 break;
             }
-            if (first.call === INSTALL_CALL) {
+            if (first.call === INSTALL_CALL || this.#isInternal(first)) {
                 await this.call(first);
                 index++;
                 continue;
@@ -1049,6 +1052,7 @@ export class MemorySpace {
                 if (
                     next === undefined ||
                     next.call === INSTALL_CALL ||
+                    this.#isInternal(next) ||
                     referencesAny(next.input, boundInBatch)
                 ) {
                     break;
@@ -1193,6 +1197,16 @@ export class MemorySpace {
         this.#lifetime.resources.defer(home.requireEphemeral().track(writer));
     }
 
+    /** Report whether a step calls an internal method. */
+    #isInternal(step: CallStep): boolean {
+        const { type, method } = CallStep.target(step.call);
+        const declared = [...this.homes.values()]
+            .flatMap((home) => home.objects)
+            .find(({ name }) => Casing.camel(name) === type)?.methods[method];
+
+        return step.as === undefined && declared !== undefined && !Method.isRouted(declared);
+    }
+
     /** Make a scenario's call at the home of its type's scope, as the person or the store. */
     async call(step: CallStep): Promise<void> {
         // refuse a call on a framed page, since the framing page makes the calls
@@ -1221,17 +1235,9 @@ export class MemorySpace {
         const { outputs } = this;
         const input = CallStep.input(step.input, outputs, (name) => this.#principal(name));
         const caller = step.as === undefined ? home.principal : this.#principal(step.as);
-        const remote = home.asRemote(Caller.of(caller));
-        const built = object.callFrom(method, input, scope, home.environment);
-        this.#stay(home, caller, built.kind === "mutation" ? built.writerId : undefined);
-        const answer = await ObjectRemote.run(
-            remote,
-            object,
-            method,
-            input,
-            scope,
-            home.environment,
-        );
+        const answer = this.#isInternal(step)
+            ? await MemorySpace.#runInternal(home, object, method, input, scope)
+            : await this.#runRouted(home, object, method, input, scope, caller);
         if (step.bind !== undefined) {
             outputs.set(step.bind, [
                 ...(outputs.get(step.bind) ?? []),
@@ -1247,6 +1253,49 @@ export class MemorySpace {
         if (installed !== undefined) {
             await this.#serve(local, installed);
         }
+    }
+
+    /** Run a public method as a caller. */
+    async #runRouted(
+        home: ObjectStore,
+        object: ObjectType,
+        method: string,
+        input: JsonObject,
+        scope: string,
+        caller: Subject,
+    ): Promise<unknown> {
+        // track the writer as an open tab
+        const built = object.callFrom(method, input, scope, home.environment);
+        this.#stay(home, caller, built.kind === "mutation" ? built.writerId : undefined);
+
+        // call the method over a connection
+        const remote = home.asRemote(Caller.of(caller));
+
+        return await ObjectRemote.run(remote, object, method, input, scope, home.environment);
+    }
+
+    /** Run an internal method as the server. */
+    static async #runInternal(
+        home: ObjectStore,
+        object: ObjectType,
+        method: string,
+        input: JsonObject,
+        scope: string,
+    ): Promise<unknown> {
+        // build the call
+        const recorded = {
+            type: object.typeReference,
+            method,
+            input,
+            release: object.package.version,
+            edition: Edition.of(object.conversions(method)),
+        };
+
+        // run the call in a transaction
+        const transaction = { id: RequestId.create(home.environment), calls: [recorded] };
+        const [answer] = await home.mutate(home.as(object), transaction, { scope });
+
+        return answer;
     }
 
     /** Add the object types of a package to a running home. */
