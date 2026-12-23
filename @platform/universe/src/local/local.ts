@@ -198,6 +198,18 @@ const Start = schema.object({
 /** A serving universe's start. */
 type Start = schema.Infer<typeof Start>;
 
+/** The file a supervisor records its worker's failure in, within its directory. */
+const FAILURE_FILE = "failure.json";
+
+/** The failure of a universe that stays down until its next restart. */
+const StartFailure = schema.object({
+    /** Why the universe is down. */
+    message: schema.string(),
+});
+
+/** The failure of a universe that stays down until its next restart. */
+type StartFailure = schema.Infer<typeof StartFailure>;
+
 /** How long a started managed machine may take to replicate its enabled status, in milliseconds. */
 const MACHINE_SERVE_MILLISECONDS = 60_000;
 
@@ -954,19 +966,28 @@ export class LocalUniverse {
 
     /** Record the start the universe serves, removing the record once the start stops. */
     async #record(manifest: string): Promise<AsyncDisposableStack> {
-        // replace the file through a temporary one
-        const { files, clock, process } = this.environment;
-        const path = join(this.directory, START_FILE);
-        const temporary = `${path}.${process.id}`;
+        // write the start
+        const { files, clock } = this.environment;
         const start: Start = { manifest, startedAt: clock.now() };
-        await files.writeTextFile(temporary, JSON.stringify(start));
-        await files.rename(temporary, path);
+        const path = await this.#write(START_FILE, start);
 
         // remove it with the start
         const stack = new AsyncDisposableStack();
         stack.defer(() => files.remove(path, { force: true }));
 
         return stack;
+    }
+
+    /** Replace a file of the directory whole, as others may read it, answering its path. */
+    async #write(name: string, value: Start | StartFailure): Promise<string> {
+        // write a temporary file, then move it over the last one
+        const { files, process } = this.environment;
+        const path = join(this.directory, name);
+        const temporary = `${path}.${process.id}`;
+        await files.writeTextFile(temporary, JSON.stringify(value));
+        await files.rename(temporary, path);
+
+        return path;
     }
 
     /** Read the start the universe serves, none while it starts or stops. */
@@ -978,7 +999,29 @@ export class LocalUniverse {
         return text === undefined ? undefined : Start.parse(JSON.parse(text));
     }
 
-    /** Wait until a running universe serves a matching start, refusing past the deadline. */
+    /** Record why the universe is down, and print how to start it again. */
+    async recordFailure(message: string): Promise<void> {
+        // record it for the commands that wait for a start
+        await this.#write(FAILURE_FILE, { message });
+
+        // tell the person at the terminal
+        this.print("failed", `${message}: fix it, then run 'local restart'`);
+    }
+
+    /** Remove the record of a failure. */
+    async forgetFailure(): Promise<void> {
+        await this.environment.files.remove(join(this.directory, FAILURE_FILE), { force: true });
+    }
+
+    /** Read why the universe is down, absent unless its last start failed. */
+    async #failureMaybe(): Promise<StartFailure | undefined> {
+        const path = join(this.directory, FAILURE_FILE);
+        const text = await this.environment.files.readTextFile(path).catch(FileSystemError.absent);
+
+        return text === undefined ? undefined : StartFailure.parse(JSON.parse(text));
+    }
+
+    /** Wait until a universe serves a matching start, refusing a failure or a passed deadline. */
     async awaitStart(matches: (start: Start) => boolean): Promise<void> {
         // skip a universe nobody serves
         const { environment } = this;
@@ -996,6 +1039,14 @@ export class LocalUniverse {
                 this.print("served", `started at ${new Date(start.startedAt).toISOString()}`);
 
                 return;
+            }
+
+            // refuse a universe that is down
+            const failure = await this.#failureMaybe();
+            if (failure !== undefined) {
+                throw new Error(
+                    `cannot wait for local universe '${this.deployment.name}': ${failure.message}, its terminal says why`,
+                );
             }
             await environment.clock.sleep(LOOPBACK_POLL_MILLISECONDS);
         }
@@ -1016,6 +1067,9 @@ export class LocalUniverse {
             );
         }
         const pid = (await environment.files.readTextFile(pidPath)).trim();
+
+        // forget the last failure before the signal, for a wait to read the next alone
+        await this.forgetFailure();
         await Command.run(environment, ["kill", "-USR1", pid], {});
         this.print("restart", `signaled supervisor ${pid}`);
     }

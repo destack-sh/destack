@@ -38,10 +38,10 @@ export async function universeLocal(
     using listening = new DisposableStack();
     const stopping = interruption(environment, listening);
     let activeChild: ReturnType<typeof environment.process.spawn> | undefined;
-    let isRestarting = false;
+    let restarting = new AbortController();
     listening.use(
         environment.process.on("SIGUSR1", () => {
-            isRestarting = true;
+            restarting.abort();
             activeChild?.kill("SIGTERM");
         }),
     );
@@ -53,7 +53,8 @@ export async function universeLocal(
     try {
         while (!stopping.aborted) {
             // spawn a fresh Bun child importing the latest workspace engine source
-            isRestarting = false;
+            await local.forgetFailure();
+            restarting = new AbortController();
             const workerFlags = isRestored ? ["--restored", ...flags] : flags;
             const child = environment.process.spawn(
                 [
@@ -73,9 +74,14 @@ export async function universeLocal(
             // serve what was published last from here on, as `local publish` ships the checkout
             isRestored = true;
 
-            // fail with a worker nothing stopped
-            if (!stopping.aborted && !isRestarting && code !== 0) {
-                throw new Error(`local universe worker exited with code '${String(code)}'`);
+            // stay up after a failed worker until the next restart
+            const resumed = AbortSignal.any([stopping, restarting.signal]);
+            if (code !== 0 && !resumed.aborted) {
+                const resuming = new Promise((resolve) => {
+                    resumed.addEventListener("abort", resolve, { once: true });
+                });
+                await local.recordFailure(`its worker exited with code '${String(code)}'`);
+                await resuming;
             }
         }
     } finally {
