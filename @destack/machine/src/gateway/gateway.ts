@@ -1492,7 +1492,7 @@ export class Gateway {
         // call a space's stack at the machine serving it, else the account package at the universe
         const spaceId = schema.identifier("space").safeParse(scope);
         const { machine, universe } = this.#space;
-        const located = spaceId.success ? (await machine.locate(spaceId.data)).url : undefined;
+        const located = spaceId.success ? await machine.locate(spaceId.data) : undefined;
         const reached =
             located === undefined
                 ? {
@@ -1504,21 +1504,20 @@ export class Gateway {
                       package: PackageVersion.of(installationPackage),
                       url: new URL(
                           `${SpaceMount.path(scope)}${PackageMount.path(installationPackage.id)}`,
-                          located,
+                          located.url,
                       ).href,
-                      home: { kind: "space" as const, origin: new URL(located).origin },
+                      home: { kind: "space" as const, origin: new URL(located.url).origin },
                   };
 
         // send each call as its subject, exchanging a person's token per package called
         return new ScopePrimary({ scope, ...reached }, async (sent, audience) => {
-            // serve this machine's own hosts in process, vouching for each call's subject
+            // serve a space of this process through the machine, vouching for each call's subject
             const target = {
                 audience,
                 ...(spaceId.success ? { scope: spaceId.data } : {}),
                 ...confinement,
             };
-            const isOwn = new URL(sent.url).origin === new URL(machine.origin).origin;
-            if (isOwn) {
+            if (located !== undefined && machine.serves(located.placement)) {
                 return machine.serve(sent, async (call) => {
                     return await this.vouch(acting, Gateway.#subject(scope, subject(call)), target);
                 });

@@ -149,6 +149,11 @@ export class BunSpaceStorage implements SpaceStorage, AsyncDisposable {
         return scopes.map((scope) => schema.identifier("space").parse(scope));
     }
 
+    /** Report that the host opens any space placed on its machine. */
+    serves(): boolean {
+        return true;
+    }
+
     /** Open a space's volume: its database migrated to its tables, its events and blobs. */
     open(space: Identifier<"space">): Promise<LocalSpaceVolume> {
         // open the space's volume in its span, timed by the provider

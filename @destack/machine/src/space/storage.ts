@@ -41,6 +41,8 @@ export interface SpaceStorage {
     readonly ephemeral: readonly ObjectType[];
     /** List the spaces whose storage the host stores. */
     readonly list: () => Promise<readonly Identifier<"space">[]>;
+    /** Report whether the host opens a space: any on a computer, an object on Workers its one. */
+    readonly serves: (space: Identifier<"space">) => boolean;
     /** Open a space's volume with its database migrated to the space's tables, until it closes. */
     readonly open: (space: Identifier<"space">) => Promise<SpaceVolume>;
     /** Delete a closed space's volume. */

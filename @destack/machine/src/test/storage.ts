@@ -69,6 +69,11 @@ export class TestSpaceStorage implements SpaceStorage {
         return [...this.#databases.keys()];
     }
 
+    /** Report that the test machine opens any space placed on it. */
+    serves(): boolean {
+        return true;
+    }
+
     /** Open a space's volume over its database, a new one for a space it stores not yet. */
     async open(space: Identifier<"space">): Promise<SpaceVolume> {
         // take the space's database, creating it migrated for a new space

@@ -825,7 +825,8 @@ export class Machine {
                 tables: [accountObject.placement.table],
             });
         const isServing = () => this.health.status === "up";
-        const { health, partitions, id: machineId } = this;
+        const { health, partitions } = this;
+        const isOwn = (machine: Identifier<"machine">) => this.serves({ machine, space: spaceId });
         const connectStack = () => this.connection(installationPackage, spaceId);
         const waitActiveOrMoved = async (from: string, signal: AbortSignal) => {
             // wait until the asleep local space activates or moves away, cancelling the other wait
@@ -851,7 +852,8 @@ export class Machine {
                     const row = await readPlacement();
                     if (
                         partitions.policy.kind !== "on-demand" ||
-                        row?.machine.id !== machineId ||
+                        row === undefined ||
+                        !isOwn(row.machine.id) ||
                         partitions.get(spaceId) !== undefined
                     ) {
                         return;
@@ -1060,6 +1062,11 @@ export class Machine {
               };
     }
 
+    /** Report whether this process serves a placed space, not another object of the machine. */
+    serves(placed: Pick<accountObject.Placement, "machine" | "space">): boolean {
+        return placed.machine === this.id && this.storage.serves(placed.space);
+    }
+
     /** Connect to a package of the machine serving a space, calling it as this machine. */
     async connect<Handle extends Package>(
         handle: Handle,
@@ -1075,7 +1082,7 @@ export class Machine {
     ): Promise<ObjectConnection> {
         // reuse the connection to where the space is now, closing one to where it was
         const located = await this.locate(spaceId);
-        const isOwn = located.placement.machine === this.id;
+        const isOwn = this.serves(located.placement);
         const mounted = `${SpaceMount.url(isOwn ? OWN_MACHINE : located.url, spaceId)}${PackageMount.path(handle.id)}`;
         const url = ObjectConnection.url(mounted);
         const key = `${handle.id} ${spaceId}`;
@@ -1085,7 +1092,7 @@ export class Machine {
         }
         known?.close("the space moved");
 
-        // connect to another machine with this machine's token bound to the space, else to this one through itself, vouched for at each call
+        // connect elsewhere with this machine's token bound to the space, else through itself, vouched for at each call
         const host = this.hibernation;
         const connection = ObjectConnection.open({
             scope: spaceId,
@@ -1143,16 +1150,16 @@ export class Machine {
         handle: Pick<Package, "id">,
         spaceId: Identifier<"space">,
     ): Promise<{ readonly url: string; readonly fetch: (request: Request) => Promise<Response> }> {
-        // call the space at another machine's endpoint with this machine's token bound to the space
+        // call a space served elsewhere at its endpoint with this machine's token bound to the space
         const located = await this.locate(spaceId);
-        if (located.placement.machine !== this.id) {
+        if (!this.serves(located.placement)) {
             return {
                 url: `${SpaceMount.url(located.url, spaceId)}${PackageMount.path(handle.id)}`,
                 fetch: this.fetch(handle.id, { partition: spaceId }),
             };
         }
 
-        // call this machine's own space as itself, through itself, verified anew at each call
+        // call a space served here as itself, through itself, verified anew at each call
         return {
             url: `${SpaceMount.url(OWN_MACHINE, spaceId)}${PackageMount.path(handle.id)}`,
             fetch: (request) => this.serve(request, async () => this.#self()),

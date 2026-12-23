@@ -1099,9 +1099,9 @@ export class Origin {
         );
         const session = new Session(user, {
             universe: new URL(issuer.url).origin,
-            // serve this machine's own hosts in process, and send to any other
+            // serve the space's own calls in process, and send any other
             send: (sent) =>
-                new URL(sent.url).origin === new URL(machine.origin).origin
+                sent.url.startsWith(`${SpaceMount.url(machine.origin, this.#space.id)}/`)
                     ? machine.serve(sent)
                     : machine.send(sent),
             bookmark: new Bookmark(),
