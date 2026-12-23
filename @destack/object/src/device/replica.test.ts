@@ -59,6 +59,7 @@ import {
     replicaKey,
     replicaScope,
     replicaSubscription,
+    SyncError,
 } from "@destack/sync";
 import { TestDatabase } from "@destack/db/test";
 import type { DatabaseConnection } from "@destack/db/database";
@@ -1346,6 +1347,58 @@ test("reopen a device with waiting and refused changes of another scope's type",
         refusals: [notebook.message("create", "failure", notebook.amount(1))],
         home: ["Travel"],
     });
+});
+
+test("write the caller again after a connection lost meanwhile", async () => {
+    // serve a device whose first answer of its caller is lost with its connection
+    const simulation = testSimulation();
+    const { connection } = await serveNotes({ simulation });
+    const environment = simulation.environment("device");
+    const alice = Identifier.create("user", environment);
+    const home = connection(alice).at(spaceId);
+    const state = new Observable<ObjectConnectionState>(ObjectConnectionState.connecting);
+    let asked = 0;
+    const storage = await TestDatabase.create(DeviceReplica.tables({ note }), {
+        environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { note });
+
+    // open it, noting the errors it reports
+    const reported: unknown[] = [];
+    const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
+        reported.push(error);
+    });
+    onTestFinished(() => report.mockRestore());
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        scope: spaceId,
+        caller: principal.user.reference("universe", alice),
+        remote: {
+            ...holdRemote(home, Promise.resolve(), new Set()),
+            connection: state,
+            caller: async (scope, signal) => {
+                asked += 1;
+                if (asked === 1) {
+                    throw SyncError.of("CONNECTION_UNAVAILABLE", "connection is unavailable");
+                }
+
+                return home.caller(scope, signal);
+            },
+        },
+        objects: { note },
+    });
+    onTestFinished(() => client.$close());
+
+    // connect, lose the connection, and connect again
+    for (const next of ["online", "connecting", "online"] as const) {
+        state.set(ObjectConnectionState[next]);
+        await simulation.idle();
+    }
+
+    expect({ asked, reported }).toEqual({ asked: 2, reported: [] });
 });
 
 test("take back a refused creation of a type declared after the device opened", async () => {

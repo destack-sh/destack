@@ -358,12 +358,13 @@ export class DeviceReplica<
             if (state.status === "online") {
                 const written = this.#callerWrite.then(() => this.#writeCaller());
                 this.#callerWrite = written.catch((error: unknown) => {
-                    // skip the connection's refusal
+                    // skip the connection's refusal and its loss, as the next one writes again
                     const isRefusal = ObjectConnectionState.isRefusal(
                         this.#remote.connection.value,
                         error,
                     );
-                    if (!Failure.isAbort(error) && !isRefusal) {
+                    const isLost = SyncError.is(error, "CONNECTION_UNAVAILABLE");
+                    if (!Failure.isAbort(error) && !isRefusal && !isLost) {
                         globalThis.reportError(error);
                     }
                 });
