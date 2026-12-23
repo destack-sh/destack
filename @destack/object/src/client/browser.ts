@@ -262,11 +262,12 @@ export class ChannelReplica<
         id: string | null,
         permission: PermissionOf<Object>,
     ): Subscription<boolean> {
-        return this.$source.check(
-            object,
-            { ...object.typeReference, scope: this.$scope, id },
+        return this.$source.check(object, {
+            ...object.typeReference,
+            scope: this.$scope,
+            id,
             permission,
-        );
+        });
     }
 
     /** Describe what the store serving a scope serves. */

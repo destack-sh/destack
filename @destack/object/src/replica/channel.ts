@@ -37,7 +37,7 @@ import { ObjectConnectionState, type ObjectRemote, ObjectSync, type Push } from 
 import { Observable } from "../client/observable.ts";
 import {
     ApplyResult,
-    CheckTarget,
+    PermissionCheck,
     ObjectQueryInput,
     PushResult,
     StoreDescription,
@@ -165,8 +165,7 @@ const Send = schema.discriminatedUnion("verb", [
     schema.object({
         verb: schema.literal("check"),
         scope: schema.string(),
-        target: CheckTarget,
-        permission: schema.string(),
+        check: PermissionCheck,
     }),
     schema.object({ verb: schema.literal("undo"), scope: schema.string() }),
     schema.object({ verb: schema.literal("redo"), scope: schema.string() }),
@@ -833,8 +832,8 @@ export class ObjectChannel implements ObjectRemote {
                 this.#live(ObjectChannel.#read("results", scope, object, query), (value) =>
                     groups.parse(value),
                 ),
-            check: (_object, target, permission) =>
-                this.#live({ verb: "check", scope, target, permission }, (value) =>
+            check: (_object, check) =>
+                this.#live({ verb: "check", scope, check }, (value) =>
                     schema.boolean().parse(value),
                 ),
         };
@@ -2316,7 +2315,7 @@ export class ObjectChannel implements ObjectRemote {
         }
         // a checked object's type
         else if (send.verb === "check") {
-            return [{ package: send.target.packageId, object: send.target.type }];
+            return [{ package: send.check.packageId, object: send.check.type }];
         }
         // the types of a mutation's calls
         else if (send.verb === "mutation") {
@@ -2407,7 +2406,7 @@ export class ObjectChannel implements ObjectRemote {
     ): Subscription<unknown> {
         // follow whether the caller has a permission on an object
         if (send.verb === "check") {
-            return replica.$permits(send.target, send.permission);
+            return replica.$permits(send.check);
         }
 
         // search the named types, sending each hit's type by reference

@@ -96,7 +96,7 @@ import { Method } from "../method/method.ts";
 import { BatchItem } from "../method/record.ts";
 
 import {
-    type CheckTarget,
+    type PermissionCheck,
     DurableParameters,
     EPHEMERAL_PUBLICATION,
     EphemeralParameters,
@@ -407,7 +407,7 @@ export class DeviceReplica<
             call: (object, name, input) => this.$call(object, name, input),
             ask: (object, name, input) => this.$ask(object, name, input),
             upload: ObjectSource.refuseUpload("a device's replica"),
-            check: (_object, target, permission) => this.$permits(target, permission),
+            check: (_object, check) => this.$permits(check),
         };
 
         // read the store's replicas of the scope: durable, ephemeral and external objects
@@ -1630,20 +1630,18 @@ export class DeviceReplica<
         id: string | null,
         permission: PermissionOf<Object>,
     ): Subscription<boolean> {
-        return this.$permits({ ...object.typeReference, scope: this.$scope, id }, permission);
+        return this.$permits({ ...object.typeReference, scope: this.$scope, id, permission });
     }
 
     /** Follow whether the caller has a permission on the scope, an object in it or a new one. */
-    $permits(object: CheckTarget, name: string): Subscription<boolean> {
+    $permits(check: PermissionCheck): Subscription<boolean> {
         // refuse an object another scope decides
-        if (object.scope !== this.$scope && object.id !== this.$scope) {
-            throw new TypeError(
-                `object '${object.id}' is invalid: neither '${this.$scope}' nor in it`,
-            );
+        const { packageId, type, scope, id, permission: name } = check;
+        if (scope !== this.$scope && id !== this.$scope) {
+            throw new TypeError(`object '${id}' is invalid: neither '${this.$scope}' nor in it`);
         }
 
         // decide in the store over the replicated access rows
-        const { packageId, type, scope, id } = object;
         const permission = PermissionReference.parse({ packageId, type, name });
         const database = this.$database;
         const decide = async (): Promise<boolean> => {
@@ -1655,7 +1653,12 @@ export class DeviceReplica<
 
             // check the permission on the object
             if (id !== null) {
-                const decision = await authorization.check(permission, { ...object, id });
+                const decision = await authorization.check(permission, {
+                    packageId,
+                    type,
+                    scope,
+                    id,
+                });
 
                 return decision.isAllowed;
             }

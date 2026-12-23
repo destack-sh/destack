@@ -28,7 +28,7 @@ import type {
     FindOptions,
     FindResult,
 } from "../query/item.ts";
-import type { CheckTarget, ObjectQueryInput } from "../replica/replica.ts";
+import type { ObjectQueryInput, PermissionCheck } from "../replica/replica.ts";
 import type { Submission } from "./submission.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { ObjectLink, ObjectTransport } from "./link.ts";
@@ -108,11 +108,7 @@ export interface ObjectSource {
     /** Start sending a file to the store keeping an object type's objects. */
     readonly upload: (object: ObjectType, body: UploadSource, input: UploadInput) => Upload;
     /** Follow whether the caller has a permission on an object, or on a new one in the scope. */
-    readonly check: (
-        object: ObjectType,
-        target: CheckTarget,
-        permission: string,
-    ) => Subscription<boolean>;
+    readonly check: (object: ObjectType, check: PermissionCheck) => Subscription<boolean>;
 }
 
 /** The verbs of object sources. */
@@ -305,7 +301,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         const options = { where: { objectKey: ObjectReference.key(object) }, permission };
 
         return ObjectQuery.of(this.object, options, this.#source.connection, () =>
-            this.#source.check(this.object, object, permission),
+            this.#source.check(this.object, { ...object, permission }),
         );
     }
 

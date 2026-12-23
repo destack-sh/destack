@@ -11,6 +11,7 @@ export {
     PackageImplementationDescription,
     StoreDescription,
     ObjectTypeEntry,
+    PermissionCheck,
     type ObjectStoreProcedures,
     type ObjectPublication,
 } from "./replica.ts";

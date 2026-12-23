@@ -2568,8 +2568,8 @@ test("decide checks on the scope itself, whose type the device does not serve", 
     device.online();
     const itself = space.reference(Scope.universe.id, spaceId);
     const checks = async () => [
-        await device.client.$permits(itself, "read").read(),
-        await device.client.$permits(itself, "manage").read(),
+        await device.client.$permits({ ...itself, permission: "read" }).read(),
+        await device.client.$permits({ ...itself, permission: "manage" }).read(),
     ];
 
     await device.waitFor(checks, [false, false]);

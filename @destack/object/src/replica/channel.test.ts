@@ -60,7 +60,7 @@ test("digest the channel beside its format", async () => {
     expect(await CHANNEL_FORMAT.describe(described, crypto)).toEqual({
         format: "destack.object.channel/14",
         oldest: 14,
-        digest: "3877628668498968f1dbfb7d985fbbbf209f3ee5c5bd98619ee48722b8a48db4",
+        digest: "124fff068a36afd414c6834edea6228942578a969e65697348e0de42ef739b7f",
     });
 });
 
