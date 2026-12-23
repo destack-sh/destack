@@ -435,6 +435,48 @@ export const Relationship = {
         });
     },
 
+    /** End the caller's own relationships with an object, through one role when given. */
+    leave(
+        object: ObjectReference,
+        role: string | undefined,
+        authorization: Authorization,
+    ): Promise<readonly Relationship[]> {
+        return authorization.trace("relationship.leave", async () => {
+            return authorization.transaction.savepoint(async () => {
+                // read the relationships naming the caller, leaving out those of its groups
+                const { subject } = authorization.context();
+                const rows = await Relationship.read(authorization.transaction.view(), object, {
+                    subject,
+                    ...(role === undefined ? {} : { role }),
+                });
+                if (rows.length === 0) {
+                    throw AccessError.of("RELATIONSHIP_NOT_FOUND", "relationship not found");
+                }
+
+                // keep the last required one, such as the last owner's
+                for (const row of rows) {
+                    await authorization.authorizeLeave(Relationship.decode(row), row);
+                }
+                await requireReplaced(
+                    authorization,
+                    rows.map((row) => ({ row })),
+                    [],
+                );
+
+                // end them
+                for (const row of rows) {
+                    await authorization.transaction.write({
+                        table: accessRelationship,
+                        before: row,
+                        after: null,
+                    });
+                }
+
+                return rows.map((row) => Relationship.decode(row));
+            });
+        });
+    },
+
     /** Read a relationship's share link. */
     link(
         object: ObjectReference,

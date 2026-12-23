@@ -55,6 +55,7 @@ export type AccessVerb =
     | "relationship.grant"
     | "relationship.touch"
     | "relationship.revoke"
+    | "relationship.leave"
     | "relationship.link"
     | "relationship.change"
     | "relationship.replace"
@@ -546,6 +547,23 @@ export class Authorization {
 
         // require the relation's grant permission
         await this.requireGrant(request.object, Authorization.#relation(request));
+    }
+
+    /** Require a local relationship naming the caller, and a grant that may change sharing. */
+    async authorizeLeave(
+        request: RelationshipFields,
+        record: RecordImage<typeof accessRelationship>,
+    ): Promise<void> {
+        // write only a relationship stored here, and refuse a managed one outside its declaration
+        await this.authorizer.requireRelationship(this.transaction, request);
+        Manager.requireChangeable(record, this.manager, "relationship");
+
+        // refuse a delegated caller whose grant leaves out sharing the object, whose row is unread
+        const permission = this.#grantPermission(request.object, Authorization.#relation(request));
+        const access = await this.resolve(this.authorizer.chain.governingScope(request.object));
+        if (!access.allows(permission, { ...request.object, matches: () => false })) {
+            await this.authorizer.require(this.snapshot, [permission], request.object, access);
+        }
     }
 
     /** Require the permission granting a relation, or binding roles, on an object. */

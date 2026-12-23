@@ -17,6 +17,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "Seul un propriétaire peut le faire."
         },
+        "2od87zvyh4jlm": {
+            "source": "This is the last owner. Make someone else an owner first.",
+            "locations": ["src/error/error.ts"],
+            "translation": "C’est le dernier propriétaire. Désignez d’abord quelqu’un d’autre comme propriétaire."
+        },
         "2rlzabtxk1deh": {
             "source": "The space is suspended.",
             "locations": ["src/error/error.ts"],
