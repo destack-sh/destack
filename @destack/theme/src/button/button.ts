@@ -2,6 +2,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import {
     color,
+    icon,
     motion,
     radius,
     size,
@@ -11,6 +12,9 @@ import {
     weight,
 } from "../token/tokens.stylex.ts";
 
+/** A button short of room, which shows its icon and clips its words. */
+const COMPACT = ":is([data-compact])";
+
 /** The look every button shares, after shadcn/ui. */
 export const button = style.create({
     /** A button's box: its icon and words in a row, at the control radius. */
@@ -19,7 +23,8 @@ export const button = style.create({
         flexShrink: 0,
         verticalAlign: "middle",
         alignItems: "center",
-        justifyContent: "center",
+        justifyContent: { default: "center", [COMPACT]: "flex-start" },
+        overflowX: { default: null, [COMPACT]: "clip" },
         gap: space[2],
         borderWidth: stroke.border,
         borderColor: "transparent",
@@ -100,9 +105,30 @@ export const buttonColors = style.create({
 
 /** The height and padding of each size, the border counted inside the padding. */
 export const buttonSizes = style.create({
-    sm: { height: size[1], paddingInline: `calc(${space.controlSm} - ${stroke.border})` },
-    default: { height: size[2], paddingInline: `calc(${space.controlBase} - ${stroke.border})` },
-    lg: { height: size[3], paddingInline: `calc(${space.controlLg} - ${stroke.border})` },
+    sm: {
+        width: { default: null, [COMPACT]: size[1] },
+        height: size[1],
+        paddingInline: {
+            default: `calc(${space.controlSm} - ${stroke.border})`,
+            [COMPACT]: `calc((${size[1]} - ${icon.base}) / 2 - ${stroke.border})`,
+        },
+    },
+    default: {
+        width: { default: null, [COMPACT]: size[2] },
+        height: size[2],
+        paddingInline: {
+            default: `calc(${space.controlBase} - ${stroke.border})`,
+            [COMPACT]: `calc((${size[2]} - ${icon.base}) / 2 - ${stroke.border})`,
+        },
+    },
+    lg: {
+        width: { default: null, [COMPACT]: size[3] },
+        height: size[3],
+        paddingInline: {
+            default: `calc(${space.controlLg} - ${stroke.border})`,
+            [COMPACT]: `calc((${size[3]} - ${icon.base}) / 2 - ${stroke.border})`,
+        },
+    },
 });
 
 /** The square of each size, for a button showing only its icon. */
