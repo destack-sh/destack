@@ -13,7 +13,7 @@ import { type DeviceClient } from "@destack/object/device";
 import { schema } from "@destack/schema";
 import { FOCUS_PARAMETER } from "@destack/view/declare";
 import { start } from "@destack/view/setting";
-import { DESKTOP_OBJECTS } from "../object/index.ts";
+import { DESKTOP_OBJECTS } from "../server/objects.ts";
 import { Autostart, Menu, type MenuEntry, PERSON_PROFILE } from "../server/index.ts";
 import { type Event, Shell } from "../shell/index.ts";
 import { DesktopLock } from "./lock.ts";

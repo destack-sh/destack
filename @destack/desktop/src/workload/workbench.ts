@@ -19,7 +19,8 @@ import { TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/bun";
 import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
 import type { Telemetry } from "@destack/telemetry/sdk";
-import { type DESKTOP_OBJECTS, SHOW_CONTROLLER, type WindowRow } from "../object/index.ts";
+import { SHOW_CONTROLLER, type WindowRow } from "../object/index.ts";
+import type { DESKTOP_OBJECTS } from "../server/objects.ts";
 import { Link } from "../link/index.ts";
 import {
     Badge,

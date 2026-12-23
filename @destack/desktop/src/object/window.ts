@@ -73,13 +73,6 @@ export const window = defineObject(
         /** Close the window. */
         close: method.delete(),
     }),
-).implement({
-    methods: {
-        focus: (call) => call.update({ focuses: call.target.focuses + 1 }),
-    },
-});
+);
 /** A window as its table stores it. */
 export type WindowRow = SelectRecord<typeof window.table>;
-
-/** The local object types the desktop stores on the device beside the machine's types. */
-export const DESKTOP_OBJECTS = { window };

@@ -4,7 +4,7 @@ import {
     type ComputerOptions,
     type PackageConfigurator,
 } from "@destack/machine/computer";
-import { DESKTOP_OBJECTS } from "./object/index.ts";
+import { DESKTOP_OBJECTS } from "./server/objects.ts";
 
 /** Serve the computer in the system's environment, with the desktop's local objects. */
 export async function main(

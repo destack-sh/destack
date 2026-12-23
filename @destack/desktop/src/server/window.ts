@@ -1,13 +1,8 @@
 import type { DeviceClient } from "@destack/object/device";
 import { type Address, SYNCED } from "@destack/object";
 import { Link } from "../link/index.ts";
-import {
-    type DESKTOP_OBJECTS,
-    VISIBLE_CONDITION,
-    window,
-    type WindowBounds,
-    type WindowRow,
-} from "../object/index.ts";
+import { VISIBLE_CONDITION, window, type WindowBounds, type WindowRow } from "../object/index.ts";
+import type { DESKTOP_OBJECTS } from "./objects.ts";
 import type { Shell } from "../shell/index.ts";
 
 /** The browser profile of the person signed in on this computer, removed once they sign out. */

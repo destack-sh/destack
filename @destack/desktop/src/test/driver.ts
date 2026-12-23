@@ -5,7 +5,7 @@ import { type JsonValue, schema } from "@destack/schema";
 import type { Driver } from "@destack/test/scenario";
 import { Profile } from "@destack/update/release";
 import { Link } from "../link/index.ts";
-import { DESKTOP_OBJECTS } from "../object/index.ts";
+import { DESKTOP_OBJECTS } from "../server/objects.ts";
 import type { DesktopObservation, DesktopStep } from "../scenario/interaction.ts";
 import { desktopInteraction } from "../scenario/interaction.ts";
 import { Desktop } from "../workload/desktop.ts";

@@ -6,7 +6,7 @@ import { Profile } from "@destack/update/release";
 import { Link } from "../link/index.ts";
 import { openShell } from "../test/index.ts";
 import { Desktop } from "./desktop.ts";
-import { DESKTOP_OBJECTS } from "../object/index.ts";
+import { DESKTOP_OBJECTS } from "../server/objects.ts";
 import type { Command } from "../shell/index.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
 import * as scenarios from "@destack/machine/scenario";

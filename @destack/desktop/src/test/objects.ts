@@ -6,7 +6,7 @@ import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import { Identifier } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { onTestFinished } from "@destack/test";
-import { type DESKTOP_OBJECTS, window } from "../object/index.ts";
+import { DESKTOP_OBJECTS } from "../server/objects.ts";
 import type { Environment } from "@destack/environment";
 
 /** Store a device's local objects of a package in an in-memory database. */
@@ -38,5 +38,5 @@ export async function localObjects<const Objects extends Readonly<Record<string,
 export function desktopObjects(
     environment: Environment,
 ): Promise<DeviceClient<typeof DESKTOP_OBJECTS>> {
-    return localObjects({ window }, environment);
+    return localObjects(DESKTOP_OBJECTS, environment);
 }
