@@ -5531,6 +5531,11 @@
             "locations": ["src/setting-target/setting-target.tsx"],
             "translation": "Partout"
         },
+        "37vs5r8am9s3l": {
+            "source": "{$reason} “{$text}”",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "{$reason} « {$text} »"
+        },
         "37zvv5b8mycup": {
             "source": "no padding",
             "context": "label",

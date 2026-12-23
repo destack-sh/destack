@@ -1,4 +1,4 @@
-import { plural, t } from "@destack/locale";
+import { argument, plural, t } from "@destack/locale";
 import { defineAction, definePlaceKey } from "@destack/object";
 import { schema } from "@destack/schema";
 import {
@@ -84,7 +84,13 @@ export function SyncStatus(): JSX.Element {
     // read a change that is not saved as a row, with why and what a person can do
     const rowOf = (change: FrameRefusal, detail: string): StatusRow => ({
         text: change.title,
-        detail,
+        detail:
+            change.text === ""
+                ? detail
+                : locale().render(t`${argument("reason")} “${argument("text")}”`, {
+                      reason: detail,
+                      text: change.text,
+                  }),
         actions: [
             // ask first for what the change lacks
             ViewState.request(change.error) === undefined

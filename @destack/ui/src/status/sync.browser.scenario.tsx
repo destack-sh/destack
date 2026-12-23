@@ -73,7 +73,10 @@ export const syncRetryRefusal = defineScenario({
     from: syncRefuseRename,
     parameters: {},
     when: [
-        { click: { role: "button", name: "1 change not saved" } },
+        {
+            click: { role: "button", name: "1 change not saved" },
+            then: [{ count: { text: "It was deleted, or you lost access. “Deploys!”" }, is: 1 }],
+        },
         { click: { role: "button", name: "Copy text" } },
         { click: { role: "button", name: "Try again" } },
         { wait: 500 },

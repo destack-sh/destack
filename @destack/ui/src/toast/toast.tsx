@@ -487,14 +487,15 @@ export const Toaster = defineComponent({
             { readonly key: string; readonly run: ActionRun } | undefined
         >(undefined, { ownedWrite: true });
         const reporting = actions.report((result) => {
-            // tell a failure with the text its reason declares
+            // tell a failure with the text its reason declares, for a time where the sync keeps it
             if (result.kind === "failed") {
                 const description =
                     result.description === null
                         ? null
                         : locale().render(result.description, result.arguments);
                 const title = locale().render(result.message("failure"));
-                show({ id: result.key, type: "error", title, description, button: null });
+                const type = result.isKept ? "warning" : "error";
+                show({ id: result.key, type, title, description, button: null });
             }
             // offer to share an object with a principal named on it who cannot see it
             else if (result.kind === "unshared") {
