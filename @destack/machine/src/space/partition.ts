@@ -98,7 +98,13 @@ import {
     type WorkloadContext,
     WorkloadInstance,
 } from "@destack/object/workload";
-import { BuildImage, BuildManifest, BuildReader, type ImportMap } from "@destack/package/manifest";
+import {
+    BuildImage,
+    BuildManifest,
+    BuildReader,
+    type ImportMap,
+    PAGE_MILLISECONDS,
+} from "@destack/package/manifest";
 import {
     type Connector,
     EGRESS_PROVIDER,
@@ -1073,32 +1079,30 @@ export class SpacePartition {
     }
 
     /** Pull an image and open its dependency builds, shared across spaces via BuildCache. */
-    dependencies(packageId: PackageId, image: Digest): Promise<readonly BuildReader[]> {
-        return this.machine.cache.image(image).readers(() =>
-            this.pull(packageId, image).then(async (pulled) => {
-                const digests = Object.keys(pulled.builds).filter(
-                    (digest) => digest !== pulled.root,
-                );
-                const builds = await Promise.all(
-                    digests.map(
-                        async (digest) => await this.machine.builds.contents(Digest.parse(digest)),
-                    ),
-                );
+    async dependencies(packageId: PackageId, image: Digest): Promise<readonly BuildReader[]> {
+        // pull through this space, as another space's pull may wait for this one to serve
+        const pulled = await this.pull(packageId, image);
 
-                return builds.filter((each) => BuildManifest.isPackage(each.manifest));
-            }),
-        );
+        return this.machine.cache.image(image).readers(async () => {
+            const digests = Object.keys(pulled.builds).filter((digest) => digest !== pulled.root);
+            const builds = await Promise.all(
+                digests.map(
+                    async (digest) => await this.machine.builds.contents(Digest.parse(digest)),
+                ),
+            );
+
+            return builds.filter((each) => BuildManifest.isPackage(each.manifest));
+        });
     }
 
     /** Open an image's root build, shared across spaces via BuildCache. */
-    root(packageId: PackageId, image: Digest): Promise<BuildReader> {
+    async root(packageId: PackageId, image: Digest): Promise<BuildReader> {
+        // pull through this space, as another space's pull may wait for this one to serve
+        const pulled = await this.pull(packageId, image);
+
         return this.machine.cache
             .image(image)
-            .root(() =>
-                this.pull(packageId, image).then((pulled) =>
-                    this.machine.builds.contents(pulled.root),
-                ),
-            );
+            .root(() => this.machine.builds.contents(pulled.root));
     }
 
     /** Read a package's build: the space's own, else a published one listed from its forge. */
@@ -2075,7 +2079,7 @@ export class SpacePartition {
                                 image,
                                 declarations: await this.machine.cache
                                     .image(image)
-                                    .declarations(async () => reader),
+                                    .declarations(reader),
                             },
                         ] as const,
                     ];
@@ -2864,13 +2868,26 @@ export class SpacePartition {
         );
     }
 
-    /** Retain the builds the space runs and waits for in the machine's builds. */
+    /** Retain the builds the space runs, waits for or has in open pages in the machine's builds. */
     async #root(
         installed: readonly InstallationBuild[],
         unavailable: readonly Digest[],
     ): Promise<void> {
+        // read the images it runs, and those open pages may run
         const images = installed.map((each) => each.image);
-        await this.machine.cache.retain(this.id, [...images, ...unavailable]);
+        const revisions = await this.revisions();
+        const ran = revisions.map((each) => each.image);
+        await this.machine.cache.retain(this.id, [...images, ...unavailable, ...ran]);
+    }
+
+    /** List the images open pages of the space may run, those the machine still has. */
+    async revisions(): ReturnType<typeof InstallationRevision.since> {
+        // read what the space ran, then leave out the images the machine deleted since
+        const since = this.machine.clock.now() - PAGE_MILLISECONDS;
+        const images = await InstallationRevision.since(this.database, this.id, since);
+        const isKept = await Promise.all(images.map(({ image }) => this.isLoadable(image)));
+
+        return images.filter((_, position) => isKept[position] === true);
     }
 
     /** Apply a primary's installed set and report it, answering the failure of any start. */

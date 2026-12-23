@@ -429,3 +429,20 @@ test("serve once bound, leaving out a refused build", async () => {
         unborn: [],
     });
 });
+
+test("refuse a missing package once every installation served", async () => {
+    // call a package no installation serves in a space that serves its own
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await fixture.simulation.idle();
+    const space = await fixture.space;
+    const missing = PackageId.parse("package-01996ab0-0000-7000-8000-0000000000f9");
+    const { signal } = new AbortController();
+
+    // expect a final refusal, as no installation left may serve it
+    expect(await refusal(space.installation(missing, signal))).toEqual([
+        "NOT_FOUND",
+        "INSTALLATION_NOT_FOUND",
+        `installation serving package '${missing}' in this space not found`,
+    ]);
+});

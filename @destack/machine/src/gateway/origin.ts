@@ -330,6 +330,21 @@ export class Origin {
         return mounts.flat();
     }
 
+    /** List the images a page's app and the apps it mounts ran, for pages open since then. */
+    async #revisions(page: Page): ReturnType<SpacePartition["revisions"]> {
+        // leave out an app no longer trusted, whose code runs in frames of its own
+        const { database, id } = this.#space;
+        const installations = await Installation.read(database.snapshot(), id);
+        const mounted = new Set(
+            installations
+                .filter((each) => each.id === page.installation.id || each.trust !== "untrusted")
+                .map((each) => each.id),
+        );
+        const revisions = await this.#space.revisions();
+
+        return revisions.filter((each) => mounted.has(each.installationId));
+    }
+
     /** Open the build of a package the space has installed, undefined without one that serves. */
     async #installed(packageId: PackageId): Promise<BuildReader | undefined> {
         // find its installation, whatever its trust
@@ -776,8 +791,8 @@ export class Origin {
         });
         const [catalogs, entryHead, mounted] = await Promise.all([
             this.#catalogs.read(`${image} ${base}`, () => this.#catalogPaths(reader, builds)),
-            this.#views.head(image, shown.entrypoint, base),
-            this.#views.head(image, shown.render.module, base),
+            this.#views.head(image, shown.entrypoint, base, "static"),
+            this.#views.head(image, shown.render.module, base, "static"),
         ]);
         const context: ViewContext = {
             installation: { id: target.id, name: target.name },
@@ -1821,8 +1836,11 @@ export class Origin {
             !pathname.startsWith(`${OriginPath.chunk}/${BuildBundle.published("")}`)
         ) {
             const path = pathname.slice(`${OriginPath.chunk}/`.length);
-            const { file, load } = await this.#views.describe(page.image, path, () =>
-                this.#mounts(page),
+            const { file, load } = await this.#views.describe(
+                page.image,
+                path,
+                () => this.#mounts(page),
+                () => this.#revisions(page),
             );
 
             // revalidate a host module, which follows the machine's platform
@@ -2000,7 +2018,7 @@ export class Origin {
             // read the head of the site view's entry
             const { name: siteName } = present(staticView, "the site's view");
             const described = present(views[siteName], `view '${siteName}'`);
-            const head = await this.#views.head(page.image, described.entrypoint, base);
+            const head = await this.#views.head(page.image, described.entrypoint, base, "static");
 
             return PageHead.inject(html, head);
         };
@@ -2187,11 +2205,16 @@ export class Origin {
                   }
                 : { user: ANONYMOUS }),
         };
-        // link the live module or the bundle
+        // link the live module or the bundle, preloading what a client view's entry starts
         const isLive = found.source.kind === "checkout";
         const head = isLive
             ? OriginView.live(base, name)
-            : await this.#views.head(page.image, shown.entrypoint, base);
+            : await this.#views.head(
+                  page.image,
+                  shown.entrypoint,
+                  base,
+                  shown.module === null ? "static" : "start",
+              );
 
         // answer a mounting Home the view's head
         if (request.headers.get("accept") === "application/json") {
@@ -2215,7 +2238,7 @@ export class Origin {
             }
 
             // answer the mount module's head
-            const mounted = await this.#views.head(page.image, shown.module, base);
+            const mounted = await this.#views.head(page.image, shown.module, base, "static");
             const answer: PageHead = {
                 script: mounted.script,
                 stylesheets: head.stylesheets.map((path) => new URL(path, url).href),
@@ -2329,6 +2352,7 @@ export class Origin {
             page.image,
             BuildBundle.published(name),
             () => this.#mounts(page),
+            () => this.#revisions(page),
         );
         const headers = { "cache-control": IMMUTABLE, "permissions-policy": policy };
 

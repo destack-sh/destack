@@ -39,9 +39,9 @@ export interface BundleFile {
 export class OriginView {
     /** The space whose machine cache and builds back view assets. */
     readonly #space: SpacePartition;
-    /** Memoized described bundle files by image and path, absent where the image lacks one. */
+    /** Memoized described bundle files by image or bundle and path, absent where it lacks one. */
     readonly #files = new Memo<BundleFile | undefined>();
-    /** Memoized page heads by image, base and path. */
+    /** Memoized page heads by image, base, path and preloaded imports. */
     readonly #heads = new Memo<PageHead>();
 
     /** Create an origin view asset server bound to a space. */
@@ -49,16 +49,29 @@ export class OriginView {
         this.#space = space;
     }
 
-    /** Describe a bundle file a page loads from its image, else from an image it mounts now. */
+    /** Describe a bundle file from a page's image, those it mounts, or what those replaced. */
     async describe(
         image: Digest,
         path: string,
         mounts: () => Promise<readonly { readonly image: Digest }[]>,
+        revisions: () => Promise<readonly { readonly image: Digest }[]>,
     ): Promise<BundleFile> {
         // find the file in the page's image, then in each image it mounts
-        let file = await this.#describe(image, path);
+        const { store } = this.#space.machine.cache;
+        const stack = async (digest: Digest) => (await store.bundle(digest, "browser")).stack();
+        let file = await this.#describe(image, path, () => stack(image));
         for (const each of file === undefined ? await mounts() : []) {
-            file ??= await this.#describe(each.image, path);
+            file ??= await this.#describe(each.image, path, () => stack(each.image));
+        }
+
+        // find it in the platform's earlier bundles, then in each image the space ran
+        for (const { digest } of file === undefined ? store.layer.history : []) {
+            file ??= await this.#describe(digest, path, async () => [
+                await BuildBundle.layered(digest, store.layer, store.environment.crypto),
+            ]);
+        }
+        for (const each of file === undefined ? await revisions() : []) {
+            file ??= await this.#describe(each.image, path, () => stack(each.image));
         }
 
         // refuse a file none of them has
@@ -69,13 +82,16 @@ export class OriginView {
         return file;
     }
 
-    /** Describe a file of an image's browser bundle stack once, absent when the image lacks it. */
-    #describe(image: Digest, path: string): Promise<BundleFile | undefined> {
-        return this.#files.read(`${image} ${path}`, async () => {
-            // locate the file across the image's browser bundle stack
+    /** Describe a file of an image's or a bundle's stack once, absent when the stack lacks it. */
+    #describe(
+        digest: Digest,
+        path: string,
+        stack: () => Promise<readonly BuildBundle[]>,
+    ): Promise<BundleFile | undefined> {
+        return this.#files.read(`${digest} ${path}`, async () => {
+            // locate the file across the stack
             const { machine } = this.#space;
-            const bundles = (await machine.cache.store.bundle(image, "browser")).stack();
-            const bundle = bundles.find((each) => each.has(path));
+            const bundle = (await stack()).find((each) => each.has(path));
             if (bundle === undefined) {
                 return undefined;
             }
@@ -90,14 +106,23 @@ export class OriginView {
     }
 
     /** Read a page's head below a base from its bundle, once. */
-    head(image: Digest, path: string, base: string): Promise<PageHead> {
-        return this.#heads.read(`${image} ${base} ${path}`, async () => {
+    head(
+        image: Digest,
+        path: string,
+        base: string,
+        imports: "static" | "start",
+    ): Promise<PageHead> {
+        return this.#heads.read(`${image} ${base} ${path} ${imports}`, async () => {
             // resolve the page's bundle head over its host
             const { machine } = this.#space;
             const bundle = await machine.cache.store.bundle(image, "browser");
             const root = await this.#space.builds.get((await machine.builds.image(image)).root);
 
-            return bundle.head(BuildBundle.path(BuildManifest.package(root).name, path), base);
+            return bundle.head(
+                BuildBundle.path(BuildManifest.package(root).name, path),
+                base,
+                imports,
+            );
         });
     }
 
