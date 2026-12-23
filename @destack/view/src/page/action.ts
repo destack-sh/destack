@@ -56,6 +56,7 @@ import {
     type ObjectRow,
     type ObjectType,
     type PackageErrors,
+    type PermissionCheck,
     Place,
     relationship,
     selected,
@@ -65,7 +66,7 @@ import {
     ValueType,
 } from "@destack/object";
 import {
-    type Observable,
+    Observable,
     type ObjectReplica,
     type Submission,
     Subscription,
@@ -77,6 +78,7 @@ import {
     type JsonObject,
     JsonValue,
     mapValues,
+    nth,
     present,
     schema,
 } from "@destack/schema";
@@ -87,6 +89,9 @@ import type { MenuEntry, MenuEntryOrigin, MenuEntryState } from "./menu.ts";
 
 /** What a person reads once they name someone on an object who cannot see it. */
 const CANNOT_SEE = t.context("title")`${argument("name")} cannot see this`;
+
+/** Why a person's creation does not start. */
+const CANNOT_CREATE = t`You cannot create ${argument("objects")} here.`;
 
 /** The principals a person shares an object with by naming them on it. */
 const NAMED = [principal.user, principal.agent];
@@ -149,6 +154,8 @@ export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
     readonly choices?: (input: string, element: Element | null) => readonly Choice[];
     /** Read the values an input has where the person is, which its list marks. */
     readonly current?: (input: string, element: Element | null) => readonly JsonValue[];
+    /** List the objects an input leaves out where the person is, such as a canvas on itself. */
+    readonly excludes?: (input: string, element: Element | null) => readonly ObjectReference[];
     /** Title what it runs on where the person is, such as a tab, absent for the page's own. */
     readonly target?: (element: Element | null) => string | undefined;
     /** Report whether the handler runs where the person is, read reactively, as menus validate. */
@@ -391,6 +398,31 @@ export class ActionHost {
     /** Take the client of a scope, opening it when the page has none. */
     async client(scope: string, signal: AbortSignal): Promise<ObjectReplica> {
         return this.clients.get(scope) ?? (await this.open(scope, signal));
+    }
+
+    /** Follow whether the person passes a check, one the home alone knows passing here. */
+    async *permits(check: PermissionCheck, signal: AbortSignal): AsyncGenerator<boolean> {
+        // ask an open scope for its own access, else the scope the object is in
+        const { packageId, type: name, scope, id, permission } = check;
+        const type = { packageId, type: name };
+        const isOpen = id !== null && this.clients.has(id);
+        const client = await this.client(isOpen ? id : scope, signal);
+        await client.$declare([type]);
+        const object = client.$type(type);
+
+        // pass a permission that an attachment adds to the type at the home, such as reminding
+        if (!object.isPermission(permission)) {
+            yield true;
+
+            return;
+        }
+
+        // ask the scope that decides it, opening one the page has not
+        const governing = id === null ? scope : object.governingScope({ ...type, scope, id });
+        const isHere = isOpen || governing === scope;
+        const decider = isHere ? client : await this.client(governing, signal);
+        await decider.$declare([type]);
+        yield* Subscription.values(decider.$source.check(object, check), signal);
     }
 
     /** Take the client of the universe the page's people live in. */
@@ -762,7 +794,32 @@ export class ActionRegistry {
 
     /** List every action at an element, with the titled methods of the objects around it. */
     async at(element: Element | null): Promise<Action[]> {
-        return this.#allowed(this.actions(element), this.places(element));
+        // leave out the creations the person may not run, as the rows leave out the calls on them
+        const listed = await this.#allowed(this.actions(element), this.places(element));
+        const isPermitted = await Promise.all(
+            listed.map(
+                async (action) =>
+                    action.call?.isCreation !== true ||
+                    (await this.#isPermitted(this.checks(action, element))),
+            ),
+        );
+
+        return listed.filter((_action, index) => isPermitted[index] === true);
+    }
+
+    /** Decide some checks once, none passing before the page has a host. */
+    async #isPermitted(checks: readonly PermissionCheck[] | undefined): Promise<boolean> {
+        // take the first answer
+        const deciding = new AbortController();
+        try {
+            for await (const isPermitted of this.permits(checks ?? [], deciding.signal)) {
+                return checks !== undefined && isPermitted;
+            }
+
+            return false;
+        } finally {
+            deciding.abort();
+        }
     }
 
     /** List the actions on what is nearest around an element, before its rows are read. */
@@ -1168,9 +1225,9 @@ export class ActionRegistry {
             return undefined;
         }
 
-        // start a created object at the initial state, since the objects it is on are its hosts
+        // start a created object in the initial state or one reached from it, on its hosts
         if (call.object.methods[call.method]?.kind === "create") {
-            return new Set([machine.initial]);
+            return new Set(StateMachine.next(machine, machine.initial));
         }
 
         // leave the states open without objects
@@ -1212,10 +1269,10 @@ export class ActionRegistry {
             throw new TypeError(`input '${input.name}' of '${action.name}' writes no person field`);
         }
 
-        // list who reads the space, for a new object
+        // follow the object the action is on, then list who reads the space, for a new object
+        const [target] = this.#on(action, element);
         const host = present(this.#host, `the host of ${action.name}`);
         const members = await host.subjects(await host.space(), "read", kinds);
-        const [target] = this.#on(action, element);
         if (target === undefined) {
             return await host.choices(members, localization);
         }
@@ -1349,12 +1406,18 @@ export class ActionRegistry {
             conditions.push(shared ?? { id: { in: [] } });
         }
 
-        // leave out the action's targets, and the objects other inputs have, such as a link's parent
+        // leave out the action's targets, the objects other inputs have, such as a link's parent,
+        //  and what its handler leaves out
         const others = action.inputs
             .filter((other) => other.name !== input.name && other.type.kind === "object")
             .flatMap((other) => [values[other.name] ?? []].flat())
             .map((each) => ObjectReference.parse(each));
-        const excluded = [...this.targets(action, element), ...others].map(({ id }) => id);
+        const key = DeclarationReference.key(action.reference);
+        const handler = this.#handling(key, element)?.handler;
+        const refused = handler?.excludes?.(input.name, element) ?? [];
+        const excluded = [...this.targets(action, element), ...others, ...refused].map(
+            ({ id }) => id,
+        );
         if (excluded.length > 0) {
             conditions.push({ id: { notIn: excluded } });
         }
@@ -1691,6 +1754,75 @@ export class ActionRegistry {
         }
 
         return () => closing.abort();
+    }
+
+    /** List what an action's call takes, undefined before the page has a host. */
+    checks(
+        action: Action,
+        element: Element | null,
+        given: JsonObject = {},
+    ): readonly PermissionCheck[] | undefined {
+        // check nothing for a page's own action, or a type without access rows
+        const { call } = action;
+        this.#revision();
+        if (call === undefined || call.object.storage !== "durable") {
+            return [];
+        }
+        // know nothing before the page has a host
+        else if (this.#host === undefined) {
+            return undefined;
+        }
+
+        // check the method's permission on each target whose access a scope of the page decides
+        const { object } = call;
+        const { values } = this.#resolve(action, element, given);
+        if (call.target !== undefined) {
+            const { permission } = object.method(call.method);
+
+            return this.#opened(values[call.target])
+                .filter((target) => this.#host?.clients.has(object.governingScope(target)) === true)
+                .map((target) => ({ ...target, permission }));
+        }
+
+        // check adding to each parent an attachment or a nested object goes under
+        const parent = call.parent ?? (object.parent === undefined ? undefined : "parent");
+        const parents = parent === undefined ? [] : this.#opened(values[parent]);
+        const isAdding = call.parent !== undefined || call.isCreation;
+        if (isAdding && parents.length > 0) {
+            return parents.map((each) => object.creationCheck(each.scope, each));
+        }
+        // check nothing for another method on the scope, or while the person has not chosen a parent
+        else if (!call.isCreation || (object.parent !== undefined && !object.parent.optional)) {
+            return [];
+        }
+
+        // check creating it in the space
+        const client = this.#clientOf(object.typeReference, this.#host?.scope);
+
+        return client === undefined
+            ? []
+            : [object.creationCheck(client.$scope, undefined, call.method)];
+    }
+
+    /** Read the references in an input's value whose scope the page opens. */
+    #opened(value: JsonValue | undefined): ObjectReference[] {
+        const references = [value].flat().flatMap((each) => {
+            const { data } = ObjectReference.safeParse(each);
+
+            return data === undefined ? [] : [data];
+        });
+
+        return references.filter(({ scope }) => this.#host?.clients.has(scope) === true);
+    }
+
+    /** Follow whether the person passes every one of some checks, as their access changes. */
+    permits(checks: readonly PermissionCheck[], signal: AbortSignal): AsyncGenerator<boolean> {
+        const host = this.#host;
+
+        return Observable.latest(
+            checks.map((check) => present(host, "the page's host").permits(check, signal)),
+            (answers) => answers.every(Boolean),
+        );
     }
 
     /** Write the command that runs an action with values, a line for each target or parent. */
@@ -2304,11 +2436,16 @@ export class ActionRegistry {
 
     /** Find the registry of the innermost view mounted around a target, else this one. */
     nearest(target: EventTarget | null): ActionRegistry {
+        return nth(this.around(target), 0);
+    }
+
+    /** List the registries of the views mounted around a target, the innermost first, this last. */
+    around(target: EventTarget | null): readonly ActionRegistry[] {
         const entry = [...this.#adopted].find(
             ([element]) => target instanceof Node && element.contains(target),
         );
 
-        return entry === undefined ? this : entry[1].nearest(target);
+        return entry === undefined ? [this] : [...entry[1].around(target), this];
     }
 
     /** Replace the person's keyboard, once the page can read it. */
@@ -2476,7 +2613,22 @@ export class ActionRegistry {
             "destack.action.runner": handler === undefined ? "call" : "handler",
         });
 
-        // resolve the inputs, and ask for those left, while creating more, or before removing for good
+        // tell a person who may not create there, before asking them for anything
+        const isCreating = handler === undefined && call?.isCreation === true;
+        if (isCreating && !(await this.#isPermitted(this.checks(action, element, given)))) {
+            const objects: Message = { ...call.object.source.title, values: { count: 2 } };
+            this.#reports.at(-1)?.({
+                ...ActionRegistry.change(action, given, null),
+                kind: "failed",
+                description: { ...CANNOT_CREATE, values: { objects } },
+                arguments: {},
+            });
+
+            return undefined;
+        }
+
+        // resolve the inputs, and ask for those left, while creating more, or before a call
+        //  removes for good
         const first = this.#resolve(action, element, given);
         const asked =
             first.asked.length === 0
@@ -2494,7 +2646,7 @@ export class ActionRegistry {
         const isAsked =
             (asking === "missing" && isLacking) ||
             asking === "again" ||
-            call?.isDestructive === true;
+            (handler === undefined && call?.isDestructive === true);
         const isNested = this.#questions > 0;
 
         // start an asked run at the picked objects, then at the one target's values

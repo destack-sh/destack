@@ -3,11 +3,19 @@ import {
     type ActionInput,
     type ActionInputs,
     Choice,
+    type PermissionCheck,
     type ValuesOf,
 } from "@destack/object";
-import { JsonValue, mapValues } from "@destack/schema";
+import { canonicalize, JsonValue, mapValues } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { type Accessor, createMemo, createSignal, untrack } from "solid-js";
+import {
+    type Accessor,
+    createDeferred,
+    createMemo,
+    createSignal,
+    onCleanup,
+    untrack,
+} from "../solid/reactive.ts";
 import { createEffect } from "../solid/effect.ts";
 import { useActions } from "./action.ts";
 import { useLocale } from "./locale.ts";
@@ -32,6 +40,8 @@ export interface ActionPlace<Inputs extends ActionInputs = ActionInputs> {
 export interface ActionState {
     /** Report whether it runs. */
     readonly isEnabled: Accessor<boolean>;
+    /** Report whether the person may run it, undefined until it is known. */
+    readonly isPermitted: Accessor<boolean | undefined>;
     /** Report whether what it turns on is on, undefined for nothing. */
     readonly isOn: Accessor<boolean | undefined>;
     /** Read the one input left, undefined for none or several. */
@@ -50,6 +60,34 @@ export interface ActionState {
     readonly start: (value?: JsonValue) => void;
 }
 
+/** Follow whether the person passes every one of some checks, undefined until it is known. */
+export function usePermission(
+    read: Accessor<readonly PermissionCheck[] | undefined>,
+): Accessor<boolean | undefined> {
+    // follow the checks, anew only when they differ
+    const actions = useActions();
+    const checks = createMemo(read, {
+        equals: (one, other) => canonicalize(one ?? null) === canonicalize(other ?? null),
+    });
+
+    return createDeferred<boolean | undefined>(
+        () => {
+            // pass no checks at once
+            const current = checks();
+            if (current === undefined || current.length === 0) {
+                return current === undefined ? undefined : true;
+            }
+
+            // follow the others until the checks change
+            const stopping = new AbortController();
+            onCleanup(() => stopping.abort());
+
+            return actions.permits(current, stopping.signal);
+        },
+        { loadingValue: undefined },
+    );
+}
+
 /** Follow what an action does at a place, nothing while there is none. */
 export function useAction<Inputs extends ActionInputs>(
     place: () => ActionPlace<Inputs> | undefined,
@@ -65,6 +103,14 @@ export function useAction<Inputs extends ActionInputs>(
             own !== undefined &&
             actions.has(own.action, own.element, JsonValue.object(own.given ?? {}))
         );
+    });
+    const isPermitted = usePermission(() => {
+        // check nothing without a place
+        const own = place();
+
+        return own === undefined
+            ? []
+            : actions.checks(own.action, own.element, JsonValue.object(own.given ?? {}));
     });
     const isOn = createMemo(() => {
         // tell nothing of one that does not run
@@ -201,6 +247,7 @@ export function useAction<Inputs extends ActionInputs>(
 
     return {
         isEnabled,
+        isPermitted,
         isOn,
         input,
         isListed,

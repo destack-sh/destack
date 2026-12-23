@@ -92,15 +92,15 @@ export class Palette {
 
             // run the view's action for the keys, else open the palette at it
             const focus = this.#actions.target(event);
-            const actions = this.#actions.nearest(focus);
             const isField = Palette.#isField(event.target);
             const bindings = this.keybindings(focus).filter(
                 ({ focus: allowed }) => allowed === "any" || !isField,
             );
-            actions.type(event, bindings, undefined, (binding) => {
-                const bound = actions.find(binding.action);
-                if (bound !== undefined && actions.has(bound, focus)) {
-                    actions.start(bound, focus, binding.input);
+            this.#actions.nearest(focus).type(event, bindings, undefined, (binding) => {
+                const actions = this.#at(binding.action, focus);
+                const action = actions?.require(binding.action);
+                if (action !== undefined && actions?.has(action, focus) === true) {
+                    actions.start(action, focus, binding.input);
                 } else {
                     this.open(focus, binding.action);
                 }
@@ -112,7 +112,6 @@ export class Palette {
         const perform = (event: Event) => {
             // find the chosen action and the focused view
             const focus = document.activeElement;
-            const actions = this.#actions.nearest(focus);
             const action = EDIT_ACTIONS.find(
                 (each) => event instanceof CustomEvent && each.name === event.detail,
             );
@@ -124,11 +123,14 @@ export class Palette {
             else if (Palette.#isField(focus)) {
                 Palette.#edit(action.name);
             }
-            // else run the view's, if it has one
-            else if (actions.has(action, focus)) {
-                void actions
-                    .run(action, focus)
-                    .catch((error: unknown) => globalThis.reportError(error));
+            // else run the view's or the page's, if it has one
+            else {
+                const actions = this.#at(action.reference, focus);
+                if (actions?.has(action, focus) === true) {
+                    void actions
+                        .run(action, focus)
+                        .catch((error: unknown) => globalThis.reportError(error));
+                }
             }
         };
         window.addEventListener(ACTION_EVENT, perform, { signal });
@@ -139,8 +141,12 @@ export class Palette {
         // bind each handled action, and each declared one while offered
         const overrides = this.#actions.shortcuts();
         const isOffered = this.#actions.isOffered();
-        const nearest = this.#actions.nearest(focus);
-        const actions = nearest.actions(focus).flatMap((action) => nearest.keybindings(action));
+        const actions = this.#actions.around(focus).flatMap((each) =>
+            each
+                .actions(focus)
+                .filter(({ reference }) => this.#at(reference, focus) === each)
+                .flatMap((action) => each.keybindings(action)),
+        );
         const declared = isOffered
             ? this.#declared.flatMap((action) => {
                   // bind them outside fields alone, since they open the palette
@@ -230,9 +236,8 @@ export class Palette {
     start(reference: DeclarationReference, focus: Element | null): void {
         // close the palette, then start the action at the focus
         this.close();
-        const actions = this.#actions.nearest(focus);
-        const action = present(actions.find(reference), `the action ${reference.name}`);
-        actions.start(action, focus);
+        const actions = present(this.#at(reference, focus), `the action ${reference.name}`);
+        actions.start(actions.require(reference), focus);
     }
 
     /** Read the actions handled at a focus, and the objects selected there. */
@@ -335,6 +340,11 @@ export class Palette {
         document.execCommand(command);
     }
 
+    /** Find whose action runs at a focus: the innermost view's that has it, else the page's. */
+    #at(reference: DeclarationReference, focus: Element | null): ActionRegistry | undefined {
+        return this.#actions.around(focus).find((each) => each.find(reference) !== undefined);
+    }
+
     /** List the actions handled at a focus as the palette offers them, with their keys. */
     async #entries(focus: Element | null): Promise<ActionEntry[]> {
         // find the keys there
@@ -354,9 +364,18 @@ export class Palette {
         );
 
         // offer what the rows there allow, leaving out the palette itself
-        const allowed = await this.#actions.nearest(focus).at(focus);
+        const allowed = await Promise.all(
+            this.#actions
+                .around(focus)
+                .map(async (each) =>
+                    (await each.at(focus)).filter(
+                        ({ reference }) => this.#at(reference, focus) === each,
+                    ),
+                ),
+        );
 
         return allowed
+            .flat()
             .filter((action) => action !== palette)
             .map((action) => ({
                 kind: "action",

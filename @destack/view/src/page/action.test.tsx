@@ -5,6 +5,7 @@ import { createMemo, createRoot, createSignal, flush, Loading, onCleanup, Show }
 import { createEffect } from "../solid/effect.ts";
 import {
     type Action,
+    comment,
     Keybinding,
     defineAction,
     currentObject,
@@ -37,12 +38,13 @@ import { undo } from "../declare/action.ts";
 import { none, principal, relation, through } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { TestObjectStore, testIdentity } from "@destack/object/test";
+import { type SearchResult, Subscription } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { testWorld } from "../test/browser.ts";
 import { frame } from "../test/dom.ts";
 import { render } from "../test/index.ts";
-import { useSearch } from "../scope/index.ts";
+import { type SearchState, useSearch } from "../scope/index.ts";
 import { useAction } from "./state.ts";
 
 /** Bold the selected text of an editor. */
@@ -1166,7 +1168,7 @@ async function openBoards<const Objects extends Readonly<Record<string, ObjectTy
             objects,
             scope,
             caller: PERSON,
-            remote: home.as(PERSON).connect(served),
+            remote: home.as(PERSON).connect(served, { scope }),
         });
 
         // run the device, and wait for its access
@@ -1194,7 +1196,7 @@ async function openBoards<const Objects extends Readonly<Record<string, ObjectTy
         return client;
     };
 
-    return [await open(first.id), await open(second.id)] as const;
+    return [await open(first.id), await open(second.id), open, home.scope] as const;
 }
 
 /** Open a page with two boards and some cards on them, answering questions from a list. */
@@ -1250,6 +1252,245 @@ async function openPage() {
 
     return { actions, cards, clients: [first, second] as const, state };
 }
+
+test("follow whether the person may run an action", async () => {
+    // answer each permission when the test does
+    const { actions, cards, clients } = await openPage();
+    const [client] = clients;
+    const apples = present(cards[0], "the first card");
+    const asked: unknown[] = [];
+    const answers = new Map<string | null, WritableStreamDefaultWriter<boolean>>();
+    vi.spyOn(client.$source, "check").mockImplementation((object, { id, permission }) => {
+        // keep the question, and answer it from a stream
+        asked.push([object.name, id, permission]);
+        const { readable, writable } = new TransformStream<boolean, boolean>();
+        answers.set(id, writable.getWriter());
+
+        return Subscription.from({
+            ready: Promise.resolve(),
+            read: () => new Promise(() => {}),
+            latest: () => undefined,
+            watch: async function* () {
+                for await (const value of readable) {
+                    const position = { log: "board", epoch: "first", sequence: 0 };
+                    yield { value, position, isComplete: true };
+                }
+            },
+            close: async () => {},
+        });
+    });
+
+    // follow a creation, a change of a card, and an action without a call
+    const states: (() => boolean | undefined)[] = [];
+    const Followed = () => {
+        states.push(
+            useAction(() => ({ action: add, element: null })).isPermitted,
+            useAction(() => ({ action: finish, element: null, given: finish.on([apples]) }))
+                .isPermitted,
+            useAction(() => ({ action: bold, element: null })).isPermitted,
+        );
+
+        return <p>{states.map((state) => String(state())).join(" ")}</p>;
+    };
+    const { container } = render(() => <Followed />, { actions });
+    flush();
+    const shown = () => container.textContent;
+    await expect.poll(() => answers.size).toBe(2);
+    const unknown = shown();
+
+    // allow one and refuse the other, then the reverse as the access changes
+    const answer = async (creation: boolean, change: boolean) => {
+        await answers.get(null)?.write(creation);
+        await answers.get(apples.id)?.write(change);
+    };
+    await answer(true, false);
+    await expect.poll(shown).toBe("true false true");
+    await answer(false, true);
+    await expect.poll(shown).toBe("false true true");
+
+    expect({ unknown, asked }).toEqual({
+        unknown: "undefined undefined true",
+        asked: [
+            ["card", null, card.method("create").permission],
+            ["card", apples.id, card.method("update").permission],
+        ],
+    });
+});
+
+test("ask a board, which decides its own access, instead of the space with its row", async () => {
+    // open the space alone, and the board beside it, neither giving the person a permission on it
+    const [client, , open, scope] = await openBoards({ card });
+    const outside = await open(scope);
+    const options = {
+        open: async () => client,
+        scope,
+        installation: "installation-1",
+        person: PERSON,
+    };
+    const hosts = [
+        new ActionHost({ ...options, clients: new Map([[scope, outside]]) }),
+        new ActionHost({
+            ...options,
+            clients: new Map([
+                [scope, outside],
+                [client.$scope, client],
+            ]),
+        }),
+    ];
+
+    // answer from the board, whose scope the space's device does not keep
+    const check = { ...board.reference(scope, client.$scope), permission: "manage" };
+    const { signal } = new AbortController();
+    const answers = await Promise.all(
+        hosts.map(async (host) => (await host.permits(check, signal).next()).value === true),
+    );
+    expect(answers).toEqual([false, false]);
+});
+
+test("offer to add what the home alone attaches to a card", async () => {
+    // ask to comment on a card, whose type lists no such permission
+    const { actions, cards } = await openPage();
+    const apples = present(cards[0], "the first card");
+    const check = comment.creationCheck(apples.scope, apples);
+    const asking = new AbortController();
+    onTestFinished(() => asking.abort());
+
+    expect((await actions.permits([check], asking.signal).next()).value).toBe(true);
+});
+
+test("check nothing for a nested object until its parent is chosen", async () => {
+    // offer a step, which goes under a card alone
+    const step = defineObject(
+        {
+            name: "step",
+            plural: "steps",
+            title: t`${plural(argument("count"), { one: "step", other: "steps" })}`,
+            scope: board,
+            fields: {},
+            access: { permissions: { read: through("parent", "read") } },
+            traits: [nested({ in: card, add: "write" })],
+        },
+        (method) => ({ create: method.create({ title: t`New step` }) }),
+    );
+    const { actions, cards, clients } = await openPage();
+    const [client] = clients;
+    const apples = present(cards[0], "the first card");
+    const create = step.action("create");
+
+    // choose no card, then one
+    expect([
+        actions.checks(create, null),
+        actions.checks(create, null, { parent: JsonValue.object(apples) }),
+    ]).toEqual([
+        [],
+        [
+            {
+                ...card.typeReference,
+                scope: client.$scope,
+                id: apples.id,
+                permission: "write",
+            },
+        ],
+    ]);
+});
+
+test("create in the space a type whose field alone is called parent", async () => {
+    // keep folders that refer to another, without being nested in it
+    const folder = defineObject(
+        {
+            name: "folder",
+            plural: "folders",
+            title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                parent: field.reference(card).optional(),
+            },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New folder` }) }),
+    );
+    const [client] = await openBoards({ card, folder });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // give the field a card of the board
+    const { id } = await client.card.create({ title: "Apples" });
+    const parent = JsonValue.object(card.reference(client.$scope, id));
+
+    expect(actions.checks(folder.action("create"), null, { parent })).toEqual([
+        {
+            ...folder.typeReference,
+            scope: client.$scope,
+            id: null,
+            permission: folder.method("create").permission,
+        },
+    ]);
+});
+
+test("tell a person who may not create, asking nothing", async () => {
+    // refuse every new card
+    const { actions, clients, state } = await openPage();
+    vi.spyOn(clients[0].$source, "check").mockImplementation(() =>
+        Subscription.from({
+            ready: Promise.resolve(),
+            read: async () => false,
+            latest: () => undefined,
+            watch: async function* () {
+                const position = { log: "board", epoch: "first", sequence: 0 };
+                yield { value: false, position, isComplete: true };
+            },
+            close: async () => {},
+        }),
+    );
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const told: unknown[] = [];
+    onTestFinished(
+        actions.report((result) => {
+            const { kind, message } = result;
+            const description = kind === "failed" ? result.description : null;
+            told.push([
+                kind,
+                localization.render(message("failure")),
+                description === null ? null : localization.render(description),
+            ]);
+        }),
+    );
+
+    // press the creation's key, whose question nobody would answer
+    const closing = new AbortController();
+    actions.listen(closing.signal);
+    onTestFinished(() => closing.abort());
+    document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "c", bubbles: true, cancelable: true }),
+    );
+    await expect.poll(() => told.length).toBe(1);
+
+    expect({ told, state: await state() }).toEqual({
+        told: [
+            [
+                "failed",
+                "Could not create \u2068card\u2069",
+                "You cannot create \u2068cards\u2069 here.",
+            ],
+        ],
+        state: [["Apples open", "Bread open"], ["Cheese open"]],
+    });
+});
 
 test("title a lone target and count several", async () => {
     // select two cards in one part, and one in another
@@ -1842,14 +2083,14 @@ test("offer the next states", async () => {
         },
         (method) => ({
             list: method.list(),
-            create: method.create({ permission: "read" }),
+            create: method.create({ permission: "read", title: t`New chore` }),
             update: method.update({ fields: ["state"] }),
         }),
     );
     const [client] = await openBoards({ chore });
     const { id } = await client.chore.create({}).predicted;
 
-    // select the new chore, and list the states its setter offers
+    // select the new chore, and list the states its setter and a new one offer
     const actions = new ActionRegistry();
     // stop following the undo with the test
     const attaching = new AbortController();
@@ -1871,22 +2112,22 @@ test("offer the next states", async () => {
         () => new Place().with(selected(chore), [chore.policy.reference(client.$scope, id)]),
         part,
     );
-    const setter = chore.setter("state");
-    const input = present(
-        setter.inputs.find(({ name }) => name === "state"),
-        "the state input",
-    );
-    const listed = await actions.choices(
-        setter,
-        input,
-        part,
-        {},
-        "",
-        Localization.of("en", [], { timeZone: "UTC" }),
-    );
+    const statesOf = async (action: Action) => {
+        const input = present(
+            action.inputs.find(({ name }) => name === "state"),
+            `the state input of '${action.name}'`,
+        );
+        const localization = Localization.of("en", [], { timeZone: "UTC" });
+        const listed = await actions.choices(action, input, part, {}, "", localization);
 
-    // expect its own state and the one start enters, but not done, which no transition enters from it
-    expect(listed.map(({ value }) => value)).toEqual(["todo", "started"]);
+        return listed.map(({ value }) => value);
+    };
+
+    // expect the first state and the one start enters, but not done, which no transition enters from it
+    expect({
+        moved: await statesOf(chore.setter("state")),
+        created: await statesOf(chore.action("create")),
+    }).toEqual({ moved: ["todo", "started"], created: ["todo", "started"] });
 });
 
 test("ask for missing values", async () => {
@@ -2358,6 +2599,59 @@ test("leave out the objects other inputs have", async () => {
             return container.textContent;
         })
         .toBe("Radia,Grace,Bread,Apples");
+});
+
+test("stop waiting for a silent scope", async () => {
+    // attach a board beside one whose search never answers
+    const { actions, clients } = await openPage();
+    const [first, second] = clients;
+    const { promise: never } = Promise.withResolvers<Subscription<SearchResult>>();
+    const silent = new Proxy(second, {
+        get: (target, name): unknown =>
+            name === "$search"
+                ? () => Subscription.defer(() => never)
+                : Reflect.get(target, name, target),
+    });
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([
+                [first.$scope, first],
+                [silent.$scope, silent],
+            ]),
+            scope: first.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // search a text no card has
+    let found: SearchState | undefined;
+    render(
+        () => {
+            found = useSearch(() => "zebra", { types: [card], limit: 5 });
+
+            return <output>{titlesOf(found.choices())}</output>;
+        },
+        { actions },
+    );
+    const read = () => {
+        flush();
+
+        return [found?.choices(), found?.isPending(), found?.isComplete()];
+    };
+
+    // expect it to wait less than a second, then to list nothing without being complete
+    await testWorld().simulation.sleep(500);
+    const waiting = read();
+    await testWorld().simulation.sleep(600);
+    expect({ waiting, late: read() }).toEqual({
+        waiting: [undefined, true, false],
+        late: [[], false, false],
+    });
 });
 
 test("search scopes live", async () => {
