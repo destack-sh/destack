@@ -219,10 +219,10 @@ export class Shell {
 
                 return null;
             },
-            "sync.retry": async () => {
+            "sync.retry": async ({ id }) => {
                 // retry through the app's sync, once it follows
                 const sync = await this.#sync.promise;
-                await sync.retry();
+                await sync.retry(id);
 
                 return null;
             },

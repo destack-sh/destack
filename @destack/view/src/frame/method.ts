@@ -16,7 +16,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 41, oldest: 41 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 42, oldest: 42 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -203,6 +203,8 @@ export type FrameDirection = (typeof FRAME_DIRECTIONS)[number];
 export const FrameRefusal = Refusal.extend({
     /** What the change did, such as New task. */
     title: schema.string().min(1),
+    /** The text the person wrote in it, empty for none. */
+    text: schema.string(),
 });
 /** A change its home refused, titled by the app. */
 export type FrameRefusal = schema.Infer<typeof FrameRefusal>;
@@ -335,10 +337,10 @@ export const FRAME_METHODS = {
         parameters: schema.object({ id: schema.string() }),
         result: schema.null(),
     }),
-    /** Push a failing change of the app again at once. */
+    /** Push a failing or a refused change of the app again. */
     "sync.retry": FrameMethod.define({
         from: "shell",
-        parameters: schema.object({}),
+        parameters: schema.object({ id: schema.string() }),
         result: schema.null(),
     }),
 

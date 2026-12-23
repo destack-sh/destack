@@ -750,6 +750,7 @@ test("join a framed app's sync with its view's once, and dismiss its refusal in 
             message: "task not found",
         },
         title: "Rename task",
+        text: "",
     });
     const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
     const panelApp = connect(panel.element.contentWindow, APP_ORIGIN, panel.closing.signal);
