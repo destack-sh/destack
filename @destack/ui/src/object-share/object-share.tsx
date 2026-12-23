@@ -78,6 +78,10 @@ const styles = style.create({
         color: color.mutedForeground,
         fontWeight: weight.medium,
     },
+    hint: {
+        margin: 0,
+        color: color.mutedForeground,
+    },
     // line the rows' media up with the headings, their hover reaching the menu's edge
     rows: {
         marginInline: `calc(-1 * ${space[4]})`,
@@ -644,7 +648,14 @@ export function ObjectAccess(properties: {
                     </Stack>
                 </Show>
 
-                {/* Link to the object */}
+                {/* Link to the object, which a person without an account gets from whoever shares it */}
+                <Show when={people().some(({ subject }) => principal.contact.is(subject))}>
+                    <p {...style.attrs(text.sm, styles.hint)}>
+                        {locale().render(
+                            t`Send the link to people who are not on Destack yet. Destack does not email them.`,
+                        )}
+                    </p>
+                </Show>
                 <Cluster justify="end">
                     <Button variant="outline" size="sm" onClick={copyLink}>
                         <Icon icon="link" />

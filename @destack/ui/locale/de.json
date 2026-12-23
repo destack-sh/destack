@@ -5773,6 +5773,11 @@
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Effekte"
         },
+        "3bb0w9k086a90": {
+            "source": "Send the link to people who are not on Destack yet. Destack does not email them.",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Schicke den Link an Personen, die noch nicht bei Destack sind. Destack schickt ihnen keine E-Mail."
+        },
         "3bdx1rggzl6vn": {
             "source": "Search tokens",
             "context": "label",
