@@ -176,6 +176,12 @@
             "locations": ["src/declare/action.ts"],
             "translation": "Befehlspalette"
         },
+        "256e6tx0bbzob": {
+            "source": "Sign in",
+            "context": "action",
+            "locations": ["src/declare/render.ts"],
+            "translation": "Anmelden"
+        },
         "266kj3u9leus6": {
             "source": "Inter",
             "context": "option",
@@ -255,6 +261,12 @@
             "source": "Ask the owner of this space for access.",
             "locations": ["src/declare/state.ts"],
             "translation": "Bitte den Besitzer dieses Space um Zugriff."
+        },
+        "2sdzxj6bdfz0t": {
+            "source": "Sign in",
+            "context": "title",
+            "locations": ["src/declare/render.ts"],
+            "translation": "Anmelden"
         },
         "2t59yxdldtkaq": {
             "source": "Forward",
@@ -405,6 +417,11 @@
             "source": "Works even with Destack in the background.",
             "locations": ["src/palette/setting.ts"],
             "translation": "Funktioniert auch, wenn Destack im Hintergrund ist."
+        },
+        "3t2s5ge5inogz": {
+            "source": "This page opens once you sign in.",
+            "locations": ["src/declare/render.ts"],
+            "translation": "Diese Seite öffnet sich, sobald du angemeldet bist."
         },
         "3t3cw7iypayf7": {
             "source": "Small",
@@ -612,6 +629,12 @@
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "Groß"
+        },
+        "wc1mo64e2gp8": {
+            "source": "Continue",
+            "context": "action",
+            "locations": ["src/declare/render.ts"],
+            "translation": "Weiter"
         },
         "wza72oypo2ml": {
             "source": "Session ended",

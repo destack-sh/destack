@@ -9,7 +9,7 @@ import { isServer } from "../solid/component.ts";
 import { untrack } from "../solid/reactive.ts";
 
 /** The lowest assurance: one factor. */
-const LOWEST_ASSURANCE = 1;
+export const LOWEST_ASSURANCE = 1;
 
 /** The states a page shows when its view cannot draw. */
 export type ViewState =

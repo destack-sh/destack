@@ -1,6 +1,9 @@
+import { SOURCE_LOCALE, SOURCE_LOCALIZATION, t } from "@destack/locale";
+import { OriginPath } from "@destack/package";
 import { schema } from "@destack/schema";
 import { CONTEXT_ELEMENT, HOST_PARAMETER, ViewContext } from "./context.ts";
 import { ViewError } from "../error/error.ts";
+import { LOWEST_ASSURANCE, ViewState } from "./state.ts";
 import { Failure } from "@destack/error";
 
 /** The message a framed page sends its shell when it shows no app. */
@@ -65,6 +68,186 @@ if (host !== null) {
     }, { capture: true });
 }
 }`;
+
+/** The browser storage key a page keeps the variables of the person's theme under. */
+export const THEME_KEY = "destack-theme";
+
+/**
+ * The classic script that styles the page in the theme the person last saw, before it paints.
+ *
+ * It leaves the page in its package's theme where the browser has none or refuses its storage.
+ */
+const THEME_SCRIPT = `try {
+    const variables = JSON.parse(localStorage.getItem(${JSON.stringify(THEME_KEY)}) ?? "{}");
+    for (const [name, value] of Object.entries(variables)) {
+        document.documentElement.style.setProperty(name, value);
+    }
+} catch {}`;
+
+/** The style of a failure's page: a planet over its words, in the colors of the theme last seen. */
+const FAILURE_STYLE = `:root {
+    --ground: var(--destack-color-background, light-dark(#fbf8f3, #17161d));
+    --ink: var(--destack-color-foreground, light-dark(#25222b, #f3eee6));
+    --planet: var(--destack-color-solid, #f4713f);
+}
+body {
+    min-height: 100dvh;
+    margin: 0;
+    padding: 24px;
+    box-sizing: border-box;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    text-align: center;
+    font: 16px/1.5 system-ui, sans-serif;
+    color: var(--ink);
+    background: radial-gradient(circle at 50% 38%, color-mix(in oklab, var(--planet) 9%, var(--ground)), var(--ground) 420px);
+}
+main { display: grid; justify-items: center; }
+svg { width: 104px; height: 104px; margin-bottom: 20px; overflow: visible; }
+.globe { fill: var(--planet); }
+.shade { fill: color-mix(in oklab, var(--planet) 80%, black); }
+.ring { fill: none; stroke: var(--ink); stroke-width: 2; }
+.moon { fill: var(--ink); stroke: var(--ground); stroke-width: 1; offset-path: path("M0.8 16a15.2 4.2 0 1 0 30.4 0a15.2 4.2 0 1 0 -30.4 0"); }
+[role=status] .moon { animation: orbit 2.4s linear infinite; }
+[role=alert] .moon { display: none; }
+h1 { margin: 0; font: 500 32px/1.2 Fraunces, ui-serif, Georgia, serif; letter-spacing: -0.01em; }
+p { margin: 8px 0 0; max-width: 36ch; opacity: 0.7; }
+a {
+    display: inline-block;
+    margin-top: 24px;
+    padding: 10px 20px;
+    border-radius: 10px;
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--ground);
+    background: var(--ink);
+}
+a:focus-visible { outline: 2px solid var(--planet); outline-offset: 3px; }
+@keyframes orbit { to { offset-distance: 100%; } }
+@media (prefers-reduced-motion: reduce) { .moon { animation: none !important; } }`;
+
+/** The planet over a failure's words, whose moon turns while the page starts. */
+const FAILURE_PLANET = `<svg viewBox="0 0 32 32" aria-hidden="true">
+<defs>
+<clipPath id="globe"><circle cx="16" cy="16" r="10"/></clipPath>
+<clipPath id="back"><path d="M-8 -8H40V16H-8Z"/></clipPath>
+<clipPath id="front"><path d="M-8 16H40V40H-8Z"/></clipPath>
+</defs>
+<g transform="rotate(-22 16 16)">
+<g clip-path="url(#back)"><ellipse class="ring" cx="16" cy="16" rx="15.2" ry="4.2"/><circle class="moon" r="2.6"/></g>
+<circle class="globe" cx="16" cy="16" r="10"/>
+<circle class="shade" cx="22" cy="18.5" r="10.5" clip-path="url(#globe)"/>
+<g clip-path="url(#front)"><ellipse class="ring" cx="16" cy="16" rx="15.2" ry="4.2"/><circle class="moon" r="2.6"/></g>
+</g>
+</svg>`;
+
+/**
+ * The style of a page until its view renders: the theme's background, and a turning ring at 1 s.
+ *
+ * A wait below a second leaves a train of thought whole, so a quick page shows no ring.
+ * The body has at most the page's icons until then.
+ */
+const START_STYLE = `body:not(:has(> :not([data-sprite], :empty))) {
+    background: var(--destack-color-background, Canvas);
+}
+body:not(:has(> :not([data-sprite], :empty)))::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: 20px;
+    height: 20px;
+    margin: auto;
+    border: 2px solid var(--destack-color-muted-foreground, GrayText);
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: destack-start-show 200ms ease-out 1s both, destack-start-turn 1s linear infinite;
+}
+@keyframes destack-start-show { from { opacity: 0; } }
+@keyframes destack-start-turn { to { transform: rotate(1turn); } }`;
+
+/**
+ * How soon a page asks again a server that named no time, in milliseconds.
+ *
+ * A new space knows its app's release one to two seconds after it answers.
+ */
+const REFUSED_RETRY_MILLISECONDS = 2000;
+
+/** How the page of a person without a session reads, apart from one whose session ended. */
+const SIGN_IN = {
+    title: t.context("title")`Sign in`,
+    description: t`This page opens once you sign in.`,
+};
+
+/** The page a document shows in place of a view its server refused, which loads no module. */
+export const FailurePage = {
+    /** Write the state a failure leaves the page of a URL in, and the way out of it. */
+    document(failure: Failure, url: URL): string {
+        // load the page again after a second at least, the shortest wait a refresh counts in
+        const isPassing = Failure.isTransient(failure);
+        const wait = failure.retryAfter ?? REFUSED_RETRY_MILLISECONDS;
+        const seconds = Math.max(1, Math.ceil(wait / 1000));
+        const refresh = isPassing ? `\n<meta http-equiv="refresh" content="${seconds}">` : "";
+
+        // read the words of its state, which contain no markup: a page that asks again is starting
+        const read = ViewState.of(failure);
+        const state = isPassing && read === "unavailable" ? "starting" : read;
+        const isNew = state === "unauthorized" && failure.reason !== "SESSION_UNAUTHENTICATED";
+        const described = isNew ? SIGN_IN : ViewState.describe(state);
+        const title = SOURCE_LOCALIZATION.render(described.title);
+        const description = SOURCE_LOCALIZATION.render(described.description);
+
+        // link to what lifts the refusal, returning here
+        const asked = FailurePage.request(failure, url);
+        const action =
+            state === "unauthorized" ? t.context("action")`Sign in` : t.context("action")`Continue`;
+        const link =
+            asked === undefined
+                ? ""
+                : `\n<a href="${escape(asked)}">${SOURCE_LOCALIZATION.render(action)}</a>`;
+
+        return `<!doctype html>
+<html lang="${SOURCE_LOCALE}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">${refresh}
+<script>${THEME_SCRIPT}</script>
+<link rel="icon" href="data:,">
+<title>${title}</title>
+<style>${FAILURE_STYLE}</style>
+</head>
+<body>
+<main role="${state === "starting" ? "status" : "alert"}">
+${FAILURE_PLANET}
+<h1>${title}</h1>
+<p>${description}</p>${link}
+</main>
+</body>
+</html>
+`;
+    },
+
+    /** Write the path that asks the person of a URL to lift a refusal, if they can. */
+    request(failure: Failure, url: URL): string | undefined {
+        // ask what the refusal asks for, else a signed-out person to sign in
+        const isSignedOut = ViewState.of(failure) === "unauthorized";
+        const asked =
+            ViewState.request(failure) ??
+            (isSignedOut ? { assurance: String(LOWEST_ASSURANCE) } : undefined);
+        if (asked === undefined) {
+            return undefined;
+        }
+
+        // return to the page, or to the start from a path of the origin itself
+        const isReserved = url.pathname.startsWith(`${OriginPath.root}/`);
+        const back = isReserved ? "/" : `${url.pathname}${url.search}`;
+        const query = new URLSearchParams({ return: back, ...asked });
+
+        return `${OriginPath.request}?${query.toString()}`;
+    },
+};
 
 /**
  * The longest a page's server render runs before it fails, in milliseconds.
@@ -174,6 +357,8 @@ export const PageHead = Object.assign(pageHead, {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<script>${THEME_SCRIPT}</script>
+<style>${START_STYLE}</style>
 <link rel="icon" href="data:,">
 <script type="application/json" id="${CONTEXT_ELEMENT}">${json}</script>${mount}
 ${domain === null ? "" : PageHead.speculation(domain)}
