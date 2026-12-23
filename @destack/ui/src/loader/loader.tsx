@@ -41,7 +41,7 @@ export function Loader(properties: LoaderProperties): JSX.Element {
     useContext(OverlayContext)?.wait(() => false);
 
     return (
-        <div data-slot="loader" {...style.attrs(styles.loader, properties.xstyle)}>
+        <div data-slot="loader" aria-busy="true" {...style.attrs(styles.loader, properties.xstyle)}>
             <Spinner />
         </div>
     );

@@ -20,7 +20,13 @@ test("draw each state's text and way out", () => {
     // draw one failure for each state a person meets
     const failures = [
         Failure.http("NOT_FOUND", "page 'x' not found"),
-        Failure.http("UNAUTHORIZED", "authentication required: the session ended"),
+        Failure.http("UNAUTHORIZED", "authentication required"),
+        Failure.parse({
+            code: "UNAUTHORIZED",
+            reason: "SESSION_UNAUTHENTICATED",
+            domain: "@destack/account",
+            message: "authentication required: the session ended",
+        }),
         ...[
             ObjectError.of(
                 "BUILD_CONFLICT",
@@ -48,6 +54,7 @@ test("draw each state's text and way out", () => {
         }),
     ).toEqual([
         ["Not foundNo page has this address.Go to start", "alert", null],
+        ["Sign inThis page opens once you sign in.Sign in", "alert", null],
         ["Session endedSign in to continue.Sign in", "alert", null],
         ["New versionReload to open the new version.Reload", "alert", null],
         ["StartingThe app opens in a moment.", "status", "true"],
@@ -129,7 +136,15 @@ test("load the page again for a failed device", () => {
     );
     container.querySelector("button")?.click();
 
-    expect([reloaded.mock.calls.length, retries]).toEqual([1, []]);
+    expect({
+        text: container.textContent,
+        reloads: reloaded.mock.calls.length,
+        retries,
+    }).toEqual({
+        text: "UnavailableThe database in your browser stopped. Load the page again.Try again",
+        reloads: 1,
+        retries: [],
+    });
 });
 
 test("request what the person lifts on continue", () => {

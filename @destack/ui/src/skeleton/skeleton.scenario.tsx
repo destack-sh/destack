@@ -1,7 +1,7 @@
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { size, space } from "@destack/theme/tokens.stylex";
-import { Skeleton } from "./skeleton.tsx";
+import { Skeleton, SkeletonText } from "./skeleton.tsx";
 
 /** The sizes of a loading list row. */
 const styles = style.create({
@@ -38,4 +38,11 @@ export const skeletonCard = defineScenario({
             <Skeleton xstyle={styles.short} />
         </div>
     ),
+});
+
+/** A paragraph's three lines while its text loads. */
+export const skeletonText = defineScenario({
+    of: SkeletonText,
+    name: "text",
+    render: () => <SkeletonText lines={3} />,
 });

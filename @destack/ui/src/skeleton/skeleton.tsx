@@ -1,7 +1,8 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, motion, radius, stroke } from "@destack/theme/tokens.stylex";
-import { type JSX } from "@destack/view";
+import { color, motion, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import { type JSX, Repeat } from "@destack/view";
+import { loading } from "../loader/loader.stylex.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The fade a skeleton repeats while its content loads. */
@@ -17,10 +18,25 @@ const styles = style.create({
         borderStyle: { default: null, [media.forcedColors]: "dashed" },
         borderRadius: radius[3],
         backgroundColor: `color-mix(in oklab, ${color.foreground} 10%, transparent)`,
+        // show it only once loading takes a while, by the fade
+        opacity: 0,
         animationName: pulse,
+        animationDelay: loading.delay,
+        animationFillMode: "forwards",
         animationDuration: `calc(4 * ${motion.durationLong})`,
         animationTimingFunction: motion.easingStandard,
         animationIterationCount: "infinite",
+    },
+    // stack the lines, the last one short as a paragraph ends
+    text: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[3],
+        paddingBlock: space[1],
+    },
+    line: {
+        height: space[3],
+        width: { default: "100%", ":last-child": "60%" },
     },
 });
 
@@ -28,7 +44,22 @@ const styles = style.create({
 export type SkeletonProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
     ElementProperties;
 
-/** Render a pulsing placeholder in the shape of content that is still loading. */
+/** Render a pulsing placeholder in the shape of content whose loading takes a while. */
 export function Skeleton(properties: SkeletonProperties): JSX.Element {
     return renderElement("div", "skeleton", properties, styles.skeleton);
+}
+
+/** The properties of a skeleton text. */
+export interface SkeletonTextProperties {
+    /** How many lines stand for the text. */
+    readonly lines: number;
+}
+
+/** Render lines in place of text whose loading takes a while. */
+export function SkeletonText(properties: SkeletonTextProperties): JSX.Element {
+    return (
+        <div data-slot="skeleton-text" aria-hidden="true" {...style.attrs(styles.text)}>
+            <Repeat count={properties.lines}>{() => <Skeleton xstyle={styles.line} />}</Repeat>
+        </div>
+    );
 }

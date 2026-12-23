@@ -1,9 +1,51 @@
 import { Failure } from "@destack/error";
 import { ObjectError } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
-import { ViewErrored, ViewLoading } from "./view-state.tsx";
+import * as style from "@destack/style";
+import { PageErrored, ViewErrored, ViewLoading } from "./view-state.tsx";
 
-/** A page at an address that has none. */
+/** The styles of the scenarios: the room of a whole page. */
+const styles = style.create({
+    page: { inlineSize: "100vw", blockSize: "100dvh" },
+});
+
+/** A page that starts, its moon turning. */
+export const pageErroredStarting = defineScenario({
+    of: PageErrored,
+    name: "starting",
+    render: () => (
+        <div {...style.attrs(styles.page)}>
+            <PageErrored
+                failure={Failure.of(
+                    ObjectError.of(
+                        "SERVER_UNAVAILABLE",
+                        "store 'notes' is unavailable: it starts",
+                        {
+                            retryAfter: 60_000,
+                        },
+                    ),
+                )}
+                retry={() => {}}
+            />
+        </div>
+    ),
+});
+
+/** A page of a person who is signed out. */
+export const pageErroredSignIn = defineScenario({
+    of: PageErrored,
+    name: "signIn",
+    render: () => (
+        <div {...style.attrs(styles.page)}>
+            <PageErrored
+                failure={Failure.http("UNAUTHORIZED", "authentication required")}
+                retry={() => {}}
+            />
+        </div>
+    ),
+});
+
+/** A panel at an address that has none. */
 export const viewErroredMissing = defineScenario({
     of: ViewErrored,
     name: "missing",

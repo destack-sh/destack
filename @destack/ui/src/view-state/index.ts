@@ -1,1 +1,7 @@
-export { ViewErrored, ViewLoading, ViewStateRoot } from "./view-state.tsx";
+export {
+    PageErrored,
+    ViewErrored,
+    ViewLoading,
+    ViewStateInline,
+    ViewStateRoot,
+} from "./view-state.tsx";

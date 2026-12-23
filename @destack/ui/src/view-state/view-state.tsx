@@ -2,7 +2,8 @@ import { PermissionReference } from "@destack/access";
 import { Failure } from "@destack/error";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { motion } from "@destack/theme/tokens.stylex";
+import { text } from "@destack/theme/text";
+import { motion, space, swatch } from "@destack/theme/tokens.stylex";
 import {
     createEffect,
     isServer,
@@ -30,6 +31,7 @@ import {
     EmptyTitle,
 } from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
+import { Planet } from "../mark/index.ts";
 import { ObjectRequest } from "../object-request/index.ts";
 import { loading } from "../loader/loader.stylex.ts";
 import { Spinner } from "../spinner/index.ts";
@@ -51,21 +53,55 @@ const styles = style.create({
         animationDelay: loading.delay,
         animationFillMode: "forwards",
     },
+    // light the page softly around the planet
+    page: {
+        inlineSize: "100%",
+        backgroundImage: `radial-gradient(circle at 50% 45%, color-mix(in oklab, ${swatch.accentSolid} 9%, transparent), transparent min(26rem, 50cqi))`,
+    },
+    planet: {
+        inlineSize: "6.5rem",
+        blockSize: "6.5rem",
+        marginBlockEnd: space[4],
+    },
 });
+
+/** The words of a page whose person never signed in, apart from an ended session. */
+const SIGN_IN = {
+    title: t.context("title")`Sign in`,
+    description: t`This page opens once you sign in.`,
+};
 
 /** Hold a view's place while it waits. */
 export function ViewLoading(): JSX.Element {
     return <Empty aria-busy="true" />;
 }
 
-/** Show a view's failure and the way out of it. */
+/** Show a failure in a part of the page, such as a panel, and the way out of it. */
 export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
+    return <Errored {...properties} room="part" />;
+}
+
+/** Show a failure that fills the page: a planet over its words, and the way out of it. */
+export function PageErrored(properties: ViewErroredProperties): JSX.Element {
+    return <Errored {...properties} room="page" />;
+}
+
+/** Show a failure and the way out of it, in a part of the page or all of it. */
+function Errored(
+    properties: ViewErroredProperties & {
+        /** The room it fills. */
+        readonly room: "part" | "page";
+    },
+): JSX.Element {
     // read the failure's state, the object the person may ask for, and its description
     const locale = useLocale();
     const environment = useEnvironment();
     const actions = useActions();
     const shown = () => ViewState.of(properties.failure);
-    const described = () => ViewState.describe(shown());
+    const isPage = () => properties.room === "page";
+    const isSignedOut = () =>
+        shown() === "unauthorized" && properties.failure.reason !== "SESSION_UNAUTHENTICATED";
+    const described = () => (isSignedOut() ? SIGN_IN : ViewState.describe(shown()));
     const denied = () => PermissionReference.unreadable(properties.failure);
     const description = () => {
         // tell who can help where the person may ask
@@ -127,20 +163,29 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
             data-reason={properties.failure.reason}
             role={shown() === "starting" ? "status" : "alert"}
             aria-busy={shown() === "starting" ? "true" : undefined}
-            xstyle={shown() === "starting" && styles.starting}
+            xstyle={[isPage() && styles.page, shown() === "starting" && styles.starting]}
         >
             {/* Mark, title and description */}
             <EmptyHeader>
-                <EmptyMedia variant="icon">
-                    {shown() === "starting" ? (
-                        <Spinner />
-                    ) : denied() !== undefined ? (
-                        <Icon icon="lock" />
-                    ) : (
-                        <Icon icon="triangle-exclamation-point" />
-                    )}
-                </EmptyMedia>
-                <EmptyTitle>{locale().render(described().title)}</EmptyTitle>
+                <Show
+                    when={isPage()}
+                    fallback={
+                        <EmptyMedia variant="icon">
+                            {shown() === "starting" ? (
+                                <Spinner />
+                            ) : (
+                                <Icon icon={denied() === undefined ? "info" : "lock"} />
+                            )}
+                        </EmptyMedia>
+                    }
+                >
+                    <EmptyMedia>
+                        <Planet isOrbited={shown() === "starting"} xstyle={styles.planet} />
+                    </EmptyMedia>
+                </Show>
+                <EmptyTitle xstyle={isPage() && text.title}>
+                    {locale().render(described().title)}
+                </EmptyTitle>
                 <EmptyDescription>{description()}</EmptyDescription>
             </EmptyHeader>
 
@@ -200,7 +245,12 @@ function RootErrored(properties: ViewErroredProperties): JSX.Element {
         },
     );
 
-    return <ViewErrored {...properties} />;
+    return <PageErrored {...properties} />;
+}
+
+/** Draw the failures of the views below in a part of the page, as a panel does. */
+export function ViewStateInline(properties: { readonly children: JSX.Element }): JSX.Element {
+    return <ViewErroredContext value={ViewErrored}>{properties.children}</ViewErroredContext>;
 }
 
 /** Draw the kit's wait and failure parts for every view below. */
@@ -209,7 +259,7 @@ export function ViewStateRoot(properties: { readonly children: JSX.Element }): J
         <ViewLoadingContext value={ViewLoading}>
             <ViewErroredContext value={RootErrored}>
                 <ViewBoundary>
-                    <ViewErroredContext value={ViewErrored}>
+                    <ViewErroredContext value={PageErrored}>
                         {properties.children}
                     </ViewErroredContext>
                 </ViewBoundary>
