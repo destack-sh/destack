@@ -35,7 +35,8 @@ export class QueryCache {
     subscribe<Value>(key: string, open: () => Subscription<Value>): Subscription<Value> {
         // take the live query, waking an idle one, else open it
         const known = this.#entries.get(key);
-        const entry = known ?? new QueryEntry<unknown>(open());
+        const entry: QueryEntry<unknown> =
+            known ?? new QueryEntry<unknown>(open(), () => this.#forget(key, entry));
         this.#entries.delete(key);
         this.#entries.set(key, entry);
         this.#clock.clearTimeout(entry.idle);
@@ -74,6 +75,13 @@ export class QueryCache {
             return;
         }
 
+        // close a failed query, which the cache forgot
+        if (this.#entries.get(key) !== entry) {
+            await entry.close();
+
+            return;
+        }
+
         // close it now without a time to live
         const ttl = Duration.milliseconds(this.#ttl);
         if (ttl === 0) {
@@ -93,6 +101,17 @@ export class QueryCache {
                 .slice(0, Math.max(0, idle.length - IDLE_QUERIES))
                 .map(([oldest, each]) => this.#evict(oldest, each)),
         );
+    }
+
+    /** Forget a failed query, which its next reader opens again. */
+    #forget(key: string, entry: QueryEntry<unknown>): void {
+        if (this.#entries.get(key) === entry) {
+            this.#clock.clearTimeout(entry.idle);
+            this.#entries.delete(key);
+            if (entry.readers === 0) {
+                entry.close().catch(reportError);
+            }
+        }
     }
 
     /** Close an idle query and forget it. */
@@ -115,10 +134,16 @@ class QueryEntry<Value> {
     idle: number | undefined;
     /** Stops the listen that keeps the query read while idle, absent until the first observer. */
     #stop: (() => void) | undefined;
+    /** Tell the cache the query failed. */
+    readonly #failed: () => void;
+    /** The end of its close, absent until then. */
+    #closed: Promise<void> | undefined;
 
-    /** Share a live query. */
-    constructor(live: Subscription<Value>) {
+    /** Share a live query, telling once it fails. */
+    constructor(live: Subscription<Value>, failed: () => void) {
         this.live = live;
+        this.#failed = failed;
+        live.ready.catch(failed);
     }
 
     /** Read the query for one reader, which closes it with a release. */
@@ -138,7 +163,7 @@ class QueryEntry<Value> {
                 // keep the query read from the first observer on
                 this.#stop ??= live.listen({
                     next: () => undefined,
-                    error: () => undefined,
+                    error: () => this.#failed(),
                     complete: () => undefined,
                 });
 
@@ -148,9 +173,9 @@ class QueryEntry<Value> {
         };
     }
 
-    /** Stop reading and close the live query. */
+    /** Stop reading and close the live query, once. */
     async close(): Promise<void> {
         this.#stop?.();
-        await this.live.close();
+        await (this.#closed ??= this.live.close());
     }
 }
