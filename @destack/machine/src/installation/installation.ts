@@ -159,7 +159,12 @@ export function implementInstallations(options: InstallationOptions) {
                         async () => await resolved?.pull(reader),
                     );
 
+                    // tell a source without a release from one the space does not read yet
+                    const isAsked = resolved === undefined && call.target.deletedAt === null;
+                    const isReplicated = !isAsked || (await selected.isReplicated());
+
                     return {
+                        isReplicated,
                         resolved: resolved === undefined ? null : { version: resolved.row.version },
                         pulled: pulled?.image ?? null,
                     };
@@ -189,6 +194,7 @@ export function implementInstallations(options: InstallationOptions) {
                             ? await new InstallationTarget(call.target, options.space).select(
                                   call,
                                   resolved,
+                                  prepared.isReplicated,
                                   pending,
                               )
                             : call.target;

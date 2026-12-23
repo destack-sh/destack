@@ -204,6 +204,7 @@ export const WaitingReason = schema.enum([
     "WaitingForHost",
     "WaitingForMachine",
     "WaitingForBuild",
+    "WaitingForReplica",
     "WaitingForChannel",
     "WaitingForRelease",
     "WaitingForPlan",
@@ -725,6 +726,14 @@ export const Installation = {
         const message = `waiting for build ${image}, which this machine does not have yet`;
 
         return Installation.waiting("WaitingForBuild", message);
+    },
+
+    /** Describe an installation waiting for its space to read the channel it follows. */
+    waitingForReplica(name: string): Report {
+        return Installation.waiting(
+            "WaitingForReplica",
+            `waiting for the replica of channel '${name}'`,
+        );
     },
 
     /** Describe an installation waiting for its channel's first release. */

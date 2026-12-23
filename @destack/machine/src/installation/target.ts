@@ -18,6 +18,8 @@ import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare
 import { TABLE, DatabaseState, replicatedState, Table, type TableState } from "@destack/db";
 import { type BlobStore, BlobUpload, type Snapshot } from "@destack/db/database";
 import {
+    claimTable,
+    EVERY_SCOPE,
     InstallationBindingSpec,
     type InstallationBindingState,
     InstallationKind,
@@ -26,6 +28,7 @@ import {
     type Decision,
     type MethodCallOf,
     type Report,
+    Shape,
 } from "@destack/object";
 import {
     type DependencyRelease,
@@ -36,12 +39,17 @@ import {
 } from "@destack/package";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { Digest, type DigestCrypto, Identifier, present, schema, Version } from "@destack/schema";
-import { ObjectReference } from "@destack/sync";
-import { channel, type Release, release } from "@destack/registry/object";
+import { ObjectReference, Scope, type Subject } from "@destack/sync";
+import { channel, packageObject, type Release, release } from "@destack/registry/object";
+import { principal } from "@destack/access";
 import registryPackage from "@destack/registry/package";
 import type { Binder } from "../resource/binding.ts";
-import { space } from "@destack/account/object";
+import { Account, account, claim, space } from "@destack/account/object";
+import { Failure } from "@destack/error";
 import { InstallationError } from "@destack/installation/error";
+
+/** The types a space follows a channel by: its package's claim, then the channel and its rows. */
+const CHANNEL_TYPES: readonly ObjectType[] = [claim, channel, packageObject, release];
 
 /** What targeting and describing revisions read: space, blobs and the known types. */
 export interface RevisionOptions {
@@ -51,6 +59,7 @@ export interface RevisionOptions {
     readonly space: Pick<
         SpacePartition,
         | "builds"
+        | "database"
         | "machine"
         | "root"
         | "pull"
@@ -129,6 +138,11 @@ export class InstallationTarget {
         return this.row.version === null && !this.isDistribution;
     }
 
+    /** Whether its last plan waited for the replica of the channel it follows. */
+    get isReplicating(): boolean {
+        return this.row.conditions[DEPLOYED_CONDITION]?.reason === "WaitingForReplica";
+    }
+
     /** The report while a pinned or followed release waits to be published. */
     get wait(): Report | undefined {
         // read the pinned release or the followed channel of a pending source
@@ -143,6 +157,10 @@ export class InstallationTarget {
         if (pinned !== undefined) {
             return Installation.waitingForRelease(pinned);
         }
+        // wait for the followed channel's replica, as the last plan did
+        else if (this.isReplicating && followed !== undefined) {
+            return Installation.waitingForReplica(followed);
+        }
         // wait for the followed channel's first release
         else if (followed !== undefined) {
             return Installation.waitingForChannel(followed);
@@ -156,6 +174,71 @@ export class InstallationTarget {
     /** The span attributes of a reconcile step: the space and the installation. */
     get attributes() {
         return { "destack.space.id": this.row.scope, "destack.id": this.row.id };
+    }
+
+    /** Shape the claim of a followed channel's package, read at the universe as the host. */
+    static claimShape(row: Installation, host: Subject): Shape | undefined {
+        return InstallationSource.channel(row.source) === undefined
+            ? undefined
+            : {
+                  scope: Scope.universe.id,
+                  subject: host,
+                  queries: [
+                      claim.query({ scope: EVERY_SCOPE, where: { objectId: row.packageId } }),
+                  ],
+              };
+    }
+
+    /** Shape a followed channel at its publisher's home, absent for an unclaimed package. */
+    static async channelShape(
+        row: Installation,
+        view: Pick<Snapshot, "read">,
+    ): Promise<Shape | undefined> {
+        // read the active claim of a followed channel's package
+        const name = InstallationSource.channel(row.source);
+        if (name === undefined) {
+            return undefined;
+        }
+        const claimed = await view.read(claimTable).findFirst({
+            where: { objectId: row.packageId, state: "active" },
+        });
+
+        return claimed === undefined
+            ? undefined
+            : {
+                  scope: Account.home(account.identifier(claimed.owner)),
+                  queries: [
+                      // with the package and release it refers to, required by its row
+                      channel.query({
+                          scope: EVERY_SCOPE,
+                          where: { parent: { id: row.packageId }, name },
+                          with: { parent: true, release: true },
+                      }),
+                  ],
+              };
+    }
+
+    /** Report whether the space read what its source follows, or was refused it. */
+    async isReplicated(): Promise<boolean> {
+        // require each answered, as a refused one sends nothing more
+        const { database, machine } = this.space;
+        const isAnswered = async (shape: Shape | undefined) =>
+            shape === undefined ||
+            (await Shape.isSynced(database, shape, CHANNEL_TYPES).catch((error: unknown) => {
+                if (!Failure.isRefusal(error)) {
+                    throw error;
+                }
+
+                return true;
+            }));
+
+        // ask for the claim of a followed channel's package, then for the channel at its publisher's home
+        const host = principal.machine.reference(Scope.universe.id, machine.id);
+
+        return (
+            (await isAnswered(InstallationTarget.claimShape(this.row, host))) &&
+            (await isAnswered(await InstallationTarget.channelShape(this.row, database.snapshot())))
+        );
     }
 
     /** Resolve the row its source names: itself once it runs one, none while unbuilt. */
@@ -229,6 +312,7 @@ export class InstallationTarget {
     async select(
         call: MethodCallOf<typeof installation, "reconcile">,
         resolved: InstallationTarget | undefined,
+        isReplicated: boolean,
         pending: Record<string, unknown> = {},
     ): Promise<Installation | undefined> {
         // wait while the source names nothing yet
@@ -274,10 +358,12 @@ export class InstallationTarget {
                           }
                         : Installation.waiting("WaitingForBuild", `waiting for ${named}`);
             }
-            // wait for the followed channel's first release
+            // wait for the followed channel's replica, then for its first release
             else {
                 const followed = present(InstallationSource.channel(source), "a followed channel");
-                waiting = Installation.waitingForChannel(followed);
+                waiting = isReplicated
+                    ? Installation.waitingForChannel(followed)
+                    : Installation.waitingForReplica(followed);
             }
             const fields = { ...pending, ...waiting.fields };
             await call.observe(

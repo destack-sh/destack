@@ -21,13 +21,13 @@ import {
 } from "@destack/installation/object";
 import * as stackObject from "@destack/installation/object";
 import { InstallationTarget } from "./target.ts";
-import { Account, account, claim, placement, space } from "@destack/account/object";
+import { account, placement, space } from "@destack/account/object";
 import { channel } from "@destack/registry/object";
+import { principal } from "@destack/access";
 import { STATE_ATTRIBUTE } from "@destack/environment";
 import {
-    EVERY_SCOPE,
     claimTable,
-    InstallationSource,
+    DURABLE_PUBLICATION,
     ObjectController,
     type Decision,
     type FeatureReference,
@@ -258,49 +258,15 @@ export class InstallationController {
             Shape.per(installation, {
                 parameters: async () => undefined,
                 where: CHANNEL_INSTALLATIONS,
-                shape: async (row) =>
-                    InstallationSource.channel(row.source) === undefined
-                        ? undefined
-                        : {
-                              scope: Scope.universe.id,
-                              subject: host,
-                              queries: [
-                                  claim.query({
-                                      scope: EVERY_SCOPE,
-                                      where: { objectId: row.packageId },
-                                  }),
-                              ],
-                          },
+                shape: async (row) => InstallationTarget.claimShape(row, host),
             }),
             // follow the channel at the publisher's home
             Shape.per(installation, {
                 parameters: async () => undefined,
                 reads: [claimTable],
                 where: CHANNEL_INSTALLATIONS,
-                shape: async (row, _parameters, view) => {
-                    // read the active claim of a followed channel's package
-                    const name = InstallationSource.channel(row.source);
-                    if (name === undefined) {
-                        return undefined;
-                    }
-                    const claimed = await view.read(claimTable).findFirst({
-                        where: { objectId: row.packageId, state: "active" },
-                    });
-
-                    return claimed === undefined
-                        ? undefined
-                        : {
-                              scope: Account.home(account.identifier(claimed.owner)),
-                              queries: [
-                                  // with the package and release it refers to, required by its row
-                                  channel.query({
-                                      scope: EVERY_SCOPE,
-                                      where: { parent: { id: row.packageId }, name },
-                                      with: { parent: true, release: true },
-                                  }),
-                              ],
-                          };
-                },
+                shape: async (row, _parameters, view) =>
+                    await InstallationTarget.channelShape(row, view),
             }),
         ];
     }
@@ -336,6 +302,11 @@ export class InstallationController {
             ...binder.watches().map((watch) => ({ ...watch, ...sameSpace })),
             // channels and builds that installations follow
             { table: channel.table, fields: ["releaseId"], isListing: true },
+            // the replicas those channels and their packages' claims arrive in
+            ...[
+                principal.machine.reference(Scope.universe.id, served.machine.id),
+                undefined,
+            ].flatMap((subject) => Shape.watches(DURABLE_PUBLICATION, subject)),
             {
                 table: stackObject.build.table,
                 where: { state: { in: ["succeeded", "failed"] } },
@@ -610,6 +581,12 @@ export class InstallationController {
                 where: { parent: { id: row.packageId }, name: row.source.channel },
             });
             if (followed !== undefined && followed.release.id !== row.version?.id) {
+                return true;
+            }
+
+            // plan again once the replica arrived without the channel
+            const target = new InstallationTarget(row, served);
+            if (followed === undefined && target.isReplicating && (await target.isReplicated())) {
                 return true;
             }
         }

@@ -119,6 +119,8 @@ export type InstallationRevisionSpec = Pick<
 
 /** The release an installation's source resolves to here. */
 export const Resolution = schema.object({
+    /** Whether the space read what the source follows, or was refused it. */
+    isReplicated: schema.boolean(),
     /** What its source resolves to: a row, or null for the distribution's; null while none. */
     resolved: schema.object({ version: ObjectReference.nullable() }).nullable(),
     /** The image of the release pulled onto the machine, null without a pull. */
