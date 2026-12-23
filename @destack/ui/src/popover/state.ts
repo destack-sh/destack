@@ -183,6 +183,15 @@ export class PopoverState<Payload = unknown> {
                 this.#move(content, from, beside);
             }
         }
+        // show one the platform is closing again, at another trigger
+        else if (this.isOpen() && isElsewhere) {
+            this.#focused = undefined;
+            this.state.set(true, change);
+            flush();
+            if (!change.isCanceled) {
+                this.sync(true);
+            }
+        }
         // open a closed one
         else if (!this.isOpen()) {
             this.state.set(true, change);
@@ -246,6 +255,7 @@ export class PopoverState<Payload = unknown> {
         const focused = document.activeElement;
         const isInside = event.newState === "closed" && this.#content?.contains(focused) === true;
         this.#focused = isInside && focused instanceof HTMLElement ? focused : undefined;
+        this.#isShown = this.#isShown && event.newState === "open";
 
         // leave a popover that opens by its state
         if (event.newState !== "open" || this.isOpen()) {
@@ -267,6 +277,13 @@ export class PopoverState<Payload = unknown> {
 
     /** Follow the platform opening or closing the popover, such as on Escape or a click outside. */
     follow(event: ToggleEvent): void {
+        // leave one shown again since the platform closed it
+        if (event.newState === "closed" && this.#content?.matches(":popover-open") === true) {
+            this.#dismissal.stop();
+
+            return;
+        }
+
         // place a shown popover by script where the browser lacks anchor positioning, now it has a size
         this.#isShown = event.newState === "open";
         if (this.#isShown) {

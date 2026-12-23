@@ -2,7 +2,10 @@ import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { createSignal, For, type JSX, onCleanup, Show, useEnvironment } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
+import { Press } from "../interaction/index.ts";
+import { OpenChange } from "../layer/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover.tsx";
+import { PopoverState } from "./state.ts";
 
 /** The farthest a popover below its trigger may sit from it, in pixels. */
 const GAP = 32;
@@ -16,6 +19,10 @@ const styles = style.create({
     bottom: {
         position: "fixed",
         insetBlockEnd: -8,
+    },
+    days: {
+        display: "flex",
+        gap: 320,
     },
 });
 
@@ -74,6 +81,75 @@ function placement(content: HTMLElement): string {
     return anchored === name && gap >= 0 && gap < GAP
         ? "Anchored on its first frame"
         : `Unanchored on its first frame: '${anchored}' for '${String(name)}', ${String(gap)} px below`;
+}
+
+/** A popover opened by presses on elements without a trigger, which moves between them. */
+export const popoverOpenByPress = defineScenario({
+    of: Popover,
+    interaction: viewInteraction,
+    name: "openByPress",
+    render: () => <PressedDays />,
+    when: [
+        {
+            click: { role: "button", name: "Monday" },
+            then: [{ texts: { role: "dialog" }, is: ["Plans of Monday"] }],
+        },
+        {
+            click: { role: "button", name: "Tuesday" },
+            then: [{ texts: { role: "dialog" }, is: ["Plans of Tuesday"] }],
+        },
+        {
+            click: { role: "button", name: "Tuesday" },
+            then: [{ texts: { role: "dialog" }, is: [] }],
+        },
+        {
+            click: { role: "button", name: "Tuesday" },
+            then: [{ texts: { role: "dialog" }, is: ["Plans of Tuesday"] }],
+        },
+    ],
+});
+
+/** Render two days whose press opens one popover beside the pressed day. */
+function PressedDays(): JSX.Element {
+    const plans = new PopoverState<string>();
+    const open = (day: string, element: HTMLElement) =>
+        plans.open(new OpenChange("trigger-press", undefined, { element, payload: day }));
+
+    return (
+        <div {...style.attrs(styles.days)}>
+            {/* Days */}
+            <PressedDay name="Monday" onPress={open} />
+            <PressedDay name="Tuesday" onPress={open} />
+
+            {/* Plans of the pressed day */}
+            <Popover state={plans}>
+                <PopoverContent>Plans of {plans.state.payload()}</PopoverContent>
+            </Popover>
+        </div>
+    );
+}
+
+/** Render a day that hands its element on as it is pressed. */
+function PressedDay(properties: {
+    /** The day's name. */
+    readonly name: string;
+    /** Handle a press on the day. */
+    readonly onPress: (name: string, element: HTMLElement) => void;
+}): JSX.Element {
+    let element: HTMLButtonElement | undefined;
+    const press = new Press({
+        onPress: () => element !== undefined && properties.onPress(properties.name, element),
+    });
+
+    return (
+        <button
+            type="button"
+            {...press.attributes()}
+            ref={[press.attributes().ref, (day) => (element = day)]}
+        >
+            {properties.name}
+        </button>
+    );
 }
 
 /** Popovers beside triggers cut off by the top and the bottom of the screen, both fully on it. */
