@@ -25,7 +25,7 @@ import installationPackage from "@destack/installation/package";
 import { type route } from "@destack/installation/object";
 import type { Identifier } from "@destack/schema";
 import type { PackageId } from "@destack/package";
-import { OAUTH_PATH, UniverseOrigin } from "@destack/account/address";
+import { OAUTH_PATH, UNIVERSE_PAGES, UniverseOrigin } from "@destack/account/address";
 import { HOME_LOCATION_PATH, ProviderId } from "@destack/account/authentication";
 import type { ProviderClients } from "@destack/account/better-auth";
 import type { PlatformDefinition } from "@destack/account/server";
@@ -297,7 +297,7 @@ export class Deployment {
         // serve the universe's pages from Home
         const { domain } = this.universe;
         const routes = [
-            Deployment.#homeRoute(domain),
+            Deployment.#homeRoute(domain, installed.id),
             Deployment.#originRoute(domain, installed.id),
         ];
         for (const route of routes) {
@@ -544,16 +544,24 @@ export class Deployment {
               }));
     }
 
-    /** Redirect a hostname's root alone to the issuer, which sends each person to their Home. */
-    static #homeRoute(hostname: string): RouteInput {
+    /** Route a hostname's root alone: a page load to the person's Home, else to the start view. */
+    static #homeRoute(hostname: string, installed: Identifier<"installation">): RouteInput {
+        // match the page loads the issuer sends on, as a link preview sends no fetch metadata
+        const document = { name: "sec-fetch-dest", value: "document", kind: "exact" } as const;
         const path = { kind: "full", value: `${OAUTH_PATH}${HOME_LOCATION_PATH}` } as const;
 
         return {
             hostname,
             path: "/",
             match: "exact",
-            installation: null,
-            rules: [{ filters: [{ kind: "redirect", path, status: 302 }] }],
+            installation: { id: installed },
+            rules: [
+                {
+                    matches: { headers: [document] },
+                    filters: [{ kind: "redirect", path, status: 302 }],
+                },
+                { entry: { kind: "view", view: UNIVERSE_PAGES.start } },
+            ],
         };
     }
 
