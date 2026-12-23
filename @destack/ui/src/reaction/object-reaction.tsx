@@ -18,6 +18,7 @@ import {
     useLocale,
     useMount,
     useObjectAppearance,
+    usePermitted,
     useQuery,
     useView,
 } from "@destack/view";
@@ -76,6 +77,14 @@ function useObjectReactions(object: () => ObjectReference): () => ObjectReaction
 
         return state;
     };
+}
+
+/** Follow whether the person may react to an object. */
+function useReacting(object: () => ObjectReference): () => boolean {
+    const actions = useActions();
+    const isPermitted = usePermitted(() => actions.adding(reaction, object()));
+
+    return () => isPermitted() === true;
 }
 
 /** Read the reactions to objects of one type in one query, for the reactions shown inside. */
@@ -169,6 +178,7 @@ export function ObjectReactions(properties: {
     const groups = () => [
         ...Map.groupBy(reactions()?.of(properties.reference.id) ?? [], (row) => row.emoji),
     ];
+    const isReacting = useReacting(() => properties.reference);
 
     return (
         <Show when={groups().length > 0 ? reactions() : null}>
@@ -179,6 +189,7 @@ export function ObjectReactions(properties: {
                             <ObjectReaction
                                 emoji={group()[0]}
                                 rows={group()[1]}
+                                disabled={!isReacting()}
                                 onToggle={() => state().toggle(properties.reference, group()[0])}
                             />
                         )}
@@ -196,6 +207,8 @@ function ObjectReaction(properties: {
     readonly emoji: string;
     /** The reactions with it. */
     readonly rows: readonly ReactionRow[];
+    /** Whether the person may not react. */
+    readonly disabled: boolean;
     /** Add the person's reaction, or take it back. */
     readonly onToggle: () => void;
 }): JSX.Element {
@@ -212,6 +225,7 @@ function ObjectReaction(properties: {
             emoji={properties.emoji}
             count={properties.rows.length}
             people={names()}
+            disabled={properties.disabled}
             pressed={properties.rows.some((row) => row.author.id === view().user.id)}
             onPressedChange={() => properties.onToggle()}
         />
@@ -228,8 +242,10 @@ export function ObjectReactionButton(properties: {
     // close the picker with the emoji picked
     const locale = useLocale();
     const reactions = useObjectReactions(() => properties.reference);
+    const isReacting = useReacting(() => properties.reference);
     const isShown = () =>
-        properties.isFirst !== true || reactions()?.of(properties.reference.id).length === 0;
+        isReacting() &&
+        (properties.isFirst !== true || reactions()?.of(properties.reference.id).length === 0);
     const [isOpen, setOpen] = createSignal(false);
 
     return (

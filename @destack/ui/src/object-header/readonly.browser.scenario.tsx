@@ -4,10 +4,10 @@ import { viewInteraction } from "@destack/view/scenario";
 import { Stack } from "../stack/index.ts";
 import { article, articles } from "../test/article.ts";
 import { Toaster } from "../toast/index.ts";
+import { ObjectHeader } from "./object-header.tsx";
 import { ObjectText } from "./text.tsx";
-import { ObjectTitleInput } from "./title.tsx";
 
-/** An article one only reads: its title and text take no caret. */
+/** An article one only reads: its header adds nothing, and its title and text take no caret. */
 export const objectTextReadonly = defineScenario({
     of: articles,
     interaction: viewInteraction,
@@ -25,6 +25,7 @@ export const objectTextReadonly = defineScenario({
         { count: { text: "Offsite" }, is: 1 },
         { count: { text: "We meet in Zurich." }, is: 1 },
         { count: { css: "[contenteditable=true], input, textarea" }, is: 0 },
+        { count: { css: "[data-slot=object-header-add]" }, is: 0 },
     ],
 });
 
@@ -38,9 +39,7 @@ function Article(): JSX.Element {
             <Show when={rows()[0]}>
                 {(row) => (
                     <Stack>
-                        <h1>
-                            <ObjectTitleInput object={article} row={row()} />
-                        </h1>
+                        <ObjectHeader object={article} row={row()} />
                         <ObjectText
                             object={article}
                             scope={row().scope}

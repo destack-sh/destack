@@ -519,11 +519,9 @@ function InspectorLinksOf(properties: { readonly object: LookupObject }): JSX.El
         properties.object.type.reference(properties.object.row.scope, properties.object.row.id),
     );
     const isAdding = useAdding(link, () => properties.object);
-    const isLinking = () =>
-        properties.object.type.attachments.some((each) => each.object.same(link)) && isAdding();
 
     return (
-        <Show when={links().length > 0 || isLinking()}>
+        <Show when={links().length > 0 || isAdding()}>
             <ObjectProperties>
                 <ObjectPropertiesTitle>
                     {locale().capitalize(locale().render(link.title, { count: 2 }))}
@@ -532,7 +530,7 @@ function InspectorLinksOf(properties: { readonly object: LookupObject }): JSX.El
                     <ObjectLinkItems links={links()} />
 
                     {/* Add a link */}
-                    <Show when={isLinking()}>
+                    <Show when={isAdding()}>
                         <LinkListAction
                             action={link.action("create", properties.object.type)}
                             icon="link"

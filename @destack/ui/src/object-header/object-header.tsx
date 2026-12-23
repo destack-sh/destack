@@ -30,6 +30,7 @@ import {
     useContext,
     useEnvironment,
     useLocale,
+    usePermitted,
 } from "@destack/view";
 import { Editable } from "../editable/index.ts";
 import { Glyph } from "../glyph/index.ts";
@@ -181,9 +182,17 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     };
     const current = place(() => Place.current(reference()));
 
-    // lock every field while the object's phase refuses changes, as in the trash
+    // lock every field from a person who may not write
+    const iconField = glyph !== undefined && "field" in glyph ? glyph.field : undefined;
+    const written = iconField ?? cover?.field ?? subtitle;
+    const isWriter = usePermitted(() =>
+        written === undefined ? [] : actions.changing(object, written, reference()),
+    );
+
+    // lock them while the object's phase refuses changes too, as in the trash
     const { clock } = useEnvironment();
-    const isLocked = () => object.lifecycle.isLocked(properties.row, clock.now());
+    const isLocked = () =>
+        isWriter() === false || object.lifecycle.isLocked(properties.row, clock.now());
 
     // send images to the object's files, at the store of its scope
     const lookup = useContext(ObjectLookupContext);
@@ -196,7 +205,6 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     };
 
     // read the cover and what the header adds
-    const iconField = glyph !== undefined && "field" in glyph ? glyph.field : undefined;
     const isCoverStored = cover?.field === PresentableField.cover;
     const shown = () => {
         const image = Presentation.cover(object.presentation, properties.row);
@@ -244,7 +252,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                 </Show>
 
                 {/* Add buttons */}
-                <Show when={isIconAddable() || isCoverAddable()}>
+                <Show when={isWriter() === true && (isIconAddable() || isCoverAddable())}>
                     <div data-slot="object-header-add" {...style.attrs(styles.adds)}>
                         <Show when={isIconAddable() && iconField}>
                             {(field) => (
@@ -314,7 +322,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                         <Editable
                             multiline
                             disabled={isLocked()}
-                            placeholder={placeholder()}
+                            placeholder={isLocked() ? "" : placeholder()}
                             value={schema.string().nullish().parse(properties.row[subtitle]) ?? ""}
                             onValueCommitted={(value) => write(subtitle, value)}
                         />

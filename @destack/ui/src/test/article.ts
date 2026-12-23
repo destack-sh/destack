@@ -26,7 +26,7 @@ export const article = defineObject(
             },
             reserved: ["write", "manage"],
         },
-        traits: [presentable({})],
+        traits: [presentable({ icon: true })],
     },
     (method) => ({ create: method.create(), update: method.update() }),
 );
