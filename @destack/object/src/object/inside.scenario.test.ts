@@ -373,6 +373,66 @@ test("end an owner's access to their pages with their role on the space", async 
     });
 });
 
+/** Refer to a person. */
+function person(user: string) {
+    return principal.user.reference(Scope.universe.id, user);
+}
+
+test("end a member's shares with their role on the space, and a guest's never", async () => {
+    // share a limited page with carol, an editor of the space, and with bob, who has no role
+    const { objects, scope, limited } = await openInside();
+    await using _objects = objects;
+    const alice = objects.as(users.alice).client(insidePackage);
+    const carol = objects.as(users.carol).client(insidePackage);
+    const bob = objects.as(users.bob).client(insidePackage);
+    const given = { object: limited.page, role: Role.EDITOR };
+    await alice.relationship.create({ ...given, subject: person(users.carol) });
+    const search = async (user: Identifier<"user">) => {
+        const caller = userContext(user, scope, { environment: objects.environment }).access();
+        const { hits } = await objects.store.search(caller, scope, "limit", { limit: 10 });
+
+        return hits.length;
+    };
+    const reads = async (client: typeof carol, user: Identifier<"user">) => ({
+        search: await search(user),
+        get: (await refusal(client.page.get({ scope, id: limited.page.id }))) === "done",
+        list: (await client.page.findMany({ scope })).some(({ id }) => id === limited.page.id),
+        nested: (await refusal(client.page.get({ scope, id: limited.subPage.id }))) === "done",
+        comments: (await client.comment.findMany({ scope, where: { parent: limited.page } }))
+            .length,
+    });
+    const every = async () => ({
+        bob: await reads(bob, users.bob),
+        carol: await reads(carol, users.carol),
+    });
+    await settleControl(objects.store);
+    const before = await every();
+
+    // take carol's role on the space, then share the page with her again as with anyone outside
+    await objects.database.transaction(
+        async (transaction) =>
+            await transaction
+                .delete(accessRelationship)
+                .where(
+                    and(
+                        eq(accessRelationship.objectId, scope),
+                        eq(accessRelationship.subjectId, users.carol),
+                    ),
+                ),
+    );
+    const without = await every();
+    await alice.relationship.touch({ ...given, subject: person(users.carol) });
+
+    const whole = { search: 2, get: true, list: true, nested: true, comments: 1 };
+    const guest = { ...whole, search: 4 };
+    const none = { search: 0, get: false, list: false, nested: false, comments: 0 };
+    expect({ before, without, again: await every() }).toEqual({
+        before: { bob: guest, carol: whole },
+        without: { bob: guest, carol: none },
+        again: { bob: guest, carol: whole },
+    });
+});
+
 test("take what is in an object along when it is limited", async () => {
     // read as dave what the open page has, then limit it
     const { objects, scope, open } = await openInside();
