@@ -200,14 +200,8 @@ const Send = schema.discriminatedUnion("verb", [
 /** A verb a party sends the serving node. */
 type Send = schema.Infer<typeof Send>;
 
-/** A change of a party, of one call or several. */
-type MutationSend = Extract<Send, { readonly verb: "mutate" | "mutation" }>;
-
-/** The end of a party's open mutation. */
-type EndSend = Extract<Send, { readonly verb: "commit" | "cancel" }>;
-
-/** A call a party predicts in its open mutation. */
-type CallSend = Extract<Send, { readonly verb: "invoke" }>;
+/** A verb a party sends, narrowed to some by name. */
+type SendOf<Verb extends Send["verb"]> = Extract<Send, { readonly verb: Verb }>;
 
 /** A frame that reads or changes objects, whose types its node declares first. */
 type ObjectSend = Extract<
@@ -941,11 +935,11 @@ export class ObjectChannel implements ObjectRemote {
     ): Submission<Value> {
         // tell the scope's undo listeners of the mutation at once
         this.#queue(scope, id);
-        const calls: CallSend[] = [];
+        const calls: SendOf<"invoke">[] = [];
         const predictedThere = Promise.withResolvers<void>();
         let opened = Promise.withResolvers<void>();
         let stage: MutationStage = "sent";
-        let end: EndSend | undefined;
+        let end: SendOf<"commit" | "cancel"> | undefined;
         const settled = this.#send(
             { verb: "mutation", scope, mutation: id, stage: "new", types: [] },
             {
@@ -1035,7 +1029,7 @@ export class ObjectChannel implements ObjectRemote {
         // invoke each call at the node, then commit, or cancel once the run fails
         const invoke = async (object: ObjectType, method: string, input: JsonObject) => {
             // keep the call for the next node once predicted
-            const call: CallSend = {
+            const call: SendOf<"invoke"> = {
                 verb: "invoke",
                 mutation: id,
                 package: object.package.id,
@@ -1060,14 +1054,14 @@ export class ObjectChannel implements ObjectRemote {
             try {
                 result = await run({ collection, call: invoke });
             } catch (error) {
-                const cancel: EndSend = { verb: "cancel", mutation: id };
+                const cancel: SendOf<"commit" | "cancel"> = { verb: "cancel", mutation: id };
                 await enter(cancel);
                 end = cancel;
                 throw error;
             }
 
             // commit it, which a prediction an ended node queued did
-            const commit: EndSend = { verb: "commit", mutation: id };
+            const commit: SendOf<"commit" | "cancel"> = { verb: "commit", mutation: id };
             const committed = enter(commit).then(() => {
                 end = commit;
             });
@@ -2339,7 +2333,10 @@ export class ObjectChannel implements ObjectRemote {
     }
 
     /** Check whether a node before this one queued a mutation, whose calls run once. */
-    static async #isQueued(send: MutationSend, replica: DeviceReplica): Promise<boolean> {
+    static async #isQueued(
+        send: SendOf<"mutate" | "mutation">,
+        replica: DeviceReplica,
+    ): Promise<boolean> {
         // take what the party knows
         if (send.stage !== "sent") {
             return send.stage === "predicted";
@@ -2360,7 +2357,7 @@ export class ObjectChannel implements ObjectRemote {
         frame: Extract<ChannelFrame, { readonly kind: "send" }>,
         host: ChannelHost,
         replica: DeviceReplica,
-        send: MutationSend,
+        send: SendOf<"mutate" | "mutation">,
         signal: AbortSignal,
     ): Promise<void> {
         // wait for its outcome from before the party sees it
