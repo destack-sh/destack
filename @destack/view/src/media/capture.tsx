@@ -130,7 +130,7 @@ export function PreviewCapture(properties: PreviewCaptureProperties): JSX.Elemen
         const control = element.querySelector(CONTROLS);
         if (control !== null) {
             const kind = control.getAttribute("role") ?? control.localName;
-            throw new TypeError(`cannot capture a preview: its picture has a '${kind}'`);
+            throw new TypeError(`cannot capture a preview: its picture has a ${kind}`);
         }
 
         // draw and upload it in a scheme
