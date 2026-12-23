@@ -35,6 +35,7 @@ import {
     untrack,
     useLocale,
 } from "@destack/view";
+import { SkeletonText } from "../skeleton/index.ts";
 import {
     AutocompleteContext,
     AutocompleteState,
@@ -1033,7 +1034,11 @@ export function CommandDetail(properties: CommandDetailProperties): JSX.Element 
         >
             {/* Load each value's detail in a boundary of its own, so the highlight moves at once */}
             <Show when={{ value: list.activeValue() }} keyed>
-                {({ value }) => <Loading>{properties.children(value)}</Loading>}
+                {({ value }) => (
+                    <Loading fallback={<SkeletonText lines={3} />}>
+                        {properties.children(value)}
+                    </Loading>
+                )}
             </Show>
         </div>
     );

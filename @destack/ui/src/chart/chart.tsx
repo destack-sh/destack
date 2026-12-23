@@ -1,3 +1,4 @@
+import { Loader } from "../loader/index.ts";
 import { renderElement, type Render } from "../render/index.ts";
 import * as style from "@destack/style";
 import "./chart.css";
@@ -143,7 +144,7 @@ export function Chart<
     Row = Datum,
 >(properties: ChartProperties<Datum, XValue, YValue, Row>): JSX.Element {
     return (
-        <Loading>
+        <Loading fallback={<Loader />}>
             <ChartScene {...properties} />
         </Loading>
     );

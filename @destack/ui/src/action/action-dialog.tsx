@@ -49,6 +49,7 @@ import {
     type ObjectLookup,
     ObjectLookupContext,
 } from "@destack/view";
+import { SkeletonText } from "../skeleton/index.ts";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -822,7 +823,7 @@ function ActionConfirm(properties: {
                     <ul {...style.attrs(typography.text.sm, styles.removed)}>
                         <For each={objects.slice(0, LISTED_REMOVALS)}>
                             {(object) => (
-                                <Loading>
+                                <Loading fallback={<SkeletonText lines={1} />}>
                                     <ActionConfirmObject object={object} />
                                 </Loading>
                             )}
@@ -1274,7 +1275,7 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                     fallback={<ActionMore inputs={rest()} render={chip} onPick={pick} />}
                 >
                     {(created) => (
-                        <Loading fallback={undefined}>
+                        <Loading fallback={<SkeletonText lines={2} />}>
                             <ActionCustomProperties
                                 prompt={properties.prompt}
                                 object={created()}

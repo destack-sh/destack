@@ -1,6 +1,7 @@
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createMemo, type JSX, Loading } from "@destack/view";
+import { Loader } from "../loader/index.ts";
 
 /** The code language of diagrams, as in Mermaid fences. */
 export const DIAGRAM_LANGUAGE = "mermaid";
@@ -66,7 +67,7 @@ export function TextDiagram(properties: {
             contenteditable="false"
             {...style.attrs(styles.diagram)}
         >
-            <Loading>
+            <Loading fallback={<Loader />}>
                 <div>{drawn()}</div>
             </Loading>
         </div>

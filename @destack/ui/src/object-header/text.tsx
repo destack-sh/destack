@@ -51,6 +51,7 @@ import { createFilePicker } from "@destack/view/primitives/upload";
 import { Icon } from "../icon/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { FileItemGroup } from "../file-item/index.ts";
+import { SkeletonText } from "../skeleton/index.ts";
 import { ToolbarSeparator } from "../toolbar/index.ts";
 import { type ObjectUpload, ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
 import { ObjectTextCommentButton, ObjectTextComments } from "./comment.tsx";
@@ -106,7 +107,7 @@ export interface ObjectTextProperties {
 export function ObjectText(properties: ObjectTextProperties): JSX.Element {
     // load the text without holding back the view around it
     return (
-        <Loading>
+        <Loading fallback={<SkeletonText lines={3} />}>
             <ObjectTextEditor {...properties} />
         </Loading>
     );

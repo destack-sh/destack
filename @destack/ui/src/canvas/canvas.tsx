@@ -63,6 +63,7 @@ import { readClipboard, writeClipboard } from "@destack/view/primitives/clipboar
 import { loopFrames } from "@destack/view/primitives/raf";
 import { Place } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
+import { Loader } from "../loader/index.ts";
 import { ObjectTitle } from "../avatar/index.ts";
 import { SwatchName, SWATCHES } from "@destack/style";
 import { present } from "@destack/schema";
@@ -1040,7 +1041,7 @@ export interface CanvasPresenceProperties {
 export function CanvasPresence(properties: CanvasPresenceProperties): JSX.Element {
     return (
         <div data-slot="canvas-presence" {...style.attrs(styles.overlay)}>
-            <Loading>
+            <Loading fallback={null}>
                 <CanvasPointers reference={properties.reference} />
             </Loading>
         </div>
@@ -1331,7 +1332,9 @@ function BoxView(properties: {
 
             {/* Embedded content, which loads without holding back the canvas */}
             <Show when={kind() === "embed" ? properties.embed : undefined} keyed>
-                {(embed) => <Loading>{embed(() => properties.shape)}</Loading>}
+                {(embed) => (
+                    <Loading fallback={<Loader />}>{embed(() => properties.shape)}</Loading>
+                )}
             </Show>
 
             {/* Label, or its editor */}

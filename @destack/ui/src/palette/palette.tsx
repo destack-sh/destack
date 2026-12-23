@@ -24,6 +24,7 @@ import {
     useActions,
     useLocale,
 } from "@destack/view";
+import { SkeletonText } from "../skeleton/index.ts";
 import {
     Command,
     CommandBody,
@@ -682,7 +683,7 @@ function ActionsPanel(properties: {
 
                     {/* The object's own */}
                     <Show when={properties.item.object}>
-                        <Loading>
+                        <Loading fallback={<SkeletonText lines={2} />}>
                             <ObjectActions
                                 item={properties.item}
                                 state={properties.state}
