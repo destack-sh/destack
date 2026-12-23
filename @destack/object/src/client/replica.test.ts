@@ -339,7 +339,11 @@ async function followChain(
 async function openRoom(
     world: Environment,
     served: Awaited<ReturnType<typeof serveHomes>>,
-    options: { readonly isQuerying?: boolean } = {},
+    options: {
+        readonly isQuerying?: boolean;
+        /** Refuse a push to a home before it, none by default. */
+        readonly block?: (home: string) => void;
+    } = {},
 ) {
     // replicate the room's preferences on the device
     const storage = await TestDatabase.create(DeviceReplica.tables({ preference }), {
@@ -348,13 +352,22 @@ async function openRoom(
         isMigrated: true,
     });
     await DeviceReplica.migrate(storage.database, "test", { preference });
+    const connection = served.replicaConnection(roomId);
+    const remote: ObjectRemote = {
+        ...holdRemote(connection, Promise.resolve(), new Set()),
+        push: async (home, ...given) => {
+            options.block?.(home);
+
+            return connection.push(home, ...given);
+        },
+    };
     const client = await DeviceReplica.open({
         database: storage.database,
         objects: { preference },
         scope: roomId,
         caller: principal.user.reference(Scope.universe.id, users.alice),
         environment: world,
-        remote: served.replicaConnection(roomId),
+        remote,
     });
     const live =
         options.isQuerying === false ? undefined : client.preference.findMany().subscribe();
@@ -875,6 +888,53 @@ test("refuse writes to two homes", async () => {
         "HOMES_INVALID",
         `mutation is invalid: a mutation must change rows of one home, but its calls change rows of '${personId}' and '${roomId}'`,
     ]);
+});
+
+test("send changes to a home while another one fails, reporting that one once", async () => {
+    // write to alice's person's home, which fails every push, then to her room, which answers
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const served = await serveHomes(world);
+    const id = await setTheme(served.home, "light");
+    let isAway = true;
+    const { client } = await openRoom(world, served, {
+        block: (home) => {
+            if (isAway && home === personId) {
+                throw Failure.error(Failure.http("NOT_FOUND", "the home is away"));
+            }
+        },
+    });
+    await replicatedTo(client, id);
+    const theme = client.preference.update({ id, value: "dark" });
+    await theme.predicted;
+    const [, answer] = await simulation.wait(
+        refusal(client.preference.create({ name: "font", value: "serif" })),
+    );
+
+    // go on failing for more than an hour
+    await simulation.wait(world.clock.sleep(2 * 3_600_000, new AbortController().signal));
+    const { waiting, failing } = client.$sync.value.push;
+
+    // let it answer, and take what the world captured
+    isAway = false;
+    await simulation.wait(theme);
+    const messages = worldTelemetry(world)
+        .take()
+        .map(({ message }) => message);
+
+    expect({
+        theme: await homeTheme(served.homeDatabase, id),
+        answer,
+        waiting: waiting.length,
+        failing: failing?.error.message,
+        reported: messages.filter((message) => message !== "the home is away"),
+    }).toEqual({
+        theme: "dark",
+        answer: "REPLICA_BLOCKED",
+        waiting: 1,
+        failing: "the home is away",
+        reported: [`the changes for '${personId}' are blocked: the home is away`],
+    });
 });
 
 test("send undo of enclosing writes home", async () => {
@@ -1450,30 +1510,6 @@ test("queue and rebase offline writes", async () => {
     expect(device.errors).toEqual([]);
 });
 
-test("report whether the replica pulls a query", async () => {
-    const { openDevice, simulation } = await serveNotes();
-    const device = await openDevice(users.alice, []);
-    const pending = () => device.client.$sync.value.pull.isPending;
-
-    // pend a query while offline, then until the replica has it whole
-    const notebooks = device.client.notebook.findMany({}).subscribe();
-    const offline = pending();
-    device.online();
-    await notebooks.ready;
-    await expect.poll(pending).toBe(false);
-
-    // pend a query closed before the replica has it, until its time to live passes
-    await device.offline();
-    const notes = device.client.note.findMany({}).subscribe();
-    const open = pending();
-    await notes.close();
-    const kept = pending();
-    await simulation.sleep(Duration.milliseconds(QUERY_TTL));
-    await expect.poll(pending).toBe(false);
-    await notebooks.close();
-    expect([offline, open, kept]).toEqual([true, true, true]);
-});
-
 /** Read the title of the first note a query shows and whether its home answered. */
 async function firstTitle(
     live: Subscription<{ readonly title: string }>,
@@ -1705,6 +1741,33 @@ test("search objects at their home that the device lacks", async () => {
     }
     await searched.close();
     expect(complete).toEqual([1]);
+});
+
+test("complete a search of no type the device matches", async () => {
+    // search the device by a field its type lacks, which ends its own read at once
+    const { openDevice } = await serveNotes();
+    const device = await openDevice(users.alice, []);
+    device.online();
+    await expect.poll(() => device.client.$sync.value.connection.status).toBe("online");
+    const searched = device.client.$search("travel", {
+        types: [notebook],
+        where: { words: 3 },
+        limit: 5,
+    });
+    onTestFinished(() => searched.close());
+
+    // expect the home's answer to complete it
+    const snapshots: [number, boolean][] = [];
+    for await (const { value, isComplete } of Subscription.watch(
+        searched,
+        new AbortController().signal,
+    )) {
+        snapshots.push([value.hits.length, isComplete]);
+    }
+    expect(snapshots).toEqual([
+        [0, false],
+        [0, true],
+    ]);
 });
 
 test("follow a rollup as its related objects change", async () => {
@@ -3068,7 +3131,7 @@ test("refuse archived changes on the device", async () => {
 /** Stand for the notes device's election with a worker for the rest of the test. */
 function openElection(
     worker: BrowserTabWorker,
-    environment: Environment<"locks" | "broadcast">,
+    environment: Environment<"locks" | "broadcast" | "display">,
 ): DeviceElection {
     const election = DeviceElection.start("notes", "build", worker, environment);
     onTestFinished(() => election.close());
@@ -3154,8 +3217,11 @@ test("fail the live queries of a refused follow", async () => {
     ]).toEqual([[[message], [message]], [message]]);
 });
 
-/** Open a device whose home answers each push as given, in a simulated world. */
-async function openPushing(answer: () => Promise<void>) {
+/** Open a device whose home answers each push once a given answer lets it, in a simulated world. */
+async function openPushing(
+    answer: () => Promise<void>,
+    pushing: (home: ObjectConnection) => ObjectRemote["push"] = (home) => home.push.bind(home),
+) {
     // serve the notes, and migrate the device
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 1) });
     const { connection, database, environment } = await serveNotes({ simulation });
@@ -3171,7 +3237,7 @@ async function openPushing(answer: () => Promise<void>) {
         push: async (...given: Parameters<typeof home.push>) => {
             await answer();
 
-            return home.push(...given);
+            return pushing(home)(...given);
         },
     };
     const client = await DeviceReplica.open({
@@ -3225,7 +3291,7 @@ test("tell of a change whose pushes keep failing, until it passes or is dropped"
     const dropped = refusal(first);
     await simulation.wait(client.$dismiss(present(sync().failing, "the failing change").id));
     isBroken = false;
-    await client.$retry();
+    await client.$retry(present(sync().waiting[0], "the second change"));
     await simulation.wait(second);
     expect([await dropped, await titles(database), sync()]).toEqual([
         ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "the home is broken"],
@@ -3238,6 +3304,109 @@ test("tell of a change whose pushes keep failing, until it passes or is dropped"
     expect(new Set(messages.map(({ message }) => message))).toEqual(
         new Set(["the home is broken"]),
     );
+});
+
+/** What stands before a home may answer a push while it starts, updates or moves. */
+const UNDECIDED = [
+    "BAD_REQUEST",
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+    "PRECONDITION_FAILED",
+    "MISDIRECTED_REQUEST",
+    "UNPROCESSABLE_CONTENT",
+    "TOO_MANY_REQUESTS",
+    "INTERNAL_SERVER_ERROR",
+    "BAD_GATEWAY",
+    "SERVICE_UNAVAILABLE",
+    "GATEWAY_TIMEOUT",
+] as const;
+
+test.for(UNDECIDED)(
+    "keep a change whose push fails with %s until its home answers",
+    async (code) => {
+        // write a note while every push fails before its home
+        let isBefore = true;
+        const { client, database, environment, simulation, pass } = await openPushing(async () => {
+            if (isBefore) {
+                throw Failure.error(Failure.http(code, "the home is away"));
+            }
+        });
+        const created = client.note.create({ title: "First" });
+        await created.predicted;
+        await pass(10_000);
+        const { waiting, refusals } = client.$sync.value.push;
+
+        // let the home answer
+        isBefore = false;
+        await client.$retry(present(waiting[0], "the waiting change"));
+        await simulation.wait(created);
+        worldTelemetry(environment).take();
+
+        expect({
+            waiting: waiting.length,
+            refusals,
+            stored: await titles(database),
+            after: client.$sync.value.push,
+        }).toEqual({
+            waiting: 1,
+            refusals: [],
+            stored: ["First"],
+            after: { waiting: [], refusals: [], failing: null },
+        });
+    },
+);
+
+test("send a refused change again with the text it wrote", async () => {
+    // refuse each change a home gets until it is told otherwise
+    let isRefusing = true;
+    const { client, database, environment, simulation, pass } = await openPushing(
+        async () => undefined,
+        (home) =>
+            async (...given) => {
+                // answer each change with a refusal, at the home's watermark
+                if (isRefusing) {
+                    const error = Failure.http("FORBIDDEN", "the note is forbidden");
+                    const outcomes = given[1].mutations.map(({ id }) => ({
+                        id,
+                        outcome: { error },
+                    }));
+                    const watermark = await home.store.watermark({ scope: spaceId, homes: [] });
+
+                    return { outcomes, queued: [], watermark };
+                }
+
+                return home.push(...given);
+            },
+    );
+    const refused = refusal(client.note.create({ title: "First" }));
+    await pass(2_000);
+    const [change] = client.$sync.value.push.refusals;
+    const left = (await client.note.findMany()).map(({ title }) => title);
+
+    // send it again once the home takes it
+    isRefusing = false;
+    await simulation.wait(client.$retry(present(change, "the refused change").id));
+    const again = (await client.note.findMany()).map(({ title }) => title);
+    await pass(2_000);
+    worldTelemetry(environment).take();
+
+    expect({
+        refused: await refused,
+        text: change?.text,
+        left,
+        again,
+        stored: await titles(database),
+        after: client.$sync.value.push,
+    }).toEqual({
+        refused: ["FORBIDDEN", "FORBIDDEN", "the note is forbidden"],
+        text: "First",
+        left: [],
+        again: ["First"],
+        stored: ["First"],
+        after: { waiting: [], refusals: [], failing: null },
+    });
 });
 
 test("fail a drop the device closes before", async () => {

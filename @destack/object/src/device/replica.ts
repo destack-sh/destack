@@ -1,10 +1,11 @@
-import { t } from "@destack/locale";
+import { SOURCE_LOCALIZATION, t } from "@destack/locale";
+import { ValueType } from "../presentation/value.ts";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
 import type { ActionInputs } from "../declare/variable.ts";
 import type { ActionContext } from "../declare/template.ts";
 import { ObjectReplica } from "../client/replica.ts";
-import { TextSpan } from "../sequence/index.ts";
+import { TextEdit, TextSpan } from "../sequence/index.ts";
 import { textChunkTable } from "../text/table.ts";
 import { ObjectReference, type Item, Subject, RequestId, SyncError } from "@destack/sync";
 import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
@@ -277,8 +278,6 @@ export class DeviceReplica<
     readonly $sync: Observable<ObjectSync>;
     /** The client's live queries, shared by their readers and kept live a while after the last. */
     readonly #queries: QueryCache;
-    /** The followed queries the store does not yet have whole, shared by its clients. */
-    readonly #pending: Set<Promise<void>>;
     /** The refusal the queries open now fail with once the source refuses a follow for good. */
     #refusal = new FollowRefusal();
     /** The remote's refusal of the connection for good, which fails replicated types' follows. */
@@ -359,12 +358,13 @@ export class DeviceReplica<
             if (state.status === "online") {
                 const written = this.#callerWrite.then(() => this.#writeCaller());
                 this.#callerWrite = written.catch((error: unknown) => {
-                    // skip the connection's refusal
+                    // skip the connection's refusal and its loss, as the next one writes again
                     const isRefusal = ObjectConnectionState.isRefusal(
                         this.#remote.connection.value,
                         error,
                     );
-                    if (!Failure.isAbort(error) && !isRefusal) {
+                    const isLost = SyncError.is(error, "CONNECTION_UNAVAILABLE");
+                    if (!Failure.isAbort(error) && !isRefusal && !isLost) {
                         globalThis.reportError(error);
                     }
                 });
@@ -376,8 +376,7 @@ export class DeviceReplica<
             stopCallerWrites();
         };
 
-        // publish the store's sync at each change of its connection, outbox and pending queries
-        this.#pending = base === undefined ? new Set() : base.#pending;
+        // publish the store's sync at each change of its connection and outbox
         this.$sync = base?.$sync ?? new Observable(this.#readSync());
         if (base === undefined) {
             const publish = () => this.$sync.set(this.#readSync());
@@ -646,8 +645,8 @@ export class DeviceReplica<
         const client = new DeviceReplica(options);
         await client.#redeclare();
 
-        // declare the types of the changes the outbox has, before it reads them
-        await client.#declareQueued();
+        // declare the types stored changes and follows name, before the store reads them
+        await client.#declareStored();
 
         // unfollow the shapes a closed client's live queries left, and follow its scope's access rows when it replicates any
         await client.#unfollowLeft();
@@ -809,8 +808,9 @@ export class DeviceReplica<
             }
         });
 
-        // tell the client's readers
+        // tell the client's readers, and title the refusals of the types served now
         this.$objects.set(this.#relations.objects);
+        this.$sync.set(base.#readSync());
         await this.#followAccess();
     }
 
@@ -885,26 +885,31 @@ export class DeviceReplica<
         }
     }
 
-    /** Declare the types of the changes the outbox has, which other scopes' clients declared. */
-    async #declareQueued(): Promise<void> {
-        // read the types the queued and refused changes call, which the store lacks
+    /** Declare the types stored changes and follows name, which other scopes' clients declared. */
+    async #declareStored(): Promise<void> {
+        // read the types the queued and refused changes call and the follows query
         const view = this.$database.snapshot();
         const mutations = await view.read(sync.mutation).findMany({});
+        const followers = await this.$store.followers();
+        const named = [
+            ...mutations.flatMap(({ calls }) => calls.map(({ type }) => type)),
+            ...followers.flatMap(({ queries }) =>
+                queries.map((query) => ({ packageId: query.package, type: query.object })),
+            ),
+        ];
+
+        // take the ones the store lacks
         const served = new Set(
             this.#types.map((type) => sync.ObjectTypeReference.key(type.typeReference)),
         );
         const lacking = [
-            ...new Set(
-                mutations.flatMap(({ calls }) =>
-                    calls.map((call) => sync.ObjectTypeReference.key(call.type)),
-                ),
-            ),
+            ...new Set(named.map((type) => sync.ObjectTypeReference.key(type))),
         ].filter((key) => !served.has(key));
         if (lacking.length === 0) {
             return;
         }
 
-        // declare the stored types of every scope, then serve the ones the changes call
+        // declare the stored types of every scope, then serve the named ones
         const stored = await view.read(typeDeclaration).findMany({});
         const described = new Map(
             stored.flatMap((row) => {
@@ -932,7 +937,7 @@ export class DeviceReplica<
         }
         await this.#serve([...new Set(types)]);
 
-        // report the types no earlier client stored whole, whose changes wait for their description
+        // report the types no earlier client stored whole
         if (missing.length > 0) {
             this.#instruments.log.warn("destack.client.undescribed", {
                 "destack.object.types": missing,
@@ -1956,7 +1961,6 @@ export class DeviceReplica<
             }
         });
         ready.catch(() => {});
-        this.#pend(ready, signal);
 
         return {
             compiled,
@@ -2306,13 +2310,22 @@ export class DeviceReplica<
                 let isRemoteMerged = false;
 
                 // start the first local read and keep an aborted read handled on exit
-                let pendingLocal = iterator.next();
+                let pendingLocal: Promise<IteratorResult<QuerySnapshot<SearchResult>>> | undefined =
+                    iterator.next();
                 pendingLocal.catch(() => undefined);
                 try {
-                    while (!signal.aborted) {
+                    // follow both until aborted, or until the local read ended and the server answered
+                    while (!signal.aborted && !(pendingLocal === undefined && isRemoteMerged)) {
                         // race the next local update against the one-shot remote completion
                         const event = await Promise.race([
-                            pendingLocal.then((result) => ({ kind: "local" as const, result })),
+                            ...(pendingLocal === undefined
+                                ? []
+                                : [
+                                      pendingLocal.then((result) => ({
+                                          kind: "local" as const,
+                                          result,
+                                      })),
+                                  ]),
                             aborted.then(() => ({ kind: "abort" as const })),
                             ...(isRemoteMerged
                                 ? []
@@ -2333,11 +2346,12 @@ export class DeviceReplica<
                                 };
                             }
                         }
+                        // wait for the server alone once the local read ended, as one of no type does
+                        else if (event.result.done === true) {
+                            pendingLocal = undefined;
+                        }
                         // emit each local snapshot at once, incomplete before the server's hits
                         else {
-                            if (event.result.done === true) {
-                                break;
-                            }
                             latest = event.result.value;
                             pendingLocal = iterator.next();
                             pendingLocal.catch(() => undefined);
@@ -2500,7 +2514,7 @@ export class DeviceReplica<
         );
     }
 
-    /** Read the store's sync: its connection, the changes it pushes and the queries it pulls. */
+    /** Read the store's sync: its connection and the changes it pushes. */
     #readSync(): ObjectSync {
         const failing = this.#outbox.failing.value;
 
@@ -2511,11 +2525,10 @@ export class DeviceReplica<
                 refusals: this.#outbox.refusals.value.map((refusal) => this.#title(refusal)),
                 failing: failing === null ? null : this.#title(failing),
             },
-            pull: { isPending: this.#pending.size > 0 },
         };
     }
 
-    /** Title a refused or a failing change by its leading call. */
+    /** Title a refused or a failing change by its leading call, with the text it writes. */
     #title(refusal: sync.Refusal): ObjectRefusal {
         // find the leading call's type among the store's
         const call = present(refusal.calls[0], `the leading call of refusal '${refusal.id}'`);
@@ -2525,28 +2538,42 @@ export class DeviceReplica<
                 ? t`Could not save a change`
                 : type.message(call.method, "failure", type.amount(1));
 
-        return { ...refusal, title };
+        // read the text of each call
+        const texts = refusal.calls.flatMap((each) => this.#text(each));
+
+        return { ...refusal, title, text: texts.filter((each) => each.trim() !== "").join("\n\n") };
     }
 
-    /** Count a followed query as pending until the store has it whole or it closes. */
-    #pend(ready: Promise<void>, signal: AbortSignal): void {
-        // add it, publishing the sync as the first pends
-        const settled = Promise.race([ready.catch(() => {}), waitAborted(signal)]);
-        this.#pending.add(settled);
-        if (this.#pending.size === 1) {
-            this.$sync.set(this.#readSync());
+    /** Read the text a person wrote in a call, by its field, for them to copy. */
+    #text({ input, ...call }: sync.Call): string[] {
+        // read the call's type and method, none for a type the store lacks
+        const type = this.$store.typeOf(call);
+        if (type === undefined) {
+            return [];
+        }
+        const { kind } = type.method(call.method);
+
+        // read what an editor inserted as one text
+        if (kind === "edit") {
+            const edits = schema.array(TextEdit).parse(input["edits"]);
+            const inserted = edits.map((edit) =>
+                "insert" in edit && typeof edit.insert === "string" ? edit.insert : "",
+            );
+
+            return [inserted.join("")];
         }
 
-        // remove it once settled or closed, publishing the sync as the last settles while the store's client is open
-        const owner = this.#base ?? this;
-        settled
-            .then(() => {
-                this.#pending.delete(settled);
-                if (this.#pending.size === 0 && !owner.#closing.signal.aborted) {
-                    this.$sync.set(this.#readSync());
-                }
-            })
-            .catch((error: unknown) => globalThis.reportError(error));
+        // read the text of one field, or of every text field given
+        const isField = kind === "replace" || kind === "splice";
+        const values = isField ? { [schema.string().parse(input["field"])]: input["text"] } : input;
+
+        return Object.entries(values).flatMap(([name, value]) => {
+            const field = type.fields[name]?.valueType;
+
+            return field?.kind === "text" && value !== null && value !== undefined
+                ? [ValueType.text(field, value, SOURCE_LOCALIZATION)]
+                : [];
+        });
     }
 
     /** Settle once the replica has the caller's access rows, or at once for local types. */
@@ -2593,9 +2620,11 @@ export class DeviceReplica<
         };
     }
 
-    /** Wait for a mutation's outcome, failing with the server's rejection. */
-    async $outcome(id: string): Promise<void> {
-        await this.#outbox.outcome(id);
+    /** Wait for a mutation's results, none where they came before, failing with its rejection. */
+    async $outcome(id: string): Promise<readonly unknown[] | undefined> {
+        const results = await this.#outbox.outcome(id);
+
+        return results === undefined ? undefined : CALL_RESULTS.parse(results);
     }
 
     /** Remove a refused or a failing change once its person dismisses it. */
@@ -2603,11 +2632,9 @@ export class DeviceReplica<
         await this.#outbox.dismiss(id);
     }
 
-    /** Push a failing change again at once. */
-    $retry(): Promise<void> {
-        this.#outbox.retry();
-
-        return Promise.resolve();
+    /** Push a failing change again at once, or a refused one as a new change. */
+    async $retry(id: string): Promise<void> {
+        await this.#outbox.retry(id, this.$party);
     }
 
     /** Follow a live union of several queries in one order and limit, with each entry's member. */

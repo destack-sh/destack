@@ -67,7 +67,7 @@ export class ChannelReplica<
         return this.#remote.party;
     }
 
-    /** The device's sync: its connection, the changes it pushes and the queries it pulls. */
+    /** The device's sync: its connection and the changes it pushes. */
     get $sync(): Observable<ObjectSync> {
         return this.#remote.sync;
     }
@@ -218,9 +218,9 @@ export class ChannelReplica<
         await this.#remote.dismiss(this.$scope, id);
     }
 
-    /** Push a failing change again at once, from the device. */
-    async $retry(): Promise<void> {
-        await this.#remote.retry(this.$scope);
+    /** Push a failing change again at once, or a refused one as a new change, from the device. */
+    async $retry(id: string): Promise<void> {
+        await this.#remote.retry(this.$scope, id);
     }
 
     /** Store an OTLP/JSON export at the device until it delivers it. */

@@ -37,7 +37,7 @@ export interface ObjectReplica<
     readonly $source: ObjectSource;
     /** Settles once the replica has the caller's access rows. */
     readonly $ready: Promise<void>;
-    /** The replica's sync: its connection, the changes it pushes and the queries it pulls. */
+    /** The replica's sync: its connection and the changes it pushes. */
     readonly $sync: Observable<ObjectSync>;
     /** The party's undo and redo. */
     readonly $undoStack: Pick<UndoStack, "undo" | "redo" | "latest" | "watch" | "close" | "listen">;
@@ -77,8 +77,8 @@ export interface ObjectReplica<
     readonly $declare: (types: readonly ObjectTypeReference[]) => Promise<void>;
     /** Remove a refused or a failing change once its person dismisses it. */
     readonly $dismiss: (id: string) => Promise<void>;
-    /** Push a failing change again at once. */
-    readonly $retry: () => Promise<void>;
+    /** Push a failing change again at once, or a refused one as a new change. */
+    readonly $retry: (id: string) => Promise<void>;
     /** Stop following and close. */
     readonly $close: () => Promise<void>;
 }

@@ -38,7 +38,7 @@ const CHUNK_PAGE = schema.object({
 
 /** One text field of an object as an editor edits it. */
 export class TextDocument {
-    /** Settles once the replica has the text, or once offline with the text it holds. */
+    /** Settles once the device has text, the home answers, or the replica is offline. */
     readonly ready: Promise<void>;
     /** The client editing the text. */
     readonly #client: ObjectReplica;
@@ -89,7 +89,8 @@ export class TextDocument {
             .subscribe();
         this.#query = query;
 
-        // read the text once the replica has it, or what it holds once offline
+        // open on the text the device has, else once the home answers or the replica is offline
+        const found = Promise.withResolvers<void>();
         const offline = client.$source.connection
             .until((state) => ObjectConnectionState.isOffline(state), this.#stop.signal)
             .catch((error: unknown) => {
@@ -98,7 +99,8 @@ export class TextDocument {
                     throw error;
                 }
             });
-        this.ready = Promise.race([query.ready, offline]).then(async () => this.#refresh());
+        const answered = Promise.race([query.ready, offline]).then(async () => this.#refresh());
+        this.ready = Promise.race([found.promise, answered]);
 
         // take every change the replica sees until closed
         this.#following = new Promise((resolve, reject) => {
@@ -110,6 +112,11 @@ export class TextDocument {
                         last = rows;
                         this.#taken = this.#reads;
                         this.#rebase(rows);
+                    }
+
+                    // open on the first text
+                    if (rows.length > 0) {
+                        found.resolve();
                     }
                 },
                 error: reject,

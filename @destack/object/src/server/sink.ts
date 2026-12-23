@@ -7,6 +7,7 @@ import { Scope, type ObjectTypeReference } from "@destack/sync";
 import {
     asc,
     eq,
+    inArray,
     isNotNull,
     Key,
     lte,
@@ -69,6 +70,8 @@ export class ObjectSink {
         | undefined;
     /** Digests of unchanged replica requests, keyed by replica key and canonical payload. */
     readonly #digests = new Map<string, { readonly canonical: string; readonly digest: Digest }>();
+    /** The replicas whose sources refused their follow, by key, until a query asks again. */
+    readonly #refused = new Map<string, { readonly name: string; readonly scope: string }>();
 
     /** Follow the replicas a store's subscriber asks for into its database. */
     constructor(store: ObjectStore) {
@@ -669,6 +672,7 @@ export class ObjectSink {
         // follow the request as it stands, then each revision of it
         const { signal } = following;
         const { key } = initial;
+        this.#refused.delete(key);
         let request: ReplicaRequest | undefined = initial;
         while (request !== undefined && !signal.aborted) {
             // revise the follow once the request changes, requesting it at the log's position now
@@ -727,6 +731,11 @@ export class ObjectSink {
                             ...Failure.attributes(Failure.of(error)),
                         });
                     }
+
+                    // note a refusal, which the loop does not retry
+                    if (Failure.isRefusal(error)) {
+                        this.#refused.set(key, request.subscription);
+                    }
                     throw error;
                 }
             } finally {
@@ -740,6 +749,29 @@ export class ObjectSink {
         // hold a removed request's key until the loop stops it
         following.synced();
         await waitAborted(signal);
+    }
+
+    /** Follow a scope's refused replicas again, counting an attempt for the loop to run. */
+    async resume(scope: string): Promise<void> {
+        // forget the refusals of the scope
+        const { database } = this.store;
+        const refused = [...this.#refused].filter(([, replica]) => replica.scope === scope);
+        for (const [key, replica] of refused) {
+            this.#refused.delete(key);
+            new sync.ReplicaSet(database).resume(replica);
+        }
+
+        // count an attempt on their requests
+        if (refused.length > 0) {
+            const keys = refused.map(([key]) => key);
+            await database.transaction((transaction) =>
+                transaction
+                    .update(replicaRequest)
+                    .set({ attempts: sql`${replicaRequest.attempts} + 1` })
+                    .where(inArray(replicaRequest.key, keys))
+                    .execute(),
+            );
+        }
     }
 
     /** Read one replica's request, absent once removed. */

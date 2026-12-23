@@ -26,7 +26,8 @@ export function tapSocket(socket: ClientSocket, tap: (frame: string) => string):
 
 /** Read the path of the procedure a call frame calls, absent for any other frame. */
 export function calledPath(frame: string): string | undefined {
-    const parsed = CallFrame.safeParse(JSON.parse(frame));
+    // read a call's frame, and leave the heartbeats of a quiet socket
+    const parsed = CallFrame.safeParse(frame.startsWith("{") ? JSON.parse(frame) : undefined);
 
     return parsed.success ? new URL(parsed.data.p.u, "http://orpc").pathname : undefined;
 }

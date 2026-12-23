@@ -2957,6 +2957,30 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return Identifier.create(this.identity, environment);
     }
 
+    /** Generate the identifiers a creation's input lacks, so a repeat creates the same objects. */
+    generateIds(method: string, input: JsonObject, environment: UuidEnvironment): JsonObject {
+        // leave a type that derives them from the input
+        const { kind } = this.method(method);
+        const identify = (item: JsonObject) => ({ id: this.generateId(environment), ...item });
+        if (this.definition.identify !== undefined) {
+            return input;
+        }
+        // identify the object of a creation
+        else if (kind === "create") {
+            return identify(input);
+        }
+        // identify each object of a bulk creation
+        else if (kind === "createMany") {
+            const items = schema.jsonObject().array().parse(input["items"]);
+
+            return { ...input, items: items.map(identify) };
+        }
+        // leave any other call
+        else {
+            return input;
+        }
+    }
+
     /** Assign a created object its identifier, from its input when the type derives it. */
     async assignId(
         input: JsonObject,

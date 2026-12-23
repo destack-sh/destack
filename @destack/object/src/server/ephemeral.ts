@@ -2,7 +2,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import { AccessContext, Caller } from "@destack/access";
 import { found, schema } from "@destack/schema";
 import { Key, TABLE, Table, Change } from "@destack/db";
-import type { DatabaseConnection, Tracker, TrackerEvent } from "@destack/db/database";
+import type { DatabaseConnection, Tracker, TrackerEvent, Transaction } from "@destack/db/database";
 import * as dataflow from "@destack/sync/dataflow";
 import type { ObjectType } from "../object/object.ts";
 
@@ -168,33 +168,35 @@ export class EphemeralStorage implements AsyncDisposable {
         return JSON.stringify([Caller.key(caller), writerId]);
     }
 
-    /** Write in a memory transaction as a writer and publish its rows. */
+    /** Commit an attempt's writes as a writer and publish its rows. */
     async write<Value>(
         writer: string,
-        run: (transaction: DatabaseConnection) => Promise<Value>,
+        attempt: (transaction: Transaction) => Promise<Value>,
     ): Promise<Value> {
-        // record the last image of each written row under its writer's owner, once the tables exist
+        // run the attempt before the memory's transaction opens, once the tables exist
         await this.#serving;
-        const { value, rows } = await this.database.transaction(async (transaction) => {
-            // run the writer's work, then read its changes
-            const written = await run(transaction);
-            const tables = [...this.#tables.values()];
-            const images = new Map<string, EphemeralChange>();
-            for (const change of (await transaction.log.readTransaction({ tables })).changes) {
-                const key = Key.name(change.table, change.key);
-                const after = Change.after(change);
-                images.set(key, {
-                    table: change.table[TABLE].sqlName,
-                    key,
-                    row: after === null ? null : change.table[TABLE].encode(after),
-                    owner: EphemeralStorage.owner(writer, found(this.#byTable, change.table)),
-                });
-            }
+        const { value, images } = await this.database.commit(async (transaction) => {
+            // record the last image of each written row under its writer's owner
+            const written = new Map<string, EphemeralChange>();
+            transaction.record(async (committing) => {
+                const tables = [...this.#tables.values()];
+                for (const change of (await committing.log.readTransaction({ tables })).changes) {
+                    const key = Key.name(change.table, change.key);
+                    const after = Change.after(change);
+                    written.set(key, {
+                        table: change.table[TABLE].sqlName,
+                        key,
+                        row: after === null ? null : change.table[TABLE].encode(after),
+                        owner: EphemeralStorage.owner(writer, found(this.#byTable, change.table)),
+                    });
+                }
+            });
 
-            return { value: written, rows: [...images.values()] };
+            return { value: await attempt(transaction), images: written };
         });
 
         // publish them, and schedule the ends of untracked owners
+        const rows = [...images.values()];
         if (rows.length > 0) {
             for (const row of rows) {
                 this.#storeChange(row, this.tracker.instance);

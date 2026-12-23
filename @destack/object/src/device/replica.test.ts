@@ -37,6 +37,7 @@ import {
 } from "../index.ts";
 import {
     AccessContext,
+    AccessError,
     Caller,
     CONTAINED,
     PRESENT,
@@ -58,6 +59,7 @@ import {
     replicaKey,
     replicaScope,
     replicaSubscription,
+    SyncError,
 } from "@destack/sync";
 import { TestDatabase } from "@destack/db/test";
 import type { DatabaseConnection } from "@destack/db/database";
@@ -74,9 +76,10 @@ import {
 import { testCallKey } from "@destack/object/test";
 import { ChannelReplica } from "../client/browser.ts";
 import { type BrowserTabWorker, DeviceElection } from "../client/election.ts";
-import { type BrowserDevice } from "./browser.ts";
+import { BrowserDevice } from "./browser.ts";
 import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
-import { WasmClient, broadcastChannel, connectWasmSqlite } from "@destack/db/browser";
+import { WasmClient, connectWasmSqlite } from "@destack/db/browser";
+import { broadcastChannel } from "@destack/db/channel";
 import { shapeFollower } from "../replica/follower.ts";
 import { typeDeclaration } from "./declaration.ts";
 import {
@@ -637,6 +640,84 @@ test("fail follows once the remote refuses the connection for good", async () =>
     await Promise.all([open.close(), later.close()]);
 });
 
+test("follow a refused scope again for a later query", async () => {
+    // serve a notebook, and open a device whose source refuses it until the test allows it
+    const alice = schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000a01");
+    const caller = principal.user.reference(Scope.universe.id, alice);
+    const objects = await TestObjectStore.open({
+        packages: [notesPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        owners: [caller],
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+    const { environment, scope } = objects;
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, scope, { notebook, note });
+    const served = objects.store.asRemote(Caller.of(caller));
+    await ObjectRemote.mutate(served, scope, {
+        id: RequestId.create(environment),
+        calls: [notebook.call("create", { spaceId, name: "Research" })],
+    });
+    const refused = AccessError.of("SCOPE_NOT_FOUND", "space not found");
+    let isAllowed = false;
+    let streams = 0;
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope,
+        caller,
+        remote: {
+            ...served,
+            stream: (subscription, signal) => {
+                streams += 1;
+                if (!isAllowed) {
+                    throw refused;
+                }
+
+                return served.stream(subscription, signal);
+            },
+        },
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
+    tasks.run((signal) => client.$follow(signal));
+
+    // name the notebooks a new query finds, or why it fails
+    const ask = async () => {
+        const found = client.notebook.findMany().subscribe();
+        const answer = await found.ready.then(
+            async () => (await found.read()).map((row) => row.name),
+            (error: unknown) => Failure.of(error).reason,
+        );
+        await found.close();
+
+        return answer;
+    };
+
+    // ask while refused, counting the streams, then once allowed
+    const first = await ask();
+    const asked = streams;
+    const again = await ask();
+    const isAskedAgain = streams > asked;
+    isAllowed = true;
+    const allowed = await ask();
+
+    // expect each query to ask the source, both refusals reported and the last query answered
+    const reported = worldTelemetry(environment)
+        .take()
+        .map((each) => each.message);
+    expect({ first, again, isAskedAgain, allowed, reported: new Set(reported) }).toEqual({
+        first: "SCOPE_NOT_FOUND",
+        again: "SCOPE_NOT_FOUND",
+        isAskedAgain: true,
+        allowed: ["Research"],
+        reported: new Set(["space not found"]),
+    });
+});
+
 test("follow again after a revoked session", async () => {
     const served = await serveNotes();
     const alice = served.connect(users.alice);
@@ -962,6 +1043,177 @@ test("read through a device restart", async () => {
     expect({ before, reopened }).toEqual({ before: [], reopened: [] });
 });
 
+test("keep changes through a device restart, each once", async () => {
+    // serve a device over one database, its home answering pushes once told
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection, connect } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const database = await deviceDatabase({ draft }, environment);
+    const answering = Promise.withResolvers<void>();
+    const serve = async () =>
+        await deviceWorker({
+            database,
+            objects: { draft },
+            caller: principal.user.reference("universe", alice),
+            device: principal.device.reference("universe", Identifier.create("device", world)),
+            remote: (scope: string) =>
+                holdRemote(connection(alice).at(scope), answering.promise, new Set(["push"])),
+            environment,
+        })(() => undefined, new AbortController().signal);
+    let stop = await serve();
+    onTestFinished(() => stop());
+    const restart = async () => {
+        await stop();
+        stop = await serve();
+    };
+    const party = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        RequestId.create(environment),
+        environment,
+    );
+    onTestFinished(() => party.close());
+    await party.declare(spaceId, [notebook.typeReference]);
+
+    // restart while a call is on its way
+    const early = party.mutate(spaceId, notebook, "create", { name: "Early" });
+    await restart();
+    const created = await early.predicted;
+
+    // restart between two calls of one change, and before it is committed
+    const several = party.mutation(spaceId, async ({ call }) => {
+        const first = await call(notebook, "create", { name: "First" });
+        await restart();
+        const second = await call(notebook, "create", { name: "Second" });
+        await restart();
+
+        return [first, second];
+    });
+    const both = await several.predicted;
+
+    // restart once each is predicted, then let the home answer
+    await restart();
+    answering.resolve();
+    const answered = [await early, ...(await several)];
+
+    // expect each change once at its home, as it was predicted
+    const listed = await connect(alice).notebook.findMany({
+        scope: spaceId,
+        orderBy: { name: "asc" },
+    });
+    const identified = schema.array(
+        schema.looseObject({ id: schema.string(), name: schema.string() }),
+    );
+    const read = (values: unknown) => identified.parse(values).map(({ id, name }) => [id, name]);
+    const home = read(listed);
+    expect(home.map(([, name]) => name)).toEqual(["Early", "First", "Second"]);
+    expect({ predicted: read([created, ...both]), answered: read(answered) }).toEqual({
+        predicted: home,
+        answered: home,
+    });
+});
+
+test("keep a follow whole through a device restart", async () => {
+    // serve a device over one database, its home answering once told
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const database = await deviceDatabase({ draft }, environment);
+    const serve = async (answering: Promise<void>) =>
+        await deviceWorker({
+            database,
+            objects: { draft },
+            caller: principal.user.reference("universe", alice),
+            device: principal.device.reference("universe", Identifier.create("device", world)),
+            remote: (scope: string) =>
+                holdRemote(connection(alice).at(scope), answering, new Set(["stream"])),
+            environment,
+        })(() => undefined, new AbortController().signal);
+    const stop = await serve(Promise.resolve());
+    const party = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        RequestId.create(environment),
+        environment,
+    );
+    onTestFinished(() => party.close());
+    await party.declare(spaceId, [notebook.typeReference]);
+
+    // follow a notebook whole, recording each value
+    await party.mutate(spaceId, notebook, "create", { name: "Travel" });
+    const followed = party.reads(spaceId).rows(notebook, {});
+    onTestFinished(() => followed.close());
+    await followed.ready;
+    const seen: (readonly unknown[])[] = [];
+    followed.listen({
+        next: ({ value }) => void seen.push(value.map((row) => row["name"])),
+        error: () => undefined,
+        complete: () => undefined,
+    });
+
+    // start the next device with its home silent, then answering
+    await stop();
+    const answering = Promise.withResolvers<void>();
+    const stopNext = await serve(answering.promise);
+    onTestFinished(() => stopNext());
+    for (let turn = 0; turn < 50; turn += 1) {
+        await environment.clock.sleep(0);
+    }
+    const silent = [...seen];
+    answering.resolve();
+    await party.mutate(spaceId, notebook, "create", { name: "Work" }).predicted;
+    await expect.poll(() => seen.at(-1)?.length).toBe(2);
+
+    expect({ silent, last: seen.at(-1) }).toEqual({
+        silent: [["Travel"]],
+        last: ["Travel", "Work"],
+    });
+});
+
+test("keep the follows of another scope's types through a device restart", async () => {
+    // serve a device in alice's own scope, following notebooks of the space
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const database = await deviceDatabase({ draft }, environment);
+    const serve = async () => {
+        const served: BrowserDevice[] = [];
+        const stop = await deviceWorker({
+            database,
+            objects: { draft },
+            caller: principal.user.reference("universe", alice),
+            device: principal.device.reference("universe", Identifier.create("device", world)),
+            scope: alice,
+            remote: (scope: string) => connection(alice).at(scope),
+            served: (opened) => served.push(opened),
+            environment,
+        })(() => undefined, new AbortController().signal);
+
+        return { client: nth(served, 0).client, stop };
+    };
+    const first = await serve();
+    await (await first.client.$at(spaceId)).$declare([notebook.typeReference]);
+    await first.client.$store.follow("client:tab", [
+        { scope: spaceId, queries: [{ object: "notebook", package: notebook.package.id }] },
+    ]);
+
+    // stop it, and run the next one before any tab asks for the space
+    await first.stop();
+    const next = await serve();
+    onTestFinished(() => next.stop());
+    await next.client.$store.idle();
+
+    // expect the follow, still asked of the space's home
+    const followers = (await next.client.$store.followers())
+        .filter(({ scope }) => scope === spaceId)
+        .flatMap(({ queries }) => queries.map(({ object }) => object));
+    expect(followers).toEqual(["notebook"]);
+});
+
 test("reopen a device with waiting and refused changes of another scope's type", async () => {
     // serve a device of drafts in alice's own scope, over one database
     const simulation = testSimulation();
@@ -1033,6 +1285,114 @@ test("reopen a device with waiting and refused changes of another scope's type",
     });
 });
 
+test("write the caller again after a connection lost meanwhile", async () => {
+    // serve a device whose first answer of its caller is lost with its connection
+    const simulation = testSimulation();
+    const { connection } = await serveNotes({ simulation });
+    const environment = simulation.environment("device");
+    const alice = Identifier.create("user", environment);
+    const home = connection(alice).at(spaceId);
+    const state = new Observable<ObjectConnectionState>(ObjectConnectionState.connecting);
+    let asked = 0;
+    const storage = await TestDatabase.create(DeviceReplica.tables({ note }), {
+        environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { note });
+
+    // open it, noting the errors it reports
+    const reported: unknown[] = [];
+    const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
+        reported.push(error);
+    });
+    onTestFinished(() => report.mockRestore());
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        scope: spaceId,
+        caller: principal.user.reference("universe", alice),
+        remote: {
+            ...holdRemote(home, Promise.resolve(), new Set()),
+            connection: state,
+            caller: async (scope, signal) => {
+                asked += 1;
+                if (asked === 1) {
+                    throw SyncError.of("CONNECTION_UNAVAILABLE", "connection is unavailable");
+                }
+
+                return home.caller(scope, signal);
+            },
+        },
+        objects: { note },
+    });
+    onTestFinished(() => client.$close());
+
+    // connect, lose the connection, and connect again
+    for (const next of ["online", "connecting", "online"] as const) {
+        state.set(ObjectConnectionState[next]);
+        await simulation.idle();
+    }
+
+    expect({ asked, reported }).toEqual({ asked: 2, reported: [] });
+});
+
+test("take back a refused creation of a type declared after the device opened", async () => {
+    // serve a device of drafts whose home refuses every change
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const error = Failure.http("FORBIDDEN", "the notebook is forbidden");
+    const seen = Promise.withResolvers<void>();
+    const served: BrowserDevice[] = [];
+    const stop = await deviceWorker({
+        database: await deviceDatabase({ draft }, environment),
+        objects: { draft },
+        caller: principal.user.reference("universe", alice),
+        device: principal.device.reference("universe", Identifier.create("device", world)),
+        scope: alice,
+        remote: (scope: string) => {
+            const home = connection(alice).at(scope);
+
+            return {
+                ...holdRemote(home, Promise.resolve(), new Set()),
+                push: async (_scope, { mutations }) => {
+                    await seen.promise;
+
+                    return {
+                        outcomes: mutations.map(({ id }) => ({ id, outcome: { error } })),
+                        queued: [],
+                        watermark: await home.store.watermark({ scope, homes: [] }),
+                    };
+                },
+            };
+        },
+        served: (opened) => served.push(opened),
+        environment,
+    })(() => undefined, new AbortController().signal);
+    onTestFinished(() => stop());
+
+    // declare notebooks once it is open, and create one
+    const client = await nth(served, 0).client.$at(spaceId);
+    await client.$declare([notebook.typeReference]);
+    const notebooks = client.$collection(notebook);
+    const created = notebooks.create({ name: "Travel" });
+    const names = async () => (await notebooks.findMany()).map(({ name }) => name);
+    const refused = refusal(created);
+    await created.predicted;
+    const predicted = await names();
+    seen.resolve();
+
+    // expect it until its home refuses it
+    expect({ predicted, refused: await refused, after: await names() }).toEqual({
+        predicted: ["Travel"],
+        refused: ["FORBIDDEN", "FORBIDDEN", "the notebook is forbidden"],
+        after: [],
+    });
+});
+
 test("open a device with a refused change of a type nothing describes", async () => {
     // serve a device of drafts in alice's own scope
     const simulation = testSimulation();
@@ -1083,8 +1443,12 @@ test("open a device with a refused change of a type nothing describes", async ()
     // open it again, listing the change with a general title
     const { client, stop } = await serve();
     onTestFinished(() => stop());
-    const titles = async () => client.$sync.value.push.refusals.map(({ title }) => title);
+    const titles = () => client.$sync.value.push.refusals.map(({ title }) => title);
     await expect.poll(titles).toEqual([t`Could not save a change`]);
+
+    // title it by its type once a client declares that
+    await (await client.$at(spaceId)).$declare([notebook.typeReference]);
+    expect(titles()).toEqual([notebook.message("create", "failure", notebook.amount(1))]);
 });
 
 test("read a principal's type through the device", async () => {
@@ -1888,6 +2252,108 @@ test("write and read a text field through a tab", async () => {
     });
 });
 
+test("write a text once while a hidden tab gives the device away", async () => {
+    // serve a space alice reads
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const alice = Identifier.create("user", world);
+    const caller = principal.user.reference("universe", alice);
+    const objects = await TestObjectStore.open({
+        packages: [sheetsPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        simulation,
+        node: "machine",
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+
+    // define the device's worker, which serves for the tab that started it
+    const browsers = new BrowserSimulation(simulation);
+    const types = { sheet };
+    const browser = principal.device.reference("universe", Identifier.create("device", world));
+    const database = await deviceDatabase(types, browsers.environment("first"));
+    const led: string[] = [];
+    const open = async (message: unknown) => {
+        const { tab } = schema.object({ tab: schema.string() }).parse(message);
+        led.push(tab);
+        const environment = browsers.environment(tab);
+        await DeviceReplica.migrate(database, alice, types);
+        const remote = (home: string) => objects.as(alice).connect(sheetsPackage, { scope: home });
+
+        return await BrowserDevice.open({
+            database,
+            channel: broadcastChannel("destack:notes", environment),
+            objects: types,
+            scope: spaceId,
+            caller,
+            device: browser,
+            remote: remote(spaceId),
+            publisher: remote,
+            deliver: async () => {},
+            environment,
+        });
+    };
+    simulation.workers.define(DEVICE_WORKER, (scope) => {
+        scope.addEventListener(
+            "message",
+            (event) => void BrowserDevice.start(scope, open, event.data),
+            { once: true },
+        );
+    });
+
+    // open a tab that leads the device, then a second one
+    const openTab = async (tab: string) => {
+        const environment = browsers.environment(tab);
+        const worker = DeviceElection.worker(
+            DEVICE_WORKER,
+            "notes",
+            Promise.resolve({ tab }),
+            environment,
+        );
+        const opened = ChannelReplica.open({
+            environment,
+            name: "notes",
+            objects: types,
+            scope: spaceId,
+            caller,
+            election: openElection(worker, environment),
+        });
+        onTestFinished(() => opened.$close());
+        await opened.$ready;
+
+        return { environment, client: opened };
+    };
+    const first = await openTab("first");
+    const second = await openTab("second");
+
+    // open a sheet's body in the second tab
+    const { id } = await second.client.sheet.create({ spaceId });
+    const body = second.client.$text(sheet, id, "body");
+    onTestFinished(() => body.close());
+    const type = async (key: string, index: number) =>
+        await body.edit((transaction) =>
+            transaction.change({ from: index, to: index, insert: key }),
+        );
+
+    // type while the hidden first tab is asked for the device
+    first.environment.display.turn("hidden");
+    const typed = "Ship it on Friday".split("").map(async (key, index) => {
+        const written = type(key, index);
+        if (index === 8) {
+            second.environment.broadcast.open("destack:notes:handover").send(null);
+        }
+        await written;
+    });
+    await Promise.all(typed);
+
+    // expect the second tab to lead, and every key once in the tab and at the home
+    const sheets = await second.client.sheet.findMany();
+    expect({ led, text: body.rope.read().text(), sheets: sheets.length }).toEqual({
+        led: ["first", "second"],
+        text: "Ship it on Friday",
+        sheets: 1,
+    });
+});
+
 /** The package version serving crates. */
 const CRATES = PackageVersion.parse({
     id: "package-01996ab0-0000-7000-8000-0000000000c5",
@@ -2253,7 +2719,7 @@ async function openParty(extra: Readonly<Record<string, ObjectType>> = {}) {
 /** Stand for the notes device's election with a worker for the rest of the test. */
 function openElection(
     worker: BrowserTabWorker,
-    environment: Environment<"locks" | "broadcast">,
+    environment: Environment<"locks" | "broadcast" | "display">,
 ): DeviceElection {
     const election = DeviceElection.start("notes", "build", worker, environment);
     onTestFinished(() => election.close());

@@ -3,7 +3,7 @@ import { PackageId } from "@destack/package";
 import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
-import { broadcastChannel } from "@destack/db/browser";
+import { broadcastChannel } from "@destack/db/channel";
 import { CHANNEL_FORMAT, ChannelEnvelope, ChannelFrame, ObjectChannel } from "./channel.ts";
 import { Observable } from "../client/observable.ts";
 import { ObjectSync } from "./remote.ts";
@@ -58,9 +58,9 @@ test("digest the channel beside its format", async () => {
 
     // compare the digest beside the tag: a changed channel takes a raised number and a new digest
     expect(await CHANNEL_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.channel/12",
-        oldest: 12,
-        digest: "a8d0b10b61a9cd35ab5dd8daccf6cc5dd15b60b71e7d902238f84af08422b218",
+        format: "destack.object.channel/13",
+        oldest: 13,
+        digest: "94d94b0012fa23b50d2fb58a093c6d5e9749948b8e953df6d99b102b7cc409e4",
     });
 });
 
@@ -83,7 +83,7 @@ test("skip an older build's frames and refuse a newer build's", async () => {
     const described = refusal(party.describe("inbox"));
     const other = broadcastChannel("destack:notes", environment);
     onTestFinished(() => other.close());
-    for (const format of ["destack.object.channel/11", "destack.object.channel/13"]) {
+    for (const format of ["destack.object.channel/12", "destack.object.channel/14"]) {
         other.notify({ format, to: "tab", trace: {}, isTraced: false, frame: { kind: "probe" } });
     }
 
@@ -91,7 +91,7 @@ test("skip an older build's frames and refuse a newer build's", async () => {
     const failure = [
         "CONFLICT",
         "BUILD_CONFLICT",
-        "cannot read the channel: a later page runs format 'destack.object.channel/13'",
+        "cannot read the channel: a later page runs format 'destack.object.channel/14'",
     ];
     expect({ described: await described, reported: reported.length }).toEqual({
         described: failure,
@@ -161,6 +161,59 @@ test("resend reads and fail writes after a node change", async () => {
     ]);
     reading.abort();
     await described;
+});
+
+test("send a later party's mutation to a serving node once", async () => {
+    // join a tab's party to the device channel
+    const environment = new BrowserSimulation(testSimulation()).environment("browser");
+    const base = new ObjectChannel(
+        broadcastChannel("destack:notes", environment),
+        "tab",
+        environment,
+    );
+    const other = broadcastChannel("destack:notes", environment);
+    onTestFinished(() => other.close());
+    const serve = () =>
+        other.notify({
+            format: CHANNEL_FORMAT.tag,
+            to: "parties",
+            trace: {},
+            isTraced: false,
+            frame: { kind: "serving", node: "node-1", sync: ObjectSync.connecting },
+        });
+
+    // record the verbs the node hears
+    const heard: string[] = [];
+    other.listen({
+        receive: (message) => {
+            const sent = SentFrame.safeParse(message);
+            if (sent.success) {
+                heard.push(sent.data.frame.send.verb);
+            }
+        },
+    });
+
+    // read once the node serves, then change a note as a later party
+    const hear = async (count: number) => {
+        for (let tick = 0; tick < 20 && heard.length < count; tick += 1) {
+            await environment.clock.sleep(0);
+        }
+    };
+    serve();
+    const described = base.describe("inbox").catch(() => undefined);
+    await hear(1);
+    const party = base.at();
+    party.mutate("inbox", note, "update", {}, "request-note");
+    await hear(2);
+
+    // tell the node's sync again, then read as the later party
+    serve();
+    const read = party.describe("inbox").catch(() => undefined);
+    await hear(3);
+    expect(heard).toEqual(["describe", "mutate", "describe"]);
+    await party.close();
+    await base.close();
+    await Promise.all([described, read]);
 });
 
 test("fail a send the node refuses", async () => {

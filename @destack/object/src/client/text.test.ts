@@ -19,6 +19,8 @@ import { definePackage } from "@destack/object";
 import { RequestId, Scope } from "@destack/sync";
 import { textChunkRuns } from "../text/table.ts";
 import { type ObjectConnection, ObjectRemote, TextDocument } from "./index.ts";
+import { ObjectConnectionState } from "../replica/index.ts";
+import { Observable } from "./observable.ts";
 import { DeviceReplica } from "../device/index.ts";
 import {
     textChunkTable,
@@ -39,6 +41,7 @@ import {
 } from "../index.ts";
 import { implementPackage } from "../server/index.ts";
 import { user } from "../../tests/fixture/schema.ts";
+import { holdRemote } from "../../tests/fixture/browser.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { testCallKey } from "@destack/object/test";
 import { nth, present, schema, type Identifier } from "@destack/schema";
@@ -509,6 +512,118 @@ test("open the text a replica holds offline", async () => {
     onTestFinished(() => text.close());
     await text.ready;
     expect(text.rope.read().text()).toBe("Apples");
+});
+
+test("open the text a replica holds before its home answers", async () => {
+    // open a replica whose home is online and never answers, and predict a document with a body
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(DeviceReplica.tables({ document }), {
+        environment: world,
+    });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { document });
+    const client = await DeviceReplica.open({
+        environment: world,
+        database: storage.database,
+        objects: { document },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: {
+            ...ObjectRemote.unanswered(),
+            connection: new Observable(ObjectConnectionState.online),
+        },
+    });
+    onTestFinished(() => client.$close());
+    const { id } = await client.document.create({ title: "Plan", body: [{ text: "Apples" }] })
+        .predicted;
+
+    // open on the predicted text
+    const text = client.$text(document, id, "body");
+    onTestFinished(() => text.close());
+    await text.ready;
+    expect(text.rope.read().text()).toBe("Apples");
+});
+
+test.for([
+    { name: "with the edit sent at once", held: ["stream"] as const },
+    { name: "with the edit sent afterwards", held: ["stream", "push"] as const },
+])("type before the home answers, $name", async ({ held }) => {
+    // store a document alice's device has, which bob may edit
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connect, connection } = await serveDocuments(world);
+    const storage = await TestDatabase.create(DeviceReplica.tables({ document }), {
+        environment: world,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { document });
+    const open = async (remote: ObjectRemote) => {
+        const client = await DeviceReplica.open({
+            environment: world,
+            database: storage.database,
+            objects: { document },
+            scope: spaceId,
+            caller: principal.user.reference("universe", users.alice),
+            remote,
+        });
+        const tasks = new TaskGroup();
+        tasks.run((signal) => client.$run(signal));
+
+        return {
+            client,
+            close: async () => {
+                await tasks.close();
+                await client.$close();
+            },
+        };
+    };
+    const first = await open(connection(users.alice));
+    const listed = first.client.document.findMany().subscribe();
+    const created = first.client.document.create({ title: "Plan", body: [{ text: "hello" }] });
+    const { id } = await created.predicted;
+    await created;
+    await listed.ready;
+    const before = first.client.$text(document, id, "body");
+    await before.ready;
+    await before.close();
+    await connect(users.alice).relationship.create({
+        object: document.reference(spaceId, id),
+        relation: "editor",
+        subject: principal.user.reference("universe", users.bob),
+    });
+    await listed.close();
+    await first.close();
+
+    // let bob write at the end while alice's device is away
+    const bob = await openClient(world, users.bob, connection(users.bob));
+    await bob.live.ready;
+    const other = bob.client.$text(document, id, "body");
+    onTestFinished(() => other.close());
+    await other.ready;
+    await other.edit((transaction) => transaction.change({ from: 5, to: 5, insert: " bob" }));
+
+    // open the device's text before the home answers, and type at its start
+    const answer = Promise.withResolvers<void>();
+    const second = await open(holdRemote(connection(users.alice), answer.promise, new Set(held)));
+    onTestFinished(() => second.close());
+    const text = second.client.$text(document, id, "body");
+    onTestFinished(() => text.close());
+    await text.ready;
+    const opened = text.rope.read().text();
+    const typed = text.edit((transaction) =>
+        transaction.change({ from: 0, to: 0, insert: "alice " }),
+    );
+    await typed.predicted;
+    const predicted = text.rope.read().text();
+
+    // let the home answer, and expect each writer's text once on both devices
+    answer.resolve();
+    await typed;
+    await expect.poll(() => text.rope.read().text()).toBe("alice hello bob");
+    await expect.poll(() => other.rope.read().text()).toBe("alice hello bob");
+    expect([opened, predicted]).toEqual(["hello", "alice hello"]);
 });
 
 test("type after a refused edit", async () => {

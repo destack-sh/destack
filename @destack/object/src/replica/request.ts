@@ -1,4 +1,4 @@
-import { defineTable, json, text, textEnum } from "@destack/db";
+import { defineTable, integer, json, text, textEnum } from "@destack/db";
 import * as sync from "@destack/sync";
 
 /** The replicas a store's subscriber asks for, each followed from its home or dropped. */
@@ -17,6 +17,8 @@ export const replicaRequest = defineTable(
         home: text("home"),
         /** The digest of the action and subscription, which a listing compares. */
         digest: text("digest").notNull(),
+        /** How often a query asked its source again after a refusal. */
+        attempts: integer("attempts").notNull().default(0),
     },
     { log: {} },
 );

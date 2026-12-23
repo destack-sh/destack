@@ -21,7 +21,7 @@ export class BrowserDevice<
     readonly client: DeviceClient<Objects>;
     /** The device's client of each other scope its tabs opened, by scope. */
     readonly #scopes: Map<string, Promise<DeviceClient<Objects>>>;
-    /** Stop serving the tabs. */
+    /** Stop serving the tabs, once. */
     readonly #stop: () => Promise<void>;
     /** Send a stored telemetry export to the device's origin. */
     readonly #deliver: OtlpSend;
@@ -42,7 +42,8 @@ export class BrowserDevice<
         // assign the clients, the channel's stop and the telemetry's delivery
         this.client = client;
         this.#scopes = scopes;
-        this.#stop = stop;
+        let stopped: Promise<void> | undefined;
+        this.#stop = () => (stopped ??= stop());
         this.#deliver = deliver;
         this.#stopping = new AbortController();
         this.#running = this.#run(this.#stopping.signal);
@@ -162,12 +163,20 @@ export class BrowserDevice<
             return;
         }
 
-        // serve until the worker ends or the device fails
-        scope.postMessage({ kind: "serving" });
-        await opened.device.run(new AbortController().signal).catch((error: unknown) => {
-            // tell the tab the device failed
-            scope.postMessage(BrowserDevice.failed(error));
+        // close the device once the tab asks, its next message, then tell the tab
+        const { device } = opened;
+        const closing = Promise.withResolvers<void>();
+        scope.addEventListener("message", () => closing.resolve(), { once: true });
+        const closed = closing.promise.then(async () => {
+            await device.close();
+            scope.postMessage({ kind: "closed" });
         });
+
+        // serve until the worker ends or the device fails, telling the tab why
+        scope.postMessage({ kind: "serving" });
+        await Promise.race([closed, device.run(new AbortController().signal)]).catch(
+            (error: unknown) => scope.postMessage(BrowserDevice.failed(error)),
+        );
     }
 
     /** Write why a starting tab's device fails. */
@@ -207,6 +216,11 @@ export class BrowserDevice<
         // run the client, and deliver stored telemetry untraced once the client is ready
         const { telemetry } = this.client.$environment;
         const group = new TaskGroup(signal);
+
+        // drop the tabs' open mutations as it stops, as the loops wait for their database
+        signal.addEventListener("abort", () => void this.#stop().catch(globalThis.reportError), {
+            once: true,
+        });
         group.run(async (running) => await this.client.$run(running));
         group.run(async (running) => {
             // wait for initial access readiness so telemetry follows startup reads
@@ -255,12 +269,12 @@ export class BrowserDevice<
 
 /** The global scope of a device worker: the messages of the tab that started it. */
 export interface DeviceWorkerScope {
-    /** Listen to the starting tab's message asking for the device. */
+    /** Listen to the starting tab's next message: asking for the device, then for its end. */
     readonly addEventListener: (
         type: "message",
         listener: (event: MessageEvent<unknown>) => void,
         options: { readonly once: true },
     ) => void;
-    /** Tell the starting tab the device serves, or why it cannot. */
+    /** Tell the starting tab the device serves, why it cannot, or that it closed. */
     readonly postMessage: (message: unknown) => void;
 }

@@ -676,8 +676,6 @@ class ObjectConnectionSocket {
     #live: ClientSocket | undefined;
     /** The losses since the socket was last online. */
     readonly #outage: Outage;
-    /** Whether the outage was reported. */
-    #isReported = false;
     /** Why the socket closed for good, absent while it serves. */
     #closure: string | undefined;
 
@@ -728,7 +726,6 @@ class ObjectConnectionSocket {
         // forget the losses once online
         else if (state.status === "online") {
             this.#outage.reset();
-            this.#isReported = false;
         }
 
         // take a changed state, logging only a new status
@@ -770,19 +767,16 @@ class ObjectConnectionSocket {
         // start over while the link is down, as being offline is no fault
         if (!this.#options.environment.network.isOnline) {
             this.#outage.reset();
-            this.#isReported = false;
 
             return;
         }
 
-        // count it
-        this.#outage.fail();
-        if (!this.#outage.isLasting || this.#isReported) {
+        // count it, going on once the losses last
+        if (!this.#outage.fail()) {
             return;
         }
 
         // report it as an error
-        this.#isReported = true;
         const scope = TelemetryScope.of(
             import.meta.destack.package,
             this.#options.environment.telemetry,

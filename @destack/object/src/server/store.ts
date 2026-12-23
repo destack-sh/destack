@@ -1,3 +1,4 @@
+import type { Failure } from "@destack/error";
 import { Follower } from "./follower.ts";
 import { FormerKey } from "../object/former.ts";
 import { Numbered } from "../trait/numbered.ts";
@@ -100,6 +101,7 @@ import {
     present,
     schema,
     zip,
+    Version,
 } from "@destack/schema";
 import type { ServerContext } from "../workload/workload.ts";
 import {
@@ -2291,7 +2293,8 @@ export class ObjectStore {
             await this.#writeFollowers([row], now + milliseconds);
         }
 
-        // wait for the replica to follow it
+        // wait for the replica to follow it, asking a source that refused its scope again
+        await this.sink.resume(shape.scope);
         await this.waitSynced(shape, signal);
     }
 
@@ -2328,8 +2331,14 @@ export class ObjectStore {
 
     /** Follow some shapes for a follower until it unfollows them. */
     async follow(follower: string, shapes: readonly Shape[]): Promise<void> {
+        // write the follower
         const rows = shapes.map((shape) => this.#followerRow(follower, shape));
         await this.#writeFollowers(rows, null);
+
+        // ask each source that refused one of their scopes again
+        for (const scope of new Set(shapes.map((shape) => shape.scope))) {
+            await this.sink.resume(scope);
+        }
     }
 
     /** Unfollow a follower's shapes, which stay followed for a time to live. */
@@ -2975,11 +2984,13 @@ export class ObjectStore {
         return this.scope;
     }
 
-    /** Read the scope of a call of a type the store knows. */
+    /** Read the scope of a call the store knows, none for a type or a method it lacks. */
     #readCallScope(call: sync.Call): string | undefined {
         const object = this.typeOf(call);
 
-        return object === undefined ? undefined : this.#readScope(object, call.method, call.input);
+        return object?.methods?.[call.method] === undefined
+            ? undefined
+            : this.#readScope(object, call.method, call.input);
     }
 
     /** Answer one routed procedure as its request's caller. */
@@ -4081,9 +4092,9 @@ export class ObjectStore {
                     });
                 }
             } catch (error) {
-                // record final failures, rethrow transient ones
+                // record final failures, rethrow transient ones and those of a release not served here
                 const failure = Replay.failure(error);
-                if (failure === undefined) {
+                if (failure === undefined || !this.#decides(mutation, failure.error)) {
                     throw error;
                 }
                 outcomes.push({ id: mutation.id, outcome: { error: failure.error } });
@@ -4262,6 +4273,22 @@ export class ObjectStore {
         const object = this.typeOf(call);
 
         return object !== undefined && !this.objects.some((served) => served.same(object));
+    }
+
+    /** Report whether a refusal decides on a mutation: the store serves its calls' releases. */
+    #decides(mutation: sync.Mutation, failure: Failure): boolean {
+        return mutation.calls.every((call) => {
+            // leave a type the store lacks to the store that has it
+            const object = this.typeOf(call);
+            if (object === undefined) {
+                return false;
+            }
+
+            // leave what an earlier release does not understand to the later one
+            const isLater = Version.compare(call.release, object.package.version) > 0;
+
+            return !(isLater && failure.code === "BAD_REQUEST");
+        });
     }
 
     /** Cached replica routing results keyed by replica_request and replica commit versions. */
@@ -5284,7 +5311,7 @@ export class ObjectStore {
         return this.ephemeral;
     }
 
-    /** Execute ephemeral calls of a request in one memory transaction as their writer. */
+    /** Execute ephemeral calls of a request in one transaction as their writer. */
     async #mutateEphemeral(
         calls: readonly { object: ObjectType; name: string; input: JsonObject }[],
         scope: string,
@@ -5300,7 +5327,7 @@ export class ObjectStore {
             );
         }
 
-        // allow the caller, then execute the calls in order over a transaction of the writer's rows, committed in its write
+        // allow the caller, then commit the calls in order as the writer
         const authorization = await this.authorizeHere(
             Transaction.reading(this.database),
             scope,
@@ -5309,9 +5336,7 @@ export class ObjectStore {
 
         return this.requireEphemeral().write(
             EphemeralStorage.writerKey(caller, writerId),
-            async (writing) => {
-                // run the calls over a transaction of the writer's rows
-                const transaction = await Transaction.open(writing);
+            async (transaction) => {
                 const executed: unknown[] = [];
                 for (const call of calls) {
                     executed.push(
@@ -5326,9 +5351,6 @@ export class ObjectStore {
                         ),
                     );
                 }
-
-                // commit them in the writer's write
-                await transaction.commit();
 
                 return executed;
             },
@@ -5389,8 +5411,14 @@ export class ObjectStore {
         mutates: boolean,
         refused: readonly ObjectType[],
     ): readonly ObjectType[] {
+        // refuse a type the store lacks as starting while its package's installation does
+        const callable = mutates ? this.objects : this.#queryable;
+        const isServed = ObjectType.find(callable, entry) !== undefined;
+        if (!isServed) {
+            this.requireServer({ packageId: entry.type.packageId, type: entry.type.type });
+        }
+
         // refuse a change of a type only replicated here, which its home changes
-        const isServed = ObjectType.find(this.objects, entry) !== undefined;
         const replicated = ObjectType.find(refused, entry);
         if (mutates && !isServed && replicated !== undefined) {
             throw ObjectError.of(
@@ -5399,7 +5427,7 @@ export class ObjectStore {
             );
         }
 
-        return mutates ? this.objects : this.#queryable;
+        return callable;
     }
 
     /** Read a procedure call's scope: a method's, else the decided target's or context's. */

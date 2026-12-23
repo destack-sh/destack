@@ -497,6 +497,57 @@ test("answer by error code", async () => {
     expect(statuses).toEqual([503]);
 });
 
+test("answer unavailable to a caller once the server aborts the call", async () => {
+    const world = testSimulation().environment("test");
+    // abort in a handler, as a stopping server does, while the caller waits
+    const procedures = {
+        read: Procedure.of({
+            package: PackageVersion.of(fixturePackage),
+            authentication: "public",
+            permission: "anyone",
+            audit: false,
+        })
+            .route({ method: "GET", path: "/read" })
+            .output(schema.string()),
+    };
+    const implementation = implement(procedures);
+    const router = implementation.router({
+        read: implementation.read.handler(async () => {
+            throw new DOMException("The connection was closed.", "AbortError");
+        }),
+    });
+    const handler = new RequestHandler(router, {
+        package: fixturePackage,
+        environment: world,
+        health: new Health("read", world.telemetry),
+    });
+
+    // answer 503 Service Unavailable with the code and message
+    const statuses: number[] = [];
+    const client = createClient(
+        { router: procedures },
+        {
+            url: "https://test.local",
+            fetch: async (request) => {
+                const result = await handler.handle(request, { context: { request } });
+                const response = result.matched
+                    ? result.response
+                    : new Response(null, { status: 404 });
+                statuses.push(response.status);
+
+                return response;
+            },
+        },
+        world,
+    );
+    await expect(client.read()).rejects.toMatchObject({
+        code: "SERVICE_UNAVAILABLE",
+        status: 503,
+        message: "the server stopped the call",
+    });
+    expect(statuses).toEqual([503]);
+});
+
 test("answer lower package failures", async () => {
     const simulation = testSimulation();
     const world = simulation.environment("test");
