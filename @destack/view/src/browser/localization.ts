@@ -77,20 +77,19 @@ export class PageLocalization {
             return;
         }
 
-        // load the page's own catalogs in each new language, the apps' again as they show
+        // load the catalogs of the page and of the apps shown so far in each new language
         const person = user.identifier(context.user.id);
         const own = await open(person);
         for await (const language of Language.follow(own, person, context, signal)) {
             const { locale } = language;
-            this.#catalogs = await PageLocalization.#own(
-                context,
-                locale,
-                this.#root,
-                this.#owner,
-                this.#builds,
-            );
+            const apps = [...this.#loaded];
+            const read = await Promise.all([
+                PageLocalization.#own(context, locale, this.#root, this.#owner, this.#builds),
+                ...apps.map((app) => this.#read(app, locale)),
+            ]);
+            this.#catalogs = read.flat();
             this.#language = language;
-            this.#loaded = new Set();
+            this.#loaded = new Set(apps);
             this.#set(this.#localized());
         }
     }
