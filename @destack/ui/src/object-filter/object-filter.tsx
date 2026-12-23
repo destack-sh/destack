@@ -89,6 +89,8 @@ const styles = style.create({
         alignItems: "center",
         columnGap: space[2],
         rowGap: space[1],
+        // take the height of every line of conditions, above a list that fills the rest
+        flexShrink: 0,
         minBlockSize: size[3],
         paddingBlock: space[1],
         // start a button's content on the rows' inset
