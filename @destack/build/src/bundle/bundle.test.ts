@@ -1302,7 +1302,8 @@ test("keep app device workers out of the views shared chunk", async () => {
             version: "2026.12.0",
             modules: {
                 "browser/object/item.js": 'export const item = "item";\n',
-                "browser/view/shared.js": 'export const uiOnly = "UI_ONLY_MARKER";\n',
+                "browser/view/shared.js":
+                    'import { item } from "../object/item.js";\nexport const uiOnly = "UI_ONLY_MARKER" + item;\n',
                 "browser/device.js": 'import { item } from "./object/item.js";\nexport { item };\n',
                 "browser/view-a.js":
                     'import { item } from "./object/item.js";\nimport { uiOnly } from "./view/shared.js";\nexport const a = item + uiOnly;\n',
@@ -1312,7 +1313,7 @@ test("keep app device workers out of the views shared chunk", async () => {
             exports: {
                 "./device": "browser/device.js",
                 "./view/a": "browser/view-a.js",
-                "./view/b": "browser/view-b.js",
+                "./view/device": "browser/view-b.js",
             },
             imports: [],
             stylesheets: [],

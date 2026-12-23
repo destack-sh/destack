@@ -1,11 +1,12 @@
 import MagicString, { type SourceMap } from "magic-string";
 import { type ESTree, parseSync } from "rolldown/utils";
-import { type OutputChunk, type Plugin, rolldown } from "rolldown";
+import { type ChunkingContext, type OutputChunk, type Plugin, rolldown } from "rolldown";
 import { DependencyName, PackageModule, SideEffects, OriginPath } from "@destack/package";
 import { isHostModule, isRuntimeModule } from "@destack/package/bun";
 import {
     BuildImage,
     BuildManifest,
+    DEVICE_ENTRYPOINT,
     ImportMap,
     MODULE_TYPE,
     ModuleResolution,
@@ -52,9 +53,6 @@ const STYLESHEET_SUFFIX = ".css";
 /** Paths excluded from shared browser chunks: test, server, postgres and optional parser code. */
 const EXCLUDED_SHARED_MODULE =
     /(?:scheduler\/simulated|worker\/context|(?:^|\/)(?:server|oauth|scenario|postgres|markdown|archive)\/)/u;
-
-/** App paths kept out of the views' shared chunk so device workers never pull in UI code. */
-const APP_DEVICE_MODULE = /(?:^|\/)(?:object\/|objects\.js$|device\.js$)/u;
 
 /** Paths in `@destack/environment` installing what a browser lacks before other modules run. */
 const BASELINE_MODULE = /(?:^|\/)browser\/(?:baseline|context)\//u;
@@ -677,7 +675,7 @@ class BuildLink {
                     minify: this.mode === "release",
                     sourcemap: false,
                     // split browser chunks by runtime stratum, keeping device and view worlds disjoint
-                    ...this.#codeSplitting(resolution),
+                    ...this.#codeSplitting(resolution, entries),
                     entryFileNames: (chunk) =>
                         (chunk.facadeModuleId === null
                             ? undefined
@@ -1128,8 +1126,21 @@ class BuildLink {
         };
     }
 
+    /** List some modules and every module their static imports reach. */
+    static #reached(ids: readonly string[], context: ChunkingContext): ReadonlySet<string> {
+        // add each module's imports, which the loop visits in turn
+        const reached = new Set(ids);
+        for (const id of reached) {
+            for (const imported of context.getModuleInfo(id)?.importedIds ?? []) {
+                reached.add(imported);
+            }
+        }
+
+        return reached;
+    }
+
     /** Split shared browser modules by runtime stratum, keeping device and view worlds disjoint. */
-    #codeSplitting(resolution: ModuleResolution) {
+    #codeSplitting(resolution: ModuleResolution, entries: ReadonlyMap<string, string>) {
         // skip splitting outside the browser runtime
         if (this.runtime !== "browser") {
             return {};
@@ -1149,24 +1160,41 @@ class BuildLink {
                 : { name: reader.manifest.package.name, path: located.path };
         };
 
-        // keep app object schemas out of the views' shared chunk so device workers never import UI
+        // split an app into what its device worker loads, and what its views share beside it
         if (this.linkage === "dynamic") {
+            const isShared = (id: string) => {
+                const module = locate(id);
+
+                return module !== undefined && !EXCLUDED_SHARED_MODULE.test(module.path);
+            };
+
+            // find the modules the packages' device entries load, once the graph is complete
+            const devices = [...entries].flatMap(([key, url]) => {
+                // compare the entry with its package's device specifier
+                const id = BuildLink.#id(url);
+                const module = locate(id);
+                const isDevice =
+                    module !== undefined &&
+                    key === BuildBundle.specifier(module.name, DEVICE_ENTRYPOINT);
+
+                return isDevice ? [id] : [];
+            });
+            let reached: ReadonlySet<string> | undefined;
+
             return {
                 codeSplitting: {
                     groups: [
                         {
-                            name: "shared",
-                            minShareCount: 2,
-                            test: (id: string) => {
-                                const module = locate(id);
+                            name: (id: string, context: ChunkingContext) => {
+                                reached ??= BuildLink.#reached(devices, context);
 
-                                return (
-                                    module !== undefined &&
-                                    !EXCLUDED_SHARED_MODULE.test(module.path) &&
-                                    !APP_DEVICE_MODULE.test(module.path)
-                                );
+                                return reached.has(id) ? "device" : null;
                             },
+                            priority: 20,
+                            minShareCount: 2,
+                            test: isShared,
                         },
+                        { name: "shared", priority: 10, minShareCount: 2, test: isShared },
                     ],
                 },
             };
