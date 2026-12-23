@@ -577,8 +577,8 @@ test("notify a mentioned group's members", async () => {
     // wait for the retried notices
     const unread = async (person: Person) => (await fixture.inbox(person)).unread();
     const counts = async () => [await unread("bob"), await unread("carol"), await unread("dave")];
-    await fixture.simulation.until(async () => (await counts())[0] === 1, RETRY_WAIT);
+    await fixture.simulation.until(async () => (await counts())[0] === 2, RETRY_WAIT);
 
-    // notify each member once
-    expect(await counts()).toEqual([1, 1, 0]);
+    // notify each member once, beside the space shared with them
+    expect(await counts()).toEqual([2, 2, 0]);
 });

@@ -1,4 +1,6 @@
 import type { ObjectType } from "@destack/object";
+import accountPackage from "@destack/account/package";
+import installationPackage from "@destack/installation/package";
 import objectPackage from "@destack/object/package";
 import { ModuleMetadata } from "@destack/package";
 import { subscription } from "../object/subscription.ts";
@@ -12,8 +14,12 @@ import {
 } from "../notification/notification.ts";
 
 /** Declare a notification. */
-export function defineNotification<Object extends ObjectType, Rows extends ObjectType = ObjectType>(
-    definition: NotificationDefinition<Object, Rows>,
+export function defineNotification<
+    Object extends ObjectType,
+    Rows extends ObjectType = ObjectType,
+    Parent extends ObjectType = ObjectType,
+>(
+    definition: NotificationDefinition<Object, Rows, Parent>,
     module?: ModuleMetadata,
 ): NotificationType {
     // stamp the declaring package
@@ -23,7 +29,9 @@ export function defineNotification<Object extends ObjectType, Rows extends Objec
     const { actions = [], on, while: state, collapse, content, summary, ...metadata } = definition;
     const { name } = NotificationMetadata.parse(metadata);
     const followed =
-        owner.id === subscription.package.id ? [owner.id, objectPackage.id] : [owner.id];
+        owner.id === subscription.package.id
+            ? [owner.id, objectPackage.id, accountPackage.id, installationPackage.id]
+            : [owner.id];
 
     // require a rule or a state, and describe it
     if ((on === undefined) === (state === undefined)) {

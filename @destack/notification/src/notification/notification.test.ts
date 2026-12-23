@@ -1,5 +1,6 @@
 import { expect, test } from "@destack/test";
-import { edit, release, review, status } from "../test/notes.ts";
+import { draft, edit, folder, release, review, status } from "../test/notes.ts";
+import { NotificationState } from "./notification.ts";
 import { change, mention } from "../object/index.ts";
 
 test("hold rules by revision kind and field", () => {
@@ -30,4 +31,15 @@ test("hold rules by revision kind and field", () => {
         mention.holds({ kind: "create" }, {}),
         mention.holds({ kind: "update" }, {}),
     ]).toEqual([false, true, true, true]);
+});
+
+test("refuse a parent for the notices of an object that is no scope", () => {
+    const state = {
+        object: folder,
+        parent: { object: draft, where: {} },
+        audience: { kind: "creator" },
+    } as const;
+    expect(() => NotificationState.describe("folderOpen", state, [folder.package.id])).toThrow(
+        new TypeError("state of 'folderOpen' has a parent for objects that are no scope"),
+    );
 });

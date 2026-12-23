@@ -59,6 +59,7 @@ Every channel shows the same `content`, and a thread collapses later notices int
 export interface NotificationDefinition<
     Object extends ObjectType = ObjectType,
     Rows extends ObjectType = ObjectType,
+    Parent extends ObjectType = ObjectType,
 > {
     /** The name, in camel case. */
     readonly name: string;
@@ -81,7 +82,7 @@ export interface NotificationDefinition<
     /** The rule sending it once something happened, instead of a state. */
     readonly on?: NotificationRuleDefinition<Object>;
     /** The state it tells of while it lasts, instead of a rule. */
-    readonly while?: NotificationStateDefinition<Object, Rows>;
+    readonly while?: NotificationStateDefinition<Object, Rows, Parent>;
 }
 ```
 
@@ -151,11 +152,19 @@ The engine posts a state's notice once the state starts, updates it as the state
 export interface NotificationStateDefinition<
     Object extends ObjectType = ObjectType,
     Rows extends ObjectType = ObjectType,
+    Parent extends ObjectType = ObjectType,
 > {
     /** The type of the objects it tells of, or any type. */
     readonly object: Object | "any";
     /** The condition an object meets, which may compare its times to `now`. */
     readonly where?: TableCondition<Object["table"]>;
+    /** The one object inside a scope that has its notices, the object itself when absent. */
+    readonly parent?: {
+        /** The object's type. */
+        readonly object: Parent;
+        /** The condition the one object meets. */
+        readonly where: TableCondition<Parent["table"]>;
+    };
     /** The rows that make the state while any is left, the object alone when absent. */
     readonly rows?: {
         /** The rows' type. */
@@ -183,6 +192,11 @@ export interface NotificationStateDefinition<
         | {
               readonly kind: "rows";
               readonly permission: string;
+              readonly reason: Reason;
+          }
+        | {
+              readonly kind: "rowField";
+              readonly field: keyof InstanceOf<Rows> & string;
               readonly reason: Reason;
           };
 }
@@ -220,6 +234,7 @@ Each audience names people, of whom the engine tells the ones who may read the o
 | `field`      | the person a subject field of the object names                                               |
 | `permission` | every user but its creator with a permission on the object, such as `approve`                |
 | `rows`       | every user with a permission on one of the rows but the one who created it, such as `decide` |
+| `rowField`   | the person a subject field of one of the rows names, but for a row they created              |
 
 #### Actions
 

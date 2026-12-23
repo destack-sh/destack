@@ -2,6 +2,11 @@
     "package": "package-01a0e95b-c8db-7258-a257-e7661dbc93c3",
     "locale": "de",
     "messages": {
+        "103iz5t11lyb5": {
+            "source": "Someone shares a space with you.",
+            "locations": ["src/object/share.ts"],
+            "translation": "Jemand teilt einen Space mit dir."
+        },
         "10kh9rddk30ex": {
             "source": "You can view",
             "locations": ["src/server/notice.ts"],
@@ -679,6 +684,12 @@
             "context": "label",
             "locations": ["src/server/notice.ts"],
             "translation": "anonym"
+        },
+        "lr8lu4757qcg": {
+            "source": "Spaces shared with you",
+            "context": "title",
+            "locations": ["src/object/share.ts"],
+            "translation": "Mit dir geteilte Spaces"
         },
         "m1k5gbq9lubi": {
             "source": "Time-sensitive alerts",

@@ -13,7 +13,7 @@ import { change } from "../object/change.ts";
 import { mention } from "../object/mention.ts";
 import { reactions } from "../object/reaction.ts";
 import { reminded } from "../object/reminder.ts";
-import { share } from "../object/share.ts";
+import { share, spaceShare } from "../object/share.ts";
 import { reply, thread } from "../object/thread.ts";
 import type { TableCondition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
@@ -48,6 +48,7 @@ export const ENGINE_RULES = [
     change,
     mention,
     share,
+    spaceShare,
     thread,
     reply,
     reminded,
@@ -149,8 +150,9 @@ export class NotificationServer {
         input: NotifyInput,
         at: { readonly occurredAt: number; readonly actor: Subject },
     ): Promise<void> {
-        // render in each recipient's locale
-        const packages = [rule.reference.packageId, input.parent.packageId, objectPackage.id];
+        // render in each recipient's locale, in the texts of the package declaring the parent's type
+        const { package: declaring } = context.requireType(input.parent);
+        const packages = [rule.reference.packageId, declaring.id, objectPackage.id];
         const localize = async (person: Subject) =>
             this.localization(context, packages, await Recipient.profile(context, person));
         await rule.notify(localize, context, input, at);
