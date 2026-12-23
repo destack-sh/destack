@@ -408,28 +408,22 @@ export class ActionHost {
         return this.clients.get(scope) ?? (await this.open(scope, signal));
     }
 
-    /** Follow whether the person passes a check, one the home alone knows passing here. */
+    /** Follow whether the person passes a check. */
     async *permits(check: PermissionCheck, signal: AbortSignal): AsyncGenerator<boolean> {
         // ask an open scope for its own access, else the scope the object is in
-        const { packageId, type: name, scope, id, permission } = check;
+        const { packageId, type: name, scope, id, child } = check;
         const type = { packageId, type: name };
+        const types = child === undefined ? [type] : [type, child];
         const isOpen = id !== null && this.clients.has(id);
         const client = await this.client(isOpen ? id : scope, signal);
-        await client.$declare([type]);
+        await client.$declare(types);
         const object = client.$type(type);
-
-        // pass a permission that an attachment adds to the type at the home, such as reminding
-        if (!object.isPermission(permission)) {
-            yield true;
-
-            return;
-        }
 
         // ask the scope that decides it, opening one the page has not
         const governing = id === null ? scope : object.governingScope({ ...type, scope, id });
         const isHere = isOpen || governing === scope;
         const decider = isHere ? client : await this.client(governing, signal);
-        await decider.$declare([type]);
+        await decider.$declare(types);
         yield* Subscription.values(decider.$source.check(object, check), signal);
     }
 

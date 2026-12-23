@@ -4,8 +4,8 @@ import { Failure } from "@destack/error";
 import { createMemo, createRoot, createSignal, flush, Loading, onCleanup, Show } from "solid-js";
 import { createEffect } from "../solid/effect.ts";
 import {
+    archivable,
     type Action,
-    comment,
     Keybinding,
     defineAction,
     currentObject,
@@ -1166,10 +1166,14 @@ const PERSON = principal.user.reference(
 /** Open two boards of a space on the person's device. */
 async function openBoards<const Objects extends Readonly<Record<string, ObjectType>>>(
     objects: Objects,
+    others: readonly ObjectType[] = [],
 ) {
-    // serve the types in a public space
+    // serve the types in a public space, others at the home alone
     const { simulation } = testWorld();
-    const served = definePackage({ ...testIdentity, objects: [board, ...Object.values(objects)] });
+    const served = definePackage({
+        ...testIdentity,
+        objects: [board, ...Object.values(objects), ...others],
+    });
     const home = await TestObjectStore.open({ simulation, packages: [served] });
     onTestFinished(() => home[Symbol.asyncDispose]());
 
@@ -1369,15 +1373,49 @@ test("ask a board, which decides its own access, instead of the space with its r
     expect(answers).toEqual([false, false]);
 });
 
-test("offer to add what the home alone attaches to a card", async () => {
-    // ask to comment on a card, whose type lists no such permission
-    const { actions, cards } = await openPage();
-    const apples = present(cards[0], "the first card");
-    const check = comment.creationCheck(apples.scope, apples);
+test("offer to add what the home alone attaches to a memo", async () => {
+    // let bulletins go on archivable objects, and leave them out of the page's types
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: board,
+            fields: { owner: field.reference(principal.user).caller().hidden() },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            traits: [archivable({ by: "write" })],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const bulletin = defineObject(
+        {
+            name: "bulletin",
+            plural: "bulletins",
+            title: t`${plural(argument("count"), { one: "bulletin", other: "bulletins" })}`,
+            scope: board,
+            fields: {},
+            access: { permissions: { read: through("parent", "read") } },
+            on: [{ trait: "archivable", by: "read" }],
+            traits: [nested({ in: "any", add: "announce" })],
+        },
+        (method) => ({ list: method.list() }),
+    );
+    const [client, , open, scope] = await openBoards({ memo }, [bulletin]);
+    const host = new ActionHost({
+        open,
+        clients: new Map([[client.$scope, client]]),
+        scope,
+        installation: "installation-1",
+        person: PERSON,
+    });
+
+    // ask to add a bulletin to a memo
+    const { id } = await client.memo.create({});
+    const check = bulletin.creationCheck(client.$scope, memo.reference(client.$scope, id));
     const asking = new AbortController();
     onTestFinished(() => asking.abort());
 
-    expect((await actions.permits([check], asking.signal).next()).value).toBe(true);
+    expect((await host.permits(check, asking.signal).next()).value).toBe(true);
 });
 
 test("check nothing for a nested object until its parent is chosen", async () => {
@@ -1411,6 +1449,7 @@ test("check nothing for a nested object until its parent is chosen", async () =>
                 scope: client.$scope,
                 id: apples.id,
                 permission: "write",
+                child: step.typeReference,
             },
         ],
     ]);
