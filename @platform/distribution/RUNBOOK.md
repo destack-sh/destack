@@ -19,7 +19,7 @@ bun run src/main.ts github credential            # github: credential
 ## Publication
 
 `release.yml` releases main once a day when it moved, or now on `bun run release`, as the month's next `vYYYY.M.N`.
-Each step starts once the steps it needs passed.
+Each step starts after the steps it needs.
 
 1. **Releases**: build the first-party releases.
 2. **Build**: build each platform's distribution from them.
