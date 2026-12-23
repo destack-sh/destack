@@ -18,6 +18,13 @@ const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js$/u;
 /** The format of a bundle's manifest, raised when its shape changes. */
 export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 4, oldest: 4 });
 
+/**
+ * Cloudflare's 64 MiB limit on a Worker's uncompressed code.
+ *
+ * Source: https://developers.cloudflare.com/workers/platform/limits/#worker-size.
+ */
+const WORKER_LIMIT = 67_108_864;
+
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
 export const LINK_CACHE_KEY = 22;
 
@@ -815,6 +822,30 @@ export class BuildBundle {
         }
 
         return modules;
+    }
+
+    /** Refuse a worker of the images' roots over the limit, with the host modules it imports. */
+    async requireWorkers(roots: readonly BuildManifest[]): Promise<void> {
+        // list the exports the roots' workloads run
+        const keys = roots.flatMap((root) =>
+            BuildManifest.outputs(root, this.runtime).flatMap((output) =>
+                Object.values(output.workloads).map((workload) =>
+                    BuildBundle.specifier(BuildManifest.package(root).name, workload.entrypoint),
+                ),
+            ),
+        );
+
+        // measure the modules each loads
+        for (const key of new Set(keys)) {
+            const modules = await this.modules(key);
+            const bytes = BuildBundle.bytes(modules.values());
+            if (bytes > WORKER_LIMIT) {
+                throw BuildError.of(
+                    "LINK_INVALID",
+                    `workload '${key}' is invalid: its code of '${String(bytes)}' bytes exceeds '${String(WORKER_LIMIT)}'`,
+                );
+            }
+        }
     }
 
     /** List the bundle and its host, once each. */

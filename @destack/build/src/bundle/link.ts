@@ -49,13 +49,6 @@ const MODULE_SUFFIX = ".mjs";
 /** The suffix of a stylesheet's path. */
 const STYLESHEET_SUFFIX = ".css";
 
-/**
- * Cloudflare's 64 MiB limit on a Worker's uncompressed code.
- *
- * Source: https://developers.cloudflare.com/workers/platform/limits/#worker-size.
- */
-const WORKER_LIMIT = 67_108_864;
-
 /** Paths excluded from shared browser chunks: test, server, postgres and optional parser code. */
 const EXCLUDED_SHARED_MODULE =
     /(?:scheduler\/simulated|worker\/context|(?:^|\/)(?:server|oauth|scenario|postgres|markdown|archive)\/)/u;
@@ -197,10 +190,9 @@ export class BuildLinker {
                 const host = await this.link(runtime, platform, "static");
                 const apps = await Promise.all(
                     images
-                        .filter((_, index) => BuildBundle.isApp(nth(roots, index), runtime))
-                        .map(async (image) =>
-                            (await this.link(runtime, [image], "dynamic")).bind(host),
-                        ),
+                        .map((image, index) => ({ image, root: nth(roots, index) }))
+                        .filter(({ root }) => BuildBundle.isApp(root, runtime))
+                        .map(({ image, root }) => this.#hosted(runtime, image, root, host)),
                 );
 
                 return [host, ...apps];
@@ -229,9 +221,26 @@ export class BuildLinker {
                     platforms.environment.crypto,
                 );
 
-                return (await this.link(runtime, [image], "dynamic")).bind(platform);
+                return await this.#hosted(runtime, image, root, platform);
             }),
         );
+    }
+
+    /** Link an app's image and bind it to its host, refusing a worker over the limit with it. */
+    async #hosted(
+        runtime: BuildBundleRuntime,
+        image: Digest,
+        root: BuildManifest,
+        host: BuildBundle,
+    ): Promise<BuildBundle> {
+        // bind the image's link
+        const linked = await this.link(runtime, [image], "dynamic");
+        const bound = linked.bind(host);
+
+        // measure its workers with the host's modules
+        await bound.requireWorkers([root]);
+
+        return bound;
     }
 }
 
@@ -554,18 +563,12 @@ class BuildLink {
                     : [[specifier, url] as const];
             }),
         );
-        const workloads = new Set<string>();
         // export each page's files, omitting scenario pages from multi-image static platform bundles
         const hasScenarios = this.linkage === "dynamic" || this.images.length === 1;
         for (const value of members) {
             const { manifest: root } = await this.read(value.root);
             const { name } = BuildManifest.package(root);
             for (const output of BuildManifest.outputs(root, runtime)) {
-                // collect the workloads' exports
-                for (const workload of Object.values(output.workloads)) {
-                    workloads.add(BuildBundle.specifier(name, workload.entrypoint));
-                }
-
                 // export each page's files
                 const pages = hasScenarios
                     ? PackageOutput.pages(output)
@@ -600,15 +603,9 @@ class BuildLink {
             BuildLink.#reading(resolution, store),
         );
 
-        // refuse a worker over the limit
-        for (const key of workloads) {
-            const bytes = BuildBundle.bytes((await bundle.modules(key)).values());
-            if (bytes > WORKER_LIMIT) {
-                throw BuildError.of(
-                    "LINK_INVALID",
-                    `workload '${key}' is invalid: its code of '${String(bytes)}' bytes exceeds '${String(WORKER_LIMIT)}'`,
-                );
-            }
+        // refuse a worker over the limit, a dynamic link's once bound to its host
+        if (linkage === "static") {
+            await bundle.requireWorkers(roots);
         }
 
         return bundle;

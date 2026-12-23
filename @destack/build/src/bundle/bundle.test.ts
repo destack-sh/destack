@@ -1243,6 +1243,53 @@ test("link a worker and refuse one over the limit", async () => {
     });
 });
 
+/** Describe a package of one workerd module. */
+function workerFixture(name: string, code: string, imports: readonly string[]): Fixture {
+    return {
+        name,
+        version: "2026.12.0",
+        modules: { "workerd/index.js": code },
+        exports: { ".": "workerd/index.js" },
+        imports,
+        stylesheets: [],
+    };
+}
+
+test("link an app's worker over its layer's platform", async () => {
+    // ship a library for workerd in a layer
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = join(await files.makeTemporaryDirectory("test-bundle-worker-"), "layer");
+    await using store = await LocalBuildStore.temporary(environment);
+    const code = "export const answer = 42;\n";
+    const library = workerFixture("@example/worker", code, []);
+    const worker = await stored(store, library, "library", crypto, "workerd");
+    const image = await store.putImage(BuildImage.of(worker, { [worker]: {} }));
+    const linker = new BuildLinker(store, "release");
+    const host = await linker.link("workerd", [image], "static");
+    await store.writeLayer([image], [host.digest], directory, "computer");
+
+    // link an app whose workload imports it
+    const importing =
+        'import { answer } from "@example/worker";\nexport const doubled = 2 * answer;\n';
+    const importer = workerFixture(APP.name, importing, ["@example/worker"]);
+    const build = await stored(store, importer, "app", crypto, "workerd");
+    const root = await store.putImage(
+        BuildImage.of(build, { [build]: { "@example/worker": worker }, [worker]: {} }),
+    );
+    await using fresh = await TestBuildStore.create(environment);
+    const layer = await BuildLayer.open(directory, environment);
+    const layered = new BuildStore({ blobs: fresh.blobs, environment, layer });
+    const [linked] = await linker.app(root, layered);
+
+    // expect the app's bundle over the library's
+    expect(linked?.stack().map(({ digest, images }) => ({ digest, images }))).toEqual([
+        { digest: linked?.digest, images: [root] },
+        { digest: host.digest, images: [image] },
+    ]);
+});
+
 test("keep app device workers out of the views shared chunk", async () => {
     // link an app with a device worker and two views sharing an object schema and a view helper
     await using simulation = testSimulation();
