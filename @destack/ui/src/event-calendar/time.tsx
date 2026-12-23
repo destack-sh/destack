@@ -1,6 +1,7 @@
 import { state } from "@destack/theme/state";
 import { t } from "@destack/locale";
 import {
+    canonicalize,
     nth,
     PlainDate,
     PlainTime,
@@ -698,8 +699,12 @@ export function EventCalendarAllDay(properties: EventCalendarPartProperties): JS
                 )
                 .map((segment) => ({ segment, resource, offset: group * days().length })),
         );
-    const stacked = createMemo(() => stackOf(false));
-    const shades = createMemo(() => stackOf(true));
+
+    // draw the rows anew only as one of their places changes
+    type Stack = ReturnType<typeof stackOf>;
+    const equals = (one: Stack, other: Stack) => canonicalize(one) === canonicalize(other);
+    const stacked = createMemo(() => stackOf(false), { equals });
+    const shades = createMemo(() => stackOf(true), { equals });
     const levels = () => Math.max(1, ...stacked().map((each) => each.segment.positions));
 
     // take all-day events on the row of days, a day at a time

@@ -6211,6 +6211,12 @@
             "locations": ["src/object-layout/phase.tsx"],
             "translation": "Corbeille"
         },
+        "3hxz3gqd509f3": {
+            "source": "Change “{$p0}”?",
+            "context": "title",
+            "locations": ["src/event-calendar/repeat-dialog.tsx"],
+            "translation": "Modifier « {$p0} » ?"
+        },
         "3hz125lhkr21k": {
             "source": "Add a comment",
             "context": "label",

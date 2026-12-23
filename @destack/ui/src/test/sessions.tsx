@@ -1,4 +1,8 @@
 import { type JSX, LayoutCatalog, LayoutQuery, useClient } from "@destack/view";
+import { ActionMenuButton } from "../action/index.ts";
+import { ObjectTitleInput } from "../object-header/index.ts";
+import { ObjectPropertiesValues, ObjectProperty } from "../object-properties/index.ts";
+import { PopoverTitle } from "../popover/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { ObjectLayoutCalendar, ObjectLayoutDisplay } from "../object-layout/display.tsx";
 import { ObjectLayoutContent } from "../object-layout/status.tsx";
@@ -24,7 +28,19 @@ export default function Sessions(): JSX.Element {
         >
             <ObjectLayoutContent query={query}>
                 <ObjectLayoutDisplay query={query} scroll="page">
-                    <ObjectLayoutCalendar />
+                    <ObjectLayoutCalendar<Session>>
+                        {(row) => (
+                            <>
+                                <PopoverTitle>
+                                    <ObjectTitleInput object={session} row={row()} />
+                                </PopoverTitle>
+                                <ActionMenuButton />
+                                <ObjectPropertiesValues>
+                                    <ObjectProperty object={session} rows={[row()]} name="when" />
+                                </ObjectPropertiesValues>
+                            </>
+                        )}
+                    </ObjectLayoutCalendar>
                 </ObjectLayoutDisplay>
             </ObjectLayoutContent>
         </ObjectNavigationContext>

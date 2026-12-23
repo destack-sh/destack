@@ -1,4 +1,4 @@
-import { PlainDate, Repeat } from "@destack/schema";
+import { PlainDate, Repeat, TimeZone } from "@destack/schema";
 import { CalendarEvent } from "./event.ts";
 
 /** A changed repeat of a repeating event and what it may change. */
@@ -33,9 +33,16 @@ export class CalendarRepeatChange {
         this.#timeZone = timeZone;
     }
 
-    /** Whether the person changed how long the repeat runs. */
-    get isResize(): boolean {
-        return CalendarEvent.length(this.repeat) !== CalendarEvent.length(this.moved);
+    /** What the person changed: where the repeat stands, how long it runs, or anything else. */
+    get kind(): "move" | "resize" | "edit" {
+        // compare the lengths of repeats of one kind, then where they start
+        const { repeat, moved } = this;
+        const isSameKind = CalendarEvent.isTimed(repeat) === CalendarEvent.isTimed(moved);
+        if (isSameKind && CalendarEvent.length(repeat) !== CalendarEvent.length(moved)) {
+            return "resize";
+        }
+
+        return isSameKind && repeat.start !== moved.start ? "move" : "edit";
     }
 
     /** Change this repeat alone: the series without its date, and an event of its own. */
@@ -60,10 +67,33 @@ export class CalendarRepeatChange {
 
             return { ...series, end: PlainDate.add(series.start, { days }) };
         }
-        // refuse a repeat moved into the other kind
+        // start a series that changed between times and whole days as many days later as the repeat
         else {
-            throw new TypeError(`calendar repeat of '${this.event.key}' changed kind as it moved`);
+            return this.#converted();
         }
+    }
+
+    /** Read the series between times and whole days, from its first date on. */
+    #converted(): CalendarEvent {
+        // move the first date by the days the repeat moved
+        const zone = this.#timeZone;
+        const { moved } = this;
+        const first = CalendarEvent.first(this.event, zone);
+        const days = PlainDate.daysUntil(this.recurrenceId, CalendarEvent.first(moved, zone));
+        const date = PlainDate.add(first, { days });
+        const repeat = Repeat.move(CalendarEvent.repeat(this.event), first, date);
+
+        // start it at the repeat's wall time, or over as many days
+        if (CalendarEvent.isTimed(moved)) {
+            const { timeZone = zone } = moved;
+            const time = TimeZone.time(timeZone, moved.start);
+            const start = TimeZone.instant(timeZone, date, time);
+
+            return { ...moved, repeat, start, end: start + moved.end - moved.start };
+        }
+        const length = PlainDate.daysUntil(moved.start, moved.end);
+
+        return { ...moved, repeat, start: date, end: PlainDate.add(date, { days: length }) };
     }
 
     /** Change this repeat and the later ones: the series ended the day before, and a new one. */
