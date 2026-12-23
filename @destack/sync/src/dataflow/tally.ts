@@ -527,7 +527,7 @@ export class Tally implements Result {
             ...Object.fromEntries(
                 grouping.map((name, index): [string, SQL] => [
                     `g${index}`,
-                    sql`${node.sql(name, visibility)}`,
+                    node.groupSql(name, visibility),
                 ]),
             ),
             rows: count(),

@@ -15,7 +15,7 @@ import {
     type Binding,
     type Extras,
     Namespace,
-    type Scalar,
+    Scalar,
     Expression,
     type RollupExpression,
     DatabaseError,
@@ -743,7 +743,7 @@ export class Node {
         // group by the declared columns and by the partition below a root
         const grouped = (this.aggregate?.groupBy ?? []).map((name): [string, Scalar] => [
             name,
-            this.scalar(name, row[name]),
+            this.#groupValue(name, row),
         ]);
         if (this.path === undefined) {
             return Object.fromEntries(grouped);
@@ -755,6 +755,23 @@ export class Node {
                 : link.parent.scalar(link.parentColumn, value);
 
         return Object.fromEntries([[link.partitionName, partition], ...grouped]);
+    }
+
+    /** Read a row's value of a group column or of a key of a JSON column, in JSON form. */
+    #groupValue(name: string, row: Row): Scalar {
+        return this.#jsonKey(name) === undefined
+            ? this.scalar(name, row[name])
+            : Scalar.parse(JsonKey.read(row, name));
+    }
+
+    /** Select a group column, or a key of a JSON column as its value. */
+    groupSql(name: string, visibility?: Visibility): SQL {
+        return this.#jsonKey(name)?.json() ?? sql`${this.sql(name, visibility)}`;
+    }
+
+    /** Read a name as a key of a JSON column, none for a column or a computed value. */
+    #jsonKey(name: string): JsonKey | undefined {
+        return Object.hasOwn(this.extras, name) ? undefined : JsonKey.of(this.table, name);
     }
 
     /** Write a column or computed value as scalar JSON, as groups and partitions compare it. */

@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { type Change, eq, sql } from "@destack/db";
+import { type Change, defineTable, eq, json, sql, text } from "@destack/db";
 import { schema } from "@destack/schema";
 import { type Audience, EVERYONE, Invalidation } from "../feed/audience.ts";
 import { Feed } from "../feed/feed.ts";
@@ -8,6 +8,20 @@ import { note, open, task, until, START } from "../test/fixture.ts";
 import { Dataflow } from "./dataflow.ts";
 import { Run } from "./run.ts";
 import { testSimulation } from "@destack/test/world";
+
+/** Memos with a JSON column of any keys. */
+const memo = defineTable(
+    "memo",
+    {
+        /** The memo's identity. */
+        id: text("id").primaryKey(),
+        /** The folder the memo lives in. */
+        scope: text("scope").notNull(),
+        /** The values of the memo's properties. */
+        properties: json("properties", schema.record(schema.string(), schema.json())).notNull(),
+    },
+    { log: {} },
+);
 
 /** The distinct ranks of the one measured group. */
 const RANKS = 40;
@@ -98,6 +112,63 @@ test("measure distinct-value extremes", async () => {
         high: [RANKS - 2, RANKS - 3],
     });
 });
+
+test.each(["sqlite", "postgresql"] as const)(
+    "count rows by a key of a JSON column in %s",
+    async (dialect) => {
+        // store notes with a stage, one without and one with none
+        const simulation = testSimulation({ seed: 1, start: START });
+        const database = await open({ simulation, dialect, tables: [memo] });
+        await database.transaction(
+            async (transaction) =>
+                await transaction.insert(memo).values([
+                    { id: "a", scope: "inbox", properties: { stage: "draft" } },
+                    { id: "b", scope: "inbox", properties: { stage: "draft" } },
+                    { id: "c", scope: "inbox", properties: { stage: true } },
+                    { id: "d", scope: "inbox", properties: { stage: null } },
+                    { id: "e", scope: "inbox", properties: {} },
+                ]),
+        );
+        const feed = new Feed(database, [memo], {});
+        const query: Query = {
+            table: memo,
+            scopes: ["inbox"],
+            aggregate: { groupBy: ["properties.stage"], values: { count: { function: "count" } } },
+        };
+        const pages = feed.subscribe({ query }, undefined, AbortSignal.timeout(5000));
+        const counted = async () => {
+            const page = (await until(pages, (read) => read.complete)).at(-1);
+
+            return new Map(
+                page?.results?.map(({ group, values }) => [
+                    group?.["properties.stage"],
+                    values?.["count"],
+                ]),
+            );
+        };
+
+        // count them, then move a note between groups
+        const before = await counted();
+        await database.transaction(
+            async (transaction) =>
+                await transaction
+                    .update(memo)
+                    .set({ properties: { stage: "final" } })
+                    .where(eq(memo.id, "a")),
+        );
+        expect([before, await counted()]).toEqual([
+            new Map<unknown, number>([
+                ["draft", 2],
+                [true, 1],
+                [null, 2],
+            ]),
+            new Map<unknown, number>([
+                ["draft", 1],
+                ["final", 1],
+            ]),
+        ]);
+    },
+);
 
 test("count a revoked task", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
