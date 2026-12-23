@@ -30,6 +30,7 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
+import { useAnchorReveal } from "../scroll-area/anchor.ts";
 import { followOffset, type Scroll, ScrollerContext } from "../scroll-area/scroller.ts";
 import { cellMarker } from "./marker.stylex.ts";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
@@ -1105,6 +1106,20 @@ export class GridListState<Item> {
         }));
     }
 
+    /** Scroll an item's row to the viewport's start, which mounts it, nothing for a missing one. */
+    show(key: string): void {
+        // find where the row starts
+        const viewport = this.#viewport();
+        const place = this.delegate.place(key);
+        const offset =
+            place === undefined ? undefined : this.#virtualizer.offsetOf(place.row, "start");
+
+        // scroll at once
+        if (viewport !== undefined && offset !== undefined) {
+            viewport.scrollTop = offset;
+        }
+    }
+
     /** Scroll a key's row into the viewport. */
     #reveal(key: string): void {
         const place = this.delegate.place(key);
@@ -1443,7 +1458,7 @@ export type GridListViewportProperties = GridListElementProperties<
 export function GridListViewport(properties: GridListViewportProperties): JSX.Element {
     // measure the viewport once it mounts so the list renders the rows in view
     const grid = useGridList();
-    const scroll = properties.scroll ?? "self";
+    const scroll = untrack(() => properties.scroll) ?? "self";
     const scroller = useContext(ScrollerContext);
     if (scroll === "page" && scroller === null) {
         throw new TypeError("a grid list a page scrolls needs a scroller around it");
@@ -1591,6 +1606,9 @@ function GridListRows<Item>(properties: GridListProperties<Item>): JSX.Element {
         grid.join(host);
     }
 
+    // show a row out of view that the page scrolls to
+    useAnchorReveal((key) => grid.show(key));
+
     // key the rows to render, each at the place it has now
     const shown = () => {
         const rows = grid.delegate.rows();
@@ -1667,7 +1685,7 @@ function GridListRowView<Item>(view: {
     }
 
     // else a row of cells, which a drag lifts
-    const attributes = rowAttributes(grid, index);
+    const attributes = merge(rowAttributes(grid, index), { "data-anchor": grid.rowKey(first) });
     const lifted = liftedAttributes(grid, grid.rowKey(first), attributes);
     const keys = (): readonly string[] => {
         const current = row();

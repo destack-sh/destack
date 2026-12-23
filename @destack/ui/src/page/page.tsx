@@ -11,7 +11,7 @@ import {
 import { field } from "@destack/object";
 import { t } from "@destack/locale";
 import { type ElementProperties, renderElement } from "../render/index.ts";
-import { AnchorContext, useEntryScroll } from "../scroll-area/anchor.ts";
+import { ANCHOR_SCROLLER, AnchorContext, useEntryScroll } from "../scroll-area/anchor.ts";
 import { ScrollerContext } from "../scroll-area/scroller.ts";
 import { bleed } from "./bleed.stylex.ts";
 import { icons } from "../icon/icons.stylex.ts";
@@ -166,7 +166,12 @@ export const PageMain = defineComponent({
         const reveals = useEntryScroll(scroller);
 
         return (
-            <div data-slot="page-main" ref={setScroller} {...style.attrs(styles.main)}>
+            <div
+                data-slot="page-main"
+                {...{ [ANCHOR_SCROLLER]: "" }}
+                ref={setScroller}
+                {...style.attrs(styles.main)}
+            >
                 <ScrollerContext value={scroller}>
                     <AnchorContext value={reveals}>
                         {/* Text editors: one group per page */}

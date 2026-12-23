@@ -1,4 +1,6 @@
-import { canonicalize } from "@destack/schema";
+import { TaskGroup } from "@destack/environment";
+import { TelemetryScope } from "@destack/telemetry";
+import { canonicalize, present } from "@destack/schema";
 import {
     type Accessor,
     createContext,
@@ -7,13 +9,14 @@ import {
     untrack,
     useContext,
     useEntryState,
+    useEnvironment,
     type LocationScroll,
 } from "@destack/view";
 
-/** The attribute with the key of an element a page scrolls to, such as a heading's. */
+/** The attribute with the key of an element a page scrolls to, such as a heading's or a row's. */
 const ANCHOR = "data-anchor";
 
-/** The events of a person moving on their own, which end a scroll that waits for content. */
+/** The events of a person moving on their own, which end following an entry's place. */
 const PERSON_EVENTS = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 
 /** Show the element of a key that is not in the document, such as a heading in a closed toggle. */
@@ -25,6 +28,9 @@ export type AnchorReveals = Pick<Set<AnchorReveal>, "add" | "delete">;
 /** The reveals of the page around, which it asks for a missing element, null outside a page. */
 export const AnchorContext = createContext<AnchorReveals | null>(null);
 
+/** The attribute of an element that scrolls to the anchors in it. */
+export const ANCHOR_SCROLLER = "data-anchor-scroller";
+
 /** Whether pages keep where they are scrolled to in the entry, unlike a preview over a page. */
 export const EntryScrollContext = createContext(true);
 
@@ -35,19 +41,21 @@ export function useAnchorReveal(reveal: AnchorReveal): void {
     onCleanup(() => reveals?.delete(reveal));
 }
 
-/** Keep where a page is scrolled to in its entry, and scroll it where the entry says. */
+/** Keep where a page or its list is scrolled to in its entry, and scroll it where that says. */
 export function useEntryScroll(scroller: Accessor<HTMLElement | undefined>): AnchorReveals {
-    // leave out a preview over the entry's page
+    // leave out a preview over the entry's page, and a list that scrolls inside a page
     const reveals = new Set<AnchorReveal>();
-    if (!useContext(EntryScrollContext)) {
+    if (!useContext(EntryScrollContext) || useContext(AnchorContext) !== null) {
         return reveals;
     }
 
-    // track the place the page shows, and one that waits for its content
+    // track the place the page shows, and the one it stays at until the person moves
+    const environment = useEnvironment();
+    const { log } = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     const entry = useEntryState();
     let shown: string | undefined;
-    let waiting: LocationScroll | undefined;
-    const leave = () => (waiting = undefined);
+    let kept: LocationScroll | null = null;
+    const leave = () => (kept = null);
 
     // follow the entry's place, which another page or panel moves
     createEffect(
@@ -56,7 +64,9 @@ export function useEntryScroll(scroller: Accessor<HTMLElement | undefined>): Anc
             const place = canonicalize({ key, scroll });
             if (element !== undefined && place !== shown) {
                 shown = place;
-                waiting = settle(element, scroll ?? { top: 0, anchor: null }, reveals);
+                kept = scroll;
+                settle(element, scroll ?? { top: 0, anchor: null }, reveals);
+                log.debug("destack.view.scroll.restore", attributesOf(placeOf(element)));
             }
         },
     );
@@ -70,24 +80,38 @@ export function useEntryScroll(scroller: Accessor<HTMLElement | undefined>): Anc
         const options = { signal: listening.signal, passive: true, capture: true };
 
         // store where the person scrolls to
-        const store = () => {
-            if (waiting === undefined) {
+        const tasks = TaskGroup.detached(listening.signal);
+        const store = async (signal: AbortSignal) => {
+            // wait until a long list has drawn the rows there
+            const key = untrack(entry.key);
+            await environment.display.frame(signal);
+
+            // leave a place the entry gave, and an entry the person left meanwhile
+            if (kept === null && untrack(entry.key) === key) {
                 const scroll = placeOf(element);
-                shown = canonicalize({ key: untrack(entry.key), scroll });
+                shown = canonicalize({ key, scroll });
+                log.debug("destack.view.scroll.store", attributesOf(scroll));
                 entry.change({ scroll });
             }
         };
-        element.addEventListener("scrollend", store, options);
+        element.addEventListener("scrollend", () => tasks.run(store), options);
 
-        // scroll again as content arrives, until the person moves
-        const resizes = new ResizeObserver(() => {
-            if (waiting !== undefined) {
-                waiting = settle(element, waiting, reveals);
+        // stay at the place as content arrives and resizes, until the person moves
+        const resume = () => {
+            if (kept !== null) {
+                settle(element, kept, reveals);
+                log.debug("destack.view.scroll.restore", attributesOf(placeOf(element)));
             }
+        };
+        const resizes = new ResizeObserver(resume);
+        const measure = () => [...element.children].forEach((child) => resizes.observe(child));
+        measure();
+        const arrivals = new MutationObserver(() => {
+            // measure the content that arrived too
+            measure();
+            resume();
         });
-        for (const child of element.children) {
-            resizes.observe(child);
-        }
+        arrivals.observe(element, { childList: true, subtree: true });
         for (const type of PERSON_EVENTS) {
             element.ownerDocument.addEventListener(type, leave, options);
         }
@@ -95,52 +119,65 @@ export function useEntryScroll(scroller: Accessor<HTMLElement | undefined>): Anc
         return () => {
             listening.abort();
             resizes.disconnect();
+            arrivals.disconnect();
         };
     });
 
     return reveals;
 }
 
-/** Scroll an element to a place, returning the place while its content is not there yet. */
+/** Scroll an element to a place, asking its content to show a missing anchor. */
 function settle(
     element: HTMLElement,
     scroll: LocationScroll,
     reveals: ReadonlySet<AnchorReveal>,
-): LocationScroll | undefined {
-    // find the anchor, asking the content to show a missing one
+): void {
+    // scroll to the anchor, else to the pixels from the top
     const { anchor, top } = scroll;
     const found =
-        anchor === null ? null : element.querySelector(`[${ANCHOR}="${CSS.escape(anchor.key)}"]`);
-    if (anchor !== null && found === null) {
-        untrack(() => reveals.forEach((reveal) => reveal(anchor.key)));
-    }
-
-    // scroll to the anchor, else to the pixels from the top
-    const target =
-        anchor === null || found === null
+        anchor === null ? undefined : anchorsOf(element).find((each) => keyOf(each) === anchor.key);
+    element.scrollTop =
+        anchor === null || found === undefined
             ? top
             : element.scrollTop + topOf(found) - startOf(element) + anchor.offset;
-    element.scrollTop = target;
-    const isReached = Math.abs(element.scrollTop - Math.max(target, 0)) < 1;
 
-    return isReached && (anchor === null || found !== null) ? undefined : scroll;
+    // ask the content to show a missing anchor
+    if (anchor !== null && found === undefined) {
+        untrack(() => reveals.forEach((reveal) => reveal(anchor.key)));
+    }
 }
 
 /** Read where an element is scrolled to: the last anchor at or above its top. */
 function placeOf(element: HTMLElement): LocationScroll {
     // find the anchor the person is at
     const start = startOf(element);
-    const anchors = [...element.querySelectorAll(`[${ANCHOR}]`)];
-    const at = anchors.findLast((each) => topOf(each) - start < 1);
-    const key = at?.getAttribute(ANCHOR);
+    const at = anchorsOf(element).findLast((each) => topOf(each) - start < 1);
 
     return {
         top: Math.max(Math.round(element.scrollTop), 0),
-        anchor:
-            at === undefined || key === null || key === undefined
-                ? null
-                : { key, offset: Math.round(start - topOf(at)) },
+        anchor: at === undefined ? null : { key: keyOf(at), offset: Math.round(start - topOf(at)) },
     };
+}
+
+/** Read a place as the attributes of a log entry. */
+function attributesOf({ top, anchor }: LocationScroll) {
+    return {
+        "destack.scroll.top": top,
+        "destack.scroll.anchor": anchor?.key,
+        "destack.scroll.offset": anchor?.offset,
+    };
+}
+
+/** List the anchors an element scrolls itself, without those of a list that scrolls in it. */
+function anchorsOf(element: HTMLElement): Element[] {
+    return [...element.querySelectorAll(`[${ANCHOR}]`)].filter(
+        (each) => each.closest(`[${ANCHOR_SCROLLER}]`) === element,
+    );
+}
+
+/** Read an anchor's key. */
+function keyOf(anchor: Element): string {
+    return present(anchor.getAttribute(ANCHOR), "an anchor's key");
 }
 
 /** Read where the area of a scrolling element starts, inside its scroll padding. */

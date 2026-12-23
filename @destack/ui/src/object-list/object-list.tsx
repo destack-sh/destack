@@ -37,6 +37,7 @@ import {
     useContext,
     useLocale,
     useSelection,
+    createSignal,
 } from "@destack/view";
 import { ActionBar, ActionButton, nextItem, previousItem } from "../action/index.ts";
 import { Button } from "../button/index.ts";
@@ -54,10 +55,11 @@ import {
     GridListViewport,
 } from "../grid-list/index.ts";
 import { Icon } from "../icon/index.ts";
+import { ANCHOR_SCROLLER, AnchorContext, useEntryScroll } from "../scroll-area/anchor.ts";
 import type { Scroll } from "../scroll-area/scroller.ts";
 import { ObjectGroupTitle } from "../object-group/index.ts";
 import { ObjectFieldValue, type ObjectFieldValueProperties, Value } from "../value-field/index.ts";
-import { type ElementProperties, renderElement } from "../render/index.ts";
+import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { bandMarker } from "./marker.stylex.ts";
 import { cellMarker } from "../grid-list/marker.stylex.ts";
 import type { TreeRow } from "../tree/index.ts";
@@ -642,15 +644,25 @@ export type ObjectListViewportProperties = ObjectListElementProperties<HTMLDivEl
 
 /** Render the area of a list that scrolls its rows, or that a page around it scrolls. */
 export function ObjectListViewport(properties: ObjectListViewportProperties): JSX.Element {
+    // keep where the list is scrolled to in its entry, unless the page scrolls it
+    const [scroller, setScroller] = createSignal<HTMLElement>();
+    if (untrack(() => properties.scroll) === "page") {
+        return (
+            <GridListViewport
+                {...properties}
+                xstyle={[styles.viewport, styles.flow, properties.xstyle]}
+            />
+        );
+    }
+    const reveals = useEntryScroll(scroller);
+
     return (
-        <GridListViewport
-            {...properties}
-            xstyle={[
-                styles.viewport,
-                properties.scroll === "page" && styles.flow,
-                properties.xstyle,
-            ]}
-        />
+        <AnchorContext value={reveals}>
+            <GridListViewport
+                {...mergeProperties(properties, { ref: setScroller, [ANCHOR_SCROLLER]: "" })}
+                xstyle={[styles.viewport, properties.xstyle]}
+            />
+        </AnchorContext>
     );
 }
 

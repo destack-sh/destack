@@ -10,7 +10,9 @@ import {
     useActions,
     useAppearance,
     useContext,
+    createSignal,
 } from "@destack/view";
+import { ANCHOR_SCROLLER, AnchorContext, useEntryScroll } from "../scroll-area/anchor.ts";
 import { ActionSelect } from "../action/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Button } from "../button/index.ts";
@@ -63,10 +65,25 @@ export function ObjectTable(properties: ObjectTableProperties): JSX.Element {
     const actions = useActions();
     onCleanup(actions.place(starting));
 
+    // keep where the table is scrolled to in its entry
+    const [scroller, setScroller] = createSignal<HTMLElement>();
+    const reveals = useEntryScroll(scroller);
+
     return (
-        <div data-slot="object-table-viewport" {...style.attrs(styles.viewport)}>
-            <Table {...omit(properties, "object")} ref={place(starting)} data-slot="object-table" />
-        </div>
+        <AnchorContext value={reveals}>
+            <div
+                data-slot="object-table-viewport"
+                {...{ [ANCHOR_SCROLLER]: "" }}
+                ref={setScroller}
+                {...style.attrs(styles.viewport)}
+            >
+                <Table
+                    {...omit(properties, "object")}
+                    ref={place(starting)}
+                    data-slot="object-table"
+                />
+            </div>
+        </AnchorContext>
     );
 }
 
@@ -84,6 +101,7 @@ export interface ObjectTableRowProperties {
 export function ObjectTableRow(properties: ObjectTableRowProperties): JSX.Element {
     return (
         <TableRow
+            data-anchor={properties.row.id}
             ref={place(() =>
                 Place.current(properties.object.reference(properties.row.scope, properties.row.id)),
             )}
