@@ -247,16 +247,14 @@ export function ObjectShareButton(properties: ObjectShareProperties): JSX.Elemen
     );
 }
 
-/** Read the scope that decides access to an object: a partition itself, else its scope. */
-function decidingScope({ object, row }: ObjectShareProperties): string {
-    return object.isPartition ? row.id : row.scope;
-}
-
 /** Render the label of a person who may not edit an object, nothing for an editor. */
 function ObjectViewer(properties: ObjectShareProperties): JSX.Element {
     // check what the person may do, which the object's roles decide
     const reference = () => properties.object.reference(properties.row.scope, properties.row.id);
-    const client = useClient({ relationship }, { scope: () => decidingScope(properties) });
+    const client = useClient(
+        { relationship },
+        { scope: () => properties.object.accessScope(properties.row) },
+    );
     const check = (permission: string) =>
         client.relationship.check({ object: reference(), permission });
     const isWriter = useQuery(() => check("write"));
@@ -281,7 +279,10 @@ export function ObjectAccess(properties: {
     const actions = useActions();
     const reference = () => properties.object.reference(properties.row.scope, properties.row.id);
     const client = useClient({ relationship }, { scope: () => properties.row.scope });
-    const inner = useClient({ relationship, role }, { scope: () => decidingScope(properties) });
+    const inner = useClient(
+        { relationship, role },
+        { scope: () => properties.object.accessScope(properties.row) },
+    );
 
     // read the relationships in its scope and inside it
     const where = () => ({ objectKey: ObjectReference.key(reference()) });
