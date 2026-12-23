@@ -9,6 +9,9 @@ import { PackageError } from "../error/index.ts";
 /** The directory of a package's files published unchanged at its origin's root, as Vite's. */
 export const PUBLIC_DIRECTORY = "public";
 
+/** The entrypoint of a package's device module, which a device worker runs. */
+export const DEVICE_ENTRYPOINT = "./device";
+
 /** The roles a client opens a view in: main, start, or command palette. */
 const VIEW_CATEGORIES = ["main", "home", "command"] as const;
 
