@@ -111,6 +111,7 @@ export const log = defineObject(
                 reveal: union(through("installation", "reveal"), through("scope", "reveal")),
                 create: through("scope", "serve"),
             },
+            reserved: ["read"],
         },
     },
     (method) => ({

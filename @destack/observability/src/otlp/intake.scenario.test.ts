@@ -1,5 +1,6 @@
 import { sql } from "@destack/db";
 import { BATCH_LIMIT } from "@destack/object";
+import type { TestCaller } from "@destack/object/test";
 import { Digest, present, schema } from "@destack/schema";
 import type { EventFilter } from "@destack/event";
 import { Installation } from "@destack/installation/object";
@@ -126,11 +127,24 @@ test("store forwarded exports", async () => {
     });
 });
 
-test("list exported spans and logs to their reader", async () => {
+/** List the spans and logs of the space a caller reads. */
+async function readRecords(caller: TestCaller) {
+    // list both as the caller
+    const client = caller.client(observabilityPackage);
+    const spans = await client.span.findMany({ scope: ids.space });
+    const logs = await client.log.findMany({ scope: ids.space });
+
+    return {
+        spans: spans.map((each) => ({ name: each.name, trace: each.trace })),
+        logs: logs.map((each) => each.name),
+    };
+}
+
+test("list exported spans and logs to the space's owner, none by a role reading every type", async () => {
     await using fixture = await TestObservability.open();
     const now = fixture.clock.now();
 
-    // export a span and a log as the machine, then let the member read both
+    // export a span and a log as the machine, then let the member read every type
     await fixture.post(
         "traces",
         fixture.emitter.traces([
@@ -147,18 +161,16 @@ test("list exported spans and logs to their reader", async () => {
         "logs",
         fixture.emitter.logs([{ time: now, name: "note.saved", severity: 9 }]),
     );
-    await fixture.allow([span.permission("read"), log.permission("read")]);
+    await fixture.allow([{ packageId: observabilityPackage.id, type: null, name: "read" }]);
+    const owner = fixture.person(await fixture.space.universe.elevate(fixture.space.owner));
 
-    // list both as the member
-    const client = fixture.member.client(observabilityPackage);
-    const spans = await client.span.findMany({ scope: ids.space });
-    const logs = await client.log.findMany({ scope: ids.space });
-    expect({
-        spans: spans.map((each) => ({ name: each.name, trace: each.trace })),
-        logs: logs.map((each) => each.name),
-    }).toEqual({
-        spans: [{ name: "note.save", trace: "1".repeat(32) }],
-        logs: ["note.saved"],
+    // list both as each
+    expect({ owner: await readRecords(owner), member: await readRecords(fixture.member) }).toEqual({
+        owner: {
+            spans: [{ name: "note.save", trace: "1".repeat(32) }],
+            logs: ["note.saved"],
+        },
+        member: { spans: [], logs: [] },
     });
 });
 

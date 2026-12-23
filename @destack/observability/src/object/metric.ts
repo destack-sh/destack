@@ -70,6 +70,7 @@ export const metric = defineObject(
                 read: union(through("installation", "observe"), through("scope", "observe")),
                 create: through("scope", "serve"),
             },
+            reserved: ["read"],
         },
     },
     (method) => ({

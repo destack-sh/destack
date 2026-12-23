@@ -47,6 +47,7 @@ export const exception = defineObject(
                 read: through("scope", "observe"),
                 create: through("scope", "serve"),
             },
+            reserved: ["read"],
         },
     },
     (method) => ({
