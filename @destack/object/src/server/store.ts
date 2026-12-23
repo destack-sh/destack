@@ -184,9 +184,9 @@ import type { RevisionShare } from "../history/line.ts";
 import { Settlement } from "./settlement.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Execution } from "../method/execution.ts";
-import type { Isolate } from "../hook/isolate.ts";
+import type { Isolate } from "../handler/isolate.ts";
 import type { MountFetch, ObjectPackage, PackageSource } from "./implementation.ts";
-import { rollupValue } from "../query/list.ts";
+import * as lists from "../query/list.ts";
 import { ObjectFile } from "../file/file.ts";
 import { ObjectFileServer } from "../file/server.ts";
 import { HmacKey } from "../webhook/hmac.ts";
@@ -1083,7 +1083,7 @@ export class ObjectStore {
         this.database.state.declare(this.#catalog.stored);
     }
 
-    /** Implement each newly served package, and update the loop once the served jobs change. */
+    /** Serve each newly served package, and update the loop once the served jobs change. */
     #implement(): void {
         // keep the handlers of packages still served
         const { served } = this.#catalog;
@@ -2261,7 +2261,7 @@ export class ObjectStore {
         return this.#journal;
     }
 
-    /** Implement a package's served objects. */
+    /** Serve a package's served objects. */
     implement(
         handle: Package,
         routed: readonly ObjectType[],
@@ -4920,6 +4920,16 @@ export class ObjectStore {
         return reader;
     }
 
+    /** Read the object a `get` call names, with its rollups. */
+    get(call: MethodCall): ReturnType<typeof lists.get> {
+        return lists.get(call);
+    }
+
+    /** Read a page of a `list` call's rows, or its aggregate groups. */
+    list(call: MethodCall): ReturnType<typeof lists.list> {
+        return lists.list(call);
+    }
+
     /** Open the audience of a scope's reader or of a fixed authorization. */
     async audience(
         scope: string,
@@ -6524,7 +6534,7 @@ export class ObjectStore {
             }
             if (method.kind === "get") {
                 for (const name of Object.keys(object.rollups)) {
-                    formatted[name] = rollupValue(read[name]);
+                    formatted[name] = lists.rollupValue(read[name]);
                 }
             }
 
@@ -6550,7 +6560,7 @@ export class ObjectStore {
             }
             if (Object.hasOwn(object.rollups, name)) {
                 rolled ??= {};
-                rolled[name] = rollupValue(row[name]);
+                rolled[name] = lists.rollupValue(row[name]);
             } else {
                 relations ??= [];
                 relations.push([name, row[name]]);
@@ -6990,7 +7000,7 @@ export class ObjectStore {
         };
     }
 
-    /** Implement a served package: its routes, mounts, controllers, access and headers. */
+    /** Serve a served package: its routes, mounts, controllers, access and headers. */
     #packageHandler(
         entry: Catalog["served"][number],
     ): PackageHandler & { readonly objects: ObjectStore } {

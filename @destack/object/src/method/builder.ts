@@ -48,7 +48,6 @@ import {
 } from "./procedure.ts";
 import { type InputFields, type InputObject, type InputOf, InputSchema } from "./input.ts";
 import { Casing } from "../object/name.ts";
-import { get, list } from "../query/list.ts";
 import { EventLog } from "../query/event.ts";
 import { ListFields, QueryFields, ViewFields } from "../replica/replica.ts";
 import type { ObjectType, CreateField } from "../object/object.ts";
@@ -553,7 +552,7 @@ export class MethodBuilder<
                 input: schemas.target.extend(ViewFields),
                 output: schemas.read,
             }),
-            handler: (context) => get(context),
+            handler: (context) => context.execution.store.get(context),
         });
     }
 
@@ -619,7 +618,7 @@ export class MethodBuilder<
                 input: schemas.scope.extend({ ...QueryFields, ...PageFields, ...ViewFields }),
                 output: ListPage.schema(schemas.read).extend(ListFields),
             }),
-            handler: (context) => list(context),
+            handler: (context) => context.execution.store.list(context),
         });
     }
 
