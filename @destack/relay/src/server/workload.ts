@@ -7,7 +7,7 @@ import { Directory } from "@destack/account/client";
 import { Identity, region } from "@destack/account/object";
 import { EVERY_SCOPE, PackageMount, Shape, tablesOf } from "@destack/object";
 import objectPackage from "@destack/object/package";
-import { implementPackage, ObjectStore } from "@destack/object/server";
+import { defineServer, ObjectStore } from "@destack/object/server";
 import {
     defineWorkload,
     ClientHead,
@@ -191,7 +191,7 @@ async function openReplica(
         servers: [
             {
                 kind: "local",
-                implementation: implementPackage(relayPackage, {
+                implementation: defineServer(relayPackage, {
                     follows: FOLLOWS,
                     shapes,
                     mounts: { tunnels, names },
