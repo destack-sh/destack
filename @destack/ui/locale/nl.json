@@ -3698,6 +3698,12 @@
             "locations": ["src/action/action.ts"],
             "translation": "Menu openen"
         },
+        "2hksvuvw51m7x": {
+            "source": "No longer in the space",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Niet meer in de ruimte"
+        },
         "2hkvdlqpw4dpo": {
             "source": "Align",
             "context": "label",

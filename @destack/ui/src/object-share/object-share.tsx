@@ -109,6 +109,10 @@ const styles = style.create({
         color: color.mutedForeground,
         fontWeight: weight.regular,
     },
+    // fade the picture of someone whose access ended
+    ended: {
+        opacity: 0.5,
+    },
     // line a fixed role up with the menus beside it
     role: {
         display: "flex",
@@ -182,6 +186,8 @@ const Share = schema.object({
     subject: Subject,
     /** The role, owner included. */
     role: RoleId,
+    /** Whether it counts only while its person belongs to the object's scope. */
+    isMemberShare: schema.boolean(),
 });
 
 /** A role a subject has on the object. */
@@ -332,14 +338,14 @@ export function ObjectAccess(properties: {
         ),
     ];
     const shares = createMemo(() =>
-        rows().flatMap(({ id, scope, subject, roleId, relation }) => {
+        rows().flatMap(({ id, scope, subject, roleId, relation, isMemberShare }) => {
             // read the owner relation of the object's owner field
             if (relation === "owner") {
-                return [Share.parse({ id, scope, subject, role: Role.OWNER.id })];
+                return [Share.parse({ id, scope, subject, role: Role.OWNER.id, isMemberShare })];
             }
             // read a role
             else if (roleId !== null) {
-                return [Share.parse({ id, scope, subject, role: roleId })];
+                return [Share.parse({ id, scope, subject, role: roleId, isMemberShare })];
             }
             // skip another relation
             else {
@@ -382,6 +388,13 @@ export function ObjectAccess(properties: {
         return entries;
     });
 
+    // find the shares of people who left the scope, which give them nothing until given again
+    const readers = createMemo(
+        () => new Set((subjects["read"]?.() ?? []).map((each) => Subject.key(each))),
+    );
+    const isEnded = (share: Share) =>
+        share.isMemberShare && !readers().has(Subject.key(share.subject));
+
     // address the object at the shell's origin, else the page's
     const mount = useMount();
     const address = () => {
@@ -393,7 +406,11 @@ export function ObjectAccess(properties: {
     // offer the principals without access
     const principals = createMemo(usePrincipals());
     const choices = () => {
-        const keys = new Set(people().map((each) => Subject.key(each.subject)));
+        const keys = new Set(
+            people()
+                .filter((each) => !isEnded(each))
+                .map((each) => Subject.key(each.subject)),
+        );
 
         return principals().filter((choice) => !keys.has(Subject.key(Subject.parse(choice.value))));
     };
@@ -422,9 +439,20 @@ export function ObjectAccess(properties: {
         ownedWrite: true,
     });
     const add = (key: string | null | undefined) => {
+        // find who was chosen, and what is left of an earlier share with them
         const chosen = choices().find((choice) => choiceKey(choice) === key);
-        if (chosen !== undefined) {
-            grant(Role.VIEWER.id, { subject: Subject.parse(chosen.value) });
+        const subject = chosen === undefined ? undefined : Subject.parse(chosen.value);
+        const ended = people().find(
+            (each) => subject !== undefined && isEnded(each) && Subject.same(each.subject, subject),
+        );
+
+        // give an ended share again as a viewer
+        if (ended !== undefined) {
+            startOn("update", ended, { role: roleOf(Role.VIEWER.id) });
+        }
+        // share with anyone else
+        else if (subject !== undefined) {
+            grant(Role.VIEWER.id, { subject });
         }
         setChosenKey(undefined);
     };
@@ -577,6 +605,7 @@ export function ObjectAccess(properties: {
                                         role={each.role}
                                         titleOf={titleOf}
                                         isYou={isYou(each.subject)}
+                                        isEnded={isEnded(each)}
                                         isEditable={isEditable() && each.role !== Role.OWNER.id}
                                         roles={offered()}
                                         onRoleChange={(next) => change(each, next)}
@@ -849,6 +878,8 @@ function ObjectShareSubject(properties: {
     readonly titleOf: (role: RoleId) => string;
     /** Whether the subject is the person reading the menu. */
     readonly isYou: boolean;
+    /** Whether the access ended as the person left the scope. */
+    readonly isEnded?: boolean;
     /** Whether the person may change and remove this access. */
     readonly isEditable?: boolean;
     /** The roles the person may give, highest first. */
@@ -872,8 +903,12 @@ function ObjectShareSubject(properties: {
     const kind = () => {
         const { type, relation } = properties.subject;
         const label = KINDS[type];
+        // tell that the access gives nothing
+        if (properties.isEnded === true) {
+            return locale().render(t.context("label")`No longer in the space`);
+        }
         // name the members of a group or an account
-        if (relation !== undefined) {
+        else if (relation !== undefined) {
             return locale().render(present(MEMBER_KINDS[type], `the members of a ${type}`));
         }
         // name an agent
@@ -888,11 +923,11 @@ function ObjectShareSubject(properties: {
 
     return (
         <Item size="xs">
-            <ItemMedia>
+            <ItemMedia xstyle={properties.isEnded === true && styles.ended}>
                 <ObjectAvatar reference={reference()} size="sm" />
             </ItemMedia>
             <ItemContent>
-                <ItemTitle>
+                <ItemTitle xstyle={properties.isEnded === true && styles.quiet}>
                     {title()}
                     <Show when={kind()}>
                         {(shown) => <span {...style.attrs(styles.kind)}>{shown()}</span>}
