@@ -42,11 +42,13 @@ import {
     useLocale,
     useOutdated,
 } from "@destack/view";
+import { createMediaQuery } from "@destack/view/primitives/media";
 import { ViewState } from "@destack/view/declare";
 import { type FrameToast, type Shell, useShell } from "@destack/view/frame";
 import { usePageVisibility } from "@destack/view/primitives/page-visibility";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import { Timeout } from "@destack/view/primitives/timer";
+import { bar } from "../shell/bands.stylex.ts";
 import { Button } from "../button/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { Spinner } from "../spinner/index.ts";
@@ -95,6 +97,9 @@ const SHRINK = 0.05;
 
 /** The toasts that stay, which the focus goes to. */
 const STAYING = "[data-slot=toast]:not([data-leaving], [data-limited])";
+
+/** A screen as narrow as a phone's, whose bottom has the comment box and the keyboard. */
+const NARROW = "(width < 48rem)";
 
 /** The limits of a toaster that sets none. */
 const DEFAULTS: Required<Pick<ToasterAttributes, "duration" | "visibleToasts">> = {
@@ -328,8 +333,13 @@ function swipeOf(position: ToasterPosition): Side {
     return position.startsWith("top") ? "top" : "bottom";
 }
 
-/** The corner of the viewport each position stacks toasts in. */
+/** The corner of the viewport each position stacks toasts in, and below the header if narrow. */
 const positions = style.create({
+    narrow: {
+        top: `calc(${bar.height} + ${space[2]})`,
+        left: "50%",
+        transform: "translateX(-50%)",
+    },
     "top-left": { top: space[4], left: space[4] },
     "top-center": { top: space[4], left: "50%", transform: "translateX(-50%)" },
     "top-right": { top: space[4], right: space[4] },
@@ -675,8 +685,10 @@ export const Toaster = defineComponent({
             () => raise(region === undefined ? undefined : TopLayer.of(region).top()),
         );
 
-        // stand the newest toast at the edge of the page
-        const edge = () => (toaster.position.startsWith("top") ? "top" : "bottom");
+        // stand the newest toast at the edge of the page, the top one on a narrow screen
+        const isNarrow = createMediaQuery(NARROW);
+        const position = (): ToasterPosition => (isNarrow() ? "top-center" : toaster.position);
+        const edge = () => (position().startsWith("top") ? "top" : "bottom");
 
         return (
             <ToastContext value={manager}>
@@ -689,7 +701,7 @@ export const Toaster = defineComponent({
                     aria-atomic="false"
                     tabindex={-1}
                     data-slot="toaster"
-                    data-position={toaster.position}
+                    data-position={position()}
                     {...style.attrs(styles.region)}
                     onFocusIn={(event) =>
                         standing.setFocused(
@@ -707,7 +719,7 @@ export const Toaster = defineComponent({
                         {...hover.attributes()}
                         {...style.attrs(
                             styles.toaster,
-                            positions[toaster.position],
+                            positions[isNarrow() ? "narrow" : position()],
                             styles.height(`${String(standing.total())}px`),
                         )}
                     >
@@ -720,7 +732,7 @@ export const Toaster = defineComponent({
                                     focus={focus}
                                     duration={toaster.duration}
                                     edge={edge()}
-                                    swipe={swipeOf(toaster.position)}
+                                    swipe={swipeOf(position())}
                                 />
                             )}
                         </For>
