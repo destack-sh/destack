@@ -23,7 +23,7 @@ import { type PersonStyle, renderRoot } from "../page/mount.ts";
 import { appendFaces } from "../document/font.tsx";
 import { destackFonts } from "../document/typeface.ts";
 import { recordVisits } from "./visit.ts";
-import { DeviceRole } from "./request.ts";
+import { DeviceRequest, DeviceRole } from "./request.ts";
 import { mountPackages } from "../page/view.ts";
 import { PageAuthorization } from "./authorization.ts";
 import { PaletteContext, Palette } from "../palette/palette.ts";
@@ -104,12 +104,11 @@ class BrowserMount {
         scopes.then((opened) => setClients(opened.scopes)).catch(reportError);
 
         // call the view's origin
+        const authorize = async (request: Request) => DeviceRequest.authorize(request, session);
         const call = (path: string): Endpoint => ({
             url: `${root}${path}`,
-            fetch: (request) =>
-                environment.network.fetch(PageAuthorization.authorize(request, session)),
+            fetch: async (request) => await environment.network.fetch(await authorize(request)),
         });
-        const authorize = async (request: Request) => PageAuthorization.authorize(request, session);
 
         // connect to each path once
         const connections = new Map<string, ObjectConnection>();

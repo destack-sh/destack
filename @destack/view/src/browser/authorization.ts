@@ -23,20 +23,6 @@ export class PageAuthorization {
         this.#environment = environment;
     }
 
-    /** Add a bearer session to a request, if any. */
-    static authorize(request: Request, session: string | null): Request {
-        // keep the cookie
-        if (session === null) {
-            return request;
-        }
-
-        // send the session as bearer
-        const headers = new Headers(request.headers);
-        headers.set("authorization", `Bearer ${session}`);
-
-        return new Request(request, { headers });
-    }
-
     /** Write the address requesting what lifts a refusal from the page's person, if any. */
     static url(refusal: Failure, root: string, back: string): string | undefined {
         // leave a refusal the person does not lift

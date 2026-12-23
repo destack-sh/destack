@@ -59,21 +59,38 @@ export const DeviceRole = Object.assign(schema.enum(DEVICE_ROLES), {
 export type DeviceRole = schema.Infer<typeof DeviceRole>;
 
 /** What a page's tab asks its device worker for: the person's objects of the package's views. */
-export const DeviceRequest = schema.object({
-    /** The device's name, one per installation and person, shared by the installation's tabs. */
-    name: schema.string().min(1),
-    /** The person signed in. */
-    caller: Subject,
-    /** The browser's device storing device-scoped local objects. */
-    device: Subject.exactOptional(),
-    /** The page's origin with its base, which serves the package and the homes. */
-    root: schema.string().min(1),
-    /** The root's bearer session, null for a cookie. */
-    session: schema.string().min(1).nullable(),
-    /** The image of the build a released page runs from, null for source. */
-    build: Digest.nullable(),
-    /** The lowest level the page's address asks its console to log, null for none. */
-    log: schema.string().min(1).nullable(),
-});
+export const DeviceRequest = Object.assign(
+    schema.object({
+        /** The device's name, one per installation and person, shared by its tabs. */
+        name: schema.string().min(1),
+        /** The person signed in. */
+        caller: Subject,
+        /** The browser's device storing device-scoped local objects. */
+        device: Subject.exactOptional(),
+        /** The page's origin with its base, which serves the package and the homes. */
+        root: schema.string().min(1),
+        /** The root's bearer session, null for a cookie. */
+        session: schema.string().min(1).nullable(),
+        /** The image of the build a released page runs from, null for source. */
+        build: Digest.nullable(),
+        /** The lowest level the page's address asks its console to log, null for none. */
+        log: schema.string().min(1).nullable(),
+    }),
+    {
+        /** Add the root's session to a request, none for a cookie. */
+        authorize(request: Request, session: string | null): Request {
+            // leave the cookie to the browser
+            if (session === null) {
+                return request;
+            }
+
+            // send the session as bearer
+            const headers = new Headers(request.headers);
+            headers.set("authorization", `Bearer ${session}`);
+
+            return new Request(request, { headers });
+        },
+    },
+);
 /** What a page's tab asks its device worker for. */
 export type DeviceRequest = schema.Infer<typeof DeviceRequest>;

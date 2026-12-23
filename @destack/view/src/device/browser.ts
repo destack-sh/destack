@@ -14,7 +14,6 @@ import { startWorkerTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { type CaptureScope, TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { DeviceRequest, DeviceRole } from "../browser/request.ts";
-import { PageAuthorization } from "../browser/authorization.ts";
 
 export { BrowserEnvironment } from "@destack/environment/browser";
 
@@ -42,7 +41,7 @@ export function serveDevice(
             //  delivered to the package's origin as the network allows
             const request = DeviceRequest.parse(started);
             const authorize = async (call: Request) =>
-                PageAuthorization.authorize(call, request.session);
+                DeviceRequest.authorize(call, request.session);
             const target = {
                 endpoint: `${request.root}${OriginPath.telemetry}`,
                 fetch: async (fetched: Request) =>
