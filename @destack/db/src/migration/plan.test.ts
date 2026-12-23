@@ -757,6 +757,38 @@ test("drop referencing tables first", async () => {
     ]);
 });
 
+test("refuse dropping a table that a staying table references", async () => {
+    // apply the documents as one manager, and the attachments referencing them as another
+    const tables = [folderOne, document, attachment];
+    const database = await open([]);
+    const documented = {
+        manager: "documents",
+        packages: [folderOne[TABLE].package.id, document[TABLE].package.id],
+        scope: TEST_SCOPE,
+    };
+    const attached = {
+        manager: "attachments",
+        packages: [attachment[TABLE].package.id],
+        scope: TEST_SCOPE,
+    };
+    await database.migrate(tables, documented);
+    await database.migrate(tables, attached);
+
+    // purge the documents, leaving the attachments
+    const purged = [document[TABLE].package.id];
+    const dropping = await refusal(database.migrate([folderOne], { ...documented, purged }));
+
+    // refuse the plan with both tables, and keep them applied
+    expect({ dropping, unapplied: await database.unapplied(tables) }).toEqual({
+        dropping: [
+            "PRECONDITION_FAILED",
+            "PLAN_BLOCKED",
+            `cannot reach the desired state: table/${table(document)}: table '${table(attachment)}' stays and references it`,
+        ],
+        unapplied: [],
+    });
+});
+
 test("drop mutually referencing tables", async () => {
     // apply the albums and the photos referencing each other, then leave both out of a release keeping the labels
     const database = await open([]);
@@ -946,6 +978,14 @@ const labelTwo = defineTable(
     NEXT_RELEASE,
 );
 
+/** Labels without their name. */
+const labelThree = defineTable(
+    "label",
+    { id: text("id").primaryKey(), taskId: text("task_id").notNull() },
+    {},
+    CURRENT_RELEASE,
+);
+
 /** Declare tasks whose deletion cascades into a table of labels. */
 function labeledTask(label: Table, module: typeof CURRENT_RELEASE) {
     return defineTable(
@@ -981,6 +1021,29 @@ test("rebuild a converted table another one cascades into", async () => {
         ],
         [{ id: "2", taskId: "b", title: "Later" }],
     ]);
+});
+
+test.each([
+    { name: "converted", label: labelTwo, kept: { title: "Later" } },
+    { name: "narrowed", label: labelThree, kept: {} },
+])("rebuild a $name table that a package not declared cascades into", async ({ label, kept }) => {
+    // store two tasks of another package with their labels
+    const task = labeledTask(labelOne, ATTACHMENT_RELEASE);
+    const database = await open([task, labelOne]);
+    await database.migrate([task, labelOne], { scope: TEST_SCOPE });
+    await database.insert(task).values([{ id: "a" }, { id: "b" }]);
+    await database.insert(labelOne).values([
+        { id: "1", taskId: "a", name: "Urgent" },
+        { id: "2", taskId: "b", name: "Later" },
+    ]);
+
+    // migrate the labels alone, then delete a task
+    await database.migrate([label], { scope: TEST_SCOPE });
+    await database.delete(task).where(eq(task.id, "a"));
+
+    // expect the labels of the other task alone
+    const labels = await database.all(sql`SELECT * FROM ${sql.relation(table(label))}`);
+    expect(labels).toEqual([{ id: "2", task_id: "b", ...kept }]);
 });
 
 test("convert JSON columns", async () => {

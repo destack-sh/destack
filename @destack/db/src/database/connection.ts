@@ -48,7 +48,13 @@ import {
     writeStamp,
 } from "../migration/state.ts";
 import { applyPlan } from "../migration/apply.ts";
-import { changedTables, type DatabasePlan, planTables, type TablePlan } from "../migration/plan.ts";
+import {
+    changedTables,
+    droppedTables,
+    type DatabasePlan,
+    planTables,
+    type TablePlan,
+} from "../migration/plan.ts";
 import { mergeStates, type Merge } from "../migration/merge.ts";
 import type { Selection } from "../query/selection.ts";
 import { type ReplicaMark, type TransactionOptions, TransactionState } from "./transaction.ts";
@@ -796,20 +802,27 @@ export class DatabaseConnection<
         const states = applied.map((entry) => entry.state);
         const changed = changedTables(states, declared);
 
-        // decode the other managers' tables only when a changed table may rebuild them
+        // find the applied tables the plan drops
+        const purged = new Set(state.purged ?? []);
+        const left = applied.filter((entry) => !names.has(entry.local));
+        const remaining = new Map(left.map((entry) => [entry.state.table.name, entry.state]));
+        const dropped = droppedTables(declared, remaining, purged).ordered;
+
+        // decode the other managers' tables only when they may reference a changed or dropped one
+        const isAlone = changed.size === 0 && dropped.length === 0;
         const others: TableState[] = [];
-        for (const entry of changed.size === 0 ? [] : stored.filter((each) => !isPlanned(each))) {
+        for (const entry of isAlone ? [] : stored.filter((each) => !isPlanned(each))) {
             others.push((await decodeState(this, entry)).state);
         }
 
         // plan, recording each read table's applied time
-        const read = changed.size === 0 ? stored.filter(isPlanned) : stored;
+        const read = isAlone ? stored.filter(isPlanned) : stored;
         const plan = planTables({
             applied: states,
             others,
             existing,
             declared,
-            purged: new Set(state.purged ?? []),
+            purged,
             changed,
             empty: await readEmpty(this, [...changed]),
             conflicts: [...(state.conflicts ?? []), ...taken].map((conflict) => ({
