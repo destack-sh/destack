@@ -127,6 +127,14 @@ export const Resolution = schema.object({
 /** The release an installation's source resolves to on this machine. */
 export type Resolution = schema.Infer<typeof Resolution>;
 
+/** An image an installation ran, whose pages may still be open. */
+export interface ServedImage {
+    /** The installation. */
+    readonly installationId: Identifier<"installation">;
+    /** The image. */
+    readonly image: Digest;
+}
+
 /** The revisions of an installation: one per distinct build and stack evaluation. */
 export const InstallationRevision = {
     /** Read the build row a revision evaluated. */
@@ -173,12 +181,12 @@ export const InstallationRevision = {
             .findFirst({ where: { id: followed.id } });
     },
 
-    /** List the images open pages of a space may run: of its revisions since a time, and before. */
+    /** List what open pages of a space may run: its revisions' images since a time, and before. */
     async served(
         database: DatabaseConnection,
         spaceId: Identifier<"space">,
         since: number,
-    ): Promise<Digest[]> {
+    ): Promise<ServedImage[]> {
         // find the last built revision of each installation before the time, which it ran then
         const { installationId, createdAt, scope, buildId } = installationRevision.table;
         const built = and(
@@ -201,12 +209,15 @@ export const InstallationRevision = {
             ),
         );
         const revisions = await database
-            .selectDistinct({ image: build.table.image })
+            .selectDistinct({ installationId, image: build.table.image })
             .from(installationRevision.table)
             .innerJoin(build.table, eq(build.table.id, buildId))
             .where(and(built, or(gte(createdAt, since), ...ran)));
 
-        return revisions.map(({ image }) => present(image, "a built revision's image"));
+        return revisions.map((revision) => ({
+            installationId: revision.installationId,
+            image: present(revision.image, "a built revision's image"),
+        }));
     },
 
     /** Digest a build's image and its bindings, which decide a revision. */
