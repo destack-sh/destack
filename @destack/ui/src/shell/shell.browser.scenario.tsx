@@ -68,3 +68,17 @@ export const shellFold = defineScenario({
         },
     ],
 });
+
+/** A space's frame in a small window, both side panels leaving the shown app its least width. */
+export const shellSmall = defineScenario({
+    of: Shell,
+    interaction: viewInteraction,
+    name: "small",
+    layout: "fullscreen",
+    globals: { width: 900 },
+    render: () => <SpaceFrame />,
+    then: [
+        { style: "width", of: { css: "[data-slot=shell-start]" }, is: "226px" },
+        { style: "width", of: { css: "[data-slot=shell-end]" }, is: "226px" },
+    ],
+});

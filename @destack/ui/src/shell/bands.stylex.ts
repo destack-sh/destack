@@ -26,4 +26,6 @@ export const bands = defineVars({
     room: "0px",
     /** The width a side region asks for. */
     region: "0px",
+    /** The most width a side region takes beside the content. */
+    share: "50cqw",
 });

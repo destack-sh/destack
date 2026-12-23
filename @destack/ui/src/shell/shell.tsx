@@ -36,9 +36,6 @@ import { surfaces } from "@destack/theme/surface.stylex";
 /** The height of a shell: its host's size container. */
 const VIEWPORT_HEIGHT = "100cqh";
 
-/** The largest share of the window a region takes, so the content has at least as much. */
-const LARGEST_SHARE = 0.5;
-
 /** The largest share of a narrow shell a side sheet takes, as drawers leave content to tap. */
 const SHEET_SHARE = 0.85;
 
@@ -64,7 +61,20 @@ const TOGGLE_ICONS: Readonly<Record<PanelRegion, IconName>> = {
 };
 
 /** The width of a region beside the content, at most its share of the shell. */
-const BESIDE = `min(${bands.region}, ${String(LARGEST_SHARE * 100)}cqw)`;
+const BESIDE = `min(${bands.region}, ${bands.share})`;
+
+/**
+ * The most width each of two regions takes beside the content.
+ *
+ * They halve what the 24 rem of the content and the 4 rem of a rail leave, at least 12 rem each.
+ */
+const SHARED = "clamp(12rem, calc((100cqw - 28rem) / 2), 50cqw)";
+
+/** A shell with a region on each side. */
+const BOTH = ":has(> [data-slot=shell-start]):has(> [data-slot=shell-end])";
+
+/** The regions beside a shell's content. */
+const REGIONS: readonly PanelRegion[] = ["start", "end"];
 
 /** The shell around a part, null outside one. */
 const ShellContext = createContext<ShellState | null>(null);
@@ -86,6 +96,8 @@ const styles = style.create({
         // leave the window's buttons their room in the first bar, or above the rail
         [bands.room]: { default: titlebar.start, ":has(> [data-slot=rail])": "0px" },
     },
+    // leave the content its least width between two regions
+    shared: { [bands.share]: { default: "50cqw", [BOTH]: SHARED } },
     // stand as the size container a panel in it measures, its handle on the edge by the content
     region: {
         position: "relative",
@@ -424,7 +436,11 @@ export function Shell(properties: ShellProperties): JSX.Element {
                     "div",
                     "shell",
                     omit(properties, "layout", "onLayoutChange", "children"),
-                    [surface.sidebar, styles.shell],
+                    () => [
+                        surface.sidebar,
+                        styles.shell,
+                        REGIONS.every((region) => !shell.isFolded(region)) && styles.shared,
+                    ],
                     {
                         ref: setElement,
                         get children() {
