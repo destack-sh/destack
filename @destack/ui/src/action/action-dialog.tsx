@@ -637,7 +637,7 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
         // run the creation with the text as its title, and leave it once canceled
         const { element } = properties.prompt.question;
         const creation = present(type.creation(), "the type's creation");
-        const field = present(type.presentation.title, "the type's title field");
+        const field = present(creation.call?.title, "the creation's title input");
         const results = await actions.run(creation, element, { [field]: title });
         const [created] = results ?? [];
         if (created === undefined) {
@@ -1173,9 +1173,10 @@ function ActionCreation(
     const locale = useLocale();
     const pageWindow = usePageWindow();
     const { inputs, values, onValueChange } = properties;
-    const presentation = properties.prompt.question.action.call?.object.presentation;
+    const { call } = properties.prompt.question.action;
+    const presentation = call?.object.presentation;
     const heading =
-        inputs.find(({ name, type }) => name === presentation?.title && type.kind === "text") ??
+        inputs.find(({ name }) => name === call?.title) ??
         inputs.find(({ presence, type }) => presence === "required" && type.kind === "text");
     const glyph = inputs.find(({ name }) => name === fieldOf(presentation?.icon));
     const tint = inputs.find(({ name }) => name === fieldOf(presentation?.color));
@@ -1880,7 +1881,7 @@ function ActionMenuPick(properties: {
     const create = async (type: ObjectType, title: string): Promise<JsonValue | undefined> => {
         // create it with the text as its title
         const creation = present(type.creation(), "the type's creation");
-        const field = present(type.presentation.title, "the type's title field");
+        const field = present(creation.call?.title, "the creation's title input");
         try {
             const results = await actions.run(creation, element, { [field]: title });
             setCreated((count) => count + 1);
@@ -2040,7 +2041,5 @@ function creationType(types: readonly ObjectType[]): ObjectType | undefined {
     // take the one type, with a creation and a title field
     const [only] = types.length === 1 ? types : [];
 
-    return only?.creation() === undefined || only.presentation.title === undefined
-        ? undefined
-        : only;
+    return only?.creation()?.call?.title === undefined ? undefined : only;
 }
