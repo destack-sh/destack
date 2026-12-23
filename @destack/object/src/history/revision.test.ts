@@ -1,3 +1,4 @@
+import checkpointHandler from "./checkpoint.handler.ts";
 import {
     testSimulation,
     testEvents,
@@ -963,7 +964,7 @@ async function servePages() {
     // store the pages, their revisions and checkpoints, and requests in one database
     const objects = [
         revision,
-        checkpoint,
+        checkpointHandler.object,
         page,
         document,
         board,

@@ -30,15 +30,11 @@ export const checkpoint = defineObject(
         traits: [nested({ in: "any", add: "checkpoint" })],
     },
     <Definition extends ObjectTable>(method: MethodBuilder<Definition>) => ({
-        create: method
-            .create({
-                permission: "checkpoint",
-                fields: ["title", "description"],
-                isPredicted: false,
-            })
-            .handle(async (context, next) =>
-                next(context.with({ input: { ...context.input, position: context.base } })),
-            ),
+        create: method.create({
+            permission: "checkpoint",
+            fields: ["title", "description"],
+            isPredicted: false,
+        }),
         update: method.update({ permission: "checkpoint", fields: ["title", "description"] }),
         delete: method.delete({ permission: "checkpoint" }),
     }),

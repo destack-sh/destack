@@ -1,7 +1,6 @@
 import {
     AccessContext,
     Caller,
-    Grant,
     GrantPermission,
     none,
     principal,
@@ -25,7 +24,7 @@ import { nested, presentable } from "../trait/index.ts";
 import { grant } from "./grant.ts";
 
 /** The grant request type's name. */
-const GRANT_REQUEST = "grant-request";
+export const GRANT_REQUEST = "grant-request";
 
 /** A delegate's request for permissions from its scope's principal. */
 export const grantRequest = defineObject(
@@ -105,94 +104,7 @@ export const grantRequest = defineObject(
         }),
         list: method.list(),
     }),
-).implement({
-    methods: {
-        create: async (context, next) => {
-            // refuse a delegate other than the sender
-            const { delegate } = context.input;
-            const { subject, actors } = context.caller;
-            if (!Subject.same(actors.at(-1) ?? subject, delegate)) {
-                throw ObjectError.of(
-                    "DELEGATE_INVALID",
-                    "grant request is invalid: a delegate asks only for itself",
-                );
-            }
-
-            // ask the scope's principal: a space's managers, else the person
-            const approver = approverOf(context.scope);
-            if (Subject.same(approver, delegate)) {
-                throw ObjectError.of(
-                    "SELF_APPROVAL_INVALID",
-                    "approval is invalid: a delegate cannot approve its own grant request",
-                );
-            }
-
-            // record the request in the delegate's space, then ask its approver
-            const spaceId = Grant.spaceId(delegate);
-            const delegateSpace =
-                spaceId === null ? null : principal.space.reference(Scope.universe.id, spaceId);
-            const row = await next(context.with({ input: { ...context.input, delegateSpace } }));
-            const parent = { packageId: grantRequest.package.id, type: grantRequest.name };
-            await context.mutate(context.self, [
-                approval.call("create", {
-                    ...approval.in(context.scope),
-                    parent: { ...parent, id: row.id },
-                    approver: Subject.parse(approver),
-                    ...(context.input.stepUp === undefined ? {} : { stepUp: context.input.stepUp }),
-                }),
-            ]);
-
-            return row;
-        },
-        withdraw: async (context, next) => {
-            // withdraw its open approvals
-            const asked = await context.read(approval.table).findMany({
-                where: {
-                    scope: context.scope,
-                    parent: { id: context.target.id },
-                    state: "requested",
-                },
-            });
-            await context.mutate(
-                context.self,
-                asked.map((row) => approval.call("withdraw", approval.target(row))),
-            );
-
-            return await next();
-        },
-        approve: async (context, next) => {
-            // require the approvals, then grant
-            const request = new GrantRequest(context.target);
-            await request.requireApproved(context);
-            await request.grant(context);
-
-            return await next();
-        },
-    },
-    controllers: [
-        {
-            name: "decide",
-            when: { state: "open" },
-            // decide again as an approval changes
-            reads: [
-                {
-                    table: approval.table,
-                    where: {
-                        parentPackageId: import.meta.destack.package.id,
-                        parentType: GRANT_REQUEST,
-                    },
-                    fields: ["state"],
-                    on: { id: "parentId" },
-                },
-            ],
-            reconcile: async (reconciliation) => {
-                for (const row of reconciliation.rows) {
-                    await new GrantRequest(row).decide(reconciliation);
-                }
-            },
-        },
-    ],
-});
+);
 
 /** A stored grant request. */
 export class GrantRequest {
@@ -293,16 +205,9 @@ export class GrantRequest {
 }
 
 /** Read the principal of a scope: a space or a person. */
-function principalOf(scope: string): Subject {
+export function principalOf(scope: string): Subject {
     const isSpace = schema.identifier(principal.space.name).safeParse(scope).success;
     const policy = isSpace ? principal.space : principal.user;
 
     return policy.reference(Scope.universe.id, scope);
-}
-
-/** Read who approves for a scope: a space's managers, else the person. */
-function approverOf(scope: string): Subject {
-    const delegator = principalOf(scope);
-
-    return principal.space.is(delegator) ? { ...delegator, relation: "manage" } : delegator;
 }

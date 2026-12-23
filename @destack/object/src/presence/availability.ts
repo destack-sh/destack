@@ -61,14 +61,6 @@ export const availability = defineObject(
         }),
         list: method.list(),
     }),
-).implement({
-    methods: {
-        set: {
-            // clear the earlier text and end where the new status has none
-            handle: async (call, next) =>
-                await next(call.with({ input: { text: "", until: null, ...call.input } })),
-        },
-    },
-});
+);
 /** A stored availability. */
 export type Availability = SelectRecord<typeof availability.table>;

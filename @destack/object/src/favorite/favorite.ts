@@ -40,29 +40,7 @@ export const favorite = defineObject(
         list: method.list(),
         delete: method.delete(),
     }),
-).implement({
-    methods: {
-        create: {
-            handle: async (call, next) => {
-                // answer an existing star, or star the object
-                const { object } = call.input;
-                const [existing] = await call.read(call.object).findMany({
-                    where: {
-                        object: {
-                            packageId: object.packageId,
-                            type: object.type,
-                            scope: object.scope,
-                            id: object.id,
-                        },
-                        owner: { id: call.caller.subject.id },
-                    },
-                });
-
-                return existing ?? next(call);
-            },
-        },
-    },
-});
+);
 
 /** Star the object the person sees, or take its star away. */
 export const toggleFavorite = defineAction({

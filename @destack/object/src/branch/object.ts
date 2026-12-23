@@ -1,10 +1,8 @@
 import { none, principal, relation, through, union } from "@destack/access";
 import { schema } from "@destack/schema";
 import { Call, ObjectTypeReference, Subject } from "@destack/sync";
-import { ObjectError } from "../error/error.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
-import { Branch } from "./branch.ts";
 import { BranchType } from "./type.ts";
 import { grantRequest } from "../access/request.ts";
 import { nested, shareable } from "../trait/index.ts";
@@ -99,102 +97,7 @@ export const branch = defineObject(
             visibility: "package",
         }),
     }),
-).implement({
-    methods: {
-        create: async (call, next) => {
-            // start the branch at the mutation's base position
-            const position = call.base;
-
-            return next(call.with({ input: { ...call.input, base: position, built: position } }));
-        },
-        push: async (call) => {
-            // refuse a closed branch and calls the served types refuse
-            const target = branchType.requireOpen(call.target);
-            for (const entry of call.input.calls) {
-                branchType.resolve(call.objects, entry, call.scope);
-            }
-
-            // append the calls and replay only them over the branch's rows
-            const opened = new Branch(branchType, call, target.id);
-            const appended = await opened.append(call, call.input.calls);
-
-            return call.update(await opened.build(call, target, appended, await opened.rows()));
-        },
-        merge: {
-            expand: async (context) => [
-                ...(await new Branch(branchType, context, context.target.id).entries()).values(),
-            ],
-            handle: async (context) => {
-                // refuse calls pushed after the server's expansion read them
-                const target = branchType.requireOpen(context.target);
-                const opened = new Branch(branchType, context, target.id);
-                const expansion = context.expansion;
-                if (expansion !== undefined && (await opened.count()) !== expansion.length) {
-                    throw ObjectError.of(
-                        "MERGE_BLOCKED",
-                        "cannot merge the branch: has calls the merge did not run",
-                    );
-                }
-
-                // drop the rows the merge wrote for real and close the branch
-                await opened.store(context, []);
-
-                return context.update({ state: "merged" });
-            },
-        },
-        pick: {
-            expand: async (context) => [
-                ...(
-                    await new Branch(branchType, context, context.target.id).entries(
-                        context.input.positions,
-                    )
-                ).values(),
-            ],
-            handle: async (context) => {
-                // remove the calls the expansion ran, refusing those it did not read
-                const target = branchType.requireOpen(context.target);
-                const opened = new Branch(branchType, context, target.id);
-                await opened.remove(context, context.input.positions);
-
-                // replay the rest over the main line, which now holds the picked calls' changes
-                return context.update(
-                    await opened.build(context, target, [...(await opened.entries()).values()], []),
-                );
-            },
-        },
-        drop: async (call) => {
-            // remove the calls, then replay the rest over the main line
-            const target = branchType.requireOpen(call.target);
-            const opened = new Branch(branchType, call, target.id);
-            await opened.remove(call, call.input.positions);
-
-            return call.update(
-                await opened.build(call, target, [...(await opened.entries()).values()], []),
-            );
-        },
-        discard: async (call) => {
-            // drop the branch's rows and close it
-            const target = branchType.requireOpen(call.target);
-            await new Branch(branchType, call, target.id).store(call, []);
-
-            return call.update({ state: "discarded" });
-        },
-        rebuild: async (call) => {
-            // leave a closed branch, which its controller found stale while open
-            const target = call.target;
-            if (target.state !== "open") {
-                return target;
-            }
-
-            // replay every call over the main line
-            const opened = new Branch(branchType, call, target.id);
-
-            return call.update(
-                await opened.build(call, target, [...(await opened.entries()).values()], []),
-            );
-        },
-    },
-});
+);
 
 /** One call of a branch, in the order it replays. */
 export const branchEntry = defineObject(

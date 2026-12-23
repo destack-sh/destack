@@ -1,6 +1,5 @@
 import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { JsonValue, MergePatch } from "@destack/schema";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
 import { authored, orderable } from "../trait/index.ts";
@@ -38,31 +37,4 @@ export const layout = defineObject(
         create: method.create(),
         update: method.update(),
     }),
-).implement({
-    methods: {
-        // refuse a board grouping by no field, which the stored field cannot express
-        create: { handle: (call, next) => next(grouped(call.input, call)) },
-        update: {
-            handle: (call, next) => {
-                // check the stored layout as the update patches it
-                const { target, input } = call;
-                const patched = MergePatch.apply(
-                    JsonValue.of(target.layout),
-                    JsonValue.of(input.layout ?? {}),
-                );
-
-                return next(grouped({ name: target.name, layout: patched }, call));
-            },
-        },
-    },
-});
-
-/** Refuse a saved layout whose board groups by no field, returning the call unchanged. */
-function grouped<Call>(
-    saved: { readonly name?: unknown; readonly layout?: unknown },
-    call: Call,
-): Call {
-    Layout.requireGrouped(String(saved.name), Layout.stored.parse(saved.layout));
-
-    return call;
-}
+);

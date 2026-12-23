@@ -4,7 +4,6 @@ import { field } from "../field/field.ts";
 import { schema } from "@destack/schema";
 import { nested } from "../trait/nested.ts";
 import { argument, plural, t } from "@destack/locale";
-import { ObjectError } from "../error/error.ts";
 
 /** What a present principal does, typing being editing with keystrokes now. */
 export const PRESENCE_STATES = ["viewing", "editing", "typing", "idle"] as const;
@@ -62,23 +61,4 @@ export const presence = defineObject(
             onConflict: { key: "writer", update: ["status", "place"] },
         }),
     }),
-).implement({
-    methods: {
-        create: { handle: (call, next) => next(requirePlace(call, call.input.place)) },
-        update: { handle: (call, next) => next(requirePlace(call, call.input.place)) },
-        set: { handle: (call, next) => next(requirePlace(call, call.input.place)) },
-    },
-});
-
-/** Refuse a place past its bytes, returning the call unchanged. */
-function requirePlace<Call>(call: Call, place: unknown): Call {
-    const bytes = new TextEncoder().encode(JSON.stringify(place ?? null)).length;
-    if (bytes > PLACE_BYTES) {
-        throw ObjectError.of(
-            "PRESENCE_INVALID",
-            `presence place is invalid: must take at most ${PLACE_BYTES} bytes`,
-        );
-    }
-
-    return call;
-}
+);

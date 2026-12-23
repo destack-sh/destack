@@ -1,6 +1,5 @@
 import { PRESENT, intersection, principal, through, union } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { refuseInput } from "../error/error.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
 import { nested, presentable } from "../trait/index.ts";
@@ -71,20 +70,4 @@ export const link = defineObject(
             icon: "link-broken",
         }),
     }),
-).implement({
-    methods: {
-        unlink: {
-            // keep a mention or an embed, which the object's text owns
-            handle: (call, next) => {
-                const { kind } = call.target;
-                if (kind === "mention" || kind === "embed") {
-                    throw refuseInput({ kind }, [
-                        { path: ["kind"], message: "a kind people add, not one from text" },
-                    ]);
-                }
-
-                return next(call);
-            },
-        },
-    },
-});
+);

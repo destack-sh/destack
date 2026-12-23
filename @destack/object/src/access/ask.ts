@@ -1,30 +1,17 @@
-import {
-    AccessContext,
-    Caller,
-    grantersOf,
-    none,
-    PermissionReference,
-    principal,
-    relation,
-    Role,
-    union,
-} from "@destack/access";
+import { grantersOf, none, principal, relation, Role, union } from "@destack/access";
 import type { SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { present, schema } from "@destack/schema";
-import { ObjectError } from "../error/error.ts";
+import { schema } from "@destack/schema";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
 import { presentable } from "../trait/index.ts";
-import { Shareable } from "../trait/shareable.ts";
-import { relationship } from "./relationship.ts";
 import { role } from "./role.ts";
 
 /** The longest note with a request, a short message's worth. */
 const NOTE_LENGTH = 500;
 
 /** The roles a person may ask for, all but owner, by the permission each gives. */
-const ASKED = [
+export const REQUEST_ROLES = [
     { role: Role.VIEWER, name: "read" },
     { role: Role.COMMENTER, name: "comment" },
     { role: Role.EDITOR, name: "write" },
@@ -124,104 +111,7 @@ export const accessRequest = defineObject(
         }),
         list: method.list(),
     }),
-).implement({
-    methods: {
-        create: async (context, next) => {
-            // require a role below owner
-            const { object, role: asked = Role.VIEWER } = context.input;
-            if (!ASKED.some(({ role: each }) => each.id === asked.id)) {
-                throw ObjectError.of(
-                    "INPUT_INVALID",
-                    `role '${asked.id}' is invalid: must be viewer, commenter or editor`,
-                    {
-                        data: { issues: [] },
-                    },
-                );
-            }
-
-            // require an object people share through roles
-            const type = context.requireType(object);
-            if (Shareable.of(type.declared) === undefined) {
-                throw ObjectError.of(
-                    "OBJECT_INVALID",
-                    `object '${object.id}' is invalid: must be shared by role`,
-                );
-            }
-
-            // require the object
-            const found = await context.read(type.table).findFirst({ where: { id: object.id } });
-            if (found === undefined) {
-                throw ObjectError.of("OBJECT_NOT_FOUND", `${object.type} '${object.id}' not found`);
-            }
-
-            // open an answered request again, with the role asked for now
-            const row = await next();
-            if (row.state !== "open") {
-                return await context.at(row).update({ state: "open", role: asked });
-            }
-            // refuse to change the role of an open one, which its approver may be reading
-            else if (row.role.id !== asked.id) {
-                throw ObjectError.of(
-                    "OBJECT_BLOCKED",
-                    `cannot change request '${row.id}': it is open`,
-                );
-            }
-
-            return row;
-        },
-        approve: async (context, next) => {
-            // share the object as the approver, with the role asked for
-            const { object, role: asked, requester } = context.target;
-            await context.mutate(context.caller, [
-                relationship.call("create", {
-                    object: { ...object, scope: context.scope },
-                    role: asked,
-                    subject: requester,
-                }),
-            ]);
-
-            return await next();
-        },
-    },
-    controllers: [
-        {
-            name: "settle",
-            when: { state: "open" },
-            // settle again as the object is shared
-            reads: [
-                { table: relationship.table, fields: ["roleId"], on: { objectId: "objectId" } },
-            ],
-            reconcile: async ({ rows, now, store: { authorizer }, database, mutate }) => {
-                const snapshot = database.snapshot();
-                for (const row of rows) {
-                    // check whether the person has what they ask for by now
-                    const { name } = present(
-                        ASKED.find((each) => each.role.id === row.role.id),
-                        `the permission of role '${row.role.id}'`,
-                    );
-                    const { packageId, type } = row.object;
-                    const target = { ...row.object, scope: row.scope };
-                    const access = await authorizer.resolve(
-                        snapshot,
-                        authorizer.chain.governingScope(target),
-                        AccessContext.of(Caller.of(row.requester), now),
-                    );
-                    const { isAllowed } = await authorizer.check(
-                        snapshot,
-                        PermissionReference.parse({ packageId, type, name }),
-                        target,
-                        access,
-                    );
-
-                    // settle the request
-                    if (isAllowed) {
-                        await mutate([accessRequest.call("settle", accessRequest.target(row))]);
-                    }
-                }
-            },
-        },
-    ],
-});
+);
 
 /** A stored access request. */
 export type AccessRequest = SelectRecord<typeof accessRequest.table>;
