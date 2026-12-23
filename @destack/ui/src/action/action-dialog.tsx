@@ -2,7 +2,6 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, size, space, text, weight } from "@destack/theme/tokens.stylex";
 import * as typography from "@destack/theme/text";
-import { state } from "@destack/theme/state";
 import { argument, type Localization, plural, t } from "@destack/locale";
 import {
     type ActionContext,
@@ -111,7 +110,7 @@ import {
 import { Highlight } from "../highlight/index.ts";
 import { ChoiceCheck, Icon } from "../icon/index.ts";
 import { CommandLine } from "../copy-button/index.ts";
-import { FieldSizeContext, FieldGroup } from "../field/index.ts";
+import { FieldSizeContext, FieldGroup, useFieldSize } from "../field/index.ts";
 import { useFieldState } from "../field/state.ts";
 import { OpenContext } from "../layer/index.ts";
 import { Label } from "../label/index.ts";
@@ -151,6 +150,8 @@ const CHIP_KINDS: ReadonlySet<string> = new Set([
     "time",
     "number",
     "duration",
+    "language",
+    "zone",
     ...STRUCTURED_KINDS,
 ]);
 
@@ -258,21 +259,6 @@ const styles = style.create({
         padding: 0,
         borderWidth: 0,
         outlineStyle: "none",
-        backgroundColor: "transparent",
-        color: color.foreground,
-        "::placeholder": {
-            color: color.mutedForeground,
-        },
-    },
-    // a creation's text under its title, typed without a box
-    note: {
-        width: "100%",
-        padding: 0,
-        borderWidth: 0,
-        outlineStyle: "none",
-        resize: "none",
-        fieldSizing: "content",
-        minBlockSize: "2lh",
         backgroundColor: "transparent",
         color: color.foreground,
         "::placeholder": {
@@ -967,7 +953,7 @@ function ActionForm(properties: {
     /** The question. */
     readonly prompt: Prompt;
 }): JSX.Element {
-    // start from the values the place gives, with required switches off
+    // start from the values the place gives
     const locale = useLocale();
     const actions = useActions();
     const { question, answer } = properties.prompt;
@@ -978,9 +964,24 @@ function ActionForm(properties: {
     const start = Object.fromEntries(
         inputs.flatMap(({ name, presence, type }) => {
             const given = question.values[name];
-            const isSwitch = presence === "required" && type.kind === "boolean";
+            const isRequired = presence === "required";
 
-            return given !== undefined ? [[name, given]] : isSwitch ? [[name, false]] : [];
+            // keep a given value
+            if (given !== undefined) {
+                return [[name, given]];
+            }
+            // turn a required switch off
+            else if (isRequired && type.kind === "boolean") {
+                return [[name, false]];
+            }
+            // take the person's time zone
+            else if (isRequired && type.kind === "zone") {
+                return [[name, untrack(locale).timeZone]];
+            }
+            // leave the others empty
+            else {
+                return [];
+            }
         }),
     );
 
@@ -1179,7 +1180,9 @@ function ActionCreation(
     const glyph = inputs.find(({ name }) => name === fieldOf(presentation?.icon));
     const tint = inputs.find(({ name }) => name === fieldOf(presentation?.color));
     const chips = inputs.filter((input) => input !== tint && CHIP_KINDS.has(input.type.kind));
-    const notes = inputs.filter((input) => input !== heading && input.type.kind === "text");
+    const notes = inputs.filter(
+        (input) => input !== heading && richTextOf(input.type) !== undefined,
+    );
     const fields = inputs.filter(
         (input) =>
             input !== heading &&
@@ -1295,18 +1298,7 @@ function ActionCreation(
                 {/* Text under the title, such as a description */}
                 <For each={notes}>
                     {(input) => (
-                        <Show
-                            when={richTextOf(input.type)}
-                            fallback={
-                                <textarea
-                                    {...style.attrs(typography.text.sm, state.typed, styles.note)}
-                                    aria-label={input.title(locale())}
-                                    placeholder={input.title(locale())}
-                                    value={typed(input.name)}
-                                    onInput={(event) => type(input.name, event.currentTarget.value)}
-                                />
-                            }
-                        >
+                        <Show when={richTextOf(input.type)}>
                             {(rich) => (
                                 <RichTextInput
                                     mixed={false}
@@ -1326,7 +1318,14 @@ function ActionCreation(
 
                 {/* Other fields */}
                 <Show when={fields.some(isShown)}>
-                    <ActionFields {...properties} inputs={fields.filter(isShown)} />
+                    <FieldSizeContext value="sm">
+                        <ActionFields
+                            {...properties}
+                            inputs={ordered.filter(
+                                (input) => fields.includes(input) && isShown(input),
+                            )}
+                        />
+                    </FieldSizeContext>
                 </Show>
             </div>
 
@@ -1502,9 +1501,7 @@ function ActionMore(properties: {
                     <For each={properties.inputs} keyed={(input) => input.name}>
                         {(input) => (
                             <DropdownMenuItem onSelect={() => properties.onPick(input())}>
-                                <Show when={input().icon}>
-                                    {(drawn) => <Icon icon={drawn()} />}
-                                </Show>
+                                <Icon icon={input().icon ?? ValueType.icon(input().type)} />
                                 {input().title(locale())}
                             </DropdownMenuItem>
                         )}
@@ -1518,7 +1515,7 @@ function ActionMore(properties: {
 /** Render inputs as a group of fields. */
 function ActionFields(properties: ActionInputsProperties): JSX.Element {
     return (
-        <FieldGroup xstyle={styles.fields}>
+        <FieldGroup xstyle={useFieldSize() === "default" && styles.fields}>
             <For each={properties.inputs}>
                 {(input) => (
                     <Show

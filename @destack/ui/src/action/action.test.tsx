@@ -5,7 +5,7 @@ import { defineAction, defineObject, field, presentable } from "@destack/object"
 import { ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { Scope } from "@destack/sync";
-import { JsonValue, schema } from "@destack/schema";
+import { JsonValue, schema, TimeZone } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { present } from "@destack/schema";
 import { Button } from "../button/index.ts";
@@ -273,6 +273,85 @@ test("create from a title and chips", async () => {
         shown: ["Pinned"],
         before: true,
         ran: [{ title: "Plan" }],
+    });
+});
+
+/** A trip to a place, in a time zone. */
+const trip = defineObject(
+    {
+        name: "trip",
+        plural: "trips",
+        title: t`${plural(argument("count"), { one: "trip", other: "trips" })}`,
+        scope: [principal.space],
+        fields: {
+            title: field.string().labeled(t`title`),
+            place: field.string().labeled(t`place`),
+            timeZone: field.string(TimeZone).labeled(t`time zone`),
+        },
+        traits: [presentable({ title: "title", properties: ["place", "timeZone"] })],
+    },
+    (method) => ({ create: method.create({ title: t`New trip` }) }),
+);
+
+test("create with a text field and the person's time zone", async () => {
+    // start a trip, and run what the person creates
+    stubPopovers();
+    const ran: unknown[] = [];
+    const create = trip.action("create");
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map(),
+            scope: Scope.universe.id,
+            person: principal.user.reference(
+                Scope.universe.id,
+                "user-01996ab0-0000-7000-8000-000000000001",
+            ),
+            installation: "installation-1",
+        },
+        attaching.signal,
+    );
+    render(
+        () => {
+            onCleanup(actions.handle(create, { run: ({ values }) => void ran.push(values) }));
+
+            return (
+                <>
+                    <ActionButton action={create} />
+                    <ActionDialog />
+                </>
+            );
+        },
+        { actions },
+    );
+    flush();
+    document.querySelector<HTMLButtonElement>("[data-action='trip.create']")?.click();
+    await wait(0);
+    flush();
+
+    // type the title and the place, and create
+    const form = present(document.querySelector("form"), "the form");
+    const fields = [...form.querySelectorAll("[data-slot=field]")].map((each) => each.textContent);
+    const chips = [...form.querySelectorAll("[data-slot=action-chips] button")].map(
+        (each) => each.textContent,
+    );
+    const texts = [...form.querySelectorAll<HTMLInputElement>("input")].slice(0, 2);
+    for (const [index, input] of texts.entries()) {
+        input.value = present(["Summer", "Lisbon"][index], "the text");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        flush();
+    }
+    form.querySelector<HTMLButtonElement>("button[type=submit]")?.click();
+    await wait(0);
+
+    expect({ fields, chips, placeholders: texts.map((each) => each.placeholder), ran }).toEqual({
+        fields: ["Place"],
+        chips: ["GMT+00:00"],
+        placeholders: ["Title", "Set"],
+        ran: [{ title: "Summer", place: "Lisbon", timeZone: "UTC" }],
     });
 });
 

@@ -1,6 +1,7 @@
 import { Email, Phone, Url } from "@destack/schema";
 import type { JSX } from "@destack/view";
-import { Input } from "../input/index.ts";
+import { ValueType } from "@destack/object";
+import { PlainText } from "./plain.tsx";
 import type { InputProperties } from "./input.tsx";
 
 /** The kinds of text that draw as links: a web address, an email address, a phone number. */
@@ -24,7 +25,8 @@ export function LinkInput(properties: LinkInputProperties): JSX.Element {
     const link = () => LINKS[properties.kind];
 
     return (
-        <Input
+        <PlainText
+            icon={ValueType.icon({ kind: properties.kind })}
             type={link().type}
             inputmode={link().inputmode}
             placeholder={link().placeholder}

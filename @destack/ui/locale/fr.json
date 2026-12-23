@@ -7662,7 +7662,10 @@
         "8hczsg7188bf": {
             "source": "Set",
             "context": "action",
-            "locations": ["src/object-properties/object-properties.tsx"],
+            "locations": [
+                "src/object-properties/object-properties.tsx",
+                "src/value-field/plain.tsx"
+            ],
             "translation": "Définir"
         },
         "8nbnsxd5mebv": {

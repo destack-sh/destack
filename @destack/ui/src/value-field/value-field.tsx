@@ -23,6 +23,7 @@ import { useSchemaInputs } from "./inputs.tsx";
 import { ListInput } from "./list.tsx";
 import { StructInput, VariantInput } from "./structure.tsx";
 import { LinkInput } from "./link.tsx";
+import { PlainText } from "./plain.tsx";
 import { RichTextInput } from "./rich.tsx";
 import { DatePicker, DatePickerContent } from "../date-picker/index.ts";
 import { DateTimePicker } from "../date-time-picker/index.ts";
@@ -34,7 +35,6 @@ import {
     type FieldOrientation,
     useFieldSize,
 } from "../field/field.tsx";
-import { Input } from "../input/index.ts";
 import { Icon } from "@destack/ui/icon";
 import { Switch } from "../switch/index.ts";
 import { NumberInput } from "./dimension.tsx";
@@ -474,7 +474,8 @@ function TextInput(properties: ValueInputProperties): JSX.Element {
     const locale = useLocale();
 
     return (
-        <Input
+        <PlainText
+            icon={ValueType.icon(properties.type)}
             aria-label={properties["aria-label"]}
             aria-describedby={properties["aria-describedby"]}
             required={properties.required}
