@@ -4,6 +4,7 @@ import { Duration, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import {
+    Boundary,
     createContext,
     createSignal,
     For,
@@ -11,6 +12,7 @@ import {
     LayoutCatalog,
     LayoutQuery,
     type LayoutSource,
+    Loading,
     onCleanup,
     place,
     Show,
@@ -21,6 +23,7 @@ import {
     useOutlet,
     useQuery,
 } from "@destack/view";
+import { BoundaryFailure } from "../boundary/index.ts";
 import { ActionButton } from "../action/index.ts";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -269,29 +272,33 @@ function ObjectPhaseSchedule(properties: {
     );
 
     return (
-        <Show when={found()}>
-            {(row) => (
-                <For each={["timing", "nextAt"] as const}>
-                    {(name) => (
-                        <Show when={row()[name] !== null}>
-                            <ObjectListItemMeta xstyle={styles.schedule}>
-                                <Icon
-                                    icon={present(
-                                        template.fields[name].icon,
-                                        `the icon of '${name}'`,
-                                    )}
-                                />
-                                <ObjectFieldValue
-                                    object={template}
-                                    row={row()}
-                                    name={name}
-                                    properties={{}}
-                                />
-                            </ObjectListItemMeta>
-                        </Show>
+        <Boundary ungranted="ask" fallback={BoundaryFailure}>
+            <Loading fallback={null}>
+                <Show when={found()}>
+                    {(row) => (
+                        <For each={["timing", "nextAt"] as const}>
+                            {(name) => (
+                                <Show when={row()[name] !== null}>
+                                    <ObjectListItemMeta xstyle={styles.schedule}>
+                                        <Icon
+                                            icon={present(
+                                                template.fields[name].icon,
+                                                `the icon of '${name}'`,
+                                            )}
+                                        />
+                                        <ObjectFieldValue
+                                            object={template}
+                                            row={row()}
+                                            name={name}
+                                            properties={{}}
+                                        />
+                                    </ObjectListItemMeta>
+                                </Show>
+                            )}
+                        </For>
                     )}
-                </For>
-            )}
-        </Show>
+                </Show>
+            </Loading>
+        </Boundary>
     );
 }
