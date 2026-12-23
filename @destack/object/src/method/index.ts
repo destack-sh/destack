@@ -17,7 +17,7 @@ export {
     type Handler,
     type NextOf,
     type HandleFunction,
-    type MethodHooks,
+    type MethodHandler,
     type ResultOf,
     type ResultsOf,
 } from "./call.ts";

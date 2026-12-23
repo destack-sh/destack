@@ -1,5 +1,6 @@
 import type { FamilyFailure } from "@destack/error";
 import { BuildManifest } from "@destack/package/manifest";
+import { HANDLER_KIND } from "../declare/description.ts";
 import { ObjectError } from "../error/error.ts";
 import { AccessContext, Caller, principal, Decision } from "@destack/access";
 import { BranchEntry } from "../branch/entry.ts";
@@ -8,9 +9,9 @@ import type { EventKeyFields } from "@destack/event";
 import { type JsonValue, schema, Uuid } from "@destack/schema";
 
 import type { ServerContext } from "../workload/workload.ts";
-import { type ObjectReference, Subject } from "@destack/sync";
+import { type ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import type { graph } from "@destack/package";
-import type { MethodCall, MethodHooks } from "../method/call.ts";
+import type { MethodCall, MethodHandler } from "../method/call.ts";
 import { METHOD_PHASES, type MethodPhase } from "../method/method.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { EventView } from "../query/event.ts";
@@ -20,17 +21,17 @@ import {
     type EventRequest,
     HandlerAnswer,
     type HandlerRequest,
-    HookResult,
+    HandlerResult,
     type SessionRequest,
 } from "./record.ts";
 
-/** A mutation's call whose hook runs in the isolate, with the behaviour a handle phase wraps. */
+/** A mutation's call whose handler runs in the isolate, with the behaviour a handle phase wraps. */
 interface Session {
     /** The call. */
     readonly context: MethodCall;
-    /** Run the behaviour the hook wraps, absent outside a handle phase. */
+    /** Run the behaviour the handler wraps, absent outside a handle phase. */
     readonly next?: (context?: MethodCall) => Promise<unknown>;
-    /** The race a request of the session lost, returned with the hook's failure. */
+    /** The race a request of the session lost, returned with the handler's failure. */
     lost?: FamilyFailure<DatabaseReason>;
 }
 
@@ -39,7 +40,7 @@ const ISOLATED_PHASES: readonly MethodPhase[] = METHOD_PHASES.filter(
     (phase) => phase !== "confirm" && phase !== "cancel",
 );
 
-/** An installation's object hooks, run in its isolate and answered in their sessions. */
+/** An installation's object handlers, run in its isolate and answered in their sessions. */
 export class Isolate {
     /** The server context of the installation the isolate runs as. */
     readonly server: ServerContext;
@@ -48,14 +49,14 @@ export class Isolate {
         graph.Declaration,
         "symbol" | "kind" | "kindPackageId" | "description"
     >[];
-    /** Send a request to run a hook to the isolate. */
+    /** Send a request to run a handler to the isolate. */
     readonly #send: (request: HandlerRequest) => Promise<HandlerAnswer>;
-    /** The types the installation serves, whose rows its hooks read, by their tables' SQL names. */
+    /** The types the installation serves, whose rows its handlers read, by their SQL names. */
     readonly #types = new Map<string, ObjectType>();
-    /** The calls of the hooks running now, by their sessions' tokens. */
+    /** The calls of the handlers running now, by their sessions' tokens. */
     readonly #sessions = new Map<string, Session>();
 
-    /** Run an installation's hooks in its isolate. */
+    /** Run an installation's handlers in its isolate. */
     constructor(options: {
         /** The server context of the installation the isolate runs as. */
         readonly server: ServerContext;
@@ -64,7 +65,7 @@ export class Isolate {
             graph.Declaration,
             "symbol" | "kind" | "kindPackageId" | "description"
         >[];
-        /** Send a request to run a hook to the isolate. */
+        /** Send a request to run a handler to the isolate. */
         readonly send: (request: HandlerRequest) => Promise<HandlerAnswer>;
     }) {
         this.server = options.server;
@@ -79,33 +80,41 @@ export class Isolate {
         return principal.installation.reference(scope, installation);
     }
 
-    /** Serve a type as the installation, its methods' listed phases run in the isolate. */
-    implement(type: ObjectType, hooks: Readonly<Record<string, readonly string[]>>): ObjectType {
-        // let the hooks read the rows of every type the installation serves, and pass a type without hooks
+    /** Serve a type as the installation, the phases its handler describes run in the isolate. */
+    implement(type: ObjectType): ObjectType {
+        // let the handlers read the rows of every type the installation serves
         this.#types.set(type.table[TABLE].sqlName, type);
-        const entries = Object.entries(hooks);
-        if (entries.length === 0) {
+
+        // pass a type without a handler
+        const key = ObjectTypeReference.key(type.typeReference);
+        const handler = HANDLER_KIND.select(this.declarations).find(
+            ({ description }) => ObjectTypeReference.key(description.type) === key,
+        );
+        if (handler === undefined) {
             return type;
         }
 
-        // run each listed phase in the isolate
+        // run each phase in the isolate
         const methods = Object.fromEntries(
-            entries.map(([name, phases]) => [name, this.#handler(type, name, phases)]),
+            Object.entries(handler.description.phases).map(([name, phases]) => [
+                name,
+                this.#handler(type, name, phases),
+            ]),
         );
 
         return type.implement({ methods });
     }
 
-    /** Answer a request a hook sends in its mutation's session. */
+    /** Answer a request a handler sends in its mutation's session. */
     answer(request: SessionRequest): Promise<HandlerAnswer> {
         return HandlerAnswer.of(async () => {
-            // require the hook's open session
+            // require the handler's open session
             const session = this.#sessions.get(request.mutation);
             if (session === undefined) {
-                throw ObjectError.of("HOOK_SESSION_NOT_FOUND", "hook session not found");
+                throw ObjectError.of("HANDLER_SESSION_NOT_FOUND", "handler session not found");
             }
 
-            // pass a lost race, which the mutation runs again once the hook fails with it
+            // pass a lost race, which the mutation runs again once the handler fails with it
             try {
                 return await this.#answer(session, request.request);
             } catch (error) {
@@ -117,9 +126,9 @@ export class Isolate {
         });
     }
 
-    /** Answer a hook's request in its session. */
+    /** Answer a handler's request in its session. */
     async #answer(session: Session, asked: SessionRequest["request"]): Promise<JsonValue> {
-        // run a call as the hook's caller or as the installation, allowing the package's own methods
+        // run a call as the handler's caller or as the installation, allowing the package's own methods
         const { context } = session;
         if (asked.kind === "call") {
             const caller =
@@ -175,23 +184,23 @@ export class Isolate {
         else if (asked.kind === "rehearse") {
             return schema.json().parse(await context.rehearse(asked.over, asked.calls));
         }
-        // decide a permission of the hook's caller
+        // decide a permission of the handler's caller
         else if (asked.kind === "check") {
             return Decision.parse(await context.check(asked.permission, asked.object));
         }
-        // require a permission of the hook's caller
+        // require a permission of the handler's caller
         else if (asked.kind === "require") {
             await context.require(asked.permission, asked.object);
 
             return null;
         }
-        // update the hook's target as the store does
+        // update the handler's target as the store does
         else if (asked.kind === "update" && context.isTargeted()) {
             const { table } = context.object;
 
             return Table.json(table, await context.update(Table.parse(table, asked.changes)));
         }
-        // remove the hook's target
+        // remove the handler's target
         else if (asked.kind === "remove" && context.isTargeted()) {
             await context.remove();
 
@@ -205,9 +214,9 @@ export class Isolate {
         else if (asked.kind === "position") {
             return context.takePosition();
         }
-        // run the behaviour a handle phase wraps with the hook's input
+        // run the behaviour a handle phase wraps with the handler's input
         else if (session.next !== undefined) {
-            return HookResult.encode(
+            return HandlerResult.encode(
                 context,
                 await session.next(context.with({ input: asked.input })),
             );
@@ -220,7 +229,7 @@ export class Isolate {
         }
     }
 
-    /** Answer a hook's read of events as JSON. */
+    /** Answer a handler's read of events as JSON. */
     static async #events(
         view: EventView<EventKeyFields, JsonValue>,
         read: EventRequest,
@@ -257,7 +266,7 @@ export class Isolate {
         if (type === undefined) {
             throw ObjectError.of(
                 "TABLE_DENIED",
-                `table '${name}' is forbidden: hooks can only read tables of their installation's types`,
+                `table '${name}' is forbidden: handlers can only read tables of their installation's types`,
             );
         }
 
@@ -265,7 +274,7 @@ export class Isolate {
     }
 
     /** Build a method's handler running its listed phases in the isolate. */
-    #handler(type: ObjectType, name: string, phases: readonly string[]): MethodHooks {
+    #handler(type: ObjectType, name: string, phases: readonly string[]): MethodHandler {
         // refuse a phase the isolate does not run
         const unknown = phases.find((phase) => !ISOLATED_PHASES.some((each) => each === phase));
         if (unknown !== undefined) {
@@ -276,38 +285,38 @@ export class Isolate {
 
         // send each listed phase to the isolate
         const listed = new Set(phases);
-        const run = (context: MethodCall, hook: HandlerRequest["hook"], next?: Session["next"]) =>
-            this.#run({ context, ...(next === undefined ? {} : { next }) }, hook);
+        const run = (context: MethodCall, phase: HandlerRequest["phase"], next?: Session["next"]) =>
+            this.#run({ context, ...(next === undefined ? {} : { next }) }, phase);
 
         return {
             ...(listed.has("authorize")
                 ? {
                       authorize: async (context: MethodCall) => {
-                          await run(context, { phase: "authorize" });
+                          await run(context, { name: "authorize" });
                       },
                   }
                 : {}),
             ...(listed.has("relate")
                 ? {
                       relate: async (context: MethodCall, object: ObjectReference) =>
-                          CreationRecord.parse(await run(context, { phase: "relate", object })),
+                          CreationRecord.parse(await run(context, { name: "relate", object })),
                   }
                 : {}),
             ...(listed.has("expand")
                 ? {
                       expand: async (context: MethodCall) =>
-                          schema.array(BranchEntry).parse(await run(context, { phase: "expand" })),
+                          schema.array(BranchEntry).parse(await run(context, { name: "expand" })),
                   }
                 : {}),
             ...(listed.has("prepare")
-                ? { prepare: (context: MethodCall) => run(context, { phase: "prepare" }) }
+                ? { prepare: (context: MethodCall) => run(context, { name: "prepare" }) }
                 : {}),
             ...(listed.has("handle")
                 ? {
                       handle: async (context, next) =>
-                          HookResult.decode(
+                          HandlerResult.decode(
                               context,
-                              await run(context, { phase: "handle" }, async (changed) => {
+                              await run(context, { name: "handle" }, async (changed) => {
                                   // refuse streaming methods in an isolate
                                   const answer = next(changed);
                                   if (!(answer instanceof Promise)) {
@@ -324,16 +333,16 @@ export class Isolate {
         };
     }
 
-    /** Run one hook of a call in the isolate, its requests answered in a session while it runs. */
-    async #run(session: Session, hook: HandlerRequest["hook"]): Promise<JsonValue> {
-        // open the session while the hook runs
+    /** Run one phase of a call in the isolate, answering its requests in a session meanwhile. */
+    async #run(session: Session, phase: HandlerRequest["phase"]): Promise<JsonValue> {
+        // open the session while the handler runs
         const mutation = Uuid.v4(this.server.environment.random);
         this.#sessions.set(mutation, session);
         try {
             const call = CallRecord.of(session.context);
-            const answer = await this.#send({ mutation, call, hook });
+            const answer = await this.#send({ mutation, call, phase });
 
-            // fail with the race a request lost, else with the hook's failure
+            // fail with the race a request lost, else with the handler's failure
             if ("error" in answer && session.lost !== undefined) {
                 throw session.lost;
             }

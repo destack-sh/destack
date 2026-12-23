@@ -19,7 +19,7 @@ const Page = schema.looseObject({ items: schema.array(Row) });
 /** A listing's page as JSON. */
 const EncodedPage = schema.looseObject({ items: schema.array(JsonObject) });
 
-/** The query of a hook's read of a table's rows. */
+/** The query of a handler's read of a table's rows. */
 const FIND = {
     /** The table's SQL name. */
     table: schema.string().min(1),
@@ -29,7 +29,7 @@ const FIND = {
     orderBy: OrderBy.schema.exactOptional(),
     /** The most rows read. */
     limit: schema.number().int().min(0).exactOptional(),
-    /** The columns read: the logged ones, or all of a type of the hook's package. */
+    /** The columns read: the logged ones, or all of a type of the handler's package. */
     columns: schema.enum(["logged", "all"]),
 };
 
@@ -55,7 +55,7 @@ export const CreationRecord = schema.object({
     owner: Subject.exactOptional(),
 });
 
-/** The schema of a call as a sandbox runs its hook. */
+/** The schema of a call as a sandbox runs its handler. */
 const callRecord = schema.object({
     /** The object type. */
     type: ObjectTypeReference,
@@ -86,10 +86,10 @@ const callRecord = schema.object({
     /** The log position the call's mutation started at, absent for a query. */
     base: LogPosition.exactOptional(),
 });
-/** A call as a sandbox runs its hook: its type, method, scope, input, target and caller. */
+/** A call as a sandbox runs its handler: its type, method, scope, input, target and caller. */
 export type CallRecord = schema.Infer<typeof callRecord>;
 
-/** A call as a sandbox runs its hook: its type, method, scope, input, target and caller. */
+/** A call as a sandbox runs its handler: its type, method, scope, input, target and caller. */
 export const CallRecord = Object.assign(callRecord, {
     /** Record a call for its isolate. */
     of(context: MethodCall): CallRecord {
@@ -121,22 +121,22 @@ export const CallRecord = Object.assign(callRecord, {
     },
 });
 
-/** A store's request to an installation's sandbox to run one hook of a call. */
+/** A store's request to an installation's sandbox to run one handler of a call. */
 export const HandlerRequest = schema.object({
-    /** The session of the hook's mutation, which its requests to the store present. */
+    /** The session of the handler's mutation, which its requests to the store present. */
     mutation: schema.string().min(1),
-    /** The call the hook runs for. */
+    /** The call the handler runs for. */
     call: CallRecord,
-    /** The phase the hook runs, with the phase's arguments. */
-    hook: schema.discriminatedUnion("phase", [
-        schema.object({ phase: schema.literal("authorize") }),
-        schema.object({ phase: schema.literal("relate"), object: ObjectReference }),
-        schema.object({ phase: schema.literal("expand") }),
-        schema.object({ phase: schema.literal("prepare") }),
-        schema.object({ phase: schema.literal("handle") }),
+    /** The phase the handler runs, with the phase's arguments. */
+    phase: schema.discriminatedUnion("name", [
+        schema.object({ name: schema.literal("authorize") }),
+        schema.object({ name: schema.literal("relate"), object: ObjectReference }),
+        schema.object({ name: schema.literal("expand") }),
+        schema.object({ name: schema.literal("prepare") }),
+        schema.object({ name: schema.literal("handle") }),
     ]),
 });
-/** A store's request to an installation's sandbox to run one hook of a call. */
+/** A store's request to an installation's sandbox to run one handler of a call. */
 export type HandlerRequest = schema.Infer<typeof HandlerRequest>;
 
 /** The schema of an answer to a request. */
@@ -192,7 +192,7 @@ const EventFilterRecord = schema.object({
     where: Condition.schema.exactOptional(),
 });
 
-/** A read of an event type of the package, as a hook sends it to its store. */
+/** A read of an event type of the package, as a handler sends it to its store. */
 export const EventRequest = schema.discriminatedUnion("verb", [
     schema.object({
         /** Read a page of events in time order. */
@@ -257,7 +257,7 @@ export const EventRequest = schema.discriminatedUnion("verb", [
         }),
     }),
 ]);
-/** A read of an event type of the package, as a hook sends it to its store. */
+/** A read of an event type of the package, as a handler sends it to its store. */
 export type EventRequest = schema.Infer<typeof EventRequest>;
 
 /** A folded series as JSON: its group's values and its steps. */
@@ -280,7 +280,7 @@ export const SeriesRecord = schema.object({
     ),
 });
 
-/** A page of the subjects of a type with a permission on an object, as a hook asks for it. */
+/** A page of the subjects of a type with a permission on an object, as a handler asks for it. */
 export const LookupRequest = schema.object({
     /** The permission. */
     permission: PermissionReference,
@@ -296,29 +296,29 @@ export const LookupRequest = schema.object({
         limit: schema.number().int().min(1),
     }),
 });
-/** A page of the subjects of a type with a permission on an object, as a hook asks for it. */
+/** A page of the subjects of a type with a permission on an object, as a handler asks for it. */
 export type LookupRequest = schema.Infer<typeof LookupRequest>;
 
-/** A page of the principals in a subject set, as a hook asks for it. */
+/** A page of the principals in a subject set, as a handler asks for it. */
 export const ExpandRequest = schema.object({
     /** The subject set. */
     set: Subject,
     /** Where the page starts and how many principals it lists. */
     page: LookupRequest.shape.page,
 });
-/** A page of the principals in a subject set, as a hook asks for it. */
+/** A page of the principals in a subject set, as a handler asks for it. */
 export type ExpandRequest = schema.Infer<typeof ExpandRequest>;
 
-/** A hook's request to its store in its mutation's session. */
+/** A handler's request to its store in its mutation's session. */
 export const SessionRequest = schema.object({
-    /** The session of the mutation the hook runs in. */
+    /** The session of the mutation the handler runs in. */
     mutation: schema.string().min(1),
-    /** What the hook asks of its store. */
+    /** What the handler asks of its store. */
     request: schema.discriminatedUnion("kind", [
         schema.object({
             /** Run a call in the mutation. */
             kind: schema.literal("call"),
-            /** Who the call runs as: the hook's caller, or its installation. */
+            /** Who the call runs as: the handler's caller, or its installation. */
             as: schema.enum(["caller", "installation"]),
             /** The call. */
             call: sync.Call,
@@ -326,17 +326,17 @@ export const SessionRequest = schema.object({
             effect: CallEffect,
         }),
         schema.object({
-            /** Read the first row meeting a query, as the hook's package. */
+            /** Read the first row meeting a query, as the handler's package. */
             kind: schema.literal("findFirst"),
             ...FIND,
         }),
         schema.object({
-            /** Read the rows meeting a query, as the hook's package. */
+            /** Read the rows meeting a query, as the handler's package. */
             kind: schema.literal("findMany"),
             ...FIND,
         }),
         schema.object({
-            /** Read events of a type of the hook's package. */
+            /** Read events of a type of the handler's package. */
             kind: schema.literal("events"),
             /** The event type's table SQL name. */
             table: schema.string().min(1),
@@ -344,7 +344,7 @@ export const SessionRequest = schema.object({
             read: EventRequest,
         }),
         schema.object({
-            /** Decide whether the hook's caller has a permission on an object. */
+            /** Decide whether the handler's caller has a permission on an object. */
             kind: schema.literal("check"),
             /** The permission. */
             permission: PermissionReference,
@@ -352,7 +352,7 @@ export const SessionRequest = schema.object({
             object: ObjectReference,
         }),
         schema.object({
-            /** Require the hook's caller to have a permission on an object. */
+            /** Require the handler's caller to have a permission on an object. */
             kind: schema.literal("require"),
             /** The permission. */
             permission: PermissionReference,
@@ -380,13 +380,13 @@ export const SessionRequest = schema.object({
             expand: ExpandRequest,
         }),
         schema.object({
-            /** Update the hook's target. */
+            /** Update the handler's target. */
             kind: schema.literal("update"),
             /** The changed columns. */
             changes: JsonObject,
         }),
         schema.object({
-            /** Remove the hook's target. */
+            /** Remove the handler's target. */
             kind: schema.literal("remove"),
         }),
         schema.object({
@@ -394,18 +394,18 @@ export const SessionRequest = schema.object({
             kind: schema.literal("position"),
         }),
         schema.object({
-            /** Run the behaviour the hook wraps with the call's input. */
+            /** Run the behaviour the handler wraps with the call's input. */
             kind: schema.literal("next"),
             /** The input. */
             input: JsonObject,
         }),
     ]),
 });
-/** A hook's request to its store in its mutation's session. */
+/** A handler's request to its store in its mutation's session. */
 export type SessionRequest = schema.Infer<typeof SessionRequest>;
 
 /** A method's result as JSON: its object's row, its page of rows, or its value. */
-export const HookResult = {
+export const HandlerResult = {
     /** Write a call's result as JSON. */
     encode(context: MethodCall, value: unknown): JsonValue {
         // write a value as it is

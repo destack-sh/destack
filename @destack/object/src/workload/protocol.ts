@@ -1,6 +1,6 @@
 import { WorkloadPath } from "@destack/package";
 import { schema } from "@destack/schema";
-import { HandlerAnswer, HandlerRequest } from "../hook/record.ts";
+import { HandlerAnswer, HandlerRequest } from "../handler/record.ts";
 import {
     SOCKET_HEADER,
     SOCKET_INSTANCE_HEADER,
@@ -45,8 +45,13 @@ export const WORKLOAD_METHODS = {
     /** Ring the instance's alarm, with a body the host's runtime defines. */
     alarm: { from: "host", path: WorkloadPath.alarm, body: null, answer: null },
 
-    /** Run one hook of a call. */
-    hook: { from: "host", path: WorkloadPath.hook, body: HandlerRequest, answer: HandlerAnswer },
+    /** Run one handler of a call. */
+    handler: {
+        from: "host",
+        path: WorkloadPath.handler,
+        body: HandlerRequest,
+        answer: HandlerAnswer,
+    },
     /** Render a view as its visitor, with a body the view package defines, answering the page. */
     view: { from: "host", path: WorkloadPath.view, body: schema.json(), answer: null },
     /** Hand a hibernated socket's message or close to its instance, below the path. */

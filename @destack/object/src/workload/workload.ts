@@ -173,8 +173,8 @@ export interface WorkloadImplementation {
     readonly control?: () => readonly ControllerSet[];
     /** What the workload does with its hibernated sockets' messages and closes. */
     readonly sockets?: SocketHandler;
-    /** What the workload does with its space store's requests to run its objects' hooks. */
-    readonly hook?: { readonly fetch: (request: Request) => Promise<Response> };
+    /** What the workload does with its space store's requests to run its objects' handlers. */
+    readonly handler?: { readonly fetch: (request: Request) => Promise<Response> };
     /** What the workload does with its host's requests to render its views as their visitors. */
     readonly view?: { readonly fetch: (request: Request) => Promise<Response> };
 }

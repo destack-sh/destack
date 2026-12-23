@@ -41,7 +41,7 @@ function toOpenApiSchema(description: JsonSchema): Exclude<JSONSchema, boolean> 
     return mapValues<JsonSchema, Exclude<JSONSchema, boolean>>(description, (entry) => entry);
 }
 
-/** Implement a package's procedures. */
+/** Serve a package's procedures. */
 export { createRouterClient, implement } from "@orpc/server";
 
 /** Precomputed metadata and access requirements for one procedure. */

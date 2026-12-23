@@ -344,9 +344,9 @@ export class WorkloadRunner implements AsyncDisposable {
         if (pathname.startsWith(`${WorkloadPath.socket}/`)) {
             return this.#socket(request);
         }
-        // hand the host's request to run a hook or render a view to the workload
-        else if (pathname === WorkloadPath.hook && request.method === "POST") {
-            return this.#host("hook", request);
+        // hand the host's request to run a handler or render a view to the workload
+        else if (pathname === WorkloadPath.handler && request.method === "POST") {
+            return this.#host("handler", request);
         } else if (pathname === WorkloadPath.view && request.method === "POST") {
             return this.#host("view", request);
         }
@@ -402,7 +402,7 @@ export class WorkloadRunner implements AsyncDisposable {
     }
 
     /** Hand the workload one of its host's requests, answering a refusal as it is. */
-    async #host(kind: "hook" | "view", request: Request): Promise<Response> {
+    async #host(kind: "handler" | "view", request: Request): Promise<Response> {
         try {
             return await this.instance.requireHandler(kind).fetch(request);
         } catch (error) {

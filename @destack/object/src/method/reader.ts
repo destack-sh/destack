@@ -2,7 +2,7 @@ import type { SelectRecord, Table, RelationalQueryBuilder } from "@destack/db";
 import type { PermissionReference, Decision } from "@destack/access";
 import type { JsonObject, JsonValue } from "@destack/schema";
 import type * as sync from "@destack/sync";
-import type { EventRequest, ExpandRequest, LookupRequest } from "../hook/record.ts";
+import type { EventRequest, ExpandRequest, LookupRequest } from "../handler/record.ts";
 import type { BranchEntry } from "../branch/entry.ts";
 import type { BranchWrite } from "../branch/write.ts";
 

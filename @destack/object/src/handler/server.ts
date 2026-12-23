@@ -21,37 +21,43 @@ import {
     type CallRecord,
     HandlerAnswer,
     HandlerRequest,
-    HookResult,
+    HandlerResult,
     RehearsedRow,
     type SessionRequest,
 } from "./record.ts";
 import { ObjectError } from "../error/index.ts";
+import type { ObjectHandler } from "../declare/handler.ts";
 
-/** An installation's object hooks, run in its isolate for its space's store. */
-export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
-    /** The types whose hooks the server runs. */
+/** An installation's object handlers, run in its isolate for its space's store. */
+export class HandlerServer implements NonNullable<WorkloadImplementation["handler"]> {
+    /** The types whose handlers the server runs. */
     readonly types: readonly ObjectType[];
-    /** The relations between the types the hooks' calls may name. */
+    /** The relations between the types the handlers' calls may name. */
     readonly relations: RelationGraph;
-    /** Send a hook's request to the store in its mutation's session. */
+    /** Send a handler's request to the store in its mutation's session. */
     readonly #session: (request: SessionRequest) => Promise<HandlerAnswer>;
     /** The server context of the installation the sandbox runs as. */
     readonly #server: ServerContext;
 
-    /** Run the hooks of the types packages route, calling the store through a session. */
+    /** Run the handlers of the types packages route, calling the store through a session. */
     constructor(options: {
-        /** The packages whose routed types' hooks the server runs. */
+        /** The packages whose routed types' handlers the server runs. */
         readonly packages: readonly { readonly objects: Readonly<Record<string, unknown>> }[];
-        /** Send a hook's request to the store in its mutation's session. */
+        /** The code of the packages' types. */
+        readonly handlers: readonly ObjectHandler[];
+        /** Send a handler's request to the store in its mutation's session. */
         readonly session: (request: SessionRequest) => Promise<HandlerAnswer>;
         /** The server context of the installation the sandbox runs as. */
         readonly server: ServerContext;
     }) {
-        // run the hooks of the routed types
+        // run the handlers of the routed types
         const routed = options.packages
             .flatMap((served) => Object.values(served.objects))
-            .filter((type) => type instanceof ObjectType);
-        this.types = routed.filter((type) => Object.keys(type.hooks).length > 0);
+            .filter((type) => type instanceof ObjectType)
+            .map(
+                (type) => options.handlers.find(({ object }) => object.same(type))?.object ?? type,
+            );
+        this.types = routed.filter((type) => Object.keys(type.phases).length > 0);
 
         // answer calls to them and the types they refer to
         this.relations = new RelationGraph([...routed, ...ObjectType.dependencies(routed)]);
@@ -59,53 +65,53 @@ export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
         this.#server = options.server;
     }
 
-    /** Answer a request to run a hook over HTTP. */
+    /** Answer a request to run a handler over HTTP. */
     async fetch(request: Request): Promise<Response> {
         const asked = HandlerRequest.parse(await request.json());
 
         return Response.json(await this.answer(asked));
     }
 
-    /** Run a hook of a call its store sends, answering its result or its failure. */
+    /** Run a handler of a call its store sends, answering its result or its failure. */
     answer(request: HandlerRequest): Promise<HandlerAnswer> {
         return HandlerAnswer.of(async () => {
             // find the type's method and the code of the phase
-            const { call: record, hook, mutation } = request;
+            const { call: record, phase, mutation } = request;
             const call = this.#call(record, mutation);
-            const code = call.method.hooks;
+            const code = call.method.phases;
 
             // authorize the call
-            if (hook.phase === "authorize" && code?.authorize !== undefined) {
+            if (phase.name === "authorize" && code?.authorize !== undefined) {
                 await code.authorize(call);
 
                 return null;
             }
             // derive a creation's first relationships
-            else if (hook.phase === "relate" && code?.relate !== undefined) {
-                return schema.json().parse(await code.relate(call, hook.object));
+            else if (phase.name === "relate" && code?.relate !== undefined) {
+                return schema.json().parse(await code.relate(call, phase.object));
             }
             // list the calls the mutation runs first
-            else if (hook.phase === "expand" && code?.expand !== undefined) {
+            else if (phase.name === "expand" && code?.expand !== undefined) {
                 return schema.json().parse(await code.expand(call));
             }
             // do the external work before the transaction
-            else if (hook.phase === "prepare" && code?.prepare !== undefined) {
+            else if (phase.name === "prepare" && code?.prepare !== undefined) {
                 return schema.json().parse(await code.prepare(Method.requireKeyed(call)));
             }
             // change rows, the wrapped behaviour run at the store
-            else if (hook.phase === "handle" && code?.handle !== undefined) {
+            else if (phase.name === "handle" && code?.handle !== undefined) {
                 const next = async (changed: MethodCall = call) =>
-                    HookResult.decode(
+                    HandlerResult.decode(
                         call,
                         await this.#request(mutation, { kind: "next", input: changed.input }),
                     );
 
-                return HookResult.encode(call, await code.handle(call, next));
+                return HandlerResult.encode(call, await code.handle(call, next));
             }
             // refuse a phase the type does not implement
             else {
                 throw new TypeError(
-                    `'${call.object.name}.${call.name}' has no '${hook.phase}' hook`,
+                    `'${call.object.name}.${call.name}' does not have a handler for phase '${phase.name}'`,
                 );
             }
         });
@@ -117,7 +123,7 @@ export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
         const object = ObjectType.find(this.types, record);
         if (object === undefined) {
             throw new TypeError(
-                `this sandbox does not run hooks of '${record.type.packageId}/${record.type.type}'`,
+                `this sandbox does not run handlers of '${record.type.packageId}/${record.type.type}'`,
             );
         }
         const method = object.method(record.method);
@@ -262,9 +268,9 @@ export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
         };
     }
 
-    /** Read whom a hook's call runs as: the hook's caller, or its installation. */
+    /** Read whom a handler's call runs as: the handler's caller, or its installation. */
     #as(record: CallRecord, caller: AccessContext): "caller" | "installation" {
-        // run as the hook's caller
+        // run as the handler's caller
         const server = this.#server;
         if (Caller.key(caller) === Caller.key(record.caller)) {
             return "caller";
@@ -281,8 +287,8 @@ export class HookServer implements NonNullable<WorkloadImplementation["hook"]> {
         // refuse any other caller
         else {
             throw ObjectError.of(
-                "HOOK_CALLER_DENIED",
-                "caller is forbidden: a hook must call as its call's caller or as its installation",
+                "HANDLER_CALLER_DENIED",
+                "caller is forbidden: a handler must call as its call's caller or as its installation",
             );
         }
     }

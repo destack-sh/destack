@@ -9,7 +9,7 @@ import type {
     MethodOutput,
     MethodResult,
     MethodCall,
-    MethodHooks,
+    MethodHandler,
     PreparedOf,
 } from "./call.ts";
 import type { ObjectType } from "../object/object.ts";
@@ -325,15 +325,15 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly onConflict?: MethodConflict;
     /** Compose a step into the previous one as one call doing both, absent when apart. */
     readonly compose?: (previous: Step, next: Step) => Step | undefined;
-    /** The code an implementation attaches by phase, without the declared behaviour it wraps. */
-    readonly hooks?: MethodHooks;
+    /** The code its object type's handler attaches, without the declared behaviour it wraps. */
+    readonly phases?: MethodHandler;
 }
 
-/** A method as its builder declares it, which an object's handler or phases can wrap. */
+/** A method as its builder declares it, which an object's handler can wrap. */
 export interface MethodDeclaration<
     Configuration extends MethodConfiguration = MethodConfiguration,
 > extends Method<Configuration> {
-    /** Wrap the method in a handler or phases, leaving it no builder call source. */
+    /** Attach a trait's code to the method, by phase or as its handle phase. */
     handle(handler: Handler<Configuration>): MethodDeclaration<Configuration>;
     /** Replace the method's behaviour by a handler, leaving it no builder call source. */
     replace(
@@ -378,7 +378,7 @@ export const Method = {
     invoke(method: Method, context: MethodCall): Promise<unknown> | AsyncIterable<unknown> {
         if (method.handler === undefined) {
             throw new TypeError(
-                `object ${context.object.name} has no handler for '${context.name}'`,
+                `object ${context.object.name} does not have a handler for '${context.name}'`,
             );
         }
 
@@ -424,20 +424,20 @@ export const Method = {
         return declared.confirm !== undefined || declared.cancel !== undefined;
     },
 
-    /** List the phases an implementation attaches to a method, in the order a call runs them. */
+    /** List the phases with code attached to a method, in the order a call runs them. */
     phases(declared: Method): MethodPhase[] {
-        const { hooks } = declared;
+        const { phases } = declared;
 
-        return hooks === undefined
+        return phases === undefined
             ? []
-            : METHOD_PHASES.filter((phase) => hooks[phase] !== undefined);
+            : METHOD_PHASES.filter((phase) => phases[phase] !== undefined);
     },
 
     /** Mark a trait's method code as declared behaviour, which every store runs itself. */
     declared<Configuration extends MethodConfiguration>(
         method: Method<Configuration>,
     ): MethodDeclaration<Configuration> {
-        const { hooks: _hooks, ...declared } = method;
+        const { phases: _phases, ...declared } = method;
 
         return Method.declaration(declared);
     },
@@ -640,10 +640,10 @@ export const Method = {
     /** Wrap a method in an object's handler or phases. */
     handled<Configuration extends MethodConfiguration>(
         declared: Method<Configuration>,
-        handler: HandleFunction<Configuration> | MethodHooks<Configuration>,
+        handler: HandleFunction<Configuration> | MethodHandler<Configuration>,
     ): MethodDeclaration<Configuration> {
         // normalize the handler, refusing other keys than phases
-        const typed: MethodHooks<Configuration> =
+        const typed: MethodHandler<Configuration> =
             typeof handler === "function" ? { handle: handler } : handler;
         const unknown = Object.keys(typed).find(
             (key) => !METHOD_PHASES.some((phase) => phase === key),
@@ -686,8 +686,10 @@ export const Method = {
         const { source, ...unsourced } = declared;
         const wrapping: Method<Configuration> = {
             ...unsourced,
-            hooks:
-                declared.hooks === undefined ? handling : Method.layered(declared.hooks, handling),
+            phases:
+                declared.phases === undefined
+                    ? handling
+                    : Method.layered(declared.phases, handling),
             ...(wrapped === undefined
                 ? {}
                 : {
@@ -724,8 +726,8 @@ export const Method = {
     /** Run a handler's phases on any call, each reading the call as its method types it. */
     guarded<Configuration extends MethodConfiguration>(
         declared: Method<Configuration>,
-        handler: MethodHooks<Configuration>,
-    ): MethodHooks {
+        handler: MethodHandler<Configuration>,
+    ): MethodHandler {
         const { authorize, relate, expand, prepare, handle, confirm, cancel } = handler;
         const before = (context: MethodCall) => Method.requireContext(declared, context);
 
@@ -769,7 +771,7 @@ export const Method = {
     },
 
     /** Layer wrapping phases over wrapped ones: handle wraps, authorize runs the wrapped first. */
-    layered(base: MethodHooks, layer: MethodHooks): MethodHooks {
+    layered(base: MethodHandler, layer: MethodHandler): MethodHandler {
         // wrap the wrapped handle and authorize, and let the wrapping phases replace the others
         const handle = layer.handle;
         const authorize = layer.authorize;

@@ -237,7 +237,7 @@ export const Trashable = {
                 handler: (context) => Trashable.purgeRetained(context),
                 async execute(this: Method, context: MethodCall) {
                     // require the type to implement the purge
-                    if (this.hooks?.handle === undefined) {
+                    if (this.phases?.handle === undefined) {
                         throw new TypeError(
                             `object ${context.object.name} keeps purged records, so its purge must destroy their content`,
                         );

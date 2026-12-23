@@ -1,6 +1,6 @@
 export * from "./object/exports.ts";
 export * from "./replica/index.ts";
-export * from "./hook/index.ts";
+export * from "./handler/index.ts";
 export {
     type ProcedureClient,
     eventIterator,

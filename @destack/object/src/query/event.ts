@@ -19,7 +19,7 @@ import { Caller } from "@destack/access";
 import { Page } from "../method/page.ts";
 import type { MethodCall } from "../method/call.ts";
 import type { Session } from "../method/reader.ts";
-import { type EventRequest, SeriesRecord } from "../hook/record.ts";
+import { type EventRequest, SeriesRecord } from "../handler/record.ts";
 import type { ListInput } from "./list.ts";
 
 /** The list input fields only the SQL dataflow serves, which the event log refuses. */

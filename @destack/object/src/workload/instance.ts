@@ -186,7 +186,7 @@ export class WorkloadInstance implements AsyncDisposable {
     }
 
     /** Read the workload's handler of a kind of host request, refusing a kind it has none for. */
-    requireHandler(kind: "hook" | "view"): NonNullable<WorkloadImplementation["hook"]> {
+    requireHandler(kind: "handler" | "view"): NonNullable<WorkloadImplementation["handler"]> {
         return this.#current.requireHandler(kind);
     }
 
@@ -267,7 +267,7 @@ class WorkloadStart {
     /** What the start does with its hibernated sockets' events, absent for a start without them. */
     #sockets: SocketHandler | undefined;
     /** The start's handler of each kind of host request it serves. */
-    #handlers: Pick<WorkloadImplementation, "hook" | "view"> = {};
+    #handlers: Pick<WorkloadImplementation, "handler" | "view"> = {};
     /** The shutdown. */
     #closing?: Promise<void>;
     /** The start's captures of failures no caller awaits, on its environment's telemetry. */
@@ -513,7 +513,7 @@ class WorkloadStart {
     }
 
     /** Read the start's handler of a kind of host request, refusing a kind it has none for. */
-    requireHandler(kind: "hook" | "view"): NonNullable<WorkloadImplementation["hook"]> {
+    requireHandler(kind: "handler" | "view"): NonNullable<WorkloadImplementation["handler"]> {
         const handler = this.#handlers[kind];
         if (handler === undefined) {
             throw ObjectError.of("HANDLER_NOT_FOUND", `workload ${kind} not found`);

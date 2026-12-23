@@ -36,7 +36,7 @@ import {
     type InsertRecord,
     type SelectRecord,
 } from "@destack/db";
-import { type RowChange, type Snapshot, Transaction } from "@destack/db/database";
+import type { RowChange, Snapshot, Transaction } from "@destack/db/database";
 import type { Audience } from "@destack/sync/dataflow";
 import type { EventKeyFields, EventKind } from "@destack/event";
 import type { BranchEntry } from "../branch/entry.ts";
@@ -1081,7 +1081,7 @@ export class MethodCall<
         }
 
         // read a past position's plain row, whose rollups the get reads as of then
-        const view = reader instanceof Transaction ? reader.view() : reader;
+        const view = "view" in reader ? reader.view() : reader;
         if (view.position !== undefined) {
             return (await view.row(object.table, { id })) ?? undefined;
         }
@@ -3133,11 +3133,11 @@ export type MethodCallOptions<
                   true
               >
             : {});
-    /** Where the call runs: executed by a store or a client, or hooked in a sandbox. */
+    /** Where the call runs: executed by a store or a client, or handled in a sandbox. */
     readonly location: CallLocation;
 };
 
-/** Where a call runs: executed by a store or a client, or hooked in a sandbox. */
+/** Where a call runs: executed by a store or a client, or handled in a sandbox. */
 export type CallLocation =
     | Execution
     | {
@@ -3366,12 +3366,12 @@ export type MethodCallOf<
 export type Handler<Configuration extends MethodConfiguration = MethodConfiguration> = [
     OptionOf<Configuration, "prepared", never>,
 ] extends [never]
-    ? HandleFunction<Configuration> | MethodHooks<Configuration>
+    ? HandleFunction<Configuration> | MethodHandler<Configuration>
     : schema.Schema extends OptionOf<Configuration, "prepared", never>
-      ? HandleFunction<Configuration> | MethodHooks<Configuration>
-      : MethodHooks<Configuration> & {
+      ? HandleFunction<Configuration> | MethodHandler<Configuration>
+      : MethodHandler<Configuration> & {
             /** Do external work before the transaction, returning `call.prepared`. */
-            readonly prepare: NonNullable<MethodHooks<Configuration>["prepare"]>;
+            readonly prepare: NonNullable<MethodHandler<Configuration>["prepare"]>;
         };
 
 /** What a method's handler returns: an async iterable for a stream, a promise otherwise. */
@@ -3389,8 +3389,8 @@ export type HandleFunction<Configuration extends MethodConfiguration = MethodCon
     next: (context?: MethodCall) => MethodOutput<Configuration>,
 ) => MethodOutput<Configuration>;
 
-/** The hooks a type attaches to one of its methods, by phase. */
-export type MethodHooks<Configuration extends MethodConfiguration = MethodConfiguration> = {
+/** The code of a method, by phase. */
+export type MethodHandler<Configuration extends MethodConfiguration = MethodConfiguration> = {
     /** Authorize the call before its external work. */
     readonly authorize?: (
         context: MethodCall<Configuration, PreparedOf<Configuration> | undefined>,
