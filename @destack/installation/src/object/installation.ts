@@ -204,6 +204,7 @@ export const WaitingReason = schema.enum([
     "WaitingForHost",
     "WaitingForMachine",
     "WaitingForBuild",
+    "WaitingForReplica",
     "WaitingForChannel",
     "WaitingForRelease",
     "WaitingForPlan",
@@ -725,6 +726,14 @@ export const Installation = {
         const message = `waiting for build ${image}, which this machine does not have yet`;
 
         return Installation.waiting("WaitingForBuild", message);
+    },
+
+    /** Describe an installation waiting for its space to read the channel it follows. */
+    waitingForReplica(name: string): Report {
+        return Installation.waiting(
+            "WaitingForReplica",
+            `looking up its release on channel '${name}'`,
+        );
     },
 
     /** Describe an installation waiting for its channel's first release. */
@@ -1326,8 +1335,26 @@ export const Installation = {
             );
         const [only] = installed;
 
+        // find one that never served yet, whose protocols are unknown, unless it failed or waits on a person
+        const others =
+            only === undefined ? await Installation.read(database.snapshot(), spaceId) : [];
+        const deploying = others.find(
+            (row) =>
+                row.deletedAt === null &&
+                row.current === null &&
+                InstallationError.is(Installation.unavailable(row), "INSTALLATION_UNAVAILABLE"),
+        );
+
+        // retry a package it may serve
+        if (deploying !== undefined) {
+            throw InstallationError.of(
+                "INSTALLATION_UNAVAILABLE",
+                `package '${packageId}' is unavailable: installation '${deploying.name}' still deploys`,
+                { retryAfter: NOT_SERVED_RETRY_MILLISECONDS },
+            );
+        }
         // refuse a package no installation in the space serves
-        if (only === undefined) {
+        else if (only === undefined) {
             throw InstallationError.of(
                 "INSTALLATION_NOT_FOUND",
                 `installation serving package '${packageId}' in this space not found`,

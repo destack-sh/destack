@@ -1,11 +1,19 @@
 import { Installation, installation } from "./installation.ts";
 import { none, through } from "@destack/access";
-import { type SelectRecord } from "@destack/db";
+import { and, eq, gte, isNotNull, isNull, lt, max, or, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { defineObject, field, type ObjectOf, presentable } from "@destack/object";
 import { PackageId, PackageBuild } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
-import { Digest, type DigestCrypto, Identifier, schema, type Uuid, Version } from "@destack/schema";
+import {
+    Digest,
+    type DigestCrypto,
+    Identifier,
+    present,
+    schema,
+    type Uuid,
+    Version,
+} from "@destack/schema";
 import { build, Build } from "./build.ts";
 import { space } from "@destack/account/object";
 import { InstallationError } from "../error/index.ts";
@@ -111,6 +119,8 @@ export type InstallationRevisionSpec = Pick<
 
 /** The release an installation's source resolves to here. */
 export const Resolution = schema.object({
+    /** Whether the space read what the source follows, or was refused it. */
+    isSynced: schema.boolean(),
     /** What its source resolves to: a row, or null for the distribution's; null while none. */
     resolved: schema.object({ version: ObjectReference.nullable() }).nullable(),
     /** The image of the release pulled onto the machine, null without a pull. */
@@ -163,6 +173,45 @@ export const InstallationRevision = {
             .snapshot()
             .read(installationRevision.table)
             .findFirst({ where: { id: followed.id } });
+    },
+
+    /** List the images a space ran since a time, with the one each installation ran then. */
+    async since(
+        database: DatabaseConnection,
+        spaceId: Identifier<"space">,
+        time: number,
+    ): Promise<{ readonly installationId: Identifier<"installation">; readonly image: Digest }[]> {
+        // find the last built revision of each installation before the time, which it ran then
+        const { installationId, createdAt, scope, buildId } = installationRevision.table;
+        const built = and(
+            eq(scope, spaceId),
+            isNull(build.table.expiredAt),
+            isNotNull(build.table.image),
+        );
+        const before = await database
+            .select({ installationId, createdAt: max(createdAt) })
+            .from(installationRevision.table)
+            .innerJoin(build.table, eq(build.table.id, buildId))
+            .where(and(built, lt(createdAt, time)))
+            .groupBy(installationId);
+
+        // read its image and those of every revision since
+        const ran = before.map((each) =>
+            and(
+                eq(installationId, each.installationId),
+                eq(createdAt, present(each.createdAt, "a time")),
+            ),
+        );
+        const revisions = await database
+            .selectDistinct({ installationId, image: build.table.image })
+            .from(installationRevision.table)
+            .innerJoin(build.table, eq(build.table.id, buildId))
+            .where(and(built, or(gte(createdAt, time), ...ran)));
+
+        return revisions.map((revision) => ({
+            installationId: revision.installationId,
+            image: present(revision.image, "a built revision's image"),
+        }));
     },
 
     /** Digest a build's image and its bindings, which decide a revision. */
