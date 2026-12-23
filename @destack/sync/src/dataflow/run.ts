@@ -329,7 +329,9 @@ export class Run {
         relations: RelationView | undefined,
     ): Promise<(readonly Row[])[]> {
         // read fresh partitions of a key path together in ranked batches
-        const read = (segment: Segment) => Run.#orderedKey(node, segment, count, this.#audience);
+        const isRelated = relations !== undefined;
+        const read = (segment: Segment) =>
+            Run.#orderedKey(node, segment, count, isRelated, this.#audience);
         const options = await this.#orderedOptions(node, count, relations);
         const fresh = segments.filter(
             (segment) =>
@@ -617,11 +619,18 @@ export class Run {
         return `rows:${table[TABLE].sqlName}.${columns.join(",")}=${JSON.stringify(tuple)}`;
     }
 
-    /** Build the key of one partition's shared ordered read. */
-    static #orderedKey(node: Node, segment: Segment, count: number, audience: Audience): string {
+    /** Build the key of one partition's shared ordered read, with or without related values. */
+    static #orderedKey(
+        node: Node,
+        segment: Segment,
+        count: number,
+        isRelated: boolean,
+        audience: Audience,
+    ): string {
         const after = segment.after === undefined ? "" : Key.name(node.table, segment.after);
+        const values = isRelated ? "related" : "row";
 
-        return `ordered:${node.selection}:${node.partition(segment.value)}:${after}:${count}:${audience.key}`;
+        return `ordered:${values}:${node.selection}:${node.partition(segment.value)}:${after}:${count}:${audience.key}`;
     }
 
     /** Build the options every ordered read of a node's partitions shares. */
@@ -632,11 +641,14 @@ export class Run {
     ): Promise<Omit<WindowRead, "where">> {
         // read the candidates, their related rows exactly as the audience shows them, each candidate decided
         const candidates = await this.#audience.candidates(node.table, node.permission);
-        const matching = await this.#readable(node);
+        const namespace =
+            relations === undefined
+                ? node.rowNamespace()
+                : node.namespace(await this.#readable(node));
 
         return {
             orderBy: node.orderBy,
-            namespace: node.namespace(matching),
+            namespace,
             limit: count,
             visible: {
                 candidates,

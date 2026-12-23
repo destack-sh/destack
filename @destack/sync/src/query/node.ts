@@ -15,7 +15,7 @@ import {
     type Binding,
     type Extras,
     Namespace,
-    type Scalar,
+    Scalar,
     Expression,
     type RollupExpression,
     DatabaseError,
@@ -73,6 +73,8 @@ export class Node {
     readonly limit: number | undefined;
     /** Whether the node's windows arrange every candidate. */
     readonly isArranged: boolean;
+    /** Whether finding or ordering the rows reads related rows, such as a count of comments. */
+    readonly isRelational: boolean;
     /** How the rows relate to the parent node's rows, absent for a root. */
     readonly path: Path | undefined;
     /** The parent node, absent for a root. */
@@ -161,6 +163,10 @@ export class Node {
         this.order = Order.complete(Order.of(this.orderBy), table);
         this.limit = Node.#limit(query, name);
         this.isArranged = query.limit !== undefined && this.#isOrderedByRelations();
+        this.isRelational =
+            this.#isOrderedByRelations() ||
+            Predicate.relations(this.where).length > 0 ||
+            [...Predicate.fields(this.where)].some((field) => this.#isRelated(field));
 
         // place the node below its parent along its path, selecting rows unless measuring them
         this.parent = parent;
@@ -290,15 +296,17 @@ export class Node {
 
     /** Decide whether the node sorts by computed values that read related rows. */
     #isOrderedByRelations(): boolean {
-        return this.order.some(({ column }) => {
-            const expression = this.extras[column];
+        return this.order.some(({ column }) => this.#isRelated(column));
+    }
 
-            return (
-                expression !== undefined &&
-                (Expression.lookups(expression).length > 0 ||
-                    Expression.rollups(expression).length > 0)
-            );
-        });
+    /** Decide whether a name is of a computed value that reads related rows. */
+    #isRelated(name: string): boolean {
+        const expression = this.extras[name];
+
+        return (
+            expression !== undefined &&
+            (Expression.lookups(expression).length > 0 || Expression.rollups(expression).length > 0)
+        );
     }
 
     /** Include a named relation's rows, as every row or a selection of them. */
@@ -680,6 +688,15 @@ export class Node {
         return Predicate.bind(this.table, {}, this.namespace(visibility));
     }
 
+    /** Name the computed values that read the row alone. */
+    rowNamespace(): Namespace {
+        return {
+            extras: Object.fromEntries(
+                Object.entries(this.extras).filter(([name]) => !this.#isRelated(name)),
+            ),
+        };
+    }
+
     /** Name what the node's condition, order and computed values read beyond its columns. */
     namespace(visibility?: Visibility): Namespace {
         return this.schema.namespace(this.table, this.extras, (table, path) => {
@@ -743,7 +760,7 @@ export class Node {
         // group by the declared columns and by the partition below a root
         const grouped = (this.aggregate?.groupBy ?? []).map((name): [string, Scalar] => [
             name,
-            this.scalar(name, row[name]),
+            this.#groupValue(name, row),
         ]);
         if (this.path === undefined) {
             return Object.fromEntries(grouped);
@@ -755,6 +772,23 @@ export class Node {
                 : link.parent.scalar(link.parentColumn, value);
 
         return Object.fromEntries([[link.partitionName, partition], ...grouped]);
+    }
+
+    /** Read a row's value of a group column or of a key of a JSON column, in JSON form. */
+    #groupValue(name: string, row: Row): Scalar {
+        return this.#jsonKey(name) === undefined
+            ? this.scalar(name, row[name])
+            : Scalar.parse(JsonKey.read(row, name));
+    }
+
+    /** Select a group column, or a key of a JSON column as its value. */
+    groupSql(name: string, visibility?: Visibility): SQL {
+        return this.#jsonKey(name)?.json() ?? sql`${this.sql(name, visibility)}`;
+    }
+
+    /** Read a name as a key of a JSON column, none for a column or a computed value. */
+    #jsonKey(name: string): JsonKey | undefined {
+        return Object.hasOwn(this.extras, name) ? undefined : JsonKey.of(this.table, name);
     }
 
     /** Write a column or computed value as scalar JSON, as groups and partitions compare it. */

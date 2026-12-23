@@ -7,6 +7,7 @@ import {
     binary,
     defineTable,
     eq,
+    Expression,
     Key,
     TABLE,
     text,
@@ -46,7 +47,10 @@ import {
     TABLES,
     START,
 } from "../test/fixture.ts";
-import type { Query } from "../query/query.ts";
+import type { Item, Query } from "../query/query.ts";
+import { Dataflow } from "../dataflow/dataflow.ts";
+import { Run } from "../dataflow/run.ts";
+import { EVERYONE } from "../feed/audience.ts";
 import type { AggregateGroup } from "../query/aggregate.ts";
 import type { Page } from "../query/page.ts";
 import { Scope } from "../scope/scope.ts";
@@ -1272,6 +1276,125 @@ test("nest retained measures", async () => {
     ]);
 });
 
+test("page rows with retained measures in the database's order", async () => {
+    // replicate titles that tie, are missing or order apart by code point, two of them commented
+    const { local, tasks } = await replicateTasks();
+
+    // page the open tasks ordered by the database, and by memory through a condition on the count
+    const orders: readonly NonNullable<Query["orderBy"]>[] = [
+        { title: "asc" },
+        { title: "desc" },
+        { points: "desc", title: "asc" },
+    ];
+    const pages = [];
+    for (const orderBy of orders) {
+        const state = { state: "open" };
+        pages.push([
+            await pageTasks(local, tasks, { ...REPLIES, where: state, orderBy }),
+            await pageTasks(local, tasks, {
+                ...REPLIES,
+                where: { ...state, replies: { gte: 0 } },
+                orderBy,
+            }),
+        ]);
+    }
+
+    // select the same tasks and counts in both ways
+    const ascending = ["a", "b", "c", "d", "e:2", "f", "g", "h", "i", "j:1"];
+    const descending = ["j:1", "i", "h", "g", "e:2", "f", "d", "c", "a", "b"];
+    const pointed = ["c", "f", "i", "b", "e:2", "h", "a", "d", "g", "j:1"];
+    expect(pages).toEqual([
+        [ascending, ascending],
+        [descending, descending],
+        [pointed, pointed],
+    ]);
+});
+
+test("read each row with retained measures once", async () => {
+    // page the open tasks, counting the tasks the database returns
+    const { local, tasks, simulation } = await replicateTasks();
+    const before = await Recording.read(simulation.telemetry);
+    const query = { ...REPLIES, where: { state: "open" }, orderBy: { title: "asc" } } as const;
+    const read = await pageTasks(local, tasks, query);
+    const recorded = (await Recording.read(simulation.telemetry)).since(before);
+
+    // read no task a page leaves out
+    expect([read.length, recorded.rows()]).toEqual([
+        10,
+        {
+            "rows{SELECT:destack__sync__replica_result}": 2,
+            "rows{SELECT:destack__sync__task}": 10,
+            "rows{SELECT}": 12,
+        },
+    ]);
+});
+
+test("page rows with retained measures as of the first page", async () => {
+    // read the first page of the open tasks by title
+    const { local, tasks } = await replicateTasks();
+    const query = { ...REPLIES, where: { state: "open" }, orderBy: { title: "asc" } } as const;
+    const dataflow = taskflow(local, tasks, query);
+    const run = new Run(local, await local.log.position(), EVERYONE);
+    dataflow.forget(run.position);
+    const batches = await dataflow.hydrate(run);
+    await batches.next();
+
+    // move a read task to the end and an unread one to the start, close one and add one
+    await local.transaction(async (transaction) => {
+        await transaction.update(task).set({ title: "\u{1F680}" }).where(eq(task.id, "a"));
+        await transaction.update(task).set({ title: null }).where(eq(task.id, "h"));
+        await transaction.update(task).set({ state: "done" }).where(eq(task.id, "g"));
+        await transaction.insert(task).values({ ...TITLED, id: "l", title: "apple" });
+    });
+
+    // select each task once, as it was at the first page
+    while ((await batches.next()).done !== true) {
+        // read every page
+    }
+    expect(repliesOf(await dataflow.read("tasks"))).toEqual([
+        "a",
+        "b",
+        "c",
+        "d",
+        "e:2",
+        "f",
+        "g",
+        "h",
+        "i",
+        "j:1",
+    ]);
+});
+
+test("read rows with retained measures apart from rows with their own", async () => {
+    // read the open tasks with the replica's counts
+    const { local, tasks } = await replicateTasks();
+    const query = { ...REPLIES, where: { state: "open" }, orderBy: { title: "asc" } } as const;
+    const run = await Run.latest(local, EVERYONE);
+    const retained = taskflow(local, tasks, query);
+    await retained.load(run);
+
+    // read them through the same run with counts of the comments the replica has, which are none
+    const counted = new Dataflow(
+        { tasks: query },
+        {
+            audience: EVERYONE,
+            database: local,
+            changesThrough: Dataflow.changesThrough(local),
+            isMaterialized: true,
+            pageSize: PAGE_SIZE,
+        },
+    );
+    await counted.load(run);
+
+    expect([
+        repliesOf(await retained.read("tasks")),
+        repliesOf(await counted.read("tasks")),
+    ]).toEqual([
+        ["a", "b", "c", "d", "e:2", "f", "g", "h", "i", "j:1"],
+        ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"],
+    ]);
+});
+
 test("replicate binary columns", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     // follow an asset with binary content and a secret outside the log
@@ -2227,6 +2350,111 @@ function taskOf(projectId: string, state: string, rank: number) {
         title: null,
         isSecret: false,
     };
+}
+
+/** An open task whose title a test gives. */
+const TITLED = { ...taskOf("p", "open", 1), points: null };
+
+/** The titles of the replicated tasks, `a` first: missing, empty, tied, apart by code point. */
+const TITLES = [
+    null,
+    null,
+    "",
+    "Zebra",
+    "apple",
+    "apple",
+    "\u00C4pfel",
+    "\u00E4pfel",
+    "\uFB01n",
+    "\u{1F600}",
+];
+
+/** The inbox's tasks with their count of comments. */
+const REPLIES = {
+    table: task,
+    scopes: ["inbox"],
+    relations,
+    extras: { replies: Expression.rollup("count", "comments") },
+} satisfies Query;
+
+/** Replicate titled tasks and a closed one, with two comments on one task and one on another. */
+async function replicateTasks() {
+    // write the tasks with points that repeat, and their comments
+    const simulation = testSimulation({ seed: 1, start: START });
+    const source = await open({ simulation });
+    const local = await openReplica({ simulation });
+    await source.transaction(async (transaction) => {
+        await transaction.insert(task).values([
+            ...TITLES.map((title, index) => ({
+                ...TITLED,
+                id: "abcdefghij".charAt(index),
+                title,
+                points: index === 9 ? null : index % 3,
+            })),
+            { ...TITLED, id: "k", title: "apple", state: "done" },
+        ]);
+        await transaction.insert(comment).values(
+            ["e", "e", "j"].map((taskId, position) => ({
+                id: `comment-${position}`,
+                scope: "inbox",
+                taskId,
+                position,
+            })),
+        );
+    });
+
+    // follow them until the replica has them
+    const feed = new Feed(source, [task, comment, replicaPosition]);
+    const tasks = new Replica({ name: "tasks", scope: "inbox", tables: [task] });
+    const controller = new AbortController();
+    const following = tasks.follow(
+        local,
+        (from, signal) => feed.subscribe({ tasks: REPLIES }, from.after, signal),
+        controller.signal,
+        { network: simulation.network.of("replica"), synced: () => {} },
+    );
+    await new ReplicaSet(local).wait(
+        "inbox",
+        await source.log.position(),
+        AbortSignal.timeout(5000),
+    );
+    controller.abort();
+    await simulation.wait(following);
+
+    return { local, tasks, simulation };
+}
+
+/** Evaluate a query of tasks over a replica, a few rows a page. */
+function taskflow(local: DatabaseConnection, tasks: Replica, query: Query): Dataflow {
+    return new Dataflow(
+        { tasks: query },
+        {
+            audience: EVERYONE,
+            database: local,
+            upstream: tasks.upstream(local, undefined),
+            changesThrough: Dataflow.changesThrough(local),
+            isMaterialized: true,
+            pageSize: PAGE_SIZE,
+        },
+    );
+}
+
+/** Read a query of tasks over a replica to its last page. */
+async function pageTasks(local: DatabaseConnection, tasks: Replica, query: Query) {
+    const dataflow = taskflow(local, tasks, query);
+    await dataflow.load(await Run.latest(local, EVERYONE));
+
+    return repliesOf(await dataflow.read("tasks"));
+}
+
+/** Write each task's id, with its count of comments if any. */
+function repliesOf(items: readonly Item[]): string[] {
+    return items.map(({ row }) => {
+        const id = schema.string().parse(row["id"]);
+        const replies = schema.number().parse(row["replies"]);
+
+        return replies === 0 ? id : `${id}:${replies}`;
+    });
 }
 
 /** Sort an item's groups by their group values. */

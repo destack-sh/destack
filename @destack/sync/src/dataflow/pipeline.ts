@@ -189,10 +189,11 @@ export abstract class Pipeline {
         count: number,
         run: Run,
     ): Promise<Row[][]> {
-        // read in the database's order
+        // read in the database's order, with the values of related rows
         const node = this.node;
+        const isKeyed = node.path === undefined || node.path.kind === "key";
         const isMeasuredUpstream = this.context.upstream !== undefined && node.relations.length > 0;
-        if ((node.path === undefined || node.path.kind === "key") && !isMeasuredUpstream) {
+        if (isKeyed && !isMeasuredUpstream) {
             const read = await run.ordered(
                 node,
                 segments,
@@ -202,19 +203,27 @@ export abstract class Pipeline {
 
             return read.map((rows) => rows.map((row) => this.filter.adopt(row)));
         }
+        // read in the database's order, then compute the values from the source's measures
+        else if (isKeyed && !node.isRelational) {
+            const read = await run.ordered(node, segments, count, undefined);
+            await this.filter.measure(read.flat(), run);
 
+            return read.map((rows) => rows.map((row) => this.filter.resolve(row, run)));
+        }
         // read through the paths and retain the candidates after each segment's row
-        const matched = await this.matched(
-            segments.map((segment) => segment.value),
-            run,
-        );
+        else {
+            const matched = await this.matched(
+                segments.map((segment) => segment.value),
+                run,
+            );
 
-        return zip(matched, segments).map(([rows, { after }]) =>
-            rows
-                .filter((row) => after === undefined || node.compare(row, after) > 0)
-                .toSorted((left, right) => node.compare(left, right))
-                .slice(0, count),
-        );
+            return zip(matched, segments).map(([rows, { after }]) =>
+                rows
+                    .filter((row) => after === undefined || node.compare(row, after) > 0)
+                    .toSorted((left, right) => node.compare(left, right))
+                    .slice(0, count),
+            );
+        }
     }
 
     /** Follow the node's relations as of the run's position. */
