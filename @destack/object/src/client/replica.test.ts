@@ -1979,6 +1979,23 @@ test("share a device between tabs", async () => {
     await Promise.all(travels.map((each) => each.close()));
     expect(sent).toEqual(1);
 
+    // count the frames of a synced note, then beside three lists it leaves as they are
+    const advancesOf = async (title: string) => {
+        const before = received("advance");
+        await alice.note.create({ spaceId, parent: parentOf(id), title });
+        await simulation.idle();
+
+        return received("advance") - before;
+    };
+    const alone = await advancesOf("Lima");
+    const lists = ["Rome", "Oslo", "Bern"].map((name) =>
+        second.notebook.findMany({ where: { name } }).subscribe(),
+    );
+    await Promise.all(lists.map((each) => each.ready));
+    const beside = await advancesOf("Quito");
+    await Promise.all(lists.map((each) => each.close()));
+    expect(beside).toBe(alone);
+
     // follow a tab's query at the device while the tab reads it, and unfollow it after its time to live
     const followed = async () =>
         (await present(served, "the served device").client.$inspect()).followed

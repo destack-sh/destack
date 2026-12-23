@@ -267,6 +267,18 @@ export const ChannelFrame = schema.discriminatedUnion("kind", [
         isComplete: schema.boolean(),
     }),
     schema.object({
+        kind: schema.literal("positions"),
+        to: schema.string(),
+        /** The latest position of each follow whose value stayed as it was, by its send. */
+        follows: schema.array(
+            schema.object({
+                id: schema.number().int(),
+                position: LogPosition,
+                isComplete: schema.boolean(),
+            }),
+        ),
+    }),
+    schema.object({
         kind: schema.literal("answer"),
         to: schema.string(),
         id: schema.number().int(),
@@ -283,7 +295,10 @@ export const ChannelFrame = schema.discriminatedUnion("kind", [
 export type ChannelFrame = schema.Infer<typeof ChannelFrame>;
 
 /** A follow's or a prediction's position, with its value once changed. */
-type Advance = Extract<ChannelFrame, { readonly kind: "advance" }>;
+type Advance = Omit<Extract<ChannelFrame, { readonly kind: "advance" }>, "kind" | "to">;
+
+/** The positions of some follows of a party, each with the value it had. */
+type FollowPosition = Extract<ChannelFrame, { readonly kind: "positions" }>["follows"][number];
 
 /** Make a followed query decide again once its replica passes a position. */
 type Beat = (position: LogPosition, signal: AbortSignal) => Promise<void>;
@@ -335,7 +350,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 15, oldest: 15 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 16, oldest: 16 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -406,6 +421,8 @@ interface ChannelHost {
     readonly follows: Map<string, Set<Beat>>;
     /** The latest position each party was sent, which its later frames never go below. */
     readonly positions: Map<string, LogPosition>;
+    /** The positions of each party's unchanged follows to send together, by send. */
+    readonly unchanged: Map<string, Map<number, FollowPosition>>;
     /** The parties' open mutations, by identifier. */
     readonly mutations: Map<string, ChannelMutation>;
     /** The predictions running now, which the node tells their parties before it stops. */
@@ -585,6 +602,7 @@ export class ObjectChannel implements ObjectRemote {
                                             node,
                                             follows,
                                             positions,
+                                            unchanged: new Map(),
                                             mutations,
                                             predictions,
                                             ephemerals,
@@ -1629,6 +1647,12 @@ export class ObjectChannel implements ObjectRemote {
                 open?.fail(Failure.error(frame.failure));
             }
         }
+        // take the position of each unchanged follow of this party
+        else if (frame.kind === "positions" && frame.to === this.party) {
+            for (const follow of frame.follows) {
+                this.#take({ kind: "advance", to: frame.to, ...follow }, this.#open.get(follow.id));
+            }
+        }
     }
 
     /** Leave an ended node, keeping every party's reads and mutations for the next one. */
@@ -1724,7 +1748,7 @@ export class ObjectChannel implements ObjectRemote {
         signal: AbortSignal,
     ): Promise<void> {
         const { from: to, id, send } = frame;
-        const { remote, replicas, node, follows, positions, mutations, scope } = host;
+        const { remote, replicas, node, follows, positions, unchanged, mutations, scope } = host;
         try {
             // stream the pages, then end
             if (send.verb === "stream") {
@@ -1750,7 +1774,16 @@ export class ObjectChannel implements ObjectRemote {
                 const party = follows.get(to) ?? new Set();
                 follows.set(to, party);
                 const replica = await ObjectChannel.#replica(send, replicas);
-                const followed = { channel, frame, party, positions, replica, scope, signal };
+                const followed = {
+                    channel,
+                    frame,
+                    party,
+                    positions,
+                    unchanged,
+                    replica,
+                    scope,
+                    signal,
+                };
                 const following =
                     send.verb === "rows"
                         ? ObjectChannel.#follow(
@@ -2139,6 +2172,7 @@ export class ObjectChannel implements ObjectRemote {
             readonly frame: Extract<ChannelFrame, { readonly kind: "send" }>;
             readonly party: Set<Beat>;
             readonly positions: ChannelHost["positions"];
+            readonly unchanged: ChannelHost["unchanged"];
             readonly replica: DeviceReplica;
             readonly scope: TelemetryScope;
             readonly signal: AbortSignal;
@@ -2147,7 +2181,7 @@ export class ObjectChannel implements ObjectRemote {
         changes: (value: Value) => unknown,
     ): Promise<void> {
         // follow the read on the node, as long as its party keeps it, beaten by the party's writes
-        const { channel, frame, party, positions, replica, scope, signal } = followed;
+        const { channel, frame, party, positions, unchanged, replica, scope, signal } = followed;
         const { from: to, id } = frame;
         const beat: Beat = (position, beaten) => replica.$beat(position, beaten);
         const { verb } = frame.send;
@@ -2178,8 +2212,9 @@ export class ObjectChannel implements ObjectRemote {
                     last = { value };
                     ObjectChannel.#sent(positions, to, position);
                     if (changed === undefined) {
-                        channel.notify({ kind: "advance", to, id, position, isComplete });
+                        ObjectChannel.#sendPosition(followed, { id, position, isComplete });
                     } else {
+                        unchanged.get(to)?.delete(id);
                         await scope.span(
                             "destack.channel.value",
                             { [ITEMS_ATTRIBUTE]: count(value) },
@@ -2198,8 +2233,45 @@ export class ObjectChannel implements ObjectRemote {
             }
         } finally {
             party.delete(beat);
+            unchanged.get(to)?.delete(id);
             await live.close();
         }
+    }
+
+    /** Send an unchanged follow's position with those of the party's other follows. */
+    static #sendPosition(
+        {
+            channel,
+            frame,
+            unchanged,
+            replica,
+        }: Pick<ChannelHost, "unchanged"> & {
+            readonly channel: Channel<ChannelFrame>;
+            readonly replica: DeviceReplica;
+            readonly frame: { readonly from: string };
+        },
+        follow: FollowPosition,
+    ): void {
+        // replace the follow's position while the party's others wait
+        const { from: to } = frame;
+        const waiting = unchanged.get(to);
+        if (waiting !== undefined) {
+            waiting.set(follow.id, follow);
+
+            return;
+        }
+
+        // send all of them once the follows that decide now did, untraced as nothing changed
+        const follows = new Map([[follow.id, follow]]);
+        unchanged.set(to, follows);
+        queueMicrotask(() => {
+            unchanged.delete(to);
+            if (follows.size > 0) {
+                replica.$environment.telemetry.untraced(() =>
+                    channel.notify({ kind: "positions", to, follows: [...follows.values()] }),
+                );
+            }
+        });
     }
 
     /** Reduce a query's rows to their keys and the new or changed rows, none when unchanged. */
