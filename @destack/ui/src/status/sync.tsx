@@ -82,8 +82,13 @@ export function SyncStatus(): JSX.Element {
                       text: change.text,
                   }),
         actions: [
+            // say that trying again asks first for what the change lacks
             {
-                title: locale().render(retryChange.title),
+                title: locale().render(
+                    ViewState.request(change.error) === undefined
+                        ? retryChange.title
+                        : t.context("action")`Continue`,
+                ),
                 action: retryChange.reference,
                 input: { id: change.id },
             },

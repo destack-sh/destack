@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { type LogPosition, Search } from "@destack/db";
 import {
-    type Choice,
+    Choice,
     comment,
     file,
     presence,
@@ -24,6 +24,7 @@ import {
     useSearch,
     useClient,
     useContext,
+    usePermission,
     useMount,
     useTextField,
 } from "@destack/view";
@@ -51,6 +52,7 @@ import { createFilePicker } from "@destack/view/primitives/upload";
 import { Icon } from "../icon/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { FileItemGroup } from "../file-item/index.ts";
+import { SkeletonText } from "../skeleton/index.ts";
 import { ToolbarSeparator } from "../toolbar/index.ts";
 import { type ObjectUpload, ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
 import { ObjectTextCommentButton, ObjectTextComments } from "./comment.tsx";
@@ -106,7 +108,7 @@ export interface ObjectTextProperties {
 export function ObjectText(properties: ObjectTextProperties): JSX.Element {
     // load the text without holding back the view around it
     return (
-        <Loading fallback={null}>
+        <Loading fallback={<SkeletonText lines={3} />}>
             <ObjectTextEditor {...properties} />
         </Loading>
     );
@@ -133,7 +135,16 @@ function ObjectTextEditor(properties: ObjectTextProperties): JSX.Element {
         ...(at === undefined ? {} : { at }),
     });
     const locale = useLocale();
-    const isReadonly = () => at !== undefined || properties.readonly === true;
+
+    // let the person write and comment as their access lets them
+    const reference = () => object.reference(properties.scope, id);
+    const isWriter = usePermission(() => [object.updateCheck(field, reference()) ?? []].flat());
+    const isCommenter = usePermission(() => [
+        comment.creationCheck(reference().scope, reference()),
+    ]);
+    const isShown = () => at !== undefined || properties.readonly === true;
+    const isReadonly = () => isShown() || isWriter() === false;
+    const isCommentable = () => !isShown() && object.attaches(comment) && isCommenter() === true;
     const label = object.field(field)?.label ?? field;
 
     return (
@@ -149,7 +160,7 @@ function ObjectTextEditor(properties: ObjectTextProperties): JSX.Element {
                                 scope={properties.scope}
                                 id={id}
                                 aria-label={locale().capitalize(locale().render(label))}
-                                placeholder={properties.placeholder}
+                                placeholder={isReadonly() ? "" : properties.placeholder}
                                 readonly={isReadonly()}
                                 xstyle={properties.xstyle}
                             />
@@ -190,26 +201,32 @@ function ObjectTextEditor(properties: ObjectTextProperties): JSX.Element {
                                     id={id}
                                 />
                                 <TextEditorGlyphMenu />
-                                <TextEditorBubble>
-                                    <TextEditorBubbleActions />
+                                <TextEditorHandle />
+                            </Show>
 
-                                    {/* Comment, in a type that takes comments */}
-                                    <Show when={object.attaches(comment)}>
+                            {/* What a selection takes: its marks, and a comment */}
+                            <Show when={!isReadonly() || isCommentable()}>
+                                <TextEditorBubble>
+                                    <Show when={!isReadonly()}>
+                                        <TextEditorBubbleActions />
+                                    </Show>
+                                    <Show when={!isReadonly() && isCommentable()}>
                                         <ToolbarSeparator />
+                                    </Show>
+                                    <Show when={isCommentable()}>
                                         <ObjectTextCommentButton />
                                     </Show>
                                 </TextEditorBubble>
+                            </Show>
 
-                                {/* Threads on the text, in a type that takes comments */}
-                                <Show when={object.attaches(comment)}>
-                                    <ObjectTextComments
-                                        object={object}
-                                        scope={properties.scope}
-                                        id={id}
-                                        field={field}
-                                    />
-                                </Show>
-                                <TextEditorHandle />
+                            {/* Threads on the text, in a type that takes comments */}
+                            <Show when={!isShown() && object.attaches(comment)}>
+                                <ObjectTextComments
+                                    object={object}
+                                    scope={properties.scope}
+                                    id={id}
+                                    field={field}
+                                />
                             </Show>
 
                             {/* Others' carets, in a type that takes presences */}
@@ -433,7 +450,7 @@ function ObjectTextEmbeds(properties: {
     /** The identifier of the text's object, never offered. */
     readonly id: string;
 }): JSX.Element {
-    // search for the text after the slash, keeping the objects with it in their title or key
+    // search for the text after the slash, keeping the objects found by more than their text
     const locale = useLocale();
     const menu = useTextEditorMenu();
     const search = () => (menu.typeahead.search() === "" ? undefined : menu.typeahead.search());
@@ -445,7 +462,7 @@ function ObjectTextEmbeds(properties: {
             .filter(
                 (choice) =>
                     Subject.parse(choice.value).id !== properties.id &&
-                    text.isIn([choice.title, choice.identifier ?? ""]),
+                    Choice.isNamed(choice, text),
             )
             .slice(0, EMBEDS);
     };

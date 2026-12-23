@@ -15,10 +15,12 @@ import {
 } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { transition } from "@destack/theme/motion";
 import type { ObjectReference } from "@destack/sync";
 import { text } from "@destack/theme/text";
 import { color, icon, radius, size, space, weight } from "@destack/theme/tokens.stylex";
+import { bar } from "../shell/bands.stylex.ts";
 import {
     type Accessor,
     createContext,
@@ -37,8 +39,16 @@ import {
     useContext,
     useLocale,
     useSelection,
+    createSignal,
 } from "@destack/view";
-import { ActionBar, ActionButton, nextItem, previousItem } from "../action/index.ts";
+import {
+    ActionBar,
+    ActionButton,
+    ActionSwipeMark,
+    nextItem,
+    previousItem,
+    useActionSwipe,
+} from "../action/index.ts";
 import { Button } from "../button/index.ts";
 import { Checkbox } from "../checkbox/index.ts";
 import {
@@ -54,10 +64,12 @@ import {
     GridListViewport,
 } from "../grid-list/index.ts";
 import { Icon } from "../icon/index.ts";
+import { ANCHOR_SCROLLER, AnchorContext, useEntryScroll } from "../scroll-area/anchor.ts";
 import type { Scroll } from "../scroll-area/scroller.ts";
 import { ObjectGroupTitle } from "../object-group/index.ts";
 import { ObjectFieldValue, type ObjectFieldValueProperties, Value } from "../value-field/index.ts";
-import { type ElementProperties, renderElement } from "../render/index.ts";
+import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
+import { ObjectListItemEnd } from "./end.tsx";
 import { bandMarker } from "./marker.stylex.ts";
 import { cellMarker } from "../grid-list/marker.stylex.ts";
 import type { TreeRow } from "../tree/index.ts";
@@ -106,10 +118,11 @@ const styles = style.create({
         flexShrink: 0,
         inlineSize: icon.base,
     },
+    // shrink before the values do, down to a least width
     itemTitle: {
         flexGrow: 1,
-        flexShrink: 1,
-        minWidth: 0,
+        flexShrink: 999,
+        minWidth: "min(12rem, 30%)",
         overflow: "hidden",
         textOverflow: "ellipsis",
         unicodeBidi: "plaintext",
@@ -117,12 +130,17 @@ const styles = style.create({
     },
     // set the values a step below the title, as dense lists do
     itemMeta: {
+        // leave the title the room in the narrowest lists
+        display: { default: null, "@container object-list (max-width: 20rem)": "none" },
         flexShrink: 0,
         color: color.mutedForeground,
     },
-    // stack the value over its column's widest, taking the wider width
+    // stack the value over its column's widest, leaving the title the room on a phone
     column: {
-        display: "inline-grid",
+        display: {
+            default: "inline-grid",
+            "@container object-list (max-width: 28rem)": "none",
+        },
     },
     columnValue: {
         gridArea: "1 / 1",
@@ -141,10 +159,14 @@ const styles = style.create({
     },
     // line up each row's first icon with the header's
     viewport: {
+        containerType: "inline-size",
+        containerName: "object-list",
+        // cut a row a finger swipes at the list's edges
+        overflowX: { default: null, ":has([data-swiping])": "clip" },
         flexGrow: 1,
         minHeight: 0,
         height: "auto",
-        paddingInline: `calc(${space[4]} - ${space.rowInset})`,
+        paddingInline: `calc(${bar.inset} - ${space.rowInset})`,
         paddingBlockStart: space[2],
         paddingBlockEnd: space[8],
     },
@@ -153,7 +175,10 @@ const styles = style.create({
         flexGrow: 0,
         paddingInline: 0,
         paddingBlockEnd: 0,
-        marginInlineStart: `calc(-1 * (${space.rowInset} + ${icon.base} + ${space.rowGap}))`,
+        marginInlineStart: {
+            default: `calc(-1 * (${space.rowInset} + ${icon.base} + ${space.rowGap}))`,
+            [media.pointerCoarse]: `calc(-1 * ${space.rowInset})`,
+        },
         marginInlineEnd: `calc(-1 * ${space.rowInset})`,
     },
     // stand lower than a row, as a label over the rows
@@ -188,6 +213,10 @@ const styles = style.create({
             [style.when.ancestor(":hover", cellMarker)]: 1,
             [style.when.ancestor(":focus", cellMarker)]: 1,
         },
+    },
+    // leave the rows the checkbox's room under a finger, which selects from the menu
+    idle: {
+        display: { default: "inline-flex", [media.pointerCoarse]: "none" },
     },
     // show a group's checkbox over its fold once some of it is selected
     groupCheck: {
@@ -642,15 +671,25 @@ export type ObjectListViewportProperties = ObjectListElementProperties<HTMLDivEl
 
 /** Render the area of a list that scrolls its rows, or that a page around it scrolls. */
 export function ObjectListViewport(properties: ObjectListViewportProperties): JSX.Element {
+    // keep where the list is scrolled to in its entry, unless the page scrolls it
+    const [scroller, setScroller] = createSignal<HTMLElement>();
+    if (untrack(() => properties.scroll) === "page") {
+        return (
+            <GridListViewport
+                {...properties}
+                xstyle={[styles.viewport, styles.flow, properties.xstyle]}
+            />
+        );
+    }
+    const reveals = useEntryScroll(scroller);
+
     return (
-        <GridListViewport
-            {...properties}
-            xstyle={[
-                styles.viewport,
-                properties.scroll === "page" && styles.flow,
-                properties.xstyle,
-            ]}
-        />
+        <AnchorContext value={reveals}>
+            <GridListViewport
+                {...mergeProperties(properties, { ref: setScroller, [ANCHOR_SCROLLER]: "" })}
+                xstyle={[styles.viewport, properties.xstyle]}
+            />
+        </AnchorContext>
     );
 }
 
@@ -662,6 +701,8 @@ export interface ObjectListItemProperties<
     readonly depth: number;
     /** Whether other objects nest under it. */
     readonly isParent: boolean;
+    /** Whether any object of the list is selected. */
+    readonly isSelecting: boolean;
     /** Whether any object of the list nests under another. */
     readonly isNested: boolean;
     /** Whether the objects under it are hidden. */
@@ -698,6 +739,7 @@ export function ObjectListRows<Row extends ObjectRow>(
     const locale = useLocale();
     const appearance = useAppearance(properties.state.object);
     const state = () => properties.state;
+    const isSelecting = createMemo(() => (state().grid.selection?.values().length ?? 0) > 0);
 
     return (
         <GridList
@@ -721,6 +763,9 @@ export function ObjectListRows<Row extends ObjectRow>(
                     },
                     get isParent() {
                         return state().isParent(cell.item.id);
+                    },
+                    get isSelecting() {
+                        return isSelecting();
                     },
                     get isNested() {
                         return state().isNested;
@@ -777,8 +822,15 @@ export type ObjectListItemCellProperties = GridListCellFrameProperties & {
 
 /** Render an object's row: its leading parts, its title, then its values at the end. */
 export function ObjectListItem(properties: ObjectListItemCellProperties): JSX.Element {
+    // run the object's main actions as a finger swipes the row
+    const swipe = useActionSwipe();
+    const rest = mergeProperties(omit(properties, "xstyle", "children"), swipe.attributes());
+
     return (
-        <GridListCell {...omit(properties, "xstyle")} xstyle={[styles.item, properties.xstyle]} />
+        <GridListCell {...rest} xstyle={[styles.item, swipe.style(), properties.xstyle]}>
+            <ActionSwipeMark swipe={swipe} />
+            {properties.children}
+        </GridListCell>
     );
 }
 
@@ -885,9 +937,9 @@ export function ObjectListItemValue(properties: ObjectListItemValueProperties): 
 
     return (
         <Show when={isSet()}>
-            <ObjectListItemMeta>
+            <ObjectListItemEnd>
                 <ObjectFieldValue {...properties} />
-            </ObjectListItemMeta>
+            </ObjectListItemEnd>
         </Show>
     );
 }
@@ -902,7 +954,12 @@ export function ObjectListItemCheck(): JSX.Element {
     return (
         <span
             data-slot="object-list-item-check"
-            {...style.attrs(styles.check, transition.reveal, item.isSelected && styles.shown)}
+            {...style.attrs(
+                styles.check,
+                transition.reveal,
+                item.isSelected && styles.shown,
+                !item.isSelecting && styles.idle,
+            )}
         >
             <Checkbox
                 tabindex={-1}

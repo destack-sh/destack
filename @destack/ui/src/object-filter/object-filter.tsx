@@ -50,7 +50,7 @@ import {
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
 } from "../dropdown-menu/index.ts";
-import { Icon } from "../icon/index.ts";
+import { ChoiceCheck, Icon } from "../icon/index.ts";
 import {
     contentOr,
     type ElementProperties,
@@ -58,6 +58,7 @@ import {
     renderElement,
 } from "../render/index.ts";
 import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
+import { Hint } from "../tooltip/index.ts";
 import { ValueIcon, ValueInput } from "../value-field/index.ts";
 import { addFilter, clearFilter } from "./actions.ts";
 import {
@@ -75,6 +76,7 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 import { surface } from "@destack/theme/surface";
+import { inset } from "../position/inset.stylex.ts";
 
 /** How many chosen values a filter lists before it counts them. */
 const LISTED = 2;
@@ -89,6 +91,8 @@ const styles = style.create({
         alignItems: "center",
         columnGap: space[2],
         rowGap: space[1],
+        // take the height of every line of conditions, above a list that fills the rest
+        flexShrink: 0,
         minBlockSize: size[3],
         paddingBlock: space[1],
         // start a button's content on the rows' inset
@@ -135,12 +139,13 @@ const styles = style.create({
         maxWidth: `calc(56 * ${space[1]})`,
     },
     menu: {
-        padding: 0,
+        [inset.size]: "0px",
     },
     editor: {
         display: "grid",
         gap: space[2],
-        padding: space[2],
+        padding: space.surfaceInset,
+        paddingBlockStart: inset.top,
     },
     count: {
         marginInlineStart: "auto",
@@ -183,7 +188,6 @@ const styles = style.create({
     panel: {
         width: "max-content",
         maxWidth: `min(calc(12 * ${size[4]}), calc(100vw - 2 * ${space[1]}))`,
-        padding: space[3],
     },
     of: {
         color: color.mutedForeground,
@@ -207,7 +211,6 @@ const styles = style.create({
         marginInlineStart: "auto",
         color: color.mutedForeground,
     },
-    check: (isOn: boolean) => ({ visibility: isOn ? "visible" : "hidden" }),
 });
 
 /** The set of conditions parts add to, null for the filter's own. */
@@ -742,11 +745,8 @@ export function ObjectFilterEditor(properties: {
                                     <span {...style.attrs(styles.count)}>
                                         {tally(choice.value)}
                                     </span>
-                                    <Icon
-                                        icon="check"
-                                        xstyle={styles.check(
-                                            properties.rule.values.includes(choice.value),
-                                        )}
+                                    <ChoiceCheck
+                                        checked={properties.rule.values.includes(choice.value)}
                                     />
                                 </CommandItem>
                             )}
@@ -862,20 +862,26 @@ export function ObjectFilterAdd(properties: ObjectFilterAddProperties): JSX.Elem
 
     return (
         <Popover open={isOpen()} onOpenChange={(next) => void setOpen(next)}>
-            <PopoverTrigger
-                render={(attributes) => (
-                    <Button {...attributes} variant="ghost" size="sm" {...rest} />
+            <Hint text={label()}>
+                {(hint) => (
+                    <PopoverTrigger
+                        {...mergeProperties(hint, {
+                            ref: (element: HTMLElement) => (trigger = element),
+                            "data-slot": "filter-add",
+                        })}
+                        render={(attributes) => (
+                            <Button {...attributes} variant="ghost" size="sm" {...rest} />
+                        )}
+                    >
+                        {contentOr(properties, () => (
+                            <>
+                                <Icon icon={set === null ? "funnel" : "plus"} />
+                                {label()}
+                            </>
+                        ))}
+                    </PopoverTrigger>
                 )}
-                ref={(element: HTMLElement) => (trigger = element)}
-                data-slot="filter-add"
-            >
-                {contentOr(properties, () => (
-                    <>
-                        <Icon icon={set === null ? "funnel" : "plus"} />
-                        {label()}
-                    </>
-                ))}
-            </PopoverTrigger>
+            </Hint>
             <PopoverContent align="start" xstyle={styles.menu}>
                 <Command aria-label={label()} shouldFilter={false}>
                     <CommandInput

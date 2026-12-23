@@ -18,6 +18,7 @@ import {
     useLocale,
     useMount,
     useObjectAppearance,
+    usePermission,
     useQuery,
     useView,
 } from "@destack/view";
@@ -34,6 +35,7 @@ import {
 import { Icon } from "../icon/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { Reaction, ReactionGroup } from "./reaction.tsx";
+import { inset } from "../position/inset.stylex.ts";
 
 /** The most people a reaction's tooltip lists by name. */
 const NAMES = 5;
@@ -41,7 +43,7 @@ const NAMES = 5;
 /** The styles of the reactions' parts. */
 const styles = style.create({
     picker: {
-        padding: space[3],
+        [inset.size]: space[3],
     },
 });
 
@@ -76,6 +78,17 @@ function useObjectReactions(object: () => ObjectReference): () => ObjectReaction
 
         return state;
     };
+}
+
+/** Follow whether the person may react to an object. */
+function useReactPermission(object: () => ObjectReference): () => boolean {
+    const isPermitted = usePermission(() => {
+        const parent = object();
+
+        return [reaction.creationCheck(parent.scope, parent)];
+    });
+
+    return () => isPermitted() === true;
 }
 
 /** Read the reactions to objects of one type in one query, for the reactions shown inside. */
@@ -114,7 +127,8 @@ function ObjectReactionReader(properties: Parameters<typeof ObjectReactionProvid
                 parent: {
                     packageId: properties.object.package.id,
                     type: properties.object.name,
-                    id: { in: [...properties.ids] },
+                    // ask the same question whatever order the objects are in
+                    id: { in: properties.ids.toSorted() },
                 },
             },
             orderBy: { createdAt: "asc" },
@@ -168,6 +182,7 @@ export function ObjectReactions(properties: {
     const groups = () => [
         ...Map.groupBy(reactions()?.of(properties.reference.id) ?? [], (row) => row.emoji),
     ];
+    const isReacting = useReactPermission(() => properties.reference);
 
     return (
         <Show when={groups().length > 0 ? reactions() : null}>
@@ -178,6 +193,7 @@ export function ObjectReactions(properties: {
                             <ObjectReaction
                                 emoji={group()[0]}
                                 rows={group()[1]}
+                                disabled={!isReacting()}
                                 onToggle={() => state().toggle(properties.reference, group()[0])}
                             />
                         )}
@@ -195,10 +211,12 @@ function ObjectReaction(properties: {
     readonly emoji: string;
     /** The reactions with it. */
     readonly rows: readonly ReactionRow[];
+    /** Whether the person may not react. */
+    readonly disabled: boolean;
     /** Add the person's reaction, or take it back. */
     readonly onToggle: () => void;
 }): JSX.Element {
-    // read the names of the first people
+    // read the names of the first people, which its tooltip waits for
     const view = useView();
     const people = mapArray(
         () => properties.rows.slice(0, NAMES),
@@ -211,6 +229,7 @@ function ObjectReaction(properties: {
             emoji={properties.emoji}
             count={properties.rows.length}
             people={names()}
+            disabled={properties.disabled}
             pressed={properties.rows.some((row) => row.author.id === view().user.id)}
             onPressedChange={() => properties.onToggle()}
         />
@@ -227,8 +246,10 @@ export function ObjectReactionButton(properties: {
     // close the picker with the emoji picked
     const locale = useLocale();
     const reactions = useObjectReactions(() => properties.reference);
+    const isReacting = useReactPermission(() => properties.reference);
     const isShown = () =>
-        properties.isFirst !== true || reactions()?.of(properties.reference.id).length === 0;
+        isReacting() &&
+        (properties.isFirst !== true || reactions()?.of(properties.reference.id).length === 0);
     const [isOpen, setOpen] = createSignal(false);
 
     return (

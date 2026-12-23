@@ -4,6 +4,7 @@ import { Duration, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import {
+    Boundary,
     createContext,
     createSignal,
     For,
@@ -11,6 +12,7 @@ import {
     LayoutCatalog,
     LayoutQuery,
     type LayoutSource,
+    Loading,
     onCleanup,
     place,
     Show,
@@ -21,6 +23,7 @@ import {
     useOutlet,
     useQuery,
 } from "@destack/view";
+import { BoundaryFailure } from "../boundary/index.ts";
 import { ActionButton } from "../action/index.ts";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -57,7 +60,7 @@ const styles = style.create({
 
 /** The sections of a phase's route, each reporting whether it shows none. */
 interface ObjectPhaseState {
-    /** Add a section's emptiness, removed once the section goes. */
+    /** Add whether a section shows none, removed once the section goes. */
     readonly add: (isEmpty: () => boolean) => void;
 }
 
@@ -83,7 +86,6 @@ export function ObjectPhase(properties: { readonly children: JSX.Element }): JSX
     };
     const isEmpty = () => sections().every((each) => each());
     const phase = usePhase();
-    const locale = useLocale();
 
     return (
         <ObjectPhaseContext value={{ add }}>
@@ -91,18 +93,25 @@ export function ObjectPhase(properties: { readonly children: JSX.Element }): JSX
 
             {/* None in any section */}
             <Show when={isEmpty() ? phase() : undefined}>
-                {(shown) => (
-                    <Empty role="status">
-                        <EmptyHeader>
-                            <EmptyMedia variant="icon">
-                                <Icon icon={LAYOUT_PHASES[shown()].icon} />
-                            </EmptyMedia>
-                            <EmptyTitle>{locale().render(LAYOUT_PHASES[shown()].empty)}</EmptyTitle>
-                        </EmptyHeader>
-                    </Empty>
-                )}
+                {(shown) => <ObjectPhaseEmpty phase={shown()} />}
             </Show>
         </ObjectPhaseContext>
+    );
+}
+
+/** Tell that a phase shows none, such as an empty trash. */
+function ObjectPhaseEmpty(properties: { readonly phase: QueryPhase }): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <Empty role="status">
+            <EmptyHeader>
+                <EmptyMedia variant="icon">
+                    <Icon icon={LAYOUT_PHASES[properties.phase].icon} />
+                </EmptyMedia>
+                <EmptyTitle>{locale().render(LAYOUT_PHASES[properties.phase].empty)}</EmptyTitle>
+            </EmptyHeader>
+        </Empty>
     );
 }
 
@@ -153,7 +162,7 @@ function ObjectPhaseList<Row extends ObjectRow>(properties: {
         query.phase() === "template" && object.lifecycle.templated !== undefined;
     const isShown = () => !query.isEmpty() || isCreatable();
     const phases = useContext(ObjectPhaseContext);
-    phases?.add(() => query.isEmpty());
+    phases?.add(() => !isShown());
     const locale = useLocale();
     const count = () => query.groups().reduce((total, group) => total + group.rows.length, 0);
 
@@ -173,7 +182,7 @@ function ObjectPhaseList<Row extends ObjectRow>(properties: {
                 </SectionHeader>
 
                 {/* Objects, templates with their schedule */}
-                <Show when={!query.isEmpty()}>
+                <Show when={!query.isEmpty()} fallback={<ObjectPhaseEmpty phase="template" />}>
                     <ObjectLayoutContent query={query}>
                         <ObjectLayoutDisplay query={query} scroll="page">
                             <ObjectLayoutList>
@@ -269,29 +278,33 @@ function ObjectPhaseSchedule(properties: {
     );
 
     return (
-        <Show when={found()}>
-            {(row) => (
-                <For each={["timing", "nextAt"] as const}>
-                    {(name) => (
-                        <Show when={row()[name] !== null}>
-                            <ObjectListItemMeta xstyle={styles.schedule}>
-                                <Icon
-                                    icon={present(
-                                        template.fields[name].icon,
-                                        `the icon of '${name}'`,
-                                    )}
-                                />
-                                <ObjectFieldValue
-                                    object={template}
-                                    row={row()}
-                                    name={name}
-                                    properties={{}}
-                                />
-                            </ObjectListItemMeta>
-                        </Show>
+        <Boundary ungranted="ask" fallback={BoundaryFailure}>
+            <Loading fallback={null}>
+                <Show when={found()}>
+                    {(row) => (
+                        <For each={["timing", "nextAt"] as const}>
+                            {(name) => (
+                                <Show when={row()[name] !== null}>
+                                    <ObjectListItemMeta xstyle={styles.schedule}>
+                                        <Icon
+                                            icon={present(
+                                                template.fields[name].icon,
+                                                `the icon of '${name}'`,
+                                            )}
+                                        />
+                                        <ObjectFieldValue
+                                            object={template}
+                                            row={row()}
+                                            name={name}
+                                            properties={{}}
+                                        />
+                                    </ObjectListItemMeta>
+                                </Show>
+                            )}
+                        </For>
                     )}
-                </For>
-            )}
-        </Show>
+                </Show>
+            </Loading>
+        </Boundary>
     );
 }

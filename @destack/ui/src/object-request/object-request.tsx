@@ -9,6 +9,7 @@ import { type ObjectReference, Subject } from "@destack/sync";
 import {
     For,
     type JSX,
+    Loading,
     place,
     Show,
     useActions,
@@ -32,10 +33,15 @@ import {
 } from "../item/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Popover, PopoverContent, PopoverDescription, PopoverTrigger } from "../popover/index.ts";
+import { Skeleton } from "../skeleton/index.ts";
 import { Stack } from "../stack/index.ts";
 
 /** The styles of an object's requests. */
 const styles = style.create({
+    // stand for the button while the request loads
+    waiting: {
+        blockSize: space[8],
+    },
     // title the requests as quietly as the share menu's other groups
     heading: {
         margin: 0,
@@ -141,11 +147,14 @@ export function ObjectViewOnly(properties: ObjectViewOnlyProperties): JSX.Elemen
                                 : t`You have view access.`,
                         )}
                     </PopoverDescription>
-                    <ObjectRequest
-                        object={properties.object}
-                        role={Role.EDITOR}
-                        label={locale().render(t.context("action")`Ask to edit`)}
-                    />
+                    {/* Open at once, before the person's own request is read */}
+                    <Loading fallback={<Skeleton xstyle={styles.waiting} />}>
+                        <ObjectRequest
+                            object={properties.object}
+                            role={Role.EDITOR}
+                            label={locale().render(t.context("action")`Ask to edit`)}
+                        />
+                    </Loading>
                 </Stack>
             </PopoverContent>
         </Popover>

@@ -26,6 +26,9 @@ export const statusMarks = defineScenario({
     ),
 });
 
+/** The text of a change as long as two pages, which its row cuts. */
+const LONG_TEXT = "The release goes out once the tests pass on every device. ".repeat(100).trim();
+
 /** The panel of a sync whose home refused two changes. */
 export const statusPanel = defineScenario({
     of: StatusPanel,
@@ -43,7 +46,7 @@ export const statusPanel = defineScenario({
                             rows: [
                                 {
                                     text: "Could not rename page",
-                                    detail: "It was deleted, or you lost access.",
+                                    detail: `It was deleted, or you lost access. “${LONG_TEXT}”`,
                                     actions: ACTIONS,
                                 },
                                 {

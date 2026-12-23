@@ -38,9 +38,12 @@ import {
     Show,
     useActionContext,
     useActions,
+    usePermission,
+    useEnvironment,
     useContext,
     useLocale,
     useSetting,
+    useView,
 } from "@destack/view";
 import { sections } from "@destack/view/setting";
 import { ActionSelect } from "../action/index.ts";
@@ -254,6 +257,14 @@ const styles = style.create({
         justifyContent: "flex-start",
         // line its icon up with the values around, its padding outside their column
         marginInlineStart: `calc(-1 * ${space[2]})`,
+        // leave an empty value blank until a person points at it, focuses it or opens its menu
+        opacity: {
+            default: null,
+            ":is([data-empty]):not(:hover, :focus-visible, [aria-expanded=true])": {
+                default: null,
+                [media.hover]: 0,
+            },
+        },
     },
     // give an inline input the value column, with room above and below
     input: {
@@ -363,8 +374,21 @@ export interface ObjectPropertyProperties {
     readonly name: string;
 }
 
-/** Render a field's label and value: its input, its pill, or the plain value. */
+/** Render a field's label and value, unless nobody sets it and no object has one. */
 export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Element {
+    const isShown = () =>
+        properties.object.isSettable(properties.name) ||
+        properties.rows.some((row) => (row[properties.name] ?? null) !== null);
+
+    return (
+        <Show when={isShown()}>
+            <ObjectPropertyField {...properties} />
+        </Show>
+    );
+}
+
+/** Render a field's label and value: its input, its pill, or the plain value. */
+function ObjectPropertyField(properties: ObjectPropertyProperties): JSX.Element {
     // read the field's input, and how it lies to its label
     const label = () => <ObjectFieldLabel object={properties.object} name={properties.name} />;
     const input = () => ObjectProperty.input(properties.object, properties.name);
@@ -463,6 +487,11 @@ function ObjectPropertySection(
     );
 }
 
+/** Read the kind of a variant's value, absent for any other value. */
+function kindOf(value: JsonValue | undefined): string | undefined {
+    return schema.object({ kind: schema.string() }).safeParse(value).data?.kind;
+}
+
 /** Render a field's inline input, and set the field through its action on change. */
 function ObjectPropertyInput(
     properties: ObjectPropertyProperties & {
@@ -508,7 +537,29 @@ function ObjectPropertyInput(
 
     // write a patched field as a diff, any other field whole
     const isMerged = (): boolean => properties.object.fields[properties.name]?.patch !== undefined;
+    const { clock } = useEnvironment();
     const set = (value: JsonValue | undefined) => {
+        // give each object that takes another kind of period the days it had
+        const { object, name, rows } = properties;
+        const { timed } = object;
+        const kind = kindOf(value);
+        if (
+            timed?.field === name &&
+            kind !== undefined &&
+            rows.some((row) => kindOf(row[name]) !== kind)
+        ) {
+            const moment = { now: clock.now(), timeZone: locale().timeZone };
+            const setter = object.setter(name);
+            for (const row of rows) {
+                actions.start(setter, element() ?? null, {
+                    ...setter.on([object.reference(row.scope, row.id)]),
+                    ...timed.convert(row, kind, moment),
+                });
+            }
+            return;
+        }
+
+        // write the value over every object
         const before = shared().value;
         const written =
             value === undefined || before === undefined || !isMerged()
@@ -1092,6 +1143,8 @@ export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.
     const catalog = new LayoutCatalog(properties.object);
     const locale = useLocale();
     const added = useContext(AddedContext);
+    const view = useView();
+    const isPermitted = usePermission(() => [property.creationCheck(view().space)]);
     const adding = handle(addProperty, {
         run: async ({ values }) => {
             // read the names taken, so the new one stands apart
@@ -1109,31 +1162,33 @@ export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.
     });
 
     return (
-        <Autocomplete filter={null}>
-            <DropdownMenu>
-                {/* Button that opens the types */}
-                <DropdownMenuTrigger
-                    render={(attributes) => (
-                        <Button
-                            {...mergeProperties(attributes, {
-                                variant: "quiet" as const,
-                                "data-action": addProperty.name,
-                                ref: adding,
-                            })}
-                            xstyle={styles.add}
-                        />
-                    )}
-                >
-                    <Icon icon="list-plus" />
-                    {locale().render(addProperty.title)}
-                </DropdownMenuTrigger>
+        <Show when={isPermitted()}>
+            <Autocomplete filter={null}>
+                <DropdownMenu>
+                    {/* Button that opens the types */}
+                    <DropdownMenuTrigger
+                        render={(attributes) => (
+                            <Button
+                                {...mergeProperties(attributes, {
+                                    variant: "quiet" as const,
+                                    "data-action": addProperty.name,
+                                    ref: adding,
+                                })}
+                                xstyle={styles.add}
+                            />
+                        )}
+                    >
+                        <Icon icon="list-plus" />
+                        {locale().render(addProperty.title)}
+                    </DropdownMenuTrigger>
 
-                {/* Types to pick from */}
-                <DropdownMenuContent align="start">
-                    <MenuActionInput action={addProperty} />
-                </DropdownMenuContent>
-            </DropdownMenu>
-        </Autocomplete>
+                    {/* Types to pick from */}
+                    <DropdownMenuContent align="start">
+                        <MenuActionInput action={addProperty} />
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </Autocomplete>
+        </Show>
     );
 }
 

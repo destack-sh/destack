@@ -33,11 +33,13 @@ import type { ObjectFieldValueProperties } from "../value-field/index.ts";
 import { Icon } from "../icon/index.ts";
 import { ObjectFilterContext } from "../object-filter/state.ts";
 import { PopoverContent, PopoverTrigger } from "../popover/index.ts";
+import { Hint } from "../tooltip/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { Separator } from "../separator/index.ts";
 import { Switch } from "../switch/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
+import { inset } from "../position/inset.stylex.ts";
 
 /** The icon beside each layout in the options. */
 const ICONS: Readonly<Record<ObjectDisplay["kind"], IconName>> = {
@@ -77,7 +79,7 @@ const styles = style.create({
     // fit a full row of displays, each as wide as its longest title
     content: {
         width: `calc(${String(DISPLAY_COLUMNS)} * (1.5 * ${size[3]} + ${space[1]}) + 2 * ${space[4]})`,
-        padding: 0,
+        [inset.size]: "0px",
     },
     // join the lines around an empty section into one
     section: {
@@ -125,8 +127,8 @@ const styles = style.create({
     label: {
         flexGrow: 1,
         color: color.mutedForeground,
-        fontSize: text.xsFontSize,
-        lineHeight: text.xsLineHeight,
+        fontSize: text.chromeFontSize,
+        lineHeight: text.chromeLineHeight,
         fontWeight: weight.medium,
     },
     note: {
@@ -139,7 +141,7 @@ const styles = style.create({
         borderRadius: radius[4],
         backgroundColor: color.muted,
         borderColor: "transparent",
-        fontSize: text.xsFontSize,
+        fontSize: text.chromeFontSize,
     },
     labelled: {
         display: "flex",
@@ -240,13 +242,19 @@ export type ObjectLayoutOptionsElementProperties<Element extends HTMLElement = H
 /** Render the button that opens the display options in a popover. */
 export function ObjectLayoutOptionsTrigger(): JSX.Element {
     const locale = useLocale();
+    const label = () => locale().render(t.context("action")`Display`);
 
     return (
-        <PopoverTrigger
-            render={(attributes) => <Button {...attributes} variant="ghost" size="sm" />}
-        >
-            <Icon icon="sliders-horizontal" /> {locale().render(t.context("action")`Display`)}
-        </PopoverTrigger>
+        <Hint text={label()}>
+            {(hint) => (
+                <PopoverTrigger
+                    {...hint}
+                    render={(attributes) => <Button {...attributes} variant="ghost" size="sm" />}
+                >
+                    <Icon icon="sliders-horizontal" /> {label()}
+                </PopoverTrigger>
+            )}
+        </Hint>
     );
 }
 

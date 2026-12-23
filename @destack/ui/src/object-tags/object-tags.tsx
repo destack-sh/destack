@@ -7,6 +7,7 @@ import { type FindResult, type ObjectType, type tag, tagging } from "@destack/ob
 import * as style from "@destack/style";
 import { For, type JSX, Show } from "@destack/view";
 import { ActionButton } from "../action/index.ts";
+import { ObjectListItemLabel } from "../object-list/end.tsx";
 import { tagMarker } from "./object-tags.stylex.ts";
 
 /** The styles of a tag and its parts. */
@@ -28,6 +29,7 @@ const styles = style.create({
         whiteSpace: "nowrap",
     },
     dot: {
+        flexShrink: 0,
         width: space[2],
         height: space[2],
         borderRadius: radius.full,
@@ -78,7 +80,7 @@ export function ObjectTag(properties: {
             <span aria-hidden="true" {...style.attrs(styles.dot, hue())} />
 
             {/* Name */}
-            {properties.tag.name}
+            <ObjectListItemLabel>{properties.tag.name}</ObjectListItemLabel>
             {properties.children}
         </span>
     );

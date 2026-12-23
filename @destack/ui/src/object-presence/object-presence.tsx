@@ -1,7 +1,7 @@
-import { t } from "@destack/locale";
+import { argument, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
-import { space, stroke } from "@destack/theme/tokens.stylex";
+import { radius, space, stroke } from "@destack/theme/tokens.stylex";
 import type { ObjectReference } from "@destack/sync";
 import {
     createMemo,
@@ -12,6 +12,7 @@ import {
     type Presence,
     type PresenceStatus,
     Show,
+    useActions,
     useLocale,
     useObjectAppearance,
     usePresences,
@@ -19,6 +20,8 @@ import {
 } from "@destack/view";
 import { AvatarGroup, AvatarGroupCount } from "../avatar/index.ts";
 import { ObjectAvatar, ObjectTitle } from "../avatar/object.tsx";
+import { state } from "@destack/theme/state";
+import { followPerson } from "./action.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 
 /** The most people it shows before counting the rest, as small avatars beside header actions. */
@@ -44,6 +47,14 @@ const styles = style.create({
     // stand apart from the text before it, with room for the ring
     ringed: {
         marginInline: space[2],
+    },
+    // press a face as it stands
+    follow: {
+        display: "inline-flex",
+        padding: 0,
+        borderWidth: 0,
+        borderRadius: radius.full,
+        backgroundColor: "transparent",
     },
     // dim a person who is away
     idle: {
@@ -202,11 +213,36 @@ function Face(properties: {
         );
     };
 
-    return (
+    // draw the face
+    const face = () => (
         <ObjectAvatar
             reference={properties.person.principal}
             size={properties.size}
             xstyle={[ring(), properties.person.status === "idle" && styles.idle]}
         />
+    );
+
+    // follow the person from their face, where the page shows what they see
+    const actions = useActions();
+    const locale = useLocale();
+    const given = () => ({ person: properties.person.principal });
+    const isFollowable = () =>
+        properties.size !== "xs" &&
+        actions.has(followPerson, null, given()) &&
+        actions.accepts(followPerson, null, given());
+
+    return (
+        <Show when={isFollowable()} fallback={face()}>
+            <button
+                type="button"
+                aria-label={locale().render(t.context("action")`Follow ${argument("person")}`, {
+                    person: appearance()?.title ?? "",
+                })}
+                onClick={() => actions.start(followPerson, null, given())}
+                {...style.attrs(state.focus, styles.follow)}
+            >
+                {face()}
+            </button>
+        </Show>
     );
 }

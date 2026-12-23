@@ -157,14 +157,13 @@ function ObjectMentionChoices(properties: {
         },
     ];
 
-    // group the objects found by title or key by type, as a match in their text names none of them
+    // group the objects found by more than their text by type
     const found = useSearch(search, { limit: SEARCHED });
     const objects = () => {
         const text = Search.of(search() ?? "");
         const named = (found.choices() ?? []).filter(
             (choice) =>
-                Subject.parse(choice.value).id !== properties.id &&
-                text.isIn([choice.title, choice.identifier ?? ""]),
+                Subject.parse(choice.value).id !== properties.id && Choice.isNamed(choice, text),
         );
 
         return Map.groupBy(named.slice(0, MENTIONS), (choice) =>

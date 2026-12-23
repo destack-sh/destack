@@ -16,6 +16,7 @@ import {
     Show,
     untrack,
     useActions,
+    usePermission,
     useAppearance,
     useEnvironment,
     useLocale,
@@ -50,6 +51,18 @@ const styles = style.create({
         minWidth: 0,
         cursor: "text",
         userSelect: "text",
+        whiteSpace: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "pre",
+        },
+        overflow: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "hidden",
+        },
+        textOverflow: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "ellipsis",
+        },
         visibility: {
             default: "visible",
             [style.when.ancestor(":focus-within", titleMarker)]: "hidden",
@@ -61,11 +74,33 @@ const styles = style.create({
         opacity: { default: 0, ":focus-within": 1 },
     },
 
-    // write the title in its heading's type, on one clipped line within a header
+    // write the title in its heading's type, on one line within a header
     content: {
+        // end a long line in "…" until the person edits it, as a clamp reaches into its paragraph
+        display: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: {
+                default: "-webkit-box",
+                ":focus": "block",
+            },
+        },
+        WebkitBoxOrient: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "vertical",
+        },
+        WebkitLineClamp: {
+            default: null,
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: {
+                default: 1,
+                ":focus": "none",
+            },
+        },
         whiteSpace: {
             default: null,
-            [style.when.ancestor("[data-slot=header]", headerMarker)]: "pre",
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: {
+                default: "pre-wrap",
+                ":focus": "pre",
+            },
         },
         overflow: {
             default: null,
@@ -91,7 +126,7 @@ export interface ObjectTitleInputProperties {
     readonly readonly?: boolean;
 }
 
-/** The text field titling an object, by name. */
+/** The text field an object stores its title in, by name. */
 interface TitleField {
     /** The field's name. */
     readonly name: string;
@@ -99,39 +134,48 @@ interface TitleField {
     readonly field: Field;
 }
 
-/** Render an object's title, edited in place when a field titles it, untitled while empty. */
+/** Render an object's title, edited in place when a text field stores it. */
 export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.Element {
-    // read the text field titling it, which stays for the title's lifetime, none for a reference
+    // read the text field storing it, none for a title from another object
     const object = untrack(() => properties.object);
     const { title } = object.presentation;
     const field = title === undefined ? undefined : present(object.fields[title], `field ${title}`);
-    const titled =
+    const source =
         title === undefined || field === undefined || field.isObjectReference
             ? undefined
             : { name: title, field };
     const appearance = useAppearance(object);
     const shown = () => appearance(properties.row);
 
-    // read it only where asked, or while the object's phase refuses changes
+    // read it only where asked, without the permission, or while the object's phase refuses changes
     const { clock } = useEnvironment();
+    const isWriter = usePermission(() => {
+        const reference = object.reference(properties.row.scope, properties.row.id);
+
+        return source === undefined
+            ? []
+            : [object.updateCheck(source.name, reference) ?? []].flat();
+    });
     const isEditable = () =>
-        properties.readonly !== true && !object.lifecycle.isLocked(properties.row, clock.now());
+        properties.readonly !== true &&
+        isWriter() !== false &&
+        !object.lifecycle.isLocked(properties.row, clock.now());
 
     // show a read-only, derived or referenced title, grayed while untitled
     return (
         <Show
-            when={isEditable() ? titled : undefined}
+            when={isEditable() ? source : undefined}
             fallback={
                 <span {...style.attrs(shown().isUntitled && styles.untitled)}>
                     <LineText text={shown().title} />
                 </span>
             }
         >
-            {(found) => (
+            {(target) => (
                 <TitleEditor
                     object={object}
                     row={properties.row}
-                    titled={found()}
+                    source={target()}
                     isAutofocus={untrack(() => properties.autofocus === true)}
                 />
             )}
@@ -145,15 +189,24 @@ function TitleEditor(properties: {
     readonly object: ObjectType;
     /** The object. */
     readonly row: ObjectRow;
-    /** The text field titling it. */
-    readonly titled: TitleField;
+    /** The text field storing it. */
+    readonly source: TitleField;
     /** Whether it takes the focus once shown, unless a field has it. */
     readonly isAutofocus: boolean;
 }): JSX.Element {
     // read the object's type and its title field, which stay for the editor's lifetime
-    const { object, titled, isAutofocus } = untrack(() => ({ ...properties }));
+    const { object, source, isAutofocus } = untrack(() => ({ ...properties }));
     const appearance = useAppearance(object);
     const { clock } = useEnvironment();
+
+    // keep the row last shown for the last write
+    let last = untrack(() => properties.row);
+    createEffect(
+        () => properties.row,
+        (row) => {
+            last = row;
+        },
+    );
 
     // write the field of its own object through its action, and report a failed write
     const actions = useActions();
@@ -161,7 +214,7 @@ function TitleEditor(properties: {
     const write = (name: string, value: JsonValue): void => {
         const setter = object.setter(name);
         const values = {
-            ...setter.on([object.reference(properties.row.scope, properties.row.id)]),
+            ...setter.on([object.reference(last.scope, last.id)]),
             [name]: value,
         };
         actions
@@ -176,9 +229,10 @@ function TitleEditor(properties: {
     const locale = useLocale();
 
     // edit the title as one line of the page's editor group
-    const { name } = titled;
-    const { label, required, isDefault } = titled.field;
-    const stored = () => schema.string().nullish().parse(properties.row[name]) ?? "";
+    const { name } = source;
+    const { label, required, isDefault } = source.field;
+    const storedIn = (row: ObjectRow) => schema.string().nullish().parse(row[name]) ?? "";
+    const stored = () => storedIn(properties.row);
     const text = new LocalTextBuffer(TextSchema.of());
     const draft = () => text.read().read().text();
     untrack(() => text.replace(stored()));
@@ -200,7 +254,7 @@ function TitleEditor(properties: {
     const isEmptied = () => draft().trim() === "" && required && !isDefault;
     const save = () => {
         const value = draft().trim();
-        if (value !== stored() && !isEmptied()) {
+        if (value !== storedIn(last) && !isEmptied()) {
             write(name, !required && value === "" ? null : value);
         }
     };

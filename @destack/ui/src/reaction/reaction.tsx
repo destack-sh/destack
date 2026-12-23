@@ -5,7 +5,7 @@ import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, swatch } from "@destack/theme/tokens.stylex";
-import { type JSX, omit, Show, useLocale } from "@destack/view";
+import { type JSX, omit, Show, useLocale, Loading } from "@destack/view";
 import { Toggle, type ToggleProperties } from "../toggle/index.ts";
 import { Toolbar, type ToolbarProperties } from "../toolbar/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
@@ -88,13 +88,21 @@ export function Reaction(properties: ReactionProperties): JSX.Element {
     // say the emoji, how many and who
     const locale = useLocale();
     const rest = omit(properties, "emoji", "count", "people", "children", "xstyle");
+    const counted = (): string =>
+        locale().render(t`${plural(properties.count, { one: "# person", other: "# people" })}`);
     const people = (): string => {
+        // count them where none has a name the reader sees
         const all = properties.people ?? [];
+        if (all.length === 0) {
+            return counted();
+        }
+
+        // list the first, then how many more
         const more = Math.max(properties.count, all.length) - LISTED;
 
         return locale().list([
             ...all.slice(0, LISTED),
-            ...(more > 0 && all.length > 0
+            ...(more > 0
                 ? [locale().render(t`${plural(more, { one: "# other", other: "# others" })}`)]
                 : []),
         ]);
@@ -107,7 +115,7 @@ export function Reaction(properties: ReactionProperties): JSX.Element {
                 t`${properties.emoji}, ${plural(properties.count, { one: "# person", other: "# people" })}`,
             )}
             {...rest}
-            xstyle={[text.xs, state.touch, styles.reaction, properties.xstyle]}
+            xstyle={[text.xs, state.touch, state.hoverFill, styles.reaction, properties.xstyle]}
         >
             {contentOr(properties, () => (
                 <>
@@ -119,10 +127,12 @@ export function Reaction(properties: ReactionProperties): JSX.Element {
     );
 
     return (
-        <Show when={(properties.people ?? []).length > 0} fallback={toggle({})}>
+        <Show when={"people" in properties} fallback={toggle({})}>
             <Tooltip>
                 <TooltipTrigger render={(attributes) => toggle(attributes)} />
-                <TooltipContent>{people()}</TooltipContent>
+                <TooltipContent>
+                    <Loading fallback={counted()}>{people()}</Loading>
+                </TooltipContent>
             </Tooltip>
         </Show>
     );

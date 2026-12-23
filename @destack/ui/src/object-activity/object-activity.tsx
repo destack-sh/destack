@@ -17,21 +17,24 @@ import {
     type Accessor,
     type ActionChange,
     type ActionRegistry,
+    Boundary,
     createEffect,
     createMemo,
     createSignal,
     For,
     type JSX,
     LayoutCatalog,
+    Loading,
     Show,
+    untrack,
+    useActions,
+    usePermission,
     useClient,
     useEnvironment,
     useLocale,
-    useActions,
     useQuery,
     useSelection,
     useTextField,
-    untrack,
 } from "@destack/view";
 import {
     Activity,
@@ -47,6 +50,8 @@ import {
     ActivityThreadsContext,
     ActivityTimeline,
 } from "../activity/index.ts";
+import { BoundaryFailure } from "../boundary/index.ts";
+import { Loader } from "../loader/index.ts";
 import { ObjectMentionMenu } from "../object-mention/index.ts";
 import { ObjectReactionProvider } from "../reaction/index.ts";
 
@@ -137,11 +142,18 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
     // name the changes of the type's properties, as its catalog reads them
     const catalog = createMemo(() => new LayoutCatalog(properties.object));
 
-    // take comments where the type does, while the object takes changes
+    // take comments where the type does and from who may, while the object takes changes
+    const actions = useActions();
+    const isCommenter = usePermission(() => [
+        comment.creationCheck(
+            properties.row.scope,
+            properties.object.reference(properties.row.scope, id()),
+        ),
+    ]);
     const isCommentable = () =>
         properties.object.attaches(comment) &&
+        isCommenter() === true &&
         !properties.object.lifecycle.isLocked(properties.row, clock.now());
-    const actions = useActions();
     const selection = useSelection();
     const threads = new ObjectActivityThreads(
         client,
@@ -190,25 +202,29 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
     return (
         <ActivityMentionMenuContext value={mentions}>
             {/* Comments and changes */}
-            <Activity aria-label={locale().render(t.context("title")`Activity`)}>
-                <ObjectActivityProvider
-                    object={properties.object}
-                    row={properties.row}
-                    activity={activity}
-                >
-                    <ActivityTimeline>
-                        <For each={activity.entries()} keyed={(entry) => entry.key}>
-                            {(entry) => (
-                                <ObjectActivityEntry
-                                    object={properties.object}
-                                    activity={activity}
-                                    entry={entry()}
-                                />
-                            )}
-                        </For>
-                    </ActivityTimeline>
-                </ObjectActivityProvider>
-            </Activity>
+            <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                <Loading fallback={<Loader />}>
+                    <Activity aria-label={locale().render(t.context("title")`Activity`)}>
+                        <ObjectActivityProvider
+                            object={properties.object}
+                            row={properties.row}
+                            activity={activity}
+                        >
+                            <ActivityTimeline>
+                                <For each={activity.entries()} keyed={(entry) => entry.key}>
+                                    {(entry) => (
+                                        <ObjectActivityEntry
+                                            object={properties.object}
+                                            activity={activity}
+                                            entry={entry()}
+                                        />
+                                    )}
+                                </For>
+                            </ActivityTimeline>
+                        </ObjectActivityProvider>
+                    </Activity>
+                </Loading>
+            </Boundary>
 
             {/* Comment field, while the object takes comments */}
             <Show when={activity.isCommentable()}>

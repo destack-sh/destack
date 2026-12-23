@@ -23,6 +23,13 @@ const note = defineObject({
             .optional()
             .labeled(t.context("label")`stage`)
             .labeledNone(t.context("option")`No stage`),
+        /** Whether others read the note. */
+        isPublished: field
+            .boolean({
+                false: { title: t.context("option")`Private`, icon: "lock" },
+                true: { title: t.context("option")`Published`, icon: "globe" },
+            })
+            .labeled(t.context("label")`published`),
     },
 });
 
@@ -39,6 +46,12 @@ const FACET = new ObjectFacet(note, LAYOUT, "stage", [
     { group: { stage: "idea" }, values: { count: 2 } },
     { group: { stage: null }, values: { count: 1 } },
     { group: { stage: "draft" }, values: { count: 1 } },
+]);
+
+/** Seven notes counted by whether others read them. */
+const PUBLISHED = new ObjectFacet(note, LAYOUT, "isPublished", [
+    { group: { isPublished: true }, values: { count: 5 } },
+    { group: { isPublished: false }, values: { count: 2 } },
 ]);
 
 /** The notes counted by stage, picking the done ones in the filter, then every note again. */
@@ -72,8 +85,37 @@ export const objectFilterFacetPickStages = defineScenario({
             then: [{ count: { text: '{"stage":{"isNull":true}}' }, is: 1 }],
         },
         {
-            click: { role: "button", name: "All 7" },
+            click: { role: "button", name: "No stage 1" },
             then: [{ count: { text: "{}" }, is: 1 }],
+        },
+    ],
+});
+
+/** The notes counted by whether others read them, picking the private ones. */
+export const objectFilterFacetPickPrivate = defineScenario({
+    of: ObjectFilterFacet,
+    interaction: viewInteraction,
+    name: "pickPrivate",
+    layout: "padded",
+    render: () => {
+        // follow the condition the facet writes
+        const [where, setWhere] = createSignal<JsonCondition>({}, { ownedWrite: true });
+
+        return (
+            <ObjectFilter
+                filters={note.filters({}, new RelationGraph([note]))}
+                value={where()}
+                onValueChange={setWhere}
+            >
+                <ObjectFilterFacet facet={PUBLISHED} />
+                <output>{JSON.stringify(where())}</output>
+            </ObjectFilter>
+        );
+    },
+    when: [
+        {
+            click: { role: "button", name: "Private 2" },
+            then: [{ count: { text: '{"isPublished":false}' }, is: 1 }],
         },
     ],
 });
