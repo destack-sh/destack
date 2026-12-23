@@ -1,5 +1,6 @@
 import { principal } from "@destack/access";
 import { Installation } from "@destack/installation/object";
+import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { ids, insertInstallation, NOTES_RELEASE, openSpaceDatabase } from "../test/index.ts";
@@ -46,4 +47,27 @@ test("retry an installation not served yet, and refuse a missing one", async () 
             `installation serving package '${ids.homePackage}' in this space not found`,
         ],
     ]);
+});
+
+test("retry a call into a space still being created", async () => {
+    // call an installation and a package before the space's scope arrives with its installations
+    const { database } = await openSpaceDatabase();
+    const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000c1");
+    const refused = [
+        "SERVICE_UNAVAILABLE",
+        "INSTALLATION_UNAVAILABLE",
+        `space '${spaceId}' is unavailable: still being created`,
+    ];
+
+    // expect both to be told to come again
+    expect([
+        await refusal(Installation.requireServed(database, { spaceId, installation: "notes" })),
+        await refusal(
+            Installation.requireServing(database, {
+                spaceId,
+                packageId: ids.package,
+                packages: [ids.package],
+            }),
+        ),
+    ]).toEqual([refused, refused]);
 });
