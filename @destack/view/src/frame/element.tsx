@@ -96,8 +96,8 @@ export interface FrameInstallation {
 }
 
 /** Find the element whose mounted view an element is in, null for the page's own view. */
-export function mountAround(element: Element): Element | null {
-    return element.closest(`[data-slot=${MOUNT_SLOT}]`);
+export function mountAround(element: Element): HTMLElement | null {
+    return element.closest<HTMLElement>(`[data-slot=${MOUNT_SLOT}]`);
 }
 
 /** Show an installation's view: mounted in the page when the space trusts it, else framed. */
