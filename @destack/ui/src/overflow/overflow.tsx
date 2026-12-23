@@ -42,8 +42,12 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 
-/** The shrink weight of an overflow, far above its neighbours' 1, so it gives up room first. */
-const SHRINK = 1000;
+/**
+ * The shrink weight of an overflow, far above its neighbours' 1, so it gives up room first.
+ *
+ * A neighbour loses a millionth of the room, below the 1/64 px a browser lays text out by.
+ */
+const SHRINK = 1_000_000;
 
 /** The styles of an overflow. */
 const styles = style.create({
