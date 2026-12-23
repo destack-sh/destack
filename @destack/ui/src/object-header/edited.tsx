@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color } from "@destack/theme/tokens.stylex";
 import type { ObjectReference } from "@destack/sync";
-import { type JSX, Show, useLocale, useObjectAppearance } from "@destack/view";
+import { type JSX, Show, useLocale, useObjectAppearance, Loading } from "@destack/view";
 import { RelativeTime } from "../relative-time/index.ts";
 
 /** An edit's time alone. */
@@ -43,7 +43,17 @@ export function ObjectEdited(properties: ObjectEditedProperties): JSX.Element {
                     </RelativeTime>
                 }
             >
-                {(editor) => <ObjectEditedBy editor={editor()} at={properties.row.updatedAt} />}
+                {(editor) => (
+                    <Loading
+                        fallback={
+                            <RelativeTime value={properties.row.updatedAt} length="short">
+                                {edited}
+                            </RelativeTime>
+                        }
+                    >
+                        <ObjectEditedBy editor={editor()} at={properties.row.updatedAt} />
+                    </Loading>
+                )}
             </Show>
         </span>
     );
@@ -56,7 +66,7 @@ function ObjectEditedBy(properties: {
     /** The moment of the edit. */
     readonly at: number;
 }): JSX.Element {
-    // say the editor's name once it arrives
+    // say the editor's name, none for one the reader cannot see
     const locale = useLocale();
     const appearance = useObjectAppearance(() => properties.editor);
     const words = (when: string) => {

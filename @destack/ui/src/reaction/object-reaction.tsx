@@ -20,6 +20,7 @@ import {
     useObjectAppearance,
     useQuery,
     useView,
+    Loading,
 } from "@destack/view";
 import { Button } from "../button/index.ts";
 import {
@@ -199,23 +200,40 @@ function ObjectReaction(properties: {
     /** Add the person's reaction, or take it back. */
     readonly onToggle: () => void;
 }): JSX.Element {
-    // read the names of the first people
+    // show the reaction before the people's names are read
     const view = useView();
-    const people = mapArray(
-        () => properties.rows.slice(0, NAMES),
-        (row) => useObjectAppearance(() => row.author),
-    );
-    const names = () => people().flatMap((person) => person()?.title ?? []);
-
-    return (
+    const reactionOf = (people: () => readonly string[]) => (
         <Reaction
             emoji={properties.emoji}
             count={properties.rows.length}
-            people={names()}
+            people={people()}
             pressed={properties.rows.some((row) => row.author.id === view().user.id)}
             onPressedChange={() => properties.onToggle()}
         />
     );
+
+    return (
+        <Loading fallback={reactionOf(() => [])}>
+            <ReactionPeople rows={properties.rows}>{reactionOf}</ReactionPeople>
+        </Loading>
+    );
+}
+
+/** Read the names of the first people of a reaction. */
+function ReactionPeople(properties: {
+    /** The reactions with one emoji. */
+    readonly rows: readonly ReactionRow[];
+    /** Render the reaction with the names. */
+    readonly children: (names: () => readonly string[]) => JSX.Element;
+}): JSX.Element {
+    // follow how each person appears
+    const people = mapArray(
+        () => properties.rows.slice(0, NAMES),
+        (row) => useObjectAppearance(() => row.author),
+    );
+    const names = createMemo(() => people().flatMap((person) => person()?.title ?? []));
+
+    return <>{properties.children(names)}</>;
 }
 
 /** Render the button that picks an emoji to react to an object with, nothing where none fit. */
