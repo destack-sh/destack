@@ -69,19 +69,19 @@ test("plan windows from rows", async () => {
     );
     const second = await objects.window.findMany();
 
-    // expect the duplicate merged into the earliest row and the closed board removed
+    // expect a window for each row, and the closed board removed
     expect({
         first: Window.plan(new Map(), first),
         second: Window.plan(device, second),
     }).toEqual({
         first: [
             { kind: "show", row: first.find((row) => row.id === notes.id) },
-            { kind: "merge", id: again.id, into: notes.id },
+            { kind: "show", row: first.find((row) => row.id === again.id) },
             { kind: "show", row: first.find((row) => row.id === board.id) },
         ],
         second: [
             { kind: "focus", row: second.find((row) => row.id === notes.id) },
-            { kind: "merge", id: again.id, into: notes.id },
+            { kind: "show", row: second.find((row) => row.id === again.id) },
             { kind: "remove", id: board.id, isClosing: true },
         ],
     });
