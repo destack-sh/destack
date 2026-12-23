@@ -76,7 +76,7 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly state?: State;
     /** The roles clients open the view in, such as a person's start view. */
     readonly categories?: readonly ViewCategory[];
-    /** The actions the view offers beside its types' setters and attachers, such as creators. */
+    /** The actions the view offers beside its types' setters, attachers and listed creations. */
     readonly actions?: readonly Action[];
     /** The keys that run actions, over each action's own; a key bound twice runs the nearest. */
     readonly keybindings?: readonly ViewKeybinding[];
@@ -538,12 +538,15 @@ The app's `Shell` opens it with `frame.connect` at Home's origin, and Home's `Fr
 | `action.run`          | shell | `{ action }`              | `null` |
 | `focus.enter`         | shell | `{ edge }`                | none   |
 | `lifecycle.set`       | shell | `{ state }`               | none   |
+| `window.set`          | shell | `{ size, bottom }`        | none   |
 | `location.set`        | frame | `{ path, object }`        | none   |
 | `document.set`        | frame | `{ title, icon }`         | none   |
 | `object.open`         | frame | `{ object, target }`      | none   |
 | `actions.set`         | frame | `{ actions }`             | none   |
 | `keybinding.run`      | frame | a `Keybinding`            | none   |
 | `focus.leave`         | frame | `{ direction }`           | none   |
+| `keys.escape`         | frame | `{}`                      | none   |
+| `cover.set`           | frame | `{ isCovered }`           | none   |
 | `size.set`            | frame | `{ height }`              | none   |
 | `status.show`         | frame | a `StatusItem`            | none   |
 | `status.hide`         | frame | `{ status }`              | none   |
@@ -631,6 +634,7 @@ With `viewInteraction`, a scenario clicks, types and moves the pointer the way a
 | `wheel`       | turns the wheel under the pointer  |
 | `press`       | presses a key, such as `Control+r` |
 | `fill`        | replaces the value of a field      |
+| `goBack`      | goes back with the browser         |
 
 Scenarios run in a test DOM, and in Chromium with `--open`, `--matrix` or screenshots.
 Journeys through app pages, and checks of where elements sit, go in `*.browser.scenario.tsx`, which always runs in Chromium.
@@ -1004,6 +1008,25 @@ export const noteHold = defineScenario({
         { pointerUp: {}, then: [{ focused: {}, is: "Groceries" }] },
     ],
 });
+```
+
+### Show a scenario on a device
+
+Set the `device` global to play a scenario on a device's screen: its size, its pointer and the room its notch and home indicator take.
+Set `orientation` to turn it, and `width` for a window that takes part of the screen.
+
+| Kind    | Devices                                  |
+| ------- | ---------------------------------------- |
+| Phone   | `phone-small`, `phone`, `phone-large`    |
+| Fold    | `foldable`                               |
+| Tablet  | `tablet-small`, `tablet`, `tablet-large` |
+| Laptop  | `laptop`, the default                    |
+| Desktop | `desktop`, `desktop-large`               |
+
+`destack test --matrix` plays the scenarios on each device, and combines with the themes.
+
+```sh
+destack test --tier scenario --matrix device=phone,tablet --matrix orientation=portrait,landscape --observe screenshot.png
 ```
 
 ### Show a scenario

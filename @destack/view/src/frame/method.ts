@@ -12,11 +12,12 @@ import { MenuChoice, MenuEntry } from "../page/menu.ts";
 import { StatusEntry } from "../status/status.ts";
 import { ActionEntry } from "../palette/entry.ts";
 import { FrameBadge } from "./badge.ts";
+import { WindowSize } from "../page/window.ts";
 import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 41, oldest: 41 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 42, oldest: 42 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -133,28 +134,6 @@ export const FrameToast = schema.object({
 /** A toast of a framed app. */
 export type FrameToast = schema.Infer<typeof FrameToast>;
 
-/** What a framed app shows, as a tab shows its page: a title, an icon and the object. */
-export const FrameDocument = schema.object({
-    /** The title: the shown object's, else the app's at its start, else the route's. */
-    title: schema.string(),
-    /** The icon, null for the app's own. */
-    icon: Icon.nullable(),
-    /** The innermost object the route shows, null for a route showing none. */
-    object: ObjectReference.nullable(),
-});
-/** What a framed app shows. */
-export type FrameDocument = schema.Infer<typeof FrameDocument>;
-
-/** The app a frame shows, as the person's space presents its installation. */
-export const FrameApp = schema.object({
-    /** The title, in the person's language. */
-    title: schema.string().min(1),
-    /** The icon: an emoji, a named icon, or the address of an image. */
-    icon: schema.union([Glyph, schema.object({ source: schema.string().min(1) })]),
-});
-/** The app a frame shows. */
-export type FrameApp = schema.Infer<typeof FrameApp>;
-
 /** An action a framed app runs where the person is, as the shell's palette lists it. */
 export const FrameAction = schema.object({
     /** The action. */
@@ -168,6 +147,30 @@ export const FrameAction = schema.object({
 });
 /** An action a framed app runs where the person is. */
 export type FrameAction = schema.Infer<typeof FrameAction>;
+
+/** What a framed app shows, as a tab shows its page: a title, an icon and the object. */
+export const FrameDocument = schema.object({
+    /** The title: the shown object's, else the app's at its start, else the route's. */
+    title: schema.string(),
+    /** The icon, null for the app's own. */
+    icon: Icon.nullable(),
+    /** The innermost object the route shows, null for a route showing none. */
+    object: ObjectReference.nullable(),
+    /** The action creating an object there, null where the person creates none. */
+    creation: FrameAction.nullable(),
+});
+/** What a framed app shows. */
+export type FrameDocument = schema.Infer<typeof FrameDocument>;
+
+/** The app a frame shows, as the person's space presents its installation. */
+export const FrameApp = schema.object({
+    /** The title, in the person's language. */
+    title: schema.string().min(1),
+    /** The icon: an emoji, a named icon, or the address of an image. */
+    icon: schema.union([Glyph, schema.object({ source: schema.string().min(1) })]),
+});
+/** The app a frame shows. */
+export type FrameApp = schema.Infer<typeof FrameApp>;
 
 /** A surface a framed app asks its shell to draw over the window, anchored in the app. */
 export const FrameOverlay = schema.union([
@@ -255,6 +258,11 @@ export const FRAME_METHODS = {
     "setting.preview": FrameMethod.define({
         from: "shell",
         parameters: schema.object({ values: schema.record(schema.string(), schema.json()) }),
+    }),
+    /** Set the size class of the window around the shell, and the room its screen takes below. */
+    "window.set": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({ size: WindowSize, bottom: schema.number().min(0) }),
     }),
     /** Set the app as the person's space presents it. */
     "app.set": FrameMethod.define({ from: "shell", parameters: FrameApp }),
@@ -422,6 +430,13 @@ export const FRAME_METHODS = {
     "keys.forward": FrameMethod.define({
         from: "frame",
         parameters: schema.object({ text: schema.string() }),
+    }),
+    /** Press Escape on the app in the shell, as nothing in the app took it. */
+    "keys.escape": FrameMethod.define({ from: "frame", parameters: schema.object({}) }),
+    /** Set whether a dialog or sheet of the app covers it, over which the shell shows nothing. */
+    "cover.set": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({ isCovered: schema.boolean() }),
     }),
     /** Set the height of the app's content, which an embedding frame takes. */
     "size.set": FrameMethod.define({

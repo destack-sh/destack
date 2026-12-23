@@ -1,4 +1,4 @@
-import { Keyboard, t } from "@destack/locale";
+import { Keyboard, type Localization, t } from "@destack/locale";
 import {
     type Action,
     type ActionInputs,
@@ -42,11 +42,13 @@ import { type StatusEntry, useStatuses } from "../status/status.ts";
 import { Keybinding } from "@destack/object";
 import { ObjectPath } from "../declare/address.ts";
 import { writeClipboard } from "../primitives/clipboard.ts";
+import { isEscapeTaken } from "../primitives/escape.ts";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameNavigation } from "./navigation.ts";
 import type { FrameLocation, FrameResult, HeaderInset } from "./method.ts";
 import type { FrameBadge } from "./badge.ts";
 import { type SettingPreview, useSettingPreview } from "../setting/preview.ts";
+import { type PageWindow, usePageWindow } from "../page/window.ts";
 import type {
     FrameAction,
     FrameApp,
@@ -124,6 +126,8 @@ export class Shell {
     readonly #sync = Promise.withResolvers<SyncState>();
     /** The menu the shell shows for the app, null while none is open. */
     #menu: ShellMenu | null = null;
+    /** The number of open dialogs and sheets covering the app. */
+    #covers = 0;
     /** The early keys waiting for a field. */
     #typed = "";
 
@@ -133,6 +137,7 @@ export class Shell {
         context: Pick<ViewContext, "root">,
         actions: ActionRegistry,
         preview: SettingPreview,
+        pageWindow: PageWindow,
         environment: Pick<BrowserEnvironment, "navigation">,
         signal: AbortSignal,
     ) {
@@ -212,6 +217,7 @@ export class Shell {
             "lifecycle.set": ({ state }) => void setLifecycle(state),
             "header.set": (inset) => void setHeaderInset(inset),
             "setting.preview": ({ values }) => preview.replace(values),
+            "window.set": ({ size, bottom }) => pageWindow.follow(size, bottom),
             "sync.dismiss": async ({ id }) => {
                 // dismiss through the app's sync, once it follows
                 const sync = await this.#sync.promise;
@@ -367,6 +373,28 @@ export class Shell {
     /** Move focus out of the app into the shell. */
     blur(direction: FrameDirection): void {
         this.#channel.notify("focus.leave", { direction });
+    }
+
+    /** Press Escape on the app in the shell. */
+    escape(): void {
+        this.#channel.notify("keys.escape", {});
+    }
+
+    /** Cover the app with a dialog or sheet until the returned function uncovers it. */
+    cover(): () => void {
+        // tell the shell about the first one alone
+        this.#covers += 1;
+        if (this.#covers === 1) {
+            this.#channel.notify("cover.set", { isCovered: true });
+        }
+
+        return () => {
+            // tell it once the last one is gone
+            this.#covers -= 1;
+            if (this.#covers === 0) {
+                this.#channel.notify("cover.set", { isCovered: false });
+            }
+        };
     }
 
     /** Read the shell's actions where the person is, and the objects they selected there. */
@@ -775,7 +803,15 @@ export function ShellRoot(properties: {
     const { host } = properties;
     const environment = useEnvironment();
     const context = untrack(useMount()).context;
-    const shell = new Shell(host, context, useActions(), useSettingPreview(), environment, signal);
+    const shell = new Shell(
+        host,
+        context,
+        useActions(),
+        useSettingPreview(),
+        usePageWindow(),
+        environment,
+        signal,
+    );
 
     // connect the app to its shell, showing it once its first render settles
     connect(shell, host, signal);
@@ -851,12 +887,7 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
             actions
                 .actions(actions.last())
                 .filter((action) => action !== palette)
-                .map((action) => ({
-                    action: action.reference,
-                    title: localization().render(action.title),
-                    icon: action.icon ?? null,
-                    shortcut: actions.shortcut(action) ?? null,
-                })),
+                .map((action) => frameAction(action, localization(), actions)),
         {
             effect: (listed) => shell.list(listed),
             error: (error) => {
@@ -900,6 +931,17 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
             { capture: true, signal },
         );
 
+        // hand it an Escape nothing in the app took, last on the way up
+        window.addEventListener(
+            "keydown",
+            (event) => {
+                if (event.key === "Escape" && !event.defaultPrevented && !isEscapeTaken()) {
+                    shell.escape();
+                }
+            },
+            { signal },
+        );
+
         // tell it the content's height as it changes
         const observer = new ResizeObserver(() =>
             shell.resize(document.documentElement.scrollHeight),
@@ -907,4 +949,18 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
         observer.observe(document.documentElement);
         signal.addEventListener("abort", () => observer.disconnect(), { once: true });
     }
+}
+
+/** Read an action as the shell lists it, in the person's language and keys. */
+export function frameAction(
+    action: Action,
+    localization: Localization,
+    actions: ActionRegistry,
+): FrameAction {
+    return {
+        action: action.reference,
+        title: localization.render(action.title),
+        icon: action.icon ?? null,
+        shortcut: actions.shortcut(action) ?? null,
+    };
 }

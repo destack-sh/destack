@@ -19,6 +19,16 @@ export const redo = defineAction({
     keybinding: "mod+shift+z",
 });
 
+/** Submit the form or message the person writes, from any of its fields. */
+export const submit = defineAction({
+    name: "submit",
+    title: t.context("action")`Submit`,
+    icon: "arrow-up",
+    category: t.context("title")`Edit`,
+    keybinding: "mod+enter",
+    focus: "any",
+});
+
 /** Go back to the page before. */
 export const back = defineAction({
     name: "back",

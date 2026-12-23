@@ -20,6 +20,7 @@ import { ViewBoundary } from "../page/mount.ts";
 import { ViewErroredContext } from "../page/context.ts";
 import { Errored } from "../solid/flow.ts";
 import { render } from "../test/index.ts";
+import { PageWindow } from "../page/window.ts";
 import { SettingPreview } from "../setting/preview.ts";
 import { createMemo, createRoot, NotReadyError } from "../solid/reactive.ts";
 
@@ -95,11 +96,16 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
         }
     };
     const preview = new SettingPreview();
+    const pageWindow = new PageWindow(
+        () => "compact",
+        () => 0,
+    );
     const shell = new Shell(
         { kind: "frame", origin: "https://home.example.test", category: "main", panel },
         { root: "/main" },
         actions,
         preview,
+        pageWindow,
         { navigation: new MemoryNavigation("https://tasks.example.test/main") },
         signal,
     );
@@ -140,6 +146,8 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
             },
             "focus.leave": ignore,
             "keys.forward": ({ text }) => void forwarded.push(text),
+            "keys.escape": ignore,
+            "cover.set": ignore,
             "size.set": ignore,
             "status.show": ignore,
             "status.hide": ignore,
@@ -183,6 +191,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
         forwarded,
         followed,
         preview,
+        pageWindow,
         isOpened: isOpened.promise,
     };
 }
@@ -224,6 +233,17 @@ test("show the setting values the shell previews", async () => {
     await vi.waitFor(() => expect(preview.values()).toEqual({ appearance: "dark" }));
     channel.notify("setting.preview", { values: {} });
     await vi.waitFor(() => expect(preview.values()).toEqual({}));
+});
+
+test("take the window's size from the shell over the app's own", async () => {
+    // read its own size, then the ones the shell tells
+    const { channel, pageWindow } = await connect(new ActionRegistry());
+    expect(pageWindow.size()).toBe("compact");
+    channel.notify("window.set", { size: "expanded", bottom: 34 });
+    await vi.waitFor(() => expect(pageWindow.size()).toBe("expanded"));
+    channel.notify("window.set", { size: "medium", bottom: 34 });
+    await vi.waitFor(() => expect(pageWindow.size()).toBe("medium"));
+    expect(pageWindow.bottom()).toBe(34);
 });
 
 test("show the app's failure at the shell", async () => {
@@ -537,6 +557,10 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
         { root: "/main" },
         new ActionRegistry(),
         new SettingPreview(),
+        new PageWindow(
+            () => "expanded",
+            () => 0,
+        ),
         { navigation: new MemoryNavigation("https://home.example.test/tasks") },
         closing.signal,
     );
@@ -611,6 +635,10 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
         { root: "/main" },
         new ActionRegistry(),
         new SettingPreview(),
+        new PageWindow(
+            () => "expanded",
+            () => 0,
+        ),
         { navigation: new MemoryNavigation("https://home.example.test/tasks") },
         closing.signal,
     );

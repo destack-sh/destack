@@ -28,6 +28,7 @@ import {
 } from "../setting/display.ts";
 import { DisplayContext, ThemeContext } from "./theme.ts";
 import { useSettingPreview } from "../setting/preview.ts";
+import { usePageWindow } from "./window.ts";
 import { principal } from "@destack/access";
 import type { IconSprite } from "@destack/icon";
 import { type ActionRegistry, useActions } from "./action.ts";
@@ -368,6 +369,7 @@ export function MountRoot(properties: {
     // run the view's statuses' actions where the person last was, as its own actions run
     const actions = useActions();
     const preview = useSettingPreview();
+    const pageWindow = usePageWindow();
     const statuses = new StatusRegistry((action, input) =>
         actions.start(actions.require(action), actions.last(), input),
     );
@@ -395,7 +397,7 @@ export function MountRoot(properties: {
                         value: statuses,
                         get children() {
                             return createComponent(FrameContext, {
-                                value: new FrameRegistry(actions, preview),
+                                value: new FrameRegistry(actions, preview, pageWindow),
                                 get children() {
                                     return content();
                                 },

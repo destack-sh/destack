@@ -152,6 +152,11 @@ export class FrameNavigation implements Navigation {
         return { [Symbol.dispose]: () => this.#listeners.delete(listener) };
     }
 
+    /** Take no way back here, as the shell takes it for a covered app. */
+    onBack(): Disposable {
+        return { [Symbol.dispose]: () => {} };
+    }
+
     /** Show the entry the shell sent. */
     show(entry: FrameEntry): void {
         // write the entry's address

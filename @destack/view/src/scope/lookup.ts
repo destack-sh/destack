@@ -2,12 +2,12 @@ import {
     type Choice,
     ObjectConnectionState,
     ObjectFile,
-    type ObjectRow,
+    ObjectRow,
     type ObjectType,
     ScopePath,
 } from "@destack/object";
 import { Subscription } from "@destack/object/client";
-import { canonicalize, type JsonObject, present, schema } from "@destack/schema";
+import { canonicalize, present, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { useContext } from "solid-js";
 import type { Localization } from "@destack/locale";
@@ -128,7 +128,7 @@ export class ObjectLookup {
             throw ViewError.of("OBJECT_NOT_FOUND", `${reference.type} '${reference.id}' not found`);
         }
 
-        return { type, row: objectRow(row) };
+        return { type, row: ObjectRow.of(row) };
     }
 
     /** Read why the page lacks one of some objects: the first refusal of their homes. */
@@ -490,7 +490,7 @@ async function* follow(
                 else {
                     next = advance();
                     const { value: rows, isComplete } = step.value;
-                    const objects = rows.map((row) => reuse({ type, row: objectRow(row) }));
+                    const objects = rows.map((row) => reuse({ type, row: ObjectRow.of(row) }));
                     last = {
                         objects: new Map(objects.map((object) => [object.row.id, object])),
                         isComplete: isComplete || isOffline,
@@ -507,13 +507,4 @@ async function* follow(
 /** Read a type's objects in any phase, with their extensions, where a reference's scope leads. */
 function readOf(type: ObjectType, scope: string) {
     return { ...type.lifecycle.everyPhase, with: type.extended, ...type.scopeRead(scope) };
-}
-
-/** Read a stored row's id and scope, which every stored object has. */
-function objectRow(row: JsonObject): ObjectRow {
-    return {
-        ...row,
-        id: schema.string().parse(row["id"]),
-        scope: schema.string().parse(row["scope"]),
-    };
 }

@@ -106,9 +106,9 @@ body {
 main { display: grid; justify-items: center; }
 svg { width: 104px; height: 104px; margin-bottom: 20px; overflow: visible; }
 .globe { fill: var(--planet); }
-.shade { fill: color-mix(in oklab, var(--planet) 80%, black); }
-.ring { fill: none; stroke: var(--ink); stroke-width: 2; }
-.moon { fill: var(--ink); stroke: var(--ground); stroke-width: 1; offset-path: path("M0.8 16a15.2 4.2 0 1 0 30.4 0a15.2 4.2 0 1 0 -30.4 0"); }
+.shade { fill: color-mix(in oklab, var(--planet) 75%, black); }
+.ring { fill: var(--ink); fill-rule: evenodd; }
+.moon { fill: var(--ink); stroke: var(--ground); stroke-width: 1; offset-path: path("M1.1 16.15a14.9 4.15 0 1 1 29.8 0a14.9 4.15 0 1 1 -29.8 0Z"); }
 [role=status] .moon { animation: orbit 2.4s linear infinite; }
 [role=alert] .moon { display: none; }
 h1 { margin: 0; font: 500 32px/1.2 Fraunces, ui-serif, Georgia, serif; letter-spacing: -0.01em; }
@@ -127,19 +127,28 @@ a:focus-visible { outline: 2px solid var(--planet); outline-offset: 3px; }
 @keyframes orbit { to { offset-distance: 100%; } }
 @media (prefers-reduced-motion: reduce) { .moon { animation: none !important; } }`;
 
+/** The flat ring of a failure's planet, with the moon on it. */
+const FAILURE_RING = `<g transform="rotate(-22 16 16)">
+<path class="ring" d="M-1.6 16.3a17.6 5.3 0 1 1 35.2 0a17.6 5.3 0 1 1 -35.2 0ZM3.8 16a12.2 3 0 1 1 24.4 0a12.2 3 0 1 1 -24.4 0Z"/>
+<circle class="moon" r="2.4"/>
+</g>`;
+
 /** The planet over a failure's words, whose moon turns while the page starts. */
 const FAILURE_PLANET = `<svg viewBox="0 0 32 32" aria-hidden="true">
 <defs>
-<clipPath id="globe"><circle cx="16" cy="16" r="10"/></clipPath>
-<clipPath id="back"><path d="M-8 -8H40V16H-8Z"/></clipPath>
-<clipPath id="front"><path d="M-8 16H40V40H-8Z"/></clipPath>
+<clipPath id="globe"><circle cx="16" cy="16" r="9.6"/></clipPath>
+<clipPath id="front"><path d="M-8 16H40V40H-8Z" transform="rotate(-22 16 16)"/></clipPath>
+<mask id="room" maskUnits="userSpaceOnUse" x="-8" y="-8" width="48" height="48">
+<rect x="-8" y="-8" width="48" height="48" fill="#fff"/>
+<g clip-path="url(#front)"><path d="M-2.3 16.3a18.3 6 0 1 1 36.6 0a18.3 6 0 1 1 -36.6 0ZM4.5 16a11.5 2.3 0 1 1 23 0a11.5 2.3 0 1 1 -23 0Z" fill-rule="evenodd" transform="rotate(-22 16 16)"/></g>
+</mask>
 </defs>
-<g transform="rotate(-22 16 16)">
-<g clip-path="url(#back)"><ellipse class="ring" cx="16" cy="16" rx="15.2" ry="4.2"/><circle class="moon" r="2.6"/></g>
-<circle class="globe" cx="16" cy="16" r="10"/>
-<circle class="shade" cx="22" cy="18.5" r="10.5" clip-path="url(#globe)"/>
-<g clip-path="url(#front)"><ellipse class="ring" cx="16" cy="16" rx="15.2" ry="4.2"/><circle class="moon" r="2.6"/></g>
+${FAILURE_RING}
+<g mask="url(#room)">
+<circle class="globe" cx="16" cy="16" r="9.6"/>
+<circle class="shade" cx="21.5" cy="18.4" r="10" clip-path="url(#globe)"/>
 </g>
+<g clip-path="url(#front)">${FAILURE_RING}</g>
 </svg>`;
 
 /**

@@ -19,6 +19,7 @@ import { useObjectAppearance } from "../scope/appearance.ts";
 import type { ActionAnswer, ActionRegistry } from "../page/action.ts";
 import { StatusRegistry, type StatusEntry } from "../status/status.ts";
 import type { SettingPreview } from "../setting/preview.ts";
+import type { PageWindow, WindowSize } from "../page/window.ts";
 import { type Choice, type Keybinding, ObjectSync } from "@destack/object";
 import { MenuChoice } from "../page/menu.ts";
 import type { LocationChange, LocationState } from "../location/location.ts";
@@ -114,6 +115,8 @@ export class Frame {
     readonly retries: Accessor<number>;
     /** Whether the app painted its first content since it last opened a channel. */
     readonly isShown: Accessor<boolean>;
+    /** Whether a dialog or sheet of the app covers it. */
+    readonly isCovered: Accessor<boolean>;
     /** The menu the app opened over the window, null while none is open. */
     readonly menu: Accessor<FrameMenu | null>;
     /** What the shell does for the app. */
@@ -127,6 +130,7 @@ export class Frame {
         readonly failure: (failure: Failure | null) => void;
         readonly retries: (retries: number) => void;
         readonly isShown: (isShown: boolean) => void;
+        readonly isCovered: (isCovered: boolean) => void;
         readonly menu: (menu: FrameMenu | null) => void;
     };
     /** The app as the person's space presents it, sent to each new channel once set. */
@@ -143,6 +147,10 @@ export class Frame {
     #keybindings: readonly Keybinding[] = [];
     /** The setting values the shell previews, which the app shows once it opens a channel. */
     #preview: Readonly<Record<string, JsonValue>> = {};
+    /** The size class of the window around the shell, sent to each new channel. */
+    #windowSize: WindowSize = "expanded";
+    /** The room a home indicator takes at the bottom of the screen, in CSS pixels. */
+    #windowBottom = 0;
     /** The entry the shell shows the app at, sent to each new channel, none before the first. */
     #entry: FrameEntry | undefined;
     /** The element framing the app, none before it attaches. */
@@ -177,6 +185,7 @@ export class Frame {
         const [failure, setFailure] = createSignal<Failure | null>(null, frameSignal("failure"));
         const [retries, setRetries] = createSignal(0, frameSignal("retries"));
         const [isShown, setShown] = createSignal(false, frameSignal("isShown"));
+        const [isCovered, setCovered] = createSignal(false, frameSignal("isCovered"));
         const [menu, setMenu] = createSignal<FrameMenu | null>(null, frameSignal("menu"));
         this.document = document;
         this.actions = actions;
@@ -185,6 +194,7 @@ export class Frame {
         this.failure = failure;
         this.retries = retries;
         this.isShown = isShown;
+        this.isCovered = isCovered;
         this.menu = menu;
         this.#set = {
             document: (next) => void setDocument(next),
@@ -194,6 +204,7 @@ export class Frame {
             failure: (next) => void setFailure(next),
             retries: (next) => void setRetries(next),
             isShown: (next) => void setShown(next),
+            isCovered: (next) => void setCovered(next),
             menu: (next) => void setMenu(next),
         };
     }
@@ -253,8 +264,20 @@ export class Frame {
                 return null;
             },
             "keys.forward": ({ text }: { readonly text: string }) => this.#shell.type(text),
+            "keys.escape": () => {
+                // press it on the app's element, as if the focus were there
+                this.#element?.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "Escape",
+                        bubbles: true,
+                        cancelable: true,
+                    }),
+                );
+            },
             "focus.leave": ({ direction }: { readonly direction: FrameDirection }) =>
                 this.#shell.blur(direction),
+            "cover.set": ({ isCovered }: { readonly isCovered: boolean }) =>
+                this.#set.isCovered(isCovered),
             "size.set": ({ height }: { readonly height: number }) => this.#set.size(height),
             "status.show": (entry: StatusEntry) => this.statuses.show(entry),
             "status.hide": ({ status }: { readonly status: DeclarationReference }) =>
@@ -397,11 +420,13 @@ export class Frame {
         this.#followed.clear();
         this.#set.failure(null);
         this.#set.isShown(false);
+        this.#set.isCovered(false);
         this.statuses.clear();
         this.#set.actions([]);
         this.#set.menu(null);
         channel.notify("keybindings.forward", { keybindings: [...this.#keybindings] });
         channel.notify("setting.preview", { values: this.#preview });
+        channel.notify("window.set", { size: this.#windowSize, bottom: this.#windowBottom });
         channel.notify("lifecycle.set", { state: this.#lifecycle });
         channel.notify("header.set", this.#headerInset);
         if (this.#app !== null) {
@@ -495,7 +520,11 @@ export class Frame {
 
     /** Start an action of the app with input values where the person is, like a click. */
     async run(action: DeclarationReference, input: JsonObject): Promise<void> {
+        // move the focus into the app, whose form the browser lets take it from there alone
         const channel = await this.#channel.promise;
+        this.#element?.focus();
+
+        // start it there
         await channel.request("action.run", { action, input });
     }
 
@@ -558,6 +587,17 @@ export class Frame {
         if (this.#isOpen) {
             this.#channel.promise
                 .then((channel) => channel.notify("setting.preview", { values }))
+                .catch(reportError);
+        }
+    }
+
+    /** Set the window's size class and bottom room, telling the app once it opened a channel. */
+    setWindow(size: WindowSize, bottom: number): void {
+        this.#windowSize = size;
+        this.#windowBottom = bottom;
+        if (this.#isOpen) {
+            this.#channel.promise
+                .then((channel) => channel.notify("window.set", { size, bottom }))
                 .catch(reportError);
         }
     }
@@ -640,16 +680,19 @@ export class FrameRegistry {
     readonly #keybindings: Accessor<readonly Keybinding[]>;
     /** The view's previewed setting values, which each frame shows too. */
     readonly #preview: SettingPreview;
+    /** The window around the view, whose size class each frame takes. */
+    readonly #window: PageWindow;
     /** The mounted views resolved for this page, deduplicated by target URL. */
     readonly #mounts = new Map<string, Promise<FrameShown>>();
 
-    /** Create a registry without frames, forwarding the view's keybindings and previews. */
-    constructor(actions: ActionRegistry, preview: SettingPreview) {
-        // start without frames, with the view's actions and previews
+    /** Create a registry without frames, forwarding the view's keybindings, previews and window. */
+    constructor(actions: ActionRegistry, preview: SettingPreview, pageWindow: PageWindow) {
+        // start without frames, with the view's previews and window
         const [frames, setFrames] = createSignal<readonly Frame[]>([], { ownedWrite: true });
         this.frames = frames;
         this.#change = (change) => void setFrames(change);
         this.#preview = preview;
+        this.#window = pageWindow;
 
         // read the view's keybindings once for every frame, while it has one
         this.#keybindings = createMemo(
@@ -674,6 +717,12 @@ export class FrameRegistry {
 
         // forward the previewed setting values as they change
         createEffect(this.#preview.values, (values) => frame.preview(values));
+
+        // tell it the window's size class and bottom room as they change
+        createEffect(
+            () => [this.#window.size(), this.#window.bottom()] as const,
+            ([size, bottom]) => frame.setWindow(size, bottom),
+        );
 
         // list the frame until it goes
         this.#change((frames) => [...frames, frame]);

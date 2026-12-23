@@ -23,10 +23,11 @@ import type { Route, View } from "../declare/view.ts";
 import { ViewBoundary } from "../page/mount.ts";
 import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
+import { usePermission } from "../page/state.ts";
 import { ViewError } from "../error/error.ts";
-import { ObjectLookupContext, useEnvironment } from "../page/context.ts";
+import { ObjectLookupContext, useEnvironment, useView } from "../page/context.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
-import { type Shell, useShell } from "../frame/shell.tsx";
+import { frameAction, type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
 import { useObject, useObjects } from "../scope/lookup.ts";
 import { useActionContext } from "../scope/query.ts";
@@ -391,9 +392,18 @@ function followShell<State extends schema.Object>(
     },
     shell: Shell,
 ): void {
+    // read what the route creates, unless the person may not
+    const actions = useActions();
+    const page = useView();
+    const type = createMemo(() => shown.route().creation(view));
+    const isPermitted = usePermission(() => {
+        const created = type();
+
+        return created === undefined ? undefined : [created.creationCheck(page().space)];
+    });
+
     // read the innermost object the route shows, else the page's current one
     const { route } = shown;
-    const actions = useActions();
     const current = createMemo(() =>
         route().types.length > 0
             ? shown.objects().at(-1)
@@ -404,7 +414,12 @@ function followShell<State extends schema.Object>(
     const object = useObject(current);
     const context = useActionContext();
     const localization = useLocale();
-    const document = createMemo(
+    const creation = () => {
+        const action = isPermitted() === true ? type()?.creation() : undefined;
+
+        return action === undefined ? null : frameAction(action, localization(), actions);
+    };
+    const appearance = createMemo(
         () => {
             // title the view's start by its app, as the shell presents it
             const found = object();
@@ -429,11 +444,15 @@ function followShell<State extends schema.Object>(
             }
             // present the object as its type does
             else {
-                const appearance = found.type.appearance(found.row, context(), localization());
+                const { title, icon = null } = found.type.appearance(
+                    found.row,
+                    context(),
+                    localization(),
+                );
 
                 return {
-                    title: TITLE_LINE.plain(appearance.title),
-                    icon: appearance.icon ?? null,
+                    title: TITLE_LINE.plain(title),
+                    icon,
                     object: present(current(), "the current object"),
                 };
             }
@@ -444,5 +463,8 @@ function followShell<State extends schema.Object>(
                 before !== undefined && canonicalize(before) === canonicalize(after),
         },
     );
-    createEffect(document, (described) => shell.describe(described));
+    createEffect(
+        () => ({ ...appearance(), creation: creation() }),
+        (described) => shell.describe(described),
+    );
 }

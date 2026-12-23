@@ -9,6 +9,7 @@ import { expect, onTestFinished, test, vi } from "@destack/test";
 import { createMemo, createSignal, flush } from "../solid/reactive.ts";
 import { render, renderHook } from "../test/dom.ts";
 import { MountRoot } from "../page/mount.ts";
+import { PageWindow, type WindowSize } from "../page/window.ts";
 import { SettingPreview } from "../setting/preview.ts";
 import { ActionRegistry } from "../page/action.ts";
 import type { LocationChange, LocationState } from "../location/location.ts";
@@ -166,6 +167,7 @@ function connect(
     window.dispatchEvent(new MessageEvent("message", { data, source, origin, ports: [port2] }));
     const keys: string[][] = [];
     const lifecycles: FrameLifecycle[] = [];
+    const sizes: WindowSize[] = [];
     const insets: HeaderInset[] = [];
     const entries: { path: string; index: number }[] = [];
     const dismissed: string[] = [];
@@ -177,6 +179,7 @@ function connect(
     const called = {
         keys,
         lifecycles,
+        sizes,
         insets,
         entries,
         dismissed,
@@ -192,6 +195,7 @@ function connect(
             "keybindings.forward": (set) =>
                 void keys.push(set.keybindings.flatMap(({ key }) => key)),
             "setting.preview": () => {},
+            "window.set": ({ size }) => void called.sizes.push(size),
             "navigation.entry": (entry) => void called.entries.push(entry),
             "action.run": () => null,
             "focus.enter": ({ edge }) => void called.entered.push(edge),
@@ -249,7 +253,12 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     });
     await app.channel.request("navigation.update", { key: "list", change: { focus: TASK } });
     app.channel.notify("navigation.traverse", { delta: -1 });
-    app.channel.notify("document.set", { title: "Ship v2", icon: null, object: TASK });
+    app.channel.notify("document.set", {
+        title: "Ship v2",
+        icon: null,
+        object: TASK,
+        creation: null,
+    });
     app.channel.notify("actions.set", { actions: [action] });
     app.channel.notify("status.show", item);
     app.channel.notify("sync.set", {
@@ -257,6 +266,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
         push: { waiting: [WAITING], refusals: [], failing: null },
     });
     app.channel.notify("size.set", { height: 480 });
+    app.channel.notify("cover.set", { isCovered: true });
     app.channel.notify("object.open", { object: TASK, placement: BESIDE });
     app.channel.notify("location.show", { location: TASKS, placement: BESIDE });
     await app.channel.request("action.run", OPENING);
@@ -278,12 +288,13 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 items: frame.statuses.entries(),
                 sync: frame.sync(),
                 size: frame.size(),
+                isCovered: frame.isCovered(),
                 shell,
                 called: app.called,
             };
         })
         .toEqual({
-            document: { title: "Ship v2", icon: null, object: TASK },
+            document: { title: "Ship v2", icon: null, object: TASK, creation: null },
             actions: [action],
             items: [item],
             sync: {
@@ -291,6 +302,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 push: { waiting: [WAITING], refusals: [], failing: null },
             },
             size: 480,
+            isCovered: true,
             shell: {
                 navigated: [
                     {
@@ -317,6 +329,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             called: {
                 keys: [["mod+k"]],
                 lifecycles: ["active"],
+                sizes: ["expanded"],
                 insets: [{ start: 0, end: 0 }],
                 entries: [],
                 dismissed: [REFUSED],
@@ -614,6 +627,7 @@ test("set the app's lifecycle, header inset and presentation once it opens a cha
         .toEqual({
             keys: [["mod+k"]],
             lifecycles: ["hidden", "active"],
+            sizes: ["expanded"],
             insets: [
                 { start: 96, end: 0 },
                 { start: 96, end: 32 },
@@ -654,9 +668,33 @@ test("enter the app at once when shown, else once it shows", async () => {
     expect({ waited, focused: document.activeElement }).toEqual({ waited: [], focused: element });
 });
 
+test("tell each framed app the window's size, and each change", async () => {
+    // adopt an app's frame in a view told of a tablet's window, then of a phone's
+    const { element, frame, closing } = frameApp();
+    const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    const pageWindow = new PageWindow(
+        () => "medium",
+        () => 0,
+    );
+    const registry = new FrameRegistry(new ActionRegistry(), new SettingPreview(), pageWindow);
+    renderHook(() => registry.adopt(frame, closing.signal));
+    flush();
+    await expect.poll(() => app.called.sizes.at(-1)).toBe("medium");
+    pageWindow.follow("compact", 34);
+    flush();
+    await expect.poll(() => app.called.sizes.at(-1)).toBe("compact");
+});
+
 test("list a view's frames until they go", () => {
     // adopt two frames, then let the first go
-    const registry = new FrameRegistry(new ActionRegistry(), new SettingPreview());
+    const registry = new FrameRegistry(
+        new ActionRegistry(),
+        new SettingPreview(),
+        new PageWindow(
+            () => "expanded",
+            () => 0,
+        ),
+    );
     const { frame: going } = frameApp();
     const { frame: staying } = frameApp();
     const leaving = new AbortController();
@@ -693,7 +731,14 @@ test("forward changed keybindings alone to each frame", () => {
     actions.handle(mark, { run: () => undefined });
     const forwarded: [string, string[]][] = [];
     renderHook(() => {
-        const registry = new FrameRegistry(actions, new SettingPreview());
+        const registry = new FrameRegistry(
+            actions,
+            new SettingPreview(),
+            new PageWindow(
+                () => "expanded",
+                () => 0,
+            ),
+        );
         for (const name of ["first", "second"]) {
             const { frame } = frameApp();
             vi.spyOn(frame, "forward").mockImplementation(
@@ -730,7 +775,14 @@ test("forward the keybindings on beside a place that fails, which its part shows
     });
     const actions = new ActionRegistry();
     actions.handle(mark, { run: () => undefined });
-    const registry = new FrameRegistry(actions, new SettingPreview());
+    const registry = new FrameRegistry(
+        actions,
+        new SettingPreview(),
+        new PageWindow(
+            () => "expanded",
+            () => 0,
+        ),
+    );
     const { frame } = frameApp();
     const forwarded: string[][] = [];
     vi.spyOn(frame, "forward").mockImplementation(

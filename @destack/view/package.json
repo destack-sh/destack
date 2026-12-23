@@ -41,6 +41,7 @@
         "./primitives/connectivity": "./src/primitives/connectivity.ts",
         "./primitives/cursor": "./src/primitives/cursor.ts",
         "./primitives/devices": "./src/primitives/devices.ts",
+        "./primitives/escape": "./src/primitives/escape.ts",
         "./primitives/event-dispatcher": "./src/primitives/event-dispatcher.ts",
         "./primitives/event-listener": "./src/primitives/event-listener.ts",
         "./primitives/event-props": "./src/primitives/event-props.ts",

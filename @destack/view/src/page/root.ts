@@ -7,6 +7,7 @@ import { IconSpriteContext } from "../declare/icon.ts";
 import type { TelemetryScope } from "@destack/telemetry";
 import { ActionRegistryContext, EnvironmentContext, TelemetryContext } from "./context.ts";
 import { SettingPreview, SettingPreviewContext } from "../setting/preview.ts";
+import { createPageBottom, createPageSize, PageWindow, PageWindowContext } from "./window.ts";
 
 /** What every component renders under, in a view, on a static page, in an example or in a test. */
 export interface PageRootProperties {
@@ -39,7 +40,15 @@ export function PageRoot(properties: PageRootProperties): JSX.Element {
                                     return createComponent(SettingPreviewContext, {
                                         value: new SettingPreview(),
                                         get children() {
-                                            return properties.children;
+                                            return createComponent(PageWindowContext, {
+                                                value: new PageWindow(
+                                                    createPageSize(),
+                                                    createPageBottom(),
+                                                ),
+                                                get children() {
+                                                    return properties.children;
+                                                },
+                                            });
                                         },
                                     });
                                 },

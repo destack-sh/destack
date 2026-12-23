@@ -32,6 +32,7 @@ import {
     t,
 } from "@destack/locale";
 import {
+    type ActionDescription,
     Casing,
     type Action,
     type ActionCall,
@@ -539,6 +540,8 @@ export type ActionReport = (result: ActionResult) => void;
 
 /** The keys a page's registry binds, beside the actions' own. */
 export interface ActionRegistryOptions {
+    /** The element the view is mounted in, absent for the page's own. */
+    readonly element?: HTMLElement;
     /** The person's shortcuts by binding, null for an unbound one. */
     readonly shortcuts?: Accessor<Readonly<Record<KeybindingKey, Shortcut | null>>>;
     /** The keys the view binds to actions, by declaration key. */
@@ -576,8 +579,10 @@ export class ActionRegistry {
     #joins: MutationObserver | undefined;
     /** The actions calling methods that the page offers, by setting key. */
     readonly #offers = new Map<string, Action>();
-    /** The registries of the views the page mounts, by their element. */
-    readonly #adopted = new Map<Element, ActionRegistry>();
+    /** The element the view is mounted in, undefined for the page's own. */
+    readonly element: HTMLElement | undefined;
+    /** The registries of the views the page mounts. */
+    readonly #adopted = new Set<ActionRegistry>();
     /** What the page calls methods with, absent until the page attaches its clients. */
     #host: ActionHost | undefined;
     /** Count the hosts attached, which readers of the host follow. */
@@ -644,6 +649,7 @@ export class ActionRegistry {
     /** Create a page's registry without handlers, the person's keys over the view's. */
     constructor(options: ActionRegistryOptions = {}) {
         // follow the changes to the handlers, binding the view's keys over the actions' own
+        this.element = options.element;
         this.#shortcuts = options.shortcuts ?? (() => ({}));
         this.#keys = options.keys ?? {};
         this.#environment = options.environment;
@@ -2296,6 +2302,16 @@ export class ActionRegistry {
         return found === undefined ? undefined : Keybinding.on(found, this.keyboard())[0];
     }
 
+    /** Read the key combination menus show for another app's action, as the person chose it. */
+    shortcutOf(action: ActionDescription): Shortcut | undefined {
+        // take the person's combination over the declared one
+        const reference = DeclarationReference.of(action);
+        const declared = action.keybindings ?? [];
+        const [found] = Keybinding.choose(reference, action.focus, declared, this.#shortcuts());
+
+        return found === undefined ? undefined : Keybinding.on(found, this.keyboard())[0];
+    }
+
     /** Read the element a key press acts on: its target, else what the pointer rests on. */
     target(event: KeyboardEvent): Element | null {
         const { target } = event;
@@ -2425,11 +2441,15 @@ export class ActionRegistry {
         signal: AbortSignal,
     ): ActionRegistry {
         // give the view's registry the person's keys
-        const adopted = new ActionRegistry({ ...options, shortcuts: () => this.#shortcuts() });
+        const adopted = new ActionRegistry({
+            ...options,
+            element,
+            shortcuts: () => this.#shortcuts(),
+        });
         adopted.setKeyboard(this.keyboard());
         adopted.#isAlternate = () => this.isAlternate();
-        this.#adopted.set(element, adopted);
-        signal.addEventListener("abort", () => this.#adopted.delete(element), { once: true });
+        this.#adopted.add(adopted);
+        signal.addEventListener("abort", () => this.#adopted.delete(adopted), { once: true });
 
         return adopted;
     }
@@ -2441,11 +2461,11 @@ export class ActionRegistry {
 
     /** List the registries of the views mounted around a target, the innermost first, this last. */
     around(target: EventTarget | null): readonly ActionRegistry[] {
-        const entry = [...this.#adopted].find(
-            ([element]) => target instanceof Node && element.contains(target),
+        const adopted = [...this.#adopted].find(
+            ({ element }) => target instanceof Node && element?.contains(target) === true,
         );
 
-        return entry === undefined ? [this] : [...entry[1].around(target), this];
+        return adopted === undefined ? [this] : [...adopted.around(target), this];
     }
 
     /** Replace the person's keyboard, once the page can read it. */

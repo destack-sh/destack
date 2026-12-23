@@ -105,6 +105,8 @@ export interface Viewport {
     readonly maximumScale?: number;
     /** Whether the person may zoom. */
     readonly userScalable?: boolean;
+    /** Whether the page draws under a notch and rounded corners, reading their insets itself. */
+    readonly fit?: "cover";
     /** The browser interface color, plain or per color scheme. */
     readonly themeColor?: string | readonly { readonly media?: string; readonly color: string }[];
     /** The color schemes the page renders in, such as `light dark`. */
@@ -302,6 +304,7 @@ function viewportContent(viewport: Viewport): string {
         ...(viewport.userScalable === undefined
             ? []
             : [`user-scalable=${viewport.userScalable ? "yes" : "no"}`]),
+        ...(viewport.fit === undefined ? [] : [`viewport-fit=${viewport.fit}`]),
     ];
 
     return entries.join(", ");

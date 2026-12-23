@@ -103,6 +103,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Contrast"
         },
+        "1knzbi1izztfx": {
+            "source": "Submit",
+            "context": "action",
+            "locations": ["src/declare/action.ts"],
+            "translation": "Verzenden"
+        },
         "1lnv0erpsqsdv": {
             "source": "Huge",
             "context": "option",

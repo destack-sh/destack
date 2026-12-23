@@ -149,7 +149,7 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly state?: State;
     /** The roles clients open the view in, such as a person's start view. */
     readonly categories?: readonly ViewCategory[];
-    /** The actions the view offers beside its types' setters and attachers, such as creators. */
+    /** The actions the view offers beside its types' setters, attachers and listed creations. */
     readonly actions?: readonly Action[];
     /** The keys that run actions, over each action's own; a key bound twice runs the nearest. */
     readonly keybindings?: readonly ViewKeybinding[];
@@ -682,7 +682,7 @@ export class View<State extends schema.Object = schema.Object> {
     readonly state: State;
     /** The roles clients open the view in. */
     readonly categories: readonly ViewCategory[];
-    /** The actions the view offers beside its types' setters and attachers. */
+    /** The actions the view offers beside its types' setters, its routes' creations first. */
     readonly actions: readonly Action[];
     /** The actions the view binds keys to. */
     readonly #keyed: readonly Action[];
@@ -722,7 +722,7 @@ export class View<State extends schema.Object = schema.Object> {
             definition.inspector === undefined ? null : lazyModule(definition.inspector);
         this.state = state;
         this.categories = definition.categories ?? [];
-        this.actions = definition.actions ?? [];
+        this.actions = distinct([...this.#creations(), ...(definition.actions ?? [])]);
         this.keys = keysOf(definition.keybindings ?? []);
         this.#keyed = (definition.keybindings ?? []).map(({ action }) => action);
         this.audience = definition.audience ?? "person";
@@ -875,18 +875,17 @@ export class View<State extends schema.Object = schema.Object> {
 
     /** List the actions the view offers: its types' setters and attachers, and its own. */
     offered(): Action[] {
-        // take each action once, by its declaration key
         const derived = this.objects.flatMap((object) => [
             ...object.setters(),
             ...object.attachers(),
         ]);
-        const all = [...derived, ...this.actions, ...this.#keyed];
 
-        return [
-            ...new Map(
-                all.map((action) => [DeclarationReference.key(action.reference), action]),
-            ).values(),
-        ];
+        return distinct([...derived, ...this.actions, ...this.#keyed]);
+    }
+
+    /** List the actions creating an object of each type a route lists, in the routes' order. */
+    #creations(): Action[] {
+        return this.routes.flatMap(({ collection }) => collection?.creation() ?? []);
     }
 
     /** Bind a declared action to the types the view opens, absent where it calls others. */
@@ -1015,4 +1014,13 @@ function lazyModule<Properties extends Record<string, unknown>>(
                 });
             }),
     );
+}
+
+/** Take each action once, by its declaration key. */
+function distinct(actions: readonly Action[]): Action[] {
+    return [
+        ...new Map(
+            actions.map((action) => [DeclarationReference.key(action.reference), action]),
+        ).values(),
+    ];
 }

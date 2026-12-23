@@ -44,6 +44,8 @@ function openPair(run: (action: DeclarationReference) => void) {
             "action.run": () => null,
             "focus.leave": ignore,
             "keys.forward": ignore,
+            "keys.escape": ignore,
+            "cover.set": ignore,
             "size.set": ignore,
             "status.show": ignore,
             "status.hide": ignore,
@@ -74,6 +76,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "appearance.fail": ignore,
             "keybindings.forward": ignore,
             "setting.preview": ignore,
+            "window.set": ignore,
             "navigation.entry": ignore,
             "action.run": ({ action }) => {
                 run(action);

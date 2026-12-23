@@ -27,6 +27,7 @@ import { MemoryNavigation } from "@destack/environment/browser";
 import { FrameChannel } from "../frame/channel.ts";
 import type { FrameDocument } from "../frame/method.ts";
 import { Shell, ShellContext } from "../frame/shell.tsx";
+import { PageWindow } from "../page/window.ts";
 import { SettingPreview } from "../setting/preview.ts";
 import { ViewContent } from "../page/mount.ts";
 
@@ -133,6 +134,10 @@ async function frameShell(path: string) {
         { root: "/main" },
         new ActionRegistry(),
         new SettingPreview(),
+        new PageWindow(
+            () => "expanded",
+            () => 0,
+        ),
         { navigation: new MemoryNavigation(`https://tasks.example.test/main${path}`) },
         closing.signal,
     );
@@ -153,6 +158,8 @@ async function frameShell(path: string) {
             "action.run": () => null,
             "focus.leave": ignore,
             "keys.forward": ignore,
+            "keys.escape": ignore,
+            "cover.set": ignore,
             "size.set": ignore,
             "status.show": ignore,
             "status.hide": ignore,
@@ -602,7 +609,7 @@ test("describe the shown route to the shell framing its view", async () => {
 
     // describe the board by its title, without an object
     await vi.waitFor(() => expect(documents).toHaveLength(1));
-    expect(documents).toEqual([{ title: "Board", icon: null, object: null }]);
+    expect(documents).toEqual([{ title: "Board", icon: null, object: null, creation: null }]);
 });
 
 test("describe a view's start by its app once the shell tells it", async () => {

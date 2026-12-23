@@ -345,6 +345,35 @@ test("bind keys to actions", () => {
     });
 });
 
+test("offer the creations of the types routes list", () => {
+    // list tasks, and open comments without a list
+    const define = (name: string) =>
+        defineObject(
+            {
+                name,
+                plural: `${name}s`,
+                title: t`${plural(argument("count"), { one: "item", other: "items" })}`,
+                scope: space,
+                fields: { title: field.string() },
+            },
+            (method) => ({ create: method.create({ title: t`New item` }) }),
+            { package: notes },
+        );
+    const task = define("task");
+    const view = defineView(
+        {
+            name: "tasks",
+            title: t`Tasks`,
+            objects: [task, define("comment")],
+            routes: [defineRoute("/tasks", { collection: task, component: unloaded })],
+            component: unloaded,
+        },
+        { package: notes },
+    );
+
+    expect(view.actions.map((action) => action.name)).toEqual(["task.create"]);
+});
+
 test("open types in their scopes", () => {
     // read the space's notes and the account's budgets
     const view = defineView(

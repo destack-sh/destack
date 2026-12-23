@@ -136,6 +136,7 @@ test("show default title and preview", async () => {
 test("write viewport and colors", async () => {
     // render a viewport with a light and a dark theme color
     const viewport = defineViewport({
+        fit: "cover",
         themeColor: [
             { media: "(prefers-color-scheme: light)", color: "#ffffff" },
             { media: "(prefers-color-scheme: dark)", color: "#0b0b0f" },
@@ -153,7 +154,7 @@ test("write viewport and colors", async () => {
         ]),
         scheme: meta("color-scheme"),
     }).toEqual({
-        viewport: "width=device-width, initial-scale=1",
+        viewport: "width=device-width, initial-scale=1, viewport-fit=cover",
         colors: [
             ["(prefers-color-scheme: light)", "#ffffff"],
             ["(prefers-color-scheme: dark)", "#0b0b0f"],

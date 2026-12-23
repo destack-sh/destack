@@ -30,6 +30,7 @@ export { useNow } from "./now.ts";
 export { Boundary, type BoundaryProperties } from "./boundary.ts";
 export { useConnect, useOrigin, usePackage } from "./view.ts";
 export { LocaleContext, useLocale } from "./locale.ts";
+export { PageWindow, PageWindowContext, usePageWindow, WindowSize } from "./window.ts";
 export {
     type ActionPrompt,
     type ActionQuestions,
@@ -51,7 +52,7 @@ export {
     placeAt,
     useActions,
 } from "./action.ts";
-export { back, forward, palette, redo, reload, undo } from "../declare/action.ts";
+export { back, forward, palette, redo, reload, submit, undo } from "../declare/action.ts";
 export { type ActionRun, PageUndo } from "./undo.ts";
 export { ShortcutSequence, STROKE_TIME } from "./sequence.ts";
 export * from "./sprite.ts";

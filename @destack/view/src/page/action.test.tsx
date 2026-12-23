@@ -56,6 +56,28 @@ const bold = defineAction({
     keybinding: "mod+b",
 });
 
+test("press and show the key a person chose", () => {
+    // bind bold to another key than its declared one
+    const actions = new ActionRegistry();
+    const chosen = "mod+shift+x";
+    const name = Keybinding.key(DeclarationReference.key(bold.reference), {});
+    actions.setShortcuts(() => ({ [name]: chosen }));
+    const runs: string[] = [];
+    onTestFinished(actions.handle(bold, { run: () => void runs.push("bold") }));
+
+    // press the declared key, then the chosen one
+    const press = (key: string, shiftKey: boolean) =>
+        actions.press(new KeyboardEvent("keydown", { key, shiftKey, ctrlKey: true }));
+
+    expect([
+        press("b", false),
+        press("x", true),
+        runs,
+        actions.shortcut(bold),
+        actions.shortcutOf(bold.describe()),
+    ]).toEqual([false, true, ["bold"], chosen, chosen]);
+});
+
 test("run by the nearest handler", async () => {
     // handle bold in two editors, the inner one only with a selection, and on the page
     const ran: string[] = [];
