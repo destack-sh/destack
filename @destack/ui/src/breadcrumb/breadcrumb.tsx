@@ -6,7 +6,7 @@ import { media } from "@destack/style/media.stylex";
 import { color, icon, motion, size, space } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type Accessor, type JSX, omit, Show, useContext, useLocale } from "@destack/view";
-import { Button } from "../button/index.ts";
+import { Button, type ButtonProperties } from "../button/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { headerMarker } from "../header/marker.stylex.ts";
 import {
@@ -137,16 +137,23 @@ export function BreadcrumbList(
 
 /** Render one step of the trail. */
 export function BreadcrumbItem(
-    properties: BreadcrumbElementProperties<JSX.LiHTMLAttributes<HTMLLIElement>>,
+    properties: BreadcrumbElementProperties<JSX.LiHTMLAttributes<HTMLLIElement>> & {
+        /** The order steps hide in, lowest first and Infinity never. */
+        readonly priority?: number;
+    },
 ): JSX.Element {
     // hide in an overflow where it does not fit
     let element: HTMLElement | undefined;
-    const entry = useOverflowEntry({ kind: "item", element: () => element });
+    const entry = useOverflowEntry({
+        kind: "item",
+        element: () => element,
+        priority: () => properties.priority,
+    });
     const around = useContext(OverflowEntryContext);
 
     return (
         <OverflowEntryContext value={entry ?? around}>
-            {renderElement("li", "breadcrumb-item", properties, styles.item, {
+            {renderElement("li", "breadcrumb-item", omit(properties, "priority"), styles.item, {
                 ref: (created) => {
                     element = created;
                 },
@@ -209,9 +216,28 @@ export function BreadcrumbSeparator(
     });
 }
 
+/** Render a back arrow. */
+export function BreadcrumbBack(
+    properties: Omit<ButtonProperties, "children" | "variant" | "size" | "isIconOnly">,
+): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <Button
+            {...properties}
+            variant="ghost"
+            size="sm"
+            isIconOnly
+            data-slot="breadcrumb-back"
+            xstyle={[styles.ellipsis, properties.xstyle]}
+        >
+            <Icon icon={locale().direction === "rtl" ? "chevron-right" : "chevron-left"} />
+        </Button>
+    );
+}
+
 /** Render the menu of the steps that do not fit, or a back arrow where one step leads the page. */
 export function BreadcrumbEllipsis(): JSX.Element {
-    const locale = useLocale();
     const parent = useFoldedParent();
 
     return (
@@ -225,17 +251,7 @@ export function BreadcrumbEllipsis(): JSX.Element {
             }
         >
             {(step) => (
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    isIconOnly
-                    aria-label={step().label()}
-                    data-slot="breadcrumb-back"
-                    xstyle={styles.ellipsis}
-                    onClick={() => step().press()}
-                >
-                    <Icon icon={locale().direction === "rtl" ? "chevron-right" : "chevron-left"} />
-                </Button>
+                <BreadcrumbBack aria-label={step().label()} onClick={() => step().press()} />
             )}
         </Show>
     );

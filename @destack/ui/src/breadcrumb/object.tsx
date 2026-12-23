@@ -1,17 +1,30 @@
+import { t } from "@destack/locale";
 import { ObjectAppearance, type ObjectType } from "@destack/object";
-import { AsyncBoundary } from "../boundary/index.ts";
 import type { schema } from "@destack/schema";
 import * as style from "@destack/style";
-import { color, space } from "@destack/theme/tokens.stylex";
+import { color, motion, space } from "@destack/theme/tokens.stylex";
 import { ObjectReference } from "@destack/sync";
-import { createMemo, type JSX, Show, useLink, useLocale, useObject } from "@destack/view";
+import {
+    type Accessor,
+    createMemo,
+    type JSX,
+    Show,
+    useLink,
+    useContext,
+    useLocale,
+    useObject,
+} from "@destack/view";
 import { useApp } from "@destack/view/frame";
 import type { View } from "@destack/view/declare";
 import { ObjectTitle } from "../avatar/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
+import { PageTitleContext } from "../page/index.ts";
 import { Glyph } from "../glyph/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
+import { mergeProperties } from "../render/index.ts";
 import {
+    BreadcrumbBack,
     BreadcrumbEllipsis,
     BreadcrumbItem,
     BreadcrumbLink,
@@ -33,6 +46,17 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         gap: space[1],
+    },
+    // fade the title out, but not for screen readers
+    title: {
+        minWidth: 0,
+        transitionProperty: "opacity",
+        transitionDuration: motion.durationShort,
+        transitionTimingFunction: motion.easingStandard,
+    },
+    faded: {
+        opacity: 0,
+        pointerEvents: "none",
     },
     identifier: {
         color: color.mutedForeground,
@@ -64,6 +88,10 @@ export function ObjectTrail<State extends schema.Object>(
 function ObjectTrailSteps<State extends schema.Object>(
     properties: ObjectTrailProperties<State>,
 ): JSX.Element {
+    // read where the page shows its title
+    const title = useContext(PageTitleContext);
+    const placement = () => title?.placement() ?? "beside";
+
     // read the identifier of a numbered type, such as TSK-12
     const found = useObject(() => properties.reference);
     const identifier = () => {
@@ -76,19 +104,33 @@ function ObjectTrailSteps<State extends schema.Object>(
 
     return (
         <>
-            <ObjectTrailParents view={properties.view} reference={properties.reference} />
+            {/* The steps above, or a back arrow */}
+            <Show
+                when={placement() === "beside"}
+                fallback={
+                    <ObjectTrailBack view={properties.view} reference={properties.reference} />
+                }
+            >
+                <ObjectTrailParents view={properties.view} reference={properties.reference} />
+            </Show>
+
+            {/* The object */}
             <BreadcrumbItem>
-                <BreadcrumbPage xstyle={styles.page}>
+                <BreadcrumbPage data-title={placement()} xstyle={styles.page}>
                     <Show when={identifier()}>
                         {(shown) => <span {...style.attrs(styles.identifier)}>{shown()}</span>}
                     </Show>
                     {/* Title: an input once the object is read */}
-                    <Show
-                        when={found()}
-                        fallback={<ObjectTitle reference={properties.reference} />}
-                    >
-                        {(object) => <ObjectTitleInput object={object().type} row={object().row} />}
-                    </Show>
+                    <span {...style.attrs(styles.title, placement() === "below" && styles.faded)}>
+                        <Show
+                            when={found()}
+                            fallback={<ObjectTitle reference={properties.reference} />}
+                        >
+                            {(object) => (
+                                <ObjectTitleInput object={object().type} row={object().row} />
+                            )}
+                        </Show>
+                    </span>
                 </BreadcrumbPage>
             </BreadcrumbItem>
         </>
@@ -99,27 +141,14 @@ function ObjectTrailSteps<State extends schema.Object>(
 function ObjectTrailParents<State extends schema.Object>(
     properties: ObjectTrailProperties<State>,
 ): JSX.Element {
-    // follow the object to read its type and its parent, none for a type without parents
-    const found = useObject(() => properties.reference);
-    const parent = createMemo(
-        () => {
-            const object = found();
-            const given = object?.type.parent === undefined ? null : object.row["parent"];
-
-            return given === null || given === undefined ? null : ObjectReference.parse(given);
-        },
-        { equals: (one, other) => ObjectReference.isSame(one ?? undefined, other ?? undefined) },
-    );
-
-    // leave out a parent the person cannot read, such as the calendar of an event they are invited to
-    const above = useObject(() => parent() ?? undefined);
-    const readable = () => (above() === undefined ? undefined : parent());
+    // read the object and its parent
+    const { found, parent } = useTrailParent(() => properties.reference);
 
     return (
         <Show when={found()}>
             {(object) => (
                 <Show
-                    when={readable()}
+                    when={parent()}
                     fallback={
                         <>
                             <ObjectTrailApp view={properties.view} />
@@ -220,19 +249,9 @@ function ObjectTrailListing<State extends schema.Object>(properties: {
 function ObjectTrailLink<State extends schema.Object>(
     properties: ObjectTrailProperties<State>,
 ): JSX.Element {
-    // follow the object to find the route showing its type, and the parameter taking it
+    // find the object's route
     const link = useLink(properties.view);
-    const found = useObject(() => properties.reference);
-    const to = () => {
-        // take the object's route and the parameter taking it
-        const object = found();
-        const route = object === undefined ? undefined : properties.view.showing(object.type);
-        const name = object === undefined ? undefined : route?.parameter(object.type);
-
-        return route === undefined || name === undefined
-            ? undefined
-            : { route, parameters: { [name]: properties.reference } };
-    };
+    const to = useTrailDestination(properties.view, () => properties.reference);
 
     return (
         <>
@@ -255,4 +274,86 @@ function ObjectTrailLink<State extends schema.Object>(
             <BreadcrumbSeparator />
         </>
     );
+}
+
+/** Render an arrow back to the parent or the list. */
+function ObjectTrailBack<State extends schema.Object>(
+    properties: ObjectTrailProperties<State>,
+): JSX.Element {
+    // find the parent's route, then the list's
+    const locale = useLocale();
+    const link = useLink(properties.view);
+    const { found, parent } = useTrailParent(() => properties.reference);
+    const to = useTrailDestination(properties.view, () => parent() ?? undefined);
+    const listing = () => {
+        const object = found();
+
+        return object === undefined
+            ? undefined
+            : (properties.view.listing(object.type) ?? properties.view.start());
+    };
+    const back = () => {
+        const above = to();
+        const route = listing();
+
+        return above !== undefined
+            ? link(above)
+            : route !== undefined
+              ? link({ route, parameters: {} })
+              : undefined;
+    };
+
+    return (
+        <Show when={back()}>
+            {(attributes) => (
+                <BreadcrumbItem priority={Infinity}>
+                    <BreadcrumbBack
+                        aria-label={locale().render(t.context("action")`Back`)}
+                        render={(rendered) => <a {...mergeProperties(rendered, attributes())} />}
+                    />
+                </BreadcrumbItem>
+            )}
+        </Show>
+    );
+}
+
+/** Follow an object and its readable parent. */
+function useTrailParent(reference: Accessor<ObjectReference>) {
+    // read the object's parent
+    const found = useObject(reference);
+    const given = createMemo(
+        () => {
+            const object = found();
+            const value = object?.type.parent === undefined ? null : object.row["parent"];
+
+            return value === null || value === undefined ? null : ObjectReference.parse(value);
+        },
+        { equals: (one, other) => ObjectReference.isSame(one ?? undefined, other ?? undefined) },
+    );
+
+    // hide a parent the person cannot read
+    const above = useObject(() => given() ?? undefined);
+    const parent = () => (above() === undefined ? undefined : given());
+
+    return { found, parent };
+}
+
+/** Follow the route of an object in a view. */
+function useTrailDestination<State extends schema.Object>(
+    view: View<State>,
+    reference: Accessor<ObjectReference | undefined>,
+) {
+    const found = useObject(reference);
+
+    return () => {
+        // fill the route's parameter
+        const object = found();
+        const shown = reference();
+        const route = object === undefined ? undefined : view.showing(object.type);
+        const name = object === undefined ? undefined : route?.parameter(object.type);
+
+        return shown === undefined || route === undefined || name === undefined
+            ? undefined
+            : { route, parameters: { [name]: shown } };
+    };
 }
