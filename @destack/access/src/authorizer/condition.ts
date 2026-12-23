@@ -22,14 +22,21 @@ export class TupleCondition {
     readonly expiresAt: number | null;
     /** The digest of the link secret a request must present, null for no share link. */
     readonly linkDigest: string | null;
+    /** Whether the relationship counts only while its person has a role on the object's scope. */
+    readonly isMemberShare: boolean;
 
     /** Read a relationship's lifetime and link secret from its row. */
     constructor(
-        row: Pick<RecordImage<typeof accessRelationship>, "createdAt" | "expiresAt" | "linkDigest">,
+        row: Pick<
+            RecordImage<typeof accessRelationship>,
+            "createdAt" | "expiresAt" | "linkDigest" | "isMemberShare"
+        >,
     ) {
+        // take the columns the conditions read
         this.createdAt = row.createdAt;
         this.expiresAt = row.expiresAt;
         this.linkDigest = row.linkDigest;
+        this.isMemberShare = row.isMemberShare;
     }
 
     /** Read why the relationship fails a request, absent if it applies. */

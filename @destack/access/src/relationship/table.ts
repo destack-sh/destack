@@ -1,5 +1,6 @@
 import { ObjectReference, Subject } from "@destack/sync";
 import {
+    boolean,
     check,
     identifier,
     index,
@@ -59,6 +60,8 @@ export const accessRelationship = defineTable(
         subjectSetKey: text("subject_set_key"),
         /** Optional expiry in UTC epoch milliseconds. */
         expiresAt: integer("expires_at"),
+        /** Whether it counts only while its person belongs to the object's scope. */
+        isMemberShare: boolean("is_member_share").notNull().default(false),
         /** The digest of the link secret a request must present. */
         linkDigest: text("link_digest"),
         /** The share link's secret, encrypted. */

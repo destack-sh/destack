@@ -500,13 +500,16 @@ export class Lookup {
         scope: SQLWrapper,
         id: SQLWrapper,
     ): SQL {
-        // list the objects of the type the resolved bindings give the permission on
+        // list the objects of the type the resolved bindings give the permission on, leaving out a
+        //  member's shares once they have no role on the scope
         const definition = mapping.policy.definition;
+        const isPlaced = this.#access.hasPlace();
         const resolved = this.#access.bindings
             .filter(
                 (binding) =>
                     binding.object.packageId === definition.packageId &&
                     binding.object.type === definition.name &&
+                    (!binding.isMemberShare || isPlaced) &&
                     this.#access.binds({ id: binding.roleId, binding: binding.id, permission }),
             )
             .map((binding) => binding.object.id);
@@ -521,6 +524,7 @@ export class Lookup {
                 AND ${relationship.objectType} = ${definition.name}
                 AND ${listed(relationship.roleId, sql`${roles}`)}
                 AND ${this.#access.authority.member(relationship)}
+                ${isPlaced ? sql`` : sql`AND NOT ${relationship.isMemberShare}`}
         )`;
 
         return resolved.length === 0

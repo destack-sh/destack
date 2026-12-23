@@ -1350,6 +1350,7 @@ export class Authorizer {
                 access.authority.isMember(
                     Relationship.decode(Table.record(accessRelationship, row)).subject,
                 ) &&
+                (!row.isMemberShare || access.hasPlace()) &&
                 new TupleCondition(row).failure(access.context) === undefined,
         );
     }

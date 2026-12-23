@@ -24,6 +24,7 @@ export const TupleFailure = schema.enum([
     "pending",
     "expired",
     "linkDigest",
+    "place",
     "arrow",
 ]);
 /** Why one tuple fails to allow the caller. */

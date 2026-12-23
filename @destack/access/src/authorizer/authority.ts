@@ -138,6 +138,11 @@ export class Authority {
             return "role";
         }
 
+        // require a member's share to find its person still with a role on the scope
+        else if (tuple.condition?.isMemberShare === true && !access.hasPlace()) {
+            return "place";
+        }
+
         // require the relationship to pass
         return tuple.condition?.failure(context);
     }

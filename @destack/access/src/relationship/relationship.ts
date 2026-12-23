@@ -91,6 +91,7 @@ export const Relationship = {
             ...Relationship.viaColumns(relationship),
             subject: relationship.subject,
             expiresAt: relationship.expiresAt,
+            isMemberShare: false,
             linkDigest: relationship.linkDigest ?? null,
             linkSecret: link?.secret ?? null,
             objectKey: ObjectReference.key(relationship.object),
@@ -363,6 +364,7 @@ export const Relationship = {
 
                 // read the same relationship, whatever its expiry
                 const expiresAt = request.expiresAt ?? null;
+                const isMemberShare = await authorization.isMemberShare(request);
                 const probe = Relationship.encode(
                     Relationship.of(request, now, authorization.environment),
                     scope,
@@ -375,16 +377,20 @@ export const Relationship = {
                 if (existing === undefined) {
                     return Relationship.create(request, scope, authorization);
                 }
-                // keep it when its expiry matches
-                else if (existing.expiresAt === expiresAt) {
+                // keep it when its expiry and its person's place match
+                else if (
+                    existing.expiresAt === expiresAt &&
+                    existing.isMemberShare === isMemberShare
+                ) {
                     return Relationship.decode(existing);
                 }
-                // set its expiry otherwise, as its manager allows, advancing its revision
+                // set them otherwise, as its manager allows, advancing its revision
                 else {
                     Manager.requireChangeable(existing, authorization.manager, "relationship");
                     const after = {
                         ...existing,
                         expiresAt,
+                        isMemberShare,
                         updatedAt: now,
                         revision: existing.revision + 1,
                     };
@@ -546,7 +552,11 @@ export const Relationship = {
                 await authorization.transaction.write({
                     table: accessRelationship,
                     before: row,
-                    after: { ...row, ...Relationship.encode(relationship, scope, changed.link) },
+                    after: {
+                        ...row,
+                        ...Relationship.encode(relationship, scope, changed.link),
+                        isMemberShare: await authorization.isMemberShare(changed),
+                    },
                 });
 
                 return relationship;
@@ -623,6 +633,7 @@ export const Relationship = {
         // insert it unless the same relationship exists
         const row = {
             ...Relationship.encode(relationship, scope, request.link),
+            isMemberShare: await authorization.isMemberShare(request),
             ...Manager.values(authorization.manager),
         };
         const same = await authorization.transaction

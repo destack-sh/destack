@@ -1,3 +1,4 @@
+import { principal } from "../declare/principal.ts";
 import type { Identifier } from "@destack/schema";
 import {
     type Row,
@@ -532,6 +533,30 @@ export class Authorization {
         }
 
         return placed;
+    }
+
+    /** Report whether a role goes to a person who has one on the object's scope already. */
+    async isMemberShare(request: RelationshipFields): Promise<boolean> {
+        // leave out relations, sets, wildcards, principals of a scope, and roles on a scope itself
+        const { object, subject } = request;
+        const isScope = this.authorizer.schema.policy(object).definition.scope === true;
+        if (
+            !("role" in request) ||
+            subject === undefined ||
+            subject.relation !== undefined ||
+            Subject.isWildcard(subject) ||
+            !principal.user.is(subject) ||
+            isScope
+        ) {
+            return false;
+        }
+
+        // resolve the person in the object's scope
+        const scope = this.authorizer.chain.governingScope(object);
+        const { now } = this.context();
+        const access = await this.authorizer.resolveAssured(this.snapshot, scope, subject, now);
+
+        return access.hasPlace();
     }
 
     /** Require a local object and the grant permission of a relationship. */
