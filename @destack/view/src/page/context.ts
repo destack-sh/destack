@@ -10,7 +10,7 @@ import type {
     ObjectStoreDescription,
 } from "@destack/object/client";
 import { ViewCategory } from "@destack/package";
-import { RelationGraph } from "@destack/object";
+import { ObjectType, RelationGraph } from "@destack/object";
 import {
     CATEGORY_PARAMETER,
     HOST_PARAMETER,
@@ -70,8 +70,10 @@ export const ViewMount = {
         /** The page hosting the view, none by default. */
         readonly host?: ViewHost | null;
     }): ViewMount {
-        // relate the clients' types
-        const types = [...options.clients().values()].flatMap((client) => client.$objects.value);
+        // relate each type of the clients once
+        const types = ObjectType.distinct(
+            [...options.clients().values()].flatMap((client) => client.$objects.value),
+        );
 
         // refuse what only a browser reaches: its store, origin, connections and other spaces
         return {
