@@ -510,15 +510,19 @@ test("redirect an object permalink for a person who may list its space", async (
     const unknown = `${origin}${ObjectPermalink.of({ ...page, scope: unknownId, id: "page-01" })}`;
     const itself = `${origin}${ObjectPermalink.of(space.reference(florian.account, spaceId))}`;
 
-    // open a permalink as a page load signed out, else signed in at the universe's pages
-    const open = async (url: string, email?: string, destination = "document") => {
-        const signedIn = email === undefined ? undefined : await browserSignIn(started, email);
+    // sign ada, florian and a stranger in at the universe's pages
+    const guest = await browserSignIn(started, ada.email);
+    const owner = await browserSignIn(started, florian.email);
+    const stranger = await browserSignIn(started, "stranger@example.test");
+
+    // open a permalink as a page load, signed out without a session's cookie
+    const open = async (url: string, cookie?: string, destination = "document") => {
         const headers = new Headers({
             "sec-fetch-mode": "navigate",
             "sec-fetch-dest": destination,
         });
-        if (signedIn !== undefined) {
-            headers.set("cookie", signedIn.cookie);
+        if (cookie !== undefined) {
+            headers.set("cookie", cookie);
         }
         const response = await started.universe.fetch(new Request(url, { headers }));
         const text = await response.text();
@@ -548,12 +552,12 @@ test("redirect an object permalink for a person who may list its space", async (
     };
     expect({
         signedOut: await open(permalink),
-        guest: await open(permalink, ada.email),
-        space: await open(itself, ada.email),
-        owner: await open(itself, florian.email),
-        stranger: await open(permalink, "stranger@example.test"),
-        unknown: await open(unknown, ada.email),
-        framed: await refusal(open(permalink, ada.email, "iframe")),
+        guest: await open(permalink, guest.cookie),
+        space: await open(itself, guest.cookie),
+        owner: await open(itself, owner.cookie),
+        stranger: await open(permalink, stranger.cookie),
+        unknown: await open(unknown, guest.cookie),
+        framed: await refusal(open(permalink, guest.cookie, "iframe")),
     }).toEqual({
         signedOut: { status: 303, headers: { ...hidden, location: signIn.href } },
         guest: {

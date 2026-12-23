@@ -73,6 +73,9 @@ const TEST_REGION = "eu";
 /** The loopback redirect a stepped-up native client returns to, which the step-up stops at. */
 const STEP_UP_REDIRECT = "http://127.0.0.1:53682/callback";
 
+/** How long until an email gets two more codes, two thirds of the limit's minute. */
+const CODES_INTERVAL = 40_000;
+
 /** The language the universe's browsers ask for. */
 const BROWSER_LANGUAGE = "en";
 
@@ -653,6 +656,9 @@ export class TestUniverse implements AsyncDisposable {
 
     /** Enroll a person's authenticator in a browser their code signs in, returning its URI. */
     async #enroll(person: TestPerson, browser: TestBrowser): Promise<string> {
+        // wait until the email gets the codes of the enrollment and of the sign-in after it
+        await this.simulation.jump(this.clock.now() + CODES_INTERVAL);
+
         // sign the browser in by the person's code
         await browser.signIn(person.email, () => this.#code());
 
