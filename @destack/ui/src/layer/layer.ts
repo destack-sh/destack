@@ -65,6 +65,13 @@ export class TopLayer {
 
     /** Close a dialog where it is open, and take it out of the modals wherever it was. */
     close(dialog: HTMLDialogElement): void {
+        // take the focus out of its frame first
+        //  NOTE #Robustness: Chrome gives it back to a hidden frame after the next dialog opens
+        const focused = dialog.ownerDocument.activeElement;
+        if (dialog.open && focused instanceof HTMLIFrameElement && dialog.contains(focused)) {
+            focused.blur();
+        }
+
         // close it, as the platform may have already
         if (dialog.open) {
             dialog.close();
