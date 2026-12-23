@@ -2672,8 +2672,9 @@ export class ActionRegistry {
             (handler === undefined && call?.isDestructive === true);
         const isNested = this.#questions > 0;
 
-        // start an asked run at the picked objects, then at the one target's values
-        const isStarting = isAsked && asked.some((input) => input.objects?.initial !== undefined);
+        // start an asked run or a creation at the picked objects, then at the one target's values
+        const isStarting =
+            (isAsked || isCreating) && asked.some((input) => input.objects?.initial !== undefined);
         const initial = isStarting ? await this.#initial(action, element, asked) : {};
         const current = isAsked ? await this.#current(action, first.values, asked) : {};
         const values = { ...current, ...initial, ...first.values };
@@ -2687,7 +2688,7 @@ export class ActionRegistry {
                   anchor: trigger === null ? null : ActionRegistry.#box(trigger),
                   isAgain: asking === "again",
               })
-            : { values: {}, again: null };
+            : { values: initial, again: null };
         if (answer === undefined) {
             return undefined;
         }
