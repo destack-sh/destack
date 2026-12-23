@@ -103,13 +103,11 @@ class BuildImageEntry {
     }
 
     /** Load the image's root build declarations once. */
-    declarations(read: () => Promise<BuildReader>): Promise<graph.Declaration[]> {
-        this.#declarations ??= read()
-            .then((reader) => reader.declarations())
-            .catch((error: unknown) => {
-                this.#declarations = undefined;
-                throw error;
-            });
+    declarations(reader: BuildReader): Promise<graph.Declaration[]> {
+        this.#declarations ??= reader.declarations().catch((error: unknown) => {
+            this.#declarations = undefined;
+            throw error;
+        });
 
         return this.#declarations;
     }

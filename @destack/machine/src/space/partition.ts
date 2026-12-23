@@ -1073,32 +1073,30 @@ export class SpacePartition {
     }
 
     /** Pull an image and open its dependency builds, shared across spaces via BuildCache. */
-    dependencies(packageId: PackageId, image: Digest): Promise<readonly BuildReader[]> {
-        return this.machine.cache.image(image).readers(() =>
-            this.pull(packageId, image).then(async (pulled) => {
-                const digests = Object.keys(pulled.builds).filter(
-                    (digest) => digest !== pulled.root,
-                );
-                const builds = await Promise.all(
-                    digests.map(
-                        async (digest) => await this.machine.builds.contents(Digest.parse(digest)),
-                    ),
-                );
+    async dependencies(packageId: PackageId, image: Digest): Promise<readonly BuildReader[]> {
+        // pull through this space, as another space's pull may wait for this one to serve
+        const pulled = await this.pull(packageId, image);
 
-                return builds.filter((each) => BuildManifest.isPackage(each.manifest));
-            }),
-        );
+        return this.machine.cache.image(image).readers(async () => {
+            const digests = Object.keys(pulled.builds).filter((digest) => digest !== pulled.root);
+            const builds = await Promise.all(
+                digests.map(
+                    async (digest) => await this.machine.builds.contents(Digest.parse(digest)),
+                ),
+            );
+
+            return builds.filter((each) => BuildManifest.isPackage(each.manifest));
+        });
     }
 
     /** Open an image's root build, shared across spaces via BuildCache. */
-    root(packageId: PackageId, image: Digest): Promise<BuildReader> {
+    async root(packageId: PackageId, image: Digest): Promise<BuildReader> {
+        // pull through this space, as another space's pull may wait for this one to serve
+        const pulled = await this.pull(packageId, image);
+
         return this.machine.cache
             .image(image)
-            .root(() =>
-                this.pull(packageId, image).then((pulled) =>
-                    this.machine.builds.contents(pulled.root),
-                ),
-            );
+            .root(() => this.machine.builds.contents(pulled.root));
     }
 
     /** Read a package's build: the space's own, else a published one listed from its forge. */
@@ -2075,7 +2073,7 @@ export class SpacePartition {
                                 image,
                                 declarations: await this.machine.cache
                                     .image(image)
-                                    .declarations(async () => reader),
+                                    .declarations(reader),
                             },
                         ] as const,
                     ];

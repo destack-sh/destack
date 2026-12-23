@@ -481,7 +481,7 @@ export class InstallationTarget {
             // take the release and declarations the next upgrade plans from
             const { crypto } = options.space.machine.environment;
             const read = await scope.span("destack.installation.describe.declarations", {}, () =>
-                options.space.machine.cache.image(image).declarations(async () => reader),
+                options.space.machine.cache.image(image).declarations(reader),
             );
             const declarations = await BlobUpload.json(read, crypto);
 

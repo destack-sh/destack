@@ -6,7 +6,7 @@ import * as accountObject from "@destack/account/object";
 import { present, schema } from "@destack/schema";
 import { tag } from "@destack/object";
 import { expect, refusal, test } from "@destack/test";
-import { TestComputer, TestDistribution } from "../test/index.ts";
+import { OWNER_EMAIL, TestComputer, TestDistribution } from "../test/index.ts";
 import boardPackage from "../../../tests/fixture/board/src/package.ts";
 import { testHost } from "@destack/test/host";
 import { join } from "node:path";
@@ -235,6 +235,42 @@ test("serve a pinned release after a platform update drops its image, pulling it
         isLoadable: await builds.isLoadable({ kind: "image", digest: image }, targets),
         isServed: instance.packages.some((each) => each.id === boardPackage.id),
     }).toEqual({ isLayered: false, isLoadable: true, isServed: true });
+});
+
+test("open a release in its forge's space while another space pulls it", async () => {
+    // publish the board from the owner's home, beside a team space
+    const world = await TestWorld.open(scenarios.home);
+    const image = TestDistribution.imageOf("board");
+    const shipping = await world.distribution.shipping(image);
+    const home = await (await world.computer(HOME)).restart({ bundle: shipping });
+    await home.ready(world.owner.home);
+    await home.publish(image);
+    const login = await home.signIn(OWNER_EMAIL);
+    const teamId = await home.space(login.id, world.owner.account, "team");
+
+    // update the computer onto the world's distribution, which lacks the board's image
+    const updated = await home.restart({ bundle: world.distribution });
+    await updated.ready(world.owner.home);
+    await updated.ready(teamId);
+    const team = await updated.machine.space(teamId);
+    const forge = await updated.machine.space(world.owner.home);
+
+    // pause the team space's pull once it stored the image, before its attachments
+    const { network } = world.simulation;
+    const paused = network.pause(updated.node, updated.node, (target) =>
+        target.includes(`${image}/attachments`),
+    );
+    const pulling = team.root(boardPackage.id, image);
+    await world.simulation.wait(paused.waiting);
+
+    // open the image in the forge's space meanwhile, then in the team space
+    const opened = await world.simulation.wait(forge.root(boardPackage.id, image));
+    paused.resume();
+    const pulled = await world.simulation.wait(pulling);
+    expect([opened, pulled].map((reader) => reader.manifest.package.name)).toEqual([
+        boardPackage.name,
+        boardPackage.name,
+    ]);
 });
 
 test("open a published package's latest release for a person's account", async () => {

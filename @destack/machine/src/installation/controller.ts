@@ -696,10 +696,11 @@ export class InstallationController {
         }
 
         // plan when required space settings or bindings changed
+        const reader = await served.root(row.packageId, image);
         const required = await served.machine.cache
             .image(image)
             .requiredSettings(async () =>
-                (await Setting.list(await served.root(row.packageId, image))).filter(
+                (await Setting.list(reader)).filter(
                     (declared) =>
                         declared.definition.scope === "space" && "required" in declared.definition,
                 ),
@@ -713,9 +714,7 @@ export class InstallationController {
                 return true;
             }
         }
-        const declarations = await served.machine.cache
-            .image(image)
-            .declarations(() => served.root(row.packageId, image));
+        const declarations = await served.machine.cache.image(image).declarations(reader);
 
         return !(await binder.isCurrent(snapshot, row, revision, declarations));
     }
@@ -1353,8 +1352,8 @@ export class InstallationController {
                     targeted,
                     await this.#options.space.machine.cache
                         .image(chosen.image)
-                        .declarations(() =>
-                            this.#options.space.root(target.packageId, chosen.image),
+                        .declarations(
+                            await this.#options.space.root(target.packageId, chosen.image),
                         ),
                 ),
             ));
