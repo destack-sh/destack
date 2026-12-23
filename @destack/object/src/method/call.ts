@@ -2131,13 +2131,47 @@ export class MethodCall<
         const { parent } = this.object;
         const isDetached = parent?.optional === true && parent.object !== "any";
         const marks = { ...this.#titled(title), templateId, isTemplateRoot: true };
-        const overrides = isDetached ? { ...marks, parent: null } : marks;
+        const overrides = isDetached
+            ? { ...marks, parent: null, ...(await this.#limits(target)) }
+            : marks;
         const root = await this.copy(this.object, target, overrides, id);
 
         // create the template over the copy
         const reference = this.object.reference(this.scope, schema.string().parse(root["id"]));
 
         return await this.#template(templateId, title, reference, values);
+    }
+
+    /** Limit a copy leaving its source's parent, where the source is or is in a limited object. */
+    async #limits(this: MethodCall, source: Row): Promise<JsonObject> {
+        // leave a type without a limit of its own
+        if (this.object.fields["inheritance"] === undefined) {
+            return {};
+        }
+
+        // look for the nearest limited object, from the source outward
+        let { object } = this;
+        let row: Row | undefined = source;
+        while (row !== undefined) {
+            const values = Table.json(object.table, row);
+            if (values["inheritance"] === "limit") {
+                return { inheritance: "limit" };
+            }
+
+            // read the object it is in
+            const parent = ObjectReference.safeParse(values["parent"]).data;
+            const type = parent === undefined ? undefined : this.type(parent);
+            if (parent === undefined || type === undefined) {
+                return {};
+            }
+            object = type;
+            row = await this.read<Table>(type.table).findFirst({
+                where: { id: parent.id },
+                ...type.lifecycle.everyPhase,
+            });
+        }
+
+        return {};
     }
 
     /** Save a copy of the target as a template under a title, repeating on a timing. */
@@ -2363,9 +2397,29 @@ export class MethodCall<
                 : json["parent"] === undefined
                   ? {}
                   : { parent: json["parent"] };
-        const input = JsonValue.object({ id, ...values, ...nesting, ...overrides });
+        const creators = this.#creators(type, json);
+        const input = JsonValue.object({ id, ...values, ...creators, ...nesting, ...overrides });
 
         return await this.#createAs(type, input, id);
+    }
+
+    /** Read who made a copied object, whom a copy the package makes by itself belongs to. */
+    #creators(this: MethodCall, type: ObjectType, source: JsonObject): JsonObject {
+        // leave a person's copy to the person
+        const { subject } = this.caller;
+        if (
+            this.isPredicted ||
+            subject === undefined ||
+            Subject.key(subject) !== Subject.key(present(this.self.subject, "the package itself"))
+        ) {
+            return {};
+        }
+
+        return Object.fromEntries(
+            Object.entries(type.fields).flatMap(([name, { fill }]) =>
+                fill === "caller" ? [[name, source[name] ?? null]] : [],
+            ),
+        );
     }
 
     /** Create an object as its type's create method, under the type's own refusals. */
@@ -2537,14 +2591,15 @@ export class MethodCall<
 
     /** Build the columns a creation gives without reads: input, callers, scope, times, manager. */
     #columns(this: MethodCall): Row {
-        // fill caller fields with a calling principal of the declared kinds, a reference by its identifier column
+        // fill caller fields a copy leaves open with a calling principal of the declared kinds
         const { object } = this;
         const caller = this.caller.subject;
         const isServerOnly = !Method.isRouted(this.method);
         const callers: Record<string, string | null> = {};
         for (const [name, declared] of Object.entries(object.fields)) {
             const kinds = declared.principals;
-            if (declared.fill !== "caller" || isServerOnly || declared.reference === "none") {
+            const isGiven = isServerOnly || Object.hasOwn(this.input, name);
+            if (declared.fill !== "caller" || isGiven || declared.reference === "none") {
                 continue;
             } else if (
                 caller === undefined ||
