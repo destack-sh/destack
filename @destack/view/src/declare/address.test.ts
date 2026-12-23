@@ -68,17 +68,21 @@ test("read the object a path shows, and none from other paths", () => {
     });
     const path = ObjectPath.of(task);
 
-    // read it back, with a query, and refuse a longer, a shorter and another app's path
+    // read it back, with a query and from an address, and refuse any other path and text
     expect({
         path: ObjectPath.from(path),
         query: ObjectPath.from(`${path}?tab=activity`),
         longer: ObjectPath.from(`${path}/more`),
+        address: ObjectPath.from(`https://ada.space.test${path}`),
+        text: ObjectPath.from("http://["),
         shorter: ObjectPath.from(path.slice(0, path.lastIndexOf("/"))),
         app: ObjectPath.from(path.replace("/home/", "/tasks/")),
     }).toEqual({
         path: task,
         query: task,
         longer: undefined,
+        address: task,
+        text: undefined,
         shorter: undefined,
         app: undefined,
     });

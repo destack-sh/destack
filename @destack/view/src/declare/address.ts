@@ -95,10 +95,10 @@ export const ObjectPath = {
         return `/${HOME_INSTALLATION}/object/${packageId}/${type}/${scope}/${id}`;
     },
 
-    /** Read the object a path shows, undefined for any other path. */
+    /** Read the object a path or an address shows, undefined for any other text. */
     from(path: string): ObjectReference | undefined {
         // read the five segments after Home
-        const segments = new URL(path, LOCATION_BASE).pathname.split(SEPARATOR);
+        const segments = URL.parse(path, LOCATION_BASE)?.pathname.split(SEPARATOR) ?? [];
         const [, installation, object, packageId, type, scope, id, ...rest] = segments;
         if (installation !== HOME_INSTALLATION || object !== "object" || rest.length > 0) {
             return undefined;
