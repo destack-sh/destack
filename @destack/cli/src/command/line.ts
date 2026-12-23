@@ -1,7 +1,8 @@
 import { COMPLETE, Completion } from "../device/completion.ts";
 import { Launcher } from "../device/launcher.ts";
 import type { ComputerDevice } from "@destack/machine/device";
-import type { CommandEnvironment, CommandSession } from "./context.ts";
+import type { CommandCache } from "./cache.ts";
+import type { CommandEnvironment } from "./context.ts";
 import { CommandTree, GLOBAL_OPTIONS, SEPARATOR } from "./command.ts";
 import { root } from "./root.ts";
 import { CommandFailure } from "./failure.ts";
@@ -87,7 +88,7 @@ export class CommandLine {
         open: () => Promise<ComputerDevice>,
         home: () => Promise<string>,
         environment: CommandEnvironment,
-        shared?: CommandSession,
+        cache?: CommandCache,
     ): Promise<number> {
         // only recognize flags before the positional argument separator
         const separator = words.indexOf(SEPARATOR);
@@ -123,7 +124,7 @@ export class CommandLine {
 
             // load the context's modules only for a command that needs them
             const { CommandContext } = await import("./context.ts");
-            await using context = new CommandContext(open, home, space, environment, shared);
+            await using context = new CommandContext(open, home, space, environment, cache);
             await using terminal = context.terminal;
             const tree = new CommandTree(root, context);
 

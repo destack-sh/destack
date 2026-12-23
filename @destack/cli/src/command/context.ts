@@ -6,12 +6,7 @@ import { resolve } from "node:path";
 import type { Project } from "@destack/check/project";
 import type { Login } from "@destack/account/native";
 import type { Environment } from "@destack/environment";
-import type {
-    ObjectClient,
-    ObjectConnection,
-    ObjectsOf,
-    ObjectStoreDescription,
-} from "@destack/object/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { DeviceClient } from "@destack/object/device";
 import type registryPackage from "@destack/registry/package";
 import type { Setting } from "@destack/setting";
@@ -22,6 +17,7 @@ import type { StepUp } from "@destack/access";
 import { type Identifier, schema, Version } from "@destack/schema";
 
 import type { Discovery } from "../catalog/discovery.ts";
+import { CommandCache, type CommandPlace } from "./cache.ts";
 import { Terminal, TERMINAL_SOURCE } from "../terminal/index.ts";
 import type { ConsentDecision, GrantDetail } from "@destack/account/authentication";
 import type { ObjectReference, Subject } from "@destack/sync";
@@ -36,25 +32,6 @@ export const INSTALL_MILLISECONDS = 5 * 60_000;
 
 /** The environment capabilities a command line runs with. */
 export type CommandEnvironment = Environment<"files" | "process" | "host" | "opener" | "server">;
-
-/** Shared warm connections, placements and store descriptions reused across daemon invocations. */
-export interface CommandSession {
-    /** Reuse an open store connection across invocations without closing it per command. */
-    readonly connection: (
-        key: string,
-        open: () => Promise<ObjectConnection>,
-    ) => Promise<ObjectConnection>;
-    /** Reuse an opened store description across invocations keyed by store and digest. */
-    readonly description: (
-        key: string,
-        open: () => Promise<ObjectStoreDescription>,
-    ) => Promise<ObjectStoreDescription>;
-    /** Cached space placements shared across invocations. */
-    readonly places: Map<
-        Identifier<"space">,
-        Promise<PlacementEndpoint & { readonly address: SpaceAddress }>
-    >;
-}
 
 /** What a command line acts in: its environment, this computer's device, the person and a space. */
 export class CommandContext implements AsyncDisposable {
@@ -76,19 +53,12 @@ export class CommandContext implements AsyncDisposable {
     #session: Promise<Session<UserIdentity>> | undefined;
     /** The space the command line acts in, read once. */
     #space: Promise<Identifier<"space"> | undefined> | undefined;
-    /** Where each space lives and its address, found once per command. */
-    readonly #places: Map<
-        Identifier<"space">,
-        Promise<PlacementEndpoint & { readonly address: SpaceAddress }>
-    > = new Map();
     /** The discovery, listed or described. */
     #discovery: Promise<Discovery> | undefined;
     /** The discovery described in this command. */
     #described: Promise<Discovery> | undefined;
-    /** The open store connections cached for this command, by store, package and scope. */
-    readonly #connections = new Map<string, Promise<ObjectConnection>>();
-    /** Optional shared session keeping connections and placements warm across invocations. */
-    readonly #shared: CommandSession | undefined;
+    /** The connections, descriptions and places, the command's own or those its machine keeps. */
+    readonly cache: CommandCache;
     /** What closes once the command line ran, such as its connections. */
     readonly #closing = new AsyncDisposableStack();
 
@@ -98,7 +68,7 @@ export class CommandContext implements AsyncDisposable {
         home: () => Promise<string>,
         space: string | undefined,
         environment: CommandEnvironment,
-        shared?: CommandSession,
+        cache?: CommandCache,
     ) {
         // set the opener, the device's home, the space, the environment and its terminal
         this.#open = open;
@@ -106,52 +76,17 @@ export class CommandContext implements AsyncDisposable {
         this.spaceOption = space;
         this.environment = environment;
         this.terminal = new Terminal(environment.process, environment);
-        this.#shared = shared;
-        if (shared !== undefined) {
-            this.#places = shared.places;
+        this.cache = cache ?? new CommandCache();
+
+        // close a cache of the command's own with it
+        if (cache === undefined) {
+            this.defer(() => this.cache.close("the command finished"));
         }
     }
 
     /** Close something after the command line ran. */
     defer(close: () => void | Promise<void>): void {
         this.#closing.defer(close);
-    }
-
-    /** Reuse an open store connection for this command, closing it once the command ends. */
-    connection(key: string, open: () => Promise<ObjectConnection>): Promise<ObjectConnection> {
-        // delegate to the shared warm session when hosted in the local daemon
-        if (this.#shared !== undefined) {
-            return this.#shared.connection(key, open);
-        }
-
-        // open once per command and register disposal on command exit
-        let pending = this.#connections.get(key);
-        if (pending === undefined) {
-            pending = open().then(
-                (opened) => {
-                    this.defer(() => opened.close("the command finished"));
-
-                    return opened;
-                },
-                (error: unknown) => {
-                    if (this.#connections.get(key) === pending) {
-                        this.#connections.delete(key);
-                    }
-                    throw error;
-                },
-            );
-            this.#connections.set(key, pending);
-        }
-
-        return pending;
-    }
-
-    /** Reuse a store description across daemon-hosted invocations, or open it once per command. */
-    description(
-        key: string,
-        open: () => Promise<ObjectStoreDescription>,
-    ): Promise<ObjectStoreDescription> {
-        return this.#shared !== undefined ? this.#shared.description(key, open) : open();
     }
 
     /** Close what the command line opened. */
@@ -251,15 +186,9 @@ export class CommandContext implements AsyncDisposable {
         return await session.address(location, undefined, (space) => this.place(space));
     }
 
-    /** Find where a space lives and its address, once per command. */
-    place(
-        space: Identifier<"space">,
-    ): Promise<PlacementEndpoint & { readonly address: SpaceAddress }> {
-        const found =
-            this.#places.get(space) ?? this.device().then((device) => device.locate(space));
-        this.#places.set(space, found);
-
-        return found;
+    /** Find where a space lives and its address, once. */
+    place(space: Identifier<"space">): Promise<CommandPlace> {
+        return this.cache.place(space, async () => (await this.device()).locate(space));
     }
 
     /** Find a space the person types: an address such as `@florian/work`, else their name. */

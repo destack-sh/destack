@@ -90,19 +90,26 @@ test("close every store's connection after the machine's partition refuses", asy
 
         return connect(path, scope);
     });
-    const deferred = vi.spyOn(context, "defer");
+    const asked = vi.spyOn(context.cache, "connection");
     const described = terminal.wait(Discovery.describe(context));
 
-    // refuse the command, then close what it opened and let any store still connecting end
+    // refuse the command, following each connection it opened
     await expect(described).rejects.toThrow(MachineError.unenrolled("storing checkouts"));
+    const opening = asked.mock.results.map(({ value }) => Promise.resolve(value));
+    const settled = await terminal.wait(Promise.allSettled(opening));
+    const closed = settled.flatMap((each) =>
+        each.status === "fulfilled" ? [vi.spyOn(each.value, "close")] : [],
+    );
+
+    // close what the command opened
     await context[Symbol.asyncDispose]();
     await terminal.computer.world.simulation.idle();
 
-    // expect each other store's connection handed to the command before it closed
-    expect(deferred.mock.results.map((result) => result.type)).toEqual([
-        "return",
-        "return",
-        "return",
-        "return",
+    // expect each other store's connection closed once
+    expect(closed.map((close) => close.mock.calls)).toEqual([
+        [["the command finished"]],
+        [["the command finished"]],
+        [["the command finished"]],
+        [["the command finished"]],
     ]);
 });

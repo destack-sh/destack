@@ -343,29 +343,33 @@ export class DiscoveryEntry {
         if (store === "device") {
             const key = `${store}:${packageId}:${name ?? ""}:${scope ?? ""}`;
 
-            return await context.connection(key, async () =>
+            return await context.cache.connection(key, context.consent(), async () =>
                 device.loopback.connection(path, scope),
             );
         } else if (store === "machine") {
             const { machine } = await device.loopback.read();
             const key = `${store}:${packageId}:${name ?? ""}:${scope ?? machine}`;
 
-            return await context.connection(key, async () =>
+            return await context.cache.connection(key, context.consent(), async () =>
                 device.loopback.connection(path, scope, machine),
             );
         }
 
-        // connect to the universe, registry or space with the resolved scope as key
+        // connect to the universe, registry or space with the resolved scope as key,
+        //  and to the universe for what a space's object has outside it, such as a role on the space
         const handle = { id: packageId };
-        if (store === "universe") {
+        const isOutside =
+            store === "space" &&
+            scope !== undefined &&
+            !schema.identifier("space").safeParse(scope).success;
+        if (store === "universe" || isOutside) {
             const resolved = scope ?? Scope.universe.id;
             const key = `${store}:${packageId}:${name ?? ""}:${resolved}`;
 
-            return await context.connection(key, async () => {
+            return await context.cache.connection(key, context.consent(), async (consent) => {
                 const session = await context.session();
-                const { elevate } = context.consent();
 
-                return session.connection(handle, resolved, async () => "universe", { elevate });
+                return session.connection(handle, resolved, async () => "universe", consent);
             });
         } else if (store === "registry") {
             const home = schema
@@ -373,15 +377,14 @@ export class DiscoveryEntry {
                 .parse(scope ?? Account.home(await context.account()));
             const key = `${store}:${packageId}:${name ?? ""}:${home}`;
 
-            return await context.connection(key, async () => {
+            return await context.cache.connection(key, context.consent(), async (consent) => {
                 const session = await context.session();
-                const { elevate } = context.consent();
 
                 return session.connection(
                     handle,
                     home,
                     async () => PlacementEndpoint.host(await context.place(home)),
-                    { elevate },
+                    consent,
                 );
             });
         }
@@ -390,13 +393,12 @@ export class DiscoveryEntry {
         const space = schema.identifier("space").parse(scope ?? (await context.requireSpace()));
         const key = `${store}:${packageId}:${name ?? ""}:${space}`;
 
-        return await context.connection(key, async () => {
+        return await context.cache.connection(key, context.consent(), async (consent) => {
             // open the space connection with the person's session
             const session = await context.session();
-            const { elevate } = context.consent();
             const host = async () => PlacementEndpoint.host(await context.place(space), name);
 
-            return session.connection(handle, space, host, { elevate });
+            return session.connection(handle, space, host, consent);
         });
     }
 }
@@ -548,7 +550,7 @@ export class Discovery {
             const opened = new Once<ObjectStoreDescription>();
             readers.set(store, () =>
                 opened.get(() =>
-                    context.description(`${store}:${description.digest}`, async () => {
+                    context.cache.description(store, description.digest, async () => {
                         const known = await builtInTypes(store);
 
                         return new ObjectStoreDescription(

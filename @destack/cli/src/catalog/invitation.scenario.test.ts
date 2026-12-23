@@ -70,6 +70,12 @@ test("share a space", async () => {
     // check the invitee's write on the owner's desk by its address
     const desk = await terminal.run(["space", terminal.address("desk"), "can", "write"]);
     const switched = await terminal.run(["switch", "desk"]);
+
+    // leave it as the invitee, whose role the desk's account keeps
+    const { object } = invitation.relationship;
+    const leaving = ["relationships", "leave", "--input", JSON.stringify({ object }), "--json"];
+    const leave = await terminal.run(leaving);
+    const left = await terminal.run(["space", terminal.address("desk"), "can", "write"]);
     expect({
         own: [own.code, own.output],
         other: [other.code, other.output],
@@ -79,6 +85,8 @@ test("share a space", async () => {
         after: invitationIds(after.output),
         desk: [desk.code, desk.output, desk.error],
         switch: [early.code, switched.output, switched.error],
+        leave: [leave.code, leave.error],
+        left: [left.code, left.output, left.error],
     }).toEqual({
         own: [
             0,
@@ -118,6 +126,16 @@ test("share a space", async () => {
             "",
         ],
         switch: [1, `Switched  to space '${terminal.address("desk")}'\n`, ""],
+        leave: [0, ""],
+        left: [
+            1,
+            "",
+            [
+                `error  address '${terminal.address("desk")}' not found: no space, installation or object of that name`,
+                "reason  @destack/account ADDRESS_NOT_FOUND",
+                "",
+            ].join("\n"),
+        ],
     });
 });
 
