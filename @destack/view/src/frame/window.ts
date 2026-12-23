@@ -4,6 +4,9 @@ import { schema, Uuid } from "@destack/schema";
 /** The key of a browser tab's window in its session, which a duplicated tab copies. */
 const SESSION_KEY = "destack.window";
 
+/** The key by which the desktop asks a window's first page to open where the window was. */
+const OPENING_KEY = "destack.window.opening";
+
 /** The most windows a device keeps: 20 of some 40 KB fill 0.8 of the 5 MB browsers store. */
 const MAX_WINDOWS = 20;
 
@@ -24,12 +27,21 @@ export class WindowStorage implements StorageArea {
     readonly #id: string;
     /** The values by key. */
     #values: Readonly<Record<string, string>>;
+    /** Whether the desktop opened a window again, which goes on where it was. */
+    readonly isReopened: boolean;
 
     /** Keep the values of a window in a person's area. */
-    private constructor(area: PersonArea, id: string, values: Readonly<Record<string, string>>) {
+    private constructor(
+        area: PersonArea,
+        id: string,
+        values: Readonly<Record<string, string>>,
+        isReopened: boolean,
+    ) {
+        // take the area, the window and how it opened
         this.#area = area;
         this.#id = id;
         this.#values = values;
+        this.isReopened = isReopened;
     }
 
     /**
@@ -60,7 +72,13 @@ export class WindowStorage implements StorageArea {
             }
             storage.session.setItem(SESSION_KEY, id);
 
-            return new WindowStorage(area, id, from === undefined ? {} : area.read(from));
+            // go on where the window was once, on the first page the desktop opens it with
+            const values = from === undefined ? {} : area.read(from);
+            const isOpening = storage.session.getItem(OPENING_KEY) !== null;
+            storage.session.removeItem(OPENING_KEY);
+            const isReopened = isOpening && isTaken && Object.keys(values).length > 0;
+
+            return new WindowStorage(area, id, values, isReopened);
         });
     }
 

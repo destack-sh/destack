@@ -86,6 +86,32 @@ test("start a second window empty, and never share one between tabs", async () =
     });
 });
 
+test("tell a window the desktop opens again from a new one and from a reload", async () => {
+    await using simulation = testSimulation();
+    const { open } = browser(simulation);
+
+    // open a window as the desktop does, in a new session each time the application starts
+    const start = async () => {
+        const session = new MemoryStorageArea();
+        session.setItem("destack.window", "window-1");
+        session.setItem("destack.window.opening", "again");
+
+        return await open("ada", session);
+    };
+    const first = await start();
+    first.window.setItem("entries", "first");
+    await first.close();
+    const again = await start();
+    await again.close();
+    const reloaded = await open("ada", again.session);
+
+    expect([first, again, reloaded].map(({ window }) => window.isReopened)).toEqual([
+        false,
+        true,
+        false,
+    ]);
+});
+
 test("give two tabs opened at once different windows", async () => {
     await using simulation = testSimulation();
     const { open } = browser(simulation);
