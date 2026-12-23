@@ -1,5 +1,11 @@
 import type { Decision, FeatureReference } from "@destack/object";
-import { EVERY_SCOPE, type ObjectQueryInput, type RowShape, Shape } from "@destack/object";
+import {
+    DURABLE_PUBLICATION,
+    EVERY_SCOPE,
+    type ObjectQueryInput,
+    type RowShape,
+    Shape,
+} from "@destack/object";
 import { space, Space, type SpaceResource, type Tenancy } from "@destack/account/object";
 import type { DatabaseConnection, Snapshot, Watch } from "@destack/db/database";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -223,6 +229,8 @@ export class Entitlement {
 
     /** Watch the rows a decision reads, keyed to the account of a watching row's `scope`. */
     static readonly watches: readonly Watch[] = [
+        // decide again once the plan replicated, which an empty plan tells by no row of its own
+        ...Shape.watches(DURABLE_PUBLICATION),
         { table: subscription.table, fields: ["status", "accountId"], on: { scope: "accountId" } },
         { table: quota.table, fields: ["state", "limit"], on: { scope: "accountId" } },
         {
