@@ -164,6 +164,7 @@ import {
     DURABLE_PUBLICATION,
     type ObjectPublication,
     type ObjectQueryInput,
+    type PermissionCheck,
     WriterId,
 } from "../replica/replica.ts";
 import { record, type ManagedTable } from "../trait/record.ts";
@@ -1293,6 +1294,23 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const { partition, represents } = this.declared;
 
         return partition === true || represents?.definition.partition === true;
+    }
+
+    /** Read what creating an object takes: adding to its parent, else the method's permission. */
+    creationCheck(scope: string, parent?: ObjectReference, method = "create"): PermissionCheck {
+        // add to the parent
+        if (parent !== undefined) {
+            const { add } = present(this.parent, `the parents of '${this.name}'`);
+
+            return { ...parent, permission: add };
+        }
+
+        return {
+            ...this.typeReference,
+            scope,
+            id: null,
+            permission: this.method(method).permission,
+        };
     }
 
     /** Name the scope that decides access to an object: a partition itself, else its scope. */
