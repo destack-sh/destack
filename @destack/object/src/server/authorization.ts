@@ -518,7 +518,9 @@ export class Authorization extends access.Authorization {
             { data: access.PermissionReference.denial(permission, target) },
         );
         if (!isReadable) {
-            const isAskable = await this.#isAskable(object, id, context.caller.subject);
+            const isOpening = permission.name === object.reading?.name;
+            const isAskable =
+                isOpening && (await this.#isAskable(object, id, context.caller.subject));
             throw isAskable ? denial : CallError.conceal(denial, object.name, id);
         }
 
@@ -527,7 +529,7 @@ export class Authorization extends access.Authorization {
     }
 
     /**
-     * Report whether a person may learn that an object they cannot read exists, to ask for access.
+     * Report whether a person opening an object learns that it exists, to ask for access.
      *
      * Its random identifier shows that they have a link to it.
      */
@@ -545,13 +547,18 @@ export class Authorization extends access.Authorization {
         return row !== undefined;
     }
 
-    /** Decide whether people request access to a type's objects here: a space's, shared by role. */
+    /**
+     * Decide whether people request access to a type's objects here: a space's, shared by role.
+     *
+     * Nobody asks for a provider's resource, such as a bucket, which people never open.
+     */
     #isRequested(object: ObjectType): boolean {
         const [scope] = this.access.scopes;
 
         return (
             scope !== undefined &&
             accessRequest.livesIn(scope) &&
+            object.definition.provisioned === undefined &&
             Shareable.of(object.declared) !== undefined
         );
     }

@@ -170,6 +170,15 @@ async function openInside() {
     return { objects, scope, open, limited };
 }
 
+/** Write the refusal of a person opening a page they cannot read, which says that it exists. */
+function unreadable(user: string, scope: string, id: string): string[] {
+    return [
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        `permission 'page.read' is forbidden: user 'universe/${user}' cannot read page '${scope}/${id}'`,
+    ];
+}
+
 /** Expect a refusal of something the caller cannot see. */
 function missing(what: string): readonly string[] {
     return ["NOT_FOUND", "OBJECT_NOT_FOUND", `${what} not found`];
@@ -235,7 +244,7 @@ test("refuse a space's editor what is in a limited object", async () => {
         link: await refusal(carol.link.create({ scope, parent: subPage, target: drawn })),
     });
 
-    // expect the limited ones to look missing
+    // expect the limited ones to look missing, but a page opened by its identifier to exist
     const done = "done";
     expect({ open: await attempt(open), limited: await attempt(limited) }).toEqual({
         open: {
@@ -248,7 +257,7 @@ test("refuse a space's editor what is in a limited object", async () => {
             link: done,
         },
         limited: {
-            get: missing(`page '${limited.subPage.id}'`),
+            get: unreadable(users.carol, scope, limited.subPage.id),
             rename: missing(`page '${limited.subPage.id}'`),
             nest: missing(`page '${limited.page.id}'`),
             draw: missing("shape"),
@@ -423,7 +432,7 @@ test("hide a limited page that an open one links to and mentions", async () => {
         alice: { links: ["shape", "page"], page: "done", isTold: false },
         dave: {
             links: ["shape"],
-            page: ["NOT_FOUND", "OBJECT_NOT_FOUND", `page '${limited.page.id}' not found`],
+            page: unreadable(users.dave, scope, limited.page.id),
             isTold: false,
         },
     });
