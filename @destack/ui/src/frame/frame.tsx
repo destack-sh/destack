@@ -76,6 +76,7 @@ import { ViewStateRoot } from "../view-state/index.ts";
 import { surface } from "@destack/theme/surface";
 import { ObjectReference } from "@destack/sync";
 import { ObjectPresence } from "../object-presence/index.ts";
+import { bands } from "../shell/bands.stylex.ts";
 
 /** The regions a page outside a shell frames its panels in, in the order it lays them out. */
 const REGIONS = ["start", "end"] as const satisfies readonly PanelRegion[];
@@ -84,7 +85,7 @@ const REGIONS = ["start", "end"] as const satisfies readonly PanelRegion[];
 const styles = style.create({
     // keep the header's row clear of the shell's controls over its start and end
     room: (start: string, end: string) => ({
-        paddingInlineStart: `calc(max(${start}, ${space.rowInset}) + ${space[2]})`,
+        paddingInlineStart: `calc(max(${start} + ${bands.room}, ${space.rowInset}) + ${space[2]})`,
         paddingInlineEnd: `max(${end}, ${space[2]})`,
     }),
     // fill the shell's region it mounts in, else its own frame's viewport

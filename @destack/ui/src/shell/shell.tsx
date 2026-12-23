@@ -25,7 +25,7 @@ import { Move } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
-import { bands, bar } from "./bands.stylex.ts";
+import { bands, bar, titlebar } from "./bands.stylex.ts";
 import { Timeout } from "@destack/view/primitives/timer";
 import { toggleEnd, toggleStart } from "./actions.ts";
 import { ViewStateRoot } from "../view-state/index.ts";
@@ -83,6 +83,8 @@ const styles = style.create({
         overflow: "clip",
         // set the tab row's height while it shows
         [bands.tabs]: { default: "0px", ":has([data-slot=pane-header])": bar.height },
+        // leave the window's buttons their room in the first bar, or above the rail
+        [bands.room]: { default: titlebar.start, ":has(> [data-slot=rail])": "0px" },
     },
     // stand as the size container a panel in it measures, its handle on the edge by the content
     region: {
@@ -109,6 +111,7 @@ const styles = style.create({
         borderInlineStartColor: color.border,
         gridArea: "end",
         [bands.region]: width.inspector,
+        [bands.room]: "0px",
         inlineSize: BESIDE,
     },
     // draw a ground under the element below the tab row
@@ -162,6 +165,10 @@ const styles = style.create({
     // fill the room beside the rail, as the size container its frames measure
     content: {
         gridArea: "content",
+        [bands.room]: {
+            default: null,
+            ":is(:has(> [data-slot=shell-start]:not([inert], [data-sheet])) > *)": "0px",
+        },
         position: "relative",
         display: "flex",
         flexDirection: "column",
@@ -549,6 +556,9 @@ function ShellRegion(
         {
             get inert() {
                 return shell.isFolded(properties.region);
+            },
+            get "data-sheet"() {
+                return shell.arrangement() === "over" ? "" : undefined;
             },
             onPointerEnter: () => leave.clear(),
             onPointerLeave: () => {

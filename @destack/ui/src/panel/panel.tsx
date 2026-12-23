@@ -7,7 +7,7 @@ import type { Hue } from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
-import { bar } from "../shell/bands.stylex.ts";
+import { bands, bar } from "../shell/bands.stylex.ts";
 import { text } from "@destack/theme/text";
 import {
     Boundary,
@@ -77,7 +77,13 @@ const styles = style.create({
         color: foreground,
         [icons.weight]: weights.tile,
     }),
-    header: { display: "flex", flexDirection: "column", gap: space[2], padding: space[2] },
+    header: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[2],
+        padding: space[2],
+        paddingInlineStart: `max(${space[2]}, ${bands.room})`,
+    },
     footer: { display: "flex", flexDirection: "column", gap: space[2], padding: space[2] },
     content: {
         display: "flex",

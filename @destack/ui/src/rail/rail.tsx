@@ -47,6 +47,7 @@ import {
 } from "../render/index.ts";
 import { surfaces } from "@destack/theme/surface.stylex";
 import { surface } from "@destack/theme/surface";
+import { titlebar } from "../shell/bands.stylex.ts";
 
 /** The width of the pill marking a place, half of it past the rail's edge, as chat apps draw it. */
 const PILL_WIDTH = space[2];
@@ -129,7 +130,9 @@ const styles = style.create({
         // stand one tile wide between its edges
         boxSizing: "content-box",
         inlineSize: `calc(${size[3]} + 2 * ${EDGE})`,
-        height: VIEWPORT_HEIGHT,
+        // start below the window's own buttons
+        paddingBlockStart: titlebar.height,
+        height: `calc(${VIEWPORT_HEIGHT} - ${titlebar.height})`,
         borderInlineEndWidth: stroke.border,
         borderInlineEndStyle: "solid",
         borderInlineEndColor: color.border,
