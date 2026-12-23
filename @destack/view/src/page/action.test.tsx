@@ -1846,14 +1846,14 @@ test("offer the next states", async () => {
         },
         (method) => ({
             list: method.list(),
-            create: method.create({ permission: "read" }),
+            create: method.create({ permission: "read", title: t`New chore` }),
             update: method.update({ fields: ["state"] }),
         }),
     );
     const [client] = await openBoards({ chore });
     const { id } = await client.chore.create({}).predicted;
 
-    // select the new chore, and list the states its setter offers
+    // select the new chore, and list the states its setter and a new one offer
     const actions = new ActionRegistry();
     // stop following the undo with the test
     const attaching = new AbortController();
@@ -1875,22 +1875,22 @@ test("offer the next states", async () => {
         () => new Place().with(selected(chore), [chore.policy.reference(client.$scope, id)]),
         part,
     );
-    const setter = chore.setter("state");
-    const input = present(
-        setter.inputs.find(({ name }) => name === "state"),
-        "the state input",
-    );
-    const listed = await actions.choices(
-        setter,
-        input,
-        part,
-        {},
-        "",
-        Localization.of("en", [], { timeZone: "UTC" }),
-    );
+    const statesOf = async (action: Action) => {
+        const input = present(
+            action.inputs.find(({ name }) => name === "state"),
+            `the state input of '${action.name}'`,
+        );
+        const localization = Localization.of("en", [], { timeZone: "UTC" });
+        const listed = await actions.choices(action, input, part, {}, "", localization);
 
-    // expect its own state and the one start enters, but not done, which no transition enters from it
-    expect(listed.map(({ value }) => value)).toEqual(["todo", "started"]);
+        return listed.map(({ value }) => value);
+    };
+
+    // expect the first state and the one start enters, but not done, which no transition enters from it
+    expect({
+        moved: await statesOf(chore.setter("state")),
+        created: await statesOf(chore.action("create")),
+    }).toEqual({ moved: ["todo", "started"], created: ["todo", "started"] });
 });
 
 test("ask for missing values", async () => {

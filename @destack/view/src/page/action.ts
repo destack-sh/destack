@@ -1175,9 +1175,9 @@ export class ActionRegistry {
             return undefined;
         }
 
-        // start a created object at the initial state, since the objects it is on are its hosts
+        // start a created object in the initial state or one reached from it, on its hosts
         if (call.object.methods[call.method]?.kind === "create") {
-            return new Set([machine.initial]);
+            return new Set(StateMachine.next(machine, machine.initial));
         }
 
         // leave the states open without objects
