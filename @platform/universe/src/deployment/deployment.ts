@@ -25,8 +25,8 @@ import installationPackage from "@destack/installation/package";
 import { type route } from "@destack/installation/object";
 import type { Identifier } from "@destack/schema";
 import type { PackageId } from "@destack/package";
-import { UniverseOrigin } from "@destack/account/address";
-import { ProviderId } from "@destack/account/authentication";
+import { OAUTH_PATH, UNIVERSE_PAGES, UniverseOrigin } from "@destack/account/address";
+import { HOME_LOCATION_PATH, ProviderId } from "@destack/account/authentication";
 import type { ProviderClients } from "@destack/account/better-auth";
 import type { PlatformDefinition } from "@destack/account/server";
 import type { Jurisdiction } from "@destack/db/cloudflare";
@@ -297,7 +297,7 @@ export class Deployment {
         // serve the universe's pages from Home
         const { domain } = this.universe;
         const routes = [
-            Deployment.#startRoute(domain, installed.id),
+            Deployment.#homeRoute(domain, installed.id),
             Deployment.#originRoute(domain, installed.id),
         ];
         for (const route of routes) {
@@ -544,14 +544,24 @@ export class Deployment {
               }));
     }
 
-    /** Route a hostname's root alone to an installation's start view, before its other paths. */
-    static #startRoute(hostname: string, installed: Identifier<"installation">): RouteInput {
+    /** Route a hostname's root alone: a page load to the person's Home, else to the start view. */
+    static #homeRoute(hostname: string, installed: Identifier<"installation">): RouteInput {
+        // match the page loads the issuer sends on, as a link preview sends no fetch metadata
+        const document = { name: "sec-fetch-dest", value: "document", kind: "exact" } as const;
+        const path = { kind: "full", value: `${OAUTH_PATH}${HOME_LOCATION_PATH}` } as const;
+
         return {
             hostname,
             path: "/",
             match: "exact",
             installation: { id: installed },
-            rules: [{ entry: { kind: "view", view: "start" } }],
+            rules: [
+                {
+                    matches: { headers: [document] },
+                    filters: [{ kind: "redirect", path, status: 302 }],
+                },
+                { entry: { kind: "view", view: UNIVERSE_PAGES.start } },
+            ],
         };
     }
 
