@@ -1365,6 +1365,36 @@ test("page rows with retained measures as of the first page", async () => {
     ]);
 });
 
+test("read rows with retained measures apart from rows with their own", async () => {
+    // read the open tasks with the replica's counts
+    const { local, tasks } = await replicateTasks();
+    const query = { ...REPLIES, where: { state: "open" }, orderBy: { title: "asc" } } as const;
+    const run = await Run.latest(local, EVERYONE);
+    const retained = taskflow(local, tasks, query);
+    await retained.load(run);
+
+    // read them through the same run with counts of the comments the replica has, which are none
+    const counted = new Dataflow(
+        { tasks: query },
+        {
+            audience: EVERYONE,
+            database: local,
+            changesThrough: Dataflow.changesThrough(local),
+            isMaterialized: true,
+            pageSize: PAGE_SIZE,
+        },
+    );
+    await counted.load(run);
+
+    expect([
+        repliesOf(await retained.read("tasks")),
+        repliesOf(await counted.read("tasks")),
+    ]).toEqual([
+        ["a", "b", "c", "d", "e:2", "f", "g", "h", "i", "j:1"],
+        ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"],
+    ]);
+});
+
 test("replicate binary columns", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     // follow an asset with binary content and a secret outside the log
