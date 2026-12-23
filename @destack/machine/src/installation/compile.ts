@@ -3,13 +3,13 @@ import { present, schema } from "@destack/schema";
 import { build, buildCompile, compile } from "@destack/installation/object";
 import { InstallationError } from "@destack/installation/error";
 import { Scope, Subject } from "@destack/sync";
-import { implementWorkflow } from "@destack/workflow/server";
+import { workflowServer } from "@destack/workflow/server";
 import { Failure } from "@destack/error";
 import type { SpacePartition } from "../space/index.ts";
 
 /** Serve compiles: each run places its build's compile on a runner and records the outcome. */
-export function implementCompile(space: SpacePartition) {
-    return implementWorkflow(compile, {
+export function compileServer(space: SpacePartition) {
+    return workflowServer(compile, {
         run: async (step, input) => {
             // compile it on a checkout's own machine, else on the space's runner, refusing a release
             const target = build.target({ scope: space.id, id: input.build });

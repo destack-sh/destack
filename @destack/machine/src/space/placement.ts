@@ -34,6 +34,7 @@ import {
     type Decision,
     type ObjectController,
     type ObjectReconciliation,
+    type ObjectServer,
     relationship,
     Report,
     SYNCED,
@@ -61,19 +62,19 @@ const ASSIGNMENT_PLACEMENT: Relation = {
 export type SpaceRole = "primary" | "standby" | "leaving";
 
 /** Control the replicas of the spaces this machine serves: place, limit and delete each. */
-export function implementSpace(options: {
+export function spaceServer(options: {
     /** The remote toward the universe, receiving the space's status as the space. */
     readonly remote: ObjectRemote;
     /** Whether the machine checks its spaces' use against their accounts' entitlements. */
     readonly isEnforcingEntitlements: boolean;
     /** The machine's telemetry. */
     readonly scope: TelemetryScope;
-}) {
-    return space.implement({ methods: {}, controllers: [limit(options)] });
+}): ObjectServer<typeof space> {
+    return { methods: {}, controllers: [limit(options)] };
 }
 
 /** Limit each served space: its deletion, suspension, entitlements and schedule. */
-function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<typeof space> {
+function limit(options: Parameters<typeof spaceServer>[0]): ObjectController<typeof space> {
     const { isEnforcingEntitlements } = options;
 
     return {
@@ -162,7 +163,7 @@ async function mirrorSuspension(
 async function remove(
     row: Space,
     reconciliation: Pick<ObjectReconciliation<typeof space>, "database" | "store" | "now">,
-    options: Pick<Parameters<typeof implementSpace>[0], "remote">,
+    options: Pick<Parameters<typeof spaceServer>[0], "remote">,
 ): Promise<void> {
     // request the uninstall of the installations not deleting yet as the space
     const { database, store, now } = reconciliation;

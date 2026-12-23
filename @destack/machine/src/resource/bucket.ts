@@ -1,4 +1,4 @@
-import type { MethodCall, MethodCallOf, ResultOf } from "@destack/object";
+import type { MethodCall, MethodCallOf, ObjectServer, ResultOf } from "@destack/object";
 import { Caller } from "@destack/access";
 import { schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
@@ -19,9 +19,9 @@ import {
 } from "@destack/bucket/s3";
 import { InstallationError } from "@destack/installation/error";
 
-/** Implement buckets: their files' metadata, and presigned leases on their bodies. */
-export function implementBucket(host: BucketHost) {
-    return bucket.implement({
+/** Serve buckets: their files' metadata, and presigned leases on their bodies. */
+export function bucketServer(host: BucketHost): ObjectServer<typeof bucket> {
+    return {
         methods: {
             files: (call) => listFiles(host, call),
             file: (call) => headFile(host, call),
@@ -56,7 +56,7 @@ export function implementBucket(host: BucketHost) {
                 handle: (context) => abortUpload(host, context),
             },
         },
-    });
+    };
 }
 
 /** List a page of a bucket's files. */

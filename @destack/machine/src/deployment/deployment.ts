@@ -16,12 +16,13 @@ import {
 } from "@destack/installation/object";
 import type { RevisionOptions } from "../installation/target.ts";
 import {
+    InstallationBindingState,
+    InstallationKind,
     InstallationName,
     type ObjectFollowing,
     type ObjectReconciliation,
+    type ObjectServer,
     type ObjectWatch,
-    InstallationBindingState,
-    InstallationKind,
     Provisioned,
     Report,
     SYNCED,
@@ -121,9 +122,9 @@ interface BoundResource {
     readonly isApplied: boolean;
 }
 
-/** Implement deployments: roll each out on this machine's runtimes. */
-export function implementDeployment(options: DeploymentOptions) {
-    return deployment.implement({
+/** Serve deployments: roll each out on this machine's runtimes. */
+export function deploymentServer(options: DeploymentOptions): ObjectServer<typeof deployment> {
+    return {
         controllers: [
             {
                 name: "run",
@@ -156,12 +157,12 @@ export function implementDeployment(options: DeploymentOptions) {
                 },
             },
         ],
-    });
+    };
 }
 
-/** Implement instances: run this machine's on its runtimes, and record one stopped. */
-export function implementInstance(options: DeploymentOptions) {
-    return instance.implement({
+/** Serve instances: run this machine's on its runtimes, and record one stopped. */
+export function instanceServer(options: DeploymentOptions): ObjectServer<typeof instance> {
+    return {
         methods: {
             stop: (call) =>
                 call.update({
@@ -265,7 +266,7 @@ export function implementInstance(options: DeploymentOptions) {
                 },
             },
         ],
-    });
+    };
 }
 
 /** Stop a space's instances on the runtimes running them, the given installations' last. */

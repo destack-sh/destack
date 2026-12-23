@@ -913,23 +913,26 @@ export class Gateway {
         );
     }
 
-    /** Send an installation's sandbox a request to run a hook, at its newest hooks instance. */
-    async hook(
+    /** Run a handler in an installation's sandbox, at its newest handler instance. */
+    async handle(
         installationId: Identifier<"installation">,
         request: HandlerRequest,
     ): Promise<HandlerAnswer> {
-        // pick the newest running instance of the hooks workload
-        const newest = await this.#newest(installationId, (endpoint) => endpoint.kind === "hook");
+        // pick the newest running instance of the handler workload
+        const newest = await this.#newest(
+            installationId,
+            (endpoint) => endpoint.kind === "handler",
+        );
 
         // send the request and read its answer, throwing a refusal
-        const sent = new Request(`http://localhost${WorkloadPath.hook}`, {
+        const sent = new Request(`http://localhost${WorkloadPath.handler}`, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify(request),
         });
         const answered = await this.#runtime(newest.runtime).deliver(
             newest.instanceId,
-            WorkloadPath.hook,
+            WorkloadPath.handler,
             sent,
         );
         if (!answered.ok) {

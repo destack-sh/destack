@@ -25,14 +25,15 @@ import {
     PRESENT,
 } from "@destack/access";
 import {
-    SYNCED,
+    InstallationSource,
     type MethodCall,
     type MethodCallOf,
+    type ObjectServer,
     type ObjectType,
     PackageDescription,
     type ResourceType,
     type ResultOf,
-    InstallationSource,
+    SYNCED,
 } from "@destack/object";
 import { account, HOME_INSTALLATION, Space, space } from "@destack/account/object";
 import { ViewDescription } from "@destack/package/manifest";
@@ -64,9 +65,11 @@ export interface InstallationOptions extends RevisionOptions {
     readonly issuer: TokenIssuer;
 }
 
-/** Implement installations: create, update and delete them, and grant tokens. */
-export function implementInstallations(options: InstallationOptions) {
-    return installation.implement({
+/** Serve installations: create, update and delete them, and grant tokens. */
+export function installationServer(
+    options: InstallationOptions,
+): ObjectServer<typeof installation> {
+    return {
         methods: {
             create: async (call, next) => {
                 // take the machine of a checkout, none for the default channel
@@ -272,7 +275,7 @@ export function implementInstallations(options: InstallationOptions) {
                 return stored(call);
             },
         },
-    });
+    };
 }
 
 /** Read a call's installation after its writes. */

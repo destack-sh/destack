@@ -1,6 +1,6 @@
 import { Account, account, space } from "@destack/account/object";
 import { defineObject, definePackage, field } from "@destack/object";
-import { implementPackage } from "@destack/object/server";
+import { defineServer } from "@destack/object/server";
 import { testBuild, testIdentity } from "@destack/object/test";
 import { testHost } from "@destack/test/host";
 import { TestPackage } from "./package.ts";
@@ -57,7 +57,7 @@ export const board = definePackage({ ...testIdentity, objects: [card, memo] }, {
 export const BOARD_PACKAGE: TestPackage = {
     handle: board,
     build: await testBuild(board, testHost().crypto),
-    server: implementPackage(board, { objects: [] }),
+    server: defineServer(board, {}),
     connectors: [],
     providers: [],
 };

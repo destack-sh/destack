@@ -10,10 +10,11 @@ import {
 import { SPACE_NAME_LENGTH, SpaceAddress } from "@destack/account/address";
 import type { Session, UserIdentity } from "@destack/account/client";
 import {
-    defineMount,
     type CallKey,
+    defineMount,
     type MethodCallOf,
     ObjectError,
+    type ObjectServer,
     type ObjectType,
     Package,
 } from "@destack/object";
@@ -21,14 +22,14 @@ import { eq } from "@destack/db";
 import type { TunnelStatus } from "@destack/tunnel";
 import { PackageVersion } from "@destack/package";
 import objectServer, {
-    implementPackage,
+    defineServer,
     ObjectStore,
     type PackageServer,
     type PackageSource,
 } from "@destack/object/server";
 import type { WorkloadContext, WorkloadImplementation } from "@destack/object/workload";
 import type { EventStore } from "@destack/event/store";
-import { DistributionHost, distributionServer } from "@destack/update/server";
+import { DistributionHost, serveUpdate } from "@destack/update/server";
 import type { ComputerDevice } from "../device/device.ts";
 import type { NativeClient } from "@destack/account/native";
 import { PartitionId } from "@destack/access/token";
@@ -166,11 +167,11 @@ export class ComputerServer {
             (type) => type.package.id !== machinePackage.id,
         );
 
-        // implement the device and the other local types, then the distribution and the object package
+        // serve the device and the other local types, then the distribution and the object package
         const implementations = [
-            this.#implementDevice(machineObjects),
+            this.#deviceServer(machineObjects),
             ...(await device.implementations(otherObjects)),
-            distributionServer(this.distribution),
+            serveUpdate(this.distribution),
             objectServer,
         ];
 
@@ -224,7 +225,7 @@ export class ComputerServer {
             machine: this.machine,
             builder: this.runner.builder,
         });
-        const implementations = [this.#implementMachine(checkouts), objectServer];
+        const implementations = [this.#machineServer(checkouts), objectServer];
 
         // serve each from the build of the distribution's release
         const servers = await this.#builtins(implementations);
@@ -264,7 +265,7 @@ export class ComputerServer {
     }
 
     /** Serve the computer's record in its device, beside this package's local objects. */
-    #implementDevice(objects: readonly ObjectType[]): PackageServer {
+    #deviceServer(objects: readonly ObjectType[]): PackageServer {
         // declare the record beside the device's local types under this package
         const handle = Package.of(PackageVersion.of(machinePackage), {
             objects: [computer, ...objects],
@@ -274,20 +275,20 @@ export class ComputerServer {
             ],
         });
 
-        return implementPackage(handle, {
-            objects: [this.#computer(), ...objects],
+        return defineServer(handle, {
+            objects: { computer: this.#computer() },
             mounts: { people: (request) => this.#people(request) },
         });
     }
 
     /** Serve the machine's partition once enrolled: checkouts, replicas, jobs and builds. */
-    #implementMachine(checkouts: CheckoutServer): PackageServer {
+    #machineServer(checkouts: CheckoutServer): PackageServer {
         // follow the machine's replicas, jobs and builds, and serve its checkouts
         const { id } = this.machine;
         const { hasJobs } = this.runner;
 
-        return implementPackage(machinePackage, {
-            objects: [checkouts.checkout()],
+        return defineServer(machinePackage, {
+            objects: { checkout: checkouts.checkout() },
             follows: [...Machine.follows, ...(hasJobs ? [job] : []), installation],
             shapes: [
                 // follow the directory, the identities and this machine's placements
@@ -416,9 +417,9 @@ export class ComputerServer {
         return name;
     }
 
-    /** Implement the computer's record: enroll, revoke, locate spaces, and stop. */
-    #computer() {
-        return computer.implement({
+    /** Serve the computer's record: enroll, revoke, locate spaces, and stop. */
+    #computer(): ObjectServer<typeof computer> {
+        return {
             methods: {
                 locate: async (call) => {
                     // read the directory once it is a complete snapshot, which follows the enrollment
@@ -508,7 +509,7 @@ export class ComputerServer {
                     },
                 },
             },
-        });
+        };
     }
 
     /** Enroll this machine with the universe as the approving person. */

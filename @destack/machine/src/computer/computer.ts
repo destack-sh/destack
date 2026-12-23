@@ -1,3 +1,4 @@
+import signInHandler from "./device/object/sign-in.handler.ts";
 import type { TunnelStatus } from "@destack/tunnel";
 import { BunDistribution, Program } from "@destack/package/bun";
 import {
@@ -74,7 +75,7 @@ import { Browser } from "./browser.ts";
 import { ScenarioPool } from "./scenarios.ts";
 import { ComputerServer } from "./server/index.ts";
 import { BunSpaceStorage } from "../bun/storage.ts";
-import { computer, type MachineEnrollment, signIn } from "./device/object/index.ts";
+import { computer, type MachineEnrollment } from "./device/object/index.ts";
 import { ENDPOINT_FORMAT, MachineProcess, LOCK_FILE, MachineHome } from "./process/index.ts";
 import { Builder } from "./build.ts";
 import { type JobHandler, MachineRunner } from "../machine/runner.ts";
@@ -669,7 +670,13 @@ export class Computer implements AsyncDisposable {
                 universe: options.universe,
                 ...(options.templates === undefined ? {} : { templates: options.templates }),
             },
-            { ...options.localObjects, login, deviceSetting, discovery, signIn },
+            {
+                ...options.localObjects,
+                login,
+                deviceSetting,
+                discovery,
+                signIn: signInHandler.object,
+            },
             options.keychain,
         );
         stack.use(device);
@@ -1029,7 +1036,7 @@ export class Computer implements AsyncDisposable {
             },
             events: opened.events,
             deviceEvents,
-            localObjects: [...Object.values(options.localObjects), signIn],
+            localObjects: [...Object.values(options.localObjects), signInHandler.object],
             process: options.process,
             platform: options.environment.host,
             enrollment: options.enrollment,

@@ -9,7 +9,7 @@
                 "one {{{$count} mention}}",
                 "* {{{$count} mentions}}"
             ],
-            "locations": ["src/board.ts"],
+            "locations": ["src/object/board.ts"],
             "translation": [
                 ".input {$count :number}",
                 ".match $count",

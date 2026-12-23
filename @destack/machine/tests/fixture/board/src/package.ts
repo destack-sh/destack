@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { definePackage } from "@destack/object";
-import { cards, ideas, retitle } from "./board.ts";
+import { card, ideas, retitle } from "./object/index.ts";
 
 /** The board: its cards, whose code runs in its sandbox, and the commands on them. */
 export default definePackage({
@@ -8,6 +8,6 @@ export default definePackage({
     description: t`Pin cards to a board.`,
     icon: "kanban",
     color: "gray",
-    objects: [cards],
+    objects: [card],
     actions: [retitle, ideas],
 });

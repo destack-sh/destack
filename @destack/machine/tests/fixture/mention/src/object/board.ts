@@ -75,18 +75,3 @@ export const card = defineObject(
         create: method.create({ permission: "manage", fields: ["title", "properties"] }),
     }),
 );
-
-/** The remarks, whose code runs in the board's sandbox. */
-export const remarks = remark.implement({
-    methods: {
-        create: async (call, next) => {
-            // refuse an empty remark
-            const body = call.input["body"];
-            if (!Array.isArray(body) || body.length === 0) {
-                throw new TypeError("cannot remark: the body is empty");
-            }
-
-            return next();
-        },
-    },
-});

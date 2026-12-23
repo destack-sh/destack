@@ -17,7 +17,7 @@ import {
     Package,
 } from "@destack/object";
 import { describePackage } from "@destack/object/inspect";
-import { implementPackage } from "@destack/object/server";
+import { defineServer } from "@destack/object/server";
 import { MemoryBuild } from "@destack/package/manifest";
 import { PackageVersion } from "@destack/package";
 import { defineBucket } from "@destack/bucket";
@@ -106,10 +106,7 @@ async function openLinked(pins: typeof pinsPackage | typeof grantedPinsPackage) 
         pins: await testBuild(pins, testHost().crypto),
     };
     const fixture = await TestSpace.open({
-        servers: [
-            implementPackage(boardPackage, { objects: [card] }),
-            implementPackage(pins, { objects: [pin] }),
-        ],
+        servers: [defineServer(boardPackage, {}), defineServer(pins, {})],
         builtins: [builds.board, builds.pins],
     });
     await fixture.serve();
@@ -435,7 +432,7 @@ async function openBoxes(packages: readonly TestPackage[]) {
     const shipped = TestPackage.options(packages);
     const fixture = await TestSpace.open({
         ...shipped,
-        servers: [implementPackage(boxes, { objects: [] }), ...shipped.servers],
+        servers: [defineServer(boxes, {}), ...shipped.servers],
         builtins: [reader, ...shipped.builtins],
     });
 

@@ -1,6 +1,13 @@
+import objectPackage from "@destack/object/package";
 import accountPackage from "@destack/account/package";
 import { Entitlement } from "@destack/finance/object";
-import { installation, ObjectBindingKind, type SpaceProvider } from "@destack/installation/object";
+import {
+    installation,
+    ObjectBindingKind,
+    type SpaceProvider,
+    bucket,
+    database,
+} from "@destack/installation/object";
 import { KNOWN_TYPES } from "@destack/installation/stack";
 import { and, eq, isNull, type SelectRecord, TABLE } from "@destack/db";
 import type { ControllerSet, Snapshot } from "@destack/db/database";
@@ -21,37 +28,36 @@ import {
     textNode,
 } from "@destack/object";
 import {
-    implementPackage,
+    defineServer,
     ObjectStore,
     type PackageServer,
     type PackageSource,
+    serveObject,
 } from "@destack/object/server";
 import { bucketProvider } from "@destack/bucket/provider";
-import { implementBucket } from "../resource/bucket.ts";
-import { settingServer } from "@destack/setting/server";
+import { bucketServer } from "../resource/bucket.ts";
+import { serveSetting } from "@destack/setting/server";
 import type { BootstrapPackageName } from "@destack/installation/declare";
-import objectPackage from "@destack/object/package";
 import installationPackage from "@destack/installation/package";
 import workflowPackage from "@destack/workflow/package";
-import { implementJob } from "@destack/workflow/server";
-import { implementRestore, implementSnapshot } from "../resource/snapshot.ts";
+import { jobServer } from "@destack/workflow/server";
+import { restoreServer, snapshotServer } from "../resource/snapshot.ts";
 import { Binder, ResourceBindingKind } from "../resource/binding.ts";
-import { implementDeployment, implementInstance } from "../deployment/deployment.ts";
-import { type InstallationOptions, implementInstallations } from "../installation/installation.ts";
+import { deploymentServer, instanceServer } from "../deployment/deployment.ts";
+import { type InstallationOptions, installationServer } from "../installation/installation.ts";
 import { InstallationController } from "../installation/controller.ts";
 import { channel, packageObject, release } from "@destack/registry/object";
-import { implementInstallationRevision } from "../installation/revision.ts";
+import { installationRevisionServer } from "../installation/revision.ts";
 import { installationProvider, ProviderIndex } from "../resource/resource.ts";
-import { implementSpace, SpaceProjector } from "./placement.ts";
-import { implementTransfer, type TransferOptions, SpaceTransfer } from "../transfer/transfer.ts";
+import { spaceServer, SpaceProjector } from "./placement.ts";
+import { transferServer, type TransferOptions, SpaceTransfer } from "../transfer/transfer.ts";
 import { handoffMount } from "../transfer/handoff.ts";
-import { implementBuild, pushMount } from "../installation/build.ts";
-import { implementCompile } from "../installation/compile.ts";
+import { buildServer, pushMount } from "../installation/build.ts";
+import { compileServer } from "../installation/compile.ts";
 import type { SpacePartition, SpacePartitionStart } from "./partition.ts";
-import { hookMount } from "../installation/hook.ts";
+import { handlerMount } from "../installation/handler.ts";
 import type { SocketRegistry } from "./socket.ts";
-import { implementRoute } from "../access/route.ts";
-import { implementRelationship, implementRole } from "../access/role.ts";
+import { routeServer } from "../access/route.ts";
 
 /** The universe's types a space follows: its row, its machine, its principals and their grants. */
 const SPACE_FOLLOWS = [
@@ -224,18 +230,19 @@ export class SpaceStore {
             readonly [Name in Exclude<BootstrapPackageName, "setting">]: PackageServer;
         } = {
             stack: this.#stackServer(providers, binder, transfers),
-            object: implementPackage(objectPackage, {
-                objects: [implementRole(), implementRelationship()],
+            object: serveObject({
+                // declare roles after every object their permissions may name
+                objects: { role: { declaration: { after: "every" } } },
             }),
-            workflow: implementPackage(workflowPackage, {
-                objects: [implementJob()],
+            workflow: defineServer(workflowPackage, {
+                objects: { job: jobServer },
             }),
         };
 
         // serve every own package on a primary, its settings after installations
         const primary: { readonly [Name in BootstrapPackageName]: PackageServer } = {
             ...standby,
-            setting: settingServer({ after: [installation] }),
+            setting: serveSetting({ after: [installation] }),
         };
 
         // serve each from the build of the distribution's release
@@ -261,7 +268,10 @@ export class SpaceStore {
     providers() {
         return [
             installationProvider,
-            bucketProvider(this.#start.buckets, implementBucket(this.#start.buckets)),
+            bucketProvider(
+                this.#start.buckets,
+                bucket.implement(bucketServer(this.#start.buckets)),
+            ),
             ...this.#space.volume.providers.filter(
                 (each): each is SpaceProvider => !("connect" in each),
             ),
@@ -280,12 +290,15 @@ export class SpaceStore {
         const listed = providers.own;
         const isPrimary = start.role === "primary";
         const isStandby = start.role === "standby";
-        const own = isPrimary
-            ? this.#ownObjects(providers, binder, transfers)
-            : stackObjects([implementRestore(transfers), implementTransfer(transfers)]);
+        const types = isPrimary ? this.#types(providers, binder) : [];
 
-        return implementPackage(installationPackage, {
-            objects: [...own, ...externalObjects(start, own)],
+        return defineServer(installationPackage, {
+            objects: {
+                ...(isPrimary ? this.#objects(providers, binder, transfers) : {}),
+                restore: restoreServer(transfers),
+                transfer: transferServer(transfers),
+            },
+            types: [...types, ...externalObjects(start, types)],
             external: start.external,
             providers: listed,
             // follow the space's row, and its account's plan on a primary
@@ -306,7 +319,7 @@ export class SpaceStore {
                       ]
                     : []),
             ],
-            // answer moving spaces' targets and installations' hook sessions
+            // answer moving spaces' targets and installations' handler sessions
             mounts: {
                 handoff: handoffMount({
                     database: space.database,
@@ -317,7 +330,7 @@ export class SpaceStore {
                     blobs: space.volume.blobs,
                 }),
                 push: pushMount(space.builds),
-                hook: hookMount,
+                handler: handlerMount,
             },
             responseHeaders: { "Cache-Control": "no-store" },
         });
@@ -361,11 +374,10 @@ export class SpaceStore {
         };
     }
 
-    /** Serve the partition's own stack objects. */
-    #ownObjects(providers: ProviderIndex, binder: Binder, transfers: TransferOptions) {
+    /** Serve a primary's own stack objects, such as its installations and deployments. */
+    #objects(providers: ProviderIndex, binder: Binder, transfers: TransferOptions) {
         // run the space's deployments and this machine's instances of them on its runtimes
         const space = this.#space;
-        const start = this.#start;
         const deploying = {
             providers,
             bindingKinds: binder.objects(),
@@ -375,32 +387,41 @@ export class SpaceStore {
             trusted: space.machine.distribution.images,
         };
 
-        // serve the space's types with their behaviour
+        return {
+            snapshot: snapshotServer(transfers),
+            installation: installationServer(this.#installationOptions(providers, binder)),
+            installationRevision: installationRevisionServer,
+            deployment: deploymentServer(deploying),
+            instance: instanceServer(deploying),
+            build: buildServer({ space, publish: space.publish.bind(space) }),
+            route: routeServer(space.machine.isServingHostnames, space.universe),
+        };
+    }
+
+    /** List the types built elsewhere: the space, its providers' resources and its compiles. */
+    #types(providers: ProviderIndex, binder: Binder): readonly ObjectType[] {
+        // purge databases, and keep the space's row to what its machine enforces
+        const { machine } = this.#space;
         const implemented = [
-            implementSnapshot(transfers),
-            implementRestore(transfers),
-            implementSpace({
-                remote: start.remote,
-                isEnforcingEntitlements: space.machine.isEnforcingEntitlements,
-                scope: space.machine.scope,
-            }),
-            implementInstallations(this.#installationOptions(providers, binder)),
-            implementInstallationRevision(),
-            binder.databases(),
-            implementDeployment(deploying),
-            implementInstance(deploying),
-            implementBuild({ space, publish: space.publish.bind(space) }),
-            ...implementCompile(space).objects,
-            implementTransfer(transfers),
-            implementRoute(space.machine.isServingHostnames, space.universe),
+            accountObject.space.implement(
+                spaceServer({
+                    remote: this.#start.remote,
+                    isEnforcingEntitlements: machine.isEnforcingEntitlements,
+                    scope: machine.scope,
+                }),
+            ),
+            database.implement(binder.databases()),
         ];
 
-        // serve each provided type no implemented one replaces
+        // take each provider's type no implemented one replaces
         const provided = providers
             .builtins()
             .filter((type) => !implemented.some((each) => each.same(type)));
 
-        return stackObjects([...implemented, ...provided]);
+        // list each with the states of its resources, then the compiles
+        const types = [...implemented, ...provided].flatMap((type) => Provisioned.types(type));
+
+        return [...types, ...compileServer(this.#space).types];
     }
 
     /** Read what the partition's installations run with on this machine. */
@@ -443,35 +464,19 @@ export class SpaceStore {
     }
 }
 
-/** Serve the stack's stored types, each implemented one in place, then the other served types. */
-function stackObjects(served: readonly ObjectType[]): ObjectType[] {
-    // refuse a type served twice
-    const twice = served.find(
-        (type, index) => served.findIndex((each) => each.same(type)) !== index,
-    );
-    if (twice !== undefined) {
-        throw new TypeError(`object '${twice.name}' is served twice`);
-    }
-
-    // take each stored stack type as served, then the other served types
-    const own = Object.values(installationPackage.objects)
-        .filter((type) => type.storage !== "external")
-        .map((type) => served.find((each) => each.same(type)) ?? type);
-
-    // serve the others with the state types of their resources
-    const others = served.filter((type) => !own.includes(type));
-
-    return [...own, ...others.flatMap((type) => Provisioned.types(type))];
-}
-
-/** Collect the external types, refusing one under a name the space serves. */
+/** Collect the external types, refusing one under the name of a type the stack stores. */
 function externalObjects(
     start: SpacePartitionStart,
-    own: readonly ObjectType[],
+    types: readonly ObjectType[],
 ): readonly ObjectType[] {
-    // refuse an external type under a name the space serves
+    // refuse an external type under the name of a stored one
+    const stored = Object.values(installationPackage.objects).filter(
+        (type) => type.storage !== "external",
+    );
     const external = start.external.objects;
-    const taken = external.find((type) => own.some((each) => each.key === type.key));
+    const taken = external.find((type) =>
+        [...stored, ...types].some((each) => each.key === type.key),
+    );
     if (taken !== undefined) {
         throw new TypeError(`object '${taken.name}' is served by the space`);
     }

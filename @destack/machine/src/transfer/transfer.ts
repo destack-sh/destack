@@ -58,6 +58,7 @@ import {
 } from "@destack/schema";
 import type { IdentityKeystore } from "@destack/account/identity";
 import {
+    type ObjectServer,
     type Resource,
     ResourceState,
     type ResourceType,
@@ -119,9 +120,9 @@ interface ResourceFence {
     readonly record: ResourceRecord;
 }
 
-/** Implement transfers: mark each move at the universe as it is created. */
-export function implementTransfer(options: TransferOptions) {
-    return transfer.implement({
+/** Serve transfers: mark each move at the universe as it is created. */
+export function transferServer(options: TransferOptions): ObjectServer<typeof transfer> {
+    return {
         methods: {
             create: {
                 prepare: (context) => mark(context, options),
@@ -159,6 +160,7 @@ export function implementTransfer(options: TransferOptions) {
                 },
                 handle: async (context) => context.prepared,
             },
+            complete: (call) => call.update({ completedAt: call.now, outcome: "succeeded" }),
             snapshot: async (call) => {
                 // request the resource's snapshot once, answering its digest once the machine took it
                 const record = call.target;
@@ -224,7 +226,7 @@ export function implementTransfer(options: TransferOptions) {
                 },
             },
         },
-    });
+    };
 }
 
 /** Read who requests a transfer: its caller, or the space for a move its scheduler starts. */

@@ -1,12 +1,15 @@
 import type { UniverseOrigin } from "@destack/account/address";
 import { hostname } from "@destack/account/object";
-import { type MethodCall } from "@destack/object";
+import { type MethodCall, type ObjectServer } from "@destack/object";
 import { Route, route, type RouteRule } from "@destack/installation/object";
 import { InstallationError } from "@destack/installation/error";
 
-/** Implement the routes of a space, refusing an account's own hostname a machine does not serve. */
-export function implementRoute(isServingHostnames: boolean, universe: UniverseOrigin) {
-    return route.implement({
+/** Serve the routes of a space, refusing an account's own hostname a machine does not serve. */
+export function routeServer(
+    isServingHostnames: boolean,
+    universe: UniverseOrigin,
+): ObjectServer<typeof route> {
+    return {
         methods: {
             create: async (call, next) => {
                 // refuse a route on an account's own hostname no request would reach, then a hostname outside the account
@@ -36,7 +39,7 @@ export function implementRoute(isServingHostnames: boolean, universe: UniverseOr
                 return next();
             },
         },
-    });
+    };
 }
 
 /** Require rules that can serve: one redirect or entry each, valid patterns, an installation. */

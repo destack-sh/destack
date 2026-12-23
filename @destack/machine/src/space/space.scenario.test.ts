@@ -12,7 +12,7 @@ import { expect, refusal, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { Digest, Identifier, nth, present } from "@destack/schema";
 import { type Capability, Package, SYNCED } from "@destack/object";
-import { implementPackage } from "@destack/object/server";
+import { defineServer } from "@destack/object/server";
 import type { ServerContext } from "@destack/object/workload";
 import { PackageId, PackageVersion } from "@destack/package";
 import { MemoryBuild } from "@destack/package/manifest";
@@ -63,12 +63,12 @@ async function installCaller(connect: readonly string[]) {
     const contexts: ServerContext[] = [];
     const fixture = await TestSpace.open({
         servers: [
-            implementPackage(handle, (context) => {
+            defineServer(handle, (context) => {
                 contexts.push(context);
 
-                return { objects: [] };
+                return {};
             }),
-            implementPackage(otherHandle, () => ({ objects: [] })),
+            defineServer(otherHandle, {}),
         ],
         builtins: [build, await testBuild(otherHandle, testHost().crypto)],
     });

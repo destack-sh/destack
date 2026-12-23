@@ -80,7 +80,7 @@ export type Declaration = (
       }
     | {
           /** The declaration kind. */
-          readonly kind: "package" | "trigger" | "object" | "setting";
+          readonly kind: "package" | "handler" | "trigger" | "object" | "setting";
           /** The package defining the declaration's kind. */
           readonly definer: PackageVersion;
       }

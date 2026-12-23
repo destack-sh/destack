@@ -1,7 +1,7 @@
 import { principal } from "@destack/access";
 import { type BlobStorage, ResourceHandle } from "@destack/resource";
 import { BlobStore, type DatabaseConnection, type Controller } from "@destack/db/database";
-import { implementPackage, ObjectStore } from "@destack/object/server";
+import { defineServer, ObjectStore } from "@destack/object/server";
 import { Package } from "@destack/object";
 import { PackageVersion } from "@destack/package";
 import { defineWorkload } from "@destack/object/workload";
@@ -47,7 +47,7 @@ export const directoryWorkload = defineWorkload({
 
         // serve the machine package's shapes without its types, which only computers serve
         const handle = Package.of(PackageVersion.of(machinePackage), { objects: [] });
-        const server = implementPackage(handle, {
+        const server = defineServer(handle, {
             follows: Machine.follows,
             shapes: Machine.shapes(machineId),
         });

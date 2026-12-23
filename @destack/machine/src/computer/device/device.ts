@@ -478,15 +478,15 @@ export class ComputerDevice<
         return ComputerDevice.#objects(this.subject, this.database, objects, this.environment);
     }
 
-    /** Implement local types of other packages at the device's store, one per package. */
+    /** Serve local types of other packages at the device's store, one per package. */
     async implementations(objects: readonly ObjectType[]): Promise<PackageServer[]> {
-        const { implementPackage } = await import("@destack/object/server");
+        const { defineServer } = await import("@destack/object/server");
 
         return [...Map.groupBy(objects, (type) => type.package.id).values()].map((types) => {
             const owner = nth(types, 0).package;
             const handle = Package.of(owner, { objects: types });
 
-            return implementPackage(handle, { objects: types });
+            return defineServer(handle, {});
         });
     }
 

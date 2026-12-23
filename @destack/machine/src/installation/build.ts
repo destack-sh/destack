@@ -2,10 +2,11 @@ import type { RevisionOptions } from "./target.ts";
 import { Caller, principal } from "@destack/access";
 import { BuildStore, BuildStoreServer } from "@destack/build/store";
 import {
+    Limits,
     type MethodCallOf,
     type NextOf,
-    Limits,
     ObjectDescription,
+    type ObjectServer,
     type ResultOf,
 } from "@destack/object";
 import { ObjectError } from "@destack/object/error";
@@ -105,9 +106,9 @@ async function expireBuilds(
     }
 }
 
-/** Implement builds: a creator creates and cancels a build. */
-export function implementBuild(options: BuildOptions) {
-    return build.implement({
+/** Serve builds: a creator creates and cancels a build. */
+export function buildServer(options: BuildOptions): ObjectServer<typeof build> {
+    return {
         controllers: [
             {
                 // expire a space's builds past its retention
@@ -264,7 +265,7 @@ export function implementBuild(options: BuildOptions) {
                 handle: async (context) => context.prepared,
             },
         },
-    });
+    };
 }
 
 /** Cancel a running build and its compile, whose runner then stops. */

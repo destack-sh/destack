@@ -38,7 +38,7 @@ import { TestDatabase } from "@destack/db/test";
 import { ResourceContext } from "@destack/resource/context";
 import { Identifier } from "@destack/schema";
 import { type ObjectClient, type ObjectsOf, ObjectCollection } from "@destack/object/client";
-import { implementBucket } from "../resource/bucket.ts";
+import { bucketServer } from "../resource/bucket.ts";
 import type { Clock, Environment } from "@destack/environment";
 
 /** A database with buckets, installations and calls. */
@@ -187,25 +187,27 @@ export class TestBucket implements AsyncDisposable {
     /** Serve the bucket object over the spaces database and the universe's claims. */
     #serveObjects(database: DatabaseConnection, directory: UniverseDirectory): ObjectStore {
         // serve the bucket type, implemented over the fixture's files
-        const implemented = implementBucket({
-            open: (reference) => this.#open(reference),
-            locate: async (reference, mode) => {
-                // refuse a write into the fenced bucket
-                const opened = await this.#open(reference);
-                if (mode === "write") {
-                    opened.checkWritable();
-                }
+        const implemented = bucket.implement(
+            bucketServer({
+                open: (reference) => this.#open(reference),
+                locate: async (reference, mode) => {
+                    // refuse a write into the fenced bucket
+                    const opened = await this.#open(reference);
+                    if (mode === "write") {
+                        opened.checkWritable();
+                    }
 
-                return {
-                    location: {
-                        endpoint: S3_ENDPOINT,
-                        bucket: BUCKET_NAME,
-                        region: REGION,
-                    },
-                    credentials: this.credentials,
-                };
-            },
-        });
+                    return {
+                        location: {
+                            endpoint: S3_ENDPOINT,
+                            bucket: BUCKET_NAME,
+                            region: REGION,
+                        },
+                        credentials: this.credentials,
+                    };
+                },
+            }),
+        );
 
         return new ObjectStore({
             chain: async () => undefined,

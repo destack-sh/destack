@@ -17,14 +17,15 @@ import { MAIN_DATABASE } from "@destack/installation/declare";
 import {
     type BindingKind,
     type BindingSelection,
+    CONSUMER,
     type MethodCall,
+    ObjectController,
+    type ObjectServer,
     type ObjectType,
     Provisioned,
     type Resource,
     ResourceState,
     type ResourceType,
-    ObjectController,
-    CONSUMER,
 } from "@destack/object";
 import { AccessContext, accessRelationship, Caller, principal } from "@destack/access";
 import { and, type Condition, eq, type Row, Table, TABLE, DatabaseState } from "@destack/db";
@@ -149,9 +150,9 @@ export class Binder {
         return [...this.#resources.values()].map((each) => each.object);
     }
 
-    /** Implement the database purge. */
-    databases() {
-        return database.implement({
+    /** Purge the tables of a package from a database. */
+    databases(): ObjectServer<typeof database> {
+        return {
             methods: {
                 purge: async (context) => {
                     // read the database's states
@@ -209,7 +210,7 @@ export class Binder {
                     return target;
                 },
             },
-        });
+        };
     }
 
     /** List the object types bindings target. */

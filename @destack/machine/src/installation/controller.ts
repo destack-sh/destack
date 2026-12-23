@@ -40,6 +40,7 @@ import {
     InstallationKind,
     type MethodCall,
     type MethodCallOf,
+    HANDLER_KIND,
     PackageDescription,
     RelationGraph,
     SYNCED,
@@ -1432,8 +1433,8 @@ export class InstallationController {
         const description = await PackageDescription.of(reader);
         const { stranded } = this.#selectWorkloads(built.image, reader, description);
         const isRefused =
-            this.#describeRefusal(built.image, reader, stranded, description) !== undefined ||
-            (await this.#describeDatabases(reader)) !== undefined;
+            (await this.#describeRefusal(built.image, reader, stranded, description)) !==
+                undefined || (await this.#describeDatabases(reader)) !== undefined;
 
         // bind a refused build's selected targets alone: it creates nothing
         const { bindings: selected } = target;
@@ -1664,7 +1665,7 @@ export class InstallationController {
         const refusal = await this.#span(
             "refuse",
             async () =>
-                this.#describeRefusal(image, build, stranded, description) ??
+                (await this.#describeRefusal(image, build, stranded, description)) ??
                 (await this.#span("refuse.unentitled", () =>
                     this.#describeUnentitled(call, description),
                 )) ??
@@ -1928,12 +1929,12 @@ export class InstallationController {
     }
 
     /** Describe why a build cannot deploy. */
-    #describeRefusal(
+    async #describeRefusal(
         image: Digest,
         build: BuildReader,
         stranded: readonly string[],
         description: PackageDescription | undefined,
-    ): Refusal | undefined {
+    ): Promise<Refusal | undefined> {
         // refuse a build with an unrunnable workload
         if (stranded.length > 0) {
             const runtimes = this.#options.runtimes.map((runtime) => runtime.name).join(", ");
@@ -1942,20 +1943,18 @@ export class InstallationController {
             return InstallationError.of("RELEASE_UNSUPPORTED", message);
         }
 
-        // refuse a package routing hooks that nothing serves: its build's hook workload, or the store
-        const isHooked = Object.values(description?.objects ?? {}).some(
-            (routed) => Object.keys(routed.hooks).length > 0,
-        );
+        // refuse a package with handlers that nothing runs: its build's handler workload, or the store
+        const hasHandlers = (await HANDLER_KIND.read(build)).length > 0;
         const isHosted = this.#isStored(image);
         const isServed =
             isHosted ||
             Object.values(build.manifest.outputs).some((output) =>
-                Object.values(output.workloads).some((workload) => workload.kind === "hook"),
+                Object.values(output.workloads).some((workload) => workload.kind === "handler"),
             );
-        if (isHooked && !isServed) {
-            const message = `${build.manifest.package.name} routes hooks, but its build's workloads do not serve them`;
+        if (hasHandlers && !isServed) {
+            const message = `${build.manifest.package.name} has handlers, but its build's workloads do not run them`;
 
-            return InstallationError.of("HOOK_BLOCKED", message);
+            return InstallationError.of("HANDLER_BLOCKED", message);
         }
 
         // refuse a package declaring mounts its build's workloads and the store do not answer

@@ -33,7 +33,6 @@ import {
     Health,
     type HealthState,
     type PackageImplementation,
-    implementPackage,
     ObjectSink,
     type ObjectStore,
     type PackageHandler,
@@ -746,7 +745,7 @@ export class SpacePartition {
         const { implementation: server } = served;
         const context = served.kind === "installation" ? served.server : undefined;
         const definition = server.definition(PackageContext.of(context, this.volume.blobs));
-        const resolved = implementPackage(server.package, definition);
+        const resolved: PackageServer = { ...server, definition: () => definition };
 
         // list the package's types, the handled ones in place, whose resources the stack provisions
         const handled = definition.objects ?? [];
@@ -779,7 +778,7 @@ export class SpacePartition {
         return (await this.gateway()).send(caller, request);
     }
 
-    /** Run an installation's hooks in an isolate, their calls sent through the gateway. */
+    /** Run an installation's handlers in an isolate, their calls sent through the gateway. */
     #isolate(
         row: Installation,
         server: ServerContext,
@@ -788,7 +787,8 @@ export class SpacePartition {
         return new Isolate({
             server,
             declarations,
-            send: async (request) => (await this.#current().gateway.promise).hook(row.id, request),
+            send: async (request) =>
+                (await this.#current().gateway.promise).handle(row.id, request),
         });
     }
 
@@ -2138,7 +2138,7 @@ export class SpacePartition {
         return `${installationId}@${revisionId}@${image}`;
     }
 
-    /** Serve one installation: a loaded server in the store, else its hooks in an isolate. */
+    /** Serve one installation: a loaded server in the store, else its handlers in an isolate. */
     async #serve(
         { installation: row, revisionId, image, declarations }: InstallationBuild,
         load: InstallationRun["load"],
@@ -2193,7 +2193,7 @@ export class SpacePartition {
                 views,
             };
         }
-        // read another package's bundles for the machine's targets, then run its hooks in its isolate
+        // read another package's bundles for the machine's targets, then run its handlers in its isolate
         else {
             await Promise.all(
                 BuildBundle.runtimes(this.machine.targets).map((runtime) =>

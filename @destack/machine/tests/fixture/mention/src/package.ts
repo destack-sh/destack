@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { definePackage } from "@destack/object";
-import { card, remarks } from "./board.ts";
+import { card, remark } from "./object/index.ts";
 
 /** The board: its cards, whose code runs in its sandbox. */
 export default definePackage({
@@ -8,5 +8,5 @@ export default definePackage({
     description: t`Mention people on cards.`,
     icon: "at-sign",
     color: "gray",
-    objects: [card, remarks],
+    objects: [card, remark],
 });

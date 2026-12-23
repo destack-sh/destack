@@ -753,18 +753,27 @@ test("refuse undeployable builds", async () => {
     };
     const databases = await refusedNow();
 
-    // move it to a build routing hooks on its note type, built without stack's hooks workload
-    const hooked = declaring(
+    // move it to a build with a handler of its note type, built without the workload running it
+    const handled = declaring(
         {
-            notes: {
-                type: { packageId: ids.package, type: "note" },
-                hooks: { create: ["handle"] },
-            },
+            notes: { packageId: ids.package, type: "note" },
         },
         {},
     );
-    await recordBuild(fixture, await notesBuild([main, hooked], fixture.environment.crypto));
-    const hooks = await refusedNow();
+    const handler: Declaration = {
+        kind: "handler",
+        definer: PackageVersion.of(objectPackage),
+        name: "note",
+        description: {
+            type: { packageId: ids.package, type: "note" },
+            phases: { create: ["handle"] },
+        },
+    };
+    await recordBuild(
+        fixture,
+        await notesBuild([main, handled, handler], fixture.environment.crypto),
+    );
+    const handlers = await refusedNow();
 
     // move it to a build declaring a mount, built without any workload
     const mounted = declaring({}, { inbox: { path: "/inbox" } });
@@ -780,14 +789,14 @@ test("refuse undeployable builds", async () => {
         refused: at.refused,
         synced: Object.values(causeOf(installation, at.installed)),
     });
-    expect({ databases: of(databases), hooks: of(hooks), mounts: of(mounts) }).toEqual({
+    expect({ databases: of(databases), handlers: of(handlers), mounts: of(mounts) }).toEqual({
         databases: refusedAs(
             "DATABASE_BLOCKED",
             `${ids.package} declares the databases archive: the space's main database keeps every installation's tables`,
         ),
-        hooks: refusedAs(
-            "HOOK_BLOCKED",
-            `${notesPackage.name} routes hooks, but its build's workloads do not serve them`,
+        handlers: refusedAs(
+            "HANDLER_BLOCKED",
+            `${notesPackage.name} has handlers, but its build's workloads do not run them`,
         ),
         mounts: refusedAs(
             "MOUNT_BLOCKED",

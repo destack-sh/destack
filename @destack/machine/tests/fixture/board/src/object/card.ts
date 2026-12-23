@@ -55,19 +55,12 @@ export const card = defineObject(
     }),
 );
 
-/** The cards, whose pins run in the board's sandbox. */
-export const cards = card.implement({
-    methods: {
-        pin: async (call) => call.target,
-    },
-});
-
 /** Retitle a card Ideas, for cards of another title. */
 export const retitle = defineAction({
     name: "card.retitleIdeas",
     title: t`Retitle to Ideas`,
     icon: "pencil",
-    input: { cards: selected(cards, { title: { ne: "Ideas" } }) },
+    input: { cards: selected(card, { title: { ne: "Ideas" } }) },
     call: (variables) => variables.cards.prepare("update", { title: "Ideas" }),
 });
 
@@ -76,5 +69,5 @@ export const ideas = defineAction({
     name: "card.newIdeas",
     title: t`New Ideas Card`,
     icon: "lightbulb",
-    call: () => cards.prepare("create", { title: "Ideas" }),
+    call: () => card.prepare("create", { title: "Ideas" }),
 });

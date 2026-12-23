@@ -4,6 +4,7 @@ import type { BlobStore, Transaction } from "@destack/db/database";
 import { AccessContext, Caller, principal } from "@destack/access";
 import {
     type ObjectReconciliation,
+    type ObjectServer,
     type Resource,
     ResourceState,
     type ResourceType,
@@ -52,9 +53,9 @@ export async function retireSnapshots(
     );
 }
 
-/** Implement snapshots: take each pending one into the space's blobs. */
-export function implementSnapshot(options: TransferOptions) {
-    return snapshot.implement({
+/** Serve snapshots: take each pending one into the space's blobs. */
+export function snapshotServer(options: TransferOptions): ObjectServer<typeof snapshot> {
+    return {
         controllers: [
             {
                 name: "take",
@@ -143,12 +144,12 @@ export function implementSnapshot(options: TransferOptions) {
                 },
             },
         ],
-    });
+    };
 }
 
-/** Implement restores: restore each pending one into a resource provisioned here. */
-export function implementRestore(options: TransferOptions) {
-    return restore.implement({
+/** Serve restores: restore each pending one into a resource provisioned here. */
+export function restoreServer(options: TransferOptions): ObjectServer<typeof restore> {
+    return {
         controllers: [
             {
                 name: "apply",
@@ -163,7 +164,7 @@ export function implementRestore(options: TransferOptions) {
                 },
             },
         ],
-    });
+    };
 }
 
 /** A restore of a resource, as the machine's object store reconciles it. */

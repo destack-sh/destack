@@ -30,6 +30,7 @@ import { type CompilerPool, type DevelopmentServer, Workspace } from "@destack/b
 import {
     EVERY_SCOPE,
     ObjectController,
+    type ObjectServer,
     Report,
     type RowShape,
     Shape,
@@ -95,11 +96,11 @@ export class CheckoutServer {
         this.configure = fields.configure;
     }
 
-    /** Implement checkouts: their Git working tree registration and their members. */
-    checkout() {
+    /** Serve checkouts: their Git working tree registration and their members. */
+    checkout(): ObjectServer<typeof checkout> {
         const { compilers, host } = this;
 
-        return checkout.implement({
+        return {
             methods: {
                 create: {
                     prepare: async (context) => {
@@ -189,7 +190,7 @@ export class CheckoutServer {
                     handle: (context) => Promise.resolve(context.prepared),
                 },
             },
-        });
+        };
     }
 
     /** Follow the installations selecting this machine's checkouts. */

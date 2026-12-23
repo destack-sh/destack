@@ -206,7 +206,7 @@ async function digests(reader: BuildReader): Promise<string[]> {
 }
 
 /** Serve a machine with builds in its build store, the owner creating builds it runs. */
-async function implementBuild() {
+async function buildServer() {
     const fixture = await TestSpace.open();
     await fixture.serve();
     const client = (caller: string) => fixture.as(caller).client(installationPackage);
@@ -228,7 +228,7 @@ async function implementBuild() {
 
 test("run builds on the runner", async () => {
     // create the fixture commit's build twice, then once more for its Workers output alone
-    const { fixture, owner, runner, machine, create } = await implementBuild();
+    const { fixture, owner, runner, machine, create } = await buildServer();
     const created = await create();
     const again = await create();
     const workers = await owner.build.create({

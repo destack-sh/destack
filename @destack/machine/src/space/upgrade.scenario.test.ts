@@ -1,8 +1,8 @@
 import { space } from "@destack/account/object";
 import { sql, TABLE } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, definePackage, field } from "@destack/object";
-import { implementPackage } from "@destack/object/server";
+import { defineObject, definePackage, field, type ObjectServer } from "@destack/object";
+import { defineServer } from "@destack/object/server";
 import { testBuild, testIdentity } from "@destack/object/test";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
@@ -65,7 +65,7 @@ const boardPackage = definePackage({ ...testIdentity, objects: [card] }, { packa
 /** Open a space with a card of the first release. */
 async function openBoard() {
     const build = await testBuild(boardPackage, testHost().crypto);
-    const server = implementPackage(boardPackage, { objects: [card] });
+    const server = defineServer(boardPackage, {});
     const fixture = await TestSpace.open({ servers: [server], builtins: [build] });
     await fixture.serve();
     await fixture.install(build);
@@ -93,7 +93,7 @@ test("change a space's tables before a new release reads them", async () => {
         { ...testIdentity, objects: [coloredCard] },
         { package: LATER_BOARD },
     );
-    const controlled = coloredCard.implement({
+    const controlled: ObjectServer<typeof coloredCard> = {
         controllers: [
             {
                 name: "paint",
@@ -103,9 +103,9 @@ test("change a space's tables before a new release reads them", async () => {
                 },
             },
         ],
-    });
+    };
     await fixture.restart({
-        servers: [implementPackage(laterPackage, { objects: [controlled] })],
+        servers: [defineServer(laterPackage, { objects: { card: controlled } })],
         builtins: [await testBuild(laterPackage, testHost().crypto)],
     });
 
@@ -133,7 +133,7 @@ test("keep the tables when a new release cannot change them", async () => {
     );
     const refused = await TestSpace.refusals(
         fixture.restart({
-            servers: [implementPackage(laterPackage, { objects: [numberedCard] })],
+            servers: [defineServer(laterPackage, {})],
             builtins: [await testBuild(laterPackage, testHost().crypto)],
         }),
     );
