@@ -41,20 +41,27 @@ const SHOW_SCRIPT: &str = r#"(() => {
 
     // stop once the desktop showed the window itself
     const stop = () => {
+        clearTimeout(late);
         observer.disconnect();
         sessionStorage.setItem(KEY, "");
     };
     addEventListener("destack:shown", stop, { once: true });
 
     // show the window with the first text the page draws
+    const show = async () => {
+        stop();
+        await window.__TAURI_INTERNALS__.invoke("plugin:window|show");
+        await window.__TAURI_INTERNALS__.invoke("plugin:window|set_focus");
+    };
     const observer = new MutationObserver(async () => {
         if ((document.body?.innerText ?? "").trim() !== "") {
-            stop();
-            await window.__TAURI_INTERNALS__.invoke("plugin:window|show");
-            await window.__TAURI_INTERNALS__.invoke("plugin:window|set_focus");
+            await show();
         }
     });
     observer.observe(document, { childList: true, subtree: true, characterData: true });
+
+    // show a slow page after a second, as its document shows its ring
+    const late = setTimeout(show, 1000);
 })()"#;
 
 /// The page event a standard action the Edit menu chooses arrives as, the action's name its detail.
