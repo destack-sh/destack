@@ -1,3 +1,4 @@
+import * as style from "@destack/style";
 import { t } from "@destack/locale";
 import type { Layout, ObjectRow } from "@destack/object";
 import {
@@ -21,6 +22,17 @@ import {
 } from "../overflow/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { Tabs, TabsList, TabsTrigger } from "../tabs/index.ts";
+
+/** The query of a bar without room for the button saving a layout. */
+const NARROW_QUERY = "@container (max-width: 36rem)";
+
+/** The styles of a layout choice's parts. */
+const styles = style.create({
+    // leave the room of a narrow bar to its title and layouts
+    save: {
+        display: { default: null, [NARROW_QUERY]: "none" },
+    },
+});
 
 /** The listing whose layouts the parts of a choice show, picks and saves. */
 type ObjectLayoutChoice = Pick<LayoutQuery<ObjectRow>, "catalog" | "name" | "pick">;
@@ -106,6 +118,7 @@ export function ObjectLayoutTabsSave(): JSX.Element {
             variant="ghost"
             size="sm"
             isIconOnly
+            xstyle={styles.save}
         />
     );
 }
