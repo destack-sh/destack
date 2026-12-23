@@ -943,6 +943,11 @@ export class BuildBundle {
         ];
     }
 
+    /** List the files a page loads by a path that never changes its content: chunks and assets. */
+    served(): { readonly path: string; readonly digest: Digest }[] {
+        return this.files().filter(({ path }) => path !== MANIFEST_FILE);
+    }
+
     /** Read a file's bytes by its digest: the manifest's canonical bytes, else a blob. */
     async #bytes(digest: Digest): Promise<Uint8Array<ArrayBuffer>> {
         return digest === this.digest

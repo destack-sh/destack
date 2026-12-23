@@ -799,6 +799,48 @@ test("serve an app over the platform its layer ships", async () => {
     });
 });
 
+test("serve the files of a replaced layer for three days", async () => {
+    // write a layer of one platform, then of a changed one over it after two and after three days
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = join(await files.makeTemporaryDirectory("test-bundle-served-"), "layer");
+    const write = async (added: number, days: number) => {
+        // write from a store of its own, as a fresh runner does
+        await using store = await LocalBuildStore.temporary(environment);
+        await simulation.sleep(days * 24 * 60 * 60_000);
+        const index = `${VIEW["browser/index.js"]}export const added = ${String(added)};\n`;
+        const image = await platform(store, { ...VIEW, "browser/index.js": index }, crypto);
+        const bundle = await new BuildLinker(store, "release").link("browser", [image], "static");
+        await store.writeLayer([image], [bundle.digest], directory, "computer");
+        await store.pruneLayer(directory);
+
+        const code = await Promise.all(
+            bundle.served().map(async ({ path }) => [path, await text(bundle.file(path))] as const),
+        );
+
+        return { files: new Map(code), layer: await BuildLayer.open(directory, environment) };
+    };
+    const first = await write(1, 0);
+    const second = await write(2, 2);
+
+    // read a file the second layer replaced, before and after it lapses
+    const replaced = [...first.files.keys()].find((path) => !second.files.has(path));
+    const path = present(replaced, "a replaced file");
+    const read = async (layer: BuildLayer) => {
+        const file = await layer.served(path);
+
+        return file === undefined ? undefined : await text(layer.read(file.digest));
+    };
+    const kept = await read(second.layer);
+    const lapsed = await read((await write(2, 3)).layer);
+
+    expect({ kept, lapsed }).toEqual({
+        kept: first.files.get(path),
+        lapsed: undefined,
+    });
+});
+
 test("refuse an app its layer's platform does not host", async () => {
     // link an app over a changed platform, then ship the unchanged one in a layer
     await using simulation = testSimulation();

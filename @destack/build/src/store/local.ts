@@ -26,8 +26,10 @@ import {
     LAYER_BLOBS,
     LAYER_CACHE_KEY,
     LAYER_INDEX,
+    LAYER_SERVED,
     BuildLayerIndex,
     type BuildLayerMachine,
+    LayerServed,
 } from "@destack/package/manifest";
 import { BuildTree, BuildTreePackage, TREE_CACHE_KEY } from "../dependency/tree.ts";
 import { Digest, found, Identifier, JsonValue, present, schema, Uuid } from "@destack/schema";
@@ -36,6 +38,9 @@ import { Runtime } from "@destack/package/runtime";
 
 /** The URL prefix a layer names its builds' modules below. */
 const LAYER_BASE = "/";
+
+/** How long an open page still loads the files of a replaced layer: over a weekend. */
+const SERVED_MILLISECONDS = 3 * 24 * 60 * 60_000;
 
 /** The most bytes of a Worker's static asset, as Cloudflare's Workers limits state: 25 MiB. */
 const MAXIMUM_ASSET_BYTES = 25 * 1024 * 1024;
@@ -522,16 +527,56 @@ export class LocalBuildStore
         return join(this.directory, POOL_DIRECTORY);
     }
 
-    /** Write images, their bundles and their attachments to a machine's layer. */
+    /** Write images with their bundles and attachments to a machine's layer, over its last one. */
     writeLayer(
         images: readonly Digest[],
         bundles: readonly Digest[],
         directory: string,
         machine: BuildLayerMachine,
     ): Promise<void> {
-        return this.scope.span("destack.build.write_layer", {}, () =>
-            this.#writeLayer(images, bundles, directory, machine),
-        );
+        return this.scope.span("destack.build.write_layer", {}, async () => {
+            const served = await this.#served(bundles, directory);
+            await this.#writeLayer(images, bundles, directory, machine, served);
+        });
+    }
+
+    /** List the files browsers load from some bundles, and still from the last layer of a path. */
+    async #served(bundles: readonly Digest[], last: string | undefined): Promise<LayerServed> {
+        // list the files of the bundles' pages
+        const read = await Promise.all(bundles.map((digest) => BuildBundle.read(digest, this)));
+        const current = read
+            .filter((bundle) => bundle.runtime === "browser")
+            .flatMap((bundle) => bundle.served());
+        const sizes = await this.sizes(current.map((file) => file.digest));
+        const served: LayerServed = {};
+        for (const { path, digest } of current) {
+            const size = present(sizes.get(digest), `the size of '${path}'`);
+            served[path] = { digest, size, replacedAt: null };
+        }
+
+        // read the last layer's list, none before the first
+        const { files, clock } = this.environment;
+        const text =
+            last === undefined
+                ? undefined
+                : await files.readTextFile(join(last, LAYER_SERVED)).catch(FileSystemError.absent);
+        if (last === undefined || text === undefined) {
+            return served;
+        }
+
+        // keep the files it still has for the time a page stays open
+        const now = clock.now();
+        const blobs = await files.readDirectory(join(last, LAYER_BLOBS));
+        const names = new Set(blobs.map((entry) => entry.name));
+        for (const [path, file] of Object.entries(LayerServed.parse(JSON.parse(text)))) {
+            const replacedAt = file.replacedAt ?? now;
+            const isKept = names.has(file.digest) && now - replacedAt < SERVED_MILLISECONDS;
+            if (served[path] === undefined && isKept) {
+                served[path] = { ...file, replacedAt };
+            }
+        }
+
+        return served;
     }
 
     /** Link a path to a target, replacing another link or a directory written there. */
@@ -549,8 +594,12 @@ export class LocalBuildStore
         await files.symlink(target, path);
     }
 
-    /** Write a computer layer once in the store's layers, and return its directory. */
-    async cacheLayer(images: readonly Digest[], bundles: readonly Digest[]): Promise<string> {
+    /** Write a computer layer once in the store's layers, after the last one of a path if any. */
+    async cacheLayer(
+        images: readonly Digest[],
+        bundles: readonly Digest[],
+        last?: string,
+    ): Promise<string> {
         // take the images and bundles in one order, so a layer's identity is their sets
         images = [...new Set(images)].toSorted();
         bundles = [...new Set(bundles)].toSorted();
@@ -558,8 +607,9 @@ export class LocalBuildStore
         // reuse an existing layer
         const { files, crypto } = this.environment;
         const attachments = [...(await this.#attachments(images))];
+        const served = await this.#served(bundles, last);
         const key = await Digest.json(
-            { cacheKey: LAYER_CACHE_KEY, releases: images, bundles, attachments },
+            { cacheKey: LAYER_CACHE_KEY, releases: images, bundles, attachments, served },
             crypto,
         );
         const directory = join(this.directory, LAYERS_DIRECTORY, key);
@@ -573,7 +623,9 @@ export class LocalBuildStore
         await files.mkdir(shared, { recursive: true });
         await this.link(shared, join(written, LAYER_BLOBS));
         await files.mkdir(dirname(directory), { recursive: true });
-        await this.writeLayer(images, bundles, written, "computer");
+        await this.scope.span("destack.build.write_layer", {}, () =>
+            this.#writeLayer(images, bundles, written, "computer", served),
+        );
         await files.rename(written, directory).catch(async (error: unknown) => {
             if (!FileSystemError.is(error, "FILE_EXISTS")) {
                 throw error;
@@ -590,8 +642,8 @@ export class LocalBuildStore
         bundles: readonly Digest[],
         path: string,
     ): Promise<string> {
-        // link the path to the layer written once per set of images and bundles
-        const layer = await this.cacheLayer(images, bundles);
+        // link the path to the layer of the images and bundles, after the one it links
+        const layer = await this.cacheLayer(images, bundles, path);
         await this.link(layer, path);
 
         // root the images under the path, so a collection keeps their layer while the link exists
@@ -644,6 +696,7 @@ export class LocalBuildStore
         bundles: readonly Digest[],
         directory: string,
         machine: BuildLayerMachine,
+        served: LayerServed,
     ): Promise<void> {
         // read each image
         const images = new Map<Digest, BuildImage>();
@@ -725,7 +778,7 @@ export class LocalBuildStore
         // take each build's stored manifest bytes, and list the runnable files it wants by digest and size
         const sizes: BuildLayerIndex["builds"] = {};
         const manifests = new Map<Digest, Uint8Array<ArrayBuffer>>();
-        const needed = new Map<Digest, number>();
+        const needed = new Map(Object.values(served).map(({ digest, size }) => [digest, size]));
         const listed = new Map<Digest, PackageFile[]>();
         for (const { digest } of objects.filter((object) => object.kind === "manifest")) {
             const reader = await contents(digest);
@@ -800,7 +853,8 @@ export class LocalBuildStore
             );
         }
 
-        // write the index
+        // write what browsers load, then the index
+        await files.writeTextFile(join(directory, LAYER_SERVED), JSON.stringify(served));
         const placed = [...needed].map(([digest, size]) => ({ digest, size }));
         await BuildLayer.writeIndex(
             directory,
