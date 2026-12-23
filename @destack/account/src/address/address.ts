@@ -372,7 +372,12 @@ export const MachineOrigin = {
 };
 
 /** A space's name within its account: a label of at most 20 characters. */
-export const SpaceName = Label.schema(SPACE_NAME_LENGTH);
+export const SpaceName = Object.assign(Label.schema(SPACE_NAME_LENGTH), {
+    /** Make a space's title the name suggested for its address, empty without its characters. */
+    slug(title: string): string {
+        return Label.slug(title, SPACE_NAME_LENGTH);
+    },
+});
 
 /** A space's address: its account's handle, then its name unless it is the home. */
 export const SpaceAddress = Object.assign(

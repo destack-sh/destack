@@ -8,6 +8,7 @@ import { spacesGroup } from "./group.ts";
 export const spaceAliases = defineSetting({
     name: "space.aliases",
     group: spacesGroup,
+    isHidden: true,
     title: t.context("title")`Short names`,
     description: t`Type work instead of work--example.`,
     schema: schema.record(SpaceName, SpaceAddress),

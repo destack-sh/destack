@@ -786,7 +786,7 @@ export class TestAccount implements AsyncDisposable {
         language: string = SIGN_UP.locale,
         send: Fetch = (request) => this.fetch(request),
     ): TestBrowser {
-        return new TestBrowser(ISSUER, send, language, this.environment);
+        return new TestBrowser(ISSUER, send, language, this.environment, this.simulation);
     }
 
     /** Authorize a client with PKCE in a signed-in browser, approve it, and redeem its code. */
@@ -1440,6 +1440,7 @@ export class TestAccount implements AsyncDisposable {
             origin: ORIGIN,
             fetch: (request) => this.fetch(request),
             environment: this.environment,
+            simulation: this.simulation,
             regionId: "eu",
         };
     }

@@ -1,4 +1,5 @@
 import type { Environment } from "@destack/environment";
+import type { Simulation } from "@destack/environment/simulation";
 import type { Fetch } from "@destack/object";
 import {
     Bookmark,
@@ -17,6 +18,7 @@ import {
 import type { SignUp } from "../better-auth/sign-up.ts";
 import { UniverseOrigin } from "../address/address.ts";
 import { Issuer } from "../client/issuer.ts";
+import { requestCode } from "./code.ts";
 
 /** The redirects a browser follows at most, the Fetch standard's limit. */
 const REDIRECTS = 20;
@@ -32,6 +34,8 @@ export class TestBrowser {
     readonly send: Fetch;
     /** The languages the browser asks for, as its Accept-Language header. */
     readonly language: string;
+    /** The simulation, which moves its time while a sign-in waits for a code. */
+    readonly simulation: Pick<Simulation, "sleep">;
     /** Cookies received from the base's origin. */
     readonly cookies = new Map<string, string>();
     /** The issuer as the browser's pages call it, in the browser's session. */
@@ -40,11 +44,18 @@ export class TestBrowser {
     readonly objects: ObjectClient<ObjectsOf<typeof accountPackage>>;
 
     /** Connect a browser asking for some languages to the pages below a URL. */
-    constructor(base: string, send: Fetch, language: string, environment: Environment) {
+    constructor(
+        base: string,
+        send: Fetch,
+        language: string,
+        environment: Environment,
+        simulation: Pick<Simulation, "sleep">,
+    ) {
         // send through the page's origin, and call the issuer the same way
         this.base = base;
         this.send = send;
         this.language = language;
+        this.simulation = simulation;
         this.issuer = new Issuer(
             base,
             (request) => this.request(request),
@@ -168,7 +179,7 @@ export class TestBrowser {
     /** Sign in by a mailed code as the views do, reporting whether the second step is due. */
     async signIn(email: string, code: () => Promise<string>): Promise<boolean> {
         // mail a code, then sign in with it
-        await this.issuer.sendCode(email);
+        await requestCode(() => this.issuer.sendCode(email), this.simulation);
 
         return (await this.issuer.signIn(email, await code())) === "second-factor";
     }
@@ -176,7 +187,7 @@ export class TestBrowser {
     /** Sign a new person up by a mailed code as the views do. */
     async signUp(email: string, code: () => Promise<string>, signUp: SignUp): Promise<void> {
         // mail a code, then sign up with it
-        await this.issuer.sendCode(email);
+        await requestCode(() => this.issuer.sendCode(email), this.simulation);
         await this.issuer.signUp(email, await code(), signUp);
     }
 

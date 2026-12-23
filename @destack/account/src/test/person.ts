@@ -1,4 +1,5 @@
 import type { Environment } from "@destack/environment";
+import type { Simulation } from "@destack/environment/simulation";
 import { principal } from "@destack/access";
 import { TokenCache } from "@destack/access/token";
 import { Jwt } from "@destack/identity";
@@ -25,6 +26,7 @@ import type { RegionCode } from "../object/index.ts";
 import type { LocalTransport } from "@destack/mail/local";
 import { ACCESS_TOKEN_TYPE, type SubjectToken } from "../oauth/exchange.ts";
 import accountPackage from "../package.ts";
+import { requestCode } from "./code.ts";
 
 /** The milliseconds of a second, the unit of a JWT's times (RFC 7519 2). */
 const SECOND_MILLISECONDS = 1000;
@@ -52,6 +54,8 @@ export interface TestSignIn {
     readonly fetch: (request: Request) => Promise<Response>;
     /** The world the person's calls run in, whose clock tokens expire by. */
     readonly environment: Environment;
+    /** The simulation, which moves its time while a sign-in waits for a code. */
+    readonly simulation: Pick<Simulation, "sleep">;
     /** The region new people sign up in. */
     readonly regionId: RegionCode;
 }
@@ -119,7 +123,7 @@ export class TestPerson implements Credential {
     /** Sign a person up or in with a mailed code, as a native client does, on a new client. */
     static async signIn(signIn: TestSignIn, email: string): Promise<TestPerson> {
         // mail the code and read it from the test mail
-        await signIn.issuer.sendCode(email);
+        await requestCode(() => signIn.issuer.sendCode(email), signIn.simulation);
         const codes = (await signIn.mail.codes()).filter((mailed) => mailed.email === email);
         const code = present(codes.at(-1), `a code mailed to ${email}`).otp;
 

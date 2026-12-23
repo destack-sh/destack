@@ -1,12 +1,12 @@
 import { expect, test } from "@destack/test";
 import { AccountHandle } from "./handle.ts";
 
-test("derive a handle stem", () => {
+test("derive a handle slug", () => {
     expect([
-        AccountHandle.stem("Ada.Lovelace"),
-        AccountHandle.stem("--ada--"),
-        AccountHandle.stem("ünïcödé"),
-        AccountHandle.stem("a-very-long-login-name-that-goes-on"),
+        AccountHandle.slug("Ada.Lovelace"),
+        AccountHandle.slug("--ada--"),
+        AccountHandle.slug("ünïcödé"),
+        AccountHandle.slug("a-very-long-login-name-that-goes-on"),
     ]).toEqual(["ada-lovelace", "ada", "n-c-d", "a-very-long-login-name-t"]);
 });
 

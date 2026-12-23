@@ -29,7 +29,7 @@ test("relate people to what is shared with their address", async () => {
     }
     await accounts.simulation.idle();
 
-    // read who the space is shared with
+    // read who the space is shared with, and by whom
     const shared = async () => {
         const rows = await accounts.database
             .snapshot()
@@ -39,7 +39,7 @@ test("relate people to what is shared with their address", async () => {
         return rows
             .filter(({ subject }) => subject.type === "contact" || subject.type === "user")
             .filter(({ roleId }) => roleId !== null)
-            .map(({ roleId, subject }) => `${roleId} ${subject.id}`)
+            .map(({ roleId, subject, createdBy }) => `${roleId} ${subject.id} ${createdBy?.id}`)
             .toSorted((one, other) => one.localeCompare(other));
     };
     const before = await shared();
@@ -48,8 +48,11 @@ test("relate people to what is shared with their address", async () => {
     const guest = await accounts.signIn(GUEST_EMAIL);
     await accounts.simulation.idle();
     expect([before, await shared()]).toEqual([
-        [`${Role.VIEWER.id} email:${GUEST_EMAIL}`, `${Role.EDITOR.id} ${member.id}`],
-        [`${Role.VIEWER.id} ${guest.id}`, `${Role.EDITOR.id} ${member.id}`],
+        [
+            `${Role.VIEWER.id} email:${GUEST_EMAIL} ${owner.id}`,
+            `${Role.EDITOR.id} ${member.id} ${owner.id}`,
+        ],
+        [`${Role.VIEWER.id} ${guest.id} ${owner.id}`, `${Role.EDITOR.id} ${member.id} ${owner.id}`],
     ]);
 });
 
@@ -83,4 +86,23 @@ test("keep a person's access when their address has it for a day", async () => {
         ({ subject }) => subject.id === member.id || subject.id === guest.id,
     );
     expect(people.map((row) => [row.subject.id, row.expiresAt])).toEqual([[member.id, null]]);
+});
+
+test("keep the end of a share as its role changes", async () => {
+    // share a space with a member for a day, then change their role
+    await using accounts = await TestAccount.open();
+    const owner = await accounts.signIn(OWNER_EMAIL);
+    const member = await accounts.signIn(MEMBER_EMAIL);
+    const { accountId, spaceId } = await accounts.createSpace(owner);
+    const { relationship } = owner.client(objectPackage);
+    const expiresAt = accounts.simulation.clock.now() + DAY;
+    const shared = await relationship.create({
+        object: space.reference(accountId, spaceId),
+        role: Role.VIEWER,
+        subject: member.subject,
+        expiresAt,
+    });
+    const place = { scope: accountId, id: shared.id };
+    const changed = await relationship.update({ ...place, role: Role.EDITOR });
+    expect(changed.expiresAt).toBe(expiresAt);
 });

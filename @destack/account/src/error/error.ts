@@ -117,9 +117,15 @@ export const AccountError = defineErrorFamily({
 
         // exhausted
         CODE_ATTEMPTS_EXHAUSTED: { description: t`Too many tries. Send a new code.` },
+        CODE_RATE_EXHAUSTED: {
+            description: t`Too many tries with this email. Wait a minute, then try again.`,
+        },
         CUSTOM_DOMAIN_EXHAUSTED: {},
         ENTITLEMENT_EXHAUSTED: {},
         FACTOR_EXHAUSTED: { description: t`Too many wrong codes. Try again in a moment.` },
+        RATE_EXHAUSTED: {
+            description: t`Too many requests from your network. Wait a minute, then try again.`,
+        },
         TENANCY_EXHAUSTED: {},
 
         // unavailable

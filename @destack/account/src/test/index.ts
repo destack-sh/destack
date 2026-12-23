@@ -1,6 +1,7 @@
 export * from "./account.ts";
 export * from "./entitlement.ts";
 export * from "./browser.ts";
+export * from "./code.ts";
 export * from "./directory.ts";
 export * from "./person.ts";
 export * from "./authenticator.ts";

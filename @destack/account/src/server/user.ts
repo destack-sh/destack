@@ -52,7 +52,7 @@ async function update(
 async function suggestHandle(
     context: MethodCallOf<typeof user, "suggestHandle">,
 ): Promise<{ handle: string }> {
-    // make the stem a valid handle
+    // make the slug a valid handle
     const { target } = context;
     if (target.email === null) {
         throw AccountError.of(
@@ -60,11 +60,11 @@ async function suggestHandle(
             `email of user '${target.id}' is forbidden: the user has it concealed`,
         );
     }
-    const stem = AccountHandle.stem(target.login ?? nth(target.email.split("@"), 0));
+    const slug = AccountHandle.slug(target.login ?? nth(target.email.split("@"), 0));
 
-    // read which of the stem and its numbers are claimed or look alike, by a trashed account too
+    // read which of the slug and its numbers are claimed or look alike, by a trashed account too
     for (let first = 1; ; first += SUGGESTION_BATCH) {
-        const candidates = AccountHandle.candidates(stem, first, SUGGESTION_BATCH);
+        const candidates = AccountHandle.candidates(slug, first, SUGGESTION_BATCH);
         const keys = candidates.map(
             (candidate) => Claim.key(account, "lookalike", [candidate]).key,
         );

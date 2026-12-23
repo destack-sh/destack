@@ -18,13 +18,20 @@ import { HomeLocator } from "./home.ts";
 import { BetterAuthRefusal } from "./refusal.ts";
 import { MailError } from "@destack/mail/error";
 import type { MailTransport } from "@destack/mail/transport";
-import { HANDLE_CHECK_PATH, HOME_LOCATION_PATH, JWKS_PATH } from "../authentication/path.ts";
+import {
+    CODE_PATH,
+    CODE_SIGN_IN_PATH,
+    HANDLE_CHECK_PATH,
+    HOME_LOCATION_PATH,
+    JWKS_PATH,
+} from "../authentication/path.ts";
 import { Identity } from "../object/identity.ts";
 import type { CodeCheck } from "../oauth/email.ts";
 import { AuthorizationServer } from "../oauth/server.ts";
 import { Session, type UserSession } from "../object/session.ts";
 import { User } from "../object/user.ts";
 import { SignUp } from "./sign-up.ts";
+import { EmailCode, NETWORK_RATE } from "./code.ts";
 import { type ProviderClients, SignInProvider } from "./provider.ts";
 import { Identifier, type UuidEnvironment, Uuid } from "@destack/schema";
 import {
@@ -359,7 +366,7 @@ export class BetterAuthAuthenticator {
         }
         // answer a protocol request, its refusals as call errors
         else {
-            return await BetterAuthRefusal.failure(await this.#protocol(placed));
+            return await BetterAuthRefusal.failure(await this.#protocol(placed), below.pathname);
         }
     }
 }
@@ -543,11 +550,13 @@ function settings(
             }),
             ipAddress: options.ipAddress,
         },
-        // limit the sign-up form's reads and Home's location as any other read
+        // limit a network's codes, and the sign-up form's reads and Home's location as any other read
         rateLimit: {
             enabled: true,
             storage: "database",
             customRules: {
+                [CODE_PATH]: NETWORK_RATE,
+                [CODE_SIGN_IN_PATH]: NETWORK_RATE,
                 [HANDLE_CHECK_PATH]: FORM_READ_LIMIT,
                 [HOME_LOCATION_PATH]: FORM_READ_LIMIT,
             },
@@ -561,6 +570,7 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
         passkeys(options),
         SignInProvider.plugin(options.providers, options.objects.environment),
         SignUp.plugin(options.database),
+        EmailCode.plugin(options.database, options.objects.environment.clock),
         HomeLocator.plugin(options.database, options.objects.environment.clock, options.universe),
         betterAuthSecondFactor({
             challengeUri: pages.secondFactor.href,

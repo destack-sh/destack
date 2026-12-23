@@ -1,7 +1,5 @@
-import { accessRelationship, accessRole, Contact, principal, role } from "@destack/access";
-import type { Snapshot } from "@destack/db/database";
+import { accessRelationship, Contact, principal } from "@destack/access";
 import { type ObjectController, type ObjectReconciliation, relationship } from "@destack/object";
-import { present, schema } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
 import { type User, user } from "../object/user.ts";
 
@@ -68,28 +66,25 @@ async function claim(
     // relate the person the same way, and the address no longer
     for (const row of shared.filter((each) => ends(each) > now)) {
         const revoke = relationship.call("delete", { ...relationship.in(row.scope), id: row.id });
-        const isRelated = owned.some(
+        const own = owned.find(
             (each) =>
                 ObjectReference.key(each.object) === ObjectReference.key(row.object) &&
                 each.relation === row.relation &&
-                each.roleId === row.roleId &&
-                ends(each) >= ends(row),
+                each.roleId === row.roleId,
         );
 
-        // keep the person's own relationship where it lasts as long
-        if (isRelated) {
+        // keep the person's own where it lasts as long
+        if (own !== undefined && ends(own) >= ends(row)) {
             await mutate([revoke]);
         }
-        // relate them until the same time otherwise
+        // move it to the person otherwise, in place of their own
         else {
-            const via =
-                row.relation === null
-                    ? { role: await roleOf(view, row.roleId) }
-                    : { relation: row.relation };
-            const expiry = row.expiresAt === null ? {} : { expiresAt: row.expiresAt };
+            const place = relationship.in(row.scope);
             await mutate([
-                relationship.call("touch", { object: row.object, ...via, subject, ...expiry }),
-                revoke,
+                ...(own === undefined
+                    ? []
+                    : [relationship.call("delete", { ...place, id: own.id })]),
+                relationship.call("claim", { ...place, id: row.id, subject }),
             ]);
         }
     }
@@ -98,12 +93,4 @@ async function claim(
 /** Read when a relationship ends, infinity for one without an expiry. */
 function ends(row: { readonly expiresAt: number | null }): number {
     return row.expiresAt ?? Infinity;
-}
-
-/** Read the reference of a bound role. */
-async function roleOf(view: Snapshot, id: string | null): Promise<ObjectReference> {
-    const key = schema.identifier("role").parse(id);
-    const row = await view.read(accessRole).findFirst({ where: { id: key } });
-
-    return role.reference(present(row, `the role '${key}'`).scope, key);
 }

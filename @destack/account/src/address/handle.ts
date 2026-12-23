@@ -5,28 +5,22 @@ import { Label } from "./label.ts";
 export const HANDLE_LENGTH = 24;
 
 /** The handle suggested when a name yields no handle characters. */
-const DEFAULT_HANDLE_STEM = "user";
+const DEFAULT_HANDLE = "user";
 
 /** An account's handle: a label of at most `HANDLE_LENGTH` characters. */
 export const AccountHandle = Object.assign(Label.schema(HANDLE_LENGTH), {
-    /** Make a name, such as a login or an email's local part, the stem of suggested handles. */
-    stem(name: string): string {
-        return (
-            name
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/gu, "-")
-                .slice(0, HANDLE_LENGTH)
-                .replace(/^-+|-+$/gu, "") || DEFAULT_HANDLE_STEM
-        );
+    /** Make a name, such as a login or an email's local part, the slug of suggested handles. */
+    slug(name: string): string {
+        return Label.slug(name, HANDLE_LENGTH) || DEFAULT_HANDLE;
     },
 
-    /** List the suggested handles of a stem from a number on: the stem, then the stem numbered. */
-    candidates(stem: string, first: number, count: number): string[] {
+    /** List the suggested handles of a slug from a number on: the slug, then the slug numbered. */
+    candidates(slug: string, first: number, count: number): string[] {
         return Array.from({ length: count }, (_, index) => {
-            // number all but the first, trimming the stem so the handle fits
+            // number all but the first, trimming the slug so the handle fits
             const number = first + index;
             const suffix = number === 1 ? "" : `-${number}`;
-            const trimmed = stem.slice(0, HANDLE_LENGTH - suffix.length).replace(/-+$/u, "");
+            const trimmed = slug.slice(0, HANDLE_LENGTH - suffix.length).replace(/-+$/u, "");
 
             return `${trimmed}${suffix}`;
         });
