@@ -744,7 +744,7 @@ declare const scope: string;
 await client.chore.findMany({ scope, where: { isDone: false, due: { lt: "2027-01-01" } } });
 ```
 
-A handler gives a type's own methods their code, and takes each call as its `MethodCall`.
+`defineHandler` implements a type's own methods, and each method receives its `MethodCall`.
 
 ```ts
 export const ticket = defineObject(
@@ -1180,7 +1180,7 @@ export class Place {
 
 ### Packages
 
-`definePackage(definition)` declares a package and how people recognise it, and `defineServer(handle, definition)` declares what its server runs.
+`definePackage(definition)` declares a package and how people recognize it, and `defineServer(handle, definition)` declares what its server runs.
 
 ```ts
 import { t } from "@destack/locale";
@@ -1198,16 +1198,16 @@ const tasks = definePackage({
 });
 ```
 
-The code of a type's methods sits in one of two places.
+The code of a method runs on the person's device and a server, or on a server alone.
 
 | Place                      | Declared with   | What runs it                      | What it contains                            |
 | -------------------------- | --------------- | --------------------------------- | ------------------------------------------- |
 | `object/<type>.handler.ts` | `defineHandler` | the person's device, and a server | what a device predicts                      |
 | `server/`                  | `defineServer`  | a server                          | work with keys, networks and jobs over time |
 
-A page loads neither: a build refuses a page that imports a handler.
+A build refuses a page that imports a handler.
 
-Only `title`, `description` and `icon` are required: the `PackageIdentity` that people recognise a package by.
+Only `title`, `description` and `icon` are required: the `PackageIdentity` that people recognize a package by.
 
 ```ts excerpt src/declare/package.ts
 /** How people recognise a package: its title, description and icon. */
