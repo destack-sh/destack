@@ -1,9 +1,12 @@
 import { WORKLOAD_FORMAT } from "@destack/object/workload";
-import { present, schema, toJsonShape } from "@destack/schema";
+import { Digest, present, schema, toJsonShape } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { Failure } from "@destack/error";
-import { FrameFailure, PageHead, RenderRequest } from "./render.ts";
+import { principal } from "@destack/access";
+import { Scope } from "@destack/sync";
+import { ViewContext } from "./context.ts";
+import { FrameFailure, PageHead, RenderRequest, THEME_KEY } from "./render.ts";
 
 test("digest the render request beside the sandbox format", async () => {
     // compare the digest beside the tag: a changed request takes a raised sandbox number and a new digest
@@ -53,4 +56,49 @@ test("post a frame's failure to its host's origin alone", () => {
         origin: "https://home.space.example",
         closes: 1,
     });
+});
+
+test("style a page in the theme last seen, before its stylesheets and modules", async () => {
+    // write a page, and find its first script
+    const context = ViewContext.parse({
+        installation: { id: "installation-01a0c80b-614e-739e-a21a-66fd749e17cc", name: "home" },
+        space: "space-01a0c80b-614e-739e-a21a-66fd749e17cd",
+        account: "account-01996ab0-0000-7000-8000-00000000f006",
+        address: "@example",
+        view: "tasks",
+        build: Digest.parse("a".repeat(64)),
+        base: "",
+        root: "/tasks",
+        user: principal.user.reference(
+            Scope.universe.id,
+            "user-01a0c80b-614e-739e-a21a-66fd749e17cb",
+        ),
+        universe: "https://destack.example",
+        catalogs: [],
+        locale: "en",
+        timeZone: "UTC",
+    });
+    const head = { script: "/entry.js", stylesheets: ["/theme.css"], preloads: [] };
+    const html = await PageHead.document(context, head, null).text();
+    const code = present(/<script>(.*?)<\/script>/su.exec(html)?.[1], "the page's first script");
+
+    // run it over storages with a theme, without one, and refused
+    const styled = (getItem: (key: string) => string | null) => {
+        const set: [string, string][] = [];
+        const setProperty = (name: string, value: string) => void set.push([name, value]);
+        const root = { documentElement: { style: { setProperty } } };
+        // oxlint-disable-next-line typescript/no-implied-eval, typescript/no-unsafe-call -- run the page's own script
+        new Function("localStorage", "document", code)({ getItem }, root);
+
+        return set;
+    };
+    const variables = { "color-scheme": "light", "--destack-color-background": "#fbfaf8" };
+    expect({
+        kept: styled((key) => (key === THEME_KEY ? JSON.stringify(variables) : null)),
+        first: styled(() => null),
+        refused: styled(() => {
+            throw new DOMException("denied", "SecurityError");
+        }),
+        isFirst: html.indexOf(code) < html.indexOf("/theme.css"),
+    }).toEqual({ kept: Object.entries(variables), first: [], refused: [], isFirst: true });
 });

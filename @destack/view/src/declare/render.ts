@@ -66,6 +66,21 @@ if (host !== null) {
 }
 }`;
 
+/** The browser storage key a page keeps the variables of the person's theme under. */
+export const THEME_KEY = "destack-theme";
+
+/**
+ * The classic script that styles the page in the theme the person last saw, before it paints.
+ *
+ * It leaves the page in its package's theme where the browser has none or refuses its storage.
+ */
+const THEME_SCRIPT = `try {
+    const variables = JSON.parse(localStorage.getItem(${JSON.stringify(THEME_KEY)}) ?? "{}");
+    for (const [name, value] of Object.entries(variables)) {
+        document.documentElement.style.setProperty(name, value);
+    }
+} catch {}`;
+
 /**
  * The longest a page's server render runs before it fails, in milliseconds.
  *
@@ -174,6 +189,7 @@ export const PageHead = Object.assign(pageHead, {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<script>${THEME_SCRIPT}</script>
 <link rel="icon" href="data:,">
 <script type="application/json" id="${CONTEXT_ELEMENT}">${json}</script>${mount}
 ${domain === null ? "" : PageHead.speculation(domain)}

@@ -1,6 +1,7 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import "../styles/styles.ts";
 import type { Localization } from "@destack/locale";
+import { TelemetryScope } from "@destack/telemetry";
 import type { Theme } from "@destack/theme";
 import { IconLibrary, IconSprite, type IconSpriteTarget } from "@destack/icon";
 import type { PageDeclarations } from "../page/view.ts";
@@ -9,6 +10,7 @@ import { createComponent, lazy, NoHydration } from "solid-js";
 import { createEffect } from "../solid/effect.ts";
 import type { JSX } from "@solidjs/web";
 import type { LazyComponent, View } from "../declare/view.ts";
+import { THEME_KEY } from "../declare/render.ts";
 import type { ViewMount } from "../page/context.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewContent, ViewRoot, type ViewRootProperties } from "../page/mount.ts";
@@ -61,7 +63,11 @@ export class ViewPage {
                     const display = useDisplay();
                     createEffect(
                         () => ({ shown: theme(), at: display() }),
-                        ({ shown, at }) => shown.apply(document.documentElement.style, at),
+                        ({ shown, at }) => {
+                            // style the page, and store the style for its next load
+                            shown.apply(document.documentElement.style, at);
+                            store(shown.variables(at), view, root.environment);
+                        },
                     );
                 }
 
@@ -130,3 +136,21 @@ export type ViewPageRoot = Pick<
     | "onPersonStyle"
     | "isOutdated"
 >;
+
+/** Store a theme's variables in the browser, which styles the page's next load before it paints. */
+function store(
+    variables: ReturnType<Theme["variables"]>,
+    view: View,
+    environment: BrowserEnvironment,
+): void {
+    try {
+        environment.storage.local.setItem(THEME_KEY, JSON.stringify(variables));
+    } catch (error) {
+        // report storage the browser blocks or fills up, rethrowing every other failure
+        if (!(error instanceof DOMException)) {
+            throw error;
+        }
+        const telemetry = TelemetryScope.of(view.package, environment.telemetry);
+        telemetry.captureException(error, { level: "warn" });
+    }
+}
