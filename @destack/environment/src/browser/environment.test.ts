@@ -99,6 +99,24 @@ test("emulate media queries", async () => {
     ]);
 });
 
+test("wait until a page is hidden or visible", async () => {
+    // follow a visible page
+    const { display } = new BrowserSimulation(testSimulation()).environment("tab");
+    const seen: string[] = [display.visibility()];
+    await display.until("visible");
+    const hidden = display.until("hidden").then(() => seen.push(display.visibility()));
+
+    // hide it, and give up waiting for it to be visible again
+    display.turn("hidden");
+    await hidden;
+    const leaving = new AbortController();
+    const shown = display.until("visible", leaving.signal);
+    leaving.abort(new Error("left"));
+
+    await expect(shown).rejects.toThrow("left");
+    expect(seen).toEqual(["visible", "hidden"]);
+});
+
 test("grant locks across tabs", async () => {
     // hold an exclusive lock on one tab while the others ask for it
     const simulation = testSimulation({ seed: 1, start: START });

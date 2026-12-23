@@ -1,7 +1,7 @@
 /** The longest idle period in milliseconds (HTML Standard). */
 const LONGEST_IDLE_MILLISECONDS = 50;
 
-/** A browser's display: its frames, its idle periods and its media features. */
+/** A browser's display: its frames, idle periods, media features and visibility. */
 export interface Display {
     /** Wait for the next frame, as `requestAnimationFrame` does, answering its time. */
     readonly frame: (signal?: AbortSignal) => Promise<number>;
@@ -9,6 +9,10 @@ export interface Display {
     readonly idle: (timeout?: number, signal?: AbortSignal) => Promise<void>;
     /** Follow a media query, as `matchMedia` does. */
     readonly media: (query: string) => MediaQueryList;
+    /** Read whether the page is visible or hidden, as `document.visibilityState` does. */
+    readonly visibility: () => DocumentVisibilityState;
+    /** Wait until the page is visible or hidden, at once when it is. */
+    readonly until: (visibility: DocumentVisibilityState, signal?: AbortSignal) => Promise<void>;
 }
 
 /** Displays. */
@@ -71,5 +75,27 @@ export const Display: { readonly system: Display } = {
                 signal?.addEventListener("abort", abort, { once: true, signal: listening.signal });
             }),
         media: (query) => matchMedia(query),
+        visibility: () => document.visibilityState,
+        until: (visibility, signal) =>
+            new Promise((resolve, reject) => {
+                // resolve once the page has the visibility
+                signal?.throwIfAborted();
+                const listening = new AbortController();
+                const check = () => {
+                    if (document.visibilityState === visibility) {
+                        listening.abort();
+                        resolve();
+                    }
+                };
+                document.addEventListener("visibilitychange", check, { signal: listening.signal });
+
+                // stop listening once the signal aborts first
+                const abort = () => {
+                    listening.abort();
+                    reject(signal?.reason);
+                };
+                signal?.addEventListener("abort", abort, { once: true, signal: listening.signal });
+                check();
+            }),
     },
 };
