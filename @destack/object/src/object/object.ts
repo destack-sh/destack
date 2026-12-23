@@ -6578,6 +6578,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             case "granters":
             case "readers":
             case "subjectSet":
+            case "place":
             case "self":
                 return false;
         }

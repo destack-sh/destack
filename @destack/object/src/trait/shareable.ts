@@ -1,15 +1,14 @@
 import * as access from "@destack/access";
 import {
     type AccessExpression,
-    contained,
     intersection,
     permission,
+    place,
     principal,
     relation,
     resource,
     through,
     union,
-    within,
     Invitation,
     Relationship,
     type SharePermission,
@@ -316,7 +315,7 @@ export const Shareable = {
     owner(definition: ObjectDefinition): AccessExpression {
         return definition.isScope === true
             ? relation("owner")
-            : intersection(relation("owner"), union(within("read"), contained()));
+            : intersection(relation("owner"), place());
     },
 
     /** List the scope's managers for manage alone, as they manage any object's sharing. */

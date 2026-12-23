@@ -396,6 +396,8 @@ function decides(object: ObjectType, permission: string): boolean {
                 return isField(expression.relation);
             case "resource":
                 return true;
+            case "place":
+                return false;
             case "permission":
                 if (seen.has(expression.name)) {
                     return false;

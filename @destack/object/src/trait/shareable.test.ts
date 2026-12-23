@@ -1,15 +1,14 @@
 import { expect, test } from "@destack/test";
 import {
-    contained,
     intersection,
     none,
     permission,
+    place,
     principal,
     relation,
     resource,
     through,
     union,
-    within,
 } from "@destack/access";
 import { defineObject, field, nested, shareable } from "../index.ts";
 import { space } from "../test/space.ts";
@@ -31,7 +30,7 @@ const board = defineObject(
 /** Derive each permission from the owner and the same inherited permission. */
 function derived(
     inherit: (name: string) => ReturnType<typeof through>[],
-    owner = intersection(relation("owner"), union(within("read"), contained())),
+    owner = intersection(relation("owner"), place()),
 ) {
     // take inherited access only while the object inherits
     const gated = (name: string) =>

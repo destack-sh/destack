@@ -1212,6 +1212,7 @@ function requireScoped(object: ObjectType, permission: string, reads: "scope" | 
             case "none":
             case "context":
             case "contained":
+            case "place":
                 return undefined;
             case "permission":
                 return named(expression.name);
