@@ -297,6 +297,8 @@ export class DeviceReplica<
     readonly #unfollows = new Set<Promise<void>>();
     /** The client's captures, on the environment's telemetry. */
     readonly #instruments: TelemetryScope;
+    /** The objects created here since the start, by id, with the columns that may refer to them. */
+    readonly #created: Map<string, Set<string>>;
     /** The seconds each live query read of the replica takes. */
     readonly #reads;
 
@@ -327,6 +329,7 @@ export class DeviceReplica<
         this.$undoStack = new UndoStack(this);
         this.#undoStacks = base === undefined ? new Set<UndoStack>() : base.#undoStacks;
         this.#undoStacks.add(this.$undoStack);
+        this.#created = base === undefined ? new Map<string, Set<string>>() : base.#created;
 
         // replicate the scope's objects for the caller, and the principals storing local objects
         this.#relations =
@@ -3181,11 +3184,12 @@ export class DeviceReplica<
         containment: Containment,
     ): Promise<string> {
         // take the source's name of a query it follows under its own shape
-        if (isFollowed && containment !== "contained") {
+        const isMeasuredHere = containment === "contained" || containment === "empty";
+        if (isFollowed && !isMeasuredHere) {
             return Shape.named(split.query);
         }
 
-        // else take the digest of a local or contained query, which the device measures
+        // else take the digest of a local, contained or empty query, which the device measures
         return await DeviceReplica.#queryName(split.query, this.$environment.crypto);
     }
 
@@ -3210,12 +3214,16 @@ export class DeviceReplica<
         // contain it only where the source measures each of its relations for the container
         const measured =
             container === undefined ? undefined : new Set(this.#relationNames(container));
-        const containment: Containment =
-            measured === undefined
+        const relations = this.#relationNames(own);
+        const isContained = measured !== undefined && relations.every((name) => measured.has(name));
+        const isEmpty = relations.length === 0 && this.#absent(split) !== undefined;
+        const containment: Containment = isEmpty
+            ? "empty"
+            : isContained
+              ? "contained"
+              : measured === undefined
                 ? "own"
-                : this.#relationNames(own).every((name) => measured.has(name))
-                  ? "contained"
-                  : "relation";
+                : "relation";
 
         // log the decision, without values
         this.#instruments.log.debug("destack.query.containment", {
@@ -3223,7 +3231,66 @@ export class DeviceReplica<
             "destack.query": maskQuery(split.query),
         });
 
-        return { shape: containment === "contained" ? (container ?? own) : own, containment };
+        return { shape: isContained ? (container ?? own) : own, containment };
+    }
+
+    /** Find the condition of a query on objects created here that no row refers to yet. */
+    #absent(
+        split: StorageQuery,
+    ): { readonly column: string; readonly ids: readonly string[] } | undefined {
+        // read the values each row of the stored query has one of, by column
+        const { table, where } = this.#compile(split.query);
+        const stored = table[TABLE].condition(where ?? {});
+        const predicate = Condition.resolve(stored, Namespace.fields(table));
+        const conditions = DeviceReplica.#required(predicate).map(({ name, values }) => ({
+            column: `${table[TABLE].sqlName}.${name}`,
+            ids: values.map(String),
+        }));
+
+        return conditions.find(
+            ({ column, ids }) =>
+                ids.length > 0 && ids.every((id) => this.#created.get(id)?.has(column) === false),
+        );
+    }
+
+    /** List the values a predicate requires one of, by field. */
+    static #required(
+        predicate: Predicate,
+    ): { readonly name: string; readonly values: readonly unknown[] }[] {
+        // require each of several predicates
+        if (predicate.kind === "all") {
+            return predicate.predicates.flatMap((each) => DeviceReplica.#required(each));
+        }
+        // require one of some values
+        else if (predicate.kind === "oneOf") {
+            return [predicate];
+        }
+        // require one value
+        else if (predicate.kind === "compare" && predicate.operator === "eq") {
+            return [{ name: predicate.name, values: [predicate.value] }];
+        }
+        // leave out anything else
+        else {
+            return [];
+        }
+    }
+
+    /** Record what a call creates, and the columns of the rows it writes that refer to it. */
+    #refer(method: Method, id: string | undefined, changes: readonly RowChange[]): void {
+        // start with no reference to a new object
+        const isNew = changes.some(({ before, after }) => before === null && after?.["id"] === id);
+        if (id !== undefined && isNew && Method.creates(method) && !this.#created.has(id)) {
+            this.#created.set(id, new Set());
+        }
+
+        // add the columns that refer to any object created here
+        for (const { table, after } of changes) {
+            for (const [name, value] of Object.entries(after ?? {})) {
+                if (typeof value === "string") {
+                    this.#created.get(value)?.add(`${table[TABLE].sqlName}.${name}`);
+                }
+            }
+        }
     }
 
     /** List the names of the relations a shape's query reads through, which its source measures. */
@@ -3260,6 +3327,22 @@ export class DeviceReplica<
                 );
             }
         });
+
+        // take a query of objects created here as empty, until the home answers it
+        const absent = containment === "empty" ? this.#absent(split) : undefined;
+        const measured = absent === undefined ? replicated : named.then(() => {});
+
+        // leave the query to the home once it answered
+        if (absent !== undefined) {
+            const answered = replicated.then(() => {
+                for (const id of absent.ids) {
+                    this.#created.get(id)?.add(absent.column);
+                }
+            });
+            answered.catch(() => {});
+        }
+
+        // follow a query without lookups
         const lookups = new Map<Lookup, LookupSubscription>();
         if (split.lookups.length === 0) {
             const unfollow = async (ttl: Duration) => {
@@ -3272,7 +3355,7 @@ export class DeviceReplica<
                 shape,
                 containment,
                 named,
-                ready: replicated,
+                ready: measured,
                 done: named.then(() => {}),
                 unfollow,
             };
@@ -3282,7 +3365,7 @@ export class DeviceReplica<
         const compiled = this.#compile(split.query);
         const { promise: ready, resolve: isReady } = Promise.withResolvers<void>();
         const signalReady = async () => {
-            await replicated;
+            await measured;
             await Promise.all([...lookups.values()].map((entry) => entry.subscribed.ready));
             isReady();
         };
@@ -3296,7 +3379,7 @@ export class DeviceReplica<
             shape,
             containment,
             named,
-            ready: replicated.then(async () => await Promise.race([ready, done])),
+            ready: measured.then(async () => await Promise.race([ready, done])),
             done,
             unfollow: async (ttl: Duration) => {
                 // unfollow the query's shape and its lookups'
@@ -3500,6 +3583,9 @@ export class DeviceReplica<
                   : before !== undefined && created === given
                     ? before
                     : await this.$row(database, object, created);
+
+        // record the objects created here
+        this.#refer(method, created, changes);
 
         // store the step and the steps of the calls it ran
         const step = StoredStep.of(
@@ -3949,8 +4035,8 @@ interface QueryFollow {
     readonly close: () => Promise<void>;
 }
 
-/** How a followed shape contains a query: whole, refused by a relation, or not at all. */
-type Containment = "contained" | "relation" | "own";
+/** How the device has a query: empty, in a followed shape, refused by a relation, or not. */
+type Containment = "empty" | "contained" | "relation" | "own";
 
 /** A storage query followed until closed, with the lookups its rows keyed so far. */
 interface StorageFollow {

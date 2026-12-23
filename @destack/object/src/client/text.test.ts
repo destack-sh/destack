@@ -18,7 +18,7 @@ import { PackageVersion } from "@destack/package";
 import { definePackage } from "@destack/object";
 import { RequestId, Scope } from "@destack/sync";
 import { textChunkRuns } from "../text/table.ts";
-import { type ObjectConnection, ObjectRemote, TextDocument } from "./index.ts";
+import { ObjectRemote, TextDocument } from "./index.ts";
 import { ObjectConnectionState } from "../replica/index.ts";
 import { Observable } from "./observable.ts";
 import { DeviceReplica } from "../device/index.ts";
@@ -137,7 +137,7 @@ async function serveDocuments(world: Environment) {
 async function openClient(
     world: Environment,
     name: Identifier<"user">,
-    remote: ObjectConnection,
+    remote: ObjectRemote,
     options: { readonly log?: "persistent" | "session" } = {},
 ) {
     // create the local database and follow the documents
@@ -698,6 +698,139 @@ test("move text from a title to a body as one change", async () => {
         back: ["Hello world", ""],
     });
     expect(alice.errors).toEqual([]);
+});
+
+/** Open alice's device over a home whose stream the test holds, and bob's beside it. */
+async function openHeld() {
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connect, connection } = await serveDocuments(world);
+    const held = new Set<"stream" | "push">();
+    const answer = Promise.withResolvers<void>();
+    const remote = holdRemote(connection(users.alice), answer.promise, held);
+    const alice = await openClient(world, users.alice, remote);
+    const bob = await openClient(world, users.bob, connection(users.bob));
+
+    // let go of alice's documents, whose bodies her device would follow
+    await alice.live.ready;
+    await alice.live.close();
+    await simulation.sleep(600_000);
+
+    // create a document of alice, which bob may edit once shared
+    const create = async (written = "") => {
+        const created = alice.client.document.create({
+            title: "Plan",
+            ...(written === "" ? {} : { body: [{ text: written }] }),
+        });
+        const { id } = await created.predicted;
+
+        return { id, created };
+    };
+    const share = async (id: Identifier<"document">) => {
+        await connect(users.alice).relationship.create({
+            object: document.reference(spaceId, id),
+            relation: "editor",
+            subject: principal.user.reference("universe", users.bob),
+        });
+        const text = bob.client.$text(document, id, "body");
+        onTestFinished(() => text.close());
+        await text.ready;
+        await expect.poll(() => body(bob.live)).toEqual([""]);
+
+        return text;
+    };
+
+    // open its body, reading whether it is ready within a second
+    const open = async (id: string) => {
+        const text = alice.client.$text(document, id, "body");
+        onTestFinished(() => text.close());
+        const isReady = await Promise.race([
+            text.ready.then(() => true),
+            simulation.sleep(1000).then(() => false),
+        ]);
+
+        return { text, isReady };
+    };
+
+    return { simulation, alice, held, answer, create, share, open };
+}
+
+test.for([
+    { name: "before the home has it", held: ["stream", "push"] as const },
+    { name: "after the home has it", held: ["stream"] as const },
+])("open the text of a document created here at once, $name", async ({ held: holding }) => {
+    // hold the home's answers, then create a document and open its body
+    const { held, answer, create, open } = await openHeld();
+    const isPushed = holding.length === 1;
+    if (!isPushed) {
+        held.add("push");
+    }
+    const { id, created } = await create();
+    if (isPushed) {
+        await created;
+    }
+    held.add("stream");
+    const { text, isReady } = await open(id);
+    const typed = text.edit((transaction) => transaction.change({ from: 0, to: 0, insert: "a" }));
+    await typed.predicted;
+
+    // let the home answer, keeping what alice typed
+    answer.resolve();
+    await typed;
+    expect([isReady, text.rope.read().text()]).toEqual([true, "a"]);
+});
+
+test("show what another person adds to a document created here", async () => {
+    // let bob write into it before alice opens its body, while the home is held
+    const { held, answer, create, share, open } = await openHeld();
+    const { id, created } = await create();
+    await created;
+    const theirs = await share(id);
+    await theirs.edit((transaction) => transaction.change({ from: 0, to: 0, insert: "bob" }));
+    held.add("stream");
+    const { text, isReady } = await open(id);
+    const opened = text.rope.read().text();
+
+    // show it once the home answers
+    answer.resolve();
+    await expect.poll(() => text.rope.read().text()).toBe("bob");
+    expect([isReady, opened]).toEqual([true, ""]);
+});
+
+test("wait for the home once it answered about a document created here", async () => {
+    // open the body once, and let the device drop it
+    const { simulation, held, answer, create, share, open } = await openHeld();
+    const { id, created } = await create();
+    await created;
+    const first = await open(id);
+    await expect.poll(() => first.isReady).toBe(true);
+    const theirs = await share(id);
+    await first.text.close();
+    await simulation.sleep(600_000);
+    await theirs.edit((transaction) => transaction.change({ from: 0, to: 0, insert: "bob" }));
+
+    // open it again while the home is held
+    held.add("stream");
+    const { text, isReady } = await open(id);
+    answer.resolve();
+    await text.ready;
+
+    expect([isReady, text.rope.read().text()]).toEqual([false, "bob"]);
+});
+
+test("wait for the home once the device let go of a body it created", async () => {
+    // create a document with a body, and let the home take it
+    const { held, answer, create, open } = await openHeld();
+    const { id, created } = await create("Apples");
+    await created;
+
+    // open the body while the home is held
+    held.add("stream");
+    const { text, isReady } = await open(id);
+    answer.resolve();
+    await text.ready;
+
+    expect([isReady, text.rope.read().text()]).toEqual([false, "Apples"]);
 });
 
 test("type after a refused edit", async () => {

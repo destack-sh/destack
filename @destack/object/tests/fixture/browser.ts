@@ -80,7 +80,13 @@ export function holdRemote(
             }
             yield* remote.stream(subscription, signal);
         },
-        request: (subscription) => remote.request(subscription),
+        request: async (subscription) => {
+            // follow more on an open stream once released
+            if (held.has("stream")) {
+                await until;
+            }
+            await remote.request(subscription);
+        },
         push: async (home, push, signal) => {
             // push once released, unless its device stops first
             if (held.has("push")) {
