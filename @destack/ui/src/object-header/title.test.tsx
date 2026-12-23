@@ -1,12 +1,20 @@
 import { none, principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, type ObjectRow, presentable } from "@destack/object";
+import {
+    defineObject,
+    field,
+    LocalTextBuffer,
+    type ObjectRow,
+    presentable,
+    TextSchema,
+} from "@destack/object";
 import { present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { ActionHost, ActionRegistry, createSignal, flush, onCleanup, Show } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import { objectHeaderCode } from "./object-header.scenario.tsx";
+import { TextEditor, TextEditorContent, TextEditorGroup } from "../text-editor/index.ts";
 import { ObjectTitleInput } from "./title.tsx";
 
 /** A note, titled by its name. */
@@ -123,4 +131,182 @@ test("write the draft of an object that goes with its editor", async () => {
     await wait(0);
 
     expect({ draft, written }).toEqual({ draft: "New Plan", written: ["New Plan"] });
+});
+
+/** Build a note's row with a title. */
+function noteRow(name: string): ObjectRow {
+    return { id: "note-01996ab0-0000-7000-8000-000000000001", scope: Scope.universe.id, name };
+}
+
+/** Render a note's title beside a button, its writes answered by the test. */
+function renderNote(name: string) {
+    // take each write until the test answers it
+    stubPopovers();
+    const writes: { readonly name: unknown; readonly answer: PromiseWithResolvers<void> }[] = [];
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map(),
+            scope: Scope.universe.id,
+            person: principal.anonymous.reference(Scope.universe.id, "anonymous"),
+            installation: "installation-1",
+        },
+        attaching.signal,
+    );
+
+    // render the title of a row the test replaces, before a body
+    const body = new LocalTextBuffer(TextSchema.of());
+    const [shown, setShown] = createSignal(noteRow(name));
+    const { container } = render(
+        () => {
+            onCleanup(
+                actions.handle(note.setter("name"), {
+                    run: ({ values }) => {
+                        const answer = Promise.withResolvers<void>();
+                        writes.push({ name: values["name"], answer });
+
+                        return answer.promise;
+                    },
+                }),
+            );
+
+            return (
+                <TextEditorGroup>
+                    <ObjectTitleInput object={note} row={shown()} />
+                    <TextEditor text={body} kinds={[]} marks={[]}>
+                        <TextEditorContent aria-label="Body" />
+                    </TextEditor>
+                    <button type="button">Leave</button>
+                </TextEditorGroup>
+            );
+        },
+        { actions },
+    );
+    flush();
+    const content = present(
+        container.querySelector<HTMLElement>("[contenteditable]"),
+        "the title's text",
+    );
+    const title = present(container.querySelector("[data-slot=object-title]"), "the title");
+
+    return {
+        writes,
+        body: () => body.read().read().text(),
+        /** Read the title as the editor and the drawn title over it show it. */
+        read: () => [title.querySelector("[aria-hidden]")?.textContent, content.textContent],
+        /** Show the row with a title. */
+        arrive: async (next: string) => {
+            setShown(noteRow(next));
+            flush();
+            await wait(0);
+        },
+        /** Focus the title. */
+        focus: () => content.focus(),
+        /** Press Enter before the title. */
+        enter: async () => {
+            document.getSelection()?.collapse(content, 0);
+            content.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+            );
+            flush();
+            await wait(0);
+        },
+        /** Type before the title. */
+        type: (data: string) => {
+            content.dispatchEvent(
+                new InputEvent("beforeinput", {
+                    inputType: "insertText",
+                    data,
+                    bubbles: true,
+                    cancelable: true,
+                }),
+            );
+            flush();
+        },
+        /** Move the focus out of the title. */
+        leave: async () => {
+            present(container.querySelector("button"), "the button").focus();
+            flush();
+            await wait(0);
+        },
+    };
+}
+
+test("show a written title over rows without it", async () => {
+    // edit the title and leave it
+    const shown = renderNote("Plan");
+    shown.focus();
+    shown.type("New ");
+    await shown.leave();
+    const left = shown.read();
+
+    // bring the row again without the new title, then with it as its write is answered
+    await shown.arrive("Plan");
+    const before = shown.read();
+    await shown.arrive("New Plan");
+    present(shown.writes[0], "the write").answer.resolve();
+    await wait(0);
+    flush();
+    const after = shown.read();
+
+    // follow a later title of someone else
+    await shown.arrive("Their plan");
+    expect({ left, before, after, last: shown.read() }).toEqual({
+        left: [undefined, "New Plan"],
+        before: [undefined, "New Plan"],
+        after: [undefined, "New Plan"],
+        last: [undefined, "Their plan"],
+    });
+});
+
+test("draw a written title with code over rows without it", async () => {
+    // edit the title and leave it, then bring the row again without the new title
+    const shown = renderNote("Run `sort`");
+    shown.focus();
+    shown.type("Now ");
+    await shown.leave();
+    const left = shown.read();
+    await shown.arrive("Run `sort`");
+
+    expect([left, shown.read()]).toEqual([
+        ["Now Run sort", "Now Run `sort`"],
+        ["Now Run sort", "Now Run `sort`"],
+    ]);
+});
+
+test("show the row's title again once a write fails", async () => {
+    // edit the title and leave it, then refuse its write
+    const shown = renderNote("Plan");
+    shown.focus();
+    shown.type("New ");
+    await shown.leave();
+    present(shown.writes[0], "the write").answer.reject(
+        new DOMException("the client closed", "AbortError"),
+    );
+    await wait(0);
+    flush();
+
+    expect(shown.read()).toEqual([undefined, "Plan"]);
+});
+
+test("leave a title someone else changed under an unedited one", async () => {
+    // focus the title, and leave it after someone else changes it
+    const shown = renderNote("Plan");
+    shown.focus();
+    await shown.arrive("Their plan");
+    await shown.leave();
+
+    expect([shown.read(), shown.writes]).toEqual([[undefined, "Their plan"], []]);
+});
+
+test("keep a required title whole on Enter before it", async () => {
+    // press Enter before the title, which would leave it empty
+    const shown = renderNote("Plan");
+    shown.focus();
+    await shown.enter();
+
+    expect([shown.read(), shown.body(), shown.writes]).toEqual([[undefined, "Plan"], "", []]);
 });

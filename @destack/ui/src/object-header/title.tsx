@@ -1,6 +1,7 @@
 import {
     type Field,
     LocalTextBuffer,
+    type TextBuffer,
     type ObjectRow,
     type ObjectType,
     TextSchema,
@@ -10,6 +11,8 @@ import { type JsonValue, present, schema } from "@destack/schema";
 import {
     ActionRegistry,
     createEffect,
+    createMemo,
+    createSignal,
     type JSX,
     onCleanup,
     onSettled,
@@ -212,17 +215,17 @@ function TitleEditor(properties: {
     // write the field of its own object through its action, and report a failed write
     const actions = useActions();
     let element: HTMLElement | undefined;
-    const write = (name: string, value: JsonValue): void => {
+    const write = async (name: string, value: JsonValue): Promise<void> => {
         const setter = object.setter(name);
         const values = {
             ...setter.on([object.reference(last.scope, last.id)]),
             [name]: value,
         };
-        actions
-            .run(setter, element ?? null, values)
-            .catch((error: unknown) =>
-                actions.fail(ActionRegistry.change(setter, values, null), error),
-            );
+        try {
+            await actions.run(setter, element ?? null, values);
+        } catch (error) {
+            actions.fail(ActionRegistry.change(setter, values, null), error);
+        }
     };
 
     // read the title shown while the field is empty
@@ -233,31 +236,90 @@ function TitleEditor(properties: {
     const { name } = source;
     const { label, required, isDefault } = source.field;
     const storedIn = (row: ObjectRow) => schema.string().nullish().parse(row[name]) ?? "";
-    const stored = () => storedIn(properties.row);
     const text = new LocalTextBuffer(TextSchema.of());
     const draft = () => text.read().read().text();
-    untrack(() => text.replace(stored()));
     const isEditing = () => {
         return element?.contains(element.ownerDocument.activeElement) === true;
     };
 
-    // draw a title with marks, such as code, over its editor
-    const isMarked = () => TITLE_LINE.plain(stored()) !== stored();
+    // show the title on its way to the row, else the row's
+    const [written, setWritten] = createSignal<string | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const title = createMemo(() => written() ?? storedIn(properties.row));
 
-    // follow the stored title while the person is not editing it
-    createEffect(stored, (value) => {
-        if (!isEditing() && draft() !== value) {
+    // draw a title with marks, such as code, over its editor
+    const isMarked = () => TITLE_LINE.plain(title()) !== title();
+
+    // start the draft at a title, and follow the title until the person edits the draft
+    let start = "";
+    const open = (value: string) => {
+        start = value;
+        if (draft() !== value) {
             text.replace(value);
+        }
+    };
+    untrack(() => open(title()));
+    createEffect(title, (value) => {
+        if (draft() === start && draft().trim() !== value) {
+            open(value);
         }
     });
 
-    // write a changed draft, never an empty required one
+    // show a draft until its write is predicted or fails, unless a later one shows
+    let writes = 0;
+    const show = (value: string, submitted: Promise<unknown>) => {
+        // show it, as the draft the editor starts at now
+        writes += 1;
+        const latest = writes;
+        start = draft();
+        setWritten(value);
+
+        // show the row's title again once settled
+        const clear = () => {
+            if (latest === writes) {
+                setWritten(undefined);
+            }
+        };
+        submitted.then(clear, clear);
+    };
+
+    // write an edited draft, never an empty required one
     const isEmptied = () => draft().trim() === "" && required && !isDefault;
+    const isEdited = () => draft().trim() !== start.trim() && !isEmptied();
+    const input = () => (!required && draft().trim() === "" ? null : draft().trim());
     const save = () => {
-        const value = draft().trim();
-        if (value !== storedIn(last) && !isEmptied()) {
-            write(name, !required && value === "" ? null : value);
+        if (isEdited()) {
+            show(draft().trim(), write(name, input()));
         }
+    };
+
+    // store the draft with an edit of the next editor, such as a page's text
+    const { method } = present(object.setter(name).call, `the call that sets '${name}'`);
+    const saveWith: TextBuffer["save"] = (edit) => {
+        paused.clear();
+
+        // put back a required title left empty, without the other edit
+        if (isEmptied()) {
+            open(title());
+        }
+        // store an edited title in the edit's mutation
+        else if (isEdited()) {
+            const values = { id: last.id, [name]: input() };
+            show(draft().trim(), edit([object.record(method, values, last.scope)]).predicted);
+        }
+        // make the other edit alone
+        else {
+            edit([]);
+        }
+    };
+    const buffer: TextBuffer = {
+        schema: text.schema,
+        read: () => text.read(),
+        watch: (signal) => text.watch(signal),
+        edit: (build) => text.edit(build),
+        replace: (value) => text.replace(value),
+        save: saveWith,
     };
 
     // write the draft as typing pauses
@@ -274,9 +336,9 @@ function TitleEditor(properties: {
 
         // put back a required title left empty
         if (isEmptied()) {
-            text.replace(stored());
+            open(title());
         }
-        // write a changed title
+        // write an edited title
         else {
             save();
         }
@@ -304,10 +366,10 @@ function TitleEditor(properties: {
             onKeyDown={leave}
             {...style.attrs(isMarked() && styles.title, titleMarker)}
         >
-            <TextEditor text={text} kinds={[]} marks={[]}>
+            <TextEditor text={buffer} kinds={[]} marks={[]}>
                 {/* Title with its marks, until the person edits it */}
                 <Show when={isMarked()}>
-                    <DrawnTitle title={stored()} />
+                    <DrawnTitle title={title()} />
                 </Show>
 
                 {/* Title as written */}
