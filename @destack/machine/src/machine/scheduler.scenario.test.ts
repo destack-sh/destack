@@ -1,6 +1,6 @@
 import { PLAN_PACKAGE } from "@destack/universe/test";
 import { principal } from "@destack/access";
-import { Tenancy, placement, space } from "@destack/account/object";
+import { placement, type Space, space, type Tenancy } from "@destack/account/object";
 import { eq } from "@destack/db";
 import { Scope } from "@destack/sync";
 import { present } from "@destack/schema";
@@ -33,7 +33,7 @@ async function open(classes: readonly Tenancy[]) {
 }
 
 /** Set the space's tenancy at the universe, as its owner does. */
-async function choose(fixture: TestSpace, chosen: Tenancy | null): Promise<void> {
+async function choose(fixture: TestSpace, chosen: Space["tenancy"]): Promise<void> {
     const [row] = await fixture.database
         .select({ revision: space.table.revision })
         .from(space.table)
@@ -79,7 +79,7 @@ function spaceItself() {
 test("follow the universe's placement", async () => {
     const { fixture, laptop } = await open(["shared", "self"]);
 
-    // keep the space on its machine while no tenancy is set
+    // read the placement of an automatic tenancy
     const placed = await state(fixture);
 
     // move it to the laptop once a person sets its tenancy to local
@@ -114,8 +114,8 @@ test("cancel a move the universe reverts", async () => {
     await choose(fixture, "self");
     await fixture.simulation.idle();
 
-    // unset its tenancy, which keeps it on its machine and cancels the move
-    await choose(fixture, null);
+    // cancel the move with an automatic tenancy
+    await choose(fixture, "automatic");
     await fixture.simulation.idle();
     const kept = await state(fixture);
 
