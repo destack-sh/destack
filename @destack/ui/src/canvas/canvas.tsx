@@ -10,7 +10,6 @@ import {
     motion,
     radius,
     shadow,
-    size,
     space,
     stroke,
     swatch,
@@ -140,11 +139,8 @@ import { surfaces } from "@destack/theme/surface.stylex";
 /** The percent of its swatch's fill a highlight shows in its own place, faint over text. */
 const HIGHLIGHT_OVER = 30;
 
-/** The widths where the centred 470 pixel toolbar covers the 132 pixel zoom, with 16 pixel gaps. */
-const NARROW_QUERY = "@container canvas (max-width: 50rem)";
-
-/** The widths without room for the toolbar and the zoom beside each other. */
-const STACKED_QUERY = "@container canvas (max-width: 40rem)";
+/** The widths without room for the 558 pixel toolbar beside the 142 pixel zoom, 16 pixels apart. */
+const STACKED_QUERY = "@container canvas (max-width: 47rem)";
 
 /** The layer a stroke draws on: beneath every shape, or in its own place. */
 type InkLayer = "under" | "over";
@@ -601,23 +597,34 @@ const styles = style.create({
         borderColor: color.border,
         boxShadow: shadow.overlay,
     },
-    // centre the toolbar, else end it where the centre would cover the zoom
-    bottom: {
+    // lay the zoom out before the toolbar, which stays centred while the sides have room
+    controls: {
+        position: "absolute",
+        insetInline: space[4],
         insetBlockEnd: space[4],
-        insetInlineStart: { default: "50%", [NARROW_QUERY]: "auto" },
-        insetInlineEnd: { default: "auto", [NARROW_QUERY]: space[4] },
-        transform: { default: "translateX(-50%)", [NARROW_QUERY]: "none" },
-        maxInlineSize: `calc(100% - 2 * ${space[4]})`,
+        display: "grid",
+        gridTemplateColumns: {
+            default: "minmax(max-content, 1fr) minmax(0, auto) minmax(0, 1fr)",
+            [STACKED_QUERY]: "minmax(0, 1fr)",
+        },
+        justifyItems: "start",
+        gap: space[4],
+        pointerEvents: "none",
+    },
+    // scroll the tools a narrow canvas has no room for
+    tools: {
+        position: "relative",
+        gridColumn: { default: 2, [STACKED_QUERY]: 1 },
+        justifySelf: "center",
+        maxInlineSize: "100%",
         overflowX: "auto",
         scrollbarWidth: "none",
+        pointerEvents: "auto",
     },
-    corner: {
-        // move above the toolbar when both do not fit in a row
-        insetBlockEnd: {
-            default: space[4],
-            [STACKED_QUERY]: `calc(2 * ${space[4]} + ${size[2]} + 2 * ${space[1]})`,
-        },
-        insetInlineStart: space[4],
+    zoom: {
+        position: "relative",
+        gridColumn: 1,
+        pointerEvents: "auto",
     },
     // sit at the top start corner
     start: {
@@ -2174,7 +2181,7 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
         "div",
         "canvas-toolbar",
         properties,
-        [[surface.popover, styles.dock], styles.bottom],
+        [[surface.popover, styles.dock], styles.tools],
         {
             ref: (created: HTMLElement) => (element = created),
             role: "toolbar" as const,
@@ -2606,6 +2613,11 @@ export function CanvasStylePanel(properties: CanvasElementProperties): JSX.Eleme
     );
 }
 
+/** Lay the zoom and the toolbar out in a row at the bottom, one above the other when narrow. */
+export function CanvasControls(properties: CanvasElementProperties): JSX.Element {
+    return renderElement("div", "canvas-controls", properties, styles.controls);
+}
+
 /** Render the zoom: out, the menu of zoom actions under its percent, and in. */
 export function CanvasZoom(properties: CanvasElementProperties): JSX.Element {
     const canvas = useCanvas();
@@ -2615,7 +2627,7 @@ export function CanvasZoom(properties: CanvasElementProperties): JSX.Element {
         "div",
         "canvas-zoom",
         properties,
-        [[surface.popover, styles.dock], styles.corner],
+        [[surface.popover, styles.dock], styles.zoom],
         {
             get children() {
                 return (

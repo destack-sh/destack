@@ -9,6 +9,7 @@ import {
     CanvasShapes,
     CanvasStylePanel,
     CanvasMenu,
+    CanvasControls,
     CanvasToolbar,
     CanvasViewport,
     CanvasZoom,
@@ -273,9 +274,11 @@ export function Plan(properties: {
                 <CanvasSelection />
             </CanvasViewport>
             <CanvasMenu />
-            <CanvasToolbar />
+            <CanvasControls>
+                <CanvasZoom />
+                <CanvasToolbar />
+            </CanvasControls>
             <CanvasStylePanel />
-            <CanvasZoom />
             {properties.children}
         </Canvas>
     );
