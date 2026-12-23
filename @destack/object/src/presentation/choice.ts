@@ -1,3 +1,4 @@
+import { type Search } from "@destack/db";
 import { IconName } from "@destack/icon";
 import type { SwatchName } from "@destack/style";
 import { type Localization, t } from "@destack/locale";
@@ -7,7 +8,7 @@ import { ObjectReference } from "@destack/sync";
 import type { Hit } from "../client/search.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { FieldChoice } from "../field/choice.ts";
-import type { TextSpan } from "../sequence/mark.ts";
+import { TextSpan } from "../sequence/mark.ts";
 import { ObjectAppearance } from "./appearance.ts";
 import type { Field } from "../field/field.ts";
 import type { Icon } from "../trait/presentable.ts";
@@ -149,6 +150,15 @@ export const Choice = {
         else {
             return field.choice(group.value, localization);
         }
+    },
+
+    /** Report whether a search found a choice by more than its long text, such as its title. */
+    isNamed({ title, identifier, excerpt }: Choice, search: Search): boolean {
+        // match its title and identifier, else require a passage without the words
+        return (
+            search.isIn([title, identifier ?? ""]) ||
+            search.excerpt(TextSpan.lines(excerpt ?? [])) === undefined
+        );
     },
 
     /** Read a search's hit of a type as a choice in a locale, as it looks where it shows. */

@@ -1,3 +1,4 @@
+import { Search } from "@destack/db";
 import { presentable } from "../trait/presentable.ts";
 import { defineIcon } from "@destack/icon/declare";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
@@ -77,4 +78,20 @@ test("read a search's hit with the title of its type", () => {
         typeTitle: "Note",
         typePlural: "Notes",
     });
+});
+
+test("tell a choice found by its title or another name from one found by its text", () => {
+    // find an incident page by its title, its key, its text, and a word neither shows
+    const text = [{ text: "Anything that breaks the product." }];
+    const incidents = { value: 1, title: "Incidents", identifier: "PAGE-7", excerpt: text };
+    const isNamed = (words: string) => Choice.isNamed(incidents, Search.of(words));
+
+    // expect only the text's own word to leave it unnamed
+    expect({
+        title: isNamed("incid"),
+        key: isNamed("page-7"),
+        text: isNamed("breaks"),
+        alias: isNamed("outage"),
+        untexted: Choice.isNamed({ value: 1, title: "Incidents" }, Search.of("outage")),
+    }).toEqual({ title: true, key: true, text: false, alias: true, untexted: true });
 });
