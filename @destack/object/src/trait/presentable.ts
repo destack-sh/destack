@@ -16,6 +16,7 @@ import { GLYPHS, Glyph } from "../presentation/glyph.ts";
 /** The options a type's presentation takes. */
 const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOptions>([
     "title",
+    "titledBy",
     "subtitle",
     "icon",
     "color",
@@ -72,6 +73,8 @@ export const OBJECT_SCHEMAS: SchemaRegistry = {
 export interface PresentableOptions {
     /** The field titling each object, a string or a reference, `title` or `name` when absent. */
     readonly title?: string;
+    /** The reference whose object titles one without a title, such as a variant's `form.object`. */
+    readonly titledBy?: string;
     /** The field shown under the title. */
     readonly subtitle?: string;
     /** Each object's icon: chosen, with images within limits, a set's icon, or a choice's. */
@@ -146,6 +149,8 @@ export type PresentationFieldsOf<Presenting> = Presenting extends PresentableDef
 const PresentationSchema = schema.object({
     /** The field titling each object, absent for a type titled by its identifier. */
     title: schema.string().min(1).exactOptional(),
+    /** The reference whose object titles one without a title, by its field or a kind's member. */
+    titledBy: schema.string().min(1).exactOptional(),
     /** The field shown under the title. */
     subtitle: schema.string().min(1).exactOptional(),
     /** The icon field and the limits of its images, or the icon of every object. */
@@ -346,6 +351,27 @@ export const Presentable = {
                 `object '${definition.name}' presents '${title}', which is not a string or a reference field`,
             );
         }
+
+        // title one without a title by a reference field, or by a reference of a variant's kind
+        const { titledBy } = options;
+        if (titledBy !== undefined) {
+            const [name = "", member] = titledBy.split(".");
+            const type = fields[name]?.valueType;
+            const isReference =
+                member === undefined
+                    ? fields[name]?.isObjectReference === true
+                    : type?.kind === "variant" &&
+                      type.kinds.some(({ members }) =>
+                          members.some(
+                              (each) => each.name === member && each.type.kind === "object",
+                          ),
+                      );
+            if (!isReference) {
+                throw new TypeError(
+                    `object '${definition.name}' is titled by '${titledBy}', which is not a reference`,
+                );
+            }
+        }
         const { subtitle } = options;
         if (subtitle !== undefined && !Presentable.isText(fields[subtitle])) {
             throw new TypeError(
@@ -392,6 +418,7 @@ export const Presentable = {
 
         return PresentationSchema.parse({
             ...(title === undefined ? {} : { title }),
+            ...(options.titledBy === undefined ? {} : { titledBy: options.titledBy }),
             ...(options.subtitle === undefined ? {} : { subtitle: options.subtitle }),
             ...(icon === undefined ? {} : { icon: Presentable.icon(icon) }),
             ...(color === undefined ? {} : { color: Presentable.color(color) }),

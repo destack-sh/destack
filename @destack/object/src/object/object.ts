@@ -9,7 +9,14 @@ import {
 } from "../history/line.ts";
 import type { Revision } from "../history/revision.ts";
 import type { IconName } from "@destack/icon/name";
-import { argument, type Localization, type Message, plural, t } from "@destack/locale";
+import {
+    argument,
+    type Localization,
+    type Message,
+    plural,
+    t,
+    SOURCE_LOCALIZATION,
+} from "@destack/locale";
 import { ObjectAppearance } from "../presentation/appearance.ts";
 import { ValueType } from "../presentation/value.ts";
 import { ObjectDisplay } from "../display/display.ts";
@@ -2036,6 +2043,27 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return title !== undefined && this.fields[title]?.isObjectReference === true
             ? title
             : undefined;
+    }
+
+    /** Read the object titling a row by its title field, else by its `titledBy`. */
+    titling(row: JsonObject): ObjectReference | undefined {
+        // refer to it by the title field
+        const { titledBy, presentation } = this;
+        if (titledBy !== undefined) {
+            return ObjectReference.safeParse(row[titledBy]).data;
+        }
+
+        // leave a row with a title to it, else read the field, or the member of a variant's kind
+        const declared = presentation.titledBy;
+        const isTitled = Presentation.title(presentation, row, SOURCE_LOCALIZATION) !== undefined;
+        if (declared === undefined || isTitled) {
+            return undefined;
+        }
+        const [name = "", member] = declared.split(".");
+        const value = row[name];
+        const members = JsonValue.isObject(value ?? null) ? JsonValue.object(value) : {};
+
+        return ObjectReference.safeParse(member === undefined ? value : members[member]).data;
     }
 
     /** Check whether any of the objects' fields has a final state, such as a task's done status. */
