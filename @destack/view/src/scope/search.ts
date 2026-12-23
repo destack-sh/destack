@@ -41,9 +41,9 @@ export interface SearchState {
     readonly isCorrected: Accessor<boolean>;
     /** The heading of what a corrected text found, such as Results for “Ada”, none otherwise. */
     readonly title: Accessor<string | undefined>;
-    /** The objects found, pending until the first answer and undefined without a text. */
+    /** The objects found, undefined until the first answer and without a text. */
     readonly choices: Accessor<readonly Choice[] | undefined>;
-    /** Whether a newer text's answer is on its way, the last one shown meanwhile. */
+    /** Whether an answer is on its way, the last one shown meanwhile. */
     readonly isPending: Accessor<boolean>;
     /** Whether every scope answered, so the order of the choices no longer changes. */
     readonly isComplete: Accessor<boolean>;
@@ -149,7 +149,7 @@ export function useSearch(
                   where: where?.(),
               };
     };
-    const result = createDeferred(() => {
+    const find = () => {
         // find nothing without a text
         const search = searched();
         if (search === undefined) {
@@ -194,7 +194,10 @@ export function useSearch(
 
             return { ...found, choices: shown, isComplete };
         });
-    });
+    };
+
+    // answer nothing until the first results, so what else the reader shows never waits for them
+    const result = createDeferred<SearchResults | undefined>(find, { loadingValue: undefined });
 
     // read the types the searched scopes know
     const searchable = () => {
@@ -225,7 +228,8 @@ export function useSearch(
 
             return found.choices.filter((choice) => search.score([choice.title]) !== undefined);
         },
-        isPending: () => isPending(() => result()),
+        isPending: () =>
+            (settled() !== undefined && result() === undefined) || isPending(() => result()),
         isComplete: () => result()?.isComplete === true,
         facets: () => result()?.facets,
         types: searchable,
