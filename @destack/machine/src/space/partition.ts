@@ -618,9 +618,11 @@ export class SpacePartition {
                 // prepare the start, then serve the store and route the installations' calls through the gateway
                 const start = await this.prepare(context);
                 try {
-                    // start only the trusted installations
-                    const trusted = start.installed.filter((entry) => this.#isTrusted(entry.image));
-                    const { servers, isolates, serving } = await this.#servers(trusted, start);
+                    // start the installations whose builds the machine stores
+                    const { servers, isolates, serving } = await this.#servers(
+                        start.installed,
+                        start,
+                    );
 
                     // open the store, expecting the rest
                     const store = new SpaceStore(this, start).open(
