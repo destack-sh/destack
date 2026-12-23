@@ -148,6 +148,15 @@ export const pasteShapes = defineAction({
     category: t.context("title")`Edit`,
 });
 
+/** Find shapes by their text. */
+export const findShapes = defineAction({
+    name: "canvas.find",
+    title: t.context("action")`Find on canvas`,
+    icon: "search",
+    category: t.context("title")`Canvas`,
+    keybinding: "mod+f",
+});
+
 /** Embed an object in the middle of the view. */
 export const embedObject = defineAction({
     name: "canvas.embed",

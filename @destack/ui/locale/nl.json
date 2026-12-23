@@ -1941,6 +1941,7 @@
             "context": "action",
             "locations": [
                 "src/action/action.ts",
+                "src/canvas/find.tsx",
                 "src/event-calendar/actions.ts",
                 "src/event-calendar/event-calendar.tsx",
                 "src/pagination/pagination.tsx",
@@ -2985,6 +2986,7 @@
             "context": "action",
             "locations": [
                 "src/action/action.ts",
+                "src/canvas/find.tsx",
                 "src/event-calendar/actions.ts",
                 "src/event-calendar/event-calendar.tsx",
                 "src/pagination/pagination.tsx",
@@ -3970,6 +3972,7 @@
             "locations": [
                 "src/action/action-dialog.tsx",
                 "src/action/shortcut-dialog.tsx",
+                "src/canvas/find.tsx",
                 "src/list-box/typeahead.tsx",
                 "src/object-filter/object-filter.tsx",
                 "src/object-picker/object-picker.tsx",
@@ -4116,6 +4119,7 @@
             "context": "action",
             "locations": [
                 "src/action/action.ts",
+                "src/canvas/find.tsx",
                 "src/dialog/dialog.tsx",
                 "src/palette/palette.tsx",
                 "src/peek/peek.tsx",
@@ -4945,6 +4949,12 @@
             "context": "title",
             "locations": ["src/object-layout/phase.tsx"],
             "translation": "Prullenbak is leeg"
+        },
+        "2zqi0mc5hywq1": {
+            "source": "Find on canvas",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Zoeken op het canvas"
         },
         "2ztr7qtuf3d3a": {
             "source": "urgent",
@@ -9291,6 +9301,11 @@
                 "src/value-field/transition.tsx"
             ],
             "translation": "Vertraging"
+        },
+        "wobjr8xy3ixg": {
+            "source": "{$place} of {$count}",
+            "locations": ["src/canvas/find.tsx"],
+            "translation": "{$place} van {$count}"
         },
         "wpy205n8mfl": {
             "source": "Shows a handle at its top edge, as a drawer rising from the bottom does when absent.",

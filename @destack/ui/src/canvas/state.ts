@@ -1,4 +1,5 @@
 import { Opacity, SwatchName } from "@destack/style";
+import { Search } from "@destack/db";
 import { JsonValue, present, schema } from "@destack/schema";
 import type { Submission } from "@destack/object/client";
 import { ObjectReference } from "@destack/sync";
@@ -2327,6 +2328,21 @@ export class CanvasState {
         if (!untrack(this.isToolLocked)) {
             this.use("select");
         }
+    }
+
+    /** List the shapes whose text a person looks for, from the top down, none for no text. */
+    find(typed: string): readonly CanvasShape[] {
+        // match the words as every search does
+        const search = Search.of(typed);
+        const found = search.isEmpty
+            ? []
+            : this.shapes().filter(({ label }) => search.isIn([label]));
+
+        // read them as a page is, by where each stands on the canvas
+        return found
+            .map((shape) => ({ shape, box: this.bounds(shape) }))
+            .toSorted((one, other) => one.box.y - other.box.y || one.box.x - other.box.x)
+            .map(({ shape }) => shape);
     }
 
     /** Read the canvas point in the middle of the view. */
