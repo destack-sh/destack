@@ -27,12 +27,13 @@ function typed(code: string): string {
 }
 
 test("sign in by mailed code", async () => {
-    // sign the owner in again, then once more after they switched to a space
+    // sign the owner in again, then a minute later once more after they switched to a space
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
     const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const { device } = terminal;
     const first = await terminal.signIn(["login", "--email", OWNER_EMAIL], OWNER_EMAIL, [], typed);
     await device.set(currentSpace, terminal.computer.world.owner.home);
+    await world.simulation.jump(world.simulation.clock.now() + 60_000);
     const second = await terminal.signIn(
         ["login", "--email", OWNER_EMAIL, "--json"],
         OWNER_EMAIL,
