@@ -46,7 +46,7 @@ export function Layout(properties: { readonly children: JSX.Element }) {
                 <TopBarIsland path={location().path} />
                 {/* lay the page's sections on the sky */}
                 <main {...style.attrs(styles.main)}>
-                    <Loading>{properties.children}</Loading>
+                    <Loading fallback={null}>{properties.children}</Loading>
                 </main>
             </div>
         </Metadata>
