@@ -598,14 +598,12 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
     );
 }
 
-/** Read some types in a replica, every searchable type of its scope for any. */
+/** Read some types in a replica, any as it is. */
 function typesIn(
     client: ObjectReplica,
     types: readonly ObjectTypeReference[] | "any",
-): readonly ObjectType[] {
-    return types === "any"
-        ? client.$objects.value.filter((each) => each.isSearchableIn(client.$scope))
-        : types.map((each) => client.$type(each));
+): readonly ObjectType[] | "any" {
+    return types === "any" ? types : types.map((each) => client.$type(each));
 }
 
 /** Render the objects the picker around it found, numbered while short, then creating one. */

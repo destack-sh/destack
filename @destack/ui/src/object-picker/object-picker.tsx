@@ -1,7 +1,7 @@
 import { Search, type JsonCondition } from "@destack/db";
 import { argument, t } from "@destack/locale";
 import { type Choice, type ObjectType, ValueType } from "@destack/object";
-import { type JsonValue, present } from "@destack/schema";
+import { type JsonValue } from "@destack/schema";
 import * as style from "@destack/style";
 import { ObjectTypeReference, Subject } from "@destack/sync";
 import { color, space } from "@destack/theme/tokens.stylex";
@@ -64,7 +64,7 @@ export interface ObjectPickerState {
     readonly found: SearchState;
     /** Whether the database finds the objects by the text, else the list filters them. */
     readonly isSearched: boolean;
-    /** The types of the objects it offers. */
+    /** The types of the objects it offers, those the view knows for any type. */
     readonly types: readonly ObjectType[];
 }
 
@@ -73,8 +73,8 @@ const ObjectPickerContext = createContext<ObjectPickerState | null>(null);
 
 /** Follow the objects of some types live in the command around it, by the text typed into it. */
 export function ObjectPicker(properties: {
-    /** The types of the objects it offers. */
-    readonly types: readonly ObjectType[];
+    /** The types of the objects it offers, `any` for every type its space searches. */
+    readonly types: readonly ObjectType[] | "any";
     /** The condition the objects meet, any when absent. */
     readonly where?: Accessor<JsonCondition> | undefined;
     /** The scope the objects are in, any of the view when absent. */
@@ -85,10 +85,11 @@ export function ObjectPicker(properties: {
     // list every object from the start: found by the text where every type is searchable,
     //  else filtered by the list as the person types
     const command = useCommand();
-    const isSearched = () => properties.types.every((type) => type.search !== undefined);
+    const listed = () => (properties.types === "any" ? undefined : properties.types);
+    const isSearched = () => listed()?.every((type) => type.search !== undefined) !== false;
     const found = useSearch(() => (isSearched() ? command.search.value() : ""), {
         get types() {
-            return properties.types;
+            return listed();
         },
         limit: FOUND,
         get where() {
@@ -110,7 +111,7 @@ export function ObjectPicker(properties: {
                     return isSearched();
                 },
                 get types() {
-                    return properties.types;
+                    return listed() ?? found.types();
                 },
             }}
         >
@@ -255,21 +256,22 @@ export function ObjectPickerValues(properties: {
     /** The object. */
     readonly choice: Choice;
 }): JSX.Element {
-    // find the object's type among the picker's, and the fields its card shows a value of
+    // find the object's type among the picker's, none for another app's
     const picker = useObjectPicker();
     const type = () => {
         // read a group's choice as the group
         const reference = Subject.object(Subject.parse(properties.choice.value));
         const key = ObjectTypeReference.key(reference);
 
-        return present(
-            picker.types.find((each) => ObjectTypeReference.key(each.typeReference) === key),
-            `the picked type '${key}'`,
-        );
+        return picker.types.find((each) => ObjectTypeReference.key(each.typeReference) === key);
     };
     const shown = () =>
         Object.entries(properties.choice.card ?? {}).flatMap(([name, value]) => {
-            const valueType = type().valueType(name);
+            // leave out the values of a type the view does not know
+            const valueType = type()?.valueType(name);
+            if (valueType === undefined) {
+                return [];
+            }
             const isHidden =
                 value === undefined || (valueType.kind === "boolean" && value !== true);
 
