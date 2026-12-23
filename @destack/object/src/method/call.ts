@@ -429,7 +429,11 @@ export class MethodCall<
             observeMethod.authorize === undefined
         ) {
             const written = this.#current();
-            const current: ControlledRecord = { ...row, ...written, ...Controlled.status(written) };
+            const current: ControlledRecord = {
+                ...row,
+                ...written,
+                ...present(Controlled.status(written), "the status written"),
+            };
             if (Report.isRecorded(current, report, condition)) {
                 return current;
             }

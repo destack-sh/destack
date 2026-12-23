@@ -5277,14 +5277,21 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.#controlled().stalls;
     }
 
-    /** Read how far a controlled record is with its latest change. */
-    progress(row: Row): Progress {
-        return Status.progress(Controlled.status(row), this.conditions, this.stalls);
+    /** Read how far a controlled record is with its latest change, null where hidden. */
+    progress(row: Row): Progress | null {
+        const status = Controlled.status(row);
+
+        return status === null ? null : Status.progress(status, this.conditions, this.stalls);
     }
 
     /** Find the condition keeping a controlled record from current, null once it is current. */
     cause(row: Row): Standing | null {
-        return Status.cause(Controlled.status(row), this.conditions, this.stalls);
+        const status = present(
+            Controlled.status(row),
+            "the record's status, hidden from its reader",
+        );
+
+        return Status.cause(status, this.conditions, this.stalls);
     }
 
     /** Read the conditions, finalizers and stalls once from the controlled trait. */

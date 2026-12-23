@@ -197,11 +197,16 @@ export const Controlled = {
     /** Declare the desired generation, the conditions and the finalizers' releases. */
     columns: controlledColumns,
 
-    /** Read a controlled record's status through the columns. */
-    status(row: Row): Status {
+    /** Read a controlled record's status through the columns, null where hidden. */
+    status(row: Row): Status | null {
+        const { generation, conditions } = row;
+        if (generation === null && conditions === null) {
+            return null;
+        }
+
         return {
-            generation: schema.number().int().parse(row["generation"]),
-            conditions: CONDITIONS.parse(row["conditions"]),
+            generation: schema.number().int().parse(generation),
+            conditions: CONDITIONS.parse(conditions),
         };
     },
 

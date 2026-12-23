@@ -420,12 +420,14 @@ test("decide progress from each condition", async () => {
         }),
     );
     const current = await read();
+    const hidden = { ...current, generation: null, conditions: null };
 
     // wait on the conditions yet to observe, then on the one waiting across the other's sync, then end
     expect({
         unobserved: [machine.progress(unobserved), machine.cause(unobserved)],
         waiting: [machine.progress(waiting), machine.cause(waiting)],
         current: [machine.progress(current), machine.cause(current), current.conditions],
+        hidden: machine.progress(hidden),
     }).toEqual({
         unobserved: ["waiting", { name: "scheduled", progress: "waiting", condition: null }],
         waiting: [
@@ -444,7 +446,11 @@ test("decide progress from each condition", async () => {
                 scheduled: { ...synced, ...observedAtStart },
             },
         ],
+        hidden: null,
     });
+    expect(() => machine.cause(hidden)).toThrow(
+        new TypeError("'the record's status, hidden from its reader' is missing"),
+    );
 });
 
 test("record any condition, refuse unknown observed fields", async () => {
