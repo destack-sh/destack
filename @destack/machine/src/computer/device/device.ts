@@ -70,7 +70,8 @@ import { deviceSetting, setting, SettingValue } from "@destack/setting/object";
 import machinePackage from "../../package.ts";
 import { MachineError } from "../../error/index.ts";
 import { LoopbackCredential } from "./credential.ts";
-import { computer, signIn, type SignInMethod, type SignInState } from "./object/index.ts";
+import { computer, type SignInMethod, type SignInState } from "./object/index.ts";
+import signInHandler from "./object/sign-in.handler.ts";
 import { Loopback, MachineHome } from "../process/index.ts";
 import { type Clock, type Environment, FileSystemError } from "@destack/environment";
 
@@ -571,7 +572,7 @@ export class ComputerDevice<
     ): Promise<Login["row"]> {
         // start the sign-in the machine carries out, removed once read
         await using stack = new AsyncDisposableStack();
-        const local = await this.objects({ signIn });
+        const local = await this.objects({ signIn: signInHandler.object });
         stack.defer(() => local.$close());
         const { id } = await local.signIn.start({ method }).predicted;
         stack.defer(async () => {

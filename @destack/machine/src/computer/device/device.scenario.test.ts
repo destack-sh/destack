@@ -10,7 +10,7 @@ import { expect, refusal, test } from "@destack/test";
 import { timeSensitive } from "@destack/notification/setting";
 import { OWNER_EMAIL, TestComputer } from "../test/index.ts";
 import machinePackage from "../../package.ts";
-import { signIn } from "./object/index.ts";
+import signInHandler from "./object/sign-in.handler.ts";
 import { PEOPLE_PATH } from "./credential.ts";
 import { HOME, TestWorld } from "../../test/world.ts";
 import * as scenarios from "../../scenario/home.ts";
@@ -211,7 +211,7 @@ test("sign up through the machine", async () => {
     const computer = await TestComputer.open();
     const { device, world } = computer;
     await using stack = new AsyncDisposableStack();
-    const local = await device.objects({ signIn });
+    const local = await device.objects({ signIn: signInHandler.object });
     stack.defer(() => local.$close());
     const email = "lin@example.test";
     const signUp = { name: "Lin", handle: "lin", regionId: "eu", timeZone: "UTC", locale: "en" };

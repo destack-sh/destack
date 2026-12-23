@@ -43,12 +43,14 @@ test("move a space between computers", async () => {
     ).put("notes/a.txt", "first");
     const first = await call("/first");
 
+    // step up the owner before the cut, as the mailed code may take a minute
+    const owner = await steppedUp(source.computer, source.space);
+
     // cut the source computer off the relay
     const { network } = world.simulation;
     network.partition(source.node, relay.computer.node);
 
-    // move the space as its owner, with a second factor
-    const owner = await steppedUp(source.computer, source.space);
+    // move the space as its owner
     const target = caller.computer.machine.id;
     const stuck = await owner.transfer.create({
         spaceId: source.space,
