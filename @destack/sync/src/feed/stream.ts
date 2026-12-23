@@ -121,23 +121,8 @@ export class Stream {
         }
 
         // log the stream's start
-        const { database } = this.#feed;
-        const scope = TelemetryScope.of(
-            import.meta.destack.package,
-            database.state.environment.telemetry,
-        );
-        const key = this.#request?.key;
-        const streamed = {
-            ...(key === undefined
-                ? {}
-                : {
-                      "destack.replica.name": key.name,
-                      "destack.replica.scope": key.scope,
-                      "destack.replica.target": key.target,
-                  }),
-            "db.namespace": database.state.name,
-            "destack.evaluation.tables": this.#evaluation.tables,
-        };
+        const scope = this.#scope;
+        const streamed = this.#attributes();
         scope.log.info("destack.stream.opened", streamed);
 
         // publish the log's current epoch
@@ -264,6 +249,29 @@ export class Stream {
         }
     }
 
+    /** The telemetry the stream logs to. */
+    get #scope(): TelemetryScope {
+        const { telemetry } = this.#feed.database.state.environment;
+
+        return TelemetryScope.of(import.meta.destack.package, telemetry);
+    }
+
+    /** Describe the stream for its logs: its request, its database and the tables it evaluates. */
+    #attributes() {
+        const key = this.#request?.key;
+        const requested = key && {
+            "destack.replica.name": key.name,
+            "destack.replica.scope": key.scope,
+            "destack.replica.target": key.target,
+        };
+
+        return {
+            ...requested,
+            "db.namespace": this.#feed.database.state.name,
+            "destack.evaluation.tables": this.#evaluation.tables,
+        };
+    }
+
     /** Follow the subscriber's request: its parameters. */
     async #followRequest(signal: AbortSignal): Promise<void> {
         // follow nothing without a request
@@ -314,6 +322,7 @@ export class Stream {
         // move in place to the queries of changed parameters, as the subscriber decided
         if (!JsonValue.equals(row.parameters, this.#parameters ?? null)) {
             this.#parameters = row.parameters;
+            this.#scope.log.info("destack.stream.requested", this.#attributes());
             this.reshape(await request.queries(row.parameters), row.parameters);
         }
     }
@@ -441,6 +450,10 @@ export class Stream {
         // send what entered and left at the position
         const page = await this.#evaluation.reshape(requested.queries);
         const { parameters } = requested;
+        this.#scope.log.info("destack.stream.reshaped", {
+            ...this.#attributes(),
+            "destack.stream.changes": page.changes.length,
+        });
         yield { ...page, complete: true, ...(parameters === undefined ? {} : { parameters }) };
     }
 
