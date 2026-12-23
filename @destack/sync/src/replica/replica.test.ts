@@ -1492,7 +1492,7 @@ test("retry a lost or unavailable source", async () => {
     const controller = new AbortController();
     const position = { log: LOG, epoch: "01996ab0-0000-7000-8000-000000000001", sequence: 1 };
 
-    // lose the source, have it answer that it is still syncing, then answer a snapshot
+    // lose the source, have it cancel as it stops, answer that it syncs, then answer a snapshot
     const requests: number[] = [];
     const following = notes.follow(
         local,
@@ -1504,6 +1504,10 @@ test("retry a lost or unavailable source", async () => {
                     "connection is unavailable: the socket closed with '1006'",
                 );
             } else if (requests.length === 2) {
+                throw Failure.error(
+                    Failure.http("CLIENT_CLOSED_REQUEST", "the connection was closed"),
+                );
+            } else if (requests.length === 3) {
                 throw SyncError.of(
                     "REPLICA_UNAVAILABLE",
                     "replica 'notes' of 'inbox' is unavailable: still syncing",
@@ -1530,7 +1534,7 @@ test("retry a lost or unavailable source", async () => {
         (await local.select({ id: note.id }).from(note)).map((row) => row.id),
         logs,
     ]).toEqual([
-        3,
+        4,
         ["n1"],
         [
             ["destack.replica.followed", "notes", undefined],
@@ -2642,7 +2646,7 @@ test("move past bare pages", async () => {
         return { costs, recorded: (await notes.resume(local, named)).after?.sequence };
     };
     const prediction = new Prediction({
-        tables: [note],
+        tables: () => [note],
         predict: async () => undefined,
         reads: () => [note[TABLE].sqlName],
     });
