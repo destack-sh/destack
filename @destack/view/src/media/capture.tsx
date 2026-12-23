@@ -28,6 +28,9 @@ const PICTURE_WIDTH = 480;
 /** The height a picture lays out at, a 3 by 2 frame that cards crop to their own ratio. */
 const PICTURE_HEIGHT = 320;
 
+/** The elements a person edits with, which a picture does not have. */
+const CONTROLS = "[role=toolbar], input, textarea, [contenteditable=true]";
+
 /** The styles of a preview's picture, laid out where no one sees it. */
 const styles = style.create({
     // lay it out at a card's size, beyond the viewport's start, its picture filling it
@@ -128,6 +131,13 @@ export function PreviewCapture(properties: PreviewCaptureProperties): JSX.Elemen
         const element = holder.firstElementChild;
         if (!(element instanceof HTMLElement)) {
             throw new TypeError("cannot capture a preview: its picture is no element");
+        }
+
+        // refuse an editor in place of a picture
+        const control = element.querySelector(CONTROLS);
+        if (control !== null) {
+            const kind = control.getAttribute("role") ?? control.localName;
+            throw new TypeError(`cannot capture a preview: its picture has a ${kind}`);
         }
 
         // wait for what loads in it, and keep the stored preview where that takes too long
