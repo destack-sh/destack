@@ -486,10 +486,10 @@ export class Frame {
         await channel.request("sync.dismiss", { id });
     }
 
-    /** Push a failing change of the app again at once. */
-    async retryChanges(): Promise<void> {
+    /** Push a failing or a refused change of the app again. */
+    async retryChange(id: string): Promise<void> {
         const channel = await this.#channel.promise;
-        await channel.request("sync.retry", {});
+        await channel.request("sync.retry", { id });
     }
 
     /** Start an action of the app with input values where the person is, like a click. */

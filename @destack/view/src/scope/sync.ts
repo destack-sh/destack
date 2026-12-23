@@ -13,8 +13,8 @@ export interface ViewSync {
     readonly sync: Accessor<FrameSync>;
     /** Remove a refused or a failing change once its person dismisses it, where it was made. */
     readonly dismiss: (id: string) => Promise<void>;
-    /** Push the failing changes again at once, where they were made. */
-    readonly retry: () => Promise<void>;
+    /** Push a failing change again at once, or a refused one as a new change, where it was made. */
+    readonly retry: (id: string) => Promise<void>;
 }
 
 /** Follow the sync of the view's replicas and frames. */
@@ -68,44 +68,40 @@ export function useSync(): ViewSync {
             );
             const failing =
                 all.map((each) => each.push.failing).find((each) => each !== null) ?? null;
-            const isPending = all.some((each) => each.pull.isPending);
 
             return {
                 connection: ObjectConnectionState.combine(all.map((each) => each.connection)),
                 push: { waiting: [...waiting], refusals: [...refusals.values()], failing },
-                pull: { isPending },
             };
         },
         { equals: (one, other) => canonicalize(one) === canonicalize(other), name: "view sync" },
     );
 
+    // find where a change was made, once each: the replicas and the frames listing it
+    const listing = (id: string) => ({
+        replicas: [...mount().clients().values()].filter((replica) =>
+            isListed(replica.$sync.value, id),
+        ),
+        frames: frames()
+            .frames()
+            .filter((frame) => isListed(frame.sync(), id)),
+    });
+
     return {
         sync,
         dismiss: async (id) => {
-            // dismiss the change at each replica listing it
-            const listing = [...mount().clients().values()].filter((replica) =>
-                isListed(replica.$sync.value, id),
-            );
-            await Promise.all(listing.map((replica) => replica.$dismiss(id)));
-
-            // dismiss it at each frame listing it
-            const framed = frames()
-                .frames()
-                .filter((frame) => isListed(frame.sync(), id));
-            await Promise.all(framed.map((frame) => frame.dismiss(id)));
-        },
-        retry: async () => {
-            // retry at each replica and frame with a failing change
-            const listing = [...mount().clients().values()].filter(
-                (replica) => replica.$sync.value.push.failing !== null,
-            );
-            const framed = frames()
-                .frames()
-                .filter((frame) => frame.sync().push.failing !== null);
+            const { replicas: owning, frames: framed } = listing(id);
             await Promise.all([
-                ...listing.map((replica) => replica.$retry()),
-                ...framed.map((frame) => frame.retryChanges()),
+                ...owning.map((replica) => replica.$dismiss(id)),
+                ...framed.map((frame) => frame.dismiss(id)),
             ]);
+        },
+        retry: async (id) => {
+            // retry it at one of them, as the replicas and frames of an app share its device's changes
+            const { replicas: owning, frames: framed } = listing(id);
+            const [replica] = owning;
+            const [frame] = framed;
+            await (replica === undefined ? frame?.retryChange(id) : replica.$retry(id));
         },
     };
 }
