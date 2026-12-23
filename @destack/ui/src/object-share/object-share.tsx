@@ -206,7 +206,7 @@ export function ObjectShareButton(properties: ObjectShareProperties): JSX.Elemen
             <Show when={isAsked()}>
                 {/* Wait and fail apart from the header around it */}
                 <Boundary ungranted="show" fallback={BoundaryFailure}>
-                    <Loading>
+                    <Loading fallback={null}>
                         <ObjectViewer object={properties.object} row={properties.row} />
                     </Loading>
                 </Boundary>

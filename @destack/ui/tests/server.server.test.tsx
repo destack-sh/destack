@@ -177,7 +177,7 @@ test("render named icons from the page's sprite", async () => {
             title: t`Icons`,
             component: async () => ({
                 default: () => (
-                    <Loading>
+                    <Loading fallback={null}>
                         <For each={APP_ICONS}>{(name) => <Icon icon={name} />}</For>
                     </Loading>
                 ),

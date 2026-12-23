@@ -136,7 +136,7 @@ test("lay out sections that load", async () => {
         });
 
         return (
-            <Loading>
+            <Loading fallback={null}>
                 <p>{notes.keys().join(",")}</p>
             </Loading>
         );

@@ -135,7 +135,7 @@ export function CommandLine(properties: CommandLineProperties): JSX.Element {
     const command = createMemo(() => properties.value());
 
     return (
-        <Loading>
+        <Loading fallback={null}>
             <div data-slot="command-line" {...style.attrs(styles.line)}>
                 <code title={command()} {...style.attrs(styles.command)}>
                     {command()}

@@ -1056,7 +1056,7 @@ export function ObjectListGroupTotal(properties: {
 
     // load the total without holding back the rows, and leave out one the group has no value for
     return (
-        <Loading>
+        <Loading fallback={null}>
             <Show when={value() !== undefined}>
                 <span data-slot="object-list-group-total" {...style.attrs(styles.count)}>
                     <Value type={properties.totals.type(properties.name)} value={value()} />
