@@ -337,6 +337,12 @@ export const FRAME_METHODS = {
         parameters: schema.object({ id: schema.string() }),
         result: schema.null(),
     }),
+    /** Ask the person for what a refused change of the app lacks, which the app sends then. */
+    "sync.allow": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({ id: schema.string() }),
+        result: schema.null(),
+    }),
     /** Push a failing or a refused change of the app again. */
     "sync.retry": FrameMethod.define({
         from: "shell",

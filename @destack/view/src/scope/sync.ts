@@ -1,11 +1,15 @@
 import { ObjectConnectionState, type ObjectRefusal, type ObjectSync } from "@destack/object";
 import { canonicalize } from "@destack/schema";
 import { Observable } from "@destack/object/client";
-import { useMount } from "../page/context.ts";
+import { useEnvironment, useMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { useFrames } from "../frame/frame.ts";
 import type { FrameRefusal, FrameSync } from "../frame/method.ts";
+import { createEffect } from "../solid/effect.ts";
 import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
+
+/** The key of the refused change a person allows, in the tab's session storage. */
+const ALLOWED = "destack.sync.allowed";
 
 /** The sync of the view's replicas and frames. */
 export interface ViewSync {
@@ -15,6 +19,8 @@ export interface ViewSync {
     readonly dismiss: (id: string) => Promise<void>;
     /** Push a failing change again at once, or a refused one as a new change, where it was made. */
     readonly retry: (id: string) => Promise<void>;
+    /** Ask the person for what a refused change lacks, and send it once they return. */
+    readonly allow: (id: string) => Promise<void>;
 }
 
 /** Follow the sync of the view's replicas and frames. */
@@ -77,6 +83,22 @@ export function useSync(): ViewSync {
         { equals: (one, other) => canonicalize(one) === canonicalize(other), name: "view sync" },
     );
 
+    // send the change the person allowed on the page they return from, once
+    const { storage } = useEnvironment();
+    createEffect(
+        () => replicas().flatMap((each) => each.push.refusals.map(({ id }) => id)),
+        (refused) => {
+            const allowed = storage.session.getItem(ALLOWED);
+            if (allowed !== null && refused.includes(allowed)) {
+                storage.session.removeItem(ALLOWED);
+                const replica = [...mount().clients().values()].find((each) =>
+                    isListed(each.$sync.value, allowed),
+                );
+                replica?.$retry(allowed).catch(reportError);
+            }
+        },
+    );
+
     // find where a change was made, once each: the replicas and the frames listing it
     const listing = (id: string) => ({
         replicas: [...mount().clients().values()].filter((replica) =>
@@ -102,6 +124,23 @@ export function useSync(): ViewSync {
             const [replica] = owning;
             const [frame] = framed;
             await (replica === undefined ? frame?.retryChange(id) : replica.$retry(id));
+        },
+        allow: async (id) => {
+            // ask in the frame that made it
+            const { replicas: owning, frames: framed } = listing(id);
+            const [replica] = owning;
+            const [frame] = framed;
+            const change = replica?.$sync.value.push.refusals.find((each) => each.id === id);
+            if (change === undefined) {
+                await frame?.allowChange(id);
+            }
+            // remember the change past the page the person answers on
+            else {
+                storage.session.setItem(ALLOWED, id);
+                if (!mount().consent(change.error)) {
+                    storage.session.removeItem(ALLOWED);
+                }
+            }
         },
     };
 }

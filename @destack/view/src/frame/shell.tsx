@@ -219,6 +219,13 @@ export class Shell {
 
                 return null;
             },
+            "sync.allow": async ({ id }) => {
+                // ask through the app's sync, once it follows
+                const sync = await this.#sync.promise;
+                await sync.allow(id);
+
+                return null;
+            },
             "sync.retry": async ({ id }) => {
                 // retry through the app's sync, once it follows
                 const sync = await this.#sync.promise;

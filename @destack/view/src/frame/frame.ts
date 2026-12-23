@@ -493,6 +493,12 @@ export class Frame {
         await channel.request("sync.dismiss", { id });
     }
 
+    /** Ask the person for what a refused change of the app lacks, which the app sends then. */
+    async allowChange(id: string): Promise<void> {
+        const channel = await this.#channel.promise;
+        await channel.request("sync.allow", { id });
+    }
+
     /** Push a failing or a refused change of the app again. */
     async retryChange(id: string): Promise<void> {
         const channel = await this.#channel.promise;

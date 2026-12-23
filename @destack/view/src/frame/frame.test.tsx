@@ -207,6 +207,7 @@ function connect(
             "appearance.set": () => undefined,
             "appearance.fail": () => undefined,
             "sync.retry": () => null,
+            "sync.allow": () => null,
             "sync.dismiss": ({ id }) => {
                 called.dismissed.push(id);
 

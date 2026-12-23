@@ -21,7 +21,7 @@ import { Digest, present, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { renderView } from "../page/mount.ts";
+import { MountRoot, renderView } from "../page/mount.ts";
 import { Errored, For, Show } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
 import { createEffect, createSignal, onSettled } from "../solid/reactive.ts";
@@ -31,7 +31,8 @@ import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { openSettingStore, settingReplica } from "@destack/setting/test";
 import { openOfflineReplica } from "@destack/object/test";
-import { changed, frame } from "../test/dom.ts";
+import { changed, frame, render } from "../test/dom.ts";
+import type { ViewSync } from "./sync.ts";
 import { type Environment, TaskGroup, waitAborted, yieldToEventLoop } from "@destack/environment";
 import { ActionRegistry, type ActionResult } from "../page/action.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
@@ -240,6 +241,97 @@ test("show and rerender rows", async () => {
         .filter((span) => span.name === "destack.view.render")
         .map((span) => span.attributes["destack.view.items"]);
     expect([element.querySelectorAll("li")[1], rendered.at(-1)]).toEqual([bread, 2]);
+});
+
+/** Show how many changes the homes refused, handing the sync to the test. */
+function Synced(properties: { readonly onSync: (sync: ViewSync) => void }) {
+    const sync = useSync();
+    properties.onSync(sync);
+
+    return <p>{sync.sync().push.refusals.length}</p>;
+}
+
+test("send a refused change once the person returns from allowing it", async () => {
+    // show the sync of a client whose home refused a card for a grant the app lacks
+    const { simulation, tab } = testWorld();
+    const client = await openClient(simulation.environment("view"));
+    const id = "019f7480-0000-7000-8000-000000000001";
+    const denied = ObjectError.of("GRANT_DENIED", "'create' on card is forbidden: outside grant", {
+        data: {
+            permission: { packageId: card.package.id, type: card.name, name: "write" },
+            scope: SPACE_ID,
+            objectId: null,
+            grant: "grant-01996ab0-0000-7000-8000-000000000001",
+        },
+    });
+    client.$sync.set({
+        ...client.$sync.value,
+        push: {
+            waiting: [],
+            refusals: [
+                { id, calls: [], error: Failure.of(denied), title: t`Create card`, text: "Apples" },
+            ],
+            failing: null,
+        },
+    });
+    const retried: string[] = [];
+    vi.spyOn(client, "$retry").mockImplementation(async (change) => void retried.push(change));
+    const answers = [false, true];
+    const asked: string[] = [];
+    const open = () => {
+        // open the page anew in the same tab
+        let sync: ViewSync | undefined;
+        const mount = ViewMount.of({
+            context: CONTEXT,
+            clients: () => new Map<string, ObjectReplica>([[SPACE_ID, client]]),
+            signal: new AbortController().signal,
+            open: noSpace,
+        });
+        const { unmount } = render(
+            () => {
+                return (
+                    <MountRoot
+                        mount={{
+                            ...mount,
+                            consent: ({ reason }) => {
+                                asked.push(reason);
+
+                                return answers.shift() ?? false;
+                            },
+                        }}
+                    >
+                        <Loading fallback={null}>
+                            <Synced onSync={(followed) => (sync = followed)} />
+                        </Loading>
+                    </MountRoot>
+                );
+            },
+            { environment: tab },
+        );
+
+        return { sync: present(sync, "the view's sync"), unmount };
+    };
+
+    // ask on a page that stays, then on one that leaves
+    const first = open();
+    await expect.poll(() => first.sync.sync().push.refusals.length).toBe(1);
+    await first.sync.allow(id);
+    const staying = [...retried];
+    await first.sync.allow(id);
+    first.unmount();
+
+    // come back twice, which sends it once
+    const second = open();
+    await expect.poll(() => retried).toEqual([id]);
+    second.unmount();
+    const third = open();
+    await expect.poll(() => third.sync.sync().push.refusals.length).toBe(1);
+
+    expect({ asked, staying, retried }).toEqual({
+        asked: ["GRANT_DENIED", "GRANT_DENIED"],
+        staying: [],
+        retried: [id],
+    });
 });
 
 /** Ask for the cards whole from an effect's callback, telling each wait. */

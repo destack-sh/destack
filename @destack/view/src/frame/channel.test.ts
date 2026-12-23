@@ -90,6 +90,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "lifecycle.set": ignore,
             "header.set": ignore,
             "sync.retry": () => null,
+            "sync.allow": () => null,
             "sync.dismiss": ({ id }) => {
                 dismissed.push(id);
 
