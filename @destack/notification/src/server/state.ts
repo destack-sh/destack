@@ -22,7 +22,7 @@ import {
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { Mention } from "@destack/object/markdown";
-import { type Identifier, nth, present, schema } from "@destack/schema";
+import { nth, present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import {
     NotificationState,
@@ -109,7 +109,7 @@ export async function tell(
     const stored = await readRows(call, state, id);
     const notified = await call
         .read(notice)
-        .findMany({ where: { ...noticesOf(state, id), packageId, name } });
+        .findMany({ where: noticeWhere({ packageId, name }, state, id) });
 
     // read the object while it is in the state, and whom to tell
     const found = await readObject(call, state, id, stored);
@@ -236,12 +236,17 @@ function readAccess(row: SelectRecord<Table>): (locale: Localization) => string 
     return (locale) => [locale.render(ACCESS[name]), ...(note === null ? [] : [note])].join(" · ");
 }
 
-/** Select the notices of an object's state, which are inside it for a scope. */
-function noticesOf(
+/** Filter the notices of an object's state, which are inside it for a scope. */
+function noticeWhere(
+    { packageId, name }: Pick<SelectRecord<typeof notice.table>, "packageId" | "name">,
     state: NotificationState,
     id: string,
-): { readonly scope: Identifier<"space"> } | { readonly parent: { readonly id: string } } {
-    return state.parent === undefined ? { parent: { id } } : { scope: SpaceId.parse(id) };
+) {
+    return {
+        packageId,
+        name,
+        ...(state.parent === undefined ? { parent: { id } } : { scope: SpaceId.parse(id) }),
+    };
 }
 
 /** Key a notice of a state by whom it tells and of what. */
@@ -319,7 +324,7 @@ export function controlState(
             const view = database.snapshot();
             const told = await view
                 .read(notice.table)
-                .findFirst({ where: { ...noticesOf(state, key), packageId, name } });
+                .findFirst({ where: noticeWhere({ packageId, name }, state, key) });
             const current =
                 object === undefined
                     ? await view.read(all.table).findFirst({ where: { [by]: { id: key } } })
