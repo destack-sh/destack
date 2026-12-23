@@ -38,6 +38,7 @@ import {
     Show,
     useActionContext,
     useActions,
+    useEnvironment,
     useContext,
     useLocale,
     useSetting,
@@ -471,6 +472,11 @@ function ObjectPropertySection(
     );
 }
 
+/** Read the kind of a variant's value, absent for any other value. */
+function kindOf(value: JsonValue | undefined): string | undefined {
+    return schema.object({ kind: schema.string() }).safeParse(value).data?.kind;
+}
+
 /** Render a field's inline input, and set the field through its action on change. */
 function ObjectPropertyInput(
     properties: ObjectPropertyProperties & {
@@ -516,7 +522,29 @@ function ObjectPropertyInput(
 
     // write a patched field as a diff, any other field whole
     const isMerged = (): boolean => properties.object.fields[properties.name]?.patch !== undefined;
+    const { clock } = useEnvironment();
     const set = (value: JsonValue | undefined) => {
+        // give each object that takes another kind of period the days it had
+        const { object, name, rows } = properties;
+        const { timed } = object;
+        const kind = kindOf(value);
+        if (
+            timed?.field === name &&
+            kind !== undefined &&
+            rows.some((row) => kindOf(row[name]) !== kind)
+        ) {
+            const moment = { now: clock.now(), timeZone: locale().timeZone };
+            const setter = object.setter(name);
+            for (const row of rows) {
+                actions.start(setter, element() ?? null, {
+                    ...setter.on([object.reference(row.scope, row.id)]),
+                    ...timed.convert(row, kind, moment),
+                });
+            }
+            return;
+        }
+
+        // write the value over every object
         const before = shared().value;
         const written =
             value === undefined || before === undefined || !isMerged()
