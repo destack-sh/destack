@@ -3666,6 +3666,12 @@
             "locations": ["src/action/action.ts"],
             "translation": "Menü öffnen"
         },
+        "2hksvuvw51m7x": {
+            "source": "No longer in the space",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Nicht mehr im Bereich"
+        },
         "2hkvdlqpw4dpo": {
             "source": "Align",
             "context": "label",
@@ -5709,6 +5715,11 @@
             "context": "title",
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Effekte"
+        },
+        "3bb0w9k086a90": {
+            "source": "Send the link to people who are not on Destack yet. Destack does not email them.",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Schicke den Link an Personen, die noch nicht bei Destack sind. Destack schickt ihnen keine E-Mail."
         },
         "3bdx1rggzl6vn": {
             "source": "Search tokens",
@@ -9057,6 +9068,12 @@
             "context": "label",
             "locations": ["src/permission/permission.tsx"],
             "translation": "Voller Zugriff"
+        },
+        "ukxyyzp2coun": {
+            "source": "Unknown",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Unbekannt"
         },
         "us7bzt175sko": {
             "source": "Shows the value, which a person can select but not change.",
