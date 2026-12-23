@@ -15,7 +15,6 @@ export function recordVisits(
         visitedPath = new URL(navigation.currentEntry.url).pathname;
         telemetry.visit(view, {
             path: visitedPath,
-            title: document.title,
             locale: environment.locale,
             ...(referrer === undefined ? {} : { referrer }),
         });
