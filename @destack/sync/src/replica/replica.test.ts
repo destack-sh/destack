@@ -2874,7 +2874,7 @@ test("move past bare pages", async () => {
         return { costs, recorded: (await notes.resume(local, named)).after?.sequence };
     };
     const prediction = new Prediction({
-        tables: [note],
+        tables: () => [note],
         predict: async () => undefined,
         reads: () => [note[TABLE].sqlName],
     });

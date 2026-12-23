@@ -56,7 +56,11 @@ async function predict(transaction: DatabaseConnection, predicted: Mutation): Pr
 
 /** Predict notes over some tables. */
 function predicting(tables: readonly Table[], prediction = predict): Prediction {
-    return new Prediction({ tables, predict: prediction, reads: () => [note[TABLE].sqlName] });
+    return new Prediction({
+        tables: () => tables,
+        predict: prediction,
+        reads: () => [note[TABLE].sqlName],
+    });
 }
 
 /** Build a call creating a note with a title, its key by default. */
@@ -290,7 +294,7 @@ test("wait only for the replicas of the tables a mutation wrote at its home", as
         tables: [note, tag, ...replicaTables, ...predictionTables],
     });
     const prediction = new Prediction({
-        tables: [note, tag],
+        tables: () => [note, tag],
         predict: async () => {},
         reads: () => [note[TABLE].sqlName, tag[TABLE].sqlName],
     });
@@ -585,7 +589,7 @@ test("predict branch edits", async () => {
     });
     const server: Call[] = [];
     const prediction = new Prediction({
-        tables: [note, tag],
+        tables: () => [note, tag],
         predict,
         reads: () => [note[TABLE].sqlName],
         branches: {
@@ -730,7 +734,7 @@ test("rebase diverged pages and keep cross-replica rows while another replica la
     });
     let repredicted = 0;
     const prediction = new Prediction({
-        tables: [note, tag],
+        tables: () => [note, tag],
         predict: async (transaction, predicted) => {
             repredicted += 1;
             for (const call of predicted.calls) {
@@ -871,7 +875,7 @@ test("settle a mutation that writes a followed table and an unfollowed table", a
     });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     const prediction = new Prediction({
-        tables: [note, tag],
+        tables: () => [note, tag],
         predict: async () => {},
         reads: () => [note[TABLE].sqlName, tag[TABLE].sqlName],
     });

@@ -140,8 +140,8 @@ export interface Execution extends LogPosition {
 
 /** What a client's replica shows over the server's rows: queued mutations and the branch. */
 export class Prediction {
-    /** The tables predictions change. */
-    readonly tables: ReadonlyMap<string, Table>;
+    /** Read the tables predictions change, which grow with the types a device declares. */
+    readonly #tables: () => readonly Table[];
     /** Predict a mutation inside a transaction, optionally returning written row changes. */
     readonly #predict: (
         transaction: DatabaseConnection,
@@ -172,8 +172,8 @@ export class Prediction {
 
     /** Predict a queue over some tables. */
     constructor(definition: {
-        /** The tables predictions change. */
-        readonly tables: readonly Table[];
+        /** Read the tables predictions change. */
+        readonly tables: () => readonly Table[];
         /** Predict a mutation inside a transaction, optionally returning written row changes. */
         readonly predict: (
             transaction: DatabaseConnection,
@@ -187,7 +187,7 @@ export class Prediction {
         readonly onEvent?: (event: PredictionEvent) => void;
     }) {
         // store the tables and how calls and branches predict
-        this.tables = new Map(definition.tables.map((table) => [table[TABLE].sqlName, table]));
+        this.#tables = definition.tables;
         this.#predict = definition.predict;
         this.#reads = definition.reads;
         this.#branches = definition.branches;
@@ -270,7 +270,7 @@ export class Prediction {
                     calls: recorded.calls,
                     branch,
                     changes: this.#encode(recorded.changes),
-                    tables: this.#tables(recorded.calls, recorded.changes),
+                    tables: this.#tableNames(recorded.calls, recorded.changes),
                 });
                 await this.#apply(transaction, stack.slice(index), recorded.after);
 
@@ -361,7 +361,7 @@ export class Prediction {
             branch: undefined,
             position: (top?.position ?? 0) + 1,
             changes: this.#encode(recorded.changes),
-            tables: this.#tables(recorded.calls, recorded.changes),
+            tables: this.#tableNames(recorded.calls, recorded.changes),
         });
 
         return { id, result };
@@ -1047,7 +1047,7 @@ export class Prediction {
 
             // store its changes and tables on its mutation or checkout row
             const encodedChanges = this.#encode(recorded.changes);
-            const encodedTables = this.#tables(
+            const encodedTables = this.#tableNames(
                 recorded.calls,
                 recorded.changes,
                 entry.kind === "branch",
@@ -1113,7 +1113,7 @@ export class Prediction {
             .set({
                 calls: [...calls],
                 changes: this.#encode(composed),
-                tables: this.#tables(calls, composed),
+                tables: this.#tableNames(calls, composed),
             })
             .where(eq(mutation.id, id));
     }
@@ -1131,8 +1131,13 @@ export class Prediction {
 
     /** Read a layer's changes from JSON text. */
     #decode(changes: string): RowChange[] {
+        const tables = this.#tablesByName();
+
         return Prediction.#parseChanges(changes).map((change) => {
-            const table = this.#table(change.table);
+            const table = tables.get(change.table);
+            if (table === undefined) {
+                throw new TypeError(`a prediction changed an unknown table: '${change.table}'`);
+            }
 
             return {
                 table,
@@ -1142,14 +1147,9 @@ export class Prediction {
         });
     }
 
-    /** Find a predicted table by its SQL name. */
-    #table(name: string): Table {
-        const table = this.tables.get(name);
-        if (table === undefined) {
-            throw new TypeError(`a prediction changed an unknown table: '${name}'`);
-        }
-
-        return table;
+    /** Map the tables predictions change by their SQL names. */
+    #tablesByName(): ReadonlyMap<string, Table> {
+        return new Map(this.#tables().map((table) => [table[TABLE].sqlName, table]));
     }
 
     /** Revert all applied prediction diffs in reverse order and clear their stored diffs. */
@@ -1233,7 +1233,7 @@ export class Prediction {
     }
 
     /** List the tables a layer reads or writes, with the branch rows' table for a branch. */
-    #tables(calls: readonly Call[], changes: readonly RowChange[], isBranch = false): string {
+    #tableNames(calls: readonly Call[], changes: readonly RowChange[], isBranch = false): string {
         const tables = new Set([
             ...calls.flatMap((call) => this.#reads(call)),
             ...changes.map((change) => change.table[TABLE].sqlName),
@@ -1259,7 +1259,8 @@ export class Prediction {
         readonly after: LogId | undefined;
     }> {
         // run the prediction after the transaction's earlier writes, skipping log reads when unlogged
-        const tables = [...this.tables.values()];
+        const tablesByName = this.#tablesByName();
+        const tables = [...tablesByName.values()];
         const loggedTables = tables.filter(
             (table) => !transaction.state.unlogged.has(table[TABLE].sqlName),
         );
@@ -1276,7 +1277,7 @@ export class Prediction {
                 calls,
                 value: result,
                 changes: Prediction.#composed(
-                    changes.filter((change) => this.tables.has(change.table[TABLE].sqlName)),
+                    changes.filter((change) => tablesByName.has(change.table[TABLE].sqlName)),
                 ),
                 after: undefined,
             };
