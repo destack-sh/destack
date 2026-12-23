@@ -1207,6 +1207,13 @@ export class CanvasState {
         return { x: (screen.x - x) / zoom, y: (screen.y - y) / zoom };
     }
 
+    /** Write the transform that draws canvas units where the camera stands. */
+    transform(): string {
+        const { x, y, zoom } = this.camera();
+
+        return `translate(${String(x)}px, ${String(y)}px) scale(${String(zoom)})`;
+    }
+
     /** Read a screen box in the viewport from a canvas box. */
     toScreen(box: CanvasBox): CanvasBox {
         const { x, y, zoom } = this.camera();

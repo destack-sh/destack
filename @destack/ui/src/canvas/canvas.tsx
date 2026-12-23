@@ -5,16 +5,7 @@ import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import {
-    color,
-    font,
-    motion,
-    radius,
-    shadow,
-    space,
-    stroke,
-    swatch,
-} from "@destack/theme/tokens.stylex";
+import { color, font, radius, shadow, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { autofocus } from "@destack/view/primitives/focus";
 import {
     copyImage,
@@ -55,6 +46,7 @@ import {
     useEnvironment,
     useLocale,
     useObjectAppearance,
+    PRESENCE_INTERVAL,
     usePresences,
     usePageWindow,
 } from "@destack/view";
@@ -66,6 +58,7 @@ import { readClipboard, writeClipboard } from "@destack/view/primitives/clipboar
 import { createMediaQuery } from "@destack/view/primitives/media";
 import { loopFrames } from "@destack/view/primitives/raf";
 import { isMotionReduced } from "@destack/view/motion";
+import { MOTION_SCALE } from "@destack/theme";
 import { followPerson } from "../object-presence/action.ts";
 import { Place } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
@@ -154,9 +147,6 @@ type InkLayer = "under" | "over";
 
 /** The most screen pixels a kept stroke strays from the drawn one, half a pixel showing none. */
 const SIMPLIFY_DISTANCE = 0.5;
-
-/** The milliseconds a followed view glides, as long as the next takes to arrive. */
-const FOLLOW_DURATION = 200;
 
 /** The canvas pixels across the laser pointer's line. */
 const LASER_WIDTH = 4;
@@ -442,17 +432,22 @@ const styles = style.create({
         inset: 0,
         pointerEvents: "none",
     },
-    // glide another person's pointer to where it rests
-    pointerAt: (left: string, top: string) => ({
+    // glide another person's pointer over the canvas until its next move arrives
+    pointerAt: (left: string, top: string, duration: string) => ({
         position: "absolute",
         insetBlockStart: 0,
         insetInlineStart: 0,
-        display: "flex",
-        alignItems: "flex-start",
         transform: `translate(${left}, ${top})`,
         transitionProperty: "transform",
-        transitionDuration: motion.durationShort,
+        transitionDuration: duration,
         transitionTimingFunction: "linear",
+    }),
+    // draw it in one size at every zoom
+    pointerSize: (scale: string) => ({
+        display: "flex",
+        alignItems: "flex-start",
+        transform: `scale(${scale})`,
+        transformOrigin: "0 0",
     }),
     // frame the view in the color of the person it follows
     following: (hue: string) => ({
@@ -1202,7 +1197,7 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
         const cancel = loopFrames((time) => {
             // count the time since the first frame
             started ??= time;
-            const elapsed = Math.min(1, (time - started) / FOLLOW_DURATION);
+            const elapsed = Math.min(1, (time - started) / PRESENCE_INTERVAL);
 
             // stop once there
             canvas.approach(camera, elapsed === 1 ? 1 : (elapsed - last) / (1 - last));
@@ -1284,55 +1279,57 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
 
                                     {/* Pointer */}
                                     <Show when={at()}>
-                                        {(point) => {
-                                            const screen = () =>
-                                                canvas.toScreen({
-                                                    ...point(),
-                                                    width: 0,
-                                                    height: 0,
-                                                });
-
-                                            return (
+                                        {(point) => (
+                                            <div {...style.attrs(styles.world(canvas.transform()))}>
                                                 <div
                                                     data-slot="canvas-pointer"
                                                     {...style.attrs(
                                                         styles.pointerAt(
-                                                            `${String(screen().x)}px`,
-                                                            `${String(screen().y)}px`,
+                                                            `${String(point().x)}px`,
+                                                            `${String(point().y)}px`,
+                                                            `calc(${String(PRESENCE_INTERVAL)}ms * var(${MOTION_SCALE}, 1))`,
                                                         ),
                                                     )}
                                                 >
-                                                    {/* Arrow */}
-                                                    <svg
-                                                        viewBox="0 0 20 20"
-                                                        {...style.attrs(styles.pointerArrow)}
-                                                    >
-                                                        <path
-                                                            d="M4 2.5v14.5l4-4 2.8 6 2.6-1.2-2.8-5.8H16z"
-                                                            fill={tint().solid}
-                                                            stroke={color.background}
-                                                            stroke-width="1.5"
-                                                            stroke-linejoin="round"
-                                                        />
-                                                    </svg>
-
-                                                    {/* Name */}
-                                                    <span
+                                                    <div
                                                         {...style.attrs(
-                                                            text.xs,
-                                                            styles.pointerName(
-                                                                tint().solid,
-                                                                tint().label,
+                                                            styles.pointerSize(
+                                                                String(1 / canvas.camera().zoom),
                                                             ),
                                                         )}
                                                     >
-                                                        <ObjectTitle
-                                                            reference={presence().principal}
-                                                        />
-                                                    </span>
+                                                        {/* Arrow */}
+                                                        <svg
+                                                            viewBox="0 0 20 20"
+                                                            {...style.attrs(styles.pointerArrow)}
+                                                        >
+                                                            <path
+                                                                d="M4 2.5v14.5l4-4 2.8 6 2.6-1.2-2.8-5.8H16z"
+                                                                fill={tint().solid}
+                                                                stroke={color.background}
+                                                                stroke-width="1.5"
+                                                                stroke-linejoin="round"
+                                                            />
+                                                        </svg>
+
+                                                        {/* Name */}
+                                                        <span
+                                                            {...style.attrs(
+                                                                text.xs,
+                                                                styles.pointerName(
+                                                                    tint().solid,
+                                                                    tint().label,
+                                                                ),
+                                                            )}
+                                                        >
+                                                            <ObjectTitle
+                                                                reference={presence().principal}
+                                                            />
+                                                        </span>
+                                                    </div>
                                                 </div>
-                                            );
-                                        }}
+                                            </div>
+                                        )}
                                     </Show>
                                 </>
                             )}
@@ -1366,14 +1363,9 @@ export function CanvasShapes(properties: CanvasShapesProperties): JSX.Element {
         },
         { equals: isSameList },
     );
-    const transform = () => {
-        const { x, y, zoom } = canvas.camera();
-
-        return `translate(${String(x)}px, ${String(y)}px) scale(${String(zoom)})`;
-    };
 
     return (
-        <div data-slot="canvas-world" {...style.attrs(styles.world(transform()))}>
+        <div data-slot="canvas-world" {...style.attrs(styles.world(canvas.transform()))}>
             {/* Highlights beneath every shape */}
             <For each={ordered()} keyed={(shape) => shape.id}>
                 {(shape) => (
