@@ -22,8 +22,10 @@ import {
     untrack,
     useLocale,
     useSearch,
+    useActions,
     useClient,
     useContext,
+    usePermitted,
     useMount,
     useTextField,
 } from "@destack/view";
@@ -134,7 +136,15 @@ function ObjectTextEditor(properties: ObjectTextProperties): JSX.Element {
         ...(at === undefined ? {} : { at }),
     });
     const locale = useLocale();
-    const isReadonly = () => at !== undefined || properties.readonly === true;
+
+    // let the person write and comment as their access lets them
+    const actions = useActions();
+    const reference = () => object.reference(properties.scope, id);
+    const isWriter = usePermitted(() => actions.changing(object, field, reference()));
+    const isCommenter = usePermitted(() => actions.adding(comment, reference()));
+    const isShown = () => at !== undefined || properties.readonly === true;
+    const isReadonly = () => isShown() || isWriter() === false;
+    const isCommentable = () => !isShown() && object.attaches(comment) && isCommenter() === true;
     const label = object.field(field)?.label ?? field;
 
     return (
@@ -150,7 +160,7 @@ function ObjectTextEditor(properties: ObjectTextProperties): JSX.Element {
                                 scope={properties.scope}
                                 id={id}
                                 aria-label={locale().capitalize(locale().render(label))}
-                                placeholder={properties.placeholder}
+                                placeholder={isReadonly() ? "" : properties.placeholder}
                                 readonly={isReadonly()}
                                 xstyle={properties.xstyle}
                             />
@@ -191,26 +201,32 @@ function ObjectTextEditor(properties: ObjectTextProperties): JSX.Element {
                                     id={id}
                                 />
                                 <TextEditorGlyphMenu />
-                                <TextEditorBubble>
-                                    <TextEditorBubbleActions />
+                                <TextEditorHandle />
+                            </Show>
 
-                                    {/* Comment, in a type that takes comments */}
-                                    <Show when={object.attaches(comment)}>
+                            {/* What a selection takes: its marks, and a comment */}
+                            <Show when={!isReadonly() || isCommentable()}>
+                                <TextEditorBubble>
+                                    <Show when={!isReadonly()}>
+                                        <TextEditorBubbleActions />
+                                    </Show>
+                                    <Show when={!isReadonly() && isCommentable()}>
                                         <ToolbarSeparator />
+                                    </Show>
+                                    <Show when={isCommentable()}>
                                         <ObjectTextCommentButton />
                                     </Show>
                                 </TextEditorBubble>
+                            </Show>
 
-                                {/* Threads on the text, in a type that takes comments */}
-                                <Show when={object.attaches(comment)}>
-                                    <ObjectTextComments
-                                        object={object}
-                                        scope={properties.scope}
-                                        id={id}
-                                        field={field}
-                                    />
-                                </Show>
-                                <TextEditorHandle />
+                            {/* Threads on the text, in a type that takes comments */}
+                            <Show when={!isShown() && object.attaches(comment)}>
+                                <ObjectTextComments
+                                    object={object}
+                                    scope={properties.scope}
+                                    id={id}
+                                    field={field}
+                                />
                             </Show>
 
                             {/* Others' carets, in a type that takes presences */}

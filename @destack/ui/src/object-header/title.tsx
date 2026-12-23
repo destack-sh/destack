@@ -16,6 +16,7 @@ import {
     Show,
     untrack,
     useActions,
+    usePermitted,
     useAppearance,
     useEnvironment,
     useLocale,
@@ -146,10 +147,22 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
     const appearance = useAppearance(object);
     const shown = () => appearance(properties.row);
 
-    // read it only where asked, or while the object's phase refuses changes
+    // read it only where asked, without the permission, or while the object's phase refuses changes
     const { clock } = useEnvironment();
+    const actions = useActions();
+    const isWriter = usePermitted(() =>
+        titled === undefined
+            ? []
+            : actions.changing(
+                  object,
+                  titled.name,
+                  object.reference(properties.row.scope, properties.row.id),
+              ),
+    );
     const isEditable = () =>
-        properties.readonly !== true && !object.lifecycle.isLocked(properties.row, clock.now());
+        properties.readonly !== true &&
+        isWriter() !== false &&
+        !object.lifecycle.isLocked(properties.row, clock.now());
 
     // show a read-only, derived or referenced title, grayed while untitled
     return (

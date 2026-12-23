@@ -28,6 +28,7 @@ import {
     Show,
     untrack,
     useActions,
+    usePermitted,
     useClient,
     useEnvironment,
     useLocale,
@@ -141,11 +142,15 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
     // name the changes of the type's properties, as its catalog reads them
     const catalog = createMemo(() => new LayoutCatalog(properties.object));
 
-    // take comments where the type does, while the object takes changes
+    // take comments where the type does and from who may, while the object takes changes
+    const actions = useActions();
+    const isCommenter = usePermitted(() =>
+        actions.adding(comment, properties.object.reference(properties.row.scope, id())),
+    );
     const isCommentable = () =>
         properties.object.attaches(comment) &&
+        isCommenter() === true &&
         !properties.object.lifecycle.isLocked(properties.row, clock.now());
-    const actions = useActions();
     const selection = useSelection();
     const threads = new ObjectActivityThreads(
         client,
