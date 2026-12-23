@@ -17,7 +17,7 @@ For example, this is how you declare the mail, then send an email from your pack
 import { t } from "@destack/locale";
 import { defineMail } from "@destack/mail";
 import { defineMount, definePackage } from "@destack/object";
-import { implementPackage } from "@destack/object/server";
+import { defineServer } from "@destack/object/server";
 
 // declare the mail and a contact form's mount
 const outbound = defineMail({ name: "outbound" });
@@ -31,7 +31,7 @@ const site = definePackage({
     mounts: [contact],
 });
 
-export default implementPackage(site, (context) => {
+export default defineServer(site, (context) => {
     // read the bound transport
     const mail = context.resources.get(outbound);
 
