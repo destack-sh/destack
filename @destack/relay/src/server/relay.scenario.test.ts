@@ -230,6 +230,8 @@ test("refuse invalid handshakes", async () => {
         itself: { url: relay.origin, fetch: async () => new Response(null) },
         view: computer.universe.storage.database.snapshot(),
         fetch: async () => new Response(null),
+        refuse: (_request: Request, error: unknown) =>
+            CallError.response(error, computer.environment.telemetry),
         synced: async () => {},
         isSynced: async () => true,
         environment: computer.environment,
@@ -344,6 +346,8 @@ test("refuse other regions", async () => {
         itself: { url: us.origin, fetch: async () => new Response(null) },
         view: (await us.memory()).snapshot(),
         fetch: async () => new Response(null),
+        refuse: (_request: Request, error: unknown) =>
+            CallError.response(error, computer.environment.telemetry),
         synced: async () => {},
         isSynced: async () => true,
         environment: computer.environment,
@@ -489,10 +493,12 @@ test("forward to managed machines", async () => {
 
     const name = "notes--site--example.destack.space";
     const s3 = S3Origin.format(site, TEST_UNIVERSE.domains.space);
+
+    // expect each at its own host, leaving a redirect to the client
     expect([
         await computer.request(relay, name, "/"),
         await computer.request(relay, s3, "/bucket-1"),
-    ]).toEqual([`cloud host=${name};proto=http`, `cloud host=${s3};proto=http`]);
+    ]).toEqual([`cloud host=${name};proto=http manual`, `cloud host=${s3};proto=http manual`]);
 });
 
 test("forward encoded bodies as the machine encoded them", async () => {
@@ -505,7 +511,9 @@ test("forward encoded bodies as the machine encoded them", async () => {
 
     // expect the caller to decode the body once, the relay passing it on encoded
     const name = "notes--site--example.destack.space";
-    expect(await computer.request(relay, name, "/gzip")).toBe(`cloud host=${name};proto=http`);
+    expect(await computer.request(relay, name, "/gzip")).toBe(
+        `cloud host=${name};proto=http manual`,
+    );
 });
 
 test("route across regions", async () => {
@@ -517,7 +525,27 @@ test("route across regions", async () => {
     await computer.waitCaughtUp(relay);
 
     const name = "notes--site--example.destack.space";
-    expect(await computer.request(relay, name, "/")).toBe(`us host=${name};proto=http`);
+    expect(await computer.request(relay, name, "/")).toBe(`us host=${name};proto=http manual`);
+});
+
+test("leave a socket across regions open past its request", async () => {
+    // place a space on the us managed machine, reached from the eu relay
+    await using computer = await TestTunnelMachine.open("us");
+    const relay = await computer.relay();
+    computer.managed("us", "us");
+    await computer.place("site");
+    await computer.waitCaughtUp(relay);
+
+    // ask for a page and for a socket, then end both requests
+    const url = "https://notes--site--example.destack.space/";
+    const requests = new AbortController();
+    const { signal } = requests;
+    await relay.fetch(new Request(url, { signal }));
+    await relay.fetch(new Request(WebSocketUpgrade.to(url, []).request, { signal }));
+    requests.abort();
+
+    // expect the page's request alone to end at the machine
+    expect(computer.signals.map(({ aborted }) => aborted)).toEqual([true, false]);
 });
 
 test("route eu to us personal machines", async () => {
@@ -814,6 +842,8 @@ test("close moved tunnels", async () => {
         },
         view: computer.universe.storage.database.snapshot(),
         fetch: async () => new Response(null),
+        refuse: (_request: Request, error: unknown) =>
+            CallError.response(error, computer.environment.telemetry),
         synced: async () => {},
         isSynced: async () => true,
         environment: computer.environment,

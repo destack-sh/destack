@@ -41,6 +41,8 @@ export interface RelayHostOptions {
     readonly tunnels: Fetch;
     /** Send a request to another origin as it is, a WebSocket upgrade as a socket. */
     readonly send: (request: Request, options?: FetchOptions) => Promise<Response>;
+    /** Answer a request for a name the relay refuses: a call, or a person's page load. */
+    readonly refuse: (request: Request, error: unknown) => Response;
     /** The machine's environment. */
     readonly environment: Environment;
 }
@@ -59,6 +61,8 @@ export class RelayHost {
     readonly publisher: (scope: string) => Publisher;
     /** Call managed machines at their published endpoints, keeping bodies encoded. */
     readonly fetch: Fetch;
+    /** Answer a request for a name the relay refuses, as the machine answers its own. */
+    readonly refuse: (request: Request, error: unknown) => Response;
     /** Call the relay's root and its machines' tunnels below the tunnels mount. */
     readonly tunnels: { readonly url: string; readonly fetch: Fetch };
     /** The partition of a machine's tunnel this instance runs, absent at the root. */
@@ -75,6 +79,7 @@ export class RelayHost {
         this.principal = options.principal;
         this.publisher = options.publisher;
         this.fetch = (request) => options.send(request, { decompress: false });
+        this.refuse = options.refuse;
         this.tunnels = { url: TUNNELS_URL, fetch: options.tunnels };
         this.partition = partition;
         this.#options = options;

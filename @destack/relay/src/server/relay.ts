@@ -61,6 +61,8 @@ export interface RelayOptions {
     readonly view: Snapshot;
     /** Call managed machines at their published endpoints. */
     readonly fetch: Fetch;
+    /** Answer a request for a name the relay refuses: a call, or a person's page load. */
+    readonly refuse: (request: Request, error: unknown) => Response;
     /** The clock tokens and endpoints lapse on, and the WebCrypto verifying the tokens. */
     readonly environment: Pick<Environment, "clock" | "crypto" | "network" | "telemetry">;
     /** Wait until the replicas synced and reached some watermarks. */
@@ -106,6 +108,9 @@ export class Relay {
     /** Call managed machines. */
     readonly #fetch: Fetch;
 
+    /** Answer a request for a name the relay refuses. */
+    readonly #refuse: RelayOptions["refuse"];
+
     /** The telemetry the relay's refused requests are captured on. */
     readonly #telemetry: Environment["telemetry"];
 
@@ -135,6 +140,7 @@ export class Relay {
         this.#itself = options.itself;
         this.#origin = new URL(options.origin);
         this.#fetch = options.fetch;
+        this.#refuse = options.refuse;
     }
 
     /** The URL machines open their tunnels at. */
@@ -330,7 +336,7 @@ export class Relay {
                 throw error;
             }
 
-            return CallError.response(error, this.#telemetry);
+            return this.#refuse(request, error);
         }
     }
 
@@ -376,8 +382,8 @@ export class Relay {
     async #send(destination: Destination, request: Request): Promise<Response> {
         // call a machine through its tunnel, handing on the client's head and its upgrade,
         //  ending with the request unless it opens a socket, which outlives it
+        const isUpgrade = WebSocketUpgrade.of(request) !== undefined;
         if (destination.kind === "tunnel") {
-            const isUpgrade = WebSocketUpgrade.of(request) !== undefined;
             const headers = new Headers({
                 ...(isUpgrade ? UPGRADE_HEADERS : {}),
                 [CLIENT_HEAD_HEADER]: ClientHead.write(request),
@@ -392,14 +398,24 @@ export class Relay {
             });
         }
 
-        // send the path, query and streamed body to the endpoint's origin
+        // send it to the endpoint's origin, leaving redirects to the client, and a socket it opens
+        //  open past the request
         const url = new URL(request.url);
         const target = new URL(`${url.pathname}${url.search}`, destination.url);
-        const forwarded = Forwarded.replace(new Request(target.href, request), {
-            ...Forwarded.first(request),
-            host: url.host,
-            proto: url.protocol.slice(0, -1),
-        });
+        const forwarded = Forwarded.replace(
+            new Request(
+                target.href,
+                new Request(request, {
+                    redirect: "manual",
+                    ...(isUpgrade ? { signal: null } : {}),
+                }),
+            ),
+            {
+                ...Forwarded.first(request),
+                host: url.host,
+                proto: url.protocol.slice(0, -1),
+            },
+        );
 
         // refuse an endpoint the network cannot reach as a bad gateway
         try {

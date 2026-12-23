@@ -21,6 +21,7 @@ import {
     Session,
     type Stream,
     TUNNEL_PATH,
+    type Transport,
     WebSocketFrame,
 } from "@destack/tunnel";
 import type { TunnelToken } from "./token.ts";
@@ -132,6 +133,9 @@ interface TunnelSocket {
     isVerified: boolean;
 }
 
+/** Why a socket closes whose stream this instance does not have, as after a restart. */
+const LOST = "the relay restarted: open anew";
+
 /** A client's WebSocket a tunnel forwards to its machine: the stream carrying its frames. */
 interface ForwardedSocket {
     /** The stream whose readable carries the machine's frames. */
@@ -232,7 +236,7 @@ export class Tunnel implements SocketHandler {
         // close a forwarded socket whose stream this instance lost, for its client to reconnect
         const forwarded = this.#forwarded.get(socket.id);
         if (forwarded === undefined) {
-            socket.close();
+            socket.close(WebSocketClosure.restart, LOST);
 
             return;
         }
@@ -249,10 +253,10 @@ export class Tunnel implements SocketHandler {
         if (Tunnel.#isForwarded(socket)) {
             const forwarded = this.#forwarded.get(socket.id);
             await (forwarded === undefined
-                ? socket.close()
+                ? socket.close(WebSocketClosure.restart, LOST)
                 : forwarded.writer
                       .write(WebSocketFrame.message(message).encode())
-                      .catch(() => socket.close()));
+                      .catch(() => socket.close(WebSocketClosure.goingAway, "the machine left")));
 
             return;
         }
@@ -427,7 +431,7 @@ export class Tunnel implements SocketHandler {
             id: socket.id,
             attachment,
             isVerified,
-            session: new Session(socket, "server", {
+            session: new Session(Tunnel.#transport(socket), "server", {
                 accept: (stream) =>
                     void this.#renew(added, stream).catch((error: unknown) =>
                         this.#instruments.captureException(error),
@@ -437,6 +441,14 @@ export class Tunnel implements SocketHandler {
         this.#sockets.push(added);
 
         return added;
+    }
+
+    /** Send a session's frames over a socket, closing it as the session ends. */
+    static #transport(socket: Socket): Transport {
+        return {
+            send: (message) => void socket.send(message),
+            close: () => socket.close(WebSocketClosure.normal, "the tunnel's session ended"),
+        };
     }
 
     /** Run a session over each socket hibernated before this instance started, once listed. */
@@ -473,7 +485,7 @@ export class Tunnel implements SocketHandler {
         for (const lost of listed.filter(
             (socket) => Tunnel.#isForwarded(socket) && !this.#forwarded.has(socket.id),
         )) {
-            lost.close();
+            lost.close(WebSocketClosure.restart, LOST);
         }
 
         // run an unverified session over each tunnel socket

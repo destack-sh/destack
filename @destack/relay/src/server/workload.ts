@@ -95,6 +95,7 @@ async function serveRoot(
         itself: host.tunnels,
         view: store.database.snapshot(),
         fetch: host.fetch,
+        refuse: host.refuse,
         environment: context.environment,
         region: host.region,
         synced: synced(store, shapes, context.signal),
