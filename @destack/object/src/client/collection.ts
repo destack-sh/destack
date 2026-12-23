@@ -1,5 +1,12 @@
-import type { ActionContext } from "../declare/template.ts";
-import { type Extras, type LogPosition, Table } from "@destack/db";
+import { ActionContext } from "../declare/template.ts";
+import {
+    Condition,
+    type Extras,
+    type JsonCondition,
+    type LogPosition,
+    type OpenCondition,
+    Table,
+} from "@destack/db";
 import type { Environment } from "@destack/environment";
 import {
     type JsonObject,
@@ -596,12 +603,21 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         return this.#source.upload(this.object, body, input);
     }
 
+    /** Bind the time and the caller a read's condition compares with. */
+    #bound(where: OpenCondition): JsonCondition {
+        return Condition.bind(where, (name) => ActionContext.comparable(this.#context(), name));
+    }
+
     /** Narrow a read to what its layout shows. */
     #narrowed(
         options: Omit<ObjectQueryInput, "object" | "package"> & ReadOptions,
     ): Omit<ObjectQueryInput, "object" | "package"> {
         // select the phase's objects alone, then narrow to what the layout shows where it runs
-        const { layout, window, phase, ...given } = options;
+        const { layout, window, phase, where, ...others } = options;
+        const given = {
+            ...others,
+            ...(where === undefined ? {} : { where: this.#bound(where) }),
+        };
         const query = phase === undefined ? given : { ...given, ...QueryPhase.only(phase) };
 
         return layout === undefined

@@ -33,7 +33,7 @@ import {
     anyone,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { defineDatabase, eq, Expression, Table } from "@destack/db";
+import { defineDatabase, eq, Expression, now, Table } from "@destack/db";
 import { ControlLoop, type DatabaseConnection } from "@destack/db/database";
 import { Duration, Identifier, present, schema, nth } from "@destack/schema";
 import { QUERY_TTL } from "../replica/shape.ts";
@@ -1783,6 +1783,39 @@ test("count notes predictively", async () => {
     expect((await alice.notebook.get({ scope: spaceId, id: travel.id })).noteCount).toBe(0);
     await device.waitFor(count, 0);
     await book.close();
+    expect(device.errors).toEqual([]);
+});
+
+test.each([
+    { name: "a relative time", where: { updatedAt: { lte: now } }, count: 1 },
+    { name: "a later time", where: { updatedAt: { gt: now.plus({ days: 1 }) } }, count: 0 },
+] as const)("count notes by $name", async ({ count, name: _name, ...options }) => {
+    // write two notes and trash one
+    const { connect, openDevice } = await serveNotes();
+    const alice = connect(users.alice);
+    const travel = await alice.notebook.create({ spaceId, name: "Travel" });
+    const parent = { id: travel.id };
+    await alice.note.create({ spaceId, parent, title: "Packing" });
+    const { id } = await alice.note.create({ spaceId, parent, title: "Tickets" });
+    await alice.note.delete({ spaceId, id });
+
+    // read them on a device
+    const device = await openDevice(users.alice);
+    device.follow();
+    await device.waitFor(
+        async () => device.client.$database.select({ id: notebook.table.id }).from(notebook.table),
+        [{ id: travel.id }],
+    );
+
+    // count them as a group and as a layout's total
+    const values = { count: { function: "count" } } as const;
+    const layout = present(note.layouts[0], "the first layout of notes");
+    const groups = await device.client.note.aggregate({ values, ...options });
+    const totals = await device.client.note.totals({
+        layout: { ...layout, groupBy: [], totals: values },
+        ...options,
+    });
+    expect([groups[0]?.values.count ?? 0, totals.of()?.["count"] ?? 0]).toEqual([count, count]);
     expect(device.errors).toEqual([]);
 });
 
