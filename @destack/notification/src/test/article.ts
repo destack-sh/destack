@@ -1,4 +1,5 @@
 import { testIdentity } from "@destack/object/test";
+import { through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { Subscription } from "../object/index.ts";
 import { defineObject, definePackage, field, RICH_TEXT, tracked } from "@destack/object";
@@ -38,10 +39,11 @@ export const article = defineObject(
             reaction.attach({ by: "comment" }),
             presence.attach({ by: "read" }),
         ],
+        access: { permissions: { create: through("scope", "manage") } },
         traits: [shareable({}), tracked({ by: "read" })],
     },
     (method) => ({
-        create: method.create({ permission: "manage" }),
+        create: method.create(),
         update: method.update({ fields: ["title"] }),
         delete: method.delete({ permission: "manage" }),
     }),

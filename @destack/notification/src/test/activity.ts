@@ -15,7 +15,7 @@ import { Table } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/bun";
 import { presence } from "@destack/object";
 import objectPackage from "@destack/object/package";
-import { articlesPackage, articlesServer } from "./article.ts";
+import { article, articlesPackage, articlesServer } from "./article.ts";
 
 /** When the fixture's simulation starts: 16 October 2026, UTC. */
 const START = Date.UTC(2026, 9, 16);
@@ -162,12 +162,13 @@ export class TestActivity implements AsyncDisposable {
             PEOPLE.map((name) => space.universe.signIn(TestActivity.#email(name))),
         );
 
-        // let the people and the app read the space through a role
+        // let the people and the app read the space and write articles through a role
         const readers = [
             ...people.map((person) => person.subject),
             principal.installation.reference(space.id, app),
         ];
-        await space.role("reader", [account.space.permission("read")], readers);
+        const permissions = [account.space.permission("read"), article.permission("create")];
+        await space.role("reader", permissions, readers);
 
         return { app };
     }

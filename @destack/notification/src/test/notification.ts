@@ -39,7 +39,18 @@ import {
     summaryTimes,
     timeSensitive,
 } from "../setting/setting.ts";
-import { notesPackage, notesServer, openNotesBuild } from "./notes.ts";
+import {
+    agenda,
+    document,
+    draft,
+    folder,
+    journal,
+    meeting,
+    notesPackage,
+    notesServer,
+    openNotesBuild,
+    outline,
+} from "./notes.ts";
 
 /** When the fixture's world starts: Monday 28 September 2026, 10:00 UTC, noon in Zurich. */
 const START = Date.UTC(2026, 8, 28, 10, 0);
@@ -340,11 +351,14 @@ export class TestNotification implements AsyncDisposable {
             await TestNotification.#relate(space, person, { relation: "guest" });
         }
 
-        // let them own what they create in the space, by a role that reads nothing
+        // let them create in the space and own it, by a role that reads nothing
         const subjects = PEOPLE.map(
             (name) => space.universe.person(TestNotification.#email(name)).subject,
         );
-        await space.role("author", [account.space.permission("list")], subjects);
+        const created = [document, folder, draft, journal, outline, meeting, agenda].map((object) =>
+            object.permission("create"),
+        );
+        await space.role("author", [account.space.permission("list"), ...created], subjects);
 
         // wait for the people's profiles
         await space.simulation.idle();
