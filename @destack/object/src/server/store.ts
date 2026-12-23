@@ -1067,11 +1067,7 @@ export class ObjectStore {
 
     /** Declare the tables of the objects and replicas stored in the database. */
     #declare(): void {
-        this.database.state.declare(
-            [...this.objects, ...this.replicas]
-                .filter((object) => object.storage === "durable" || object.storage === "events")
-                .flatMap((object) => object.tables),
-        );
+        this.database.state.declare(this.#catalog.stored);
     }
 
     /** Implement each newly served package, and update the loop once the served jobs change. */
