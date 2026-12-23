@@ -10,9 +10,14 @@ import { RelativeTime } from "../relative-time/index.ts";
 /** An edit's time alone. */
 const EDITED = t.context("label")`Edited ${argument("when")}`;
 
+/** The query of a header without room for the words, as wide as a phone. */
+const NARROW_QUERY = "@container (max-width: 36rem)";
+
 /** The styles of an object's last edit. */
 const styles = style.create({
+    // leave the room of a narrow header to its title, as the activity shows the edit too
     edited: {
+        display: { default: null, [NARROW_QUERY]: "none" },
         color: color.mutedForeground,
         whiteSpace: "nowrap",
     },
