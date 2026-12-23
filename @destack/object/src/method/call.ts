@@ -1542,6 +1542,19 @@ export class MethodCall<
         await this.#requireCreatable(reader);
     }
 
+    /** Require the scope to receive the target without a parent, as it receives a new object. */
+    async requireReceivingScope(this: MethodCall): Promise<void> {
+        const creation = new MethodCall<MethodConfiguration, unknown, undefined, undefined>({
+            ...this.#fields,
+            name: "create",
+            method: this.object.method("create"),
+            input: { scope: this.scope },
+            id: undefined,
+            target: undefined,
+        });
+        await creation.#requireCreatable();
+    }
+
     /** Require the add permission on a created object's parent. */
     async requireReceiving(
         this: MethodCall,

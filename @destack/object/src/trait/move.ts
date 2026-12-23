@@ -254,6 +254,12 @@ export const Move = {
             throw ObjectError.of("PARENT_REQUIRED", `parent of ${object.name} is required`);
         }
 
+        // require a receiving scope for an object leaving its parent
+        const isNested = (context.target?.["parent"] ?? null) !== null;
+        if (parent === undefined && isNested && !context.isPredicted) {
+            await context.requireReceivingScope();
+        }
+
         // require a receiving parent outside the subtree
         if (parent !== undefined) {
             if (!context.isPredicted) {

@@ -187,6 +187,9 @@ function refused(target: string, user: "dave" | "heidi" = "dave"): readonly stri
     ];
 }
 
+/** The refusal of a new page for a person who sees nothing at the top of the space. */
+const hidden = ["NOT_FOUND", "OBJECT_NOT_FOUND", "page not found"];
+
 /** What a person sees: the titles they list, and how many a search finds. */
 const seen = (...titles: readonly string[]) => ({ titles, found: titles.length });
 
@@ -246,7 +249,6 @@ test("create a page only where the space or the parent page allows it", async ()
     const { outcomes } = await device.store.push({ scope, mutations });
 
     // expect the viewer refused, and the page and its type hidden from whoever cannot see them
-    const hidden = ["NOT_FOUND", "OBJECT_NOT_FOUND", "page not found"];
     const [, , forbidden] = refused(`a new page in '${scope}'`);
     expect(
         outcomes.map(({ outcome }) => ("error" in outcome ? outcome.error.message : "done")),
@@ -279,6 +281,37 @@ test("create a page only where the space or the parent page allows it", async ()
             "secret of carol alone",
         ),
     );
+});
+
+test("move a sub-page to the top only for a person who may create there", async () => {
+    const { objects, scope, id, as, see } = await openLimited();
+    await using _objects = objects;
+
+    // let grace edit an open page of the space and write a sub-page as its guest
+    const { page: pages, relationship } = as("alice");
+    const open = await pages.create({ scope, title: "secret plan" });
+    await relationship.create({
+        object: page.reference(scope, open.id),
+        role: role.reference(scope, Role.EDITOR.id),
+        subject: principal.user.reference(Scope.universe.id, users.grace),
+    });
+    const parent = page.reference(scope, open.id);
+    const child = await as("grace").page.create({ scope, parent, title: "secret pay" });
+
+    // move it to the top and into a page she cannot see as grace, then to the top as an editor
+    const move = async (user: keyof typeof users, to: typeof parent | null) =>
+        await refusal(as(user).page.move({ scope, id: child.id, parent: to }));
+    const moved = {
+        top: await move("grace", null),
+        unseen: await move("grace", page.reference(scope, id)),
+        editor: await move("bob", null),
+    };
+
+    // expect the space and the other page to refuse the guest
+    expect({ moved, bob: (await see())["bob"] }).toEqual({
+        moved: { top: hidden, unseen: missing("page", id), editor: "done" },
+        bob: seen("secret pay", "secret plan"),
+    });
 });
 
 test("copy a limited page for the person who copies it alone", async () => {
