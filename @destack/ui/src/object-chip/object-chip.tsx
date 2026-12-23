@@ -168,6 +168,8 @@ interface ObjectChipState {
     readonly appearance: Accessor<ObjectAppearance>;
     /** Whether the object is read, which its preview needs. */
     readonly isRead: boolean;
+    /** Whether the object is still read, its title blank until then. */
+    readonly isWaiting: boolean;
 }
 
 /** The chip of the nearest object chip root, null outside one. */
@@ -191,6 +193,7 @@ export function ObjectChip(properties: ObjectChipProperties): JSX.Element {
         },
         appearance: () => absent(status, locale()),
         isRead: false,
+        isWaiting: status === "waiting",
     });
 
     return (
@@ -281,6 +284,7 @@ export function ObjectChipTitle(): JSX.Element {
     return (
         <span
             data-slot="object-chip-title"
+            aria-busy={chip.isWaiting ? "true" : undefined}
             {...style.attrs(styles.title, chip.appearance().isUntitled && styles.untitled)}
         >
             <LineText text={chip.appearance().title} />
@@ -403,6 +407,7 @@ function Found(properties: {
         },
         appearance: () => appearance() ?? absent("missing", locale()),
         isRead: true,
+        isWaiting: false,
     };
 
     return <ObjectChipContext value={state}>{properties.children}</ObjectChipContext>;

@@ -72,7 +72,7 @@ export function ObjectPicture(properties: ObjectPictureProperties): JSX.Element 
     return (
         <span data-slot="object-picture-holder" ref={setHolder} {...style.attrs(styles.holder)}>
             <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                <Loading fallback={null}>
+                <Loading fallback={<span data-slot="loading" aria-busy="true" />}>
                     <Show
                         when={cover()}
                         fallback={
