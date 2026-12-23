@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { run } from "./command.ts";
 
-/** Generate the native identity and artwork for a distribution or interactive run. */
+/** Write the native configuration of the desktop app. */
 export async function configureApplication(
     root: string,
     directory: string,
@@ -16,9 +16,14 @@ export async function configureApplication(
     // give source the release it is on its way to, as installers take release numbers alone
     const bundled = Version.release(version);
 
-    // take the brand's macOS icons as built once
+    // write the property list
     const isMac = environment.host.os === "darwin";
     if (isMac) {
+        const native = join(root, "dist/.native");
+        const declaration = join(native, `${profile.applicationIdentifier}.plist`);
+        await environment.files.mkdir(native, { recursive: true });
+        await environment.files.writeTextFile(declaration, declareApplication(profile));
+
         return JSON.stringify({
             productName: profile.title,
             version: bundled,
@@ -28,6 +33,7 @@ export async function configureApplication(
                     brand(`icon${profile.suffix}-macos.png`),
                     brand(`icon${profile.suffix}.icns`),
                 ],
+                macOS: { infoPlist: declaration },
             },
         });
     }
@@ -51,6 +57,43 @@ export async function configureApplication(
             icon: [join(icons, "icon.png"), join(icons, "icon.ico")],
         },
     });
+}
+
+/**
+ * Write the app's macOS property list.
+ *
+ * It registers the app's links and allows HTTP on localhost.
+ */
+function declareApplication(profile: Profile): string {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>${profile.applicationIdentifier}</string>
+            <key>CFBundleURLSchemes</key>
+            <array><string>${profile.command}</string></array>
+        </dict>
+    </array>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSExceptionDomains</key>
+        <dict>
+            <key>localhost</key>
+            <dict>
+                <key>NSExceptionAllowsInsecureHTTPLoads</key>
+                <true/>
+                <key>NSIncludesSubdomains</key>
+                <true/>
+            </dict>
+        </dict>
+    </dict>
+</dict>
+</plist>
+`;
 }
 
 /** Resolve a file of the brand package's icon directory. */
