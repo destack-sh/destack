@@ -449,15 +449,14 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
     const placeholderOf = (block: TextBlock): string | undefined => {
         // check whether the block has text
         const isEmpty = block.spans.length === 0 && editor.state.contentOf(block) === "text";
-        const { placeholder } = properties;
 
         // show nothing on a line with text
         if (!isEmpty) {
             return undefined;
         }
         // show the text's placeholder in a blank text
-        else if (isBlank() && placeholder !== undefined) {
-            return placeholder;
+        else if (isBlank() && properties.placeholder !== undefined) {
+            return properties.placeholder;
         }
         // show the block hint on the caret's empty paragraph
         else if (block.type === "paragraph" && isFocused() && caret() === block.key) {
