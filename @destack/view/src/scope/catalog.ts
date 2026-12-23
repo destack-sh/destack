@@ -19,21 +19,25 @@ import {
 import type { FindResult } from "@destack/object";
 import { Random } from "@destack/environment";
 import { type ObjectClient, type ObjectQuery, Submission } from "@destack/object/client";
-import { MergePatch, present, type TimeScale } from "@destack/schema";
+import { canonicalize, MergePatch, present, type TimeScale } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import {
     type Accessor,
     action,
+    createEffect,
     createMemo,
     createOptimistic,
     createSignal,
     onCleanup,
+    untrack,
 } from "../solid/reactive.ts";
 import { arrangements } from "../setting/arrangement.ts";
 import { useEnvironment, useView } from "../page/context.ts";
 import { type QueryAccessor, useClient, useQuery } from "./query.ts";
 import { useSetting } from "./scope.ts";
+import type { LocationList } from "../location/location.ts";
 import { useOutlet } from "../location/outlet.tsx";
+import { useEntryState } from "./entry.ts";
 import { useActions } from "../page/action.ts";
 
 /** The letters a saved layout's name draws from, as a layout name allows. */
@@ -336,12 +340,30 @@ export class LayoutQuery<Row extends ObjectRow> {
     /** Follow the objects within, filtered as the person filters them, in the layout's groups. */
     constructor(source: LayoutSource<Row>, properties: LayoutQueryProperties) {
         // follow the person's filter
-        const [filter, setFilter] = createSignal<JsonCondition>({}, { ownedWrite: true });
+        const { key, state, change } = useEntryState();
+        const object = untrack(() => properties.catalog.type.typeReference);
+        const list = () => {
+            const shown = state().list;
+            const isShown =
+                shown !== null &&
+                ObjectTypeReference.key(shown.object) === ObjectTypeReference.key(object) &&
+                canonicalize(shown.within) === canonicalize(properties.within);
+
+            return isShown ? shown : null;
+        };
+        const filter = createMemo<JsonCondition>((previous) => list()?.filter ?? previous ?? {}, {
+            equals: (one, other) => canonicalize(one) === canonicalize(other),
+        });
+        const listed = (condition: JsonCondition): LocationList => ({
+            object,
+            within: properties.within,
+            filter: condition,
+        });
         this.catalog = properties.catalog;
         this.filter = filter;
         this.#properties = properties;
         this.#source = source;
-        this.#setFilter = (condition) => void setFilter(condition);
+        this.#setFilter = (condition) => change({ list: untrack(() => listed(condition)) });
 
         // follow the time a calendar shows
         const [window, setWindow] = createSignal<TimeScale | undefined>(undefined, {
@@ -352,6 +374,21 @@ export class LayoutQuery<Row extends ObjectRow> {
 
         // read and write the layout in the nearest outlet's address
         this.#outlet = useOutlet();
+
+        // show the list in the page's entry, except in a phase, whose page lists several types
+        const isPhase = createMemo(() => this.phase() !== undefined);
+        createEffect(
+            () => ({
+                key: key(),
+                within: canonicalize(properties.within),
+                isLive: !isPhase(),
+            }),
+            ({ isLive }) => {
+                if (isLive && untrack(list) === null) {
+                    change({ list: untrack(() => listed(filter())) });
+                }
+            },
+        );
 
         // place a saved layout as current, so the shell can star it
         const actions = useActions();
