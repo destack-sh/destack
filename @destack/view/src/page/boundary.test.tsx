@@ -1,8 +1,11 @@
 import { expect, test, vi } from "@destack/test";
+import { present } from "@destack/schema";
 import { ViewState } from "../declare/state.ts";
 import { ViewError } from "../error/error.ts";
 import { ObjectError } from "@destack/object";
 import { For } from "../solid/flow.ts";
+import { Loading } from "../solid/loading.ts";
+import { createMemo, flush } from "../solid/reactive.ts";
 import { testWorld } from "../test/browser.ts";
 import { render } from "../test/index.ts";
 import { Boundary } from "./boundary.ts";
@@ -81,4 +84,51 @@ test("record drawn failures except cancelled reads", () => {
         ["destack.view.failed", "not-found"],
         ["exception", "invalid time value"],
     ]);
+});
+
+test("load, fail and retry a section beside its page", async () => {
+    // read outside the section what only the section shows, failing at first
+    vi.spyOn(globalThis, "reportError").mockImplementation(() => undefined);
+    const reads = [Promise.withResolvers<string>(), Promise.withResolvers<string>()];
+    let count = 0;
+    let retry: (() => void) | undefined;
+    const { container } = render(() => {
+        const links = createMemo(async () => await present(reads[count++], "the read").promise);
+
+        return (
+            <main>
+                <h1>Task</h1>
+                <Boundary
+                    ungranted="ask"
+                    fallback={(properties) => {
+                        retry = properties.retry;
+
+                        return <p>{ViewState.of(properties.failure)}</p>;
+                    }}
+                >
+                    <Loading fallback="loading">
+                        <p>{links()}</p>
+                    </Loading>
+                </Boundary>
+            </main>
+        );
+    });
+    const shows = async (text: string) => {
+        await expect
+            .poll(() => {
+                flush();
+
+                return container.textContent;
+            })
+            .toBe(text);
+    };
+
+    // load the section, fail it, then load it again with the page in place
+    await shows("Taskloading");
+    reads[0]?.reject(new RangeError("invalid link"));
+    await shows("Taskfailed");
+    present(retry, "the retry")();
+    reads[1]?.resolve("linked");
+    await shows("Tasklinked");
+    expect(count).toBe(2);
 });
