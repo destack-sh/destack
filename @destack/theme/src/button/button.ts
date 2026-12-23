@@ -25,7 +25,8 @@ export const button = style.create({
         alignItems: "center",
         justifyContent: { default: "center", [COMPACT]: "flex-start" },
         overflowX: { default: null, [COMPACT]: "clip" },
-        gap: space[2],
+        // hide the clipped label
+        gap: { default: space[2], [COMPACT]: size[3] },
         borderWidth: stroke.border,
         borderColor: "transparent",
         borderRadius: radius[3],
