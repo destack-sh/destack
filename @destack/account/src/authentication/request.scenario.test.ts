@@ -332,7 +332,8 @@ test("check handles and limit wrong codes", async () => {
         checks.push(await read(`/sign-up/handle?${new URLSearchParams({ handle })}`));
     }
 
-    // try signing in with a wrong code four times from the same address, which the strict rule limits
+    // try a wrong code four times, a minute after the sign-up
+    await fixture.simulation.jump(fixture.clock.now() + 60_000);
     const attempt = {
         method: "POST",
         body: JSON.stringify({ email: "ada@example.com", otp: "000000" }),
@@ -349,6 +350,62 @@ test("check handles and limit wrong codes", async () => {
         // answer handle checks freely, and limit wrong codes
         checks: typed.map(() => 200),
         attempts: [401, 401, 401, 429],
+    });
+});
+
+test("limit codes by email and by network", async () => {
+    // take a client's address from its header, as a proxy forwards it
+    await using fixture = await TestAccount.open({
+        signIn: { ipAddress: { ipAddressHeaders: ["x-forwarded-for"] } },
+    });
+    const browser = fixture.browser();
+    const post = async (path: string, address: string, body: object): Promise<unknown> => {
+        const headers = { "x-forwarded-for": address, "content-type": "application/json" };
+        const request = new Request(`${ISSUER}${path}`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(body),
+        });
+        const response = await browser.send(request);
+        const answer = schema.looseObject({ reason: schema.string().exactOptional() });
+
+        return answer.parse(await response.json()).reason ?? response.status;
+    };
+
+    const send = (email: string, address: string) =>
+        post("/email-otp/send-verification-otp", address, { email, type: "sign-in" });
+
+    // ask for four codes to one email, each from another network
+    const inbox = [];
+    for (let index = 1; index <= 4; index += 1) {
+        inbox.push(await send("ada@example.com", `192.0.2.${index}`));
+    }
+
+    // enter four codes for one person, each from another network
+    await fixture.signInBrowser("bea@example.com");
+    await fixture.simulation.jump(fixture.clock.now() + 60_000);
+    const tries = [];
+    for (let index = 1; index <= 4; index += 1) {
+        const guess = { email: "bea@example.com", otp: "000000" };
+        tries.push(await post("/sign-in/email-otp", `192.0.2.${index}`, guess));
+    }
+
+    // ask for a code to each of 21 people from one network
+    const network = [];
+    for (let index = 1; index <= 21; index += 1) {
+        network.push(await send(`person-${index}@example.com`, "198.51.100.1"));
+    }
+
+    // expect three codes and tries per email and twenty codes per network, each refusal by its own reason
+    expect({ inbox, tries, network }).toEqual({
+        inbox: [200, 200, 200, "CODE_RATE_EXHAUSTED"],
+        tries: [
+            "CODE_UNAUTHENTICATED",
+            "CODE_UNAUTHENTICATED",
+            "CODE_UNAUTHENTICATED",
+            "CODE_RATE_EXHAUSTED",
+        ],
+        network: [...Array.from({ length: 20 }, () => 200), "RATE_EXHAUSTED"],
     });
 });
 
@@ -1272,7 +1329,8 @@ test("recover a second factor", async () => {
     await browser.fetch("/two-factor/verify-backup-code", { code: backupCodes[0] });
     const consumed = await factorOf();
 
-    // refuse the spent code in another sign-in
+    // refuse the spent code in another sign-in, once the email gets codes again
+    await fixture.simulation.jump(fixture.clock.now() + 60_000);
     const second = fixture.browser();
     await signInByCode(fixture, second);
     const replay = await second.fetch("/two-factor/verify-backup-code", { code: backupCodes[0] });
@@ -1306,7 +1364,7 @@ test("recover a second factor", async () => {
 });
 
 test("lock a factor after wrong codes", async () => {
-    // try three wrong codes in one sign-in and two in another
+    // try three wrong codes in one sign-in and two in another, a minute apart
     await using fixture = await TestAccount.open();
     const { totpURI } = await enroll(fixture, fixture.browser());
     const first = fixture.browser();
@@ -1316,6 +1374,7 @@ test("lock a factor after wrong codes", async () => {
         await verifyWrongCode(first),
         await verifyWrongCode(first),
     ];
+    await fixture.simulation.jump(fixture.clock.now() + 60_000);
     const second = fixture.browser();
     await signInByCode(fixture, second);
     tried.push(await verifyWrongCode(second), await verifyWrongCode(second));
@@ -1475,9 +1534,10 @@ test("refuse a revoked device's refresh", async () => {
 });
 
 test("list and revoke sessions", async () => {
-    // sign the owner in on two browsers, each beside a native client
+    // sign the owner in on two browsers a minute apart, each beside a native client
     await using fixture = await TestAccount.open();
     const { person: owner, browser: ownerBrowser } = await fixture.signInBrowser(EMAIL);
+    await fixture.simulation.jump(fixture.clock.now() + 60_000);
     const { browser: otherBrowser } = await fixture.signInBrowser(EMAIL);
     const sessions = owner.client(accountPackage).session;
 
@@ -1522,7 +1582,8 @@ test("list and revoke sessions", async () => {
         ],
     ]);
 
-    // revoke every other session of the user except the calling one
+    // revoke every other session of the user except the calling one, once the email gets codes again
+    await fixture.simulation.jump(fixture.clock.now() + 60_000);
     const { browser: thirdBrowser } = await fixture.signInBrowser(EMAIL);
     const calling = (await current(ownerBrowser)).session.id;
     await sessions.revokeOthers({

@@ -84,6 +84,9 @@ export const ORIGIN = "http://localhost:3210";
 /** The loopback redirect a stepped-up native client returns to, which the step-up stops at. */
 const STEP_UP_REDIRECT = "http://127.0.0.1:53682/callback";
 
+/** How long until an email gets another code after three, a third of the limit's minute. */
+const CODE_INTERVAL = 20_000;
+
 /** The seed of the simulated world a fixture runs in. */
 const WORLD_SEED = 1;
 
@@ -689,6 +692,9 @@ export class TestAccount implements AsyncDisposable {
         // enroll an authenticator the first time, in a browser the person's code signs in
         const enrolled =
             this.#authenticators.get(person.id) ?? (await this.#enroll(person, this.browser()));
+
+        // wait until the person's email gets another code
+        await this.simulation.jump(this.clock.now() + CODE_INTERVAL);
 
         // ask the issuer to sign the person in again with their second factor, as a step-up does
         const clientId = Identifier.create("client", this.environment);

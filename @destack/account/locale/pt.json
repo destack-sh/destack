@@ -19,6 +19,11 @@
             "locations": ["src/object/machine.ts"],
             "translation": "Alojar"
         },
+        "11dvcz007mirn": {
+            "source": "Too many tries with this email. Wait a minute, then try again.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Demasiadas tentativas com este e-mail. Aguarde um minuto e tente novamente."
+        },
         "12aele7nb6qod": {
             "source": "Managed machines of your own",
             "context": "option",
