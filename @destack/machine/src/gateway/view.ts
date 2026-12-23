@@ -49,7 +49,7 @@ export class OriginView {
         this.#space = space;
     }
 
-    /** Describe a bundle file a page loads from its image, else from an image it mounts now. */
+    /** Describe a bundle file from a page's image, an image it mounts now, or an earlier layer. */
     async describe(
         image: Digest,
         path: string,
@@ -60,6 +60,9 @@ export class OriginView {
         for (const each of file === undefined ? await mounts() : []) {
             file ??= await this.#describe(each.image, path);
         }
+
+        // find it among those an open page of an earlier version still loads
+        file ??= await this.#earlier(path);
 
         // refuse a file none of them has
         if (file === undefined) {
@@ -86,6 +89,24 @@ export class OriginView {
             const file = await PackageFile.describe(path, MediaType.of(path), await load(), crypto);
 
             return { file, load };
+        });
+    }
+
+    /** Describe a file earlier versions of the engine's pages load, absent once it lapsed. */
+    #earlier(path: string): Promise<BundleFile | undefined> {
+        return this.#files.read(path, async () => {
+            // find the file by its path in the layer
+            const { layer } = this.#space.machine.cache.store;
+            const served = await layer.served(path);
+            if (served === undefined) {
+                return undefined;
+            }
+
+            // describe the file by its digest
+            const { digest, size } = served;
+            const load = async () => present(await layer.read(digest), `file '${path}'`);
+
+            return { file: { path, digest, size, mediaType: MediaType.of(path) }, load };
         });
     }
 
