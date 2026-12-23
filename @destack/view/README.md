@@ -76,7 +76,7 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly state?: State;
     /** The roles clients open the view in, such as a person's start view. */
     readonly categories?: readonly ViewCategory[];
-    /** The actions the view offers beside its types' setters, attachers and listed creations. */
+    /** The view's own actions. */
     readonly actions?: readonly Action[];
     /** The keys that run actions, over each action's own; a key bound twice runs the nearest. */
     readonly keybindings?: readonly ViewKeybinding[];
@@ -1012,7 +1012,7 @@ export const noteHold = defineScenario({
 
 ### Show a scenario on a device
 
-Set the `device` global to play a scenario on a device's screen: its size, its pointer and the room its notch and home indicator take.
+The `device` global plays a scenario at the size of a device, with its pointer and safe areas.
 Set `orientation` to turn it, and `width` for a window that takes part of the screen.
 
 | Kind    | Devices                                  |
@@ -1023,7 +1023,7 @@ Set `orientation` to turn it, and `width` for a window that takes part of the sc
 | Laptop  | `laptop`, the default                    |
 | Desktop | `desktop`, `desktop-large`               |
 
-`destack test --matrix` plays the scenarios on each device, and combines with the themes.
+`destack test --matrix` plays the scenarios on each device and theme.
 
 ```sh
 destack test --tier scenario --matrix device=phone,tablet --matrix orientation=portrait,landscape --observe screenshot.png

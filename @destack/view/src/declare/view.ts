@@ -149,7 +149,7 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly state?: State;
     /** The roles clients open the view in, such as a person's start view. */
     readonly categories?: readonly ViewCategory[];
-    /** The actions the view offers beside its types' setters, attachers and listed creations. */
+    /** The view's own actions. */
     readonly actions?: readonly Action[];
     /** The keys that run actions, over each action's own; a key bound twice runs the nearest. */
     readonly keybindings?: readonly ViewKeybinding[];
