@@ -53,6 +53,7 @@ A fresh local universe signs the operator in, accredits the platform's publisher
 | `just local universe`                   | Serve the universe until Ctrl-C.                               |
 | `just local universe --runtime workerd` | Serve it on workerd, as production runs.                       |
 | `just local reset`                      | Drop its database, directory and machine, then serve it fresh. |
+| `just local restart`                    | Restart it on the checkout's code, without publishing.         |
 | `just local publish`                    | Publish the checkout's platform releases to the universe.      |
 | `just local desktop`                    | Serve it and run the desktop app on its device, signed in.     |
 | `just local cli <command>`              | Run the cli on its device.                                     |

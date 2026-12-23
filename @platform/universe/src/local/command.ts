@@ -29,7 +29,7 @@ export async function universeLocal(
     }
 
     // supervise a Bun worker process so `local publish` and `local restart` reload fresh engine code
-    let isNextRestored = arguments_.includes("--restored");
+    let isRestored = arguments_.includes("--restored");
     const flags = arguments_.filter((argument) => argument !== "--restored");
     const local = await LocalUniverse.of(flags, environment);
     const pidPath = join(local.directory, SUPERVISOR_PID_FILE);
@@ -54,8 +54,7 @@ export async function universeLocal(
         while (!stopping.aborted) {
             // spawn a fresh Bun child importing the latest workspace engine source
             isRestarting = false;
-            const workerFlags = isNextRestored ? ["--restored", ...flags] : flags;
-            isNextRestored = false;
+            const workerFlags = isRestored ? ["--restored", ...flags] : flags;
             const child = environment.process.spawn(
                 [
                     environment.process.executable,
@@ -70,16 +69,13 @@ export async function universeLocal(
             activeChild = child;
             const code = await child.exited;
             activeChild = undefined;
-            if (stopping.aborted) {
-                break;
-            }
-            if (!isRestarting && code !== 0) {
-                throw new Error(`local universe worker exited with code '${String(code)}'`);
-            }
 
-            // skip re-publishing when the previous worker exited cleanly after setup or publish
-            if (!isRestarting && code === 0) {
-                isNextRestored = true;
+            // serve what was published last from here on, as `local publish` ships the checkout
+            isRestored = true;
+
+            // fail with a worker nothing stopped
+            if (!stopping.aborted && !isRestarting && code !== 0) {
+                throw new Error(`local universe worker exited with code '${String(code)}'`);
             }
         }
     } finally {
@@ -87,7 +83,7 @@ export async function universeLocal(
     }
 }
 
-/** Signal a running local universe to restart on fresh engine code: `local restart [<flags>]`. */
+/** Restart a local universe on fresh code without publishing: `local restart [<flags>]`. */
 export async function restartLocal(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],
