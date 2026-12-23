@@ -8,7 +8,7 @@ Instrument Destack packages with traces, metrics, logs, exceptions and analytics
 You record traces, metrics and logs, and record exceptions and analytics on the same signals.
 
 1. **Scopes**: record the spans, metrics, logs, failures and analytics of a package through its `TelemetryScope`.
-2. **Attributes**: describe work by identifiers, types and counts, without what people write.
+2. **Attributes**: describe the work of spans, metrics and logs by identifiers, types and counts.
 3. **Meters**: declare a measure of what a space uses with `defineMeter`.
 4. **Exporters**: start a program's OpenTelemetry SDK with `startTelemetry`, and export through an `OtlpExporter`.
 
@@ -139,7 +139,7 @@ export function shareNote(environment: Environment) {
 ### Attributes
 
 Attributes describe work by identifiers, types, field names, operators, sizes and counts.
-People who may not read an object can read a space's telemetry, so what people write stays out of names, attributes and error messages: titles, text, comments, searched words and the values of filters.
+Keep what people write out of names, attributes and error messages; people who may not read an object can read the telemetry of its space.
 
 | Record                 | As                                               |
 | ---------------------- | ------------------------------------------------ |
