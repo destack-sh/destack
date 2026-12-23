@@ -12,6 +12,7 @@ import {
     width,
     swatch,
 } from "@destack/theme/tokens.stylex";
+import { bar } from "../shell/bands.stylex.ts";
 import { text } from "@destack/theme/text";
 import { present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
@@ -113,8 +114,8 @@ const styles = style.create({
         scrollSnapType: "x proximity",
         paddingBlock: space[3],
         // keep room for the cards' edges, and the columns in line with a page's column at full bleed
-        paddingInline: `max(${space[3]}, ${bleed.inset})`,
-        scrollPaddingInline: `max(${space[3]}, ${bleed.inset})`,
+        paddingInline: `max(${bar.inset}, ${bleed.inset})`,
+        scrollPaddingInline: `max(${bar.inset}, ${bleed.inset})`,
     },
     // stand as wide as the columns, so the board's inset follows the last one
     columns: {
@@ -168,10 +169,8 @@ const styles = style.create({
         padding: 0,
         borderWidth: 0,
         borderRadius: radius[2],
-        backgroundColor: "transparent",
         color: color.mutedForeground,
         font: "inherit",
-        cursor: "pointer",
     },
     end: {
         marginInlineStart: "auto",
@@ -317,11 +316,9 @@ const styles = style.create({
         paddingInline: space[3],
         borderWidth: 0,
         borderRadius: radius[3],
-        backgroundColor: "transparent",
         color: color.mutedForeground,
         font: "inherit",
         textAlign: "start",
-        cursor: "pointer",
     },
     composer: {
         display: "block",
@@ -2451,7 +2448,7 @@ export function BoardItem(properties: BoardItemProperties): JSX.Element {
             xstyle={[
                 text.sm,
                 state.focusInset,
-                [surface.card, styles.item],
+                [surface.card, state.hoverFill, styles.item],
                 (properties.activator ?? "item") === "item" && styles.lifting,
                 isSelected() && state.selected,
                 isSelected() && styles.selected,

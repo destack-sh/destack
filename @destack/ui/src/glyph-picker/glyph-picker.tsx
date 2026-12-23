@@ -40,6 +40,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
 import type { ElementProperties } from "../render/index.ts";
 import { Tabs, TabsContent, TabsList, TabsPanels, TabsTitle, TabsTrigger } from "../tabs/index.ts";
+import { inset } from "../position/inset.stylex.ts";
 
 /** The glyphs in each row of the picker's grids. */
 const COLUMNS = 10;
@@ -77,12 +78,11 @@ const styles = style.create({
                 [media.hover]: color.hover,
             },
         },
-        cursor: "pointer",
     },
     // fit the grids, which set their own width
     content: {
         width: "max-content",
-        padding: 0,
+        [inset.size]: "0px",
     },
     header: {
         display: "flex",
@@ -96,7 +96,9 @@ const styles = style.create({
     // set a tab's parts apart by margins, which leave a grid's width alone
     tab: {
         rowGap: space[2],
-        margin: space[2],
+        marginBlock: space[3],
+        marginInline: space.surfaceInset,
+        maxWidth: `calc(100% - 2 * ${space.surfaceInset})`,
     },
     // stretch to the tab's height, as tall as the tallest tab
     stretch: {

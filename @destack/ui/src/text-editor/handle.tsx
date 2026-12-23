@@ -96,7 +96,7 @@ const styles = style.create({
         borderStyle: "solid",
         borderWidth: stroke.border,
         borderColor: color.border,
-        cursor: "pointer",
+        cursor: "default",
     },
     // a bar along a whole table edge, touching the table so the pointer crosses no gap
     bottom: {

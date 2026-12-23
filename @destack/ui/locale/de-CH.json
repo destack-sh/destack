@@ -28,6 +28,7 @@
             "context": "action",
             "locations": [
                 "src/action/action.ts",
+                "src/canvas/search.tsx",
                 "src/dialog/dialog.tsx",
                 "src/palette/palette.tsx",
                 "src/peek/peek.tsx",

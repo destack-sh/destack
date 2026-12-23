@@ -48,7 +48,7 @@ const styles = style.create({
         borderRadius: radius[2],
         color: swatch.accentLabel,
         cursor: {
-            default: "pointer",
+            default: null,
             ":disabled": "not-allowed",
             ":is([data-readonly])": "default",
         },
@@ -200,6 +200,7 @@ export const Checkbox = defineComponent({
                         state.focus,
                         state.touch,
                         state.disabled,
+                        state.hoverFill,
                         styles.checkbox,
                         value() !== "unchecked" && styles.checked,
                         isInvalid() && state.invalid,

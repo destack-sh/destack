@@ -387,9 +387,7 @@ function ActiveIcon(properties: {
             {(icon) => (
                 <span data-slot="icon-picker-active-icon" {...style.attrs(styles.active)}>
                     <Icon icon={icon()} />
-                    <span title={icon()} {...style.attrs(styles.words)}>
-                        {icon()}
-                    </span>
+                    <span {...style.attrs(styles.words)}>{icon()}</span>
                 </span>
             )}
         </Show>

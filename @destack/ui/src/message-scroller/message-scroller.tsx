@@ -344,7 +344,7 @@ export const MessageScrollerButton = defineComponent({
                     rest,
                 )}
                 xstyle={[
-                    [surface.popover, styles.button],
+                    [surface.popover, state.hoverFill, styles.button],
                     isStart() ? styles.start : styles.end,
                     isIdle() && [styles.hidden, isStart() ? styles.hiddenStart : styles.hiddenEnd],
                     properties.xstyle,

@@ -60,7 +60,7 @@ const styles = style.create({
     },
     // lighten or darken it under a mouse or pen, whatever its color is
     interactive: {
-        cursor: "pointer",
+        cursor: "default",
         backgroundImage: {
             default: null,
             ":hover": {

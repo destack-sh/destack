@@ -43,7 +43,7 @@ import { field } from "@destack/object";
 const TRAVEL = `calc(${size[2]} - 2 * ${stroke.border} - ${space[4]})`;
 
 /** The distance a small checked thumb travels. */
-const SMALL_TRAVEL = `calc(${size[1]} - 2 * ${stroke.border} - ${space[3]})`;
+const SMALL_TRAVEL = `calc(${size[1]} / 2 - 2 * ${stroke.border})`;
 
 /** The sizes of a switch. */
 const SIZES = {
@@ -92,7 +92,7 @@ const styles = style.create({
         borderRadius: radius.full,
         backgroundColor: { default: color.input, [media.forcedColors]: "ButtonFace" },
         cursor: {
-            default: "pointer",
+            default: null,
             ":disabled": "not-allowed",
             ":is([data-readonly])": "default",
         },
@@ -119,11 +119,11 @@ const styles = style.create({
     },
     small: {
         width: `calc(${size[1]} - 2 * ${stroke.border})`,
-        height: space[3],
+        height: `calc(${size[1]} / 2)`,
     },
     smallThumb: {
-        width: space[3],
-        height: space[3],
+        width: `calc(${size[1]} / 2)`,
+        height: `calc(${size[1]} / 2)`,
     },
     smallThumbChecked: { transform: `translateX(${SMALL_TRAVEL})` },
     smallThumbCheckedReversed: { transform: `translateX(calc(-1 * ${SMALL_TRAVEL}))` },
@@ -220,6 +220,7 @@ export const Switch = defineComponent({
                         state.focus,
                         state.touch,
                         state.disabled,
+                        state.hoverFill,
                         styles.switch,
                         properties.size === "sm" && styles.small,
                         toggle.isChecked() && styles.checked,

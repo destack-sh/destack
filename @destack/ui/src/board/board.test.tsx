@@ -103,7 +103,7 @@ function press(container: HTMLElement, key: string): void {
 
 /** Press and release a pointer on a card. */
 function click(card: HTMLElement | undefined, options: PointerEventInit): void {
-    for (const type of ["pointerdown", "pointerup"]) {
+    for (const type of ["pointerdown", "pointerup", "click"]) {
         card?.dispatchEvent(
             new PointerEvent(type, {
                 bubbles: true,

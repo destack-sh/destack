@@ -133,7 +133,6 @@ const styles = style.create({
         color: "inherit",
         font: "inherit",
         textAlign: "start",
-        cursor: "pointer",
     },
     link: {
         color: "inherit",

@@ -3,7 +3,6 @@ import { field } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
-import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
@@ -109,16 +108,6 @@ const styles = style.create({
         borderRadius: radius[5],
         color: color.foreground,
     },
-    // lay the hover layer over the card's fill
-    opens: {
-        backgroundImage: {
-            default: null,
-            ":hover": {
-                default: null,
-                [media.hover]: `linear-gradient(${color.hover}, ${color.hover})`,
-            },
-        },
-    },
     failed: {
         borderColor: swatch.destructiveMark,
     },
@@ -145,7 +134,6 @@ const styles = style.create({
         zIndex: 1,
         inset: 0,
         borderRadius: "inherit",
-        cursor: "pointer",
     },
     frame: {
         position: "relative",
@@ -339,7 +327,7 @@ export const FileItem = defineComponent({
                 [surface.card, styles.item],
                 isCard() ? styles.card : styles.row,
                 isSmallRow() && styles.rowSmall,
-                file.isOpenable && styles.opens,
+                file.isOpenable && state.hoverFill,
                 file.isFailed && styles.failed,
                 isGrouped && state.focus,
             ],

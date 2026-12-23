@@ -1124,6 +1124,44 @@ Geometry scenarios such as `shellRows` assert the shared lines, so a part that d
 | page icon    | `icon.xl`      | 24 px         | an object page's icon, above its title                                                                                         |
 | icon stroke  | `strokes.icon` | 1 px at 16 px | every icon: the sources' 1.5 on the 24 grid, scaled to its size                                                                |
 
+### Edges
+
+Text and glyphs stand on one edge at each side of a pane or an overlay.
+Only what takes a press reaches past it, so its highlight surrounds its text.
+
+| Room    | Edge                 | What stands on it                                                             |
+| ------- | -------------------- | ----------------------------------------------------------------------------- |
+| pane    | `bar.inset`          | header glyphs, titles, list rows, table cells, calendars and boards           |
+| overlay | `space.surfaceInset` | everything in a sheet or popover, which sets the margin so its parts add none |
+
+### Window sizes
+
+Parts adapt to their room, and an app sets no widths.
+
+| Window     | Width         | What changes                                                                            |
+| ---------- | ------------- | --------------------------------------------------------------------------------------- |
+| `compact`  | below 768 px  | menus, pickers and dialogs rise as sheets, a page keeps `bar.inset`, a month shows dots |
+| `medium`   | below 1024 px | a pane's inspector opens over its content                                               |
+| `expanded` | from 1024 px  | the regions stand beside the content                                                    |
+
+Each part reads its room from one of three sources.
+
+| Source                   | What it tells                                              |
+| ------------------------ | ---------------------------------------------------------- |
+| `usePageWindow().size()` | the window's size, which a shell tells the apps it frames  |
+| `@container`             | the width of the pane, as a frame's routes are a container |
+| `media.pointerCoarse`    | a finger, which gets larger controls and sees no keys      |
+
+### Shortcuts
+
+Every part that shows or takes keys reads them from the action, so it follows the keys the person chose.
+
+| Keys                          | Where they come from                    |
+| ----------------------------- | --------------------------------------- |
+| an action's                   | `actions.shortcut(action)`              |
+| another app's action's        | `actions.shortcutOf(description)`       |
+| Enter, Escape, Tab and arrows | fixed, as the platform's own widgets do |
+
 ### Copy
 
 The kit's texts follow the copy conventions of [`@destack/locale`](../locale#copy), and stay general so that apps rarely replace them.
@@ -1172,6 +1210,7 @@ Gestures and verbs follow React Aria, and drags follow dnd-kit.
 | React Aria `useLongPress`        | `LongPress`              | also a pen                              |
 | React Aria `useHover`            | `Hover`                  |                                         |
 | React Aria `useMove`             | `Move`                   | starts after a distance or a hold       |
+| Vaul and Sonner swipes           | `Swipe`                  | to one side or two opposite             |
 | use-gesture pinch                | `Zoom`                   |                                         |
 | dnd-kit `DndContext` and sensors | `DragManager`            | targets a place in a list, cell or time |
 | dnd-kit `DragOverlay`            | `DragPreview`            |                                         |

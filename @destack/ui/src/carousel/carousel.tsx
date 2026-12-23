@@ -54,9 +54,12 @@ const styles = style.create({
         height: icon.base,
         padding: space[1],
         borderRadius: radius.full,
-        backgroundColor: { default: color.border, [media.forcedColors]: "CanvasText" },
+        backgroundColor: {
+            default: color.border,
+            ":hover": { default: null, [media.hover]: color.mutedForeground },
+            [media.forcedColors]: "CanvasText",
+        },
         backgroundClip: "content-box",
-        cursor: "pointer",
     },
     current: {
         backgroundColor: { default: swatch.accentMark, [media.forcedColors]: "Highlight" },

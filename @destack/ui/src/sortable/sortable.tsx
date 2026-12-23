@@ -3,13 +3,14 @@ import { type Axis, ORIENTATION } from "../position/index.ts";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { color, icon, motion, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { icon, motion, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { icons } from "../icon/icons.stylex.ts";
 import {
     type Accessor,
     createContext,
     createMemo,
     createSignal,
+    createUniqueId,
     type JSX,
     omit,
     onCleanup,
@@ -142,7 +143,6 @@ const styles = style.create({
         justifyContent: "center",
         padding: space[1],
         borderRadius: radius[1],
-        color: color.mutedForeground,
         cursor: { default: "grab", ":is(:disabled, [aria-disabled=true])": "not-allowed" },
     },
     grabbing: {
@@ -1147,6 +1147,24 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
         ? sensedAttributes(draggable, sensors, [" "], { tabindex: 0 })
         : {};
 
+    // group the controls in an item the keys lift, named by its label, else by its content
+    const elementId = createUniqueId();
+    const isGroup = isLiftedWhole && sensors.includes("keyboard");
+    const grouping = {
+        get id() {
+            return properties.label === undefined ? elementId : undefined;
+        },
+        get role(): "group" | undefined {
+            return draggable.isDisabled() ? undefined : "group";
+        },
+        get "aria-label"() {
+            return properties.label;
+        },
+        get "aria-labelledby"() {
+            return properties.label === undefined ? elementId : undefined;
+        },
+    };
+
     // follow the drag of this item
     const isDragging = (): boolean => sortable.manager.isDragging(id);
     const isVertical = (): boolean => container.orientation() === "vertical";
@@ -1187,7 +1205,7 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
                         ];
                     },
                     mergeProperties(
-                        lifting,
+                        isGroup ? merge(lifting, grouping) : lifting,
                         merge(
                             TransitionKey.of(() => id),
                             {
@@ -1251,6 +1269,7 @@ export function SortableHandle(properties: SortableHandleProperties): JSX.Elemen
                     state.focus,
                     state.touch,
                     state.disabled,
+                    state.hoverText,
                     styles.handle,
                     isDragging() && styles.grabbing,
                     properties.xstyle,

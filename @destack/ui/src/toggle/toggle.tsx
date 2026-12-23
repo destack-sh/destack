@@ -56,7 +56,6 @@ const styles = style.create({
         color: color.foreground,
         fontWeight: weight.medium,
         whiteSpace: "nowrap",
-        cursor: "pointer",
         transitionProperty: "color, background-color, outline-color, transform",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,

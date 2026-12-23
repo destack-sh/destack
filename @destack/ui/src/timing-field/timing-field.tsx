@@ -88,7 +88,6 @@ const styles = style.create({
         borderWidth: 0,
         borderRadius: radius[2],
         backgroundColor: "transparent",
-        cursor: "pointer",
     },
     editor: {
         width: `calc(7 * ${size[2]})`,

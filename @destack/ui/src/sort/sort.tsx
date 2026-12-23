@@ -54,6 +54,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { inset } from "../position/inset.stylex.ts";
 
 /** The styles of a sort and its parts. */
 const styles = style.create({
@@ -92,18 +93,19 @@ const styles = style.create({
         gap: space[2],
         width: "max-content",
         maxWidth: `calc(100vw - 2 * ${space[1]})`,
-        padding: space[3],
     },
+    // start the first button's icon on the edge the sorts start on
     footer: {
         display: "flex",
         flexWrap: "wrap",
         gap: space[1],
+        marginInlineStart: `calc(-1 * ${space.controlSm})`,
     },
     label: {
         fontWeight: weight.regular,
     },
     menu: {
-        padding: 0,
+        [inset.size]: "0px",
     },
 });
 

@@ -36,13 +36,8 @@ const styles = style.create({
     },
     interactive: {
         borderRadius: radius[2],
-        cursor: "pointer",
         textDecorationLine: { default: null, ":is(a)": "underline" },
         textUnderlineOffset: "0.2em",
-        color: {
-            default: color.mutedForeground,
-            ":hover": { default: null, [media.hover]: color.foreground },
-        },
     },
     error: {
         color: swatch.destructiveText,
@@ -169,7 +164,11 @@ export const Marker = defineComponent({
                         text.sm,
                         styles.marker,
                         variants[properties.variant],
-                        properties.render !== undefined && [state.focus, styles.interactive],
+                        properties.render !== undefined && [
+                            state.focus,
+                            state.hoverText,
+                            styles.interactive,
+                        ],
                         properties.status === "error" && styles.error,
                     ],
                     {

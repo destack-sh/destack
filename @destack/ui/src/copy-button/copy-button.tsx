@@ -137,9 +137,7 @@ export function CommandLine(properties: CommandLineProperties): JSX.Element {
     return (
         <Loading fallback={null}>
             <div data-slot="command-line" {...style.attrs(styles.line)}>
-                <code title={command()} {...style.attrs(styles.command)}>
-                    {command()}
-                </code>
+                <code {...style.attrs(styles.command)}>{command()}</code>
                 <CopyButton
                     variant="ghost"
                     size="sm"

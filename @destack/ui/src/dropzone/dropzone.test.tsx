@@ -1,8 +1,8 @@
 import de from "../../locale/de.json" with { type: "json" };
 import { CatalogSource, Localization } from "@destack/locale";
 import { present } from "@destack/schema";
-import { expect, test } from "@destack/test";
-import { createSignal, flush, LocaleContext } from "@destack/view";
+import { expect, onTestFinished, test } from "@destack/test";
+import { ActionRegistry, createSignal, flush, LocaleContext } from "@destack/view";
 import { render } from "@destack/view/test";
 import { Field, FieldLabel } from "../field/index.ts";
 import {
@@ -280,6 +280,34 @@ test("take page-wide drops", () => {
     hand(zone, "paste", "clipboardData", "d.txt");
 
     expect({ page, inner }).toEqual({ page: ["a.txt", "b.txt"], inner: ["c.txt", "d.txt"] });
+});
+
+test("take drops and pastes of the zone's own view", () => {
+    // adopt two views beside each other, the first with a page-wide zone
+    const taken: string[] = [];
+    const actions = new ActionRegistry();
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    const own = document.createElement("div");
+    const other = document.createElement("div");
+    actions.adopt(own, {}, closing.signal);
+    actions.adopt(other, {}, closing.signal);
+    const take = (files: readonly File[]) => void taken.push(...files.map(({ name }) => name));
+    render(() => <Dropzone target="page" variant="plain" onFiles={take} />, {
+        actions,
+        container: own,
+    });
+    render(() => <p>Tasks</p>, { actions, container: other });
+    flush();
+
+    // hand files to both views, then paste with nothing focused
+    for (const [name, element] of Object.entries({ own, other })) {
+        hand(element, "drop", "dataTransfer", `${name}-drop.txt`);
+        hand(element, "paste", "clipboardData", `${name}-paste.txt`);
+    }
+    hand(document.body, "paste", "clipboardData", "unfocused.txt");
+
+    expect(taken).toEqual(["own-drop.txt", "own-paste.txt", "unfocused.txt"]);
 });
 
 test("track and reset files", () => {

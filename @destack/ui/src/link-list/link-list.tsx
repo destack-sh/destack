@@ -12,6 +12,7 @@ import {
     useContext,
     useLocale,
     useObjectAppearance,
+    Loading,
 } from "@destack/view";
 import { type ActionInputs, Choice } from "@destack/object";
 import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
@@ -27,6 +28,7 @@ import {
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { linkRowMarker } from "./marker.stylex.ts";
 import { LineText } from "../line-text/index.ts";
+import { SkeletonText } from "../skeleton/index.ts";
 
 /** The styles of a list of links: its rows and kinds. */
 const styles = style.create({
@@ -83,6 +85,21 @@ export interface ObjectLinkItemProperties {
 
 /** Render the link to an object as its face, opened where the frame opens it, nothing unread. */
 export function ObjectLinkItem(properties: ObjectLinkItemProperties): JSX.Element {
+    return (
+        <Loading
+            fallback={
+                <Item size="xs" xstyle={styles.row}>
+                    <SkeletonText lines={1} />
+                </Item>
+            }
+        >
+            <FoundLinkItem {...properties} />
+        </Loading>
+    );
+}
+
+/** Render the link once the object is read, nothing for one the reader cannot see. */
+function FoundLinkItem(properties: ObjectLinkItemProperties): JSX.Element {
     const appearance = useObjectAppearance(() => properties.reference);
     const navigation = useContext(ObjectNavigationContext);
 
