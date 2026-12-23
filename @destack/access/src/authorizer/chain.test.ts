@@ -394,6 +394,19 @@ test("replicate scope rows", () => {
     ]).toEqual([{ id: { in: ["account-1"] } }, true, true, false]);
 });
 
+test("list types in one order for any order of declaration", () => {
+    // map the same policies in both orders
+    const options = { replicated: new Set([item]) };
+    const first = new Authorizer(policies, homeMappings, options).schema;
+    const second = new Authorizer(policies.toReversed(), homeMappings.toReversed(), options).schema;
+
+    expect([second.local, second.replicated, second.scoped]).toEqual([
+        first.local,
+        first.replicated,
+        first.scoped,
+    ]);
+});
+
 test("read a shared table once", () => {
     // replicate node and cell rows, which share one table, via two outside scopes
     const authorizer = new Authorizer(policies, homeMappings, { replicated: new Set([item]) });

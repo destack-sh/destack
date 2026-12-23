@@ -524,50 +524,48 @@ export class AccessSchema {
 
     /** List the mapped types whose access rows live in this database. */
     #localTypes(replicated: ReadonlySet<Table>): ObjectTypeReference[] {
-        return [...this.tableMappings.values()]
-            .filter(
-                (mapping) =>
-                    !accessTables.includes(mapping.table) && !replicated.has(mapping.table),
-            )
-            .map((mapping) => ({
-                packageId: mapping.policy.definition.packageId,
-                type: mapping.policy.definition.name,
-            }));
+        return this.#types(
+            (mapping) => !accessTables.includes(mapping.table) && !replicated.has(mapping.table),
+        );
     }
 
     /** List the mapped types whose tables this database replicates: propagated and scope types. */
     #replicatedTypes(replicated: ReadonlySet<Table>): ObjectTypeReference[] {
-        return [...this.tableMappings.values()]
-            .filter(
-                (mapping) =>
-                    !accessTables.includes(mapping.table) &&
-                    this.hasTable(mapping) &&
-                    (mapping.propagated !== undefined ||
-                        (replicated.has(mapping.table) &&
-                            mapping.policy.definition.scope === true &&
-                            mapping.table !== Scope.table)),
-            )
-            .map((mapping) => ({
-                packageId: mapping.policy.definition.packageId,
-                type: mapping.policy.definition.name,
-            }));
+        return this.#types(
+            (mapping) =>
+                !accessTables.includes(mapping.table) &&
+                this.hasTable(mapping) &&
+                (mapping.propagated !== undefined ||
+                    (replicated.has(mapping.table) &&
+                        mapping.policy.definition.scope === true &&
+                        mapping.table !== Scope.table)),
+        );
     }
 
     /** List the replicated types whose rows live in a scope, beside propagated and scope types. */
     #scopedTypes(replicated: ReadonlySet<Table>): ObjectTypeReference[] {
-        return [...this.tableMappings.values()]
-            .filter(
-                (mapping) =>
-                    !accessTables.includes(mapping.table) &&
-                    replicated.has(mapping.table) &&
-                    mapping.propagated === undefined &&
-                    mapping.policy.definition.scope !== true &&
-                    mapping.scope !== undefined,
-            )
-            .map((mapping) => ({
-                packageId: mapping.policy.definition.packageId,
-                type: mapping.policy.definition.name,
-            }));
+        return this.#types(
+            (mapping) =>
+                !accessTables.includes(mapping.table) &&
+                replicated.has(mapping.table) &&
+                mapping.propagated === undefined &&
+                mapping.policy.definition.scope !== true &&
+                mapping.scope !== undefined,
+        );
+    }
+
+    /** List the mapped types that match in key order, the same for any order of declaration. */
+    #types(matches: (mapping: TableMapping) => boolean): ObjectTypeReference[] {
+        const references = [...this.tableMappings.values()].filter(matches).map((mapping) => {
+            const { packageId, name } = mapping.policy.definition;
+            const reference = { packageId, type: name };
+
+            return [ObjectTypeReference.key(reference), reference] as const;
+        });
+
+        return references
+            .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+            .map(([, reference]) => reference);
     }
 
     /** Collect the subject sets the declared relations accept and the permissions grant, by key. */
