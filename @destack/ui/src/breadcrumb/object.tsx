@@ -88,7 +88,7 @@ function ObjectTrailSteps<State extends schema.Object>(
     );
 }
 
-/** Render the steps before an object: its parents, else the app and its type's list. */
+/** Render the steps before an object: its readable parents, else the app and its type's list. */
 function ObjectTrailParents<State extends schema.Object>(
     properties: ObjectTrailProperties<State>,
 ): JSX.Element {
@@ -104,11 +104,15 @@ function ObjectTrailParents<State extends schema.Object>(
         { equals: (one, other) => ObjectReference.isSame(one ?? undefined, other ?? undefined) },
     );
 
+    // leave out a parent the person cannot read, such as the calendar of an event they are invited to
+    const above = useObject(() => parent() ?? undefined);
+    const readable = () => (above() === undefined ? undefined : parent());
+
     return (
         <Show when={found()}>
             {(object) => (
                 <Show
-                    when={parent()}
+                    when={readable()}
                     fallback={
                         <>
                             <ObjectTrailApp view={properties.view} />
