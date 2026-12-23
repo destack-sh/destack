@@ -1,5 +1,5 @@
 import type { ProviderClients } from "@destack/account/better-auth";
-import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
+import { WORKERD_COMPATIBILITY_DATE, WORKERD_COMPATIBILITY_FLAGS } from "@destack/package/runtime";
 import { builtinModules } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -763,7 +763,7 @@ export class WorkerScript {
             main: "index.js",
             no_bundle: true,
             compatibility_date: WORKERD_COMPATIBILITY_DATE,
-            compatibility_flags: ["nodejs_compat"],
+            compatibility_flags: WORKERD_COMPATIBILITY_FLAGS,
             workers_dev: false,
             preview_urls: false,
             observability: { enabled: true },
