@@ -24,6 +24,9 @@ const LASTING_FAILURES = 3;
 /** The refusals only the person lifts, by a sign-in or a grant, which no retry passes. */
 const PERSON_REFUSALS: ReadonlySet<string> = new Set(["ASSURANCE_UNAUTHENTICATED", "GRANT_DENIED"]);
 
+/** How long a home may block its changes before the outbox reports it: an hour. */
+const BLOCKED_MILLISECONDS = 3_600_000;
+
 /** The default retry of transient failures: a second, doubling, at most a minute. */
 const RETRY = RetryPolicy.of({ maximumInterval: 60_000 });
 
@@ -114,8 +117,8 @@ export class Outbox {
     readonly refusals = new Observable<readonly sync.Refusal[]>([]);
     /** The mutation whose pushes keep failing, null while none does. */
     readonly failing = new Observable<sync.Refusal | null>(null);
-    /** The waits between failed pushes, undefined while the outbox does not push. */
-    #backoff: Backoff | undefined;
+    /** The homes whose pushes fail, by scope, each waiting apart from the others. */
+    readonly #outages = new Map<string, HomeOutage>();
     /** The failing mutation the person discards, with who waits for it. */
     #discarding: { readonly id: string; readonly done: PromiseWithResolvers<void> } | undefined;
 
@@ -383,7 +386,7 @@ export class Outbox {
             await this.#push(signal);
         } finally {
             // fail a discard the pushes no longer come to
-            this.#backoff = undefined;
+            this.#outages.clear();
             if (this.failing.value !== null && !this.#closing.signal.aborted) {
                 this.failing.set(null);
             }
@@ -465,7 +468,7 @@ export class Outbox {
         // let the pushes drop a failing one between two attempts
         if (this.failing.value?.id === id) {
             this.#discarding ??= { id, done: Promise.withResolvers() };
-            this.#backoff?.wake();
+            this.#wake();
             await this.#discarding.done.promise;
         }
 
@@ -488,38 +491,43 @@ export class Outbox {
         }
         // wake the push that waits to try again
         else {
-            this.#backoff?.wake();
+            this.#wake();
+        }
+    }
+
+    /** End the waits of the homes whose pushes fail, for their next attempts at once. */
+    #wake(): void {
+        for (const outage of this.#outages.values()) {
+            outage.backoff.wake();
         }
     }
 
     /** Push the queued mutations until aborted, retrying transient failures. */
     async #push(signal: AbortSignal): Promise<void> {
         // push as this node's log
-        const { database, clock } = this.#store;
+        const { database } = this.#store;
         const origin = (await database.log.position()).log;
-        let seed = "";
-        const backoff = new Backoff(
-            this.#retry,
-            clock,
-            this.#store.environment.network,
-            (failures) => RetryPolicy.draw(`${seed} ${failures}`),
-        );
-        this.#backoff = backoff;
-        let failures = 0;
         while (!signal.aborted) {
-            // claim the next pending mutations, one alone after a failure, sleeping until one commits
-            const pending = await this.prediction.next(database, signal, {
-                limit: failures === 0 ? this.#mutations : 1,
+            // claim the next pending mutations, passing over those of homes that wait
+            const claimed = await this.prediction.next(database, signal, {
+                limit: this.#mutations,
+                isReady: (entry) => {
+                    const scope = this.#home(nth(this.#pushed(entry).calls, 0));
+
+                    return this.#outages.get(scope)?.isWaiting !== true;
+                },
             });
 
-            // push the leading mutations of one home, releasing any later homes' mutations
-            const { home, mutations } = this.#leading(pending.map((entry) => this.#pushed(entry)));
-            if (mutations.length < pending.length) {
-                const pushed = new Set(mutations.map((entry) => entry.id));
-                this.prediction.release(
-                    pending.filter((entry) => !pushed.has(entry.id)).map((entry) => entry.id),
-                );
-            }
+            // push the leading ones of one home, one alone after a failure, and release the others
+            const leaders = this.#leading(claimed.map((entry) => this.#pushed(entry)));
+            const { home } = leaders;
+            const outage = this.#outages.get(home);
+            const mutations = leaders.mutations.slice(0, outage === undefined ? undefined : 1);
+            const pushed = new Set(mutations.map((entry) => entry.id));
+            const pending = claimed.filter((entry) => pushed.has(entry.id));
+            this.prediction.release(
+                claimed.filter((entry) => !pushed.has(entry.id)).map((entry) => entry.id),
+            );
             const written = new Map<string, readonly string[]>(
                 pending.flatMap((entry) =>
                     entry.tables === undefined ? [] : [[entry.id, entry.tables] as const],
@@ -533,19 +541,19 @@ export class Outbox {
             // refuse a failing mutation its person discards
             const leading = nth(mutations, 0);
             const discarded = this.#discarding;
-            if (discarded !== undefined) {
-                const failure = this.failing.value;
-                if (failure?.id === leading.id && failure.id === discarded.id) {
-                    await this.#refuse([leading.id], failure.error, origins);
-                } else {
-                    this.prediction.release(mutations.map((each) => each.id));
-                }
-                this.failing.set(null);
-                failures = 0;
-                backoff.reset();
+            const { value: failing } = this.failing;
+            const isDiscarded = discarded !== undefined && failing?.id === discarded.id;
+            if (isDiscarded && leading.id === discarded.id) {
+                await this.#refuse([leading.id], failing.error, origins);
+                this.#recover(home);
                 this.#discarding = undefined;
                 discarded.done.resolve();
                 continue;
+            }
+            // end a discard of a mutation that passed meanwhile
+            else if (discarded !== undefined && !isDiscarded) {
+                this.#discarding = undefined;
+                discarded.done.resolve();
             }
             for (const entry of mutations) {
                 this.#pushing.set(entry.id, "pushing");
@@ -576,9 +584,7 @@ export class Outbox {
                     },
                     { kind: "client" },
                 );
-                backoff.reset();
-                failures = 0;
-                this.failing.set(null);
+                this.#recover(home);
             } catch (error) {
                 // read the failure and whether a retry passes it
                 const failure = CallError.of(error);
@@ -603,9 +609,7 @@ export class Outbox {
                         refusal,
                         origins,
                     );
-                    backoff.reset();
-                    failures = 0;
-                    this.failing.set(null);
+                    this.#recover(home);
                     continue;
                 }
                 // warn of retries other than a concurrent writer's conflict
@@ -613,19 +617,9 @@ export class Outbox {
                     this.#instruments.captureException(error, { level: "warn" });
                 }
 
-                // tell of a change that keeps failing for a reason waiting does not lift
-                const lasting = Failure.of(error);
-                failures = Failure.isTransient(lasting) ? failures : failures + 1;
-                if (failures >= LASTING_FAILURES) {
-                    const { id, calls } = leading;
-                    this.failing.set({ id, calls: [...calls], error: lasting });
-                }
-
-                // release claimed mutations and back off, drawn from the leading mutation's request
+                // release claimed mutations, and let their home wait apart from the others
                 this.prediction.release(mutations.map((each) => each.id));
-                backoff.fail();
-                seed = leading.id;
-                await backoff.wait(signal);
+                this.#suspend(home, leading, Failure.of(error), signal);
             } finally {
                 for (const entry of mutations) {
                     this.#pushing.delete(entry.id);
@@ -633,6 +627,64 @@ export class Outbox {
             }
         }
         signal.throwIfAborted();
+    }
+
+    /** Let a home whose push failed wait before its next one, telling of a lasting failure. */
+    #suspend(home: string, leading: sync.Mutation, failure: Failure, signal: AbortSignal): void {
+        // count the failure, drawing the wait from the leading mutation's request
+        const { clock, environment } = this.#store;
+        const outage =
+            this.#outages.get(home) ??
+            new HomeOutage(
+                clock.now(),
+                (draw) => new Backoff(this.#retry, clock, environment.network, draw),
+            );
+        this.#outages.set(home, outage);
+        outage.fail(leading, failure);
+        this.failing.set(this.#failing());
+
+        // report once that a home blocks its changes for long, as nobody else may see it
+        if (!outage.isReported && clock.now() - outage.startedAt >= BLOCKED_MILLISECONDS) {
+            outage.isReported = true;
+            this.#instruments.captureException(
+                new Error(`the changes for '${home}' are blocked: ${failure.message}`),
+                {
+                    attributes: {
+                        "destack.outbox.home": home,
+                        "destack.outbox.waiting": this.waiting.value.length,
+                        "destack.mutation.id": leading.id,
+                        ...Failure.attributes(failure),
+                    },
+                },
+            );
+        }
+
+        // push again after the wait, which ends with the outbox
+        outage.isWaiting = true;
+        outage.backoff.wait(signal).then(
+            () => {
+                outage.isWaiting = false;
+                this.prediction.wake();
+            },
+            (error: unknown) => {
+                if (!signal.aborted) {
+                    globalThis.reportError(error);
+                }
+            },
+        );
+    }
+
+    /** Forget the failures of a home that answered. */
+    #recover(home: string): void {
+        this.#outages.delete(home);
+        this.failing.set(this.#failing());
+    }
+
+    /** Read the first mutation whose pushes keep failing, null while none does. */
+    #failing(): sync.Refusal | null {
+        const [first] = [...this.#outages.values()].flatMap((outage) => outage.failing ?? []);
+
+        return first ?? null;
     }
 
     /** Wait for a mutation's outcome, answering what its home answered or its rejection. */
@@ -1005,6 +1057,43 @@ export class Outbox {
             if (this.#waiting.has(id) && !this.#queuedAt.has(id)) {
                 this.#end(id, { kind: "rejected", error });
             }
+        }
+    }
+}
+
+/** The failed pushes to one home since it last answered. */
+class HomeOutage {
+    /** When the first push failed. */
+    readonly startedAt: number;
+    /** The waits between the pushes. */
+    readonly backoff: Backoff;
+    /** Whether the home waits now, its mutations passed over. */
+    isWaiting = false;
+    /** Whether the outbox reported it as an error. */
+    isReported = false;
+    /** The mutation whose pushes keep failing, undefined while a wait may lift the failure. */
+    failing: sync.Refusal | undefined = undefined;
+    /** The failures no wait lifts. */
+    #lasting = 0;
+    /** The request the waits draw their jitter from. */
+    #seed = "";
+
+    /** Start at a time, with waits that draw their jitter. */
+    constructor(startedAt: number, wait: (draw: (failures: number) => number) => Backoff) {
+        this.startedAt = startedAt;
+        this.backoff = wait((failures) => RetryPolicy.draw(`${this.#seed} ${failures}`));
+    }
+
+    /** Count a failed push of a leading mutation. */
+    fail(leading: sync.Mutation, failure: Failure): void {
+        // draw the next wait from the mutation's request
+        this.#seed = leading.id;
+        this.backoff.fail();
+
+        // tell of it once it keeps failing for a reason waiting does not lift
+        this.#lasting += Failure.isTransient(failure) ? 0 : 1;
+        if (this.#lasting >= LASTING_FAILURES) {
+            this.failing = { id: leading.id, calls: [...leading.calls], error: failure };
         }
     }
 }

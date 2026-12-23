@@ -339,7 +339,11 @@ async function followChain(
 async function openRoom(
     world: Environment,
     served: Awaited<ReturnType<typeof serveHomes>>,
-    options: { readonly isQuerying?: boolean } = {},
+    options: {
+        readonly isQuerying?: boolean;
+        /** Refuse a push to a home before it, none by default. */
+        readonly block?: (home: string) => void;
+    } = {},
 ) {
     // replicate the room's preferences on the device
     const storage = await TestDatabase.create(DeviceReplica.tables({ preference }), {
@@ -348,13 +352,22 @@ async function openRoom(
         isMigrated: true,
     });
     await DeviceReplica.migrate(storage.database, "test", { preference });
+    const connection = served.replicaConnection(roomId);
+    const remote: ObjectRemote = {
+        ...holdRemote(connection, Promise.resolve(), new Set()),
+        push: async (home, ...given) => {
+            options.block?.(home);
+
+            return connection.push(home, ...given);
+        },
+    };
     const client = await DeviceReplica.open({
         database: storage.database,
         objects: { preference },
         scope: roomId,
         caller: principal.user.reference(Scope.universe.id, users.alice),
         environment: world,
-        remote: served.replicaConnection(roomId),
+        remote,
     });
     const live =
         options.isQuerying === false ? undefined : client.preference.findMany().subscribe();
@@ -875,6 +888,53 @@ test("refuse writes to two homes", async () => {
         "HOMES_INVALID",
         `mutation is invalid: a mutation must change rows of one home, but its calls change rows of '${personId}' and '${roomId}'`,
     ]);
+});
+
+test("send changes to a home while another one fails, reporting that one once", async () => {
+    // write to alice's person's home, which fails every push, then to her room, which answers
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const served = await serveHomes(world);
+    const id = await setTheme(served.home, "light");
+    let isAway = true;
+    const { client } = await openRoom(world, served, {
+        block: (home) => {
+            if (isAway && home === personId) {
+                throw Failure.error(Failure.http("NOT_FOUND", "the home is away"));
+            }
+        },
+    });
+    await replicatedTo(client, id);
+    const theme = client.preference.update({ id, value: "dark" });
+    await theme.predicted;
+    const [, answer] = await simulation.wait(
+        refusal(client.preference.create({ name: "font", value: "serif" })),
+    );
+
+    // go on failing for more than an hour
+    await simulation.wait(world.clock.sleep(2 * 3_600_000, new AbortController().signal));
+    const { waiting, failing } = client.$sync.value.push;
+
+    // let it answer, and take what the world captured
+    isAway = false;
+    await simulation.wait(theme);
+    const messages = worldTelemetry(world)
+        .take()
+        .map(({ message }) => message);
+
+    expect({
+        theme: await homeTheme(served.homeDatabase, id),
+        answer,
+        waiting: waiting.length,
+        failing: failing?.error.message,
+        reported: messages.filter((message) => message !== "the home is away"),
+    }).toEqual({
+        theme: "dark",
+        answer: "REPLICA_BLOCKED",
+        waiting: 1,
+        failing: "the home is away",
+        reported: [`the changes for '${personId}' are blocked: the home is away`],
+    });
 });
 
 test("send undo of enclosing writes home", async () => {
