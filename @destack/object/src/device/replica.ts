@@ -144,6 +144,9 @@ const CLIENT_FOLLOWER = "client:";
 /** The origin of a device's local objects, which no publication replicates to it. */
 const LOCAL_ORIGIN = "local";
 
+/** The most new objects a device remembers: about 300 kB of identifiers and columns. */
+const CREATED_LIMIT = 1000;
+
 /** How long the local log retains changes: a minute, past any tab's catch-up. */
 const LOCAL_LOG_RETENTION = { minutes: 1 } as const;
 
@@ -297,7 +300,7 @@ export class DeviceReplica<
     readonly #unfollows = new Set<Promise<void>>();
     /** The client's captures, on the environment's telemetry. */
     readonly #instruments: TelemetryScope;
-    /** The objects created here since the start, by id, with the columns that may refer to them. */
+    /** The latest objects created here, by id, with the columns that may refer to them. */
     readonly #created: Map<string, Set<string>>;
     /** The seconds each live query read of the replica takes. */
     readonly #reads;
@@ -3276,11 +3279,25 @@ export class DeviceReplica<
     }
 
     /** Record what a call creates, and the columns of the rows it writes that refer to it. */
-    #refer(method: Method, id: string | undefined, changes: readonly RowChange[]): void {
-        // start with no reference to a new object
+    #refer(
+        method: Method,
+        input: JsonObject,
+        id: string | undefined,
+        changes: readonly RowChange[],
+    ): void {
+        // remember an object made of its input alone, as only the home may have all of a copied one
         const isNew = changes.some(({ before, after }) => before === null && after?.["id"] === id);
-        if (id !== undefined && isNew && Method.creates(method) && !this.#created.has(id)) {
+        const isWhole = method.kind === "create" && input["template"] === undefined;
+        if (id !== undefined && isNew && isWhole && !this.#created.has(id)) {
             this.#created.set(id, new Set());
+        }
+
+        // forget the oldest past the limit
+        for (const oldest of this.#created.keys()) {
+            if (this.#created.size <= CREATED_LIMIT) {
+                break;
+            }
+            this.#created.delete(oldest);
         }
 
         // add the columns that refer to any object created here
@@ -3585,7 +3602,7 @@ export class DeviceReplica<
                     : await this.$row(database, object, created);
 
         // record the objects created here
-        this.#refer(method, created, changes);
+        this.#refer(method, input, created, changes);
 
         // store the step and the steps of the calls it ran
         const step = StoredStep.of(
