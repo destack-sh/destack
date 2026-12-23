@@ -7,7 +7,7 @@ import {
     type Table,
 } from "@destack/db";
 import { type DatabaseConnection, ReadSet, type Snapshot } from "@destack/db/database";
-import { nth, zip } from "@destack/schema";
+import { nth, present, zip } from "@destack/schema";
 import type { accessRelationship } from "../relationship/table.ts";
 import type { accessRole, accessRolePermission } from "../role/table.ts";
 import type { Access } from "./access.ts";
@@ -348,7 +348,10 @@ export class AuthorizerCache {
             known.through.log === through.log &&
             known.through.epoch === through.epoch &&
             known.through.sequence === through.sequence;
-        const { ranges } = isKnown ? known : (this.#changes = { through, ranges: new Map() });
+        if (!isKnown) {
+            this.#changes = { through, ranges: new Map() };
+        }
+        const { ranges } = present(this.#changes, "the changes started");
 
         // take the range another entry reads, else read it
         const names = tables.map((table) => table[TABLE].sqlName).toSorted();
