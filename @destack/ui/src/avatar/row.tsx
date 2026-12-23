@@ -2,7 +2,7 @@ import type { ObjectRow, ObjectType } from "@destack/object";
 import { AsyncBoundary } from "../boundary/index.ts";
 import type { ObjectReference } from "@destack/sync";
 import { type JSX, Show, untrack, useAppearance, useObjectAppearance } from "@destack/view";
-import { ChoiceIcon, ObjectIcon } from "../choice-icon/index.ts";
+import { ObjectIcon } from "../choice-icon/index.ts";
 import { LineText } from "../line-text/index.ts";
 import { ObjectTitle } from "./object.tsx";
 
@@ -19,7 +19,10 @@ export function ObjectRowIcon(properties: ObjectRowProperties): JSX.Element {
     // show its own until the other object is read
     const appearance = useAppearance(untrack(() => properties.object));
     const own = () => (
-        <ChoiceIcon choice={{ value: properties.row.id, ...appearance(properties.row) }} />
+        <ObjectIcon
+            reference={properties.object.reference(properties.row.scope, properties.row.id)}
+            appearance={appearance(properties.row)}
+        />
     );
 
     return (

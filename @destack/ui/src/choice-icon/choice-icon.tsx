@@ -47,12 +47,12 @@ const styles = style.create({
     }),
 });
 
-/** Render a choice's icon, else a principal's avatar, else its color as a dot, else nothing. */
+/** Render a choice's portrait, icon, avatar or color. */
 export function ChoiceIcon(properties: {
     /** The choice. */
     readonly choice: Choice;
 }): JSX.Element {
-    // read the principal of a choice without an icon
+    // read the object to show as an avatar
     const subject = () => {
         // read a group's members as the group
         const parsed = Subject.safeParse(properties.choice.value).data;
@@ -66,7 +66,12 @@ export function ChoiceIcon(properties: {
                 principal.agent.is(reference) ||
                 principal.group.is(reference));
 
-        return properties.choice.icon === undefined && isPrincipal ? reference : undefined;
+        // show portraits and principals as avatars
+        const isAvatar =
+            properties.choice.isPortrait === true ||
+            (properties.choice.icon === undefined && isPrincipal);
+
+        return isAvatar ? reference : undefined;
     };
 
     return (
@@ -85,7 +90,7 @@ export function ChoiceIcon(properties: {
     );
 }
 
-/** Render an object's icon as it appears, else its color as a dot, nothing without either. */
+/** Render an object's portrait, icon or color. */
 export function ObjectIcon(properties: {
     /** The object. */
     readonly reference: ObjectReference;
@@ -93,11 +98,18 @@ export function ObjectIcon(properties: {
     readonly appearance: ObjectAppearance | undefined;
 }): JSX.Element {
     return (
-        <Mark
-            icon={properties.appearance?.icon}
-            color={properties.appearance?.color}
-            image={() => properties.reference}
-        />
+        <Show
+            when={properties.appearance?.isPortrait === true}
+            fallback={
+                <Mark
+                    icon={properties.appearance?.icon}
+                    color={properties.appearance?.color}
+                    image={() => properties.reference}
+                />
+            }
+        >
+            <ObjectAvatar reference={properties.reference} size="xs" />
+        </Show>
     );
 }
 

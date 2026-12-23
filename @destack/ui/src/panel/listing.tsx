@@ -23,7 +23,7 @@ import {
 } from "@destack/view";
 import { FrameBadge, useShell } from "@destack/view/frame";
 import { AsyncBoundary, BoundaryFailure } from "../boundary/index.ts";
-import { ChoiceIcon } from "../choice-icon/index.ts";
+import { ObjectRowIcon } from "../avatar/index.ts";
 import { PanelMenuSortableHeader, PanelMenuSortableItem } from "./sortable.tsx";
 import { useFrame } from "../frame/context.ts";
 import { Icon } from "../icon/index.ts";
@@ -224,7 +224,7 @@ export function PanelMenuObjects(properties: {
                                 parameters: { [name]: type.reference(row().scope, row().id) },
                             })}
                         >
-                            <ChoiceIcon choice={{ value: row().id, ...appearance(row()) }} />
+                            <ObjectRowIcon object={type} row={row()} />
                             <LineText text={appearance(row()).title} />
                             <PanelMenuEnd
                                 presences={presences().get(row().id) ?? []}

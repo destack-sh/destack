@@ -140,7 +140,7 @@ function Found(properties: {
     const glyph = () => {
         const shown = appearance();
 
-        return shown === undefined ? undefined : omit(shown, "color");
+        return shown === undefined ? undefined : omit(shown, "color", "isPortrait");
     };
 
     // follow the object whose icon is a file
