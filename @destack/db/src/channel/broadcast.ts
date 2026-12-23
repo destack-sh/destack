@@ -1,6 +1,6 @@
 import type { Environment } from "@destack/environment";
 import type {} from "@destack/environment/browser";
-import { type Channel, DELIVERED } from "../channel/index.ts";
+import { type Channel, DELIVERED } from "./channel.ts";
 
 /** Send to every party of a channel within one origin, such as a browser's tabs and workers. */
 export function broadcastChannel(

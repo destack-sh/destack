@@ -31,7 +31,6 @@
             "internal": true
         },
         "./channel": {
-            "runtimes": ["browser"],
             "internal": true
         },
         "./inspect": {
