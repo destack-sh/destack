@@ -879,28 +879,6 @@ export class LocalUniverse {
         return undefined;
     }
 
-    /** Build for release in a release universe, else in development for its machines. */
-    async #options(version: string): Promise<PlatformBuildOptions> {
-        // build a release universe for release
-        const { releaseVersion } = await import("@platform/distribution");
-        if (Version.isRelease(releaseVersion(this.environment))) {
-            return { version, mode: "release" };
-        }
-
-        // build in development for the platform its managed machines run on
-        const platform =
-            this.runtime === "workerd" ? "workerd" : DistributionPlatform.of(this.environment.host);
-
-        return { version, mode: "development", platform };
-    }
-
-    /** Read the version all the distribution's releases share. */
-    async #version(): Promise<string> {
-        const { releases } = await BunDistribution.read(this.distribution, this.environment.files);
-
-        return present(releases[0], "the distribution's first release").package.version;
-    }
-
     /** Read the distribution's manifest as written. */
     manifest(): Promise<string> {
         return this.environment.files.readTextFile(join(this.distribution, DISTRIBUTION_MANIFEST));
@@ -1537,14 +1515,23 @@ export class LocalUniverse {
         custody: Custody,
         mail: LocalTransport,
     ): Promise<AsyncDisposableStack> {
-        // build the checkout at the distribution's version
+        // read the distribution's releases, which the apps are published against
         const { deployment, environment } = this;
         const { PlatformBuild } = await import("@platform/distribution");
-        await using build = await PlatformBuild.build(
-            CHECKOUT,
-            environment,
-            await this.#options(await this.#version()),
+        const manifest = await BunDistribution.read(this.distribution, environment.files);
+        const target = DistributionPlatform.of(environment.host);
+        const latest = new Map(
+            DistributionManifest.releases(manifest, target).map((each) => [
+                each.package.name,
+                each,
+            ]),
         );
+
+        // build the checkout as those releases, so spaces run an app's packages from the Worker's layer
+        await using build = await PlatformBuild.build(CHECKOUT, environment, {
+            ...this.#buildOptions(PlatformBuild.next(latest, environment.clock.now())),
+            latest,
+        });
 
         // serve the universe's files from a local bucket over S3
         await using stack = new AsyncDisposableStack();
