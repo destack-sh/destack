@@ -6,7 +6,7 @@ import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TestCli, type TerminalInput } from "../test/cli.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 
 /** The first release of the fixture clock's month, which the registry assigns a new package. */
 const NEXT_RELEASE = "2026.10.0";

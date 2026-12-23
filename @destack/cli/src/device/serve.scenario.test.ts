@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import * as scenarios from "@destack/machine/scenario";
 import { HOME, TestWorld } from "@destack/machine/test";
 import { expect, test } from "@destack/test";

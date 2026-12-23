@@ -6,7 +6,7 @@ import { ViewAddress } from "@destack/view/declare";
 import { expect, onTestFinished, test } from "@destack/test";
 import { TestCli } from "../test/cli.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import * as scenarios from "@destack/machine/scenario";
 
 /** Run a command line through this computer's device, returning what it prints. */

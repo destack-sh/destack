@@ -13,7 +13,7 @@ import greeterPackage from "../../tests/fixture/greeter/src/package.ts";
 import { ObjectCollection } from "@destack/object/client";
 import { ViewAddress } from "@destack/view/declare";
 import { TestWorld } from "@destack/machine/test";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 
 /** The entry module a page's document loads. */
 const ENTRY_PATTERN = /<script type="module" src="([^"]+)" async><\/script>/u;

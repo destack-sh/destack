@@ -3,7 +3,7 @@ import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { TestCli } from "../test/cli.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import * as scenarios from "@destack/machine/scenario";
 
 /** A printed space's identifier. */

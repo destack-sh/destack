@@ -10,7 +10,7 @@ import { expect, onTestFinished, single, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { jsonLines, TestCli } from "../test/cli.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import {
     BUCKET,
     counted,

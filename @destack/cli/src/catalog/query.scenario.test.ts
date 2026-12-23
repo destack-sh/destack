@@ -4,7 +4,7 @@ import { nth, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { TestCli } from "../test/cli.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import { create, failure, line, open, refusal, Run, undoOf } from "../test/catalog.ts";
 
 test("list and filter objects", async () => {

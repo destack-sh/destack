@@ -4,7 +4,7 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TestCli } from "../test/cli.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import * as scenarios from "@destack/machine/scenario";
 
 test("register the git credential helper", async () => {

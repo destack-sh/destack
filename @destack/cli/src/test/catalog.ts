@@ -4,7 +4,7 @@ import { schema } from "@destack/schema";
 import { TestCli } from "./cli.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
 import * as scenarios from "@destack/machine/scenario";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 
 /** A bucket identifier for reading its methods' help. */
 export const BUCKET = "bucket-01996ab0-0000-7000-8000-000000000001";

@@ -3,7 +3,7 @@ import { MachineError } from "@destack/machine/error";
 import { TestCli } from "../test/cli.ts";
 import { Discovery } from "./discovery.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import * as scenarios from "@destack/machine/scenario";
 
 test("serve nouns at the innermost store", async () => {

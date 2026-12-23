@@ -3,7 +3,7 @@
     "type": "module",
     "description": "Say a greeting.",
     "exports": {
-        "./object": "./src/greeting.ts",
+        "./object": "./src/object/greeting.ts",
         "./package": "./src/package.ts",
         "./view": "./src/view/index.ts"
     },

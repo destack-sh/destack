@@ -9,7 +9,7 @@ import {
 } from "../scenario/interaction.ts";
 import { TestCli } from "./cli.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import * as scenarios from "@destack/machine/scenario";
 
 /** A driver that plays terminal scenarios as command lines on the owner's home computer. */

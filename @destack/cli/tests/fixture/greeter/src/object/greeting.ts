@@ -3,7 +3,6 @@ import { relation } from "@destack/access";
 import { defineObject, field } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
-import { WORDS } from "./words.ts";
 
 /** A greeting its owner asks to speak. */
 export const greeting = defineObject(
@@ -31,10 +30,3 @@ export const greeting = defineObject(
         }),
     }),
 );
-
-/** The greetings, whose words run in the viewer's sandbox. */
-export const greetings = greeting.implement({
-    methods: {
-        say: async () => WORDS,
-    },
-});

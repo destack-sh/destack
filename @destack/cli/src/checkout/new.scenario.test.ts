@@ -6,7 +6,7 @@ import { expect, test } from "@destack/test";
 import { TestCli } from "../test/cli.ts";
 import { testHost } from "@destack/test/host";
 import { HOME, TestWorld } from "@destack/machine/test";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 
 /** The identifier of Example's template, which a package made from it replaces. */
 const STARTER_ID = "package-01996ab0-0000-7000-8000-0000000000d5";

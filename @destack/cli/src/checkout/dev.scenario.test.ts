@@ -6,7 +6,7 @@ import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { jsonLines, TestCli } from "../test/cli.ts";
 import { TestWorld } from "@destack/machine/test";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 
 /** What `dev --json` prints: the installation it develops, where it answers, and its checkout. */
 const Development = schema.looseObject({

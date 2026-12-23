@@ -4,7 +4,7 @@ import { type JsonObject, present, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { jsonLines, TestCli } from "../test/cli.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
-import { DESKTOP_OBJECTS } from "@destack/desktop/object";
+import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import { installation } from "@destack/installation/object";
 import { call, revision } from "@destack/object";
 import { Table } from "@destack/db";
