@@ -148,6 +148,16 @@ export const pasteShapes = defineAction({
     category: t.context("title")`Edit`,
 });
 
+/** Embed an object in the middle of the view. */
+export const embedObject = defineAction({
+    name: "canvas.embed",
+    title: t.context("action")`Add object`,
+    icon: "app-window",
+    category: t.context("title")`Canvas`,
+    input: { object: field.reference().labeled(t.context("label")`object`) },
+    keybinding: [{ keys: "shift+i", input: {} }],
+});
+
 /** Move the selected shapes a step in a direction. */
 export const nudgeShapes = defineAction({
     name: "canvas.nudge",

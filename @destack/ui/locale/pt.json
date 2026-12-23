@@ -548,6 +548,12 @@
             "locations": ["src/object-header/edited.tsx"],
             "translation": "Editado {$when}"
         },
+        "183wh6mq33zac": {
+            "source": "object",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "objeto"
+        },
         "186tn4280cevt": {
             "source": "Open in new tab",
             "context": "action",
@@ -9352,6 +9358,12 @@
             "context": "title",
             "locations": ["src/sortable/sortable.tsx"],
             "translation": "lista"
+        },
+        "y6s6hjbdvnwz": {
+            "source": "Add object",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Adicionar objeto"
         },
         "ycaer1nw60od": {
             "source": "Pin to the bottom",

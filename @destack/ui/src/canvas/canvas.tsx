@@ -18,6 +18,7 @@ import {
 import { autofocus } from "@destack/view/primitives/focus";
 import {
     copyImage,
+    embedObject,
     exportShapes,
     importShapes,
     lockTool,
@@ -88,6 +89,7 @@ import {
 } from "../dropdown-menu/index.ts";
 import { MenuAction } from "../action/index.ts";
 import { Icon } from "../icon/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { Slider } from "../slider/index.ts";
 import { Toggle } from "../toggle/index.ts";
@@ -153,6 +155,9 @@ const HALF_PRESSURE = 0.5;
 
 /** The milliseconds the laser pointer's line stays, long enough to circle a thing. */
 const LASER_TIME = 1000;
+
+/** The canvas pixels of an embedded object's card, as wide as a note and one chip high. */
+export const EMBED_CARD = { width: 240, height: 56 };
 
 /** The screen pixels a press moves before it drags, a hand's tremor. */
 const DRAG_DISTANCE = 3;
@@ -383,6 +388,8 @@ const styles = style.create({
         pointerEvents: "auto",
         cursor: "default",
     },
+    // size an icon as the toolbar's toggles do
+    tool: { [icons.size]: "1em" },
     embed: {
         overflow: "hidden",
         borderRadius: radius[4],
@@ -761,6 +768,16 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             },
         });
 
+        // embed the object a person picks, as a card in the middle of the view
+        const unembed = actions.handle(embedObject, {
+            isEnabled: () => canvas.isEditable(),
+            run: ({ values }) => {
+                const { width, height } = canvas.view();
+                const at = canvas.toCanvas({ x: width / 2, y: height / 2 });
+                canvas.embed([{ object: values.object, ...EMBED_CARD }], at);
+            },
+        });
+
         // copy a picture
         const uncopy = actions.handle(copyImage, {
             isEnabled: () => canvas.exportable().length > 0,
@@ -774,6 +791,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             // stop following the view, and any gesture on it
             canvas.cancel();
             unpaste();
+            unembed();
             uncopy();
             resizes.disconnect();
             listening.abort();
@@ -2082,6 +2100,35 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
                                 }}
                             </For>
                         </ToggleGroup>
+
+                        {/* Object to embed */}
+                        <Show when={canvas.isEditable()}>
+                            <Tooltip>
+                                <TooltipTrigger
+                                    render={(attributes) => (
+                                        <Button
+                                            {...attributes}
+                                            size="sm"
+                                            isIconOnly
+                                            variant="ghost"
+                                            aria-label={locale().render(embedObject.title)}
+                                            onClick={(event) =>
+                                                actions.start(embedObject, event.currentTarget, {})
+                                            }
+                                            xstyle={styles.tool}
+                                        >
+                                            <Icon icon={embedObject.icon} />
+                                        </Button>
+                                    )}
+                                />
+                                <TooltipContent>
+                                    {locale().render(embedObject.title)}
+                                    <Show when={actions.shortcut(embedObject, {})}>
+                                        {(shortcut) => <KbdShortcut keys={shortcut()} />}
+                                    </Show>
+                                </TooltipContent>
+                            </Tooltip>
+                        </Show>
 
                         {/* Lock of the tool */}
                         <Show when={canvas.isEditable()}>

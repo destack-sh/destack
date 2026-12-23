@@ -2436,8 +2436,8 @@ export class CanvasState {
         const added = embeds.map((each) => {
             // put each in the frame its middle lands in
             const box = {
-                x: left,
-                y: at.y - each.height / 2,
+                x: Math.round(left),
+                y: Math.round(at.y - each.height / 2),
                 width: each.width,
                 height: each.height,
             };
