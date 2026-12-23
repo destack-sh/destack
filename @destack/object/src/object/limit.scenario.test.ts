@@ -1,6 +1,8 @@
 import { principal, Role } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
+import { Table } from "@destack/db";
 import { t } from "@destack/locale";
+import { PackageVersion } from "@destack/package";
 import { Identifier, PlainDate, TimeZone } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { createRouterClient } from "@orpc/server";
@@ -18,8 +20,25 @@ import {
 } from "../index.ts";
 import { role } from "../access/index.ts";
 import objectPackage from "../package.ts";
-import { settleControl, TestObjectStore, testIdentity } from "../test/index.ts";
+import { implementPackage } from "../server/implementation.ts";
+import {
+    installation,
+    settleControl,
+    testIdentity,
+    testInstalled,
+    testLocal,
+    TestObjectStore,
+    testServerContext,
+    testSimulation,
+} from "../test/index.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
+
+/** The package of the pages, as an app of its own. */
+const WIKI = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-000000000901",
+    name: "@example/wiki",
+    version: "2026.9.0",
+});
 
 /** A page people copy, save as a template and revert, its sub-pages nested in it. */
 const page = defineObject(
@@ -43,12 +62,16 @@ const page = defineObject(
         update: method.update(),
         copy: method.copy(),
     }),
+    { package: WIKI },
 );
 
-/** The page beside the platform's own types. */
-const limitPackage = definePackage({
+/** The app of the pages. */
+const wikiPackage = definePackage({ ...testIdentity, objects: [page] }, { package: WIKI });
+
+/** The platform's own types beside the installations of the space. */
+const hostPackage = definePackage({
     ...testIdentity,
-    objects: [...Object.values(objectPackage.objects), page],
+    objects: [...Object.values(objectPackage.objects), installation],
 });
 
 /** The people of the space: its owner, a listed editor, a listed viewer and an unlisted editor. */
@@ -56,30 +79,61 @@ const PEOPLE = ["alice", "carol", "dave", "bob"] as const;
 
 /** Open a space whose owner lists carol and dave on one page. */
 async function openLimited() {
-    // give each person their role on the space
+    // serve the pages as an app installed in the space, beside the platform's types
+    const simulation = testSimulation();
+    const environment = simulation.environment("store");
+    const space = principal.space.reference(
+        Scope.universe.id,
+        Identifier.create("space", environment),
+    );
+    const server = await testServerContext(wikiPackage, space.id, environment);
     const objects = await TestObjectStore.open({
-        packages: [limitPackage],
+        simulation,
+        scope: space,
+        packages: [
+            hostPackage,
+            ...testInstalled(server, [testLocal(implementPackage(wikiPackage, {}))]),
+        ],
         owners: [principal.user.reference(Scope.universe.id, users.alice)],
     });
     const { scope } = objects;
+    const installed = Table.completeRow(installation.table, {
+        id: server.installation,
+        scope,
+        createdAt: 0,
+        updatedAt: 0,
+        packageId: page.package.id,
+        name: server.name,
+    });
+    await objects.database.transaction(async (transaction) => {
+        await transaction.insert(installation.table).values(installed);
+    });
+
+    // give the app and each person their role on the space
     const access = new TestAccess(objects.database, objects.environment);
-    for (const [user, given] of [
-        [users.bob, Role.EDITOR],
-        [users.carol, Role.EDITOR],
-        [users.dave, Role.VIEWER],
+    for (const [subject, given] of [
+        [principal.installation.reference(scope, server.installation), Role.EDITOR],
+        [principal.user.reference(Scope.universe.id, users.bob), Role.EDITOR],
+        [principal.user.reference(Scope.universe.id, users.carol), Role.EDITOR],
+        [principal.user.reference(Scope.universe.id, users.dave), Role.VIEWER],
     ] as const) {
         await access.relate({
             id: Identifier.create("relationship", objects.environment),
             object: principal.space.reference(Scope.universe.id, scope),
             role: given.id,
-            subject: principal.user.reference(Scope.universe.id, user),
+            subject,
             createdAt: 0,
             expiresAt: null,
         });
     }
 
     // limit a page with a sub-page to carol, who edits it, and dave, who views it
-    const as = (user: keyof typeof users) => objects.as(users[user]).client(limitPackage);
+    const as = (user: keyof typeof users) => {
+        const caller = objects.as(users[user]);
+        const { relationship, template } = caller.client(hostPackage);
+
+        return { page: caller.client(wikiPackage).page, relationship, template };
+    };
     const alice = as("alice");
     const { id } = await alice.page.create({ scope, title: "secret", inheritance: "limit" });
     const parent = page.reference(scope, id);
